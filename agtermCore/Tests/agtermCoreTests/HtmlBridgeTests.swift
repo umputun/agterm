@@ -14,6 +14,11 @@ struct HtmlBridgeTests {
         HtmlBridge.request(from: Data(json.utf8), page: origin ?? page)
     }
 
+    @Test func checkedCloseDoesNotDefaultToThePagesSession() throws {
+        let built = try request(#"{"cmd":"session.close.checked","args":{"expectCompanions":[]}}"#)
+        #expect(built.target == nil)
+    }
+
     private func request(_ json: String) throws -> ControlRequest {
         try build(json).get()
     }

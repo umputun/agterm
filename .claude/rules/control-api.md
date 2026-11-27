@@ -243,7 +243,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `tree`, `events.read`
 - `workspace.new`, `.rename`, `.delete`, `.select`, `.go`, `.move`, `.focus`, `.filter`, `.flag`, `.collapse`,
   `.expand`, `.tint`
-- `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
+- `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.close.checked`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
   `.split.close`, `.swap`, `.lead`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
   `.flag`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
@@ -344,6 +344,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 ## Organization commands
 
 - `workspace.delete` deletes the last named workspace too, leaving the root, and never shows the GUI alert.
+- `session.close.checked` requires full `target` and `args.window` UUIDs and `args.expectCompanions`
+  (an empty array expects none). Its separate opcode makes old servers refuse it.
+  `AppStore` checks the group's parent links on the main actor before closing it. Duplicate UUIDs of group members
+  in that window and any pending companion close the operation would finalize cause a refusal. The command never forwards to
+  another host or takes a catalog receipt. Read back removals through `tree` and `result.closed`.
 - `session.close` keeps legacy one-target hard close. Repeated targets are atomic and deduplicated; one
   unique target remains the legacy hard path. Multi-target close follows `closeGraceUndoEnabled`, creates
   one grouped undo/reopen record, and returns actual `affected`; selecting any recent group member restores
@@ -1257,7 +1262,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Each admitted request calls its reply closure exactly once; a page its command closed never sees it.
 - `HtmlBridge` speaks the wire protocol only (`{cmd, target, args}`, dotted names, typed fields) and
   fills only what a page left out: its session for session-targeted commands (the `session.` names bar
-  `new`, `go` and `overlay.job.run`, plus `notify`, the `font.*` trio, `keymap.run` and a non-GUI
+  `new`, `go`, `undo`, `close.checked` and `overlay.job.run`, plus `notify`, the `font.*` trio, `keymap.run` and a non-GUI
   `ask.open`), its pane
   for its own overlay commands, its window as `target` for the window-object commands and as `args.window`
   otherwise. An explicit target, `active`, window or batch resolves as over the socket; `zmx.attach`,

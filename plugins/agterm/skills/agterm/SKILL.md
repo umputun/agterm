@@ -1,17 +1,17 @@
 ---
 name: agterm
 description: >
-  Drive agterm via agtermctl:
-  manage/move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
-  read exit status; show HTML pages (taking dropped files), URLs or dev servers in an overlay/page row;
+  Drive the agterm terminal via agtermctl:
+  manage/move sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
+  read exit status; show HTML/file drops, URLs or dev servers in overlays/page rows;
   post a HUD/caption/notification/sidebar activity line/progress bar; message panes; show a picker/question/input dialog; show images/markdown/code/JSONL/PDF; type
   into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
   theme; reload/edit the keymap, event hooks, agterm-scoped ghostty config; run a custom command/file renderer; read
   a closed window's screen; subscribe to status, notify, progress, lifecycle, selection,
   pane, tree and launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
-  other Macs' sessions/windows, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
-  filing bugs/feature requests.
+  other Macs' sessions/windows, agterm-server hosts, iPhone pairing, cookbook recipes, upgrades, troubleshooting,
+  bug/feature reports.
 when_to_use: >
   Trigger on: agterm, agtermctl, AGTERM_SESSION_ID, and, from inside a session, plain requests such as
   split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask,
@@ -425,6 +425,10 @@ omitted when expanded).
   A single close answers `result.recentID`, the Recent Closed entry `recent open` takes. Closing a session attached
   from another host only detaches it; `--terminate` ends it on that host too. Restart, `zmx kill`, Convert, Duplicate,
   split, scratch and `session restore` on such a session run on its host and the result attaches here.
+- `session close --window W --target UUID --expect-companions UUIDS` — close a session and its companions only
+  if its companion IDs still match the set read from `tree`. Pass full UUIDs, including page
+  companions, or `''` for none. A changed set or a companion pending undo leaves the group open.
+  Use the same full local window UUID in `--window` for the tree reads and the close.
 - `session select` · `session rename <name>` ([attached terminal sessions](reference.md#restore)) · `session reveal` (select the focused pane's cwd in Finder).
 - `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N` — move the selection between sessions; `N` is the 1-based place in sidebar order.
 - `session move <workspace>` (relocate) or `session move --to up|down|top|bottom` (reorder within the

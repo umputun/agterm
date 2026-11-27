@@ -230,6 +230,22 @@ final class ControlServerPageServeTests: XCTestCase {
         return (client, reply)
     }
 
+    func testARemoteHtmlOverlayCannotSendCheckedClose() throws {
+        let fix = try fixture()
+        _ = try openFile(fix)
+        let (client, _) = try claim(try XCTUnwrap(fix.presenter.token))
+        let window = try XCTUnwrap(fix.server.library.activeWindowID)
+        let request = #"{"cmd":"session.close.checked","target":"\#(fix.session.id)","args":{"window":"\#(window)","expectCompanions":[]}}"#
+
+        let answer = offMain { () -> PageServeFrame? in
+            client.send(.bridge(id: 4, request: request))
+            return client.frame()
+        } ?? nil
+
+        XCTAssertEqual(answer, .failure(id: 4, error: "session.close.checked is unavailable from a remote page"))
+        XCTAssertTrue(fix.store.session(withID: fix.session.id) === fix.session)
+    }
+
     func testAFileOutsideTheGrantIsRefusedOnTheChannel() throws {
         let fix = try fixture()
         _ = try openFile(fix)

@@ -27,6 +27,11 @@ public final class CatalogOperationBook {
         .recentOpen, .recentClear, .sessionUndo,
     ]
 
+    public static func operationIDRefusal(for command: Command) -> ControlResponse? {
+        guard !receiptCommands.contains(command) else { return nil }
+        return ControlResponse(ok: false, error: "\(command.rawValue) takes no operation id")
+    }
+
     // set while the table holds an entry its last write failed to save
     private var unsaved = false
     // operations that finished with no store to save into, recorded into the next store the host has
@@ -37,9 +42,7 @@ public final class CatalogOperationBook {
     /// serve answers a repeated `opID` from the table, refuses another epoch, and otherwise runs the command once.
     /// Its marker is in the table while it runs, so the command's own save records the id.
     public func serve(_ request: ControlRequest, opID: String, host: any CatalogOperationHost) async -> ControlResponse {
-        guard Self.receiptCommands.contains(request.cmd) else {
-            return ControlResponse(ok: false, error: "\(request.cmd.rawValue) takes no operation id")
-        }
+        if let refusal = Self.operationIDRefusal(for: request.cmd) { return refusal }
         guard CatalogReceipt.isValidOpID(opID) else { return ControlResponse(ok: false, error: "invalid operation id") }
         guard let store = host.operationStore else { return Self.gone }
         let hub = host.operationHub

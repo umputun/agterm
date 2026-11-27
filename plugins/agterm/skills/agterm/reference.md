@@ -702,6 +702,14 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   closed closes; a companion it did not end stays here at top level. Any other session closes as without it. Several targets send one close per host; when a host fails or gives no
   answer, the error names it and what did close, and an unanswered host is never asked again. An app too old for
   it refuses with `the running app is too old for terminate`.
+- `session close --window W --target UUID --expect-companions UUIDS` — close a local session and its
+  companions immediately if their IDs match the supplied set. Pass full UUIDs for the local window and
+  target, then comma-separated companion UUIDs, including folded companions and pages. Pass `''` for none.
+  A changed set, group member's UUID duplicated in the selected window, or companion pending undo causes a refusal.
+  This form excludes `--undoable`, `--terminate`, and catalog operation options. The `session.close.checked`
+  wire command requires `target`, `args.window`, and `args.expectCompanions` (an array of UUID strings,
+  `[]` for none). Older apps and remote pages reject it. Use the same window UUID for the initial
+  `tree --json`, the close and the final `tree --json`.
 - `session undo --target UNDO_ID [--window W]` — undo a close still inside its grace. `UNDO_ID` is the
   `result.undoID` an undoable close answered; the whole close comes back with its running shells. Once the grace
   ended or the close was undone it errors `the close is no longer undoable`, and the sessions stay in Recent Closed
@@ -1272,8 +1280,8 @@ error keeps those names for compatibility.
   own `window.close()`, its session closing), exit 1 on error; `--json` prints the raw reply. It polls by that page id, so a page
   opened later in the same slot cannot answer for it.
 
-  **Page bridge.** The page can run any command itself; it is trusted like a program overlay, and a URL
-  page gets none of this. `data-agterm="<cmd>"` on a button (`type="button"` outside a form) or a form
+  **Page bridge.** A file page can run control commands and is trusted like a program overlay.
+  `data-agterm="<cmd>"` on a button (`type="button"` outside a form) or a form
   sends the socket's request with page JavaScript off: `data-agterm-target` is the target,
   `data-agterm-args` a JSON object of fixed arguments, and a form's named, enabled controls override
   matching keys by field name (`type=number` sends a number and an empty one nothing, a checkbox true or
@@ -1282,9 +1290,12 @@ error keeps those names for compatibility.
   `data-agterm-into="<selector>"` shows `result.text`, else the result's JSON, or the error, as text. A
   `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
   result or rejects with the error. What the page leaves out comes from where it sits NOW: a session
-  command (the `session.*` names bar `new` and `go`, plus `notify`, `font.*` and a non-gui `ask.open`) gets
-  the page's session, and `session.overlay.close|reload|resize|navigate|submit` its pane too; a `window.*` command
-  that takes a window gets it as target; anything else gets `--window`, except the app-global `hooks.*`,
+  command that accepts a default target gets the page's session. An explicit target suppresses window
+  defaults for session commands. `session.close.checked` needs a local page and explicit full UUIDs in
+  `target` and `args.window`. Pass the companion UUIDs in `args.expectCompanions`, or `[]` for none.
+  For requests without an address, the bridge gives `session.overlay.close|reload|resize|navigate|submit`
+  the page's pane and sets the target of window commands that take a window. Other commands get `--window`
+  except the app-global `hooks.*`,
   `browser.*`, `recent list` and `recent clear`, which get none. An explicit target, `active`, window or
   batch is used as given, and `zmx.attach`, `dashboard` and `recent open` keep their ids and still land in
   the page's window. A page's `reload` defaults to `--current`. `sidebar` and `sidebar.mode` act on the

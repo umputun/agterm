@@ -113,6 +113,19 @@ struct SocketClientTests {
     }
 
     // drives the real run() against a scripted multi-connection server: open, poll, exit with the status.
+    @Test func checkedCloseDoesNotFallBackAfterAnUnknownCommandError() throws {
+        let server = ScriptedStubServer { request in
+            #expect(request.cmd == .sessionCloseChecked)
+            let message = "invalid request: Cannot initialize Command from invalid String value session.close.checked"
+            return ControlResponse(ok: false, error: message)
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let command = try Session.Close.parse(["--target", UUID().uuidString, "--window", UUID().uuidString, "--expect-companions", "", "--socket", server.path])
+        #expect(throws: ExitCode.failure) { try command.run() }
+    }
+
     @Test func blockPollsResultThenExitsWithStatus() throws {
         let script = OverlayResultScript(stillRunningTimes: 1,
                                          finalResult: ControlResponse(ok: true, result: ControlResult(id: "abc", exitCode: 7)))

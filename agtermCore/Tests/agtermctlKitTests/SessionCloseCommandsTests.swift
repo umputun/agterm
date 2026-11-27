@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 import Testing
 import agtermCore
 @testable import agtermctlKit
@@ -10,6 +11,49 @@ struct SessionCloseCommandsTests {
             throw SocketClientError("parsed \(argv) is not a RequestCommand")
         }
         return try command.makeRequest()
+    }
+
+    @Test func ordinaryCloseStillAcceptsRelativeWindowSelectors() throws {
+        for window in ["active", "4ad2"] {
+            #expect(try request(["session", "close", "--target", "x", "--window", window])
+                == ControlRequest(cmd: .sessionClose, target: "x", args: ControlArgs(window: window)))
+        }
+    }
+
+    @Test func closeHelpDistinguishesWindowSelectors() {
+        let help = Session.Close.helpMessage(columns: 200)
+        #expect(help.contains("unique prefix, or 'active' for ordinary close"))
+        #expect(help.contains("With --expect-companions, this option is required"))
+    }
+
+    @Test func checkedCloseUsesItsOwnCommandAndPreservesAnEmptyExpectation() throws {
+        let id = UUID().uuidString
+        let child = UUID().uuidString
+        let page = UUID().uuidString
+        let window = UUID().uuidString
+        let command = ["session", "close", "--target", id, "--window", window, "--expect-companions"]
+
+        #expect(try request(command + [""]) == ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: window, expectCompanions: [])))
+        #expect(try request(command + ["\(child.lowercased()), \(page)"])
+            == ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: window, expectCompanions: [child, page])))
+    }
+
+    @Test func checkedCloseRejectsInvalidListsAndIncompatibleOptions() throws {
+        let id = UUID().uuidString
+        let window = UUID().uuidString
+        let command = ["session", "close", "--expect-companions", ""]
+        let targeted = command + ["--target", id, "--window", window]
+        #expect(throws: ValidationError.self) { try request(command + ["--target", id]) }
+        #expect(throws: ValidationError.self) { try request(command) }
+        #expect(throws: ValidationError.self) { try request(command + ["--target", String(id.prefix(8)), "--window", window]) }
+        #expect(throws: ValidationError.self) { try request(targeted + ["--target", id]) }
+        #expect(throws: ValidationError.self) { try request(targeted + ["--undoable"]) }
+        #expect(throws: ValidationError.self) { try request(targeted + ["--terminate"]) }
+        #expect(throws: ValidationError.self) { try request(command + ["--target", id, "--window", "active"]) }
+        #expect(throws: ValidationError.self) { try request(targeted + ["--op-id", "op", "--epoch", "epoch"]) }
+        for list in ["active", String(id.prefix(8)), "\(id),", ",\(id)", "\(id),,\(id)"] {
+            #expect(throws: ValidationError.self) { try request(["session", "close", "--target", id, "--window", window, "--expect-companions", list]) }
+        }
     }
 
     private static let forwards: [(AttachedForward, ControlRequest)] = [

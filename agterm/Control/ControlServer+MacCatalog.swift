@@ -78,6 +78,7 @@ extension ControlServer {
     /// request without an operation id. It never reaches the remote route: the window is this Mac's own.
     func originOperation(_ request: ControlRequest) async -> ControlResponse? {
         guard let opID = request.args?.opID else { return nil }
+        if let refusal = CatalogOperationBook.operationIDRefusal(for: request.cmd) { return refusal }
         switch originStore(request.args?.window) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message(host: originHostName))
         case .success(let origin):
