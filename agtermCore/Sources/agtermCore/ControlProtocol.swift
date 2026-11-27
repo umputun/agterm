@@ -11,6 +11,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionNew = "session.new"
     case sessionDuplicate = "session.duplicate"
     case sessionClose = "session.close"
+    case sessionCloseChecked = "session.close.checked"
     case sessionTerminate = "session.terminate"
     case sessionUndo = "session.undo"
     case sessionSelect = "session.select"
@@ -217,6 +218,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var targets: [String]?
     /// For `session.close`: ask for the undo grace and a `result.undoable` answer.
     public var undoable: Bool?
+    /// Required by `session.close.checked`; an empty array expects no companions.
+    public var expectCompanions: [String]?
     /// Target workspace for `session.new` (the workspace to add to) and `session.move` (the destination).
     /// Resolved by id / unique prefix / `active`, never by name — use `workspaceName` for name targeting.
     public var workspace: String?
@@ -438,7 +441,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// other adds a free-form row after an `ask.open` choice list; the value is its placeholder.
     public var other: String?
     /// Target window whose tree a session/workspace/tree/font command operates on: id / prefix / `active`
-    /// (= frontmost).
+    /// (= frontmost). `session.close.checked` requires a full window UUID.
     public var window: String?
     /// width is window.resize width in points, ask.open width as an integer percent (10...100), or a floating
     /// overlay's content width in points for session.overlay.open/resize.
@@ -584,7 +587,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 tail: Int? = nil, followFile: Bool? = nil,
                 cancelButton: String? = nil, input: String? = nil,
                 placeholder: String? = nil, choices: [ControlAskChoice]? = nil, multiple: Bool? = nil,
-                checked: [String]? = nil, other: String? = nil, undoable: Bool? = nil,
+                checked: [String]? = nil, other: String? = nil, undoable: Bool? = nil, expectCompanions: [String]? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, recipients: [String]? = nil,
                 identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil) {
         self.name = name
@@ -692,6 +695,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.checked = checked
         self.other = other
         self.undoable = undoable
+        self.expectCompanions = expectCompanions
         self.recipients = recipients
         self.identity = identity
         self.ack = ack

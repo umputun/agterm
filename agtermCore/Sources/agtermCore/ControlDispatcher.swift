@@ -22,6 +22,8 @@ public struct ControlDispatcher {
             return actions.controlTree(window: request.args?.window)
         case .eventsRead:
             return dispatchEventsRead(request)
+        case .sessionCloseChecked:
+            return dispatchCheckedClose(request)
         case .sessionNew, .sessionDuplicate, .sessionSelect, .sessionGo, .sessionClose, .sessionTerminate, .sessionRename,
                 .sessionReveal, .sessionMove, .sessionFlag, .sessionContext, .sessionInfo, .sessionProgress, .sessionSeen,
                 .sessionStatus, .sessionRestore:
@@ -142,6 +144,49 @@ public struct ControlDispatcher {
         }
         let kinds: Set<ControlEventKind>? = parsedKinds.isEmpty ? nil : parsedKinds
         return actions.readEvents(ControlEventReadOptions(cursor: cursor, kinds: kinds, limit: limit))
+    }
+
+    private func dispatchCheckedClose(_ request: ControlRequest) -> ControlResponse {
+        guard let target = request.target.flatMap(UUID.init(uuidString:)) else {
+            return ControlResponse(ok: false, error: "session.close.checked requires one full target UUID")
+        }
+        guard let args = request.args, let expected = args.expectCompanions else {
+            return ControlResponse(ok: false, error: "session.close.checked requires expectCompanions (use [] for none)")
+        }
+        guard args.targets == nil, args.undoable != true else {
+            return ControlResponse(ok: false, error: "session.close.checked does not support batch or undoable close")
+        }
+        guard args.opID == nil, args.epoch == nil, args.rev == nil, args.panes == nil, args.scratch == nil else {
+            return ControlResponse(ok: false, error: "session.close.checked does not support catalog operation arguments")
+        }
+        guard let window = args.window.flatMap(UUID.init(uuidString:)) else {
+            return ControlResponse(ok: false, error: "session.close.checked requires a full UUID for --window")
+        }
+        var companionIDs: Set<UUID> = []
+        for value in expected {
+            guard let id = UUID(uuidString: value) else {
+                return ControlResponse(ok: false, error: "session.close.checked requires full UUIDs in expectCompanions")
+            }
+            companionIDs.insert(id)
+        }
+        switch actions.closeSessionChecked(target, window: window, expectCompanions: companionIDs) {
+        case .success(let result):
+            let group = result.closed.count > 1 ? result.closed.count : nil
+            return ControlResponse(ok: true, result: ControlResult(id: target.uuidString, affected: group,
+                                                                   closed: result.closed.map(\.uuidString), recentID: result.recent?.uuidString))
+        case .failure(let refusal):
+            let error = switch refusal {
+            case .missingSession: ControlResolve.notFoundMessage(noun: "session", target: target.uuidString)
+            case .ambiguousSession: "a session or companion UUID is duplicated in the selected window"
+            case .windowNotFound(let id): ControlResolve.notFoundMessage(noun: "window", target: id.uuidString)
+            case .windowNotOpen: "window not open — window.select it first"
+            case .remoteSession: "session.close.checked requires a local session and local companions"
+            case .companionsChanged: "session companions changed; read tree before retrying"
+            case .parkedCompanions: "session group has companions pending undo"
+            case .unsupported: ControlActionsUnsupported.message(request.cmd.rawValue)
+            }
+            return ControlResponse(ok: false, error: error)
+        }
     }
 
     private func dispatchSessionCommand(_ request: ControlRequest) async -> ControlResponse {

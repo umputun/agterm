@@ -125,6 +125,20 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertEqual(reply.result?.closed, [parent.id.uuidString])
     }
 
+    func testCheckedCloseLeavesAnAttachedSessionOpenWithoutContactingItsOrigin() async throws {
+        let runner = ScriptedRunner([])
+        let (server, store) = try makeServer(runner)
+        let row = try attachedRow(in: store)
+
+        let window = try XCTUnwrap(server.library.activeWindowID)
+        let reply = await server.dispatch(ControlRequest(
+            cmd: .sessionCloseChecked, target: row.id.uuidString, args: ControlArgs(window: window.uuidString, expectCompanions: [])))
+
+        XCTAssertEqual(reply.error, "session.close.checked requires a local session and local companions")
+        XCTAssertTrue(store.session(withID: row.id) === row)
+        XCTAssertTrue(runner.invocations.isEmpty)
+    }
+
     private func makeServer(_ runner: ScriptedRunner) throws -> (ControlServer, AppStore) {
         let server = ControlServer(library: library, actions: AppActions(library: library), settingsModel: settings,
                                    identity: AppIdentity(version: "9.9.9", commit: "testsha"), remoteRunner: runner,

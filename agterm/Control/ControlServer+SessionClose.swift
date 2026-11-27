@@ -16,6 +16,13 @@ extension ControlServer {
         }
     }
 
+    func closeSessionChecked(_ target: UUID, window: UUID, expectCompanions: Set<UUID>) -> Result<CheckedSessionClose, CheckedSessionClose.Refusal> {
+        guard let info = library.windows.first(where: { $0.id == window }) else { return .failure(.windowNotFound(window)) }
+        guard let store = library.store(for: window) else { return .failure(.windowNotOpen) }
+        guard !info.isRemote else { return .failure(.remoteSession) }
+        return store.closeSessionChecked(target, expectCompanions: expectCompanions)
+    }
+
     func closeSessions(_ targets: [String], window: String?, undoable: Bool) -> ControlResponse {
         resolveBatchSessions(targets, window: window) { store, ids in
             guard ids.count > 1 else {

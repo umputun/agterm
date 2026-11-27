@@ -4,6 +4,55 @@ import Testing
 
 @MainActor
 struct ControlDispatcherSessionCloseTests {
+    @Test func checkedCloseRoundTripsAndAnUnsupportedHostRefusesIt() async throws {
+        let actions = MockControlActions()
+        let id = UUID().uuidString
+        let request = ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: UUID().uuidString, expectCompanions: [UUID().uuidString]))
+        let wire = try JSONEncoder().encode(request)
+        let decoded = try JSONDecoder().decode(ControlRequest.self, from: wire)
+
+        #expect(decoded == request)
+        #expect(String(decoding: wire, as: UTF8.self).contains("session.close.checked"))
+        let denied = await ControlDispatcher(actions: actions).dispatch(decoded)
+        #expect(denied?.ok == false)
+        #expect(denied?.error?.contains("not supported") == true)
+        #expect(actions.calls.isEmpty)
+    }
+
+    @Test func checkedCloseRequiresFullSessionAndWindowUUIDsAndACompanionList() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        let id = UUID().uuidString
+        let window = UUID().uuidString
+        let expected = ControlArgs(window: window, expectCompanions: [])
+        let requests = [ControlRequest(cmd: .sessionCloseChecked, args: expected),
+                        ControlRequest(cmd: .sessionCloseChecked, target: "active", args: expected),
+                        ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: window)),
+                        ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(expectCompanions: [])),
+                        ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: "active", expectCompanions: [])),
+                        ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(targets: [id], window: window, expectCompanions: [])),
+                        ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: window, undoable: true, expectCompanions: []))]
+        for request in requests {
+            let reply = await dispatcher.dispatch(request)
+            #expect(reply?.ok == false)
+            #expect(reply?.error?.contains("not supported") != true)
+        }
+        #expect(actions.calls.isEmpty)
+    }
+
+    @Test func malformedCompanionUUIDNamesTheField() async throws {
+        let actions = MockControlActions()
+        let id = UUID().uuidString
+        let window = UUID().uuidString
+        let wire = #"{"cmd":"session.close.checked","target":"\#(id)","args":{"window":"\#(window)","expectCompanions":["not-a-uuid"]}}"#
+        let request = try JSONDecoder().decode(ControlRequest.self, from: Data(wire.utf8))
+
+        let reply = await ControlDispatcher(actions: actions).dispatch(request)
+
+        #expect(reply == ControlResponse(ok: false, error: "session.close.checked requires full UUIDs in expectCompanions"))
+        #expect(actions.calls.isEmpty)
+    }
+
     @Test func aHostWithoutTheUndoableFormsRefusesRatherThanHardClosing() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)
