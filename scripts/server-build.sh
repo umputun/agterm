@@ -5,6 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# ci.yml's container.image carries the same digest and both change together; docker ignores the tag once a digest is set
 SWIFT_IMAGE=swift:6.3.2-noble@sha256:c4336909a71b2e69b884f4078cdf98c0cd081911632cb349ef72abc4cbed69fc
 SDK=swift-6.3.2-RELEASE_static-linux-0.1.0
 SDK_URL="https://download.swift.org/swift-6.3.2-release/static-sdk/swift-6.3.2-RELEASE/$SDK.artifactbundle.tar.gz"
