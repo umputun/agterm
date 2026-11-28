@@ -148,6 +148,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// so the mount's own rebuild counts as rendered. A change to either swaps the whole data source.
         private var lastMode: SidebarMode = .tree
         private var lastFlaggedLayout: FlaggedViewLayout?
+        /// The next rebuild reloads every row rather than applying rows in place: the first build has no loaded
+        /// outline to edit, and a metrics change must re-run the cell builder for rows that stay.
+        private var needsFullReload = true
         /// Workspace ids the user has expanded, tracked via the expand/collapse callbacks. The source of
         /// truth for restoring expansion on rebuild: NSOutlineView discards its own expansion state for
         /// items it no longer renders: the flat flagged list drops every workspace node, and the flagged tree
@@ -334,6 +337,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             lastChevronsHidden = chevronsHidden
             outlineView?.rowHeight = AppSettings.sidebarRowHeight(fontSize: size, density: density)
             outlineView?.indentationPerLevel = density.indentPerLevel
+            needsFullReload = true
             rebuildAndReload()
         }
 
@@ -573,6 +577,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // Only a switch does this. Any other rebuild must leave a deliberate fold alone.
             let switched = store.sidebarMode != lastMode || flaggedLayout != lastFlaggedLayout
             if switched { lastRevealedSelection = nil }
+            let fullReload = switched || needsFullReload
+            needsFullReload = false
             let renderedRows = Self.rowLayout(of: roots)
             let renderedContent = lastRowContent
             let renderedColumns = (outline as? SidebarOutlineView).map { [$0.reservesDisclosureColumn, $0.listsSessionsFlat] }
@@ -636,7 +642,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // suppress the persist: a marked-but-collapsed workspace keeps its persisted collapse.
             let columns = (outline as? SidebarOutlineView).map { [$0.reservesDisclosureColumn, $0.listsSessionsFlat] }
             applyingSelection = true
-            let inPlace = !switched && columns == renderedColumns
+            let inPlace = !fullReload && columns == renderedColumns
                 && applyRowInsertionsAndRemovals(from: renderedRows, to: Self.rowLayout(of: roots), in: outline)
             applyingSelection = false
             if inPlace {

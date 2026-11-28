@@ -456,6 +456,46 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
         XCTAssertEqual(sidebar.outline.reloads, reloads)
     }
 
+    func testSessionAddAndCloseEditRowsWithoutAReload() throws {
+        let store = try seededStore()
+        let sidebar = mount(store)
+        let reloads = sidebar.outline.reloads
+        let beta = try XCTUnwrap(store.namedWorkspaces.first { $0.name == "Beta" })
+        let b2 = try XCTUnwrap(store.addSession(toWorkspace: beta.id, cwd: "/tmp", name: "b2", select: false))
+        sidebar.update()
+        XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a1", "s:a2", "ws:Beta", "s:b1", "s:b2", "ws:Gamma", "s:c1"])
+
+        _ = store.closeSession(b2.id)
+        sidebar.update()
+        XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a1", "s:a2", "ws:Beta", "s:b1", "ws:Gamma", "s:c1"])
+        XCTAssertEqual(sidebar.outline.reloads, reloads)
+    }
+
+    func testRowsChangedUnderACollapsedWorkspaceShowWhenItOpens() throws {
+        let store = try seededStore()
+        let alpha = try XCTUnwrap(store.namedWorkspaces.first)
+        let sidebar = mount(store)
+        let alphaNode = try XCTUnwrap(sidebar.outline.item(atRow: 0))
+        sidebar.outline.collapseItem(alphaNode)
+
+        _ = try XCTUnwrap(store.addSession(toWorkspace: alpha.id, cwd: "/tmp", name: "a3", select: false))
+        _ = store.closeSession(alpha.sessions[1].id)
+        sidebar.update()
+        sidebar.outline.expandItem(alphaNode)
+
+        XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a1", "s:a3", "ws:Beta", "s:b1", "ws:Gamma", "s:c1"])
+    }
+
+    func testATopLevelOnlyWindowMountsEachRowOnce() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let root = try XCTUnwrap(store.rootWorkspace)
+        _ = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", name: "t1"))
+        _ = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", name: "t2"))
+        store.removeWorkspace(try XCTUnwrap(store.namedWorkspaces.first).id)
+
+        XCTAssertEqual(mount(store).rows, ["s:t1", "s:t2"])
+    }
+
     /// Alpha [a1 flagged, a2], Beta [b1], Gamma [c1 flagged], with a1 selected.
     private func seededStore() throws -> AppStore {
         let store = try XCTUnwrap(library.activeStore)

@@ -29,7 +29,10 @@ extension WorkspaceSidebar.Coordinator {
             let difference = ids.difference(from: old[key] ?? [])
             guard !difference.isEmpty else { continue }
             let parent = key.flatMap { nodeCache[$0] }
-            guard key == nil || parent != nil else { return false }
+            // AppKit ignores an edit under a parent that is not on screen and expanded
+            if key != nil {
+                guard let parent, outline.row(forItem: parent) >= 0, outline.isItemExpanded(parent) else { return false }
+            }
             var removed = IndexSet()
             var inserted = IndexSet()
             for change in difference {
