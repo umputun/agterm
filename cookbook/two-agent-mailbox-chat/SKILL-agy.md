@@ -1,6 +1,6 @@
 ---
 name: mailbox-chat
-description: 'Hold a back-and-forth conversation with the agent (Claude Code, Codex or another agy) running in the other pane of this agterm split, as peers, through agterm''s pane mailboxes. Use when the user says "chat with claude", "talk to claude", "work with claude", "chat with codex", "talk to codex", "work with codex", "ask codex what it thinks", "work with the other pane", "ask the other agent", or when a message arrives starting with "[peer chat]". Not for a one-shot task handed to another agent, and not for a read-only second opinion.'
+description: 'Hold a back-and-forth conversation with the agent (Claude Code, Codex or another agy) running in the other pane of this agterm split, as peers, through agterm''s pane mailboxes. Use when the user says "chat with claude", "talk to claude", "work with claude", "discuss this with claude", "ask claude what it thinks", "chat with codex", "talk to codex", "work with codex", "discuss this with codex", "ask codex what it thinks", "chat with agy", "work with the other pane", "ask the other agent", or when a message arrives starting with "[peer chat]". Not for a one-shot task handed to another agent, and not for a read-only second opinion.'
 ---
 
 # Mailbox chat, agy side

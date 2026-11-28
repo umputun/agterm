@@ -5,7 +5,9 @@ import importlib.util
 import io
 import json
 import os
+import pwd
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -117,6 +119,17 @@ class StateTest(unittest.TestCase):
 
     def listen_claude(self, pane, pid=None):
         mc.write_json(mc.state_path(f"claude-{pane}.json"), {"pid": pid or os.getpid()})
+
+
+class StateDirTest(unittest.TestCase):
+    def test_state_dir_is_in_the_account_application_support_whatever_home_says(self):
+        # regression: a state dir under the temp dir let sandboxed agents plant what unsandboxed hooks act on
+        code = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('m', sys.argv[1]); "
+                "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.STATE_DIR)")
+        out = subprocess.run([sys.executable, "-c", code, str(SPEC.origin)], capture_output=True, text=True,
+                             env={**os.environ, "HOME": "/tmp/elsewhere", "TMPDIR": "/tmp/elsewhere"}, check=True)
+        self.assertEqual(out.stdout.strip(), os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "Library",
+                                                          "Application Support", "agterm-mailbox-chat"))
 
 
 class ComposeTest(unittest.TestCase):
@@ -345,7 +358,7 @@ class CourierTest(StateTest):
 
     def test_deliver_without_registration_is_refused(self):
         self.use(FakeRun())
-        with self.assertRaisesRegex(mc.ChatError, "no running codex"):
+        with self.assertRaisesRegex(mc.ChatError, "no running codex or agy"):
             mc.Courier(SID, RIGHT).deliver("codex")
 
     def test_deliver_runs_the_given_codex_never_one_from_the_state_file(self):
@@ -826,9 +839,12 @@ def dead_pid():
     return proc.pid
 
 
-def accepted(text):
+ENDPOINT = {"address": "localhost:54022", "token": "t"}
+
+
+def accepted(text, ensure_ascii=True):
     content = f"<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>"
-    return json.dumps({"type": "USER_INPUT", "source": "SYSTEM_SDK", "content": content})
+    return json.dumps({"type": "USER_INPUT", "source": "SYSTEM_SDK", "content": content}, ensure_ascii=ensure_ascii)
 
 
 class AgyTest(StateTest):
@@ -917,7 +933,7 @@ class AgyTest(StateTest):
                 pending = {"ids": ["M1"], "text": "x", "boundary": 1}
                 if accepted_before:
                     pending["accepted"] = True
-                self.register(pid=dead_pid(), pending=pending, endpoint={"address": "a", "token": "t"})
+                self.register(pid=dead_pid(), pending=pending, endpoint=ENDPOINT)
                 Path(self.agy.busy_path).touch()
                 self.hook("PostToolUse")
                 st = self.state()
@@ -1062,6 +1078,24 @@ class AgyTest(StateTest):
         self.hook("Stop")
         self.assertEqual(len(self.fake.rang), 2)
 
+    def test_unicode_line_separators_inside_a_step_do_not_block_acceptance(self):
+        # regression: splitlines() cut a step at a raw U+2028, so the transcript never read whole again
+        self.register()
+        self.mail("one two\u0085three")
+        answer = self.hook("PreInvocation")
+        self.append(accepted(answer["injectSteps"][0]["userMessage"], ensure_ascii=False))
+        self.hook("PostInvocation")
+        self.assertEqual(len(self.acks()), 1)
+
+    def test_an_unreadable_transcript_is_logged_and_stop_does_not_ring(self):
+        self.register(endpoint=ENDPOINT, transcript=os.path.join(self.tmp.name, "missing.jsonl"))
+        self.mail("hello")
+        self.assertEqual(self.hook("PreInvocation"), {})
+        self.hook("Stop")
+        self.assertEqual(self.fake.rang, [])
+        with open(self.agy.log_path, encoding="utf-8") as f:
+            self.assertIn("transcript unreadable", f.read())
+
     def test_stop_without_an_endpoint_reads_no_mailbox(self):
         self.register()
         self.hook("Stop")
@@ -1081,10 +1115,10 @@ class AgyTest(StateTest):
         with self.assertRaisesRegex(mc.ChatError, "unset"):
             self.agy.register("C1", "", "t")
         with self.assertRaisesRegex(mc.ChatError, "no running agy"):
-            self.agy.register("C1", "a", "t")
+            self.agy.register("C1", "localhost:54022", "t")
         self.register()
         with self.assertRaisesRegex(mc.ChatError, "another agy conversation"):
-            self.agy.register("C2", "a", "t")
+            self.agy.register("C2", "localhost:54022", "t")
         self.agy.register("C1", "127.0.0.1:1", "secret")
         self.assertEqual(self.state()["endpoint"], {"address": "127.0.0.1:1", "token": "secret"})
         self.assertEqual(os.stat(self.agy.path).st_mode & 0o777, 0o600)
@@ -1101,18 +1135,46 @@ class AgyTest(StateTest):
         self.assertNotIn("ANTIGRAVITY_CONVERSATION_ID", env)
         self.assertNotIn("ANTIGRAVITY_PROJECT_ID", env)
 
+    def test_ring_ignores_an_endpoint_record_that_is_not_a_loopback_agy(self):
+        # regression: a planted record sent the token to any host the state file named
+        bad = [("remote host", "C1", {"address": "example.com:443", "token": "t"}),
+               ("port zero", "C1", {"address": "localhost:0", "token": "t"}),
+               ("port too big", "C1", {"address": "127.0.0.1:65536", "token": "t"}),
+               ("trailing newline", "C1", {"address": "localhost:1\n", "token": "t"}),
+               ("option conversation", "--title=x", ENDPOINT),
+               ("token with space", "C1", {"address": "[::1]:1", "token": "a b"}),
+               ("non-string token", "C1", {"address": "localhost:1", "token": 7}),
+               ("endpoint not a dict", "C1", "localhost:1")]
+        for name, conv, endpoint in bad:
+            with self.subTest(name):
+                self.register(conversation=conv, endpoint=endpoint)
+                self.assertEqual(self.agy.ring(), {"doorbell": "unregistered"})
+                self.assertEqual(self.fake.rang, [])
+        with open(self.agy.log_path, encoding="utf-8") as f:
+            self.assertIn("invalid endpoint", f.read())
+        for address in ("localhost:1", "127.0.0.1:65535", "[::1]:54022"):
+            with self.subTest(address):
+                self.register(endpoint={"address": address, "token": "0b1c-2d_3"})
+                self.assertEqual(self.agy.ring(), {"doorbell": "rang"})
+
+    def test_register_refuses_an_endpoint_that_is_not_a_loopback_agy(self):
+        self.register()
+        with self.assertRaisesRegex(mc.ChatError, "not a local agy endpoint"):
+            self.agy.register("C1", "example.com:443", "t")
+        self.assertNotIn("endpoint", self.state())
+
     def test_a_failed_ring_raises_and_keeps_the_endpoint(self):
-        self.register(endpoint={"address": "a", "token": "t"})
+        self.register(endpoint=ENDPOINT)
         for result in (done(out=json.dumps({"error": "no such conversation"})), done(1, err="refused")):
             with self.subTest(result=result):
                 self.fake.agy_result = result
                 with self.assertRaisesRegex(mc.ChatError, "send-message failed"):
                     self.agy.ring()
-                self.assertEqual(self.state()["endpoint"], {"address": "a", "token": "t"})
+                self.assertEqual(self.state()["endpoint"], ENDPOINT)
 
     def test_say_to_agy_rings_an_idle_agy_only(self):
-        cases = [("idle", {"endpoint": {"address": "a", "token": "t"}}, False, {"doorbell": "rang"}, 1),
-                 ("busy", {"endpoint": {"address": "a", "token": "t"}}, True, {"doorbell": "busy"}, 0),
+        cases = [("idle", {"endpoint": ENDPOINT}, False, {"doorbell": "rang"}, 1),
+                 ("busy", {"endpoint": ENDPOINT}, True, {"doorbell": "busy"}, 0),
                  ("no endpoint", {}, False, {"doorbell": "unregistered"}, 0)]
         for name, extra, busy, want, rings in cases:
             with self.subTest(name):
@@ -1127,7 +1189,7 @@ class AgyTest(StateTest):
                 self.assertEqual(len(self.fake.rang), rings)
 
     def test_say_reports_a_failed_doorbell_and_keeps_the_mail(self):
-        self.register(endpoint={"address": "a", "token": "t"})
+        self.register(endpoint=ENDPOINT)
         self.fake.agy_result = done(1, err="refused")
         result = mc.say("hello")
         self.assertIn("doorbell to agy failed", result["agy"]["error"])
@@ -1137,13 +1199,13 @@ class AgyTest(StateTest):
         left = mc.Agy(SID, LEFT)
         mc.write_json(left.path, {"session": SID, "conversation": "C9", "transcript": self.transcript,
                                   "pid": os.getpid()})
-        env = {"ANTIGRAVITY_CONVERSATION_ID": "C9", "ANTIGRAVITY_LS_ADDRESS": "a", "ANTIGRAVITY_CSRF_TOKEN": "t"}
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "C9", "ANTIGRAVITY_LS_ADDRESS": "localhost:54022", "ANTIGRAVITY_CSRF_TOKEN": "t"}
         with mock.patch.dict(os.environ, env):
             mc.say("hello")
-        self.assertEqual(mc.read_json(left.path)["endpoint"], {"address": "a", "token": "t"})
+        self.assertEqual(mc.read_json(left.path)["endpoint"], ENDPOINT)
 
     def test_say_from_agy_is_sent_when_its_endpoint_cannot_be_recorded(self):
-        env = {"ANTIGRAVITY_CONVERSATION_ID": "C9", "ANTIGRAVITY_LS_ADDRESS": "a", "ANTIGRAVITY_CSRF_TOKEN": "t"}
+        env = {"ANTIGRAVITY_CONVERSATION_ID": "C9", "ANTIGRAVITY_LS_ADDRESS": "localhost:54022", "ANTIGRAVITY_CSRF_TOKEN": "t"}
         cases = [("unregistered", None), ("write fails", OSError("read-only file system"))]
         for name, error in cases:
             with self.subTest(name), mock.patch.dict(os.environ, env), \
@@ -1157,13 +1219,13 @@ class AgyTest(StateTest):
         self.register()
         self.assertEqual(mc.status(), {"pane": LEFT, "peerPane": RIGHT, "receiver": "agy", "peerBusy": False,
                                        "peerWakeable": False})
-        self.register(endpoint={"address": "a", "token": "t"})
+        self.register(endpoint=ENDPOINT)
         Path(self.agy.busy_path).touch()
         self.assertEqual(mc.status()["peerBusy"], True)
         self.assertEqual(mc.status()["peerWakeable"], True)
 
     def test_deliver_rings_agy_even_while_busy(self):
-        self.register(endpoint={"address": "a", "token": "t"})
+        self.register(endpoint=ENDPOINT)
         Path(self.agy.busy_path).touch()
         self.assertEqual(mc.deliver(SID, RIGHT, "codex"), {"doorbell": "rang"})
         self.register()

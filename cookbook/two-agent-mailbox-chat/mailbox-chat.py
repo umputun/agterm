@@ -16,6 +16,8 @@ import ctypes.util
 import fcntl
 import json
 import os
+import pwd
+import re
 import select
 import stat
 import subprocess
@@ -26,7 +28,9 @@ from collections.abc import Callable
 from typing import Any
 
 AGTERMCTL = os.environ.get("AGTERMCTL") or "agtermctl"
-STATE_DIR = os.path.join(tempfile.gettempdir(), f"agterm-mailbox-chat-{os.getuid()}")
+# outside the temp dirs agent sandboxes may write, since unsandboxed hooks act on what it holds; the account's
+# home, not $HOME, which a command run through an allow rule can set
+STATE_DIR = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "Library", "Application Support", "agterm-mailbox-chat")
 BODY_LIMIT = 64 * 1024
 LABEL = "[peer chat]"
 REPLY_LINE = "If you answer, use mailbox-chat.py say; do not reply only to acknowledge."
@@ -41,6 +45,7 @@ AGY_REPLY_LINE = ("If you answer, use the say command from your mailbox-chat ski
 AGY_DOORBELL = "Chat mail may be waiting for you. If no chat message arrives with this one, do nothing and stop."
 # a headless agy inherits the pane's AGTERM_* and must never take the pane's mail
 AGY_HEADLESS_FLAGS = frozenset({"-p", "--print", "--prompt", "--input-format", "--output-format"})
+AGY_ID = re.compile(r"[0-9A-Za-z][0-9A-Za-z_-]{0,127}")
 # codex global options that take a value, skipped to find its subcommand
 CODEX_VALUE_FLAGS = frozenset({"-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env",
                                "-i", "--image", "-m", "--model", "--local-provider", "-p", "--profile",
@@ -455,10 +460,10 @@ class Courier:
 
     def deliver(self, codex: str) -> int:
         """hand the waiting mail over with the `codex` the caller trusts, never a path from the state file,
-        which a sandboxed agent can write."""
+        whose contents this unsandboxed call would then run."""
         reg = self.registration()
         if reg is None:
-            raise ChatError(f"no running codex has registered pane {self.pane}")
+            raise ChatError(f"no running codex or agy has registered pane {self.pane}")
         with open(state_path(f"codex-{self.pane}.lock"), "a") as lock:
             self.take_lock(lock)
             # the codex may have exited or been replaced while another delivery held the lock
@@ -572,7 +577,8 @@ class Agy:
             if name == "Stop":
                 remove(self.busy_path)
             answer = self.take(st, name == "PreInvocation")
-        if name == "Stop" and st.get("endpoint") and self.new_mail():
+        # a transcript that cannot be read would leave every doorbell turn empty and ring again at its Stop
+        if name == "Stop" and st.get("endpoint") and self.new_mail() and self.transcript_steps(st) is not None:
             self.ring()
         return answer
 
@@ -641,22 +647,22 @@ class Agy:
         end = content.rfind("\n</USER_REQUEST>")
         return end >= 0 and content.startswith(head) and content[len(head):end] == text
 
-    @staticmethod
-    def transcript_steps(st: dict[str, Any]) -> list[dict[str, Any]] | None:
+    def transcript_steps(self, st: dict[str, Any]) -> list[dict[str, Any]] | None:
         """the transcript's steps, one per line; None when it cannot be read whole, since a step still
         being written may be the very acceptance asked about."""
+        steps: list[dict[str, Any]] = []
         try:
             with open(str(st.get("transcript")), encoding="utf-8") as f:
-                lines = f.read().splitlines()
-        except OSError:
-            return None
-        steps: list[dict[str, Any]] = []
-        for line in lines:
-            try:
+                # JSONL ends lines with LF only; splitlines() would also cut a step at a raw U+2028
+                lines = f.read().split("\n")
+            if lines[-1] == "":
+                lines.pop()
+            for line in lines:
                 value = json.loads(line)
-            except ValueError:
-                return None
-            steps.append(value if isinstance(value, dict) else {})
+                steps.append(value if isinstance(value, dict) else {})
+        except (OSError, ValueError) as e:
+            self.log(f"transcript unreadable: {e}")
+            return None
         return steps
 
     def inject(self, st: dict[str, Any], steps: list[dict[str, Any]] | None) -> dict[str, Any]:
@@ -714,9 +720,22 @@ class Agy:
                 raise ChatError(f"pane {self.pane} is registered to another agy conversation; restart agy to chat "
                                 "from this one")
             endpoint = {"address": address, "token": token}
+            if not self.valid_endpoint(conversation, endpoint):
+                raise ChatError("ANTIGRAVITY_LS_ADDRESS or ANTIGRAVITY_CSRF_TOKEN is not a local agy endpoint")
             if st.get("endpoint") != endpoint:
                 st["endpoint"] = endpoint
                 write_json(self.path, st)
+
+    @staticmethod
+    def valid_endpoint(conversation: Any, endpoint: Any) -> bool:
+        """whether a record names agy's own loopback agentapi with plain ids, so the doorbell can neither
+        reach another host nor pass an option to agy."""
+        if not isinstance(endpoint, dict) or not all(isinstance(v, str) for v in
+                                                     (conversation, endpoint.get("address"), endpoint.get("token"))):
+            return False
+        address = re.fullmatch(r"(localhost|127\.0\.0\.1|\[::1\]):([0-9]{1,5})", endpoint["address"])
+        return (address is not None and 1 <= int(address.group(2)) <= 65535
+                and all(AGY_ID.fullmatch(v) for v in (conversation, endpoint["token"])))
 
     def doorbell(self) -> dict[str, Any]:
         """wake agy for mail just posted, unless it is mid-turn and takes it at its next model call."""
@@ -733,11 +752,14 @@ class Agy:
         endpoint = (st or {}).get("endpoint")
         if st is None or not endpoint:
             return {"doorbell": "unregistered"}
+        if not self.valid_endpoint(st.get("conversation"), endpoint):
+            self.log("invalid endpoint record, not rung")
+            return {"doorbell": "unregistered"}
         # an agy sender's own conversation and endpoint must not reach the peer's agentapi call
         env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
         env.update(ANTIGRAVITY_LS_ADDRESS=endpoint["address"], ANTIGRAVITY_CSRF_TOKEN=endpoint["token"])
-        # agy from PATH, never a path from the state file, which a sandboxed agent can write and an allowlisted
-        # send then runs outside its sandbox
+        # agy from PATH, never a path from the state file, since an allowlisted send runs this outside the
+        # sender's sandbox
         res = run(["agy", "agentapi", "send-message", str(st["conversation"]), AGY_DOORBELL], timeout=5, env=env)
         try:
             out = json.loads(res.stdout)
