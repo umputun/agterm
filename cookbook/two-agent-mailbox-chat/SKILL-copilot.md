@@ -19,7 +19,8 @@ CHAT
 ```
 
 Pass the message on stdin through a quoted heredoc, never as an argument, and run the command
-exactly in this form: the recipe's allow rule matches a command that starts with `mailbox-chat.py`.
+exactly in this form, with no variable set in front and no path, so the user sees the plain send
+they approve.
 The script adds the `[peer chat]` label and the reply line itself; do not write either. Put code,
 logs and long lists in a file under `/tmp` and name its path in a short message that still states
 the point.

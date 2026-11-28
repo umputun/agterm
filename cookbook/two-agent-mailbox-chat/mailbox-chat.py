@@ -593,6 +593,9 @@ class Copilot:
         copilot = str(event.get("sessionId") or "")
         mark = self.mark(copilot)
         if mark is None:
+            other = self.mark()
+            if other is not None and float(other.get("until") or 0) > time.time():
+                self.log(f"a stop of conversation {copilot} left the wait of conversation {other.get('copilot')}")
             return None
         if event.get("stop_hook_active"):
             # the last block is still queued behind a prompt the user queued during the wait; sending the
@@ -621,8 +624,8 @@ class Copilot:
             return None
         finally:
             # however this stop ends, a later turn end without another send must not wait, and the peer
-            # must not see peerWaiting
-            if mark.get("until"):
+            # must not see peerWaiting; a newer send's mark is left alone
+            if mark.get("until") and read_json(self.path) == mark:
                 write_json(self.path, {**mark, "until": 0})
         if not messages:
             return None
@@ -1029,18 +1032,13 @@ def deliver(sid: str, pane: str, codex: str) -> dict[str, Any]:
 
 def find_codex_pid(start: int) -> int | None:
     """the nearest ancestor of `start`, itself included, whose command is codex."""
-    return ancestor_pid(start, "codex")
-
-
-def ancestor_pid(start: int, name: str) -> int | None:
-    """the nearest ancestor of `start`, itself included, whose command is `name`."""
     pid = start
     for _ in range(6):
         res = run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], timeout=5)
         parts = res.stdout.split(None, 1)
         if res.returncode != 0 or len(parts) < 2:
             return None
-        if os.path.basename(parts[1].strip()) == name:
+        if os.path.basename(parts[1].strip()) == "codex":
             return pid
         pid = int(parts[0])
         if pid <= 1:
@@ -1228,13 +1226,19 @@ def main(argv: list[str] | None = None) -> int:
     copilot_cmd = sub.add_parser("copilot-hook", help="Copilot CLI hook: hand a reply to the Copilot that asked")
     copilot_cmd.add_argument("event", choices=("stop", "prompt"), help="agentStop or userPromptSubmitted")
     args = parser.parse_args(argv)
-    # Copilot's allow rule cannot name a subcommand of this script, so under Copilot only the chat itself runs:
-    # its tool shell sets the variable, and its hooks, which need copilot-hook, run below the copilot process.
-    # The ancestor check holds when a command clears the variable, which the allow rule still matches.
-    if args.cmd not in ("say", "status") and (
-            os.environ.get("COPILOT_AGENT_SESSION_ID")
-            or (args.cmd != "copilot-hook" and ancestor_pid(os.getppid(), "copilot") is not None)):
+    # a Copilot allow rule or "don't ask again" cannot name a subcommand of this script and also matches it
+    # with a variable set in front, so Copilot's tool shell, which has this variable even when the command
+    # empties it, runs only the chat; Copilot's hooks do not get the variable
+    copilot_shell = "COPILOT_AGENT_SESSION_ID" in os.environ
+    if copilot_shell and args.cmd not in ("say", "status"):
+        if args.cmd == "copilot-hook":
+            sid, pane = os.environ.get("AGTERM_SESSION_ID", ""), os.environ.get("AGTERM_PANE_ID", "")
+            if sid and pane:
+                Copilot(sid, pane).log("copilot-hook refused: it ran with COPILOT_AGENT_SESSION_ID set")
         print(json.dumps({"error": f"{args.cmd} cannot run from Copilot; only say and status can"}))
+        return 1
+    if copilot_shell and args.cmd == "say" and args.file is not None:
+        print(json.dumps({"error": "say --file cannot run from Copilot; pass the message on stdin"}))
         return 1
     if args.cmd == "claude-hook":
         return claude_hook()

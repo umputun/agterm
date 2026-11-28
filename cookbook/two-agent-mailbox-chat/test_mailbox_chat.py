@@ -18,7 +18,6 @@ from unittest import mock
 SPEC = importlib.util.spec_from_file_location("mailbox_chat", Path(__file__).with_name("mailbox-chat.py"))
 mc = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mc)
-ANCESTOR_PID = mc.ancestor_pid
 
 SID = "S1"
 LEFT = "PL"
@@ -101,7 +100,6 @@ class StateTest(unittest.TestCase):
             mock.patch.object(mc, "AGTERMCTL", "agtermctl"),
             mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": SID, "AGTERM_PANE_ID": LEFT}, clear=False),
             mock.patch.object(mc, "find_codex_pid", return_value=None),
-            mock.patch.object(mc, "ancestor_pid", return_value=None),
             # the real reader calls macOS sysctl, which the Linux CI runner's libc lacks
             mock.patch.object(mc, "process_argv", return_value=None),
         ]
@@ -881,28 +879,16 @@ class CopilotTest(StateTest):
                 self.assertEqual(mc.main(["status"]), 0)
         self.assertEqual(fake.queued, [])
 
-    def test_below_copilot_a_cleared_variable_still_runs_only_the_chat(self):
+    def test_an_emptied_variable_still_marks_the_tool_shell(self):
         self.use(FakeRun())
-        with mock.patch.object(mc, "ancestor_pid", side_effect=lambda pid, name: 4242 if name == "copilot" else None):
-            for cmd in (["deliver", "--codex", "/bin/sh"], ["agterm-hook", "--codex", "/bin/sh"], ["agy-register"]):
-                out = io.StringIO()
-                with self.subTest(cmd=cmd), mock.patch("sys.stdout", out), mock.patch("sys.stdin", io.StringIO("{}")):
-                    self.assertEqual(mc.main(cmd), 1)
-                    self.assertIn("cannot run from Copilot", out.getvalue())
-            with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stdin", io.StringIO("{}")):
-                self.assertEqual(mc.main(["copilot-hook", "prompt"]), 0)
-                self.assertEqual(mc.main(["status"]), 0)
-
-    def test_ancestor_pid_walks_up_to_the_named_command(self):
-        tree = {300: "200 /bin/bash", 200: "100 /opt/homebrew/bin/copilot", 100: "1 /bin/zsh"}
-
-        def ps(args, timeout=30, stdin=None, alive=None):
-            line = tree.get(int(args[-1]))
-            return done(out=line + "\n") if line else done(1)
-
-        self.use(ps)
-        self.assertEqual(ANCESTOR_PID(300, "copilot"), 200)
-        self.assertIsNone(ANCESTOR_PID(300, "codex"))
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"COPILOT_AGENT_SESSION_ID": ""}), mock.patch("sys.stdout", out), \
+                mock.patch("sys.stdin", io.StringIO("{}")):
+            self.assertEqual(mc.main(["copilot-hook", "prompt"]), 1)
+            self.assertEqual(mc.main(["deliver", "--codex", "/bin/sh"]), 1)
+            self.assertEqual(mc.main(["say", "--file", "/etc/hosts"]), 1)
+        self.assertIn("pass the message on stdin", out.getvalue())
+        self.assertIn("copilot-hook refused", Path(mc.state_path(f"copilot-{LEFT}.log")).read_text())
 
     def test_say_from_other_agents_leaves_no_copilot_mark(self):
         self.use(FakeRun())
@@ -996,6 +982,37 @@ class CopilotTest(StateTest):
         fake = CopilotRun(mailboxes={f"{SID}:{LEFT}": [{"id": "M1", "body": "x"}]})
         self.await_reply()
         self.assertIsNotNone(self.stop(fake))
+
+    def test_stop_leaves_a_newer_send_mark_alone(self):
+        fake = CopilotRun(mailboxes={f"{SID}:{LEFT}": [{"id": "M1", "body": mc.compose("hello")}]})
+        self.await_reply()
+
+        def run(args, timeout=30, stdin=None, alive=None):
+            self.await_reply(until=300)
+            return fake(args, timeout, stdin, alive)
+
+        self.use(run)
+        with mock.patch.object(mc.time, "monotonic", lambda: fake.clock):
+            mc.Copilot(SID, LEFT).stop(self.event())
+        self.assertTrue(mc.Copilot(SID, LEFT).waiting())
+
+    def test_stop_of_another_conversation_logs_the_wait_it_left(self):
+        self.use(CopilotRun())
+        self.await_reply(copilot="C2")
+        self.assertIsNone(mc.Copilot(SID, LEFT).stop(self.event()))
+        self.assertIn("left the wait of conversation C2", Path(mc.state_path(f"copilot-{LEFT}.log")).read_text())
+
+    def test_queued_user_turn_that_sends_keeps_its_wait_for_the_next_stop(self):
+        fake = CopilotRun(mailboxes={f"{SID}:{LEFT}": [{"id": "M1", "body": mc.compose("hello")}]})
+        self.await_reply()
+        reason = self.stop(fake)
+        mc.Copilot(SID, LEFT).prompt(self.prompted("a prompt the user queued"))
+        self.await_reply()
+        self.assertIsNone(self.stop(fake, stop_hook_active=True))
+        self.assertTrue(mc.Copilot(SID, LEFT).waiting())
+        mc.Copilot(SID, LEFT).prompt(self.prompted(reason))
+        fake.mailboxes[f"{SID}:{LEFT}"] = [{"id": "M2", "body": mc.compose("reply to the queued send")}]
+        self.assertIn("queued send", self.stop(fake, stop_hook_active=True))
 
     def test_ctrl_c_before_the_hook_started_cancels_the_wait(self):
         Path(self.transcript).write_text('{"type":"user.message","data":{}}\n{"type":"assistant.turn_end"}\n'

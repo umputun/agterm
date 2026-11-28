@@ -101,7 +101,7 @@ agterm 0.40.0 or later, which added the per-pane message bus (`agtermctl msg`). 
     }}
     ```
 
-12. For Copilot, let it run the send without asking: start it with `--allow-tool='shell(mailbox-chat.py:*)'`, in a shell alias or function, not a launcher script, so that a resume recipe such as [copilot-session-resume](../copilot-session-resume/) still wraps it. The rule matches a command that starts with `mailbox-chat.py`, so a `./mailbox-chat.py` in the workspace still asks. Copilot cannot narrow such a rule to one subcommand of a script, so the script itself runs only `say` and `status` when Copilot's shell calls it.
+12. Copilot asks before each send, a send from a reply turn included, in its Manual Approval mode; its Assisted Permissions mode may approve the send itself. Answer it each time. Do not start Copilot with `--allow-tool='shell(mailbox-chat.py:*)'` or answer "don't ask again" unless you trust everything Copilot reads in that repository: Copilot cannot narrow such a rule to one subcommand of a script, and it also matches the command with a variable set in front, so `AGTERMCTL=./tool mailbox-chat.py status` would run `./tool` without asking. Under Copilot the script runs only `say` with stdin and `status`, but it cannot refuse what such a variable changes.
 
 If your `agtermctl` is not on `PATH` under that name, set `AGTERMCTL` to its full path in both agents' environments.
 
