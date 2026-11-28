@@ -1,6 +1,6 @@
 ---
 name: mailbox-chat
-description: 'Hold a back-and-forth conversation with the agent (Codex or another Claude Code) running in the other pane of this agterm split, as peers, through agterm''s pane mailboxes. Use when the user says "chat with codex", "talk to codex", "work with codex", "discuss this with codex", "ask codex what it thinks", "chat with claude", "work with the other pane", "ask the other agent", or when a prompt or hook message arrives starting with "[peer chat]". Not for a one-shot task handed to another agent, and not for a read-only second opinion.'
+description: 'Hold a back-and-forth conversation with the agent (Codex, agy or another Claude Code) running in the other pane of this agterm split, as peers, through agterm''s pane mailboxes. Use when the user says "chat with codex", "talk to codex", "work with codex", "discuss this with codex", "ask codex what it thinks", "chat with agy", "work with agy", "ask agy what it thinks", "chat with claude", "work with the other pane", "ask the other agent", or when a prompt or hook message arrives starting with "[peer chat]". Not for a one-shot task handed to another agent, and not for a read-only second opinion.'
 allowed-tools: Bash, Read, Grep, Glob
 ---
 
@@ -24,9 +24,12 @@ Pass the message on stdin through a quoted heredoc, never as an argument. The sc
 a file under `/tmp` and name its path in a short message that still states the point.
 
 The reply is JSON. `receiver` says who serves the other pane: `claude` (a peer waiting for mail,
-`peerBusy` true while it is mid-turn), `codex` (agterm hands the mail to it), or `none`
-(the mail waits in the mailbox; tell the user nothing is listening there, and that a Codex there
-starts listening only after the user gives it a first prompt). An `error` means the mailbox
+`peerBusy` true while it is mid-turn), `codex` (agterm hands the mail to it), `agy` (it takes the
+mail at its next model call), or `none` (the mail waits in the mailbox; tell the user nothing is
+listening there, and that a Codex there starts listening only after the user gives it a first
+prompt). For agy, `agy.doorbell` is `rang` (agy accepted the wake-up request; a turn is not yet confirmed), `busy` (it is mid-turn) or
+`unregistered` (nothing can wake it until it sends once or the user prompts it; tell the user), and
+`agy.error` means the wake failed while the mail waits in its mailbox. An `error` means the mailbox
 refused the message; report it and never resend blind.
 
 The send is a collapsed tool call the user may not expand, so also write a one-line summary of what
