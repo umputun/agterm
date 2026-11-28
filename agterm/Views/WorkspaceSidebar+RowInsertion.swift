@@ -3,7 +3,7 @@ import AppKit
 /// Session rows added or removed under unchanged containers are applied in place rather than by `reloadData`.
 /// A reload re-parents every row view into the outline, and macOS 27 AppKit leaves a stale
 /// `_effectiveSemanticContext` and `_effectiveGlassMaterialContext` dependency on the outline per re-parent and never
-/// prunes it, so a full reload per session add or close grew the outline by two entries per visible row, unbounded.
+/// prunes it, so every full reload grows the outline by two entries per visible row, without bound.
 extension WorkspaceSidebar.Coordinator {
     /// The child ids of every container row, keyed by its id, the outline root under nil. A workspace is always a
     /// container; a session only while it holds companions, so a first or last companion changes the key set.

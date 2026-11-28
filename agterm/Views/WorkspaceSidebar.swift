@@ -592,54 +592,42 @@ struct WorkspaceSidebar: NSViewRepresentable {
             (outline as? SidebarOutlineView)?.listsSessionsFlat = !rendersWorkspaceRows
             applySidebarContentInset(outline.enclosingScrollView)
 
-            // flat flagged list: non-expandable session rows; no workspace nodes, so they leave the cache.
-            if !rendersWorkspaceRows {
-                var seen = Set<UUID>()
+            var seen = Set<UUID>()
+            if rendersWorkspaceRows {
+                var newRoots: [SidebarNode] = []
+                for (workspace, sessions) in workspaceProjection {
+                    seen.formUnion(sessions.map(\.id))
+                    guard !workspace.isRoot else {
+                        newRoots.append(contentsOf: sessionNodes(for: sessions))
+                        continue
+                    }
+                    let wsNode = node(for: workspace.id, kind: .workspace)
+                    seen.insert(workspace.id)
+                    wsNode.children = sessionNodes(for: sessions)
+                    newRoots.append(wsNode)
+                }
+                roots = newRoots
+
+                // keep the tracked set in step with the model: drop ids for workspaces that no longer exist,
+                // then pick up any the model reports expanded — a runtime-added workspace defaults
+                // `isExpanded == true`, so it renders open, while a user-collapsed one and a reveal's
+                // already-present id are undisturbed (formUnion only adds).
+                expandedWorkspaceIDs.formIntersection(Set(store.namedWorkspaces.map(\.id)))
+                expandedWorkspaceIDs.formUnion(store.namedWorkspaces.filter(\.isExpanded).map(\.id))
+                let sessions = store.workspaces.flatMap(\.sessions)
+                expandedParentIDs.formIntersection(Set(sessions.map(\.id)))
+                expandedParentIDs.formUnion(sessions.filter(\.isExpanded).map(\.id))
+            } else {
+                // flat flagged list: non-expandable session rows; no workspace nodes, so they leave the cache.
                 roots = store.orderedFlaggedSessions.map { session in
                     seen.insert(session.id)
                     let row = node(for: session.id, kind: .session)
                     row.children = []
                     return row
                 }
-                nodeCache = nodeCache.filter { seen.contains($0.key) }
-                outline.reloadData()
-                updateEmptyState()
-                return
-            }
-
-            var seen = Set<UUID>()
-            var newRoots: [SidebarNode] = []
-            for (workspace, sessions) in workspaceProjection {
-                seen.formUnion(sessions.map(\.id))
-                guard !workspace.isRoot else {
-                    newRoots.append(contentsOf: sessionNodes(for: sessions))
-                    continue
-                }
-                let wsNode = node(for: workspace.id, kind: .workspace)
-                seen.insert(workspace.id)
-                wsNode.children = sessionNodes(for: sessions)
-                newRoots.append(wsNode)
             }
             nodeCache = nodeCache.filter { seen.contains($0.key) }
-            roots = newRoots
 
-            // keep the tracked set in step with the model: drop ids for workspaces that no longer exist,
-            // then pick up any the model reports expanded — a runtime-added workspace defaults
-            // `isExpanded == true`, so it renders open, while a user-collapsed one and a reveal's
-            // already-present id are undisturbed (formUnion only adds).
-            expandedWorkspaceIDs.formIntersection(Set(store.namedWorkspaces.map(\.id)))
-            expandedWorkspaceIDs.formUnion(store.namedWorkspaces.filter(\.isExpanded).map(\.id))
-            let sessions = store.workspaces.flatMap(\.sessions)
-            expandedParentIDs.formIntersection(Set(sessions.map(\.id)))
-            expandedParentIDs.formUnion(sessions.filter(\.isExpanded).map(\.id))
-
-            // restore expansion from the tracked set, not the live outline state, which forgets every
-            // workspace a flagged-mode reload left out. A filter applied to a SINGLE marked workspace also force-expands it — a
-            // "zoom in", so its sessions show even from a collapsed row. The force stops at one member on
-            // purpose: with a working SET the tree is a list of workspaces, not a zoom, and re-expanding
-            // every member on each rebuild (any session add/close/move re-shapes it) would undo the user's
-            // collapse while `tree` still reported it `collapsed`. The re-apply is a VIEW restore, so
-            // suppress the persist: a marked-but-collapsed workspace keeps its persisted collapse.
             let columns = (outline as? SidebarOutlineView).map { [$0.reservesDisclosureColumn, $0.listsSessionsFlat] }
             applyingSelection = true
             let inPlace = !fullReload && columns == renderedColumns
@@ -654,6 +642,18 @@ struct WorkspaceSidebar: NSViewRepresentable {
             } else {
                 outline.reloadData()
             }
+            guard rendersWorkspaceRows else {
+                updateEmptyState()
+                return
+            }
+
+            // restore expansion from the tracked set, not the live outline state, which forgets every
+            // workspace a flagged-mode reload left out. A filter applied to a SINGLE marked workspace also force-expands it — a
+            // "zoom in", so its sessions show even from a collapsed row. The force stops at one member on
+            // purpose: with a working SET the tree is a list of workspaces, not a zoom, and re-expanding
+            // every member on each rebuild (any session add/close/move re-shapes it) would undo the user's
+            // collapse while `tree` still reported it `collapsed`. The re-apply is a VIEW restore, so
+            // suppress the persist: a marked-but-collapsed workspace keeps its persisted collapse.
             suppressExpansionPersist = true
             // flagged mode ignores the focus filter, so its tree never zooms to the marked workspace.
             let forceExpanded = store.sidebarMode == .tree ? store.soleFocusedWorkspaceID : nil

@@ -102,8 +102,8 @@ paths:
   themes render invisible text. Rename restoration also uses row-view selection.
 - `SidebarOutlineView.acceptsFirstResponder` is false so clicks select without terminal-to-outline focus
   bounce and pill flicker. Reconcile `TreeShape` changes with full reload and `RowContent` changes per row,
-  except rows only added or removed under unchanged containers, which go in place: on macOS 27 every row view a
-  reload re-parents leaves a stale dependency on the outline that AppKit never prunes (`WorkspaceSidebar+RowInsertion`).
+  except rows only added or removed under unchanged containers, which go in place
+  (`WorkspaceSidebar+RowInsertion.swift` owns why).
   Inline rename uses theme foreground/background, then restores selection-aware colors. Visual tint cases
   are manual-only.
 
