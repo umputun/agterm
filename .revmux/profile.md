@@ -6,26 +6,39 @@ A native macOS terminal, SwiftUI over libghostty, with a workspace-to-session si
 control API driven by the bundled `agtermctl` over a local unix socket. Shipped as a signed and
 notarized `.app` on Homebrew, plus a static site at agterm.com. One maintainer, no on-call.
 
+Sessions can also be remote: attached from another Mac, or served by `agterm-server`, a static Linux
+binary the user installs on his own host over ssh.
+
 Two modules. `agtermCore` is a host-free SwiftPM package under Swift 6 complete concurrency checking
 with no Xcode, GhosttyKit, AppKit, Metal or CoreGraphics dependency, holding the model, persistence,
-parsing, validation, routing, response shaping and static catalogs. The app target is the side-effect
-adapter: the SwiftUI shell, the AppKit sidebar, and the C boundary to libghostty.
+parsing, validation, routing, response shaping and static catalogs. It is also a `.library` product
+consumed by the `agterm-linux` fork, so a `public` symbol can have a caller outside this repo. The app
+target is the side-effect adapter: the SwiftUI shell, the AppKit sidebar, and the C boundary to
+libghostty.
 
 ## What a real failure looks like here
 
 A user's terminal session becomes unusable or is lost: a pane that stops painting, a session that
 restores without its shell environment, a spawned command that never runs, a control command that
 lands on the wrong session, a crash at the libghostty C boundary. Persisted window and session state
-being corrupted is the closest thing to data loss.
+being corrupted, or a live session's zmx daemon killed with its running programs, is the closest thing
+to data loss.
+
+Remotely, the same failures plus: an ask, page or overlay routed to the wrong viewer under the
+pane-lead and presenter fallback rules, a Mac and a server (or two Macs) of different versions that stop understanding each other's
+frames, and a feature that works locally with no remote path at all.
 
 libghostty is called through a C boundary from an `@unchecked Sendable` callbacks type, not a
 main-actor one, so use-after-free and cross-thread access there are real and have shipped before.
 
 ## Blast radius
 
-One user per install, recoverable by relaunch. No server, no customer data, nothing irreversible.
+One user per install, on his own Macs and Linux hosts. No hosted service, no customer data. Most
+failures are recoverable by relaunch; killed daemons and corrupted state are not.
 A bad release reaches everyone on Homebrew until the next one, which raises the bar for anything in
-the launch, restore or surface-lifecycle paths specifically.
+the launch, restore or surface-lifecycle paths specifically. Macs and servers upgrade independently:
+preserve supported wire behavior across versions, and source compatibility for downstream users of
+`agtermCore`.
 
 ## Reporting bar
 
@@ -33,8 +46,9 @@ Severity follows user-visible consequence: critical for data loss or a broken pr
 wrong results or a broken secondary path, minor otherwise. Documentation inaccuracies are never
 critical or major.
 
-macOS is the only platform, so POSIX portability is not a finding on its own, and a shellcheck SC3xxx
-on a shipped script is a lint gate rather than a runtime defect.
+The app and the cookbook recipes run only on macOS, so POSIX portability there is not a finding on its
+own, and a shellcheck SC3xxx on such a script is a lint gate rather than a runtime defect. Scripts that run
+on an agterm-server host are Linux code and are held to it.
 
 ## Deliberate conventions, not defects
 

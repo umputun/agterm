@@ -29,7 +29,7 @@ extension Session.Overlay {
 
     struct Submit: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Answer an HTML overlay with a value and close it, as its page would; a waiting --block prints the value.")
+            abstract: "Answer an HTML overlay with a value and close it, as its page would; a waiting --block prints the outcome JSON carrying it.")
         @Option(name: .long, help: "The answer handed back to the caller; empty is a real answer.") var value: String
         @Option(name: .long, help: "Answer that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
         var pane: String?

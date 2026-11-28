@@ -1455,7 +1455,7 @@ error keeps those names for compatibility.
   `--page cannot be combined with --pane`.
 - `session overlay submit --value TEXT [--pane left|right] [--target] [--window W]` — answer an HTML page
   with TEXT (empty is a real answer) and close it, as its `session.overlay.submit` control does; a
-  `--block` caller prints it. Errors `no overlay`, `the overlay is not an html page`, and on the presenting
+  `--block` caller prints the outcome JSON carrying it. Errors `no overlay`, `the overlay is not an html page`, and on the presenting
   Mac, for a page shown there for another Mac, `submit on the Mac that opened the page` (the page stays open).
 - `session overlay result [--pane left|right] [--target] [--window W]` — returns `result.exitCode` once
   the overlay has closed. Errors `overlay still running` while up, `no overlay result` if none ran.
