@@ -31,6 +31,12 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
             outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? SidebarNode)?.id }
         }
 
+        func accessibilityLabel(ofSession id: UUID) throws -> String? {
+            let row = try XCTUnwrap((0..<outline.numberOfRows).first { (outline.item(atRow: $0) as? SidebarNode)?.id == id })
+            let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView)
+            return try XCTUnwrap(cell.textField).accessibilityLabel()
+        }
+
         func badge(ofWorkspace id: UUID) -> Int? {
             let row = (0..<outline.numberOfRows).first { (outline.item(atRow: $0) as? SidebarNode)?.id == id }
             return row.flatMap { outline.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SidebarCellView }?.badge.count
@@ -210,6 +216,31 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
         sidebar.update()
         XCTAssertEqual(sidebar.rows, ["s:b1 : Beta"])
         XCTAssertTrue(add.isHiddenOrHasHiddenAncestor)
+        XCTAssertEqual(sidebar.outline.reloads, reloads)
+    }
+
+    func testFlatListDropsTheCompanionLabelWhenItsParentCloses() throws {
+        let (store, sidebar, log) = try mountFlatListWithFlaggedCompanion()
+        let reloads = sidebar.outline.reloads
+        let a1 = try XCTUnwrap(store.workspaces.first?.sessions.first)
+
+        _ = store.closeExactly([a1.id])
+        sidebar.update()
+
+        XCTAssertEqual(sidebar.rows, ["s:c1 : Gamma", "s:log : Alpha"])
+        XCTAssertNil(try sidebar.accessibilityLabel(ofSession: log.id))
+        XCTAssertEqual(sidebar.outline.reloads, reloads)
+    }
+
+    func testFlatListDropsTheCompanionLabelWhenItIsPromoted() throws {
+        let (store, sidebar, log) = try mountFlatListWithFlaggedCompanion()
+        let reloads = sidebar.outline.reloads
+
+        try store.promoteCompanion(log.id, to: .afterOwnGroup).get()
+        sidebar.update()
+
+        XCTAssertEqual(sidebar.rows, ["s:a1 : Alpha", "s:c1 : Gamma", "s:log : Alpha"])
+        XCTAssertNil(try sidebar.accessibilityLabel(ofSession: log.id))
         XCTAssertEqual(sidebar.outline.reloads, reloads)
     }
 
@@ -523,6 +554,18 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
         store.removeWorkspace(try XCTUnwrap(store.namedWorkspaces.first).id)
 
         XCTAssertEqual(mount(store).rows, ["s:t1", "s:t2"])
+    }
+
+    private func mountFlatListWithFlaggedCompanion() throws -> (AppStore, Sidebar, Session) {
+        let store = try seededStore()
+        let a1 = try XCTUnwrap(store.workspaces.first?.sessions.first)
+        let log = try store.addCompanion(to: a1.id, options: CompanionOptions(name: "log", select: false)).get()
+        store.setFlag(true, forSession: log.id)
+        store.setSidebarMode(.flagged)
+        let sidebar = mount(store)
+        XCTAssertEqual(sidebar.rows, ["s:a1 : Alpha", "s:c1 : Gamma", "s:a1 › log : Alpha"])
+        XCTAssertEqual(try sidebar.accessibilityLabel(ofSession: log.id), "companion")
+        return (store, sidebar, log)
     }
 
     private func assertFlaggedListEditsInPlace(layout: FlaggedViewLayout) throws {

@@ -441,6 +441,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
             /// The row's own tint, so a recolor or a clear reloads just that row.
             var tint: SidebarTint?
             var foldedAttention: [CompanionStatus] = []
+            // a text-only relabel leaves the companion accessibility label stale
+            var companion = false
             /// info is the shown info line; a change reloads the row and re-asks its height.
             var info: [SessionInfoSpan]?
 
@@ -557,7 +559,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                        unseen: effectiveUnseen(session.unseenCount),
                        indicator: session.agentIndicator, flagged: session.flagged,
                        focusMember: false, presentationNotice: presentationNotice(for: session), tint: session.tint,
-                       foldedAttention: foldedAttention(forSession: session.id),
+                       foldedAttention: foldedAttention(forSession: session.id), companion: session.parentID != nil,
                        info: sessionInfo(for: session))
         }
 
