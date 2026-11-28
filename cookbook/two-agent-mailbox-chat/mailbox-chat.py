@@ -4,7 +4,8 @@
 `say` puts a message into the other pane's mailbox. A Claude Code receiver picks it up through an
 asyncRewake hook (`claude-hook`). A Codex receiver is registered by its SessionStart hook
 (`codex-hook`), and agterm's `on message` hook (`agterm-hook`) hands its mail to that thread with
-`codex queue`. Nothing is typed into either composer.
+`codex queue`. An agy receiver takes its mail at each model call through its hooks (`agy-hook`), and
+`say` wakes an idle agy through its agentapi. Nothing is typed into either composer.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import ctypes.util
 import fcntl
 import json
 import os
+import pwd
+import re
 import select
 import stat
 import subprocess
@@ -25,7 +28,9 @@ from collections.abc import Callable
 from typing import Any
 
 AGTERMCTL = os.environ.get("AGTERMCTL") or "agtermctl"
-STATE_DIR = os.path.join(tempfile.gettempdir(), f"agterm-mailbox-chat-{os.getuid()}")
+# outside the temp dirs agent sandboxes may write, since unsandboxed hooks act on what it holds; the account's
+# home, not $HOME, which a command run through an allow rule can set
+STATE_DIR = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "Library", "Application Support", "agterm-mailbox-chat")
 BODY_LIMIT = 64 * 1024
 LABEL = "[peer chat]"
 REPLY_LINE = "If you answer, use mailbox-chat.py say; do not reply only to acknowledge."
@@ -33,6 +38,14 @@ WAIT_ROUND_SECONDS = 30
 # how often a waiter checks that its Claude Code still reads it, so a successor never waits long for the lock
 POLL_SECONDS = 0.5
 WAKE = 2
+# the agy-facing reply line: agy's allow rule matches only the installed path its skill names
+AGY_REPLY_LINE = ("If you answer, use the say command from your mailbox-chat skill, with its full path and "
+                  "BypassSandbox; do not reply only to acknowledge.")
+# sent through agy's agentapi to wake an idle agy; the mail itself goes in at PreInvocation
+AGY_DOORBELL = "Chat mail may be waiting for you. If no chat message arrives with this one, do nothing and stop."
+# a headless agy inherits the pane's AGTERM_* and must never take the pane's mail
+AGY_HEADLESS_FLAGS = frozenset({"-p", "--print", "--prompt", "--input-format", "--output-format"})
+AGY_ID = re.compile(r"[0-9A-Za-z][0-9A-Za-z_-]{0,127}")
 # codex global options that take a value, skipped to find its subcommand
 CODEX_VALUE_FLAGS = frozenset({"-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env",
                                "-i", "--image", "-m", "--model", "--local-provider", "-p", "--profile",
@@ -48,13 +61,15 @@ class Gone(Exception):
 
 
 def run(args: list[str], timeout: float = 30, stdin: str | None = None,
-        alive: Callable[[], bool] | None = None) -> subprocess.CompletedProcess:
+        alive: Callable[[], bool] | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """runs a command; with `alive` (and no stdin), never starts it and kills it once `alive` turns false."""
     if alive is None:
-        return subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=timeout, check=False)
+        return subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=timeout, check=False,
+                              env=env)
     if not alive():
         raise Gone
-    proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            env=env)
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -124,6 +139,14 @@ def remove(path: str) -> None:
     try:
         os.remove(path)
     except FileNotFoundError:
+        pass
+
+
+def append_log(path: str, msg: str) -> None:
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("{} pid={} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), msg))
+    except OSError:
         pass
 
 
@@ -313,11 +336,7 @@ class Waiter:
             return 0
 
     def log(self, msg: str) -> None:
-        try:
-            with open(self.log_path, "a", encoding="utf-8") as f:
-                f.write("{} pid={} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), msg))
-        except OSError:
-            pass
+        append_log(self.log_path, msg)
 
     def serve(self) -> int:
         with open(self.lock_path, "a") as lock:
@@ -436,23 +455,22 @@ class Courier:
             return None
         return reg
 
-    def register(self, thread: str, pid: int, executable: str | None) -> None:
-        reg: dict[str, Any] = {"session": self.sid, "thread": thread, "pid": pid}
-        if executable:
-            reg["codex"] = executable
-        write_json(self.path, reg)
+    def register(self, thread: str, pid: int) -> None:
+        write_json(self.path, {"session": self.sid, "thread": thread, "pid": pid})
 
-    def deliver(self) -> int:
+    def deliver(self, codex: str) -> int:
+        """hand the waiting mail over with the `codex` the caller trusts, never a path from the state file,
+        whose contents this unsandboxed call would then run."""
         reg = self.registration()
         if reg is None:
-            raise ChatError(f"no running codex has registered pane {self.pane}")
+            raise ChatError(f"no running codex or agy has registered pane {self.pane}")
         with open(state_path(f"codex-{self.pane}.lock"), "a") as lock:
             self.take_lock(lock)
             # the codex may have exited or been replaced while another delivery held the lock
             reg = self.registration()
             if reg is None:
                 raise ChatError(f"the codex in pane {self.pane} exited before delivery")
-            return self.drain(reg)
+            return self.drain(reg, codex)
 
     def take_lock(self, lock: Any) -> None:
         deadline = time.monotonic() + self.LOCK_SECONDS
@@ -465,10 +483,8 @@ class Courier:
                     raise ChatError(f"another delivery held the lock for {self.LOCK_SECONDS}s") from None
                 time.sleep(0.2)
 
-    def drain(self, reg: dict[str, Any]) -> int:
+    def drain(self, reg: dict[str, Any], codex: str) -> int:
         identity = f"{self.sid}:{self.pane}"
-        # agterm's event hook runs with the app's PATH, which rarely holds an npm or nvm codex
-        codex = str(reg.get("codex") or "codex")
         delivered = 0
         while True:
             out = agtermctl("msg", "read", "--json", "--as", identity)
@@ -487,33 +503,342 @@ class Courier:
                 delivered += 1
 
 
+class Agy:
+    """the agy receiver for one pane: one hook on agy's SessionStart, PreInvocation, PostToolUse,
+    PostInvocation and Stop, never PreToolUse, where agy reads the hook's `{}` as a denial of the tool.
+    """
+
+    LOCK_SECONDS = 30
+
+    def __init__(self, sid: str, pane: str) -> None:
+        self.sid = sid
+        self.pane = pane
+        self.path = state_path(f"agy-{pane}.json")
+        self.busy_path = state_path(f"agy-{pane}.busy")
+        self.lock_path = state_path(f"agy-{pane}.lock")
+        self.log_path = state_path(f"agy-{pane}.log")
+
+    def state(self) -> dict[str, Any] | None:
+        """the pane's stored registration, its agy alive or not."""
+        st = read_json(self.path)
+        if not st or st.get("session") != self.sid or not st.get("conversation"):
+            return None
+        return st
+
+    def registration(self) -> dict[str, Any] | None:
+        """the registration of a live agy in this pane; None when there is none or its agy exited."""
+        st = self.state()
+        return st if st is not None and pid_alive(st.get("pid")) else None
+
+    def busy(self) -> bool:
+        return os.path.exists(self.busy_path)
+
+    def log(self, msg: str) -> None:
+        append_log(self.log_path, msg)
+
+    def take_lock(self, lock: Any, wait: bool) -> bool:
+        """a hook never waits: agy's turn must not stall, and skipped work happens at the next hook."""
+        deadline = time.monotonic() + self.LOCK_SECONDS
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except OSError:
+                if not wait:
+                    return False
+                if time.monotonic() >= deadline:
+                    raise ChatError(f"another agy delivery held the lock for {self.LOCK_SECONDS}s") from None
+                time.sleep(0.2)
+
+    @staticmethod
+    def interactive(pid: int) -> bool:
+        """whether pid is an interactive agy; an unreadable argv counts as headless."""
+        argv = process_argv(pid)
+        if not argv or os.path.basename(argv[0]) != "agy":
+            return False
+        return argv[1:2] != ["acp"] and not any(a.split("=", 1)[0] in AGY_HEADLESS_FLAGS for a in argv[1:])
+
+    def hook(self, event: dict[str, Any], pid: int) -> dict[str, Any]:
+        """the answer agy expects from a hook: injected mail at PreInvocation, else nothing.
+
+        PreInvocation marks agy busy and Stop clears the mark before it reads the mailbox, while a
+        sender posts before it reads the mark, so mail posted as a turn ends is rung for by one or both.
+        """
+        name = event.get("hookEventName")
+        with open(self.lock_path, "a") as lock:
+            if not self.take_lock(lock, wait=False):
+                return {}
+            st = self.claim(event, pid)
+            if st is None:
+                return {}
+            if name == "PreInvocation":
+                with open(self.busy_path, "w"):
+                    pass
+            if name == "Stop":
+                remove(self.busy_path)
+            answer = self.take(st, name == "PreInvocation")
+        # a transcript that cannot be read would leave every doorbell turn empty and ring again at its Stop
+        if name == "Stop" and st.get("endpoint") and self.new_mail() and self.transcript_steps(st) is not None:
+            self.ring()
+        return answer
+
+    def claim(self, event: dict[str, Any], pid: int) -> dict[str, Any] | None:
+        """the registration this hook's agy owns, registering it when no live agy holds the pane.
+
+        Any event registers, since a resumed agy fires no SessionStart. A new process on the same
+        conversation keeps the pending batch, so an injection agy already accepted is acked, not sent
+        again; the endpoint belonged to the old process.
+        """
+        conv = event.get("conversationId")
+        if not conv:
+            return None
+        st = self.state()
+        if st is not None and pid_alive(st.get("pid")):
+            return st if st.get("pid") == pid and st.get("conversation") == conv else None
+        transcript = event.get("transcriptPath")
+        if not transcript:
+            return None
+        new: dict[str, Any] = {"session": self.sid, "conversation": conv, "transcript": transcript, "pid": pid}
+        if st is not None and st.get("conversation") == conv and st.get("pending"):
+            new["pending"] = st["pending"]
+        write_json(self.path, new)
+        remove(self.busy_path)
+        return new
+
+    def take(self, st: dict[str, Any], inject: bool) -> dict[str, Any]:
+        """reconcile the pending batch and, at PreInvocation, inject the waiting mail.
+
+        One transcript snapshot serves the reconciliation and the next boundary; with a batch pending,
+        one that cannot be read whole decides nothing.
+        """
+        steps = None
+        if st.get("pending"):
+            steps = self.transcript_steps(st)
+            if steps is None:
+                return {}
+            self.reconcile(st, steps)
+        return self.inject(st, steps) if inject else {}
+
+    def reconcile(self, st: dict[str, Any], steps: list[dict[str, Any]]) -> None:
+        """ack the pending batch once the transcript shows agy accepted it.
+
+        Accepted means a new SDK user step after the recorded boundary carries exactly the batch, so an
+        older copy of the same text cannot ack a new batch. A failed ack is retried by the next hook,
+        never injected again.
+        """
+        pending = st["pending"]
+        if not pending.get("accepted"):
+            if not any(self.accepts(step, pending["text"]) for step in steps[pending["boundary"]:]):
+                return
+            pending["accepted"] = True
+            write_json(self.path, st)
+        agtermctl("msg", "ack", "--as", f"{self.sid}:{self.pane}", *pending["ids"])
+        self.log(f"accepted {pending['ids']}")
+        st.pop("pending")
+        write_json(self.path, st)
+
+    @staticmethod
+    def accepts(step: dict[str, Any], text: str) -> bool:
+        if step.get("type") != "USER_INPUT" or step.get("source") != "SYSTEM_SDK":
+            return False
+        # agy appends its own blocks after the request, and the body itself may quote the closing tag
+        content = str(step.get("content") or "")
+        head = "<USER_REQUEST>\n"
+        end = content.rfind("\n</USER_REQUEST>")
+        return end >= 0 and content.startswith(head) and content[len(head):end] == text
+
+    def transcript_steps(self, st: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """the transcript's steps, one per line; None when it cannot be read whole, since a step still
+        being written may be the very acceptance asked about."""
+        steps: list[dict[str, Any]] = []
+        try:
+            with open(str(st.get("transcript")), encoding="utf-8") as f:
+                # JSONL ends lines with LF only; splitlines() would also cut a step at a raw U+2028
+                lines = f.read().split("\n")
+            if lines[-1] == "":
+                lines.pop()
+            for line in lines:
+                value = json.loads(line)
+                steps.append(value if isinstance(value, dict) else {})
+        except (OSError, ValueError) as e:
+            self.log(f"transcript unreadable: {e}")
+            return None
+        return steps
+
+    def inject(self, st: dict[str, Any], steps: list[dict[str, Any]] | None) -> dict[str, Any]:
+        """inject every unacked message as one user message, recorded as the pending batch.
+
+        A pending batch still here at PreInvocation was not accepted, since agy writes an accepted
+        injection before the model call that follows it, so it goes again with any newer mail.
+        """
+        messages = (agtermctl("msg", "read", "--json", "--as", f"{self.sid}:{self.pane}").get("result") or {}).get(
+            "messages") or []
+        if not messages:
+            if st.pop("pending", None) is not None:
+                write_json(self.path, st)
+            return {}
+        if steps is None:
+            steps = self.transcript_steps(st)
+            if steps is None:
+                return {}
+        text = "\n\n".join(self.text(m) for m in messages)
+        st["pending"] = {"ids": [m["id"] for m in messages], "text": text, "boundary": len(steps)}
+        write_json(self.path, st)
+        self.log(f"injecting {st['pending']['ids']}")
+        return {"injectSteps": [{"userMessage": text}]}
+
+    @staticmethod
+    def text(message: dict[str, Any]) -> str:
+        body = render(message).rstrip()
+        if body.endswith(REPLY_LINE):
+            body = body[:-len(REPLY_LINE)] + AGY_REPLY_LINE
+        return body
+
+    def new_mail(self) -> bool:
+        """whether mail waits beyond the pending batch, which is accepted already or goes again with the
+        next mail; ringing for it alone could wake agy for ever."""
+        result = agtermctl("msg", "read", "--json", "--as", f"{self.sid}:{self.pane}").get("result") or {}
+        ids = {m["id"] for m in result.get("messages") or []}
+        # read after the mailbox, so a batch injected in between counts as pending
+        pending = set(((self.state() or {}).get("pending") or {}).get("ids") or [])
+        # a read shows the oldest page only, so with all of the batch on it, more means new mail
+        return bool(ids - pending or (pending <= ids and result.get("remaining")))
+
+    def register(self, conversation: str, address: str, token: str) -> None:
+        """store the agentapi endpoint of agy's own command environment for the doorbell; only a command
+        agy runs sees it, never a hook. write_json creates the file owner-only."""
+        if not conversation or not address or not token:
+            raise ChatError("ANTIGRAVITY_CONVERSATION_ID, ANTIGRAVITY_LS_ADDRESS or ANTIGRAVITY_CSRF_TOKEN is unset: "
+                            "run it from agy with BypassSandbox")
+        with open(self.lock_path, "a") as lock:
+            self.take_lock(lock, wait=True)
+            st = self.registration()
+            if st is None:
+                raise ChatError(f"no running agy has registered pane {self.pane}: add the agy hooks (see Setup), "
+                                "and restart agy after trusting its folder")
+            if st.get("conversation") != conversation:
+                raise ChatError(f"pane {self.pane} is registered to another agy conversation; restart agy to chat "
+                                "from this one")
+            endpoint = {"address": address, "token": token}
+            if not self.valid_endpoint(conversation, endpoint):
+                raise ChatError("ANTIGRAVITY_LS_ADDRESS or ANTIGRAVITY_CSRF_TOKEN is not a local agy endpoint")
+            if st.get("endpoint") != endpoint:
+                st["endpoint"] = endpoint
+                write_json(self.path, st)
+
+    @staticmethod
+    def valid_endpoint(conversation: Any, endpoint: Any) -> bool:
+        """whether a record names agy's own loopback agentapi with plain ids, so the doorbell can neither
+        reach another host nor pass an option to agy."""
+        if not isinstance(endpoint, dict) or not all(isinstance(v, str) for v in
+                                                     (conversation, endpoint.get("address"), endpoint.get("token"))):
+            return False
+        address = re.fullmatch(r"(localhost|127\.0\.0\.1|\[::1\]):([0-9]{1,5})", endpoint["address"])
+        return (address is not None and 1 <= int(address.group(2)) <= 65535
+                and all(AGY_ID.fullmatch(v) for v in (conversation, endpoint["token"])))
+
+    def doorbell(self) -> dict[str, Any]:
+        """wake agy for mail just posted, unless it is mid-turn and takes it at its next model call."""
+        if self.busy():
+            return {"doorbell": "busy"}
+        return self.ring()
+
+    def ring(self) -> dict[str, Any]:
+        """send the doorbell line through agy's agentapi, the token through the environment only.
+
+        A success means agy took the line, not that a turn ran; the mail stays in the mailbox either way.
+        """
+        st = self.registration()
+        endpoint = (st or {}).get("endpoint")
+        if st is None or not endpoint:
+            return {"doorbell": "unregistered"}
+        if not self.valid_endpoint(st.get("conversation"), endpoint):
+            self.log("invalid endpoint record, not rung")
+            return {"doorbell": "unregistered"}
+        # an agy sender's own conversation and endpoint must not reach the peer's agentapi call
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
+        env.update(ANTIGRAVITY_LS_ADDRESS=endpoint["address"], ANTIGRAVITY_CSRF_TOKEN=endpoint["token"])
+        # agy from PATH, never a path from the state file, since an allowlisted send runs this outside the
+        # sender's sandbox
+        res = run(["agy", "agentapi", "send-message", str(st["conversation"]), AGY_DOORBELL], timeout=5, env=env)
+        try:
+            out = json.loads(res.stdout)
+        except ValueError:
+            out = {}
+        error = out.get("error") if isinstance(out, dict) else None
+        if res.returncode != 0 or error:
+            raise ChatError(f"agy agentapi send-message failed: {error or (res.stderr or res.stdout).strip()}")
+        self.log("doorbell rang")
+        return {"doorbell": "rang"}
+
+
 def receiver(sid: str, pane: str) -> str:
-    """which receiver serves a pane now: codex, claude, or none."""
+    """which receiver serves a pane now: codex, claude, agy, or none."""
     if Courier(sid, pane).registration() is not None:
         return "codex"
     if Waiter(sid, pane).listening():
         return "claude"
+    if Agy(sid, pane).registration() is not None:
+        return "agy"
     return "none"
+
+
+def peer_state(sid: str, peer: str, result: dict[str, Any]) -> dict[str, Any]:
+    if result["receiver"] == "claude":
+        result["peerBusy"] = Waiter(sid, peer).busy()
+    elif result["receiver"] == "agy":
+        agy = Agy(sid, peer)
+        result["peerBusy"] = agy.busy()
+        result["peerWakeable"] = bool((agy.registration() or {}).get("endpoint"))
+    return result
+
+
+def register_agy(sid: str, pane: str) -> None:
+    """refresh the doorbell endpoint when `say` runs inside agy; a send that cannot is still sent."""
+    conversation = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "")
+    if not conversation:
+        return
+    agy = Agy(sid, pane)
+    try:
+        agy.register(conversation, os.environ.get("ANTIGRAVITY_LS_ADDRESS", ""),
+                     os.environ.get("ANTIGRAVITY_CSRF_TOKEN", ""))
+    except (ChatError, OSError, ValueError) as e:
+        agy.log(f"register skipped: {e}")
 
 
 def say(text: str) -> dict[str, Any]:
     sid, pane = own_identity()
     message = compose(text)
     peer = other_pane(sid, pane)
+    register_agy(sid, pane)
     # delivery to codex is the agterm event hook's job: codex queue fails inside a codex tool sandbox
     agtermctl("msg", "send", "--stdin", "--to", f"{sid}:{peer}", "--json", stdin=message)
     result: dict[str, Any] = {"sent": len(message.encode("utf-8")), "receiver": receiver(sid, peer)}
-    if result["receiver"] == "claude":
-        result["peerBusy"] = Waiter(sid, peer).busy()
+    if result["receiver"] != "agy":
+        return peer_state(sid, peer, result)
+    try:
+        result["agy"] = Agy(sid, peer).doorbell()
+    except (ChatError, OSError, ValueError, subprocess.SubprocessError) as e:
+        result["agy"] = {"error": f"doorbell to agy failed, the mail waits in its mailbox: {e}"}
     return result
 
 
 def status() -> dict[str, Any]:
     sid, pane = own_identity()
     peer = other_pane(sid, pane)
-    result: dict[str, Any] = {"pane": pane, "peerPane": peer, "receiver": receiver(sid, peer)}
-    if result["receiver"] == "claude":
-        result["peerBusy"] = Waiter(sid, peer).busy()
+    return peer_state(sid, peer, {"pane": pane, "peerPane": peer, "receiver": receiver(sid, peer)})
+
+
+def deliver(sid: str, pane: str, codex: str) -> dict[str, Any]:
+    """hand a codex pane's mail to its thread, or ring an agy pane's doorbell even while it is marked busy,
+    since a mark left by an Esc is what this recovers from."""
+    agy = Agy(sid, pane)
+    if Courier(sid, pane).registration() is not None or agy.registration() is None:
+        return {"delivered": Courier(sid, pane).deliver(codex)}
+    result = agy.ring()
+    if result["doorbell"] == "unregistered":
+        raise ChatError(f"the agy in pane {pane} has not registered its endpoint yet; it takes the mail at its "
+                        "next prompt")
     return result
 
 
@@ -615,17 +940,39 @@ def codex_hook() -> int:
         # a nested `codex exec` fires SessionStart too and would take over the pane's thread
         if pid is None or is_codex_exec(pid) or is_codex_daemon(pid):
             return 0
-        Courier(sid, pane).register(str(thread), pid, executable_path(pid))
+        Courier(sid, pane).register(str(thread), pid)
+        # the live codex's own executable, passed in argv only: mail already waiting had its one message event,
+        # so this hand-over is its only one, and the hook's PATH may hold no codex
+        codex = executable_path(pid) or "codex"
         # detached, so codex's startup never waits on queue calls into its own thread
         with open(state_path(f"codex-{pane}.log"), "a") as log:
-            subprocess.Popen([sys.executable, os.path.abspath(__file__), "deliver"], stdin=subprocess.DEVNULL,
-                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "deliver", "--codex", codex],
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     except Exception:  # noqa: BLE001 - a hook failure must not disturb codex's start
         return 0
     return 0
 
 
-def agterm_hook() -> int:
+def agy_hook() -> int:
+    """the agy hook; agy reads its stdout as the answer, so every path prints one."""
+    sid = os.environ.get("AGTERM_SESSION_ID", "")
+    pane = os.environ.get("AGTERM_PANE_ID", "")
+    answer: dict[str, Any] = {}
+    if sid and pane:
+        try:
+            event = hook_event()
+            pid = os.getppid()
+            if Agy.interactive(pid):
+                answer = Agy(sid, pane).hook(event, pid)
+        except Exception as e:  # noqa: BLE001 - a hook failure must not disturb agy's turn
+            answer = {}
+            # the state directory itself may be what failed
+            append_log(os.path.join(STATE_DIR, f"agy-{pane}.log"), f"hook failed: {e}")
+    print(json.dumps(answer))
+    return 0
+
+
+def agterm_hook(codex: str) -> int:
     """the agterm `on message` hook: hand new mail for a registered codex pane to its thread."""
     event = hook_event()
     payload = event.get("payload")
@@ -643,7 +990,7 @@ def agterm_hook() -> int:
     # the app's own socket wins over any AGTERM_SOCKET inherited from where agterm was started
     os.environ["AGTERM_SOCKET"] = socket
     try:
-        courier.deliver()
+        courier.deliver(codex)
     except (ChatError, OSError, ValueError, subprocess.SubprocessError) as e:
         sys.stderr.write(f"delivery to codex in pane {pane} failed: {e}\n")
         return 1
@@ -658,26 +1005,40 @@ def main(argv: list[str] | None = None) -> int:
     say_input.add_argument("--stdin", action="store_true", help="read the message from stdin")
     say_input.add_argument("--file", metavar="PATH", help="read the message from a file, which is kept")
     sub.add_parser("status", help="the other pane and which receiver serves it")
-    deliver_cmd = sub.add_parser("deliver", help="hand a codex pane's waiting mail to its thread")
+    deliver_cmd = sub.add_parser("deliver", help="hand a codex pane's waiting mail to its thread, or ring an agy "
+                                                 "pane's doorbell")
     deliver_cmd.add_argument("--pane", help="pane id, default: this pane")
+    deliver_cmd.add_argument("--codex", default="codex", help="codex executable, default: codex on PATH")
     sub.add_parser("claude-hook", help="Claude Code hook: deliver this pane's mail")
     sub.add_parser("codex-hook", help="Codex SessionStart hook: register this pane's thread")
-    sub.add_parser("agterm-hook", help="agterm `on message` hook: hand new mail to a registered codex")
+    agterm_cmd = sub.add_parser("agterm-hook", help="agterm `on message` hook: hand new mail to a registered codex")
+    agterm_cmd.add_argument("--codex", default="codex", help="codex executable, default: codex on agterm's PATH")
+    sub.add_parser("agy-hook", help="agy SessionStart/PreInvocation/PostToolUse/PostInvocation/Stop hook, "
+                                    "never PreToolUse")
+    sub.add_parser("agy-register", help="run by agy: store its agentapi endpoint for the doorbell")
     args = parser.parse_args(argv)
     if args.cmd == "claude-hook":
         return claude_hook()
     if args.cmd == "codex-hook":
         return codex_hook()
     if args.cmd == "agterm-hook":
-        return agterm_hook()
+        return agterm_hook(args.codex)
+    if args.cmd == "agy-hook":
+        return agy_hook()
     try:
         if args.cmd == "say":
             result = say(read_message_file(args.file) if args.file is not None else sys.stdin.read())
         elif args.cmd == "status":
             result = status()
+        elif args.cmd == "agy-register":
+            sid, pane = own_identity()
+            Agy(sid, pane).register(os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""),
+                                    os.environ.get("ANTIGRAVITY_LS_ADDRESS", ""),
+                                    os.environ.get("ANTIGRAVITY_CSRF_TOKEN", ""))
+            result = {"registered": True}
         else:
             sid, pane = own_identity()
-            result = {"delivered": Courier(sid, args.pane or pane).deliver()}
+            result = deliver(sid, args.pane or pane, args.codex)
     except (ChatError, OSError, ValueError, subprocess.SubprocessError) as e:
         print(json.dumps({"error": str(e)}))
         return 1
