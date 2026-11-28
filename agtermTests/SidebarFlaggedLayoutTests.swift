@@ -5,7 +5,7 @@ import agtermCore
 
 @MainActor
 final class SidebarFlaggedLayoutTests: XCTestCase {
-    /// Counts full reloads, the only outward sign of a rebuild: node identity and expansion survive one.
+    /// Counts full reloads; a rebuild that only adds or removes session rows edits them in place without one.
     private final class CountingOutlineView: NSOutlineView {
         var reloads = 0
 
