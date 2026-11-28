@@ -241,7 +241,12 @@ extension GhosttySurfaceView {
     /// per pane, since split/scratch pane sizes are live-only and otherwise unobservable.
     func currentFontSize() -> Double? {
         guard let surface else { return nil }
-        let size = Double(ghostty_surface_inherited_config(surface, GHOSTTY_SURFACE_CONTEXT_WINDOW).font_size)
+        let config = ghostty_surface_inherited_config(surface, GHOSTTY_SURFACE_CONTEXT_WINDOW)
+        // libghostty dupes the inherited cwd with its global allocator on every call
+        if let cwd = config.working_directory {
+            ghostty_string_free(ghostty_string_s(ptr: cwd, len: UInt(strlen(cwd)), sentinel: true))
+        }
+        let size = Double(config.font_size)
         return size > 0 ? size : nil
     }
 }

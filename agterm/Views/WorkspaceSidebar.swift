@@ -148,6 +148,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// so the mount's own rebuild counts as rendered. A change to either swaps the whole data source.
         private var lastMode: SidebarMode = .tree
         private var lastFlaggedLayout: FlaggedViewLayout?
+        /// The next rebuild reloads every row rather than applying rows in place: the first build has no loaded
+        /// outline to edit, and a metrics change must re-run the cell builder for rows that stay.
+        private var needsFullReload = true
         /// Workspace ids the user has expanded, tracked via the expand/collapse callbacks. The source of
         /// truth for restoring expansion on rebuild: NSOutlineView discards its own expansion state for
         /// items it no longer renders: the flat flagged list drops every workspace node, and the flagged tree
@@ -334,6 +337,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             lastChevronsHidden = chevronsHidden
             outlineView?.rowHeight = AppSettings.sidebarRowHeight(fontSize: size, density: density)
             outlineView?.indentationPerLevel = density.indentPerLevel
+            needsFullReload = true
             rebuildAndReload()
         }
 
@@ -558,8 +562,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         }
 
         /// Rebuilds `roots` from the store, reusing cached node instances by id so NSOutlineView item
-        /// identity and expansion state stay stable, then reloads the outline preserving expansion. A reload
-        /// would detach an open rename editor, so a rename in flight defers it to `flushDeferredRenameUpdates`.
+        /// identity and expansion state stay stable, then reloads the outline preserving expansion, or applies rows
+        /// only added or removed in place (`WorkspaceSidebar+RowInsertion.swift`). A reload would detach an open
+        /// rename editor, so a rename in flight defers it to `flushDeferredRenameUpdates`.
         func rebuildAndReload() {
             guard let outline = outlineView else { return }
             guard !renameController.isRenameInFlight else {
@@ -570,7 +575,13 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // a mode or layout switch moves the selected row, possibly under a collapsed workspace, while the
             // selected id stays the same: forget the last reveal so the next `syncSelection` reveals it again.
             // Only a switch does this. Any other rebuild must leave a deliberate fold alone.
-            if store.sidebarMode != lastMode || flaggedLayout != lastFlaggedLayout { lastRevealedSelection = nil }
+            let switched = store.sidebarMode != lastMode || flaggedLayout != lastFlaggedLayout
+            if switched { lastRevealedSelection = nil }
+            let fullReload = switched || needsFullReload
+            needsFullReload = false
+            let renderedRows = Self.rowLayout(of: roots)
+            let renderedContent = lastRowContent
+            let renderedColumns = (outline as? SidebarOutlineView).map { [$0.reservesDisclosureColumn, $0.listsSessionsFlat] }
             // record what this build renders HERE, not in `reconcile`: the mount builds directly, and an
             // unrecorded first build makes the next reconcile rebuild for a change that never happened.
             lastMode = store.sidebarMode
@@ -629,7 +640,20 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // every member on each rebuild (any session add/close/move re-shapes it) would undo the user's
             // collapse while `tree` still reported it `collapsed`. The re-apply is a VIEW restore, so
             // suppress the persist: a marked-but-collapsed workspace keeps its persisted collapse.
-            outline.reloadData()
+            let columns = (outline as? SidebarOutlineView).map { [$0.reservesDisclosureColumn, $0.listsSessionsFlat] }
+            applyingSelection = true
+            let inPlace = !fullReload && columns == renderedColumns
+                && applyRowInsertionsAndRemovals(from: renderedRows, to: Self.rowLayout(of: roots), in: outline)
+            applyingSelection = false
+            if inPlace {
+                // rows the change left in place keep their cells, so refresh any whose content moved with it
+                let current = lastRowContent
+                lastRowContent = renderedContent.merging(current) { rendered, _ in rendered }
+                reloadChangedContentRows()
+                lastRowContent = current
+            } else {
+                outline.reloadData()
+            }
             suppressExpansionPersist = true
             // flagged mode ignores the focus filter, so its tree never zooms to the marked workspace.
             let forceExpanded = store.sidebarMode == .tree ? store.soleFocusedWorkspaceID : nil
