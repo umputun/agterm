@@ -113,7 +113,7 @@ extension AppActions {
             }
             hud.close()
             guard let chosen = windows.count == 1
-                    ? first : await pickOriginWindow(windows, prompt: "Open which window of \(host)?", in: windowID),
+                    ? first : await pickOriginWindow(windows, prompt: "Open which window of \(host)?", in: windowID, hud: hud),
                   let id = UUID(uuidString: chosen.id) else { return }
             openWindow(library.newRemoteWindow(host: host, originWindow: id, originName: chosen.name).id)
         }
@@ -151,7 +151,7 @@ extension AppActions {
                 }
                 hud.close()
                 guard let chosen = windows.count == 1
-                        ? first : await pickOriginWindow(windows, prompt: "New session in which window of \(host)?", in: windowID)
+                        ? first : await pickOriginWindow(windows, prompt: "New session in which window of \(host)?", in: windowID, hud: hud)
                 else { return }
                 origin = .mac(window: chosen.id)
             }
@@ -165,12 +165,13 @@ extension AppActions {
         }
     }
 
-    private func pickOriginWindow(_ windows: [ControlWindowNode], prompt: String, in windowID: WindowInfo.ID) async -> ControlWindowNode? {
+    private func pickOriginWindow(_ windows: [ControlWindowNode], prompt: String, in windowID: WindowInfo.ID,
+                                  hud: RemoteAttachHud) async -> ControlWindowNode? {
         // the window may have closed during the ssh wait, and a controller no window renders would never resolve the pick
         guard let controller = PickRegistry.shared.controller(for: windowID) else { return nil }
         let items = windows.map { ControlPickItem(id: $0.id, label: $0.name) }
         let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
-        guard let picked = await controller.pick(pick), picked.result == .picked else { return nil }
+        guard let picked = await remotePick(pick, in: controller, hud: hud) else { return nil }
         return windows.first { $0.id == picked.id }
     }
 
@@ -188,6 +189,17 @@ extension AppActions {
             guard let picked = await controller.pick(pick), picked.result == .picked, let destination = picked.id else { return }
             use(destination)
         }
+    }
+
+    /// remotePick returns the user's choice in `pick` after an ssh wait, nil when it was dismissed or refused. A pick
+    /// or an ask that took the window's picker slot during the wait refuses it, and the refusal goes to a banner: a
+    /// panel would land on the starting session, which may be hidden by now or covered by that modal.
+    private func remotePick(_ pick: PendingPick, in controller: PickController, hud: RemoteAttachHud) async -> ControlPickResult? {
+        guard let picked = await controller.pick(pick) else {
+            hud.notify("another picker or dialog is open in this window")
+            return nil
+        }
+        return picked.result == .picked ? picked : nil
     }
 
     /// attachRemote lets the user pick one of `destination`'s sessions in `scope` and attaches it in `windowID`,
@@ -218,7 +230,7 @@ extension AppActions {
             let names = Dictionary(attachable.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             let items = sessions.map { Self.remotePickItem($0, parentName: $0.parent.flatMap { names[$0] }) }
             let pick = PendingPick(id: UUID().uuidString, items: items, prompt: scope.sessionPrompt(host: destination))
-            guard let picked = await controller.pick(pick), picked.result == .picked, let session = picked.id else { return }
+            guard let picked = await remotePick(pick, in: controller, hud: hud), let session = picked.id else { return }
             hud.progress("attaching \(picked.label ?? session)…")
             // a top-level pick always asks for the group: the attach reads the origin again, so membership comes
             // from that fresh read rather than the listing the picker showed
@@ -289,6 +301,11 @@ final class RemoteAttachHud {
 
     func fail(_ text: String) {
         if open(HudSpec(message: message(text), hideAfter: AppActions.remoteAttachErrorSeconds), error: true) { return }
+        notify(text)
+    }
+
+    /// notify reports a failure as a banner alone, closing this attach's own panel.
+    func notify(_ text: String) {
         close()
         NotificationManager.shared.notifyCommandFailure(name: action, detail: text)
     }

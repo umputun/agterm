@@ -240,6 +240,25 @@ final class RemoteAttachTests: XCTestCase {
         XCTAssertEqual(openedRemote(opened), WindowSource(host: "studio", originWindow: notes))
     }
 
+    func testAWindowPickRefusedByABusyPickerPostsNoPanelAndOpensNothing() async throws {
+        let session = try XCTUnwrap(library.activeStore?.selectedSessionID?.uuidString)
+        attacher.origin = .mac([window(UUID().uuidString, "build"), window(UUID().uuidString, "notes")])
+        var opened: [WindowInfo.ID] = []
+        actions.openWindow = { opened.append($0) }
+        XCTAssertTrue(controller.open(PendingPick(id: "other", items: [ControlPickItem(id: "x", label: "x")])))
+
+        actions.openRemoteWindow("studio", in: windowID)
+        await waitUntil("the progress panel closes") { attacher.huds.count == 2 }
+
+        XCTAssertEqual(attacher.huds, [
+            .opened(session: session, window: windowID.uuidString,
+                    spec: HudSpec(message: "Open Remote Window: asking studio for its windows…", spinner: .bar, hideAfter: 30)),
+            .closed(session: session, window: windowID.uuidString),
+        ])
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertEqual(controller.pending?.id, "other")
+    }
+
     func testAMacWithNoOpenWindowSaysSoAndOpensNothing() async throws {
         let session = try XCTUnwrap(library.activeStore?.selectedSessionID?.uuidString)
         attacher.origin = .mac([window(UUID().uuidString, "old", open: false)])
@@ -461,6 +480,24 @@ final class RemoteAttachTests: XCTestCase {
                                                    spec: HudSpec(message: "Attach Remote Attention: no attachable session on studio reports a status",
                                                                  hideAfter: 5)))
         XCTAssertFalse(controller.modalPending)
+        XCTAssertTrue(attacher.attaches.isEmpty)
+    }
+
+    func testASessionPickRefusedByABusyPickerPostsNoPanelOverTheSession() async throws {
+        let session = try XCTUnwrap(library.activeStore?.selectedSessionID?.uuidString)
+
+        actions.attachRemote("studio", in: windowID)
+        await waitUntil("the listing starts") { attacher.treeHosts.count == 1 }
+        XCTAssertTrue(controller.open(PendingPick(id: "other", items: [ControlPickItem(id: "x", label: "x")])))
+        attacher.answerTree(listing([build]))
+        await waitUntil("the progress panel closes") { attacher.huds.count == 2 }
+
+        XCTAssertEqual(attacher.huds, [
+            .opened(session: session, window: windowID.uuidString,
+                    spec: HudSpec(message: "Attach Remote: listing sessions on studio…", spinner: .bar, hideAfter: 30)),
+            .closed(session: session, window: windowID.uuidString),
+        ])
+        XCTAssertEqual(controller.pending?.id, "other")
         XCTAssertTrue(attacher.attaches.isEmpty)
     }
 

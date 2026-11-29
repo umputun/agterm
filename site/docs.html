@@ -849,9 +849,12 @@ s=$(agtermctl zmx tree studio.local --json \
 # only the sessions reporting a status, ranked blocked, active, completed; pick refuses an empty list
 items=$(agtermctl zmx tree studio.local --json \
   | jq &#39;[.result.remote.sessions[] | select(.status | IN(&quot;blocked&quot;, &quot;active&quot;, &quot;completed&quot;))]
-        | sort_by({blocked: 0, active: 1, completed: 2}[.status]) | map({id, label: .name})&#39;)
+        | sort_by({blocked: 0, active: 1, completed: 2}[.status])
+        | map({id, label: .name, subtitle: (.windowName + &quot;/&quot; + .workspaceName + &quot; &quot; + .cwd), parent})&#39;)
 s=; [ -n &quot;$items&quot; ] &amp;&amp; [ &quot;$items&quot; != &quot;[]&quot; ] &amp;&amp; s=$(printf &#39;%s&#39; &quot;$items&quot; | agtermctl pick --prompt &quot;Attention on studio.local&quot; | jq -r &#39;.id // empty&#39;)
-[ -n &quot;$s&quot; ] &amp;&amp; agtermctl zmx attach studio.local &quot;$s&quot;</code></pre>
+# a top-level pick brings its companions, as the menu item does
+c=; [ -n &quot;$s&quot; ] &amp;&amp; printf &#39;%s&#39; &quot;$items&quot; | jq -e --arg s &quot;$s&quot; &#39;.[] | select(.id == $s) | .parent == null&#39; &gt;/dev/null &amp;&amp; c=--companions
+[ -n &quot;$s&quot; ] &amp;&amp; agtermctl zmx attach studio.local &quot;$s&quot; $c</code></pre>
 <p>Without <code>--window</code> the session opens in the frontmost window, and without <code>--workspace</code> or <code>--workspace-name</code> in that window's current workspace. <code>--create-workspace</code> adds a named workspace that does not exist yet. A companion that joins its parent's row goes where that row is.</p>
 <p><strong>What can be attached</strong></p>
 <ul>
