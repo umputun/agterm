@@ -101,7 +101,7 @@ agterm 0.40.0 or later, which added the per-pane message bus (`agtermctl msg`). 
     }}
     ```
 
-12. Copilot asks before each send, a send from a reply turn included, in its Manual Approval mode; its Assisted Permissions mode may approve the send itself. Answer it each time. Do not start Copilot with `--allow-tool='shell(mailbox-chat.py:*)'` or answer "don't ask again" unless you trust everything Copilot reads in that repository: Copilot cannot narrow such a rule to one subcommand of a script, and it also matches the command with a variable set in front, so `AGTERMCTL=./tool mailbox-chat.py status` would run `./tool` without asking. Under Copilot the script runs only `say` with stdin and `status`, but it cannot refuse what such a variable changes.
+12. Copilot asks before each send, a send from a reply turn included, in its Manual Approval mode; its Assisted Permissions mode may approve the send itself. Answer it each time. Do not start Copilot with `--allow-tool='shell(mailbox-chat.py:*)'` or answer "don't ask again": Copilot cannot narrow such a rule to one subcommand of a script, and it also matches the command with a variable set in front, so `AGTERMCTL=./tool mailbox-chat.py status` would run `./tool` without asking, and a variable alone can make Python run another command before the script starts. What steers Copilot to such a command is not only the repository: once Copilot has sent, its hook hands it the other pane's replies, and mail from any other sender to its pane, as prompts. Under Copilot the script runs only `say` with stdin and `status`, but it cannot refuse what such a variable changes.
 
 If your `agtermctl` is not on `PATH` under that name, set `AGTERMCTL` to its full path in both agents' environments.
 
@@ -170,6 +170,10 @@ The agy hook likewise runs in every agy pane: such mail goes into an agy at its 
 **A Copilot pane takes mail only after it started the chat.** Mail to a Copilot that has not sent reports `receiver: none` and waits in the mailbox.
 
 **While Copilot waits for a reply, its pane shows "Working" and holds what you type.** A prompt you submit then runs only after the reply arrives or the 10 minutes pass. agterm's status hooks run beside the wait, so the sidebar shows that Copilot as completed while it waits. Press Ctrl+C to stop waiting; a reply that comes later, or after the 10 minutes, arrives at the end of Copilot's next turn, so it needs a prompt from you.
+
+**An interrupted peer can hold Copilot until its wait ends.** An Esc in the Claude Code or agy pane leaves that agent marked busy, and the script cannot tell that from a turn still running, so it can leave Copilot waiting up to 10 minutes. Prompt that agent, or press Ctrl+C in Copilot.
+
+**Mail already waiting for Copilot ends its next wait.** When a reply that came after Ctrl+C or after the 10 minutes, or other mail, is still in Copilot's mailbox when it sends again, that mail arrives first and ends the wait. If Copilot has already gone idle when the new reply arrives, prompt it to pick up the reply.
 
 **A Copilot reply follows its conversation.** After `/clear` or `/resume`, the pane still reports `receiver: copilot`, but a reply to a send from the earlier conversation waits in the mailbox until the new one sends.
 
