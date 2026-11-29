@@ -213,8 +213,9 @@ class TestReview(unittest.TestCase):
                 self.assertNotIn(lacks, args)
 
     def test_review_open_args_fit(self) -> None:
-        cases = (("draft.txt", "fix(x): subject\n\nbody line\n", ["--width", "842", "--height", "170"]),
-                 ("comment.md", "short note\n", ["--width", "674", "--height", "132"]))
+        cases = (("draft.txt", "fix(x): subject\n\nbody line\n", ["--width", "674", "--height", "189"]),
+                 ("draft.txt", "fix(x): subject\n\n" + "x" * 91 + "\n", ["--width", "935", "--height", "189"]),
+                 ("comment.md", "short note\n", ["--width", "674", "--height", "151"]))
         with tempfile.TemporaryDirectory() as d:
             for name, body, want in cases:
                 doc = Path(d) / name
@@ -235,29 +236,62 @@ class TestReview(unittest.TestCase):
             self.assertEqual(webrev.fit_rows(src, cols), want, repr((src, cols)))
 
     def test_fit_columns(self) -> None:
-        cases = [("text", "x" * 200, 80), ("text", "short\n", 80), ("markdown", "short\n", 60),
-                 ("markdown", "x" * 72 + "\nshort\n", 72), ("markdown", "x" * 400 + "\n", 100), ("markdown", "", 60)]
-        for kind, src, want in cases:
-            self.assertEqual(webrev.fit_columns(src, kind), want, repr((kind, src[:10])))
+        cases = [("short\n", 60), ("x" * 72 + "\nshort\n", 72), ("subject\n\n" + "x" * 91 + "\n", 91),
+                 ("x" * 400 + "\n", 100), ("", 60)]
+        for src, want in cases:
+            self.assertEqual(webrev.fit_columns(src), want, repr(src[:10]))
 
     def test_fit_size(self) -> None:
-        self.assertEqual(webrev.fit_size("a\n", "text"), (842, 132))
-        self.assertEqual(webrev.fit_size("a\n\nb\n", "text"), (842, 170))
-        self.assertEqual(webrev.fit_size("short\n", "markdown"), (674, 132))
-        self.assertEqual(webrev.fit_size("x" * 250 + "\n\nend\n", "markdown"), (1010, 208))
+        self.assertEqual(webrev.fit_size("a\n"), (674, 151))
+        self.assertEqual(webrev.fit_size("a\n\nb\n"), (674, 189))
+        self.assertEqual(webrev.fit_size("x" * 91 + "\n"), (935, 151))
+        self.assertEqual(webrev.fit_size("x" * 250 + "\n\nend\n"), (1010, 227))
 
     def test_review_fit_rescales_after_open(self) -> None:
         opened = done(0, json.dumps({"result": {"pageID": "P"}}))
         with tempfile.TemporaryDirectory() as d:
             doc = Path(d) / "draft.txt"
             doc.write_text("fix(x): subject\n\nbody line\n", encoding="utf-8")
-            for fit, calls in ((True, [mock.call("P", "S", 842, 170)]), (False, [])):
+            for fit, calls in ((True, [mock.call("P", "S", 674, 189)]), (False, [])):
                 with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
                         mock.patch.object(webrev, "agtermctl", return_value=opened), \
                         mock.patch.object(webrev, "wait_outcome", return_value=("dismissed", "")), \
                         mock.patch.object(webrev, "zoom_fit") as z:
                     self.assertEqual(webrev.review(doc, ReviewOptions(fit=fit)), 2)
                 self.assertEqual(z.call_args_list, calls)
+
+    def test_review_fit_falls_back_to_percent_when_points_are_refused(self) -> None:
+        opened = done(0, json.dumps({"result": {"pageID": "P"}}))
+        refusals = ('{"error":"--width\\/--height are not supported for an overlay shown on another Mac","ok":false}',
+                    ('{"error":"--width\\/--height are not supported for an overlay this Mac shows for another Mac; '
+                     'resize it on that Mac","ok":false}'))
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "draft.txt"
+            doc.write_text("fix(x): subject\n\nbody line\n", encoding="utf-8")
+            for reply in refusals:
+                with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
+                        mock.patch.object(webrev, "agtermctl", side_effect=[done(1, reply), opened]) as m, \
+                        mock.patch.object(webrev, "wait_outcome", return_value=("dismissed", "")), \
+                        mock.patch.object(webrev, "zoom_fit") as z:
+                    self.assertEqual(webrev.review(doc, ReviewOptions(fit=True)), 2, reply)
+                retry = list(m.call_args_list[1].args)
+                i = retry.index("--size-percent")
+                self.assertEqual(retry[i:i + 2], ["--size-percent", "95"])
+                self.assertNotIn("--width", retry)
+                self.assertNotIn("--height", retry)
+                self.assertEqual(z.call_args_list, [])
+
+    def test_review_fit_keeps_other_open_failures(self) -> None:
+        fails = ('{"error":"no such session","ok":false}',
+                 '{"error":"session.overlay.open: --width\\/--height need --size-percent","ok":false}')
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "draft.txt"
+            doc.write_text("fix(x): subject\n", encoding="utf-8")
+            for reply in fails:
+                with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
+                        mock.patch.object(webrev, "agtermctl", return_value=done(1, reply)) as m:
+                    self.assertEqual(webrev.review(doc, ReviewOptions(fit=True)), 1, reply)
+                self.assertEqual(m.call_count, 1, reply)
 
     def test_review_writes_backup(self) -> None:
         opened = done(0, json.dumps({"result": {"pageID": "P"}}))
