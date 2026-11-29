@@ -70,6 +70,33 @@ struct AgyStatusHookTests {
         #expect(result.calls == ["active --blink"])
     }
 
+    @Test(arguments: [#"{"hookEventName":"PreInvocation","lastUserInput":"","invocationNum":0}"#,
+                      #"{"hookEventName":"PreInvocation","lastUserInput" : "","invocationNum":1}"#])
+    func subagentInvocationPostsActiveOnlyWhileIdle(_ payload: String) throws {
+        let result = try run("invocation", payload: payload)
+        #expect(result.stdout == "{}\n")
+        #expect(result.calls == ["active --blink --if-idle"])
+    }
+
+    @Test(arguments: [#"{"hookEventName":"PreInvocation","lastUserInput":"fix the test","invocationNum":0}"#,
+                      #"{"hookEventName":"PreInvocation","lastUserInput":"say \"lastUserInput\":\"\""}"#,
+                      #"{"hookEventName":"PreInvocation","lastUserInput":null}"#,
+                      "not json"])
+    func rootOrUnreadableInvocationPostsActive(_ payload: String) throws {
+        let result = try run("invocation", payload: payload)
+        #expect(result.calls == ["active --blink"])
+    }
+
+    @Test func subagentStopWithBackgroundWorkStaysActiveOnlyWhileIdle() throws {
+        let result = try run("stop", payload: Self.stop(fullyIdle: false, lastUserInput: ""))
+        #expect(result.calls == ["active --blink --if-idle"])
+    }
+
+    @Test func subagentStopStillCompletes() throws {
+        let result = try run("stop", payload: Self.stop(fullyIdle: true, lastUserInput: ""))
+        #expect(result.calls == ["completed --auto-reset"])
+    }
+
     @Test(arguments: ["ask_question", "ask_permission"])
     func askAllowsTheToolAndPostsBlocked(_ tool: String) throws {
         let result = try run("ask", payload: #"{"hookEventName":"PreToolUse","toolCall":{"name":"\#(tool)"}}"#)
