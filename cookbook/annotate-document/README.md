@@ -99,6 +99,6 @@ The draft review is instructions to Claude Code, nothing more. Nothing stops a p
 
 An agterm before 0.40.0 refuses point sizes for a session shown on another Mac; `--fit` then opens the panel at 95% of the session instead of fitting it to the text.
 
-A page in a session shared with another Mac opens on the Mac leading the pane it covers. If the review is not visible here, check the other Mac and finish it there. Taking the lead back moves the page here since agterm 0.43.0, but it reloads without its unsent notes.
+A page in a session shared with another Mac can open on the other Mac. If the review is not visible here, check the other Mac and finish it there. Taking the lead back moves the page here since agterm 0.43.0, but it reloads without its unsent notes.
 
 Markdown images in the reviewed document load from wherever they point, network included.

@@ -231,13 +231,13 @@ class TestReview(unittest.TestCase):
     def test_fit_rows(self) -> None:
         cases = [("", 80, 1), ("a", 80, 1), ("a\n", 80, 1), ("a\n\n", 80, 2), ("a\n\nb\n", 80, 3),
                  ("x" * 80 + "\n", 80, 1), ("x" * 81 + "\n", 80, 2), ("x" * 161, 80, 3), ("a\r\nb\r\n", 80, 2),
-                 ("x" * 150, 100, 2), ("x" * 150, 60, 3)]
+                 ("x" * 150, 100, 2), ("x" * 150, 60, 3), ("\t" + "x" * 55, 60, 2)]
         for src, cols, want in cases:
             self.assertEqual(webrev.fit_rows(src, cols), want, repr((src, cols)))
 
     def test_fit_columns(self) -> None:
         cases = [("short\n", 60), ("x" * 72 + "\nshort\n", 72), ("subject\n\n" + "x" * 91 + "\n", 91),
-                 ("x" * 400 + "\n", 100), ("", 60)]
+                 ("x" * 400 + "\n", 100), ("", 60), ("\t\t" + "x" * 58 + "\n", 74)]
         for src, want in cases:
             self.assertEqual(webrev.fit_columns(src), want, repr(src[:10]))
 

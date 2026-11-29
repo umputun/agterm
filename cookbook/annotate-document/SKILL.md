@@ -56,8 +56,8 @@ Still pending means the user has not answered: do not relaunch, since agterm ref
 the slot, and do not treat the review as finished. A missing file means no recovery record was written.
 Report the task stderr; if it contains a page id, use result to recover that page.
 
-A page in a session shared with another Mac opens on the Mac leading the pane it covers. When the user
-cannot see a review, ask him to check the other Mac and finish it there. Taking the lead back moves the page
+A page in a session shared with another Mac can open on the other Mac. When the user cannot see a review,
+ask him to check the other Mac and finish it there. Taking the lead back moves the page
 here since agterm 0.43.0, but it reloads without its unsent notes.
 
 ## Annotation format

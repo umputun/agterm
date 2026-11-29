@@ -41,9 +41,9 @@ FIT_MAX_COLUMNS = 100
 FIT_BASE_WIDTH = 170
 FIT_COLUMN_WIDTH = 8.4
 FIT_BASE_HEIGHT = 132
+FIT_ROW_HEIGHT = 18.9
 # the refusal's wording after this prefix differs between agterm releases
 POINTS_REFUSED = "--width/--height are not supported for an overlay"
-FIT_ROW_HEIGHT = 18.9
 
 
 @dataclass
@@ -129,7 +129,8 @@ def render(file: Path, out: Path, title: str = "") -> None:
 
 
 def fit_lines(source: str) -> list[str]:
-    text = source.replace("\r\n", "\n")
+    """Return the draft's lines as rendered: tabs expanded to the page's default stops of eight."""
+    text = source.replace("\r\n", "\n").expandtabs(8)
     return text.removesuffix("\n").split("\n")
 
 
