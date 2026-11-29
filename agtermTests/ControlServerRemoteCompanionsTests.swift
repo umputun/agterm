@@ -140,6 +140,21 @@ final class ControlServerRemoteCompanionsTests: XCTestCase {
         XCTAssertEqual(page.error, "the agterm on buildbox is too old for page companions")
     }
 
+    func testAnOriginCLITooOldForAcceptFilesNamesTheFlag() async throws {
+        let usage = RemoteCommandResult(status: 64, stdout: "", stderr: "Error: Unknown option '--accept-files'")
+        let runner = ScriptedRunner([origin, usage])
+        let (server, store, row) = try makeServer(runner)
+        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
+                                                       page: .file(path: "/srv/report.html", grantRoot: "/srv"), javascript: true,
+                                                       acceptFiles: true)
+
+        let reply = await server.createPageCompanion(row.id.uuidString, window: nil, options: options)
+
+        XCTAssertEqual(reply.error, "the agterm on buildbox is too old for --accept-files")
+        XCTAssertTrue(store.companions(of: row.id).isEmpty)
+        XCTAssertTrue(try XCTUnwrap(runner.invocations[1].last).contains("--accept-files"))
+    }
+
     func testACompanionThatNeverBecomesAttachableWithinTheBudgetIsNamedAndNotCreatedAgain() async throws {
         let runner = ScriptedRunner([origin, reply(id: created)] + Array(repeating: tree(sessions: ""), count: 50))
         let (server, store, row) = try makeServer(runner)

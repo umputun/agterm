@@ -275,6 +275,22 @@ final class RemoteCatalogActionsTests {
         #expect(script.commandCalls.first?.contains("session move --target \(sessionID.uuidString) --parent") == true)
     }
 
+    @Test func aServerTooOldForAcceptFilesIsAFinalAnswer() async throws {
+        install(snapshot())
+        script.commandStatus = 64
+        queue({ _ in "" })
+        let page = try #require(RemotePageOptions(ControlSessionOverlayOpenOptions(
+            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
+            page: .file(path: "/srv/doc.html", grantRoot: nil), javascript: true, acceptFiles: true)))
+
+        let response = await send(.newPage(anchor: sessionID, companion: true, page: page))
+        await settleLookups()
+
+        #expect(response.error == "the agterm-server on box is too old for --accept-files")
+        #expect(actions.marks.isEmpty)
+        #expect(script.commandCalls.first?.contains("--js --accept-files") == true)
+    }
+
     @Test func aRunningServerThatCannotDecodeACompanionMoveIsAFinalAnswer() async {
         install(snapshot())
         let refusal = ControlResponse(ok: false, error: "invalid request: unknown cmd session.companion.move")

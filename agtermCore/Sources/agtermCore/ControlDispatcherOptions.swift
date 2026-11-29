@@ -30,6 +30,7 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public let page: HtmlSource?
     public let navigation: Bool
     public let javascript: Bool
+    public let acceptFiles: Bool
     public let chromeless: Bool
     public let persistent: Bool
     public let browse: Bool
@@ -49,8 +50,8 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
 
     public init(command: String, cwd: String?, wait: Bool, sizePercent: Int?, backgroundColor: String?,
                 follow: Bool = false, pane: OverlayPane? = nil, page: HtmlSource? = nil, navigation: Bool = false,
-                javascript: Bool = false, chromeless: Bool = false, persistent: Bool = false, browse: Bool = false,
-                points: OverlayPointSize = OverlayPointSize(), clicked: Bool = false, imagePixels: ImagePixels? = nil,
+                javascript: Bool = false, acceptFiles: Bool = false, chromeless: Bool = false, persistent: Bool = false,
+                browse: Bool = false, points: OverlayPointSize = OverlayPointSize(), clicked: Bool = false, imagePixels: ImagePixels? = nil,
                 textLog: TextLog? = nil, forwardedTo: Int? = nil, markdownLinks: MarkdownLinkGrant? = nil) {
         self.markdownLinks = markdownLinks
         self.textLog = textLog
@@ -68,6 +69,7 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
         self.page = page
         self.navigation = navigation
         self.javascript = javascript
+        self.acceptFiles = acceptFiles
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
@@ -77,8 +79,9 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public func with(imagePixels: ImagePixels) -> ControlSessionOverlayOpenOptions {
         ControlSessionOverlayOpenOptions(command: command, cwd: cwd, wait: wait, sizePercent: sizePercent,
                                          backgroundColor: backgroundColor, follow: follow, pane: pane, page: page,
-                                         navigation: navigation, javascript: javascript, chromeless: chromeless,
-                                         persistent: persistent, browse: browse, points: points, clicked: clicked,
+                                         navigation: navigation, javascript: javascript, acceptFiles: acceptFiles,
+                                         chromeless: chromeless, persistent: persistent, browse: browse, points: points,
+                                         clicked: clicked,
                                          imagePixels: imagePixels, textLog: textLog, forwardedTo: forwardedTo,
                                          markdownLinks: markdownLinks)
     }
@@ -87,8 +90,9 @@ public struct ControlSessionOverlayOpenOptions: Equatable, Sendable {
     public func with(markdownLinks: MarkdownLinkGrant?) -> ControlSessionOverlayOpenOptions {
         ControlSessionOverlayOpenOptions(command: command, cwd: cwd, wait: wait, sizePercent: sizePercent,
                                          backgroundColor: backgroundColor, follow: follow, pane: pane, page: page,
-                                         navigation: navigation, javascript: javascript, chromeless: chromeless,
-                                         persistent: persistent, browse: browse, points: points, clicked: clicked,
+                                         navigation: navigation, javascript: javascript, acceptFiles: acceptFiles,
+                                         chromeless: chromeless, persistent: persistent, browse: browse, points: points,
+                                         clicked: clicked,
                                          imagePixels: imagePixels, textLog: textLog, forwardedTo: forwardedTo,
                                          markdownLinks: markdownLinks)
     }

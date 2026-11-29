@@ -206,19 +206,19 @@
   `ControlDispatcherCompanionsTests.swift`, `AppStoreTreeProjectionTests.swift`, `SnapshotRoundTripTests.swift`,
   `agtermTests/ControlServerRemoteCompanionsTests.swift`
 
-- [ ] write failing tests: `args.acceptFiles` round-trips and is omitted when nil
-- [ ] write failing tests: CLI and dispatcher accept `--accept-files` with `--html --js` on overlay, `--companion` and
+- [x] write failing tests: `args.acceptFiles` round-trips and is omitted when nil
+- [x] write failing tests: CLI and dispatcher accept `--accept-files` with `--html --js` on overlay, `--companion` and
       `--page`; refuse it with `--url` and without `--js` (`requires`, dispatcher prefixed); the image, markdown and
       text sources list it among the options they take no
-- [ ] write failing tests: both SSH forwarders pass `--accept-files` through; a far side that refuses it fails with
+- [x] write failing tests: both SSH forwarders pass `--accept-files` through; a far side that refuses it fails with
       the error naming the flag on both
-- [ ] write failing tests: `htmlOverlays[].acceptFiles` reads back true and false and decodes false when absent; a page
+- [x] write failing tests: `htmlOverlays[].acceptFiles` reads back true and false and decodes false when absent; a page
       session's and a page companion's saved page keep it; an overlay over a terminal is still not saved; older state
       without the key decodes as false
-- [ ] add `HtmlOverlay.acceptFiles` and carry it through protocol, options, dispatcher, companions, page sessions, both
+- [x] add `HtmlOverlay.acceptFiles` and carry it through protocol, options, dispatcher, companions, page sessions, both
       forwarders, projection, page snapshot, agterm-server and the app's overlay construction; validation shared by
       the CLI and the dispatcher next to the existing `--js` checks
-- [ ] run the touched suites - must pass before task 3
+- [x] run the touched suites - must pass before task 3
 
 ### Task 3: Refuse accepting pages to Macs that lack the feature
 
@@ -314,7 +314,9 @@
       what is admitted (files, images; a web link or an image carrying its URL goes to the page as before), that paths
       name files where the page's commands run, one gesture at a time, that an older Mac is not handed an accepting
       page, and the Full Disk Access note from #903 for an agent that cannot read a screenshot path
-- [ ] command reference: the flag on `session overlay open` with its refusals, and `htmlOverlays[].acceptFiles`
+- [ ] command reference: the flag on `session overlay open` with its refusals, and `htmlOverlays[].acceptFiles`;
+      the paths-only behavior holds once that read-back is true: an app predating the flag, still running across an
+      upgrade, opens a plain page that passes an image paste to WebKit as every page does today
 - [ ] skill: a reference entry and a SKILL.md trigger (a page that takes dropped or pasted files)
 - [ ] rules: `control-api.md` states the accepting-page contract once, beside the refusal it qualifies, with the
       exemption; `libghostty.md` points to it from the paste seam

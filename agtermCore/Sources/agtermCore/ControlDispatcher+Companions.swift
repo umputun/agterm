@@ -72,7 +72,7 @@ extension ControlDispatcher {
         return .options(ControlSessionOverlayOpenOptions(
             command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: args?.color,
             follow: args?.follow ?? false, pane: nil, page: page, navigation: args?.navigation ?? false,
-            javascript: args?.javascript ?? false, chromeless: args?.chromeless ?? false,
+            javascript: args?.javascript ?? false, acceptFiles: args?.acceptFiles ?? false, chromeless: args?.chromeless ?? false,
             persistent: args?.persistent ?? false, browse: args?.browse ?? false))
     }
 

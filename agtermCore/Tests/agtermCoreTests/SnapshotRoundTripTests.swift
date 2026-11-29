@@ -705,7 +705,7 @@ struct SnapshotRoundTripTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let overlay = HtmlOverlay(source: .file(path: "/tmp/site/index.html", grantRoot: "/tmp/site"), navigation: true,
-                                  javascript: true, chromeless: true)
+                                  javascript: true, acceptFiles: true, chromeless: true)
         let page = try addPageRow(to: store, workspace: ws.id, overlay: overlay, backgroundColor: "#102030")
         store.renameSession(page.id, to: "dash")
         page.flagged = true
@@ -717,13 +717,14 @@ struct SnapshotRoundTripTests {
         restored.restore(from: snapshot)
 
         #expect(saved.page == PageSnapshot(source: .file(path: "/tmp/site/index.html", grantRoot: "/tmp/site"),
-                                           javascript: true, navigation: true, chromeless: true, backgroundColor: "#102030"))
+                                           javascript: true, acceptFiles: true, navigation: true, chromeless: true,
+                                           backgroundColor: "#102030"))
         #expect(saved.paneIdentity == nil)
         let row = try #require(restored.session(withID: page.id))
         let shown = try #require(row.htmlOverlay)
         #expect(row.content == .page)
         #expect(shown.source == overlay.source)
-        #expect(shown.javascript && shown.navigation && shown.chromeless)
+        #expect(shown.javascript && shown.acceptFiles && shown.navigation && shown.chromeless)
         #expect(!shown.persistent && !shown.browse)
         #expect(shown.id != overlay.id)
         #expect(row.overlayActive)
@@ -748,7 +749,7 @@ struct SnapshotRoundTripTests {
         let shown = try #require(restored.session(withID: page.id)?.htmlOverlay)
         #expect(shown.source == .url(url))
         #expect(shown.navigation && shown.persistent && shown.browse)
-        #expect(!shown.javascript && !shown.chromeless)
+        #expect(!shown.javascript && !shown.chromeless && !shown.acceptFiles)
         #expect(restored.session(withID: page.id)?.overlayBackgroundColor == nil)
     }
 
@@ -775,6 +776,26 @@ struct SnapshotRoundTripTests {
         #expect(sessions[1].initialCwd == "/term")
         #expect(sessions[2].htmlOverlay?.source == .url(url))
         #expect(restored.companions(of: root.id).map(\.id) == [terminal.id, nested.id])
+    }
+
+    @Test func anAcceptingPageCompanionKeepsItsOptionWhileAnOverlayOverATerminalIsNotSaved() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/tmp"))
+        let accepting = HtmlOverlay(source: .file(path: "/tmp/drop.html", grantRoot: nil), javascript: true, acceptFiles: true)
+        let companion = try store.addPageCompanion(to: parent.id, overlay: accepting).get()
+        let covering = HtmlOverlay(source: .file(path: "/tmp/cover.html", grantRoot: nil), javascript: true, acceptFiles: true)
+        #expect(store.openHtmlOverlay(parent.id, pane: nil, overlay: covering, sizePercent: nil) == nil)
+
+        let snapshot = try throughDisk(store.snapshot())
+        let sessions = try #require(snapshot.workspaces.first { $0.id == ws.id }).sessions
+        let restored = makeStore()
+        restored.restore(from: snapshot)
+
+        #expect(sessions.first { $0.id == parent.id }?.page == nil)
+        #expect(sessions.first { $0.id == companion.id }?.page?.acceptFiles == true)
+        #expect(restored.session(withID: companion.id)?.htmlOverlay?.acceptFiles == true)
+        #expect(restored.session(withID: parent.id)?.htmlOverlay == nil)
     }
 
     @Test(arguments: [false, true])
@@ -864,6 +885,9 @@ struct SnapshotRoundTripTests {
         (#"{"file":42}"#, PageSnapshot?.some(PageSnapshot(source: .unreadable(PageSnapshot.unreadableReason)))),
         (#"{"slides":"/tmp/deck.key","navigation":true}"#, PageSnapshot?.some(PageSnapshot(source: .unreadable(PageSnapshot.unreadableReason)))),
         (#"{"unreadable":"kept reason","navigation":true}"#, PageSnapshot?.some(PageSnapshot(source: .unreadable("kept reason"), navigation: true))),
+        (#"{"file":"/tmp/a.html","javascript":true}"#, PageSnapshot?.some(PageSnapshot(source: .file(path: "/tmp/a.html", grantRoot: nil), javascript: true))),
+        (#"{"file":"/tmp/a.html","javascript":true,"acceptFiles":true}"#,
+         PageSnapshot?.some(PageSnapshot(source: .file(path: "/tmp/a.html", grantRoot: nil), javascript: true, acceptFiles: true))),
     ])
     func aPageDescriptorDecodesLossilyAndAnUnusableOneReadsAsUnreadable(page: String, expected: PageSnapshot?) throws {
         let json = #"{"id":"\#(UUID().uuidString)","cwd":"/tmp","customName":"keep","page":\#(page)}"#

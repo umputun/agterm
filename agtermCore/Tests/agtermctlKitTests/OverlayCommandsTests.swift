@@ -93,6 +93,36 @@ struct OverlayCommandsTests {
         #expect(req.args?.persistent == true)
     }
 
+    @Test(arguments: [[String](), ["--companion"], ["--page"]])
+    func aJavaScriptFilePageSendsAcceptFilesOnEveryRoute(_ row: [String]) throws {
+        let plain = try request(["session", "overlay", "open", "--html", "/tmp/r.html", "--js"] + row)
+        #expect(plain.args?.acceptFiles == nil)
+        let req = try request(["session", "overlay", "open", "--html", "/tmp/r.html", "--js", "--accept-files"] + row)
+        #expect(req.args?.acceptFiles == true)
+        #expect(req.args?.javascript == true)
+    }
+
+    @Test(arguments: [
+        (["--html", "/tmp/r.html", "--accept-files"], "--accept-files requires --js"),
+        (["--html", "/tmp/r.html", "--accept-files", "--companion"], "--accept-files requires --js"),
+        (["--url", "http://localhost:5173/", "--js", "--accept-files"], "--accept-files requires --html"),
+        (["--url", "http://localhost:5173/", "--js", "--accept-files", "--page"], "--accept-files requires --html"),
+        (["revdiff", "--accept-files"], "--accept-files requires --html"),
+        (["--image", "/tmp/a.png", "--accept-files"], "--image takes no"),
+        (["--markdown", "/tmp/r.md", "--accept-files"], "--markdown takes no"),
+        (["--text", "/tmp/a.go", "--accept-files"], "--text takes no"),
+    ])
+    func acceptFilesIsRefusedOutsideAJavaScriptFilePage(_ argv: [String], _ message: String) {
+        do {
+            _ = try Agtermctl.parseAsRoot(["session", "overlay", "open"] + argv)
+            Issue.record("\(argv) was accepted")
+        } catch {
+            let text = Agtermctl.message(for: error)
+            #expect(text.contains(message), "\(argv): \(text)")
+            if message.hasSuffix("takes no") { #expect(text.contains("--accept-files"), "\(argv): \(text)") }
+        }
+    }
+
     @Test func urlOpenSendsPersistent() throws {
         let req = try request(["session", "overlay", "open", "--url", "http://localhost:5173/", "--persistent"])
         #expect(req.args?.persistent == true)

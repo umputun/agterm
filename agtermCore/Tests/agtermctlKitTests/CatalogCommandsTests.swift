@@ -161,6 +161,7 @@ struct CatalogCommandsTests {
         (false, page { $0.url = "https://example.com"; $0.persistent = true; $0.browse = true }),
         (true, page { $0.html = "/srv/-doc.html"; $0.cwd = "/srv" }),
         (false, page { $0.html = "/srv/doc.html" }),
+        (true, page { $0.html = "/srv/doc.html"; $0.javascript = true; $0.acceptFiles = true }),
     ])
     @MainActor
     func aForwardedPageRowParsesBackToThePageItWasAskedFor(_ companion: Bool, _ args: ControlArgs) throws {

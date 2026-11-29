@@ -22,6 +22,12 @@ enum RemoteCompanionRequest {
         }
     }
 
+    /// tooOld words the error for an origin whose CLI refused the command line.
+    func tooOld(on host: String) -> String {
+        if case .page(let options) = self, options.acceptFiles { return "the agterm on \(host) is too old for --accept-files" }
+        return "the agterm on \(host) is too old for companions"
+    }
+
     var command: Command {
         switch self {
         case .terminal: .sessionCompanionNew
@@ -56,7 +62,7 @@ enum RemoteCompanionRequest {
         case .replica, .image, .markdown, .text, .document, .unreadable, nil: break
         }
         let flags: [(Bool, String)] = [(options.navigation, "--navigation"), (options.javascript, "--js"),
-                                       (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
+                                       (options.acceptFiles, "--accept-files"), (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
                                        (options.browse, "--browse")]
         arguments += flags.filter(\.0).map(\.1)
         if let color = options.backgroundColor { arguments += ["--background-color", color] }
@@ -118,7 +124,7 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "invalid host")
         }
         if result.refusedArguments {
-            return ControlResponse(ok: false, error: "the agterm on \(host) is too old for companions")
+            return ControlResponse(ok: false, error: request.tooOld(on: host))
         }
         guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else {
             let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)

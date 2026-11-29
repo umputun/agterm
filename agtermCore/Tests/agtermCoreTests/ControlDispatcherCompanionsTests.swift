@@ -138,6 +138,38 @@ struct ControlDispatcherCompanionsTests {
         #expect(actions.calls.isEmpty)
     }
 
+    @Test(arguments: [Command.sessionCompanionPage, .sessionPage])
+    func aPageRowCarriesAcceptFiles(_ cmd: Command) async {
+        let actions = MockControlActions()
+        let request = ControlRequest(cmd: cmd, target: "p1", args: ControlArgs(html: "/tmp/a/page.html", javascript: true,
+                                                                               acceptFiles: true))
+
+        let response = await ControlDispatcher(actions: actions).dispatch(request)
+
+        #expect(response == ControlResponse(ok: true))
+        let options: ControlSessionOverlayOpenOptions? = switch actions.calls.first {
+        case .companionPage(_, _, let options)?, .pageSession(_, _, let options)?: options
+        default: nil
+        }
+        #expect(options?.acceptFiles == true)
+        #expect(options?.javascript == true)
+    }
+
+    @Test(arguments: [Command.sessionCompanionPage, .sessionPage])
+    func aPageRowRefusesAcceptFilesWithoutAJavaScriptFilePage(_ cmd: Command) async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        let noJS = await dispatcher.dispatch(ControlRequest(cmd: cmd, target: "p1", args: ControlArgs(
+            html: "/tmp/a/page.html", acceptFiles: true)))
+        let url = await dispatcher.dispatch(ControlRequest(cmd: cmd, target: "p1", args: ControlArgs(
+            url: "https://example.com/", javascript: true, acceptFiles: true)))
+
+        #expect(noJS == ControlResponse(ok: false, error: OverlayHtmlError.acceptFilesRequiresJS))
+        #expect(url == ControlResponse(ok: false, error: OverlayHtmlError.acceptFilesRequiresHtml))
+        #expect(actions.calls.isEmpty)
+    }
+
     @Test func companionPageRawStringMapsToItsCommand() throws {
         let request = try JSONDecoder().decode(ControlRequest.self, from: Data(#"{"cmd":"session.companion.page","target":"p1"}"#.utf8))
         #expect(request.cmd == .sessionCompanionPage)
