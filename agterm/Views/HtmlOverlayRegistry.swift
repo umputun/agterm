@@ -308,6 +308,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         webView.viewer = overlay.source.kind.isViewer
+        if overlay.acceptFiles, bridged { webView.fileDrop = HtmlOverlayFileDrop(pageID: id, store: store, viaOrigin: replica != nil) }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
         webView.onCancel = { [weak store, weak webView] in
             guard let webView, webView.window?.firstResponder === webView else { return }

@@ -64,6 +64,9 @@ public struct PasteOffer: Equatable, Sendable {
     /// fileURLs are the offered URLs naming local files, in offer order.
     public var fileURLs: [URL] { urls.filter(\.isFileURL) }
 
+    /// filePaths are the paths of `fileURLs`, unescaped, as a page is handed them.
+    public var filePaths: [String] { fileURLs.map { $0.path(percentEncoded: false) } }
+
     /// urlText is the text one URL contributes: a shell-escaped path for a file URL, so a path with spaces lands
     /// as one argument, else the escaped absolute string.
     public static func urlText(_ url: URL) -> String {

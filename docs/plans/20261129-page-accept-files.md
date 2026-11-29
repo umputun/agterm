@@ -258,25 +258,31 @@
 - Modify: `agterm/Views/HtmlOverlayWebView.swift`, `agterm/Views/HtmlOverlayRegistry.swift` (hook lines only),
   `agterm/Control/ControlServer.swift`, `agterm/Control/ControlServer+PasteTransfer.swift`
 - Modify: `agtermCore/Sources/agtermCore/PasteOffer.swift`
-- Modify: `agtermTests/HtmlOverlayWebViewTests.swift` (admission), `HtmlOverlayFileDropTests.swift` (routing),
-  `ControlServerPasteTransferTests.swift`, `agtermCore/Tests/agtermCoreTests/PasteOfferTests.swift`; move `FakeDrag`
-  out of `HtmlOverlayRegistryTests.swift` into a shared test helper
+- Create: `agtermTests/PageInputTestSupport.swift` (`FakeDrag` with an explicit point, `PageProbe`, the pasteboard
+  helpers, moved out of `HtmlOverlayRegistryTests.swift` and `ControlServerPasteTransferTests.swift`)
+- Modify: `agtermTests/HtmlOverlayFileDropTests.swift` (admission and routing), `ControlServerPasteTransferTests.swift`
+  (the server entry), `agtermCore/Tests/agtermCoreTests/PasteOfferTests.swift`
 
-- [ ] write failing tests (admission, `HtmlOverlayWebViewTests`): an accepting page answers `.copy` and forwards nothing
-      to WebKit for a file URL drag and an image-only drag; an image with a web URL and an image with text go to WebKit;
-      a file-promise-only drag is refused; a page without the flag refuses file URLs and promises and forwards
-      image-only drags and pastes, as today; text and web links reach WebKit on both
-- [ ] write failing tests (routing): a local drop of two file URLs yields their raw paths in order; a drop of a file
-      URL with a web URL yields the file path only; a Finder file paste yields its raw path through `paste:`,
-      `pasteAsPlainText:` and `readSelectionFromPasteboard:`, never a beep; an image drop and an image paste each
-      yield one staged PNG path; a local page over an attached session yields local paths; a linked replica's drop
-      goes through a stub runner to the origin of its session row and yields its paths
-- [ ] write failing tests: a runner failure is shown through the paste failure feedback, the notification fallback
-      included when the page holds the session's slot, and yields no delivery
-- [ ] add the raw-path helpers to `PasteOffer`, the admission probe, and the session-row-keyed staging entry that
-      returns raw paths, keeping `pasteText` unchanged for panes; wire it at the registry-to-server seam
-- [ ] admit and route drops and pastes in `HtmlOverlayWebView` for accepting pages, taking the drop point at the gesture
-- [ ] run the touched hosted tests and suites - must pass before task 5
+- [x] write failing tests (admission, `HtmlOverlayFileDropTests`): an accepting page answers `.copy` and takes a file URL
+      drag and an image-only drag without forwarding them; an image with a web URL, an image with text, text and a web
+      link are not admitted and are answered by WebKit at `draggingEntered` (a fake drag is never handed to WebKit's
+      `performDragOperation`, which ends the test host); a file-promise-only drag is refused; a page without the flag
+      has no drop seam and still hands an image paste to WebKit, as today
+- [x] write failing tests (routing, `HtmlOverlayFileDropTests` with the copy stubbed): a file drop and a Finder file
+      paste through `paste:`, `pasteAsPlainText:` and `readSelectionFromPasteboard:` reach the copy with their offer,
+      the page's session row and `viaOrigin` false, and no paste event reaches the page; a drop carries its point in
+      CSS pixels from the top left at the page zoom, a paste none; a linked replica copies with `viaOrigin` true
+- [x] write failing tests (the server entry, `ControlServerPasteTransferTests`): raw local paths in offer order without
+      web links; an image saved here and its raw path; a local page over an attached session gets local paths with no
+      copy; a replica page gets the origin's raw paths through the stub runner; a short origin reply is a failure
+- [x] write failing tests: a copy failure is returned rather than shown, the drop shows it and delivers nothing; the
+      refusal shows over the row, and while a page holds the session's slot no panel replaces the page (the
+      notification fallback is the existing `RemoteAttachHud` path, which no test observes)
+- [x] add `PasteOffer.filePaths`, the admission probe, and `pageFilePaths`/`reportPageFileRefusal`, keyed by the page's
+      session row and returning raw paths, keeping `pasteText` unchanged for panes; wire them in `ControlServer.init`
+      beside the registry's `dispatch`
+- [x] admit and route drops and pastes in `HtmlOverlayWebView` for accepting pages, taking the drop point at the gesture
+- [x] run the touched hosted tests and suites - must pass before task 5
 
 ### Task 5: Deliver `agterm:files` through a pending bridge reply
 

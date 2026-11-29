@@ -12,6 +12,8 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var viewer = false
+    /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
+    var fileDrop: HtmlOverlayFileDrop?
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
     private var dropsEnabled = true
 
@@ -64,17 +66,35 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // a dropped or pasted file reaches the page's script with its contents, so a drag or paste carrying files
-    // is refused while text and links still go through; in a terminal the same paste gives only a path
+    // is refused while text and links still go through; in a terminal the same paste gives only a path. An
+    // accepting page takes what a pane would take as files or an image, and hands its script only their paths
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
+        if accepts(sender.draggingPasteboard) { return .copy }
+        return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
+        if accepts(sender.draggingPasteboard) { return .copy }
+        return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
     }
 
+    // the drag pasteboard is gone once this returns, so the offer and the point are read here
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        Self.carriesFiles(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
+        if let fileDrop, accepts(sender.draggingPasteboard) {
+            return fileDrop.take(GhosttyCallbacks.pasteOffer(sender.draggingPasteboard), kind: .drop, point: pagePoint(sender))
+        }
+        return Self.carriesFiles(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
+    }
+
+    private func accepts(_ pasteboard: NSPasteboard) -> Bool {
+        fileDrop != nil && HtmlOverlayFileDrop.admits(pasteboard)
+    }
+
+    // the viewport point in CSS pixels: from the top left, at the page zoom
+    private func pagePoint(_ sender: any NSDraggingInfo) -> CGPoint {
+        let point = convert(sender.draggingLocation, from: nil)
+        let top = isFlipped ? point.y : bounds.height - point.y
+        return CGPoint(x: point.x / pageZoom, y: top / pageZoom)
     }
 
     // the paste selectors are absent from Swift's WKWebView interface, so forwarding uses the base IMP
@@ -87,6 +107,7 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     @objc(readSelectionFromPasteboard:) func readSelection(from pasteboard: NSPasteboard) -> Bool {
+        if let fileDrop, accepts(pasteboard) { return fileDrop.take(GhosttyCallbacks.pasteOffer(pasteboard), kind: .paste, point: nil) }
         let selector = #selector(readSelection(from:))
         guard !Self.carriesFiles(pasteboard), let method = class_getInstanceMethod(WKWebView.self, selector) else { return false }
         typealias Read = @convention(c) (AnyObject, Selector, NSPasteboard) -> Bool
@@ -94,6 +115,10 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     private func forwardPaste(_ selector: Selector, _ sender: Any?) {
+        if let fileDrop, accepts(.general) {
+            _ = fileDrop.take(GhosttyCallbacks.pasteOffer(.general), kind: .paste, point: nil)
+            return
+        }
         guard !Self.carriesFiles(.general), let method = class_getInstanceMethod(WKWebView.self, selector) else {
             return NSSound.beep()
         }

@@ -72,43 +72,6 @@ private final class LoopbackServer: @unchecked Sendable {
 }
 
 @MainActor
-private final class PageProbe: NSObject, WKScriptMessageHandler {
-    var messages: [String] = []
-
-    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let body = message.body as? String { messages.append(body) }
-    }
-}
-
-@MainActor
-private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
-    let draggingPasteboard: NSPasteboard
-    let draggingDestinationWindow: NSWindow?
-    let draggingLocation: NSPoint
-
-    init(_ pasteboard: NSPasteboard, over view: NSView) {
-        draggingPasteboard = pasteboard
-        draggingDestinationWindow = view.window
-        draggingLocation = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-    }
-
-    var draggingSourceOperationMask: NSDragOperation { .every }
-    var draggedImageLocation: NSPoint { draggingLocation }
-    var draggedImage: NSImage? { nil }
-    var draggingSource: Any? { nil }
-    var draggingSequenceNumber: Int { 1 }
-    var draggingFormation: NSDraggingFormation = .default
-    var animatesToDestination = false
-    var numberOfValidItemsForDrop = 1
-    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
-    func slideDraggedImage(to _: NSPoint) {}
-    func enumerateDraggingItems(options _: NSDraggingItemEnumerationOptions = [], for _: NSView?, classes _: [AnyClass],
-                                searchOptions _: [NSPasteboard.ReadingOptionKey: Any] = [:],
-                                using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
-    func resetSpringLoading() {}
-}
-
-@MainActor
 private final class KeyRecordingWindow: NSWindow {
     var reached: [String] = []
 
