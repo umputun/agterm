@@ -27,7 +27,7 @@ It is the record format [revdiff](https://github.com/umputun/revdiff) prints, so
 ## Requirements
 
 - agterm 0.38.1 or later. `--fit` sizes the panel with `session overlay open --width/--height` and `session overlay resize`, which shipped in 0.38.1. The rest needs 0.35.0, which added `--chromeless` file pages, and 0.34.0, which added the page bridge with `session.overlay.submit` and `session overlay result --page`.
-- Python 3.10 or later, standard library only.
+- Python 3.9 or later, standard library only. The recipe works with Apple's `/usr/bin/python3` from Xcode or the Command Line Tools.
 - Claude Code for the skill. It uses Claude Code's `allowed-tools` and `CLAUDE_SKILL_DIR`, so it does not load in other agents as written. The script itself works from any agent or shell inside agterm; see Usage.
 
 ## Setup

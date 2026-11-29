@@ -10,6 +10,8 @@ Usage:
 Exit codes: 0 submitted (stdout holds annotations, empty when none), 2 dismissed, 1 error or pending.
 """
 
+from __future__ import annotations
+
 import argparse
 import html
 import json
