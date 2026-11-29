@@ -67,6 +67,10 @@ paths:
   row already gone falls back to `notifyCommandFailure`. `RemoteAttachHud` opens only into an empty slot, its own
   panel, or an error panel an earlier one left: another operation's progress or a script's HUD stays, and the
   failure goes to the notification. Paste reuses it for its copy panel.
+- File ▸ Attach Remote Attention… (`attach_remote_attention`, default Command-Option-Shift-R) is the same flow under
+  `RemoteAttachScope.attention`: only sessions reporting a status, in `attentionRank` order with the origin's order
+  inside a rank, companion labels named from the full listing. It shares Attach Remote's enablement and `localOnly`.
+  The four host actions sit between two dividers in File; Detached Sessions… stays with Open Recent.
 - File ▸ Open Remote Window… uses the same host list and picker, then a second pick of the Mac's open windows
   when the host is a Mac with several (`AppActions+RemoteAttach`, `RemoteOriginWindow`); one window or an
   agterm-server host asks nothing. `window remote open --origin-window` is its control twin.

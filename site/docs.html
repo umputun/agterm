@@ -821,15 +821,16 @@ The action palette over a split session. Attach Remote is greyed out: listed, bu
 <pre class="bash"><code>ssh -o BatchMode=yes studio.local true</code></pre>
 <p>No output means agterm can reach the host. A password or host-key prompt means agterm fails the same way. agterm runs ssh from the app, which has the launch environment, not your shell's: an agent exported in <code>.zshrc</code> passes this check and still fails in agterm. Put <code>IdentityAgent</code> and key settings in <code>~/.ssh/config</code>, which both read.</p>
 <h3 id="remote-sessions-attach">Attach a session</h3>
-<p><strong>File ▸ Attach Remote…</strong> (the <code>attach_remote</code> action, ⌘⇧R by default) lists the Macs in <code>remotes.conf</code>:</p>
+<p><strong>File ▸ Attach Remote…</strong> (the <code>attach_remote</code> action, ⌘⇧R by default) lists the hosts in <code>remotes.conf</code>:</p>
 <pre><code># remotes.conf, in the config directory: destination [label]
 studio.local          Studio
 me@mini.lan           Mac mini</code></pre>
 <ul>
 <li>The destination is what ssh takes; the rest of the line is an optional picker label. Lines starting with <code>#</code> are comments.</li>
-<li>With more than one Mac listed, the picker asks which, then shows that Mac's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
+<li>With more than one host listed, the picker asks which, then shows that host's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
 <li>A panel over the session reports the connection while it is made. A failure stays up for five seconds, over the new session when part of a group could not be attached.</li>
 <li>The item is greyed out while the file is missing or empty. An unusable line or an unreadable file is reported in a notification.</li>
+<li><strong>File ▸ Attach Remote Attention…</strong> (the <code>attach_remote_attention</code> action, ⌥⇧⌘R by default) asks the same question, then lists only that host's blocked, active and completed sessions, blocked first and in the host's order within each status. A companion keeps its parent's name when the parent is idle. If no attachable session reports a status, agterm says so and skips the picker. Some older hosts omit session status.</li>
 </ul>
 <p>From a script:</p>
 <pre class="bash"><code>agtermctl zmx tree studio.local                       # window/workspace/name (split) [id] cwd, every open window
@@ -843,6 +844,13 @@ agtermctl zmx attach studio.local 7c1e… --workspace-name api --create-workspac
 s=$(agtermctl zmx tree studio.local --json \
   | jq &#39;[.result.remote.sessions[] | {id, label: .name, subtitle: (.windowName + &quot;/&quot; + .workspaceName + &quot; &quot; + .cwd)}]&#39; \
   | agtermctl pick --prompt &quot;Attach which session?&quot; | jq -r &#39;.id // empty&#39;)
+[ -n &quot;$s&quot; ] &amp;&amp; agtermctl zmx attach studio.local &quot;$s&quot;
+
+# only the sessions reporting a status, ranked blocked, active, completed; pick refuses an empty list
+items=$(agtermctl zmx tree studio.local --json \
+  | jq &#39;[.result.remote.sessions[] | select(.status | IN(&quot;blocked&quot;, &quot;active&quot;, &quot;completed&quot;))]
+        | sort_by({blocked: 0, active: 1, completed: 2}[.status]) | map({id, label: .name})&#39;)
+s=; [ -n &quot;$items&quot; ] &amp;&amp; [ &quot;$items&quot; != &quot;[]&quot; ] &amp;&amp; s=$(printf &#39;%s&#39; &quot;$items&quot; | agtermctl pick --prompt &quot;Attention on studio.local&quot; | jq -r &#39;.id // empty&#39;)
 [ -n &quot;$s&quot; ] &amp;&amp; agtermctl zmx attach studio.local &quot;$s&quot;</code></pre>
 <p>Without <code>--window</code> the session opens in the frontmost window, and without <code>--workspace</code> or <code>--workspace-name</code> in that window's current workspace. <code>--create-workspace</code> adds a named workspace that does not exist yet. A companion that joins its parent's row goes where that row is.</p>
 <p><strong>What can be attached</strong></p>
@@ -1314,8 +1322,8 @@ previous_attention_session   next_attention_session
 quick_terminal   session_palette   command_palette
 custom_command_palette   show_attention
 select_theme   toggle_fullscreen   toggle_terminal_zoom
-dashboard   attach_remote   new_remote_session
-open_remote_window   detached_sessions
+dashboard   attach_remote   attach_remote_attention
+new_remote_session   open_remote_window   detached_sessions
 edit_flagged_sessions   edit_focused_workspaces</code></pre>
 <p><code>toggle_fullscreen</code> (⌃⌘F by default) has no menu item of its own: macOS adds its own Enter Full Screen item to the View menu and shows Globe+F there. Both work, and rebinding <code>toggle_fullscreen</code> changes agterm's chord as usual; it just does not appear next to that menu item.</p>
 <h3 id="keymap-commands">Custom commands</h3>

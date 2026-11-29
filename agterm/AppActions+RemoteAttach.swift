@@ -74,9 +74,9 @@ extension AppActions {
 
     /// attachRemote asks which configured machine to attach from, in the window's picker; a single entry
     /// needs no question.
-    func attachRemote() {
+    func attachRemote(scope: RemoteAttachScope = .all) {
         guard let windowID = library.activeWindowID else { return }
-        pickRemote(prompt: "Attach from which Mac?", in: windowID) { [weak self] in self?.attachRemote($0, in: windowID) }
+        pickRemote(prompt: "Attach from which host?", in: windowID) { [weak self] in self?.attachRemote($0, in: windowID, scope: scope) }
     }
 
     /// openRemoteWindow asks which configured machine to show, then opens its window or raises the one already
@@ -190,32 +190,34 @@ extension AppActions {
         }
     }
 
-    /// attachRemote lets the user pick one of `destination`'s sessions and attaches it in `windowID`,
-    /// whichever window is frontmost by then.
-    func attachRemote(_ destination: String, in windowID: WindowInfo.ID) {
+    /// attachRemote lets the user pick one of `destination`'s sessions in `scope` and attaches it in `windowID`,
+    /// even when another window is frontmost by then.
+    func attachRemote(_ destination: String, in windowID: WindowInfo.ID, scope: RemoteAttachScope = .all) {
         guard uiActionsEnabled(for: windowID), let remoteAttacher else { return }
         let hud = RemoteAttachHud(attacher: remoteAttacher,
                                   session: library.store(for: windowID)?.selectedSessionID?.uuidString,
-                                  window: windowID.uuidString)
+                                  window: windowID.uuidString, action: scope.action)
         Task {
             hud.progress("listing sessions on \(destination)…")
             let listing = await remoteAttacher.remoteTree(host: destination)
             // a page companion attaches only under its parent's row, which the picker has no place for
-            guard listing.ok, let sessions = listing.result?.remote?.sessions.filter({ $0.content == nil || $0.parent == nil }) else {
+            guard listing.ok, let attachable = listing.result?.remote?.sessions.filter({ $0.content == nil || $0.parent == nil }) else {
                 hud.fail("\(destination): \(listing.error ?? "no answer")")
                 return
             }
+            let sessions = scope.candidates(from: attachable)
             guard !sessions.isEmpty, sessions.count <= ControlPickItem.maxItems else {
-                hud.fail(sessions.isEmpty ? "nothing to attach on \(destination)" : "\(destination) offers too many sessions")
+                hud.fail(sessions.isEmpty ? scope.emptyMessage(host: destination) : "\(destination) offers too many sessions")
                 return
             }
             hud.close()
             // the window may have closed during the ssh wait, and a controller no window renders would
             // never resolve the pick
             guard let controller = PickRegistry.shared.controller(for: windowID) else { return }
-            let names = Dictionary(sessions.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            // a companion's parent may be outside the scope and still names it
+            let names = Dictionary(attachable.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             let items = sessions.map { Self.remotePickItem($0, parentName: $0.parent.flatMap { names[$0] }) }
-            let pick = PendingPick(id: UUID().uuidString, items: items, prompt: "Attach from \(destination)")
+            let pick = PendingPick(id: UUID().uuidString, items: items, prompt: scope.sessionPrompt(host: destination))
             guard let picked = await controller.pick(pick), picked.result == .picked, let session = picked.id else { return }
             hud.progress("attaching \(picked.label ?? session)…")
             // a top-level pick always asks for the group: the attach reads the origin again, so membership comes

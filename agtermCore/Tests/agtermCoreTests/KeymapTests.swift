@@ -1373,6 +1373,39 @@ struct KeymapTests {
         #expect(keymap.commands.first?.shortcut == "")
     }
 
+    @Test func attachRemoteAttentionShipsOnCmdOptShiftRAndCanBeRemapped() {
+        let attentionChord = Chord(mods: [.command, .option, .shift], key: "r")
+        #expect(parseKeymap("").keymap.equivalent(for: .attachRemoteAttention) == attentionChord)
+
+        let (keymap, diagnostics) = parseKeymap("map ctrl+shift+y attach_remote_attention")
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.equivalent(for: .attachRemoteAttention) == Chord(mods: [.control, .shift], key: "y"))
+    }
+
+    @Test func existingCmdOptShiftRBuiltinBindingIsNotBrokenByAttachRemoteAttentionDefault() {
+        let (keymap, diagnostics) = parseKeymap("map cmd+opt+shift+r toggle_workspace_filter")
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.equivalent(for: .toggleWorkspaceFilter) == Chord(mods: [.command, .option, .shift], key: "r"))
+        #expect(keymap.equivalent(for: .attachRemoteAttention) == nil)
+        #expect(keymap.builtinUnbound.contains(.attachRemoteAttention))
+    }
+
+    @Test func existingCmdOptShiftRCustomCommandIsNotBrokenByAttachRemoteAttentionDefault() {
+        let (keymap, diagnostics) = parseKeymap("command \"Old binding\" cmd+opt+shift+r echo ok")
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.commands.first?.shortcut == "cmd+opt+shift+r")
+        #expect(keymap.equivalent(for: .attachRemoteAttention) == nil)
+    }
+
+    @Test func anExplicitAttachRemoteAttentionMapKeepsTheChordOverAnOldCommandOnIt() {
+        let (keymap, _) = parseKeymap("""
+        map cmd+opt+shift+r attach_remote_attention
+        command "Old binding" cmd+opt+shift+r echo ok
+        """)
+        #expect(keymap.equivalent(for: .attachRemoteAttention) == Chord(mods: [.command, .option, .shift], key: "r"))
+        #expect(keymap.commands.first?.shortcut == "")
+    }
+
     @Test func toggleOverlayShipsOnCmdShiftJAndCanBeRemapped() {
         #expect(parseKeymap("").keymap.equivalent(for: .toggleOverlay) == Chord(mods: [.command, .shift], key: "j"))
 
