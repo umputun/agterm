@@ -25,14 +25,14 @@ one means a submit with no notes.
 The page opens as a floating panel over this session and the script waits for it, at `--size N` percent
 (default 95) for documents, plans and anything long. Pass `--fit` instead for a short draft such as a commit
 message, a comment or a short PR body: the panel opens at a size estimated from the text.
-A plain-text draft gets 80 columns; markdown gets its longest line within 60..100 columns, and the height
-follows the wrapped rows. agterm limits each side to 80% of the session, and anything taller, a wide table or
-an opened note scrolls. The estimate is for agterm's HTML page zoom of 1.0; agterm reports the zoom only once
-a page is open, so at any other zoom the panel resizes once right after it opens, to the estimate times the
-zoom. A zoom changed while the page is up does not resize it. `--pane left|right` puts the page over one
+The width follows the draft's longest line within 60..100 columns, plain text and markdown alike, and the
+height follows the wrapped rows plus one spare. agterm limits each side to 80% of the session, and anything
+taller, a wide table or an opened note scrolls. The estimate is for agterm's HTML page zoom of 1.0; agterm
+reports the zoom only once a page is open, so at any other zoom the panel resizes once right after it
+opens, to the estimate times the zoom. A zoom changed while the page is up does not resize it. `--pane left|right` puts the page over one
 split pane, always at full size, so neither `--size` nor `--fit` applies.
-If `--fit` fails because the session is presented from another Mac (`--width/--height are not supported`),
-run the review again without it.
+An agterm before 0.40.0 refuses point sizes for a session shown on another Mac; `--fit` then opens the page
+at 95% instead.
 
 `WEBREV_STYLE=terminal` in the environment switches the page to a flat terminal-like look: body text at one
 size, square chrome, a status bar at the bottom. Unset keeps the default look; any other value is an error.
@@ -55,6 +55,10 @@ answer, since agterm keeps the outcome after the page closes (same exit codes, 1
 Still pending means the user has not answered: do not relaunch, since agterm refuses a second overlay in
 the slot, and do not treat the review as finished. A missing file means no recovery record was written.
 Report the task stderr; if it contains a page id, use result to recover that page.
+
+A page in a session shared with another Mac can open on the other Mac. When the user cannot see a review,
+ask him to check the other Mac and finish it there. Taking the lead back moves the page
+here since agterm 0.43.0, but it reloads without its unsent notes.
 
 ## Annotation format
 
@@ -119,5 +123,4 @@ and keys typed after selecting page text go back to it, while `⌘C` copies the 
 a habitual extra press after saving cannot send the review; the Submit button sends at once. `Esc` outside
 an editor or list cancels the review, the same as the Cancel button: with notes it asks for a second `Esc`
 or click within 3 seconds before discarding them. `q` submits at once, like the Submit button, and `Q`
-cancels the same way `Esc` does. Saved notes survive a theme change reload of the page, not its closing;
-text still open in an editor does not.
+cancels the same way `Esc` does. Changing the theme reloads the review. Submit first to keep your notes.

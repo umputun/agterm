@@ -190,6 +190,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] header button:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] header button:disabled { background: transparent; }
 [data-style="terminal"] header button.primary { font-weight: 700; background: transparent; }
+[data-style="terminal"] header button.primary:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] button .key { margin-left: 1ch; }
 [data-style="terminal"] { --rail: calc(var(--digits, 3) * 7.2px + 28px); }
 [data-style="terminal"] #sheet { min-height: calc(100vh - 22px); }
@@ -227,7 +228,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] .editor .row { margin: 0; gap: 1ch; padding: 0; background: color-mix(in srgb, var(--fg) 7%, var(--page)); }
 [data-style="terminal"] .editor .row button { height: 26px; padding: 0 1ch; line-height: 26px; border: 0; color: var(--muted); background: none; }
 [data-style="terminal"] .editor .row button:hover { color: var(--fg); background: var(--hover); }
-[data-style="terminal"] .editor .row button.primary { color: var(--accent); font-weight: 700; }
+[data-style="terminal"] .editor .row button.primary { color: var(--fg); font-weight: 700; background: color-mix(in srgb, var(--accent) 40%, var(--page)); }
+[data-style="terminal"] .editor .row button.primary:hover { background: color-mix(in srgb, var(--accent) 60%, var(--page)); }
 [data-style="terminal"] .editor .row button.danger { color: var(--bad); }
 [data-style="terminal"] .editor [data-act="save"]::after { content: " ⌘↵"; color: var(--faint); font-weight: 400; }
 [data-style="terminal"] .editor [data-act="cancel"]::after { content: " esc"; color: var(--faint); }

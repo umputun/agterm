@@ -34,14 +34,16 @@ STYLES = ("", "terminal")
 POLL_SECONDS = 1.0
 AGTERM_STATE_DEFAULT = Path.home() / "Library" / "Application Support" / "agterm"
 # short-draft geometry in points (--fit), measured at agterm's default HTML zoom of 1.0 and rounded up to fit both
-# looks: plain text is hard-wrapped at 80 columns, markdown wraps to the window, so its width follows its longest line
-FIT_TEXT_COLUMNS = 80
+# looks: the width follows the longest line, since nothing enforces a wrap column on a draft;
+# the base height carries one spare row, since the page can wrap a line the column estimate says fits
 FIT_MIN_COLUMNS = 60
 FIT_MAX_COLUMNS = 100
 FIT_BASE_WIDTH = 170
 FIT_COLUMN_WIDTH = 8.4
-FIT_BASE_HEIGHT = 113
+FIT_BASE_HEIGHT = 132
 FIT_ROW_HEIGHT = 18.9
+# the refusal's wording after this prefix differs between agterm releases
+POINTS_REFUSED = "--width/--height are not supported for an overlay"
 
 
 @dataclass
@@ -127,14 +129,13 @@ def render(file: Path, out: Path, title: str = "") -> None:
 
 
 def fit_lines(source: str) -> list[str]:
-    text = source.replace("\r\n", "\n")
+    """Return the draft's lines as rendered: tabs expanded to the page's default stops of eight."""
+    text = source.replace("\r\n", "\n").expandtabs(8)
     return text.removesuffix("\n").split("\n")
 
 
-def fit_columns(source: str, kind: str) -> int:
-    """Return the text columns a short draft gets: 80 for plain text, its longest line within 60..100 for markdown."""
-    if kind != "markdown":
-        return FIT_TEXT_COLUMNS
+def fit_columns(source: str) -> int:
+    """Return the text columns a short draft gets: its longest line within 60..100."""
     longest = max(len(line) for line in fit_lines(source))
     return min(FIT_MAX_COLUMNS, max(FIT_MIN_COLUMNS, longest))
 
@@ -144,9 +145,9 @@ def fit_rows(source: str, columns: int) -> int:
     return sum(max(1, math.ceil(len(line) / columns)) for line in fit_lines(source))
 
 
-def fit_size(source: str, kind: str) -> tuple[int, int]:
+def fit_size(source: str) -> tuple[int, int]:
     """Return the overlay (width, height) in points for a short draft; agterm clamps each to 80% of the session."""
-    cols = fit_columns(source, kind)
+    cols = fit_columns(source)
     width = math.ceil(FIT_BASE_WIDTH + FIT_COLUMN_WIDTH * cols)
     return width, math.ceil(FIT_BASE_HEIGHT + FIT_ROW_HEIGHT * fit_rows(source, cols))
 
@@ -189,6 +190,16 @@ def agtermctl(*args: str) -> subprocess.CompletedProcess[str]:
     if sock := os.environ.get("AGTERM_SOCKET"):
         cmd += ["--socket", sock]
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+
+def failure_text(res: subprocess.CompletedProcess[str]) -> str:
+    """Return a failed call's error; a --json reply carries it JSON-escaped, `--width\\/--height` included."""
+    raw = (res.stderr or res.stdout).strip()
+    try:
+        err = json.loads(raw).get("error")
+    except (json.JSONDecodeError, AttributeError):
+        return raw
+    return err if isinstance(err, str) else raw
 
 
 def read_outcome(page_id: str) -> tuple[str, str]:
@@ -257,21 +268,27 @@ def review(file: Path, opts: ReviewOptions) -> int:
     render(file, page_file, opts.title)
     cmd = ["session", "overlay", "open", "--html", str(page_file), "--chromeless", "--js", "--target", session, "--json"]
     # agterm refuses --size-percent with --pane, a pane overlay is always full; it takes points only with a percent
+    points = bool(opts.fit and not opts.pane)
     if opts.pane:
         cmd += ["--pane", opts.pane]
-    elif opts.fit:
-        width, height = fit_size(file.read_text(encoding="utf-8"), doc_kind(file))
+    elif points:
+        width, height = fit_size(file.read_text(encoding="utf-8"))
         cmd += ["--size-percent", "95", "--width", str(width), "--height", str(height)]
     else:
         cmd += ["--size-percent", str(opts.size)]
     res = agtermctl(*cmd)
+    # agterm before 0.40.0 refuses point sizes for a session shown on another Mac; the page falls back to 95%
+    if res.returncode != 0 and points and failure_text(res).startswith(POINTS_REFUSED):
+        points = False
+        del cmd[cmd.index("--width"):cmd.index("--height") + 2]
+        res = agtermctl(*cmd)
     if res.returncode != 0:
         print(f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
         page_file.unlink(missing_ok=True)
         return 1
     page_id = json.loads(res.stdout)["result"]["pageID"]
     print(f"webrev: page {page_id}", file=sys.stderr, flush=True)
-    if opts.fit:
+    if points:
         zoom_fit(page_id, session, width, height)
     if opts.output:
         write_backup(opts.output, "pending", page_id)
@@ -314,7 +331,7 @@ def main() -> int:
     p_review.add_argument("--output", type=Path, help="backup file for the outcome, read when the waiter gave up")
     p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
     p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
-    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: 80 columns wide, as tall as its text")
+    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text")
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
     p_result.add_argument("page_id")
     p_render = sub.add_parser("render", help="write the page without opening it")
