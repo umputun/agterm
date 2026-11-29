@@ -15,6 +15,8 @@ from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("webrev", Path(__file__).parent / "scripts" / "webrev.py")
 webrev = importlib.util.module_from_spec(SPEC)
+# dataclasses resolves deferred annotations through sys.modules on 3.9
+sys.modules["webrev"] = webrev
 SPEC.loader.exec_module(webrev)
 PageData = webrev.PageData
 ReviewOptions = webrev.ReviewOptions
