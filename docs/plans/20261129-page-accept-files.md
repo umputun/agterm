@@ -180,13 +180,17 @@
 **Files:**
 - Create: `agtermTests/HtmlOverlayFileDropTests.swift`
 
-- [ ] write a hosted test on a real `--js` page: a page script awaits `agterm.request(...)` through the existing
+- [x] write a hosted test on a real `--js` page: a page script awaits `agterm.request(...)` through the existing
       handler (`HtmlOverlayBridge.swift:94-105,129-136`) and records `navigator.userActivation.isActive` in the
       continuation, for a reply sent at once and for one sent after an awaited delay; it must be false
-- [ ] in the same file, record what WebKit does with a reply sent after the page navigated (dropped, or reaches the new
+- [x] in the same file, record what WebKit does with a reply sent after the page navigated (dropped, or reaches the new
       document); the stale-completion design in Task 5 relies on that answer
-- [ ] if either result contradicts the plan, stop and bring the finding to Eugene before Task 2
-- [ ] run the test - must pass before task 2
+- [x] if either result contradicts the plan, stop and bring the finding to Eugene before Task 2
+- [x] run the test - must pass before task 2
+- result: the continuation of a reply-resolved promise reads `isActive` false, at once and after a
+  delay; `evaluateJavaScript` reads true (the probe sees activation); a reply sent after a link navigation
+  leaves the new document untouched (Task 5's document token guards the rest). A file page needs a folder grant to reach a second file,
+  and script-initiated navigation is cancelled by the page policy, so the probe navigates by link click.
 
 ### Task 2: The `acceptFiles` option on every route that carries `--js`
 
