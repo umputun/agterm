@@ -27,16 +27,7 @@ status_wrapper=${AGTERM_STATUS_WRAPPER:-"$script_dir/agterm-agent-status.sh"}
 spawned_by_agent && exit 0
 
 case "$action" in
-  invocation)
-    # a subagent's hooks run in the root's process with no parent field; an empty lastUserInput is the one
-    # sign of a child call
-    subagent='"lastUserInput"[[:space:]]*:[[:space:]]*""'
-    if [[ $payload =~ $subagent ]]; then
-      set -- active --blink --if-idle
-    else
-      set -- active --blink
-    fi
-    ;;
+  invocation) set -- active --blink ;;
   ask) set -- blocked ;;
   stop)
     # fullyIdle is false while a background command, subagent or timer still runs. A subagent's own Stop
@@ -51,5 +42,10 @@ case "$action" in
     ;;
   *) exit 0 ;;
 esac
+
+# a subagent's hooks run in the root's process with no parent field; an empty lastUserInput is the one
+# sign of a child
+subagent='"lastUserInput"[[:space:]]*:[[:space:]]*""'
+[ "$1" = active ] && [[ $payload =~ $subagent ]] && set -- "$@" --if-idle
 
 "$status_wrapper" "$@" >/dev/null 2>&1 || true

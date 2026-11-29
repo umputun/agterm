@@ -66,9 +66,10 @@ paths:
   first. Measured on 1.5.16: PreToolUse's `allow` leaves the tool to agy's own permission prompt (the bundled hooks
   reference says it auto-approves; it does not), SessionStart fires only with the first prompt, Esc and exit fire no
   hook, and a daemon server leaves `fullyIdle` true. Measured on 1.5.20: a subagent's hooks run in the root's
-  process with their own `conversationId`, no parent field, and `lastUserInput` the empty string, so that
-  PreInvocation adds `--if-idle`. `fullyIdle` is per conversation: a child's Stop arrives `true` while the root is
-  mid-turn, yet is often the only final event after the root's last Stop said `false`, so it still completes.
+  process with their own `conversationId`, no parent field, and `lastUserInput` the empty string, so every
+  `active` such an event posts adds `--if-idle`. `fullyIdle` is per conversation: a child's Stop arrives `true`
+  while the root is mid-turn, yet is often the only final event after the root's last Stop said `false`, so it
+  still completes, over a same-pane blocked too.
   A command approval prompt and the trust prompt fire no hook.
   The named hook `agterm-status` is replaced only when every command in it is
   `AgentHooksInstall.Agy.isAdapterCommand`: our adapter's or the cookbook's path plus one action.

@@ -306,8 +306,8 @@ The v2 CLI plugin follows the selected session and its descendants, excluding ba
 For agy (Antigravity CLI), restart it to load the `agterm-status` hook in `~/.gemini/config/hooks.json`; it installs only
 after agy has created `~/.gemini/config`. A session held active by agy's background work releases when that work ends,
 but not when agy exits first: press Esc or Ctrl-C in that pane, or clear the status. Export
-`AGTERM_AGY_IGNORE_BACKGROUND=1` before starting agy to complete each turn regardless. A subagent that finishes while
-the main agent still works shows completed until the main agent's next status update.
+`AGTERM_AGY_IGNORE_BACKGROUND=1` before starting agy to complete each turn regardless. A subagent's finish reports completed,
+even over a pending question, so the session can show completed while the main agent or another subagent still works.
 For GitHub Copilot CLI, restart it to load `~/.copilot/hooks/agterm-status.json` (under `COPILOT_HOME` when set); it
 installs only after Copilot has created that directory. A cookbook `copilot-status-hooks.json` beside it reports every
 status twice; the installer moves an unchanged one aside.

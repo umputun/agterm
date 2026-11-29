@@ -87,6 +87,11 @@ struct AgyStatusHookTests {
         #expect(result.calls == ["active --blink"])
     }
 
+    @Test func subagentStopWithBackgroundWorkStaysActiveOnlyWhileIdle() throws {
+        let result = try run("stop", payload: Self.stop(fullyIdle: false, lastUserInput: ""))
+        #expect(result.calls == ["active --blink --if-idle"])
+    }
+
     @Test func subagentStopStillCompletes() throws {
         let result = try run("stop", payload: Self.stop(fullyIdle: true, lastUserInput: ""))
         #expect(result.calls == ["completed --auto-reset"])
