@@ -2352,7 +2352,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
-`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
+`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
@@ -2658,6 +2658,9 @@ when there are several, then lists that machine's sessions and attaches the pick
 companions when it is a top-level session. It is the
 `attach_remote` keymap action, on Cmd-Shift-R unless `keymap.conf` maps another chord. A script composes
 `zmx tree`, `pick` and `zmx attach --companions` instead.
+File ▸ Attach Remote Attention… (`attach_remote_attention`, Cmd-Opt-Shift-R) runs the same flow over only the
+sessions reporting a status, blocked, active, then completed; a script filters `zmx tree --json` on `.status`
+and sorts the same way before `pick`, passing `--companions` to `zmx attach` only for a top-level pick.
 
 A program in an attached session runs on the origin and talks to the origin's agterm, so what it asks
 agterm to draw would show there only. Every terminal attach therefore also opens a presentation stream (a page row from another Mac uses its page channel instead and mirrors nothing, following only its companions when it is top-level; one from agterm-server gets the full stream), and this

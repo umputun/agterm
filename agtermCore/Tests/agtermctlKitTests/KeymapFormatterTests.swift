@@ -165,6 +165,7 @@ struct KeymapFormatterTests {
             open_remote_window          -
             detached_sessions           -
             new_remote_session          -
+            attach_remote_attention     cmd+opt+shift+r
             edit_flagged_sessions       -
             edit_focused_workspaces     -
 

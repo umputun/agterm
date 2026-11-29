@@ -193,15 +193,20 @@ extension agtermApp {
                 Button("Open Directory…") { actions.openDirectory() }
                     .keyboardShortcut(shortcut(for: .openDirectory))
                     .disabled(!PaletteCommand.openDirectory.isEnabled(in: context))
+                Divider()
                 Button("Attach Remote…") { actions.attachRemote() }
                     .keyboardShortcut(shortcut(for: .attachRemote))
                     .disabled(!PaletteCommand.attachRemote.isEnabled(in: context))
+                Button("Attach Remote Attention…") { actions.attachRemote(scope: .attention) }
+                    .keyboardShortcut(shortcut(for: .attachRemoteAttention))
+                    .disabled(!PaletteCommand.attachRemoteAttention.isEnabled(in: context))
                 Button("New Remote Session…") { actions.newRemoteSession() }
                     .keyboardShortcut(shortcut(for: .newRemoteSession))
                     .disabled(!PaletteCommand.newRemoteSession.isEnabled(in: context))
                 Button("Open Remote Window…") { actions.openRemoteWindow() }
                     .keyboardShortcut(shortcut(for: .openRemoteWindow))
                     .disabled(!PaletteCommand.openRemoteWindow.isEnabled(in: context))
+                Divider()
                 Button("Detached Sessions…") { actions.openDetachedSessions() }
                     .keyboardShortcut(shortcut(for: .detachedSessions))
                     .disabled(!PaletteCommand.detachedSessions.isEnabled(in: context))

@@ -43,10 +43,11 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.nextWindow.rawValue == "next_window")
         #expect(BuiltinAction.attachRemote.rawValue == "attach_remote")
         #expect(BuiltinAction.newRemoteSession.rawValue == "new_remote_session")
+        #expect(BuiltinAction.attachRemoteAttention.rawValue == "attach_remote_attention")
         #expect(BuiltinAction.editFlaggedSessions.rawValue == "edit_flagged_sessions")
         #expect(BuiltinAction.editFocusedWorkspaces.rawValue == "edit_focused_workspaces")
         #expect(BuiltinAction.newRootSession.rawValue == "new_root_session")
-        #expect(BuiltinAction.allCases.count == 59)
+        #expect(BuiltinAction.allCases.count == 60)
     }
 
     @Test func rejectsUnknownName() {
@@ -143,6 +144,7 @@ struct BuiltinActionTests {
             .showAttention: Chord(mods: [.control, .shift], key: "i"),
             .dashboard: Chord(mods: [.command, .shift], key: "g"),
             .attachRemote: Chord(mods: [.command, .shift], key: "r"),
+            .attachRemoteAttention: Chord(mods: [.command, .option, .shift], key: "r"),
             .openRemoteWindow: nil,
             .detachedSessions: nil,
             .newRemoteSession: nil,

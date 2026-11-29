@@ -113,13 +113,26 @@ final class RemoteAttachTests: XCTestCase {
         await waitUntil("the machine picker opens") { controller.pending != nil }
 
         let pick = try XCTUnwrap(controller.pending)
-        XCTAssertEqual(pick.prompt, "Attach from which Mac?")
+        XCTAssertEqual(pick.prompt, "Attach from which host?")
         XCTAssertEqual(pick.items, [ControlPickItem(id: "studio", label: "Mac Studio", subtitle: "studio"),
                                     ControlPickItem(id: "mini", label: "mini")])
         XCTAssertTrue(attacher.treeHosts.isEmpty, "nothing is contacted before a machine is chosen")
         controller.resolve(ControlPickResult(result: .picked, id: "mini", label: "mini", index: 1))
         await waitUntil("the chosen machine is listed") { attacher.treeHosts == ["mini"] }
         await finishListing()
+    }
+
+    func testTheAttentionScopeAsksWhichHostThenListsItInThatScope() async throws {
+        try await writeRemotes("studio\nmini\n", expecting: ["studio", "mini"])
+
+        actions.attachRemote(scope: .attention)
+        await waitUntil("the host picker opens") { controller.pending != nil }
+        XCTAssertEqual(controller.pending?.prompt, "Attach from which host?")
+        controller.resolve(ControlPickResult(result: .picked, id: "mini", label: "mini", index: 1))
+        await waitUntil("the chosen host is listed") { attacher.treeHosts == ["mini"] }
+        attacher.answerTree(listing([build]))
+        await waitUntil("the session picker opens") { controller.pending?.prompt == "Attention on mini" }
+        controller.cancel()
     }
 
     func testAWindowSwitchWhileChoosingTheMacKeepsTheAttachInTheStartingWindow() async throws {
@@ -225,6 +238,25 @@ final class RemoteAttachTests: XCTestCase {
         XCTAssertEqual(pick.prompt, "Open which window of studio?")
         XCTAssertEqual(pick.items, [ControlPickItem(id: build.uuidString, label: "build"), ControlPickItem(id: notes.uuidString, label: "notes")])
         XCTAssertEqual(openedRemote(opened), WindowSource(host: "studio", originWindow: notes))
+    }
+
+    func testAWindowPickRefusedByABusyPickerPostsNoPanelAndOpensNothing() async throws {
+        let session = try XCTUnwrap(library.activeStore?.selectedSessionID?.uuidString)
+        attacher.origin = .mac([window(UUID().uuidString, "build"), window(UUID().uuidString, "notes")])
+        var opened: [WindowInfo.ID] = []
+        actions.openWindow = { opened.append($0) }
+        XCTAssertTrue(controller.open(PendingPick(id: "other", items: [ControlPickItem(id: "x", label: "x")])))
+
+        actions.openRemoteWindow("studio", in: windowID)
+        await waitUntil("the progress panel closes") { attacher.huds.count == 2 }
+
+        XCTAssertEqual(attacher.huds, [
+            .opened(session: session, window: windowID.uuidString,
+                    spec: HudSpec(message: "Open Remote Window: asking studio for its windows…", spinner: .bar, hideAfter: 30)),
+            .closed(session: session, window: windowID.uuidString),
+        ])
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertEqual(controller.pending?.id, "other")
     }
 
     func testAMacWithNoOpenWindowSaysSoAndOpensNothing() async throws {
@@ -409,6 +441,64 @@ final class RemoteAttachTests: XCTestCase {
             XCTAssertFalse(controller.modalPending)
             XCTAssertTrue(attacher.attaches.isEmpty)
         }
+    }
+
+    func testTheAttentionScopeListsOnlyStatusSessionsBlockedFirstWithCompanionsNamedByAnIdleParent() async throws {
+        let idle = ControlRemoteSession(id: "p1", name: "api", windowID: "w1", windowName: "main", workspaceID: "ws1",
+                                        workspaceName: "work", cwd: "/api", splitAxis: nil,
+                                        panes: [ControlRemotePane(pane: "left", daemon: "d4")])
+        let child = ControlRemoteSession(id: "c2", name: "agent", windowID: "w1", windowName: "main", workspaceID: "ws1",
+                                         workspaceName: "work", cwd: "/api", splitAxis: nil,
+                                         panes: [ControlRemotePane(pane: "left", daemon: "d5")], status: "active", parent: "p1")
+
+        actions.attachRemote("studio", in: windowID, scope: .attention)
+        await waitUntil("the listing starts") { attacher.treeHosts.count == 1 }
+        attacher.answerTree(listing([idle, child, build]))
+        await waitUntil("the session picker opens") { controller.pending != nil }
+
+        let pick = try XCTUnwrap(controller.pending)
+        XCTAssertEqual(pick.prompt, "Attention on studio")
+        XCTAssertEqual(pick.items.map(\.label), ["build", "api › agent"])
+        controller.resolve(ControlPickResult(result: .picked, id: "c2", label: "api › agent", index: 1))
+        await waitUntil("the attach is requested") { attacher.attaches.count == 1 }
+        XCTAssertEqual(attacher.attaches.first,
+                       FakeAttacher.Attach(host: "studio", session: "c2", window: windowID.uuidString, group: false))
+    }
+
+    func testAnAttentionListingWithNothingToShowNamesItsOwnAction() async throws {
+        let session = try XCTUnwrap(library.activeStore?.selectedSessionID?.uuidString)
+        let quiet = ControlRemoteSession(id: "s3", name: "quiet", windowID: "w1", windowName: "main", workspaceID: "ws1",
+                                         workspaceName: "work", cwd: "/repo", splitAxis: nil,
+                                         panes: [ControlRemotePane(pane: "left", daemon: "d6")])
+
+        actions.attachRemote("studio", in: windowID, scope: .attention)
+        await waitUntil("the listing starts") { attacher.treeHosts.count == 1 }
+        attacher.answerTree(listing([quiet]))
+        await waitUntil("the error panel shows") { attacher.huds.count == 2 }
+
+        XCTAssertEqual(attacher.huds.last, .opened(session: session, window: windowID.uuidString,
+                                                   spec: HudSpec(message: "Attach Remote Attention: no attachable session on studio reports a status",
+                                                                 hideAfter: 5)))
+        XCTAssertFalse(controller.modalPending)
+        XCTAssertTrue(attacher.attaches.isEmpty)
+    }
+
+    func testASessionPickRefusedByABusyPickerPostsNoPanelOverTheSession() async throws {
+        let session = try XCTUnwrap(library.activeStore?.selectedSessionID?.uuidString)
+
+        actions.attachRemote("studio", in: windowID)
+        await waitUntil("the listing starts") { attacher.treeHosts.count == 1 }
+        XCTAssertTrue(controller.open(PendingPick(id: "other", items: [ControlPickItem(id: "x", label: "x")])))
+        attacher.answerTree(listing([build]))
+        await waitUntil("the progress panel closes") { attacher.huds.count == 2 }
+
+        XCTAssertEqual(attacher.huds, [
+            .opened(session: session, window: windowID.uuidString,
+                    spec: HudSpec(message: "Attach Remote: listing sessions on studio…", spinner: .bar, hideAfter: 30)),
+            .closed(session: session, window: windowID.uuidString),
+        ])
+        XCTAssertEqual(controller.pending?.id, "other")
+        XCTAssertTrue(attacher.attaches.isEmpty)
     }
 
     func testARefusedAttachShowsATimedErrorPanel() async throws {
