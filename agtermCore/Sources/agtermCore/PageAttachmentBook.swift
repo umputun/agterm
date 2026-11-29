@@ -38,11 +38,16 @@ public final class PageAttachmentBook {
         self.servedPage = servedPage
     }
 
+    /// acceptRefusal answers a viewer that did not say it shows a page taking dropped files.
+    public static let acceptRefusal = "this page takes dropped files, which needs a newer agterm on the Mac showing it"
+
     /// offer answers `session.companion.page.attach` for `session`: a token for one `page-serve` claim, and the page.
-    public func offer(_ session: Session) -> ControlResponse {
+    /// An accepting page goes only to a viewer that says it shows one (`acceptsFiles`).
+    public func offer(_ session: Session, acceptsFiles: Bool = false) -> ControlResponse {
         guard session.content == .page, let overlay = session.htmlOverlay else {
             return ControlResponse(ok: false, error: "not a page session")
         }
+        if overlay.acceptFiles, !acceptsFiles { return ControlResponse(ok: false, error: Self.acceptRefusal) }
         if case .unreadable = overlay.source {
             return ControlResponse(ok: false, error: "an unreadable saved page cannot be shown on another Mac")
         }
@@ -65,7 +70,7 @@ public final class PageAttachmentBook {
             page: overlay.id.uuidString, token: token, source: source, identity: overlay.identity,
             chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
             browse: overlay.browse, persistent: overlay.persistent, backgroundColor: session.overlayBackgroundColor,
-            pane: nil, sizePercent: nil, follow: false)
+            pane: nil, sizePercent: nil, follow: false, acceptFiles: overlay.acceptFiles)
         return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, parent: session.parentID?.uuidString,
                                                                companionPage: page))
     }

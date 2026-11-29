@@ -13,11 +13,14 @@ extension Session.Overlay {
             hand.
             """)
 
+        @Flag(name: .customLong("accept-files"), help: "Say that the asking Mac shows a page taking dropped files.")
+        var acceptFiles = false
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .sessionCompanionPageAttach, target: target.target, args: options.withWindow())
+            ControlRequest(cmd: .sessionCompanionPageAttach, target: target.target,
+                           args: options.withWindow(acceptFiles ? ControlArgs(acceptFiles: true) : nil))
         }
     }
 }

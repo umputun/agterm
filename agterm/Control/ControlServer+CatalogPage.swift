@@ -40,13 +40,10 @@ extension ControlServer {
             store.showCatalogPageRefusal("\(host) cannot be reached, retrying", inRow: rowID)
             return .retry
         }
-        guard let argv = try? RemoteSession.controlCommand(host: host, arguments: ["session", "overlay", "page-attach",
-                                                                                   "--target", rowID.uuidString],
-                                                           controlPath: path) else {
+        guard let result = await runPageAttach(rowID.uuidString, host: host, controlPath: path) else {
             store.showCatalogPageRefusal("\(host) cannot be addressed", inRow: rowID)
             return .done
         }
-        let result = await remoteRunner.run(argv, deadline: Self.remoteCompanionDeadline)
         if let settled = settledCatalogPageRow(rowID, row) { return settled }
         guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else {
             store.showCatalogPageRefusal("\(host) cannot be reached, retrying", inRow: rowID)

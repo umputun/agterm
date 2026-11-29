@@ -113,6 +113,46 @@ struct AppStoreRemotePageTests {
         #expect(presenter.bodies.allSatisfy { if case .pageRequest = $0 { false } else { true } })
     }
 
+    @Test func anAcceptingPageIsOfferedWithItsOptionAndAnOrdinaryOneWithout() throws {
+        let (session, _) = try origin(split: true)
+        #expect(open(session, accepting(), pane: .left) == .opened)
+        #expect(open(session, file(), pane: .right) == .opened)
+
+        let requests = presenter.bodies.compactMap { if case .pageRequest(let r) = $0 { r } else { nil } }
+        #expect(requests.map(\.acceptFiles) == [true, nil])
+    }
+
+    @Test func aPresenterWithoutAcceptingPagesIsNotHandedOneButStillShowsAnOrdinaryPage() throws {
+        let (session, _) = try origin(kinds: Self.preAcceptKinds)
+
+        #expect(open(session, accepting()) == .unsupported)
+        #expect(session.remoteOverlays.slots.isEmpty)
+        #expect(presenter.bodies.allSatisfy { if case .pageRequest = $0 { false } else { true } })
+        #expect(open(session, file()) == .opened)
+    }
+
+    @Test func aHeadlessOriginHoldsAnAcceptingPageUntilAViewerThatShowsItAsks() throws {
+        let headless = AppStore(persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("agterm-tests-\(UUID().uuidString)")), paneFinalizer: nil, headless: true)
+        headless.presentationHub = hub
+        let workspace = headless.addWorkspace(name: "work")
+        let session = try #require(headless.addSession(toWorkspace: workspace.id, cwd: "/tmp"))
+        let older = try claimant(session, leads: [session.paneIdentity], kinds: Self.preAcceptKinds)
+        let page = accepting()
+
+        #expect(headless.openRemotePage(session.id, overlay: page, options: ControlSessionOverlayOpenOptions(
+            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil), now: Self.start) == .opened)
+        let held = try #require(session.remoteOverlays.slot(nil))
+        #expect(held.owner == nil)
+        #expect(pageRequests(older.sink).isEmpty)
+        #expect(!headless.offerPendingPage(held, in: session, now: Self.start))
+
+        hub.unsubscribe(older.id)
+        let current = try claimant(session, leads: [session.paneIdentity])
+        #expect(headless.offerPendingPage(try #require(session.remoteOverlays.slot(nil)), in: session, now: Self.start))
+        #expect(pageRequests(current.sink) == [page.id.uuidString])
+    }
+
     @Test(arguments: [true, false])
     func aLinkGrantReachesOnlyAPresenterThatFollowsLinks(supported: Bool) throws {
         let kinds = PresentationHub.supportedKinds.filter { supported || $0 != PresentationHub.pageLinksKind }
@@ -822,6 +862,7 @@ struct AppStoreRemotePageTests {
     }
 
     static let olderKinds = PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageTextKind }
+    static let preAcceptKinds = PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageAcceptKind }
 
     @Test func twoViewersEachGetTheirPanesPageAndOnlyItsOwnerReportsOnIt() throws {
         let (session, _) = try origin(split: true)
@@ -958,9 +999,10 @@ struct AppStoreRemotePageTests {
         #expect(session.remoteOverlays.slots.isEmpty)
     }
 
-    private func claimant(_ session: Session, leads: [UUID]) throws -> (id: PresentationHub.SubscriberID, gen: Int, sink: Sink) {
+    private func claimant(_ session: Session, leads: [UUID], kinds: [String] = PresentationHub.supportedKinds)
+        throws -> (id: PresentationHub.SubscriberID, gen: Int, sink: Sink) {
         let sink = Sink()
-        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .presenter)
+        let hello = PresentationHello(version: 1, kinds: kinds, mode: .presenter)
         let id = try hub.subscribe(session: session.id, hello: hello, sink: sink) { PresentationSnapshot(status: nil, hud: nil) }
         let gen = sink.frames[0].gen
         hub.receive(PresentationFrame(gen: gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: leads))), from: id)
@@ -1031,6 +1073,10 @@ struct AppStoreRemotePageTests {
 
     private func file() -> HtmlOverlay {
         HtmlOverlay(source: .file(path: "/tmp/docs/index.html", grantRoot: "/tmp/docs"), javascript: true)
+    }
+
+    private func accepting() -> HtmlOverlay {
+        HtmlOverlay(source: .file(path: "/tmp/docs/drop.html", grantRoot: "/tmp/docs"), javascript: true, acceptFiles: true)
     }
 
     private func url(_ address: String) throws -> HtmlOverlay {

@@ -167,7 +167,11 @@ extension ServerActions {
 
     /// attachCompanionPage answers `session.companion.page.attach`: a token for one view of the page row.
     public func attachCompanionPage(_ target: String?, window: String?) -> ControlResponse {
-        withSession(target, window: window) { streams.pageAttachments.offer($0) }
+        attachCompanionPage(target, window: window, acceptsFiles: false)
+    }
+
+    public func attachCompanionPage(_ target: String?, window: String?, acceptsFiles: Bool) -> ControlResponse {
+        withSession(target, window: window) { streams.pageAttachments.offer($0, acceptsFiles: acceptsFiles) }
     }
 
     private func withPageRow(_ target: String?, window: String?, options: ControlSessionOverlayOpenOptions,

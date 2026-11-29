@@ -379,6 +379,8 @@ struct PresentationHubTests {
         #expect(received == [mirrorSink.frames[0].gen, presenterSink.frames[0].gen])
         #expect(PresentationHub.supportedKinds.contains(PresentationHub.pageTextKind))
         #expect(PresentationHub.supportedKinds.contains(PresentationHub.pageExpandKind))
+        #expect(PresentationHub.supportedKinds.contains(PresentationHub.pageAcceptKind))
+        #expect(!PresentationHub.pageKinds.contains(PresentationHub.pageAcceptKind))
     }
 
     @Test(arguments: [true, false])

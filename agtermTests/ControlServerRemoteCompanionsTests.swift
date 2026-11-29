@@ -131,13 +131,38 @@ final class ControlServerRemoteCompanionsTests: XCTestCase {
         XCTAssertEqual(runner.invocations.count, 3, "asked once with the hold and once without")
 
         let pageUsage = RemoteCommandResult(status: 64, stdout: "", stderr: "Error: Unexpected argument 'page-attach'")
-        let pages = ScriptedRunner([pageUsage])
+        let pages = ScriptedRunner([pageUsage, pageUsage])
         let (pageServer, _, _) = try makeServer(pages, store: store, row: row)
         let endpoint = ControlZmxEndpoint(executable: "/Applications/agterm.app/zmx", socketDirectory: "/tmp/agterm-zmx-abc")
         let page = await pageServer.attachRemotePage(created, origin: RemoteBinding.Origin(host: "buildbox", endpoint: endpoint, sessionName: "c"),
                                                      presentation: .init(version: nil, headless: false),
                                                      at: .companion(of: row.id), select: false)
         XCTAssertEqual(page.error, "the agterm on buildbox is too old for page companions")
+        XCTAssertEqual(pages.invocations.compactMap(\.last).map { $0.contains("--accept-files") }, [true, false])
+    }
+
+    func testAnOriginCLIThatPredatesAcceptingPagesStillHandsOverAnOrdinaryPageOnce() async throws {
+        let usage = RemoteCommandResult(status: 64, stdout: "", stderr: "Error: Unknown option '--accept-files'")
+        let runner = ScriptedRunner([usage, pageAttach(created)])
+        let (server, _, _) = try makeServer(runner)
+
+        let handover = await server.requestRemotePage(created, host: "buildbox")
+
+        guard case .page(let page, _) = handover else { return XCTFail("\(handover)") }
+        XCTAssertNil(page.acceptFiles)
+        XCTAssertEqual(runner.invocations.compactMap(\.last).map { $0.contains("--accept-files") }, [true, false])
+    }
+
+    func testARealPageAttachRefusalIsNotRetried() async throws {
+        let refusal = RemoteCommandResult(status: 1, stdout: #"{"ok":false,"error":"not a page session"}"#, stderr: "")
+        let runner = ScriptedRunner([refusal, refusal])
+        let (server, _, _) = try makeServer(runner)
+
+        let handover = await server.requestRemotePage(created, host: "buildbox")
+
+        guard case .refused(let reason) = handover else { return XCTFail("\(handover)") }
+        XCTAssertEqual(reason, "not a page session")
+        XCTAssertEqual(runner.invocations.count, 1)
     }
 
     func testAnOriginCLITooOldForAcceptFilesNamesTheFlag() async throws {

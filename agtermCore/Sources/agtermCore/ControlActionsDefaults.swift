@@ -24,6 +24,11 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.companion.page.attach"))
     }
 
+    // keeps an existing conformer's two-argument implementation answering
+    func attachCompanionPage(_ target: String?, window: String?, acceptsFiles _: Bool) -> ControlResponse {
+        attachCompanionPage(target, window: window)
+    }
+
     func duplicateAsCompanion(_: String?, window _: String?, select _: Bool) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.companion.duplicate"))
     }

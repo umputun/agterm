@@ -86,6 +86,8 @@ public enum OverlayHtmlError {
     public static let tailWithoutText = "session.overlay.open: --tail and --follow-file require --text"
     public static let tailWithLine = "session.overlay.open: --tail and --follow-file cannot be combined with --line"
     public static let logRemote = "session.overlay.open: the Mac presenting this session cannot show a log page"
+    public static let acceptRemote =
+        "session.overlay.open: the Mac showing this session cannot take dropped files on a page (update agterm there)"
     public static let tailRange = "session.overlay.open: --tail must be 1...\(TextPage.maxTail)"
     public static let searchRequest = "session.overlay.search needs text, --next, --prev or --close"
     public static let searchTextWithStep = "session.overlay.search: text cannot be combined with --next, --prev or --close"

@@ -236,20 +236,20 @@
   `agtermTests/ControlServerCompanionPageTests.swift`, `ControlServerCatalogPageTests.swift`,
   `ControlServerRemoteCompanionsTests.swift`
 
-- [ ] write failing tests: a page offer and an attached page carry `acceptFiles`, and the replica's overlay has it
-- [ ] write failing tests: through `presenterShows`, an accepting page is offered, offered when pending, handed over,
+- [x] write failing tests: a page offer and an attached page carry `acceptFiles`, and the replica's overlay has it
+- [x] write failing tests: through `presenterShows`, an accepting page is offered, offered when pending, handed over,
       reoffered and moved only to a presenter listing `page.accept`; without it the page stays where it is, and a
       non-accepting page is unaffected
-- [ ] write failing tests: an accepting open whose selected recipient lacks `page.accept` is refused before a slot is
+- [x] write failing tests: an accepting open whose selected recipient lacks `page.accept` is refused before a slot is
       reserved with its own error, on a Mac origin and on agterm-server; with no recipient yet it stays pending
-- [ ] write failing tests: a page-companion attach of an accepting page is refused, with its reason, for a viewer that
-      does not declare support, and succeeds for one that does; `requestRemotePage`'s three callers and the catalog
-      page attach each still attach an ordinary page from an older origin through the one legacy retry, and never
-      retry a real refusal
-- [ ] add `PresentationPage.acceptFiles`, `PresentationHub.pageAcceptKind` in `supportedKinds`, the capability check in
+- [x] write failing tests: a page-companion attach of an accepting page is refused, with its reason, for a viewer that
+      does not declare support, and succeeds for one that does; the page-attach helper that `requestRemotePage`'s
+      three callers share, and the catalog page attach, each still attach an ordinary page from an older origin
+      through the one legacy retry, and never retry a real refusal
+- [x] add `PresentationPage.acceptFiles`, `PresentationHub.pageAcceptKind` in `supportedKinds`, the capability check in
       `presenterShows`, the two open preflights, and the viewer's support on the page-attach request through the
       defaulted `ControlActions` overload and both origin adapters
-- [ ] run the touched suites - must pass before task 4
+- [x] run the touched suites - must pass before task 4
 
 ### Task 4: Admit file and image offers on an accepting page and resolve them to paths
 

@@ -491,7 +491,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var url: String?
     /// javascript lets an `--html` or `--url` page run its own scripts (`--js`); off by default.
     public var javascript: Bool?
-    /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`).
+    /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`); on
+    /// `session.companion.page.attach` it says the asking Mac shows such a page.
     public var acceptFiles: Bool?
     /// chromeless opens an `--html` page, or a `--url` page on a loopback host, with no identity strip (`--chromeless`).
     public var chromeless: Bool?

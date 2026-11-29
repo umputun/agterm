@@ -78,6 +78,8 @@ struct SessionCompanionsCommandsTests {
     @Test func overlayPageAttachSendsTheAttachCommandForTheTarget() throws {
         let expected = ControlRequest(cmd: .sessionCompanionPageAttach, target: "pg", args: ControlArgs(window: "win"))
         #expect(try request(["session", "overlay", "page-attach", "--target", "pg", "--window", "win"]) == expected)
+        let declared = try request(["session", "overlay", "page-attach", "--target", "pg", "--accept-files"])
+        #expect(declared.args?.acceptFiles == true)
     }
 
     @Test func sessionConvertWithCompanionSendsTheConvertCommand() throws {

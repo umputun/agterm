@@ -82,7 +82,7 @@ public final class PresentationHub {
     public static let supportedKinds = ["status", "hud", "notify", "message", "mail", "context", "info", "layout", "sound", askFormKind, askOtherKind,
                                         overlayPointsKind, pageContentKind, pageDocumentKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
-                                        pageTextKind, pageFilesKind, pageExpandKind, statusClearKind, restartRespawnKind, presenterVacantKind,
+                                        pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind]
                                         + pageKinds + pickKinds
     /// companionsKind is a viewer's capability of following the session's companion membership.
@@ -136,6 +136,9 @@ public final class PresentationHub {
     public static let pageFilesKind = "page.files"
     /// pageExpandKind advertises the JSON Lines expand toggle, a page action an older `page.text` presenter cannot decode.
     public static let pageExpandKind = "page.expand"
+    /// pageAcceptKind advertises a page that takes dropped and pasted files as paths; a presenter without it would hand
+    /// an image pasted or dropped there to WebKit, so it is never handed such a page.
+    public static let pageAcceptKind = "page.accept"
     /// statusShapesKind advertises the expanded status-shape set.
     public static let statusShapesKind = "status.shapes"
     /// statusCheckmarkKind advertises `StatusShape.checkmark`, added after `status.shapes` shipped.

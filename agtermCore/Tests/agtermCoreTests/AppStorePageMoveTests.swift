@@ -36,9 +36,9 @@ struct AppStorePageMoveTests {
     let store = makeStore()
     let hub = PresentationHub(staleTimeout: 30)
 
-    private func viewer(_ session: Session, acquire: Bool = false) throws -> Viewer {
+    private func viewer(_ session: Session, acquire: Bool = false, kinds: [String] = PresentationHub.supportedKinds) throws -> Viewer {
         let sink = Sink()
-        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .presenter)
+        let hello = PresentationHello(version: 1, kinds: kinds, mode: .presenter)
         let id = try hub.subscribe(session: session.id, hello: hello, sink: sink) { PresentationSnapshot(status: nil, hud: nil) }
         let gen = sink.frames[0].gen
         if acquire { hub.receive(PresentationFrame(gen: gen, rev: 0, body: .presenterAcquire), from: id) }
@@ -253,6 +253,31 @@ struct AppStorePageMoveTests {
         #expect(session.remoteOverlays.slot(nil)?.owner == second.gen)
         #expect(session.remoteOverlays.slot(nil)?.page?.hidden == true)
         #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
+    }
+
+    @Test func anAcceptingPageShownHereMovesOnlyToAViewerThatShowsAcceptingPages() throws {
+        let session = try session(following: false)
+        let older = try viewer(session, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageAcceptKind })
+        let current = try viewer(session)
+        let page = HtmlOverlay(source: .file(path: "/tmp/docs/drop.html", grantRoot: "/tmp/docs"), javascript: true, acceptFiles: true)
+        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
+
+        #expect(!store.offerPageCandidate(page.id, forSession: session.id, to: older.gen, now: Self.start))
+        #expect(older.sink.requests.isEmpty)
+        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: current.gen, now: Self.start))
+        #expect(current.sink.requests.last?.acceptFiles == true)
+    }
+
+    @Test func anAcceptingPageAViewerShowsIsNotOfferedOnToOneWithout() throws {
+        let session = try session()
+        let first = try viewer(session, acquire: true)
+        let older = try viewer(session, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageAcceptKind })
+        let page = HtmlOverlay(source: .file(path: "/tmp/docs/drop.html", grantRoot: "/tmp/docs"), javascript: true, acceptFiles: true)
+        #expect(open(session, page) == .opened)
+
+        #expect(!store.offerPageCandidate(page.id, forSession: session.id, to: older.gen, now: Self.start))
+        #expect(older.sink.requests.isEmpty)
+        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
     }
 
     @Test func aPageShownHereWhoseOfferIsRefusedStaysShownHere() throws {

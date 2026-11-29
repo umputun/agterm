@@ -4,9 +4,13 @@ import agtermCore
 extension ControlServer {
     /// attachCompanionPage answers `session.companion.page.attach`: a token for one `page-serve` claim, and the page.
     func attachCompanionPage(_ target: String?, window: String?) -> ControlResponse {
+        attachCompanionPage(target, window: window, acceptsFiles: false)
+    }
+
+    func attachCompanionPage(_ target: String?, window: String?, acceptsFiles: Bool) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
             guard let session = store.session(withID: id) else { return ControlResponse(ok: false, error: "not a page session") }
-            return pageAttachments.offer(session)
+            return pageAttachments.offer(session, acceptsFiles: acceptsFiles)
         }
     }
 

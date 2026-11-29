@@ -58,14 +58,15 @@ struct ControlDispatcherCompanionsTests {
         #expect(decoded.cmd == .sessionCompanionDuplicate)
     }
 
-    @Test func companionPageAttachRoutesTargetAndWindow() async {
+    @Test(arguments: [Bool?.none, true])
+    func companionPageAttachRoutesTargetWindowAndTheViewersSupport(_ accepts: Bool?) async {
         let actions = MockControlActions()
 
         let response = await ControlDispatcher(actions: actions).dispatch(
-            ControlRequest(cmd: .sessionCompanionPageAttach, target: "pg", args: ControlArgs(window: "win")))
+            ControlRequest(cmd: .sessionCompanionPageAttach, target: "pg", args: ControlArgs(window: "win", acceptFiles: accepts)))
 
         #expect(response == ControlResponse(ok: true))
-        #expect(actions.calls == [.companionPageAttach(target: "pg", window: "win")])
+        #expect(actions.calls == [.companionPageAttach(target: "pg", window: "win", acceptsFiles: accepts == true)])
     }
 
     @Test func sessionCollapseAndExpandRouteExpandedFlag() async {

@@ -25,6 +25,11 @@ final class ControlServerCatalogPageTests: XCTestCase {
         private var holding = false
         private var waiters: [CheckedContinuation<Void, Never>] = []
         private var connected = true
+        private var refusesAcceptFiles = false
+        private var lines: [String] = []
+
+        var attachLines: [String] { lock.withLock { lines } }
+        func olderCLI() { lock.withLock { refusesAcceptFiles = true } }
 
         var attachCount: Int { lock.withLock { attaches } }
 
@@ -55,6 +60,11 @@ final class ControlServerCatalogPageTests: XCTestCase {
             }
             if line.contains("agtermctl version") { return RemoteCommandResult(status: 0, stdout: Self.versions, stderr: "") }
             guard line.contains("session overlay page-attach") else { return RemoteCommandResult(status: 0, stdout: "", stderr: "") }
+            let usage = lock.withLock {
+                lines.append(line)
+                return refusesAcceptFiles && line.contains("--accept-files")
+            }
+            if usage { return RemoteCommandResult(status: 64, stdout: "", stderr: "Error: Unknown option '--accept-files'") }
             let held = lock.withLock {
                 attaches += 1
                 return holding
@@ -196,6 +206,18 @@ final class ControlServerCatalogPageTests: XCTestCase {
         XCTAssertEqual(runner.attachCount, 1)
         XCTAssertEqual(launcher.launches.count, 1)
         XCTAssertTrue(launcher.launches[0].joined(separator: " ").contains("t1"))
+        XCTAssertTrue(runner.attachLines.allSatisfy { $0.contains("--accept-files") })
+    }
+
+    func testAnOlderServerCLIHandsOverAnOrdinaryPageThroughOnePlainRetry() async throws {
+        runner.olderCLI()
+        runner.script([handed("t1")])
+
+        try feed(rev: 0, [pageRow])
+        try await until { self.viewing(1) }
+
+        XCTAssertEqual(runner.attachLines.map { $0.contains("--accept-files") }, [true, false])
+        XCTAssertEqual(runner.attachCount, 1)
     }
 
     func testARefusedClaimIsTheRowsFailedPageAndIsNotTriedAgain() async throws {
