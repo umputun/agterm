@@ -73,6 +73,10 @@ paths:
   A command approval prompt and the trust prompt fire no hook.
   The named hook `agterm-status` is replaced only when every command in it is
   `AgentHooksInstall.Agy.isAdapterCommand`: our adapter's or the cookbook's path plus one action.
+  To capture agy hook payloads, no agterm instance is needed: agy also loads `<workspace>/.agents/hooks.json`,
+  so a logger hook there, run with every `AGTERM_*` variable unset (the installed adapter then exits on
+  its `AGTERM_SESSION_ID` check), records real payloads. `agy -p` covers subagent and Stop cases; an
+  approval prompt needs an interactive companion with auto mode cycled off (shift+tab).
 - Copilot CLI (installed only when `~/.copilot`, or `COPILOT_HOME` resolved like `CODEX_HOME`, exists) gets
   its own `hooks/agterm-status.json`, rewritten only while every hook in it is our adapter plus one action.
   The adapter reads the payload as the Claude one does and maps prompt and finished tools to `active --blink`
