@@ -5,7 +5,8 @@
 asyncRewake hook (`claude-hook`). A Codex receiver is registered by its SessionStart hook
 (`codex-hook`), and agterm's `on message` hook (`agterm-hook`) hands its mail to that thread with
 `codex queue`. An agy receiver takes its mail at each model call through its hooks (`agy-hook`), and
-`say` wakes an idle agy through its agentapi. Nothing is typed into either composer.
+`say` wakes an idle agy through its agentapi. A Copilot CLI that sent gets the reply from its own
+agentStop hook (`copilot-hook`). Nothing is typed into either composer.
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ WAIT_ROUND_SECONDS = 30
 # how often a waiter checks that its Claude Code still reads it, so a successor never waits long for the lock
 POLL_SECONDS = 0.5
 WAKE = 2
+# how long Copilot's agentStop hook waits for the reply to its send; its timeoutSec must be longer
+COPILOT_WAIT_SECONDS = 600
 # the agy-facing reply line: agy's allow rule matches only the installed path its skill names
 AGY_REPLY_LINE = ("If you answer, use the say command from your mailbox-chat skill, with its full path and "
                   "BypassSandbox; do not reply only to acknowledge.")
@@ -503,6 +506,176 @@ class Courier:
                 delivered += 1
 
 
+def event_type(line: bytes) -> Any:
+    """the `type` of one transcript line, None when it is not a JSON object."""
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return None
+    return event.get("type") if isinstance(event, dict) else None
+
+
+class Transcript:
+    """watches a Copilot transcript for the abort line Ctrl+C appends; the hook's own pipes stay open then.
+
+    Watching starts after the turn's user message, so a Ctrl+C pressed before the hook started counts and
+    one from an earlier turn does not. `offset` is None when the transcript cannot be read.
+    """
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.seen = False
+        self.offset: int | None = None
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            return
+        self.offset = 0
+        pos = data.rfind(b"\n") + 1
+        while pos > 0:
+            start = data.rfind(b"\n", 0, pos - 1) + 1
+            if event_type(data[start:pos]) == "user.message":
+                self.offset = pos
+                break
+            pos = start
+
+    def aborted(self) -> bool:
+        if self.seen or self.offset is None:
+            return self.seen
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.offset)
+                data = f.read()
+        except OSError:
+            return False
+        # a line still being written is read again on the next look
+        end = data.rfind(b"\n") + 1
+        self.offset += end
+        self.seen = any(event_type(line) == "abort" for line in data[:end].split(b"\n"))
+        return self.seen
+
+
+class Copilot:
+    """the Copilot CLI side of one pane. Copilot only starts chats, so it takes mail only at its own turn ends.
+
+    `say` from Copilot marks the pane with a wait deadline. The agentStop hook waits for mail until then and
+    returns it as a `block` reason, which Copilot runs as its next prompt. The userPromptSubmitted hook acks
+    the mail only once that prompt arrives, so a block Copilot ignores (after Ctrl+C, or past its limit of 8
+    in a row) leaves the mail in the mailbox for the next turn end.
+    """
+
+    def __init__(self, sid: str, pane: str) -> None:
+        self.sid = sid
+        self.pane = pane
+        self.path = state_path(f"copilot-{pane}.json")
+        self.pending_path = state_path(f"copilot-{pane}.pending")
+        self.log_path = state_path(f"copilot-{pane}.log")
+
+    def mark(self, copilot: str | None = None) -> dict[str, Any] | None:
+        """the mark of a running Copilot in this pane, of conversation `copilot` when given."""
+        mark = read_json(self.path)
+        if not mark or mark.get("session") != self.sid or not pid_alive(mark.get("pid")):
+            return None
+        if copilot is not None and mark.get("copilot") != copilot:
+            return None
+        return mark
+
+    def waiting(self) -> bool:
+        mark = self.mark()
+        return mark is not None and float(mark.get("until") or 0) > time.time()
+
+    def await_reply(self, copilot: str, pid: int, seconds: float) -> None:
+        write_json(self.path, {"session": self.sid, "copilot": copilot, "pid": pid, "until": time.time() + seconds})
+
+    def stop(self, event: dict[str, Any]) -> str | None:
+        """the block reason carrying this pane's mail, or None to let Copilot stop."""
+        copilot = str(event.get("sessionId") or "")
+        mark = self.mark(copilot)
+        if mark is None:
+            other = self.mark()
+            if other is not None and float(other.get("until") or 0) > time.time():
+                self.log(f"a stop of conversation {copilot} left the wait of conversation {other.get('copilot')}")
+            return None
+        if event.get("stop_hook_active"):
+            # the last block is still queued behind a prompt the user queued during the wait; sending the
+            # mail again would run it twice
+            if (read_json(self.pending_path) or {}).get("copilot") == copilot:
+                return None
+        else:
+            # no block of ours is queued, so a pending one was ignored and its mail is read again below
+            remove(self.pending_path)
+        left = float(mark.get("until") or 0) - time.time()
+        transcript: Transcript | None = None
+        if left > 0:
+            transcript = Transcript(str(event.get("transcriptPath") or ""))
+            if transcript.offset is None:
+                # Ctrl+C could not end the wait, so the pane is not held for it
+                self.log("no transcript to watch for Ctrl+C, so not waiting")
+                left = 0
+
+        def alive() -> bool:
+            return pid_alive(mark.get("pid")) and not (transcript is not None and transcript.aborted())
+
+        try:
+            messages = self.read(left, alive)
+        except Gone:
+            self.log("cancelled by the user" if pid_alive(mark.get("pid")) else "Copilot has exited")
+            return None
+        finally:
+            # however this stop ends, a later turn end without another send must not wait, and the peer
+            # must not see peerWaiting; a newer send's mark is left alone
+            if mark.get("until") and read_json(self.path) == mark:
+                write_json(self.path, {**mark, "until": 0})
+        if not messages:
+            return None
+        reason = "\n\n".join(render(m) for m in messages)
+        write_json(self.pending_path, {"copilot": copilot, "ids": [m["id"] for m in messages], "reason": reason})
+        return reason
+
+    def read(self, left: float, alive: Callable[[], bool]) -> list[dict[str, Any]]:
+        """this pane's mail, waiting up to `left` seconds for it; raises Gone once `alive` turns false."""
+        deadline = time.monotonic() + left
+        while True:
+            wait = min(WAIT_ROUND_SECONDS, int(deadline - time.monotonic()))
+            args = ["msg", "read", "--json", "--as", f"{self.sid}:{self.pane}"]
+            if wait >= 1:
+                args[2:2] = ["--wait", "--timeout", str(wait)]
+            # bounded by the time left, so a hung agtermctl cannot keep the hook past Copilot's timeoutSec
+            res = run(ctl_args(*args), timeout=max(wait, 0) + 15, alive=alive)
+            if res.returncode == 0:
+                messages = (json.loads(res.stdout).get("result") or {}).get("messages") or []
+                if messages or wait < 1:
+                    return messages
+            elif res.returncode != 124:
+                raise ChatError(f"msg read failed: {(res.stderr or res.stdout).strip()}")
+            if wait < 1:
+                return []
+
+    def prompt(self, event: dict[str, Any]) -> None:
+        """acks the mail of the block reason Copilot now runs as a prompt."""
+        pending = read_json(self.pending_path) or {}
+        if not pending.get("ids") or pending.get("copilot") != event.get("sessionId"):
+            return
+        prompt = str(event.get("prompt") or "")
+        # whitespace is compared loosely in case Copilot trims or re-wraps the prompt it runs
+        if " ".join(str(pending.get("reason") or "").split()) != " ".join(prompt.split()):
+            if prompt.lstrip().startswith((LABEL, "[agterm mailbox")):
+                self.log("a mail prompt did not match the pending block, so its mail stays unacked")
+            return
+        # removed first: a failed ack only brings the mail again, while a pending block left behind would
+        # stop the next turn end from waiting
+        remove(self.pending_path)
+        agtermctl("msg", "ack", "--as", f"{self.sid}:{self.pane}", *[str(i) for i in pending.get("ids") or []])
+
+    def log(self, msg: str) -> None:
+        try:
+            with open(self.log_path, "a", encoding="utf-8") as f:
+                f.write("{} pid={} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), msg))
+        except OSError:
+            pass
+
+
 class Agy:
     """the agy receiver for one pane: one hook on agy's SessionStart, PreInvocation, PostToolUse,
     PostInvocation and Stop, never PreToolUse, where agy reads the hook's `{}` as a denial of the tool.
@@ -773,13 +946,15 @@ class Agy:
 
 
 def receiver(sid: str, pane: str) -> str:
-    """which receiver serves a pane now: codex, claude, agy, or none."""
+    """which receiver serves a pane now: codex, claude, agy, copilot, or none."""
     if Courier(sid, pane).registration() is not None:
         return "codex"
     if Waiter(sid, pane).listening():
         return "claude"
     if Agy(sid, pane).registration() is not None:
         return "agy"
+    if Copilot(sid, pane).mark() is not None:
+        return "copilot"
     return "none"
 
 
@@ -790,6 +965,8 @@ def peer_state(sid: str, peer: str, result: dict[str, Any]) -> dict[str, Any]:
         agy = Agy(sid, peer)
         result["peerBusy"] = agy.busy()
         result["peerWakeable"] = bool((agy.registration() or {}).get("endpoint"))
+    elif result["receiver"] == "copilot":
+        result["peerWaiting"] = Copilot(sid, peer).waiting()
     return result
 
 
@@ -811,16 +988,27 @@ def say(text: str) -> dict[str, Any]:
     message = compose(text)
     peer = other_pane(sid, pane)
     register_agy(sid, pane)
+    served = receiver(sid, peer)
+    # read first: a waiting Copilot takes the mail at once, and peerWaiting must still report that wait;
+    # an agy peer reports its doorbell instead
+    state = peer_state(sid, peer, {"receiver": served}) if served != "agy" else {"receiver": served}
     # delivery to codex is the agterm event hook's job: codex queue fails inside a codex tool sandbox
     agtermctl("msg", "send", "--stdin", "--to", f"{sid}:{peer}", "--json", stdin=message)
-    result: dict[str, Any] = {"sent": len(message.encode("utf-8")), "receiver": receiver(sid, peer)}
-    if result["receiver"] != "agy":
-        return peer_state(sid, peer, result)
-    try:
-        result["agy"] = Agy(sid, peer).doorbell()
-    except (ChatError, OSError, ValueError, subprocess.SubprocessError) as e:
-        result["agy"] = {"error": f"doorbell to agy failed, the mail waits in its mailbox: {e}"}
-    return result
+    if served == "agy":
+        try:
+            state["agy"] = Agy(sid, peer).doorbell()
+        except (ChatError, OSError, ValueError, subprocess.SubprocessError) as e:
+            state["agy"] = {"error": f"doorbell to agy failed, the mail waits in its mailbox: {e}"}
+    # Copilot has no receiver of its own: its agentStop hook waits for the reply to this send, but only
+    # when the other pane can answer; otherwise the hook just looks once and lets Copilot take prompts
+    copilot = os.environ.get("COPILOT_AGENT_SESSION_ID", "")
+    pid = os.environ.get("COPILOT_LOADER_PID", "")
+    if copilot and pid.isdigit():
+        answers = served in ("claude", "codex") or state.get("agy", {}).get("doorbell") in ("rang", "busy")
+        Copilot(sid, pane).await_reply(copilot, int(pid), COPILOT_WAIT_SECONDS if answers else 0)
+    elif copilot:
+        state["warning"] = "COPILOT_LOADER_PID is not set, so no reply can reach this Copilot"
+    return {"sent": len(message.encode("utf-8")), **state}
 
 
 def status() -> dict[str, Any]:
@@ -997,6 +1185,25 @@ def agterm_hook(codex: str) -> int:
     return 0
 
 
+def copilot_hook(kind: str) -> int:
+    sid = os.environ.get("AGTERM_SESSION_ID", "")
+    pane = os.environ.get("AGTERM_PANE_ID", "")
+    if not sid or not pane:
+        return 0
+    copilot = Copilot(sid, pane)
+    try:
+        event = hook_event()
+        if kind == "prompt":
+            copilot.prompt(event)
+            return 0
+        reason = copilot.stop(event)
+        if reason is not None:
+            print(json.dumps({"decision": "block", "reason": reason}))
+    except Exception as e:  # noqa: BLE001 - a hook failure must let Copilot carry on, and the mail stays unacked
+        copilot.log(f"error: {e}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mailbox-chat.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1016,7 +1223,23 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("agy-hook", help="agy SessionStart/PreInvocation/PostToolUse/PostInvocation/Stop hook, "
                                     "never PreToolUse")
     sub.add_parser("agy-register", help="run by agy: store its agentapi endpoint for the doorbell")
+    copilot_cmd = sub.add_parser("copilot-hook", help="Copilot CLI hook: hand a reply to the Copilot that asked")
+    copilot_cmd.add_argument("event", choices=("stop", "prompt"), help="agentStop or userPromptSubmitted")
     args = parser.parse_args(argv)
+    # a Copilot allow rule or "don't ask again" cannot name a subcommand of this script and also matches it
+    # with a variable set in front, so Copilot's tool shell, which has this variable even when the command
+    # empties it, runs only the chat; Copilot's hooks do not get the variable
+    copilot_shell = "COPILOT_AGENT_SESSION_ID" in os.environ
+    if copilot_shell and args.cmd not in ("say", "status"):
+        if args.cmd == "copilot-hook":
+            sid, pane = os.environ.get("AGTERM_SESSION_ID", ""), os.environ.get("AGTERM_PANE_ID", "")
+            if sid and pane:
+                Copilot(sid, pane).log("copilot-hook refused: it ran with COPILOT_AGENT_SESSION_ID set")
+        print(json.dumps({"error": f"{args.cmd} cannot run from Copilot; only say and status can"}))
+        return 1
+    if copilot_shell and args.cmd == "say" and args.file is not None:
+        print(json.dumps({"error": "say --file cannot run from Copilot; pass the message on stdin"}))
+        return 1
     if args.cmd == "claude-hook":
         return claude_hook()
     if args.cmd == "codex-hook":
@@ -1025,6 +1248,8 @@ def main(argv: list[str] | None = None) -> int:
         return agterm_hook(args.codex)
     if args.cmd == "agy-hook":
         return agy_hook()
+    if args.cmd == "copilot-hook":
+        return copilot_hook(args.event)
     try:
         if args.cmd == "say":
             result = say(read_message_file(args.file) if args.file is not None else sys.stdin.read())

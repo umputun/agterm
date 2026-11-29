@@ -34,9 +34,10 @@ the same `BypassSandbox: true`.
 
 The reply is JSON. `receiver` says who serves the other pane: `claude` (a peer waiting for mail,
 `peerBusy` true while it is mid-turn), `codex` (agterm hands the mail to it), `agy` (it takes the
-mail at its next model call), or `none` (the mail waits in the mailbox; tell the user nothing is
-listening there, and that a Codex there starts listening only after the user gives it a first
-prompt). For agy, `agy.doorbell` is `rang` (agy accepted the wake-up request; a turn is not yet confirmed), `busy` (it is mid-turn) or
+mail at its next model call), `copilot` (the Copilot that started the chat reads it at once while
+`peerWaiting` is true, otherwise only after the user prompts it; then tell the user), or `none` (the mail
+waits in the mailbox; tell the user nothing is listening there, and that a Codex there starts listening
+only after the user gives it a first prompt). For agy, `agy.doorbell` is `rang` (agy accepted the wake-up request; a turn is not yet confirmed), `busy` (it is mid-turn) or
 `unregistered` (nothing can wake it until it sends once or the user prompts it; tell the user), and
 `agy.error` means the wake failed while the mail waits in its mailbox. An `error` means the mailbox
 refused the message; report it and never resend blind.

@@ -15,15 +15,17 @@ This does the same job as [two-agent-chat](../two-agent-chat/) and is the recomm
 - **No delivery machinery.** The 197-byte chunks, screen read-back, temporary markers, backspace cleanup and retries are gone, along with the 10,000-character cap, the trailing-backslash rule and the reversed-split wrapper settings.
 - **Any pair.** Messages are addressed by pane id, so the two agents can sit either way round, and two of the same kind work too.
 
+GitHub Copilot CLI can take part too, as the agent that starts the chat: it asks the Claude Code, Codex or agy in the other pane and gets each reply as its next prompt.
+
 The cost is setup: each agent, and agterm itself, needs a hook installed once, described below.
 
 ## Requirements
 
-agterm 0.40.0 or later, which added the per-pane message bus (`agtermctl msg`). Python 3.9 or later. Claude Code with `asyncRewake` hooks, tested with 2.1.317, Codex with `codex queue` and hooks, tested with 0.166.0, and agy 1.5.15 or later, whose `PreInvocation` hook can inject a message, tested with 1.5.19. Install only the agents you pair; the steps below are per agent.
+agterm 0.40.0 or later, which added the per-pane message bus (`agtermctl msg`). Python 3.9 or later. Claude Code with `asyncRewake` hooks, tested with 2.1.317, Codex with `codex queue` and hooks, tested with 0.166.0, and agy 1.5.15 or later, whose `PreInvocation` hook can inject a message, tested with 1.5.19. Install only the agents you pair; the steps below are per agent. GitHub Copilot CLI with hooks, tested with 1.0.117, only to start a chat.
 
 ## Setup
 
-1. Copy `mailbox-chat.py` somewhere on your `PATH`, keeping the executable bit. The Claude and Codex skills and the reply line in their mail invoke it as a bare command; agy uses its full path (steps 2 and 9). Waking agy runs the `agy` command from the sender's `PATH`, so a Claude Code or Codex that chats with agy needs `agy` there too.
+1. Copy `mailbox-chat.py` somewhere on your `PATH`, keeping the executable bit. The Claude, Codex and Copilot skills and the reply line in their mail invoke it as a bare command; agy uses its full path (steps 2 and 9). Waking agy runs the `agy` command from the sender's `PATH`, so a Claude Code or Codex that chats with agy needs `agy` there too.
 2. Copy `SKILL-claude.md` to `~/.claude/skills/mailbox-chat/SKILL.md`, `SKILL-codex.md` to `~/.codex/skills/mailbox-chat/SKILL.md` and `SKILL-agy.md` to `~/.gemini/config/skills/mailbox-chat/SKILL.md`. Every loader requires the installed file to be named exactly `SKILL.md`; the suffix here only says which agent it is for. In the agy copy, replace `/full/path/to/mailbox-chat.py` with the full path of the copy from step 1.
 3. For Claude Code, add this entry to each of `hooks.SessionStart`, `hooks.UserPromptSubmit` and `hooks.Stop` in `~/.claude/settings.json`. A Claude pane without it never receives mail.
 
@@ -90,6 +92,17 @@ agterm 0.40.0 or later, which added the per-pane message bus (`agtermctl msg`). 
 
     As with Codex, put it in a launcher script or alias. agy takes mail at every model call, but an idle agy can be woken only through the endpoint that `agy-register`, or any send, records from inside agy; the hooks never see it.
 
+11. For Copilot, copy `SKILL-copilot.md` to `~/.copilot/skills/mailbox-chat/SKILL.md` and save this as `~/.copilot/hooks/agterm-mailbox-chat.json`, then restart Copilot, which reads hooks only at start. The `agentStop` timeout must stay longer than the 10-minute wait for a reply.
+
+    ```json
+    {"version": 1, "hooks": {
+      "agentStop": [{"type": "command", "bash": "mailbox-chat.py copilot-hook stop", "timeoutSec": 660}],
+      "userPromptSubmitted": [{"type": "command", "bash": "mailbox-chat.py copilot-hook prompt", "timeoutSec": 30}]
+    }}
+    ```
+
+12. Copilot asks before each send, a send from a reply turn included, in its Manual Approval mode; its Assisted Permissions mode may approve the send itself. Answer it each time. Do not start Copilot with `--allow-tool='shell(mailbox-chat.py:*)'` or answer "don't ask again" unless you trust everything Copilot reads in that repository: Copilot cannot narrow such a rule to one subcommand of a script, and it also matches the command with a variable set in front, so `AGTERMCTL=./tool mailbox-chat.py status` would run `./tool` without asking. Under Copilot the script runs only `say` with stdin and `status`, but it cannot refuse what such a variable changes.
+
 If your `agtermctl` is not on `PATH` under that name, set `AGTERMCTL` to its full path in both agents' environments.
 
 ## Usage
@@ -108,7 +121,9 @@ Codex sends from a file instead, because its allow rule from *Setup* cannot matc
 
 agy sends with the heredoc form, through the full path its allow rule names and with `BypassSandbox`.
 
-Every form prints JSON: `sent` means the other pane's mailbox accepted the message, `receiver` is `claude`, `codex`, `agy` or `none` for who serves that pane, `peerBusy` is true while a Claude receiver is mid-turn, and `error` means the mailbox refused it. For an agy receiver, `agy.doorbell` is `rang` when agy accepted the wake-up request, which does not yet confirm a turn ran, `busy` when it is mid-turn and takes the mail at its next model call, and `unregistered` when it has recorded no endpoint yet; `agy.error` means the wake failed and the mail waits in its mailbox. `mailbox-chat.py status` reports the same receiver without sending, and for agy `peerBusy` and `peerWakeable`, whether an endpoint is recorded. `mailbox-chat.py deliver --pane <pane>` hands a Codex pane's waiting mail to it by hand, or rings an agy pane's doorbell even while it is marked busy; run it from a plain shell or from the other agent, with that session's `AGTERM_SESSION_ID` and any of its `AGTERM_PANE_ID`s, and never through Codex, whose sandbox refuses both.
+Copilot sends with the same heredoc as Claude Code, then ends its turn; the reply arrives as its next prompt. Ask Copilot to start the chat: a Copilot pane takes mail only after it has sent.
+
+Every form prints JSON: `sent` means the other pane's mailbox accepted the message, `receiver` is `claude`, `codex`, `agy`, `copilot` or `none` for who serves that pane, `peerBusy` is true while a Claude receiver is mid-turn, `peerWaiting` is true while a Copilot waits for this reply, `warning` means a Copilot sender cannot get the reply, and `error` means the mailbox refused it. For an agy receiver, `agy.doorbell` is `rang` when agy accepted the wake-up request, which does not yet confirm a turn ran, `busy` when it is mid-turn and takes the mail at its next model call, and `unregistered` when it has recorded no endpoint yet; `agy.error` means the wake failed and the mail waits in its mailbox. `mailbox-chat.py status` reports the same receiver without sending, and for agy `peerBusy` and `peerWakeable`, whether an endpoint is recorded. `mailbox-chat.py deliver --pane <pane>` hands a Codex pane's waiting mail to it by hand, or rings an agy pane's doorbell even while it is marked busy; run it from a plain shell or from the other agent, with that session's `AGTERM_SESSION_ID` and any of its `AGTERM_PANE_ID`s, and never through Codex, whose sandbox refuses both, or Copilot, whose shell the script lets run only `say` and `status`.
 
 ## How it works
 
@@ -119,6 +134,8 @@ A Claude Code receiver is the `claude-hook` subcommand running as an `asyncRewak
 Codex has no hook that can wake an idle session. Its `SessionStart` hook records the thread id of the interactive Codex in that pane, skipping a nested headless `codex exec` and a start with no transcript, such as Codex's background memory session, and hands over any mail already waiting with that Codex's own executable. After that, agterm's `on message` hook runs `agterm-hook` for each new message; for a pane with a live Codex registration it hands the mail to that thread with `codex queue`, acking each message only after Codex accepted it. The hand-over runs in agterm's hook rather than in `say`, because `codex queue` fails inside a Codex tool sandbox, so delivery to Codex runs outside the sending agent's sandbox. It runs the Codex its `hooks.conf` line names, and uses the socket agterm passes it. The script keeps its registrations, the agy endpoint and its logs in `~/Library/Application Support/agterm-mailbox-chat`, outside the temp directories an agent's sandbox can write, because the unsandboxed hooks act on what that directory holds. A registration whose Codex process has exited is ignored, because `codex queue` would accept mail for a thread nobody runs.
 
 agy takes mail only at a model call. One `agy-hook` runs on five of its hook events. The first event from an interactive agy in a pane with no live registration records its conversation and transcript; any event does, because agy fires no `SessionStart` when it resumes a conversation. While that agy runs, the pane stays with that conversation, so a subagent's conversation cannot take it. At `PreInvocation` the hook marks agy busy and answers with all unread mail as one injected user message, without acking it. A message is acked only once agy's transcript shows a new SDK user step carrying exactly that batch, because an Esc during the hook discards the injection; a batch not accepted by the next model call goes again with any newer mail. `Stop` clears the busy mark. To wake an idle agy, `say` sends a fixed line through `agy agentapi send-message` unless agy is marked busy, and agy's own `Stop` hook does the same for mail that arrived during its turn, never for a batch already injected. The agentapi needs an address and token that only commands agy runs can see, so each `say` from agy and `agy-register` record them; the token stays in an owner-only file and reaches `agy` only through its environment.
+
+Copilot cannot be woken when idle, so it takes mail only at the end of its own turn. A `say` run by Copilot, recognised by the `COPILOT_AGENT_SESSION_ID` Copilot sets in its shell, marks the pane with the Copilot conversation and process and a 10-minute deadline. When the other pane has no receiver that can answer, or holds an agy that cannot be woken, the deadline is already past, so Copilot does not hold its pane for a reply nobody sends. The `agentStop` hook of that conversation then waits on the mailbox until the deadline, and on mail returns a `block` decision whose reason is the mail, which Copilot runs as its next prompt; after the deadline it only looks once. The mail is acked by the `userPromptSubmitted` hook when that prompt arrives, not when the block is printed, because Copilot ignores a block after Ctrl+C and after 8 in a row: such mail stays in the mailbox for the next turn end. Ctrl+C does not stop the hook, so the hook watches the Copilot transcript for the abort line and stops waiting at once.
 
 Mail that is not from this recipe, such as a `msg send` from a script, is delivered to either agent marked `[agterm mailbox, not a peer chat message]` with its sender, and the skills tell the agents not to answer it through `say`.
 
@@ -149,6 +166,14 @@ The agy hook likewise runs in every agy pane: such mail goes into an agy at its 
 **Restart the agents after upgrading.** The script's state moved from the system temp directory to `~/Library/Application Support/agterm-mailbox-chat`, and an agent registered under the old version keeps using the old one until it restarts.
 
 **If Codex is missing from agterm's `PATH`, update your hook after upgrading.** An earlier version ran the Codex executable it recorded at registration; the agterm message hook now runs the one its `hooks.conf` line names, or `codex` on agterm's `PATH`. If your Codex is not on that `PATH`, mail to it fails with a hook banner until you add `--codex` to the line as in *Setup* step 6 and run `agtermctl hooks reload`.
+
+**A Copilot pane takes mail only after it started the chat.** Mail to a Copilot that has not sent reports `receiver: none` and waits in the mailbox.
+
+**While Copilot waits for a reply, its pane shows "Working" and holds what you type.** A prompt you submit then runs only after the reply arrives or the 10 minutes pass. agterm's status hooks run beside the wait, so the sidebar shows that Copilot as completed while it waits. Press Ctrl+C to stop waiting; a reply that comes later, or after the 10 minutes, arrives at the end of Copilot's next turn, so it needs a prompt from you.
+
+**A Copilot reply follows its conversation.** After `/clear` or `/resume`, the pane still reports `receiver: copilot`, but a reply to a send from the earlier conversation waits in the mailbox until the new one sends.
+
+**Copilot runs at most 8 replies in a row.** Copilot ignores a ninth consecutive `block`, so after the eighth reply without a prompt from you the next one waits until you prompt Copilot.
 
 **Unread mail is lost** when agterm quits, and when the receiving pane closes or its program is restarted: agterm keeps mailboxes in memory and drops one with its pane. A Claude Code turn interrupted with Esc reports no end, so its mail waits until the next turn completes.
 
