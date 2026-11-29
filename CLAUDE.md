@@ -235,6 +235,7 @@ C-boundary concurrency before changing the bridge.
 - Every delegated agent that might touch the app or CLI must receive verbatim:
   “never execute `agterm`/`agtermctl` against the default socket, never launch or quit the app, static
   reading only.”
+  A chat peer's copy ends “`chat.py say` replies excepted.”, since that is its only way to answer.
 - Never kill or relaunch `~/Applications/agterm.app`, and never `pkill agterm` or `osascript … to quit`
   (both also reach dev instances). Deployment replaces files but the user decides when to restart.
 - Manual Debug UI work uses a separate `open -n` instance with isolated state and short socket. Address
