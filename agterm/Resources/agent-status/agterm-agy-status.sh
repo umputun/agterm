@@ -27,12 +27,21 @@ status_wrapper=${AGTERM_STATUS_WRAPPER:-"$script_dir/agterm-agent-status.sh"}
 spawned_by_agent && exit 0
 
 case "$action" in
-  invocation) set -- active --blink ;;
+  invocation)
+    # a subagent's hooks run in the root's process with no parent field; an empty lastUserInput is the one
+    # sign of a child call
+    subagent='"lastUserInput"[[:space:]]*:[[:space:]]*""'
+    if [[ $payload =~ $subagent ]]; then
+      set -- active --blink --if-idle
+    else
+      set -- active --blink
+    fi
+    ;;
   ask) set -- blocked ;;
   stop)
-    # fullyIdle is false while a background command, subagent or timer still runs; agy wakes the agent
-    # when it finishes, and that turn's Stop completes. A quote inside a JSON string is escaped, so the
-    # pattern cannot match text the user typed.
+    # fullyIdle is false while a background command, subagent or timer still runs. A subagent's own Stop
+    # is often the last event agy sends, so it completes even when the root is still mid-turn. A quote
+    # inside a JSON string is escaped, so the pattern cannot match text the user typed.
     still_running='"fullyIdle"[[:space:]]*:[[:space:]]*false'
     if [[ $payload =~ $still_running ]] && [ "${AGTERM_AGY_IGNORE_BACKGROUND:-}" != 1 ]; then
       set -- active --blink
