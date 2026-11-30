@@ -227,6 +227,10 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] header button.primary { font-weight: 700; background: transparent; }
 [data-style="terminal"] header button.primary:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] button .key { margin-left: 1ch; }
+@media (max-width: 660px) {
+  [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
+  [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.75ch; }
+}
 [data-style="terminal"] { --rail: calc(var(--digits, 3) * 7.2px + 28px); }
 [data-style="terminal"] #sheet { min-height: calc(100vh - 22px); }
 [data-style="terminal"] .toc-panel { top: 15vh; }
@@ -697,6 +701,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
         allBtn.type = 'button';
         allBtn.className = 'an-all';
         allBtn.addEventListener('click', () => {
+          // a click on a button does not focus it in macOS WebKit, so the focusin commit does not run
+          if (editing && editing.agent !== n.id) editing.commit();
           set({none: false, picks: inputs.every((i) => i.checked) ? [] : inputs.map((i) => i.value)});
           showPicks();
         });
@@ -1148,8 +1154,9 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey
       && ((ev.key.length === 1 && ev.key !== ' ') || ['PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
     // an open editor keeps the keyboard, except that a choice of its own card still takes these keys
-    const choiceKey = ev.target.tagName === 'INPUT' && editing && editing.agent === (inCard && inCard.dataset.agent)
-      && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ['Enter', ' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key);
+    const choiceKey = inCard && ev.target.closest('.an-opts') && editing && editing.agent === inCard.dataset.agent
+      && !ev.metaKey && !ev.ctrlKey && (!ev.altKey || ev.key === 'Tab')
+      && ['Enter', ' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key);
     const editorKeys = editing && !editing.host.contains(ev.target) && !choiceKey;
     if (inCard && !shortcut && !editorKeys) {
       const own = editing && editing.agent === inCard.dataset.agent;
