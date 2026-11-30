@@ -161,6 +161,9 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   EPERM. A test needing an HTTP server has the app run it in a background session
   (`session.new` with `/usr/bin/python3 -m http.server PORT --bind 127.0.0.1 --directory DIR`) and polls
   it from the runner as a client; see `ControlHtmlOverlayUITests`.
+- A file URL the sandboxed runner writes to `NSPasteboard.general` never reaches the app, but PNG data does:
+  a paste test that needs a real menu seeds an image-only board through `seedPasteboard`, as
+  `ControlHtmlOverlayUITests`' right-click Paste test does, and leaves Finder URLs to hosted tests.
 
 ## Runs from a shell in the live terminal
 
