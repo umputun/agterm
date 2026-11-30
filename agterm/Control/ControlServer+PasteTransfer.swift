@@ -24,7 +24,8 @@ extension ControlServer {
 
     /// pageFilePaths answers the paths an accepting page in session `row` is handed for `offer`: copied to the row's
     /// origin for a page shown for another Mac (`viaOrigin`), else the dropped files themselves or the image saved here.
-    /// The copy's progress shows over the row; a failure is the caller's to show, once it knows the page still waits.
+    /// The copy's progress shows over the row only while no page holds its slot; a failure is the caller's to show,
+    /// once it knows the page still waits.
     func pageFilePaths(_ offer: PasteOffer, row: UUID, viaOrigin: Bool) async -> Result<[String], PasteFailure> {
         let hud = pasteHud(row: row)
         defer { hud.close() }

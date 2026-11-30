@@ -36,7 +36,8 @@ final class HtmlOverlayFileDrop {
     static let notReady = "the page isn't ready to receive files"
     private static let changed = "document changed"
 
-    // a page back from the history cache may never see its old reply settle, so a wait from before a pagehide is
+    // the first wait arms at DOMContentLoaded, once deferred and module scripts have registered their listeners. A
+    // page back from the history cache may never see its old reply settle, so a wait from before a pagehide is
     // ignored and the persisted pageshow arms a fresh one
     static let script = """
         (() => {
@@ -54,7 +55,7 @@ final class HtmlOverlayFileDrop {
           };
           window.addEventListener('pagehide', () => { loop++; });
           window.addEventListener('pageshow', (event) => { if (event.persisted) arm(); });
-          arm();
+          window.addEventListener('DOMContentLoaded', arm, {once: true});
         })();
         """
 
@@ -77,10 +78,8 @@ final class HtmlOverlayFileDrop {
 
     /// admits follows the pane rule without reading image data, so it can answer every drag hover.
     static func admits(_ pasteboard: NSPasteboard) -> Bool {
-        let urls = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).filter { !PasteOffer.urlText($0).isEmpty }
-        if !urls.isEmpty { return urls.contains(where: \.isFileURL) }
-        if pasteboard.string(forType: .string).map({ !$0.isEmpty }) == true { return false }
-        return pasteboard.availableType(from: [.png, .tiff]) != nil
+        GhosttyCallbacks.offersFiles(pasteboard)
+            || !GhosttyCallbacks.hasPasteboardText(pasteboard) && pasteboard.availableType(from: [.png, .tiff]) != nil
     }
 
     func install(on controller: WKUserContentController) {

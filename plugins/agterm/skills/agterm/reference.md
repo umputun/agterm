@@ -1205,7 +1205,7 @@ error keeps those names for compatibility.
   web links and an image offered with text or its URL reach the page as before. Paths name files on the host
   the page came from: a page from another Mac or an agterm-server host (a replica) gets paths there, copied
   first as a pane paste does, and a page opened here gets local paths, even over an attached session. A
-  gesture while the last is still copying, before the page's first wait arms, or between an event and the
+  gesture while the last is still copying, before the page's DOMContentLoaded, or between an event and the
   next wait is refused (`the page isn't ready to receive files`); delivery grants no user activation. A session shown on a Mac too old for it refuses the open
   (`session.overlay.open: the Mac showing this session cannot take dropped files on a page (update agterm
   there)`). Read back `htmlOverlays[].acceptFiles`: an app predating the flag, still running across an
@@ -1385,7 +1385,7 @@ error keeps those names for compatibility.
   (see `session new --parent`) that shows the page and never starts a shell. Its row sits under the parent,
   labelled with the page's file name or origin (a rename wins), with a page icon. The page flags of the two
   entries above apply (`--navigation`, `--chromeless`, `--js`, `--persistent`, `--browse`,
-  `--background-color`, `--cwd` for `--html`); `--follow` selects the new row. `--companion` requires
+  `--background-color`, `--cwd` and `--accept-files` for `--html`); `--follow` selects the new row. `--companion` requires
   `--html` or `--url` and refuses `--pane`, `--size-percent`, `--width` and `--height`; an `--html` companion
   takes `--block`, which waits on the page's outcome as for any page. Wire
   command `session.companion.page`, target the parent (a companion target means its parent); the parent's

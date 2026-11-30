@@ -178,8 +178,8 @@ public final class RemotePresentationClient {
     /// observer is a client that only follows the origin's companion membership, for a row the origin shows its asks
     /// and pages to itself: it never asks for the presenter role and answers nothing but pings.
     public let observer: Bool
-    /// acceptsFiles advertises `page.accept`: only a client whose page renderer takes drops and pastes as paths says so.
-    public let acceptsFiles: Bool
+    // advertises `page.accept`: only a client whose page renderer takes drops and pastes as paths says so
+    private let acceptsFiles: Bool
 
     public init(argv: [String], presentationVersion: Int?, transport: RemotePresentationTransport,
                 effects: RemotePresentationEffects, now: @escaping () -> Date = Date.init, observer: Bool = false,

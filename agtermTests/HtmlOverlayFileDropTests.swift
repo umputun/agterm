@@ -75,6 +75,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
     @MainActor
     private final class HeldDispatch {
         var pending: [CheckedContinuation<ControlResponse, Never>] = []
+        var answered = 0
 
         func release() {
             pending.forEach { $0.resume(returning: ControlResponse(ok: true)) }
@@ -111,22 +112,27 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         XCTAssertEqual(page.webView.title, "act:false")
     }
 
-    func testAReplyAfterALinkNavigationLeavesTheNewDocumentUntouched() async throws {
+    func testAReplyAfterALinkNavigationRunsNoContinuationOfTheDocumentLeft() async throws {
         let held = holdDispatch()
         defer { held.release() }
         try write("b.html", "<title>B</title>")
         try write("a.html", """
             <title>A</title><a id="go" href="b.html">b</a><script>
-            agterm.request('version').then(() => { document.title = 'late' }, () => { document.title = 'late' });
+            const late = () => webkit.messageHandlers.probe.postMessage('late');
+            agterm.request('version').then(late, late);
             </script>
             """)
         let page = registry.page(for: try open("a.html"), store: store)
+        page.webView.configuration.userContentController.add(probe, name: "probe")
         try await waitFor("request held") { held.pending.count == 1 }
         _ = try await page.webView.evaluateJavaScript("document.getElementById('go').click()")
         try await waitFor("navigated") { page.webView.title == "B" }
+
         held.release()
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(page.webView.title, "B")
+        try await waitFor("the request answered") { held.answered == 1 }
+        try await settle(page)
+
+        XCTAssertFalse(probe.messages.contains("late"))
     }
 
     func testAnAcceptingPageTakesAFileDragAndAnImageOnlyDragAsPaths() async throws {
@@ -242,6 +248,45 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
 
         XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady, HtmlOverlayFileDrop.notReady])
         XCTAssertEqual(copies.calls.count, 1)
+    }
+
+    func testAListenerADeferredScriptRegistersGetsThePasteMadeOnceItRan() async throws {
+        let listener = """
+            addEventListener('agterm:files', e => webkit.messageHandlers.probe.postMessage('files:' + JSON.stringify(
+              Object.assign({}, e.detail, {active: navigator.userActivation.isActive, title: document.title}))));
+            webkit.messageHandlers.probe.postMessage('listening');
+            """
+        try write("drop.html", "<title>P</title><textarea id=\"t\"></textarea><script defer src=\"listener.js\"></script>")
+        try write("listener.js", listener)
+        let script = ScriptHold()
+        let link = HtmlReplicaLink(fetch: { path, _ in
+            if path.hasSuffix(".js") { await withCheckedContinuation { script.held = $0 } }
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            return HtmlPageResource(mimeType: path.hasSuffix(".js") ? "text/javascript" : "text/html", chunks: AsyncThrowingStream {
+                $0.yield(data)
+                $0.finish()
+            })
+        }, bridge: { _ in throw RemotePageChannel.Failure.closed }, logTail: { _ in nil })
+        let overlay = HtmlOverlay(source: .replica(path: pages.appendingPathComponent("drop.html").path, content: .html),
+                                  javascript: true, acceptFiles: true, replicaOf: UUID())
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = registry.page(for: overlay, store: store, replica: link)
+        page.webView.configuration.userContentController.add(probe, name: "probe")
+        let window = try host(page.webView)
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+
+        try await waitFor("the listener script held") { script.held != nil }
+        try await waitFor("parsed") { page.webView.title == "P" }
+        XCTAssertFalse(page.webView.fileDrop?.ready ?? true)
+        XCTAssertFalse(page.webView.readSelection(from: image))
+        script.held?.resume()
+        try await waitFor("listening") { self.probe.messages.contains("listening") }
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+
+        try await waitFor("delivered") { self.events.count == 1 }
+        XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady])
     }
 
     func testAGestureBeforeThePageFirstArmsIsRefused() throws {
@@ -468,6 +513,57 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         XCTAssertEqual(copies.calls.map(\.offer), [PasteOffer(urls: [file]), PasteOffer(urls: [file])])
     }
 
+    func testTheContextMenuPasteOfAnAcceptingPageTakesAFinderFileAsAPath() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        preserveGeneralPasteboard()
+        let file = pages.appendingPathComponent("a.txt")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([file as NSURL])
+        let webKit = WebKitMenuTarget()
+        let (menu, paste) = Self.webKitMenu(webKit)
+
+        try await ready(page)
+        page.webView.willOpenMenu(menu, with: try Self.rightClick(in: window))
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(paste.action), to: paste.target, from: paste))
+
+        try await waitFor("paste delivered") { self.events.count == 1 }
+        XCTAssertEqual(copies.calls.map(\.offer), [PasteOffer(urls: [file])])
+        XCTAssertEqual(events.map(\.kind), ["paste"])
+        XCTAssertTrue(webKit.received.isEmpty)
+    }
+
+    func testTheContextMenuPasteOfAnAcceptingPageSendsTextOnToWebKitsOwnAction() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        preserveGeneralPasteboard()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("plain words", forType: .string)
+        let webKit = WebKitMenuTarget()
+        let (menu, paste) = Self.webKitMenu(webKit)
+
+        page.webView.willOpenMenu(menu, with: try Self.rightClick(in: window))
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(paste.action), to: paste.target, from: paste))
+
+        XCTAssertEqual(webKit.received.count, 1)
+        XCTAssertTrue(webKit.received.first === paste)
+        XCTAssertTrue(copies.calls.isEmpty)
+    }
+
+    func testThePlainPageContextMenuPasteKeepsWebKitsOwnAction() throws {
+        let overlay = try open("plain.html", html: "<title>P</title>")
+        let page = registry.page(for: overlay, store: store)
+        let window = try host(page.webView)
+        defer { window.orderOut(nil) }
+        let webKit = WebKitMenuTarget()
+        let (menu, paste) = Self.webKitMenu(webKit)
+
+        page.webView.willOpenMenu(menu, with: try Self.rightClick(in: window))
+
+        XCTAssertEqual(paste.action, #selector(WebKitMenuTarget.forward(_:)))
+        XCTAssertTrue(paste.target === webKit)
+    }
+
     func testAPageWithoutTheOptionHasNoFileWaitAndStillHandsAnImagePasteToWebKit() async throws {
         let overlay = try open("plain.html", html: "<title>P</title><textarea id=\"t\"></textarea>" + Self.pasteListener)
         let page = registry.page(for: overlay, store: store)
@@ -572,6 +668,34 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         return (page, window)
     }
 
+    @MainActor
+    private final class ScriptHold {
+        var held: CheckedContinuation<Void, Never>?
+    }
+
+    @MainActor
+    private final class WebKitMenuTarget: NSObject {
+        var received: [NSMenuItem] = []
+
+        @objc func forward(_ sender: NSMenuItem) {
+            received.append(sender)
+        }
+    }
+
+    private static func webKitMenu(_ target: WebKitMenuTarget) -> (NSMenu, NSMenuItem) {
+        let menu = NSMenu()
+        let paste = NSMenuItem(title: "item", action: #selector(WebKitMenuTarget.forward(_:)), keyEquivalent: "")
+        paste.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierPaste")
+        paste.target = target
+        menu.addItem(paste)
+        return (menu, paste)
+    }
+
+    private static func rightClick(in window: NSWindow) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 20, y: 20), modifierFlags: [], timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
     private func ready(_ page: HtmlOverlayPage) async throws {
         try await waitFor("the page waits for files") { page.webView.fileDrop?.ready == true }
     }
@@ -598,7 +722,9 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
     private func holdDispatch() -> HeldDispatch {
         let held = HeldDispatch()
         registry.dispatch = { _ in
-            await withCheckedContinuation { held.pending.append($0) }
+            let response = await withCheckedContinuation { held.pending.append($0) }
+            held.answered += 1
+            return response
         }
         return held
     }

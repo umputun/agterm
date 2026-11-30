@@ -646,8 +646,8 @@ struct Session: ParsableCommand {
             var navigation = false
             @Flag(name: .customLong("js"), help: "With --html or --url, let the page run its own JavaScript (off by default).") var javascript = false
             @Flag(name: .customLong("accept-files"), help: """
-                With --html and --js, give the page the paths of files dropped or pasted on it (an `agterm:files` event), \
-                never their contents.
+                With --html and --js, give the page the paths of files, or an image offered alone, dropped or pasted on it \
+                (an `agterm:files` event), never their contents.
                 """)
             var acceptFiles = false
             @Flag(name: .long, help: """

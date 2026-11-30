@@ -1124,9 +1124,10 @@ A button outside a form needs `type="button"`.
   `agterm.request(cmd, {target, args})`, which returns a promise with the reply: build rows from
   `agterm.request('tree')` and redraw on a Refresh button.
 - A page that should take files dropped or pasted on it (an inbox, an attachment picker) opens with
-  `--js --accept-files`. agterm turns each drop or paste of files or an image into paths, like a pane
-  paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`; the page never
-  gets the contents. Check `htmlOverlays[].acceptFiles` before relying on it. Details in reference.md.
+  `--js --accept-files`. agterm turns each drop or paste of files, or of an image offered alone, into paths,
+  like a pane paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`
+  carrying paths only; register the listener while the page loads. Check `htmlOverlays[].acceptFiles` before
+  relying on it. Details in reference.md.
 - A `--js` page opened with `--size-percent` can fit its panel to its content, keeping the width:
   `agterm.request('session.overlay.resize', {args: {height: Math.ceil(content.offsetHeight * zoom)}})` after
   layout and `document.fonts.ready`, with `zoom` from the page's `htmlOverlays` entry in `tree`. Measure a

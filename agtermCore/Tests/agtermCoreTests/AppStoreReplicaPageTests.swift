@@ -52,6 +52,18 @@ struct AppStoreReplicaPageTests {
         #expect(session.htmlOverlay?.acceptFiles == accepts)
     }
 
+    @Test(arguments: [false, true])
+    func aReplicaPageRowKeepsWhetherThePageAcceptsFiles(accepts: Bool) throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        var offered = page()
+        offered.acceptFiles = accepts ? true : nil
+
+        let row = try store.addReplicaPageRoot(toWorkspace: ws.id, host: "buildbox", name: nil, page: offered, select: false).get()
+
+        #expect(row.htmlOverlay?.acceptFiles == accepts)
+    }
+
     @Test func aMarkdownReplicaKeepsTheOriginsLinkGrantAndNavigationOnlyWithIt() throws {
         let (store, session) = try attached(split: false)
         let grant = MarkdownLinkGrant(path: "/docs/README.md", root: "/docs")
