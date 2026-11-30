@@ -274,6 +274,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         webView = HtmlOverlayWebView(frame: .zero, configuration: configuration)
         webView.pageID = overlay.id
+        if overlay.acceptFiles, Self.bridged(overlay.source, linked: replica != nil) {
+            webView.fileDrop = HtmlOverlayFileDrop(pageID: overlay.id, store: store, viaOrigin: replica != nil)
+        }
         // WKWebView has no public switch for a transparent canvas; this key lets an unstyled page show the
         // themed panel behind it while authored backgrounds still paint. A URL page keeps the browser's
         // opaque canvas, since a web app styled against it would lose its background here.
@@ -289,6 +292,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             controller.addScriptMessageHandler(handler, contentWorld: HtmlOverlayBridge.world, name: HtmlOverlayBridge.handlerName)
             if overlay.javascript {
                 controller.addScriptMessageHandler(handler, contentWorld: .page, name: HtmlOverlayBridge.handlerName)
+                webView.fileDrop?.install(on: controller)
             }
         }
         webView.navigationDelegate = self
@@ -308,7 +312,6 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // a split collapse or pane move takes the view out of its window with no visibility update
         webView.onDetach = { [weak self] in self?.endPrompt() }
         webView.viewer = overlay.source.kind.isViewer
-        if overlay.acceptFiles, bridged { webView.fileDrop = HtmlOverlayFileDrop(pageID: id, store: store, viaOrigin: replica != nil) }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
         webView.onCancel = { [weak store, weak webView] in
             guard let webView, webView.window?.firstResponder === webView else { return }
@@ -364,6 +367,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         if overlay.javascript {
             controller.addUserScript(WKUserScript(source: HtmlOverlayBridge.helperScript, injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: true, in: .page))
+            if let fileDrop = webView.fileDrop { controller.addUserScript(fileDrop.userScript) }
         }
     }
 
@@ -495,6 +499,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func close() {
+        webView.fileDrop?.close()
         textLoad += 1
         images?.clear()
         builtNavigations.removeAll()
@@ -801,6 +806,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_: WKWebView, didCommit _: WKNavigation!) {
+        webView.fileDrop?.documentChanged()
         committed = true
         shownURL = webView.url
         reportPage()
@@ -824,6 +830,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
+        webView.fileDrop?.documentChanged()
         builtNavigations.removeAll()
         committed = false
         shownURL = nil

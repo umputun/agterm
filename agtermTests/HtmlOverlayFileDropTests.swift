@@ -14,8 +14,34 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
 
         var calls: [Call] = []
         var refusals: [String] = []
-        var delivered: [HtmlOverlayFiles] = []
         var answer: Result<[String], PasteFailure> = .success(["/copied"])
+        var holding = false
+        var held: CheckedContinuation<Void, Never>?
+        var answered = 0
+
+        func release() {
+            held?.resume()
+            held = nil
+        }
+    }
+
+    private struct Event: Decodable, Equatable {
+        let paths: [String]
+        let kind: String
+        var x: Double?
+        var y: Double?
+        var active = false
+        var title = "P"
+    }
+
+    @MainActor
+    private final class GestureOnEvent: NSObject, WKScriptMessageHandler {
+        var gesture: () -> (ready: Bool, taken: Bool) = { (false, false) }
+        var answers: [(ready: Bool, taken: Bool)] = []
+
+        func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
+            answers.append(gesture())
+        }
     }
 
     private var copies: Copies!
@@ -30,12 +56,17 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         savedRefuse = HtmlOverlayFileDrop.refuse
         HtmlOverlayFileDrop.copy = { offer, row, viaOrigin in
             copies.calls.append(Copies.Call(offer: offer, row: row, viaOrigin: viaOrigin))
+            if copies.holding {
+                await withCheckedContinuation { copies.held = $0 }
+                copies.answered += 1
+            }
             return copies.answer
         }
         HtmlOverlayFileDrop.refuse = { reason, _ in copies.refusals.append(reason) }
     }
 
     override func tearDown() async throws {
+        copies.release()
         HtmlOverlayFileDrop.copy = savedCopy
         HtmlOverlayFileDrop.refuse = savedRefuse
         try await super.tearDown()
@@ -106,18 +137,19 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         let files = testPasteboard { $0.writeObjects([file as NSURL]) }
         let image = testPasteboard { $0.setData(Self.png, forType: .png) }
 
-        for board in [files, image] {
+        for (index, board) in [files, image].enumerated() {
+            try await ready(page)
             XCTAssertEqual(view.draggingEntered(FakeDrag(board, over: view)), .copy)
             XCTAssertEqual(view.draggingUpdated(FakeDrag(board, over: view)), .copy)
             XCTAssertTrue(view.performDragOperation(FakeDrag(board, over: view)))
+            try await waitFor("drop \(index) delivered") { self.events.count == index + 1 }
         }
 
-        try await waitFor("both drops copied") { self.copies.delivered.count == 2 }
         XCTAssertEqual(copies.calls.map(\.offer), [PasteOffer(urls: [file]), PasteOffer(image: Self.png)])
         XCTAssertEqual(copies.calls.map(\.row), [session.id, session.id])
         XCTAssertEqual(copies.calls.map(\.viaOrigin), [false, false])
-        XCTAssertEqual(copies.delivered.map(\.kind), [.drop, .drop])
-        XCTAssertEqual(copies.delivered.map(\.paths), [["/copied"], ["/copied"]])
+        XCTAssertEqual(events.map(\.kind), ["drop", "drop"])
+        XCTAssertEqual(events.map(\.paths), [["/copied"], ["/copied"]])
     }
 
     func testAnAcceptingPageLeavesTextLinksAndAnImageCarryingItsURLToWebKit() async throws {
@@ -155,7 +187,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         XCTAssertTrue(copies.calls.isEmpty)
     }
 
-    func testADropPointIsInCSSPixelsFromTheTopLeftAtThePageZoom() async throws {
+    func testAListenerGetsADropAtItsCSSPointAndALaterPasteWithNoPoint() async throws {
         let (page, window) = try await accepting()
         defer { window.orderOut(nil) }
         let view = page.webView
@@ -164,30 +196,258 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         let fromTop = NSPoint(x: 30, y: 45)
         let point = NSPoint(x: fromTop.x, y: view.isFlipped ? fromTop.y : view.bounds.height - fromTop.y)
 
+        try await ready(page)
         XCTAssertTrue(view.performDragOperation(FakeDrag(image, over: view, at: point)))
+        try await waitFor("drop delivered") { self.events.count == 1 }
+        try await ready(page)
+        XCTAssertTrue(view.readSelection(from: image))
+        try await waitFor("paste delivered") { self.events.count == 2 }
 
-        try await waitFor("delivered") { self.copies.delivered.count == 1 }
-        XCTAssertEqual(copies.delivered.first?.point, CGPoint(x: 20, y: 30))
+        XCTAssertEqual(events, [Event(paths: ["/copied"], kind: "drop", x: 20, y: 30), Event(paths: ["/copied"], kind: "paste")])
+    }
+
+    func testTheListenerRunsWithoutUserActivationForAnImmediateAndAHeldCopy() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("delivered at once") { self.events.count == 1 }
+        copies.holding = true
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("copy held") { self.copies.held != nil }
+        copies.release()
+        try await waitFor("delivered later") { self.events.count == 2 }
+
+        XCTAssertEqual(events.map(\.active), [false, false])
+    }
+
+    func testAPasteDuringAHeldCopyIsRefusedAndOnlyTheFirstIsDelivered() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        let view = page.webView
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        copies.holding = true
+        try await ready(page)
+        XCTAssertTrue(view.readSelection(from: image))
+        try await waitFor("copy held") { self.copies.held != nil }
+
+        XCTAssertEqual(view.draggingEntered(FakeDrag(image, over: view)), .copy)
+        XCTAssertFalse(view.performDragOperation(FakeDrag(image, over: view)))
+        XCTAssertFalse(view.readSelection(from: image))
+        copies.release()
+        try await waitFor("first delivered") { self.events.count == 1 }
+
+        XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady, HtmlOverlayFileDrop.notReady])
+        XCTAssertEqual(copies.calls.count, 1)
+    }
+
+    func testAGestureBeforeThePageFirstArmsIsRefused() throws {
+        let overlay = try open("drop.html", html: Self.listening(), accepting: true)
+        let page = registry.page(for: overlay, store: store)
+
+        XCTAssertFalse(page.webView.readSelection(from: testPasteboard { $0.setData(Self.png, forType: .png) }))
+
+        XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady])
+        XCTAssertTrue(copies.calls.isEmpty)
+    }
+
+    func testAGestureAfterAnEventBeforeThePageArmsAgainIsRefused() async throws {
+        let onEvent = GestureOnEvent()
+        let html = "<title>P</title><script>addEventListener('agterm:files', () => webkit.messageHandlers.onFiles.postMessage(1))</script>"
+        let overlay = try open("drop.html", html: html, accepting: true)
+        let page = registry.page(for: overlay, store: store)
+        page.webView.configuration.userContentController.add(onEvent, name: "onFiles")
+        let window = try host(page.webView)
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        onEvent.gesture = { (page.webView.fileDrop?.ready ?? true, page.webView.readSelection(from: image)) }
+
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("event seen") { onEvent.answers.count == 1 }
+
+        XCTAssertEqual(onEvent.answers.map(\.ready), [false])
+        XCTAssertEqual(onEvent.answers.map(\.taken), [false])
+        XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady])
+        try await ready(page)
+    }
+
+    func testAHeldCopyEndsSilentlyOnReloadAndThemeReloadAndTheNextDropIsDelivered() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        let changes: [(answer: Result<[String], PasteFailure>, change: () -> Void)] = [
+            (.success(["/copied"]), { XCTAssertNil(self.registry.reload(page.id, target: .original, store: self.store)) }),
+            (.failure(PasteFailure("the paste could not be copied (exit 255)")), { page.applyTheme(HtmlOverlayTheme(background: "#000000", foreground: "#102030", dark: true)) }),
+        ]
+
+        for (answer, change) in changes {
+            copies.holding = true
+            try await ready(page)
+            XCTAssertTrue(page.webView.readSelection(from: image))
+            try await waitFor("copy held") { self.copies.held != nil }
+            _ = try await page.webView.evaluateJavaScript("window.before = 1")
+            change()
+            try await waitForScript("String(window.before === undefined)", in: page.webView) { $0 == "true" }
+            try await answerHeld(answer)
+            try await ready(page)
+        }
+        try await settle(page)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertTrue(copies.refusals.isEmpty)
+
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("fresh paste delivered") { self.events.count == 1 }
+    }
+
+    func testAHeldCopyEndsSilentlyAcrossANavigationAndADropAfterBackIsDelivered() async throws {
+        try write("b.html", Self.listening(title: "B"))
+        let (page, window) = try await accepting(probe: Self.listening(extra: "<a id=\"go\" href=\"b.html\">b</a>"))
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        copies.holding = true
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("copy held") { self.copies.held != nil }
+
+        _ = try await page.webView.evaluateJavaScript("document.getElementById('go').click()")
+        try await waitFor("navigated") { page.webView.title == "B" }
+        try await ready(page)
+        page.webView.goBack()
+        try await waitFor("back") { page.webView.title == "P" }
+        try await answerHeld(.success(["/copied"]))
+        try await ready(page)
+        try await settle(page)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertTrue(copies.refusals.isEmpty)
+
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("delivered after back") { self.events.count == 1 }
+        XCTAssertEqual(events.first?.title, "P")
+    }
+
+    func testADocumentShownAgainFromTheHistoryCacheArmsAFreshWait() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        try await ready(page)
+
+        _ = try await page.webView.evaluateJavaScript("""
+            dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
+            dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+            true
+            """)
+        try await ready(page)
+        try await settle(page)
+        XCTAssertTrue(page.webView.readSelection(from: testPasteboard { $0.setData(Self.png, forType: .png) }))
+
+        try await waitFor("delivered to the fresh wait") { self.events.count == 1 }
+    }
+
+    func testAWaitReplacedDuringAHeldCopyNeverGetsThatCopysFilesAndTakesItsOwn() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        copies.holding = true
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("copy held") { self.copies.held != nil }
+
+        _ = try await page.webView.evaluateJavaScript("""
+            webkit.messageHandlers.agtermFiles.postMessage(null).then(
+              f => webkit.messageHandlers.probe.postMessage('second:' + f.kind), e => webkit.messageHandlers.probe.postMessage('second:' + e.message));
+            true
+            """)
+        try await waitFor("replaced") { self.probe.messages.contains("second:document changed") }
+        try await answerHeld(.success(["/copied"]))
+        try await settle(page)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertTrue(copies.refusals.isEmpty)
+
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("its own paste delivered") { self.events.count == 1 }
+    }
+
+    func testAHeldCopyEndsSilentlyOnUnmountAndTheRemountedPageTakesTheNextDrop() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        copies.holding = true
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("copy held") { self.copies.held != nil }
+
+        page.webView.removeFromSuperview()
+        try await answerHeld(.failure(PasteFailure("the paste could not be copied (exit 255)")))
+        window.contentView?.addSubview(page.webView)
+        try await ready(page)
+        try await settle(page)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertTrue(copies.refusals.isEmpty)
+
+        XCTAssertTrue(page.webView.readSelection(from: image))
+        try await waitFor("delivered after remount") { self.events.count == 1 }
+    }
+
+    func testAHeldCopyEndsSilentlyWhenThePageClosesOrItsProcessDies() async throws {
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        let failed = PasteFailure("the paste could not be copied (exit 255)")
+        let ends: [(HtmlOverlayPage) -> Void] = [
+            { _ in self.store.closeOverlay(self.session.id) },
+            { $0.webViewWebContentProcessDidTerminate($0.webView) },
+        ]
+
+        for end in ends {
+            let (page, window) = try await accepting()
+            defer { window.orderOut(nil) }
+            copies.holding = true
+            try await ready(page)
+            XCTAssertTrue(page.webView.readSelection(from: image))
+            try await waitFor("copy held") { self.copies.held != nil }
+            end(page)
+            try await answerHeld(.failure(failed))
+            XCTAssertTrue(events.isEmpty)
+            XCTAssertTrue(copies.refusals.isEmpty)
+            store.closeOverlay(session.id)
+        }
+    }
+
+    func testASubframeCannotWaitForFiles() async throws {
+        let frame = "<script>webkit.messageHandlers.agtermFiles.postMessage(null).then(() => {}, e => " +
+            "webkit.messageHandlers.probe.postMessage('frame:' + e.message))</script>"
+        let html = Self.listening(extra: "<iframe srcdoc=\"\(frame.replacingOccurrences(of: "\"", with: "&quot;"))\"></iframe>")
+        let (page, window) = try await accepting(probe: html)
+        defer { window.orderOut(nil) }
+
+        try await waitFor("frame refused") { self.probe.messages.contains { $0.hasPrefix("frame:") } }
+
+        XCTAssertEqual(probe.messages.filter { $0.hasPrefix("frame:") }, ["frame:requests from frames are refused"])
+        try await ready(page)
     }
 
     func testAnAcceptingPageTakesAPastedFileOrImageAndNoPasteEventReachesThePage() async throws {
-        let (page, window) = try await accepting(probe: Self.pasteProbe)
+        let (page, window) = try await accepting(probe: Self.listening(extra: Self.pasteListener))
         defer { window.orderOut(nil) }
         let file = pages.appendingPathComponent("a.txt")
         let files = testPasteboard { $0.writeObjects([file as NSURL]) }
         let image = testPasteboard { $0.setData(Self.png, forType: .png) }
         let text = testPasteboard { $0.setString("plain words", forType: .string) }
 
-        XCTAssertTrue(page.webView.readSelection(from: files))
-        XCTAssertTrue(page.webView.readSelection(from: image))
+        for (index, board) in [files, image].enumerated() {
+            try await ready(page)
+            XCTAssertTrue(page.webView.readSelection(from: board))
+            try await waitFor("paste \(index) delivered") { self.events.count == index + 1 }
+        }
         XCTAssertTrue(page.webView.readSelection(from: text))
 
         try await waitFor("text pasted") { self.probe.messages.contains("paste:0:plain words") }
-        try await waitFor("both copied") { self.copies.delivered.count == 2 }
-        XCTAssertEqual(probe.messages, ["paste:0:plain words"])
+        XCTAssertEqual(probe.messages.filter { $0.hasPrefix("paste:") }, ["paste:0:plain words"])
         XCTAssertEqual(copies.calls.map(\.offer), [PasteOffer(urls: [file]), PasteOffer(image: Self.png)])
-        XCTAssertEqual(copies.delivered.map(\.kind), [.paste, .paste])
-        XCTAssertEqual(copies.delivered.map(\.point), [nil, nil])
+        XCTAssertEqual(events.map(\.kind), ["paste", "paste"])
+        XCTAssertEqual(events.map(\.x), [nil, nil])
     }
 
     func testAFinderFilePasteThroughTheMenuSelectorsIsTakenAsAPath() async throws {
@@ -198,15 +458,18 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([file as NSURL])
 
+        try await ready(page)
         page.webView.pasteRefusingFiles(nil)
+        try await waitFor("paste delivered") { self.events.count == 1 }
+        try await ready(page)
         page.webView.pasteAsPlainTextRefusingFiles(nil)
+        try await waitFor("plain paste delivered") { self.events.count == 2 }
 
-        try await waitFor("both copied") { self.copies.delivered.count == 2 }
         XCTAssertEqual(copies.calls.map(\.offer), [PasteOffer(urls: [file]), PasteOffer(urls: [file])])
     }
 
-    func testAPageWithoutTheOptionStillHandsAnImagePasteToWebKit() async throws {
-        let overlay = try open("plain.html", html: Self.pasteProbe)
+    func testAPageWithoutTheOptionHasNoFileWaitAndStillHandsAnImagePasteToWebKit() async throws {
+        let overlay = try open("plain.html", html: "<title>P</title><textarea id=\"t\"></textarea>" + Self.pasteListener)
         let page = registry.page(for: overlay, store: store)
         page.webView.configuration.userContentController.add(probe, name: "probe")
         let window = try host(page.webView)
@@ -216,6 +479,8 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         _ = try await page.webView.evaluateJavaScript("document.getElementById('t').focus(); true")
 
         XCTAssertNil(page.webView.fileDrop)
+        let handler = try await page.webView.evaluateJavaScript("String(window.webkit.messageHandlers.agtermFiles === undefined)")
+        XCTAssertEqual(handler as? String, "true")
         XCTAssertTrue(page.webView.readSelection(from: testPasteboard { $0.setData(Self.png, forType: .png) }))
 
         try await waitFor("image pasted") { self.probe.messages.contains("paste:1:") }
@@ -237,32 +502,43 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         defer { window.orderOut(nil) }
         copies.answer = .failure(PasteFailure("the paste could not be copied (exit 255)"))
 
+        try await ready(page)
         XCTAssertTrue(page.webView.readSelection(from: testPasteboard { $0.writeObjects([self.pages.appendingPathComponent("a.txt") as NSURL]) }))
 
         try await waitFor("refused") { self.copies.refusals == ["the paste could not be copied (exit 255)"] }
-        XCTAssertTrue(copies.delivered.isEmpty)
+        try await settle(page)
+        XCTAssertTrue(events.isEmpty)
     }
 
     func testAPageShownForAnotherMacCopiesThroughItsOrigin() async throws {
-        let overlay = HtmlOverlay(source: .replica(path: "/origin/drop.html", content: .html), javascript: true,
-                                  acceptFiles: true, replicaOf: UUID())
+        try write("drop.html", Self.listening())
+        let overlay = HtmlOverlay(source: .replica(path: pages.appendingPathComponent("drop.html").path, content: .html),
+                                  javascript: true, acceptFiles: true, replicaOf: UUID())
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-        let page = registry.page(for: overlay, store: store, replica: replicaLink())
+        let page = registry.page(for: overlay, store: store, replica: replicaLink(mimeType: "text/html"))
+        page.webView.configuration.userContentController.add(probe, name: "probe")
         let window = try host(page.webView)
         defer { window.orderOut(nil) }
-        page.webView.fileDrop?.deliver = { [copies] in copies?.delivered.append($0) }
 
+        try await ready(page)
         XCTAssertTrue(page.webView.performDragOperation(FakeDrag(testPasteboard { $0.setData(Self.png, forType: .png) }, over: page.webView)))
 
-        try await waitFor("copied") { self.copies.delivered.count == 1 }
+        try await waitFor("delivered") { self.events.count == 1 }
         XCTAssertEqual(copies.calls.map(\.viaOrigin), [true])
         XCTAssertEqual(copies.calls.map(\.row), [session.id])
     }
 
     private let probe = PageProbe()
 
-    private static let pasteProbe = """
-        <title>P</title><textarea id="t"></textarea><script>
+    private var events: [Event] {
+        probe.messages.compactMap { message in
+            guard message.hasPrefix("files:") else { return nil }
+            return try? JSONDecoder().decode(Event.self, from: Data(message.dropFirst(6).utf8))
+        }
+    }
+
+    private static let pasteListener = """
+        <script>
         document.addEventListener('paste', e => {
           const d = e.clipboardData;
           webkit.messageHandlers.probe.postMessage('paste:' + d.files.length + ':' + d.getData('text/plain'));
@@ -270,23 +546,47 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         </script>
         """
 
+    private static func listening(title: String = "P", extra: String = "") -> String {
+        """
+        <title>\(title)</title><textarea id="t"></textarea>\(extra)<script>
+        addEventListener('agterm:files', e => webkit.messageHandlers.probe.postMessage('files:' + JSON.stringify(
+          Object.assign({}, e.detail, {active: navigator.userActivation.isActive, title: document.title}))));
+        </script>
+        """
+    }
+
     private static let png: Data = {
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
         return rep?.representation(using: .png, properties: [:]) ?? Data()
     }()
 
-    private func accepting(probe html: String = "<title>P</title><textarea id=\"t\"></textarea>") async throws
-        -> (HtmlOverlayPage, NSWindow) {
+    private func accepting(probe html: String = listening()) async throws -> (HtmlOverlayPage, NSWindow) {
         let overlay = try open("drop.html", html: html, accepting: true)
         let page = registry.page(for: overlay, store: store)
         page.webView.configuration.userContentController.add(probe, name: "probe")
-        page.webView.fileDrop?.deliver = { [copies] in copies?.delivered.append($0) }
         let window = try host(page.webView)
         try await waitFor("loaded") { page.webView.title == "P" }
         window.makeFirstResponder(page.webView)
         _ = try await page.webView.evaluateJavaScript("document.getElementById('t').focus(); true")
         return (page, window)
+    }
+
+    private func ready(_ page: HtmlOverlayPage) async throws {
+        try await waitFor("the page waits for files") { page.webView.fileDrop?.ready == true }
+    }
+
+    private func answerHeld(_ answer: Result<[String], PasteFailure>) async throws {
+        let answered = copies.answered
+        copies.holding = false
+        copies.answer = answer
+        copies.release()
+        try await waitFor("the held copy answered") { self.copies.answered > answered }
+        copies.answer = .success(["/copied"])
+    }
+
+    private func settle(_ page: HtmlOverlayPage) async throws {
+        _ = try await page.webView.evaluateJavaScript("1")
     }
 
     private static let activationProbe = """

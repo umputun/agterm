@@ -117,18 +117,20 @@
   paths; any other page, a local page over an attached terminal included, gets local paths. A copy failure is shown
   through the paste failure feedback (a panel, or the notification it falls back to when the page holds the session's
   slot), and no event fires.
-- **Delivery without a user gesture.** On an accepting page the main-frame helper posts a `files.wait` request to a
-  second `WKScriptMessageHandlerWithReply` and keeps that one reply pending. agterm resolves it with the payload,
+- **Delivery without a user gesture.** On an accepting page the main-frame helper posts a wait to a second
+  `WKScriptMessageHandlerWithReply`, `agtermFiles`, and keeps that one reply pending. agterm resolves it with the payload,
   WebKit resolves the page's promise in its own context, and the helper dispatches `agterm:files` on `window` and
   posts the next wait. agterm never evaluates script for this. Task 1 proves the continuation runs without user
   activation before anything is built on it.
 - **One gesture at a time.** `draggingEntered` and `draggingUpdated` answer `.copy` for an admitted offer; the
   readiness check runs at `performDragOperation` and at paste. A gesture is taken only while the current document
-  holds a ready wait and no earlier gesture is being delivered; otherwise it is refused with the same visible
-  feedback ("an earlier drop is still being delivered").
-- **Stale completions.** A delivery is bound at the gesture to a document token: a commit counter bumped on every
-  main-frame navigation commit (reload, theme reload, history navigation), invalidated by the existing detach callback
-  when the web view leaves its window, and by close and a move to another Mac. A completion whose token is no longer
+  holds a ready wait and no earlier gesture is being delivered; otherwise it is refused with visible feedback ("the
+  page isn't ready to receive files").
+- **Stale completions.** A delivery is bound at the gesture to a generation, moved on by a newer wait, every
+  main-frame navigation commit (reload, theme reload, history navigation), a dead web content process, the detach
+  callback when the web view leaves its window, and close and a move to another Mac. A wait a commit or a newer wait
+  retires is answered `document changed`, and a live document arms again; a document back from the history cache arms
+  on its persisted `pageshow`. A completion whose token is no longer
   current is dropped with no event and no error feedback; its staged files are left to the existing 24-hour cleanup.
   A fresh gesture after any of these is delivered normally.
 - **Older Macs are refused, never downgraded.** The capability check sits inside `presenterShows`, so the offer, the
@@ -287,25 +289,28 @@
 ### Task 5: Deliver `agterm:files` through a pending bridge reply
 
 **Files:**
-- Modify: `agterm/Views/HtmlOverlayFileDrop.swift`, `agterm/Views/HtmlOverlayBridge.swift`,
+- Modify: `agterm/Views/HtmlOverlayFileDrop.swift`, `agterm/Views/HtmlOverlayWebView.swift` (detach),
   `agterm/Views/HtmlOverlayRegistry.swift` (hook lines only)
-- Modify: `agtermTests/HtmlOverlayFileDropTests.swift`
+- Modify: `agtermTests/HtmlOverlayFileDropTests.swift`, `agtermTests/HtmlPageTestCase.swift` (a replica link's MIME type)
 
-- [ ] write failing tests: an accepting page's listener receives `agterm:files` with `paths`, `kind` and, for a drop,
-      `x`/`y` in CSS pixels at the page zoom; a paste carries no point; a later gesture is delivered too
-- [ ] write failing tests: inside the listener `navigator.userActivation.isActive` is false, for an immediate delivery
+- [x] write failing tests: an accepting page's listener receives `agterm:files` with `paths`, `kind` and, for a drop,
+      `x`/`y` in CSS pixels at the page zoom; a paste carries no point; a later gesture is delivered too; every gesture
+      waits for the page's wait to be armed first
+- [x] write failing tests: inside the listener `navigator.userActivation.isActive` is false, for an immediate delivery
       and for one completed after a stubbed pending copy
-- [ ] write failing tests: a second gesture during a pending copy, and one before the helper re-arms, is refused at
-      `performDragOperation` or paste with visible feedback and produces no event, while `draggingEntered` still
-      answers `.copy`
-- [ ] write failing tests: with a copy pending, a reload, a theme reload, a history navigation, an unmount, a close and
-      a move to another Mac each end with no event and no error feedback; after the reload, the navigation and the
-      remount a fresh file gesture is delivered; a subframe cannot register a wait; a page without the flag has no
-      wait handler
-- [ ] fill `HtmlOverlayFileDrop` with the `files.wait` handler and helper script for accepting pages only (main frame),
-      the single pending reply per document, its release on navigation and close, and the document token invalidated
-      on commit, detach, close and move
-- [ ] run the touched hosted tests - must pass before task 6
+- [x] write failing tests: a gesture during a pending copy is refused at `performDragOperation` and paste with "the
+      page isn't ready to receive files" and produces no event, while `draggingEntered` still answers `.copy`; so is a
+      gesture before the page first arms, and one made from the native side between an event and the next wait
+- [x] write failing tests: with a copy pending, a reload, a theme reload, a link navigation and Back, an unmount, a
+      dead web content process, a close and a wait replaced by another each end with no event and no error feedback;
+      after the reload, Back, the remount and the replacement a fresh gesture is delivered; a subframe cannot register
+      a wait; a page without the flag has no wait handler. A move to another Mac ends in the same release and
+      `close()` as a close (`takeLocalPage` then `HtmlOverlayReleases.moved`), so the close test covers it
+- [x] fill `HtmlOverlayFileDrop` with the `agtermFiles` handler and helper script for accepting pages only (main frame):
+      one stored reply that a newer wait replaces, a helper that re-arms on `document changed` and on a persisted
+      `pageshow` and ignores a wait retired at `pagehide`, and a generation moved on by a new wait, a commit, a dead
+      process, a detach and a close, checked before both delivery and failure feedback
+- [x] run the touched hosted tests - must pass before task 6
 
 ### Task 6: Docs, skill and the gates
 

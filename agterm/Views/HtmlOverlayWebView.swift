@@ -56,7 +56,9 @@ final class HtmlOverlayWebView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { onDetach?() }
+        guard window == nil else { return }
+        fileDrop?.detached()
+        onDetach?()
     }
 
     override func becomeFirstResponder() -> Bool {
