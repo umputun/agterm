@@ -19,7 +19,7 @@ Weigh what a feature adds against the code it brings with it.
 
 ## Development setup
 
-Building needs macOS 14 or later, Xcode 26 with `xcodegen` on `PATH`, and Homebrew. `xcodegen` is not installed for you and nothing checks for it, but `make build`, `make run`, `make release` and `make test-app` all call it, so install it first (`brew install xcodegen`). Run the one-time setup next:
+Building needs Xcode 26 with `xcodegen` on `PATH`, and Homebrew. Xcode 26.0 to 26.3 need macOS 15.6 or later, and Xcode 26.4 needs macOS 26.2 or later. See [Apple's requirements](https://developer.apple.com/xcode/system-requirements) for newer versions. The built app runs on macOS 14 or later. `xcodegen` is not installed for you and nothing checks for it, but `make build`, `make run`, `make release` and `make test-app` all call it, so install it first (`brew install xcodegen`). Run the one-time setup next:
 
 ```
 scripts/setup.sh

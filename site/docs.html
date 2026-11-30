@@ -434,7 +434,7 @@
 <li>Adding the marketplace clones this whole repository. Both CLIs take <code>--sparse</code> on <code>marketplace add</code> to limit the checkout; it has to cover the marketplace manifest as well as <code>plugins/agterm</code>.</li>
 </ul>
 <h3 id="install-source">Build from source</h3>
-<p>Requires macOS 14+, Xcode 26 with <code>xcodegen</code> on PATH (plus its Metal Toolchain), and Homebrew.</p>
+<p>Requires Xcode 26 with <code>xcodegen</code> on PATH (plus its Metal Toolchain), and Homebrew. Xcode 26.0 to 26.3 need macOS 15.6 or later, and Xcode 26.4 needs macOS 26.2 or later. See <a href="https://developer.apple.com/xcode/system-requirements">Apple's requirements</a> for newer versions. The built app runs on macOS 14+.</p>
 <pre class="bash"><code>scripts/setup.sh              # build libghostty and stage resources (safe to rerun)
 scripts/run.sh                # generate the Xcode project, build Debug, launch
 cd agtermCore &amp;&amp; swift test   # unit tests, no Xcode needed</code></pre>
