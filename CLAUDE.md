@@ -236,8 +236,9 @@ C-boundary concurrency before changing the bridge.
   “never execute `agterm`/`agtermctl` against the default socket, never launch or quit the app, static
   reading only.”
   A chat peer's copy ends “`chat.py say` replies excepted.”, since that is its only way to answer.
-- Never kill or relaunch `~/Applications/agterm.app`, and never `pkill agterm` or `osascript … to quit`
-  (both also reach dev instances). Deployment replaces files but the user decides when to restart.
+- Never kill or relaunch the live app (`/Applications/agterm.app` or `~/Applications/agterm.app`).
+  Never run `pkill agterm` or `osascript … to quit` (both also reach dev instances).
+  Deployment replaces files but the user decides when to restart.
 - Manual Debug UI work uses a separate `open -n` instance with isolated state and short socket. Address
   its CLI with `--socket` after the subcommand. Stop only its known PID with SIGTERM; clean quit triggers
   the visible quit-confirmation alert. Use clean quit only when testing its final cwd/running-command flush.
