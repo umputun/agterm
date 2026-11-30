@@ -706,6 +706,7 @@ agtermctl session overlay open --html report.html --page</code></pre>
 <li><code>--chromeless</code> drops the strip from a file page, so a dashboard fills its session or pane like a native view. A web page may drop it too when served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>, and then loads frames from its own site only.</li>
 <li>⌘+, ⌘− and ⌘0 zoom the page, and every later page opens at that zoom.</li>
 <li>A page runs none of its own JavaScript unless opened with <code>--js</code>; one that does can close its overlay with <code>window.close()</code>.</li>
+<li>A file page opened with <code>--js --accept-files</code> gets the paths of files dropped or pasted on it, never their contents (<a href="#page-bridge-files">files on a page</a>).</li>
 <li>A web page keeps cookies and logins only while it is open, unless opened with <code>--persistent</code>, which uses one saved store shared by those pages; <code>agtermctl browser clear</code> empties it. A login that goes through another site still fails.</li>
 <li>A link the page opens in your browser asks you first.</li>
 <li>Pages can match the terminal through the theme's <code>--agterm-*</code> CSS variables, and drive agterm through the <a href="#page-bridge">page bridge</a>.</li>
@@ -1599,6 +1600,25 @@ for (const ws of tree.workspaces) for (const s of ws.sessions) {
   row.onclick = () =&gt; agterm.request(&#39;session.select&#39;, {target: s.id});
 }
 &lt;/script&gt;</code></pre>
+<h3 id="page-bridge-files">Files dropped or pasted on a page</h3>
+<p>A page opened with <code>--html</code>, <code>--js</code> and <code>--accept-files</code> takes a drop or ⌘V of files the way a <a href="#terminals-paste">pane</a> does, as paths. The files never reach the page itself, so it gets no contents and no <code>drop</code> or <code>paste</code> event for them. Instead <code>window</code> receives <code>agterm:files</code>:</p>
+<pre class="html"><code>&lt;!-- inbox.html, opened with --js --accept-files --&gt;
+&lt;pre id=&quot;got&quot;&gt;&lt;/pre&gt;
+&lt;script&gt;
+addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
+  const {paths, kind, x, y} = e.detail;
+  document.getElementById(&#39;got&#39;).textContent += `${kind}: ${paths.join(&#39;, &#39;)}\n`;
+});
+&lt;/script&gt;</code></pre>
+<ul>
+<li><code>paths</code> has one entry per file or folder; files offered beside text or a link still arrive as paths alone. An image offered on its own, such as a screenshot on the clipboard, is saved as a PNG and its path sent. <code>kind</code> is <code>drop</code> or <code>paste</code>; a drop also gives <code>x</code> and <code>y</code>, where it landed in CSS pixels from the top left of the visible page, not of the scrolled document.</li>
+<li>Text, a web link, and an image offered with text or its link reach the page as they always do.</li>
+<li>The paths name files on the host the page came from. A page from a session on another Mac or an agterm-server host gets paths there: the files are copied to that host first, under the same limits as a pane's paste. A page opened on this Mac gets paths on this Mac, even over an attached session.</li>
+<li>One at a time: a drop or paste is refused with <code>the page isn't ready to receive files</code> while the last one is still copying, before the page's script first gets ready for files, and in the moment after an event while it gets ready for the next one.</li>
+<li>Delivering the event grants the page no user activation, so a drop alone does not let it open a popup or read the clipboard.</li>
+<li>A session shown on a Mac whose agterm is too old for this refuses the page, rather than showing a plain one: <code>the Mac showing this session cannot take dropped files on a page (update agterm there)</code>.</li>
+<li>A path to a macOS screenshot thumbnail, under <code>TemporaryItems</code>, can fail with <code>Operation not permitted</code> when a program in a Live-sessions pane opens it; in the reported case Full Disk Access for agterm fixed it (<a href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md#a-dropped-screenshot-reaches-a-live-pane-but-cannot-be-read">troubleshooting</a>).</li>
+</ul>
 <h3 id="page-bridge-submit">Answer the script that opened it</h3>
 <p>Like <code>agtermctl pick</code>, a page can return a value. Open it with <code>--block</code>: the command waits, prints the outcome as JSON, and exits 0 with the submitted value, or 2 when the page closes unanswered.</p>
 <pre class="bash"><code>choice=$(agtermctl session overlay open --html branches.html --block) || exit</code></pre>

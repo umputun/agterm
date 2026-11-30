@@ -317,23 +317,26 @@
 **Files:**
 - Modify: `site/docs.html` (page options, page bridge JavaScript), `site/commands.html` (flag, read-back)
 - Modify: `plugins/agterm/skills/agterm/reference.md`, `plugins/agterm/skills/agterm/SKILL.md`
+- Modify: `.claude/rules/ui-tests.md` (two hosted-test traps)
 - Modify: `.claude/rules/control-api.md` (the refusal sentence, the accepting-page contract, the no-control-twin
   exemption), `.claude/rules/libghostty.md` (one line on the page path beside the paste seam), `ARCHITECTURE.md` if it
   describes the page input path
 
-- [ ] guide: `--accept-files` in the page options; under the page bridge, the `agterm:files` event and its fields,
+- [x] guide: `--accept-files` in the page options; under the page bridge, the `agterm:files` event and its fields,
       what is admitted (files, images; a web link or an image carrying its URL goes to the page as before), that paths
       name files where the page's commands run, one gesture at a time, that an older Mac is not handed an accepting
       page, and the Full Disk Access note from #903 for an agent that cannot read a screenshot path
-- [ ] command reference: the flag on `session overlay open` with its refusals, and `htmlOverlays[].acceptFiles`;
+- [x] command reference: the flag on `session overlay open` with its refusals, and `htmlOverlays[].acceptFiles`;
       the paths-only behavior holds once that read-back is true: an app predating the flag, still running across an
       upgrade, opens a plain page that passes an image paste to WebKit as every page does today
-- [ ] skill: a reference entry and a SKILL.md trigger (a page that takes dropped or pasted files)
-- [ ] rules: `control-api.md` states the accepting-page contract once, beside the refusal it qualifies, with the
+- [x] skill: a reference entry and a SKILL.md trigger (a page that takes dropped or pasted files)
+- [x] rules: `control-api.md` states the accepting-page contract once, beside the refusal it qualifies, with the
       exemption; `libghostty.md` points to it from the paste seam
-- [ ] verify every Overview item and Decision is implemented, then run the gates once: `cd agtermCore && swift test`,
+- [x] ➕ `ui-tests.md`: a fake drag handed to WebKit's own `performDragOperation` kills the host, and a hosted
+      `_killWebContentProcess` never reaches the termination delegate
+- [x] verify every Overview item and Decision is implemented, then run the gates once: `cd agtermCore && swift test`,
       `make test-app`, `make lint`; revert `agtermCore/Package.resolved`; check `lsappinfo` per CLAUDE.md
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*
