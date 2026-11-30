@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @MainActor
@@ -445,6 +446,68 @@ final class ControlHtmlOverlayUITests: ControlAPITestCase {
             XCTAssertTrue(try sendCommand(#"{"cmd":"session.overlay.close","target":"\#(id)"}"#)["ok"] as? Bool == true)
             XCTAssertTrue(pollOverlay(id: id, expected: false))
         }
+    }
+
+    func testARightClickPasteOfAnImageOnAnAcceptingPageReachesItAsAPath() throws {
+        let id = try openInbox()
+        seedPasteboard { $0.setData(Self.png, forType: .png) }
+
+        app.webViews.textViews["second"].rightClick()
+        try XCTUnwrap(presentedMenuItem("Paste"), "the context menu should offer Paste").click()
+
+        XCTAssertTrue(pollPage(id: id) {
+            guard let title = $0["title"] as? String else { return false }
+            return title.hasPrefix("files:paste:/") && title.hasSuffix(".png")
+        }, "the page should get the image as a path: \(String(describing: sessionTreeNode(id)?["htmlOverlays"]))")
+    }
+
+    func testARightClickPasteOfTextOnAnAcceptingPageLandsInTheFieldClicked() throws {
+        _ = try openInbox()
+        seedPasteboard { $0.setString("right-click marker", forType: .string) }
+        let first = app.webViews.textViews["first"]
+        let second = app.webViews.textViews["second"]
+
+        first.click()
+        second.rightClick()
+        try XCTUnwrap(presentedMenuItem("Paste"), "the context menu should offer Paste").click()
+
+        XCTAssertTrue(poll(until: (second.value as? String) == "right-click marker", timeout: 10),
+                      "the text should land in the field clicked, got \(String(describing: second.value))")
+        XCTAssertEqual(first.value as? String ?? "", "")
+    }
+
+    private static let png: Data = {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        return rep?.representation(using: .png, properties: [:]) ?? Data()
+    }()
+
+    private func openInbox() throws -> String {
+        let id = try activeSessionID()
+        try writePage("inbox.html", title: "inbox", body: """
+            <textarea aria-label="first"></textarea><textarea aria-label="second"></textarea><script>
+            addEventListener('agterm:files', e => { document.title = 'files:' + e.detail.kind + ':' + e.detail.paths.join(','); });
+            document.addEventListener('paste', e => { if (e.clipboardData.files.length) document.title = 'paste event'; });
+            </script>
+            """)
+        let file = pageDir.appendingPathComponent("inbox.html").path
+        let open = try sendCommand(
+            #"{"cmd":"session.overlay.open","target":"\#(id)","args":{"html":"\#(file)","cwd":"\#(pageDir.path)","javascript":true,"acceptFiles":true}}"#)
+        XCTAssertEqual(open["ok"] as? Bool, true, "the accepting page should open: \(open)")
+        XCTAssertTrue(pollPage(id: id) { $0["state"] as? String == "loaded" && $0["acceptFiles"] as? Bool == true })
+        XCTAssertTrue(app.webViews.textViews["second"].waitForExistence(timeout: 10), "the page should render its fields")
+        return id
+    }
+
+    // the closed Edit menu also holds a Paste item; only the presented context-menu one is hittable
+    private func presentedMenuItem(_ title: String, timeout: TimeInterval = 5) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let matches = app.menuItems.matching(identifier: title).allElementsBoundByIndex
+            if let hit = matches.first(where: { $0.exists && $0.isHittable }) { return hit }
+            usleep(150_000)
+        }
+        return nil
     }
 
     private func writePage(_ name: String, title: String, body: String) throws {

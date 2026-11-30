@@ -1157,7 +1157,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `ControlHtmlOverlayUITests` pins against a `--js` page that cancels every keydown.
   Page views refuse drags and pastes
   carrying files unless opened with `--accept-files` (the accepting-page contract, under the presenter rules);
-  WKWebView's paste commands exist only at runtime, so they are overridden by selector.
+  WKWebView's paste commands exist only at runtime, so they are overridden by selector, and its context-menu
+  Paste, which bypasses them, is retargeted in `willOpenMenu` to the same decision.
 - Reload is `overlay.reload --current` (bare `overlay.reload` loads the original source).
   Back/forward/browser/finder share `overlay.navigate` with the toolbar, even without `--navigation`.
   Finder reveals the current file via `pageURL`; browser opens the original file or current HTTP(S) URL.

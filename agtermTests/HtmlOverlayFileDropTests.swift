@@ -290,6 +290,17 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady])
     }
 
+    func testAPageThatStopsItsDOMContentLoadedStillWaitsForFiles() async throws {
+        let stop = "<script>document.addEventListener('DOMContentLoaded', e => e.stopPropagation())</script>"
+        let (page, window) = try await accepting(probe: Self.listening(extra: stop))
+        defer { window.orderOut(nil) }
+
+        try await ready(page)
+        XCTAssertTrue(page.webView.readSelection(from: testPasteboard { $0.setData(Self.png, forType: .png) }))
+
+        try await waitFor("delivered") { self.events.count == 1 }
+    }
+
     func testAGestureBeforeThePageFirstArmsIsRefused() throws {
         let overlay = try open("drop.html", html: Self.listening(), accepting: true)
         let page = registry.page(for: overlay, store: store)
@@ -568,18 +579,28 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         XCTAssertTrue(copies.calls.isEmpty)
     }
 
-    func testThePlainPageContextMenuPasteKeepsWebKitsOwnAction() throws {
+    func testThePlainPageContextMenuPasteRefusesAFinderFileAndSendsTextOnToWebKit() throws {
         let overlay = try open("plain.html", html: "<title>P</title>")
         let page = registry.page(for: overlay, store: store)
         let window = try host(page.webView)
         defer { window.orderOut(nil) }
+        preserveGeneralPasteboard()
         let webKit = WebKitMenuTarget()
         let (menu, paste) = Self.webKitMenu(webKit)
-
         page.webView.willOpenMenu(menu, with: try Self.rightClick(in: window))
+        let action = try XCTUnwrap(paste.action)
 
-        XCTAssertEqual(paste.action, #selector(WebKitMenuTarget.forward(_:)))
-        XCTAssertTrue(paste.target === webKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([pages.appendingPathComponent("a.txt") as NSURL])
+        XCTAssertTrue(NSApp.sendAction(action, to: paste.target, from: paste))
+        XCTAssertTrue(webKit.received.isEmpty)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("plain words", forType: .string)
+        XCTAssertTrue(NSApp.sendAction(action, to: paste.target, from: paste))
+
+        XCTAssertEqual(webKit.received.count, 1)
+        XCTAssertTrue(webKit.received.first === paste)
+        XCTAssertTrue(copies.calls.isEmpty)
     }
 
     func testAPageWithoutTheOptionHasNoFileWaitAndStillHandsAnImagePasteToWebKit() async throws {

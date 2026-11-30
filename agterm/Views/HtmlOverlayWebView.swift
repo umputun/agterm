@@ -136,12 +136,11 @@ final class HtmlOverlayWebView: WKWebView {
         return true
     }
 
-    // WebKit's context-menu Paste runs its own editor command and never reaches paste:, so an accepting page points
-    // that item at a forwarder that takes files and images and sends anything else on to WebKit's own action
+    // WebKit's context-menu Paste runs its own editor command and never reaches paste:, so a page points that item at
+    // a forwarder that makes the paste selectors' decision and sends only the rest on to WebKit's own action
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
-        guard fileDrop != nil, let item = menu.items.first(where: { $0.identifier == Self.webKitPaste }),
-              let action = item.action else { return }
+        guard let item = menu.items.first(where: { $0.identifier == Self.webKitPaste }), let action = item.action else { return }
         let paste = HtmlOverlayMenuPaste(view: self, target: item.target, action: action)
         menuPaste = paste
         item.target = paste
@@ -190,7 +189,7 @@ final class HtmlOverlayWebView: WKWebView {
     }
 }
 
-/// HtmlOverlayMenuPaste stands in for WebKit's Paste item on an accepting page. The item holds its target weakly,
+/// HtmlOverlayMenuPaste stands in for WebKit's Paste item on a page. The item holds its target weakly,
 /// so the web view keeps it, and WebKit's own target and action stay strong here for every other paste.
 @MainActor
 private final class HtmlOverlayMenuPaste: NSObject, NSMenuItemValidation {

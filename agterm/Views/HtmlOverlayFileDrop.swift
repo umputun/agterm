@@ -36,9 +36,10 @@ final class HtmlOverlayFileDrop {
     static let notReady = "the page isn't ready to receive files"
     private static let changed = "document changed"
 
-    // the first wait arms at DOMContentLoaded, once deferred and module scripts have registered their listeners. A
-    // page back from the history cache may never see its old reply settle, so a wait from before a pagehide is
-    // ignored and the persisted pageshow arms a fresh one
+    // the first wait arms at DOMContentLoaded, once deferred and module scripts have registered their listeners, in
+    // the capture phase so a page stopping that event cannot suppress it. A page back from the history cache may
+    // never see its old reply settle, so a wait from before a pagehide is ignored and the persisted pageshow arms
+    // a fresh one
     static let script = """
         (() => {
           const handler = window.webkit.messageHandlers.\(handlerName);
@@ -55,7 +56,7 @@ final class HtmlOverlayFileDrop {
           };
           window.addEventListener('pagehide', () => { loop++; });
           window.addEventListener('pageshow', (event) => { if (event.persisted) arm(); });
-          window.addEventListener('DOMContentLoaded', arm, {once: true});
+          window.addEventListener('DOMContentLoaded', arm, {once: true, capture: true});
         })();
         """
 
