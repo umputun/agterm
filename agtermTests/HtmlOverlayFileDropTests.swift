@@ -259,6 +259,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         try write("drop.html", "<title>P</title><textarea id=\"t\"></textarea><script defer src=\"listener.js\"></script>")
         try write("listener.js", listener)
         let script = ScriptHold()
+        defer { script.release() }
         let link = HtmlReplicaLink(fetch: { path, _ in
             if path.hasSuffix(".js") { await withCheckedContinuation { script.held = $0 } }
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -280,7 +281,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         try await waitFor("parsed") { page.webView.title == "P" }
         XCTAssertFalse(page.webView.fileDrop?.ready ?? true)
         XCTAssertFalse(page.webView.readSelection(from: image))
-        script.held?.resume()
+        script.release()
         try await waitFor("listening") { self.probe.messages.contains("listening") }
         try await ready(page)
         XCTAssertTrue(page.webView.readSelection(from: image))
@@ -550,6 +551,23 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         XCTAssertTrue(copies.calls.isEmpty)
     }
 
+    func testTheContextMenuPasteOfAnAcceptingPageRefusesAFilePromiseOffer() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        preserveGeneralPasteboard()
+        let promise = try XCTUnwrap(NSFilePromiseReceiver.readableDraggedTypes.first)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(Data("x".utf8), forType: NSPasteboard.PasteboardType(promise))
+        let webKit = WebKitMenuTarget()
+        let (menu, paste) = Self.webKitMenu(webKit)
+
+        page.webView.willOpenMenu(menu, with: try Self.rightClick(in: window))
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(paste.action), to: paste.target, from: paste))
+
+        XCTAssertTrue(webKit.received.isEmpty)
+        XCTAssertTrue(copies.calls.isEmpty)
+    }
+
     func testThePlainPageContextMenuPasteKeepsWebKitsOwnAction() throws {
         let overlay = try open("plain.html", html: "<title>P</title>")
         let page = registry.page(for: overlay, store: store)
@@ -671,6 +689,11 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
     @MainActor
     private final class ScriptHold {
         var held: CheckedContinuation<Void, Never>?
+
+        func release() {
+            held?.resume()
+            held = nil
+        }
     }
 
     @MainActor

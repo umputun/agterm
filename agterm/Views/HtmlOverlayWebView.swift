@@ -118,17 +118,21 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     private func forwardPaste(_ selector: Selector, _ sender: Any?) {
-        if takePastedFiles() { return }
-        guard !Self.carriesFiles(.general), let method = class_getInstanceMethod(WKWebView.self, selector) else {
-            return NSSound.beep()
-        }
+        if interceptsPaste() { return }
+        guard let method = class_getInstanceMethod(WKWebView.self, selector) else { return NSSound.beep() }
         typealias Paste = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
         unsafeBitCast(method_getImplementation(method), to: Paste.self)(self, selector, sender as AnyObject?)
     }
 
-    fileprivate func takePastedFiles() -> Bool {
-        guard let fileDrop, accepts(.general) else { return false }
-        _ = fileDrop.take(GhosttyCallbacks.pasteOffer(.general), kind: .paste, point: nil)
+    // a general-pasteboard paste is agterm's when its files reach an accepting page as paths, or when it carries
+    // files any other way, which is refused; only the rest goes on to WebKit
+    fileprivate func interceptsPaste() -> Bool {
+        if let fileDrop, accepts(.general) {
+            _ = fileDrop.take(GhosttyCallbacks.pasteOffer(.general), kind: .paste, point: nil)
+            return true
+        }
+        guard Self.carriesFiles(.general) else { return false }
+        NSSound.beep()
         return true
     }
 
@@ -201,7 +205,7 @@ private final class HtmlOverlayMenuPaste: NSObject, NSMenuItemValidation {
     }
 
     @objc func paste(_ sender: NSMenuItem) {
-        if view?.takePastedFiles() == true { return }
+        if view?.interceptsPaste() == true { return }
         NSApp.sendAction(action, to: target, from: sender)
     }
 
