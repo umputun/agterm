@@ -85,7 +85,11 @@ Every `agtermctl` call passes `--socket "$AGTERM_SOCKET"` when that variable is 
 
 The page takes its colors from the `--agterm-*` variables agterm gives every page, so it follows the terminal theme. It also reads `sidebarBackgroundShift` from agterm's `settings.json`, under `AGTERM_STATE_DIR` or `~/Library/Application Support/agterm`, to match the sidebar's tint.
 
-The skill runs the script as a foreground call with Claude Code's 600-second tool timeout. Past the timeout Claude Code (observed in 2.1.332) moves the call to the background, and its completion brings the result back to the session. Its status hooks then set the session active, so every 10 seconds the script reads the session from `tree`, and it sets the blocked status again once this pane's active mark has not been rewritten for 30 seconds. It leaves the status alone when the tree has no change time or no surface for this pane's id. A tool call longer than that in the same pane can show blocked until it ends. A review whose call was killed is recovered from the `--output` file and `webrev.py result`, which the skill describes step by step.
+The skill runs the script as a foreground call with Claude Code's 600-second tool timeout. Past the timeout Claude Code (observed in 2.1.332) moves the call to the background, and its completion brings the result back to the session. Its status hooks then set the session active, so every 10 seconds the script reads the session from `tree`, and it sets the blocked status again once this pane's active mark has not been rewritten for 30 seconds. A tool call longer than that in the same pane can show blocked until it ends. It leaves the status alone when the tree has no change time or no surface for this pane's id.
+
+Only an active status is replaced. Claude status hooks installed from agterm 0.43.0 or later count background shells at Stop and post active. Hooks from 0.45.0 or later skip shells when `AGTERM_CLAUDE_IGNORE_SHELLS=1` is set. Older hooks stay installed after an agterm upgrade until they are reinstalled. Where Stop does not count the waiting call, the session normally shows completed until the review is answered.
+
+A review whose call was killed is recovered from the `--output` file and `webrev.py result`, which the skill describes step by step.
 
 ## Limits
 
@@ -100,5 +104,7 @@ The draft review is instructions to Claude Code, nothing more. Nothing stops a p
 An agterm before 0.40.0 refuses point sizes for a session shown on another Mac; `--fit` then opens the panel at 95% of the session instead of fitting it to the text.
 
 A page in a session shared with another Mac can open on the other Mac. If the review is not visible here, check the other Mac and finish it there. Taking the lead back moves the page here since agterm 0.43.0, but it reloads without its unsent notes.
+
+When `AGTERM_WINDOW_ID` is missing or stale, `tree` can miss the session, and then `--fit` does not correct its size for the zoom and a lost blocked status is not restored. The review itself works.
 
 Markdown images in the reviewed document load from wherever they point, network included.
