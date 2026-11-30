@@ -122,6 +122,61 @@ class TestOutcome(unittest.TestCase):
             self.assertEqual(calls[0], ("session", "status", "blocked", "--blink", "--target", "S", *want))
             self.assertEqual(calls[-1], ("session", "status", "idle", "--target", "S", *want))
 
+    def marks(self, rows: list, pane: str, token: str) -> list:
+        """Wait 60 polls while tree returns rows in turn, the last one repeating; return every agtermctl call."""
+        clock = {"now": 100.0}
+        trees = iter(rows)
+        last = {"node": rows[0]}
+        results = iter(range(61))
+
+        def ctl(*args: str) -> subprocess.CompletedProcess[str]:
+            if args[0] == "tree":
+                last["node"] = next(trees, last["node"])
+                return done(0, "nope" if last["node"] is None else json.dumps({"windows": [{"sessions": [last["node"]]}]}))
+            if args[1] == "overlay":
+                if next(results) == 60:
+                    return done(0, '{"outcome":"submitted","value":""}')
+                return done(1, '{"outcome":"pending"}')
+            return done()
+
+        env = {"AGTERM_WINDOW_ID": "W1", **({"AGTERM_PANE_ID": token} if token else {})}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(webrev, "agtermctl", side_effect=ctl) as m, \
+                mock.patch.object(webrev.time, "monotonic", side_effect=lambda: clock["now"]), \
+                mock.patch.object(webrev.time, "sleep", side_effect=lambda n: clock.update(now=clock["now"] + n)):
+            self.assertEqual(webrev.wait_outcome("id", "S", pane), ("submitted", ""))
+        return [c.args for c in m.call_args_list]
+
+    def test_wait_outcome_keeps_its_mark(self) -> None:
+        row = {"id": "S", "status": "active", "statusChangedAt": 1.0, "statusPane": "left"}
+        right = {**row, "statusPane": "right"}
+        unnamed = {k: v for k, v in row.items() if k != "statusPane"}
+        # P1 was spawned on the left and now sits on the right
+        surfaces = [{"paneID": "P2", "kind": "left"}, {"paneID": "P1", "kind": "right"}]
+        cases = (
+            ("active and still", "left", "", [row], True),
+            ("another pane's active", "left", "", [right], False),
+            ("the requested pane's active", "right", "", [right], True),
+            ("no pane in the row means left", "", "", [unnamed], True),
+            ("already blocked", "left", "", [{**row, "status": "blocked"}], False),
+            ("cleared by a visit", "left", "", [{**row, "status": "idle"}], False),
+            ("refreshed by a working turn", "left", "", [{**row, "statusChangedAt": float(i)} for i in range(50)], False),
+            ("no change time", "left", "", [{**row, "statusChangedAt": None}], False),
+            ("unreadable tree", "left", "", [None], False),
+            ("no such row", "left", "", [{**row, "id": "other"}], False),
+            ("a row that is not an object", "left", "", ["row"], False),
+            ("swapped: its own mark is on the right now", "left", "P1", [{**right, "surfaces": surfaces}], True),
+            ("swapped: the other pane's active is on the left now", "left", "P1", [{**row, "surfaces": surfaces}], False),
+            ("a token of a pane that is gone", "left", "P9", [{**row, "surfaces": surfaces}], False),
+        )
+        for name, pane, token, rows, remarked in cases:
+            with self.subTest(name):
+                calls = self.marks(rows, pane, token)
+                blocked = [c for c in calls if c[:3] == ("session", "status", "blocked")]
+                self.assertEqual(len(blocked) > 1, remarked)
+                self.assertEqual(set(blocked), {blocked[0]})
+                self.assertIn(("tree", "--json", "--window", "W1"), calls)
+
     def test_wait_outcome_restores_on_interrupt(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True), \
                 mock.patch.object(webrev, "agtermctl", side_effect=[done(), KeyboardInterrupt, done()]) as m, \

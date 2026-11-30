@@ -85,7 +85,7 @@ Every `agtermctl` call passes `--socket "$AGTERM_SOCKET"` when that variable is 
 
 The page takes its colors from the `--agterm-*` variables agterm gives every page, so it follows the terminal theme. It also reads `sidebarBackgroundShift` from agterm's `settings.json`, under `AGTERM_STATE_DIR` or `~/Library/Application Support/agterm`, to match the sidebar's tint.
 
-The skill runs the script as a foreground call with Claude Code's 600-second tool timeout. In a background task Claude Code's own status hooks would overwrite the blocked status the script sets. A review that outlasts the timeout is recovered from the `--output` file and `webrev.py result`, which the skill describes step by step.
+The skill runs the script as a foreground call with Claude Code's 600-second tool timeout. Past the timeout Claude Code (observed in 2.1.332) moves the call to the background, and its completion brings the result back to the session. Its status hooks then set the session active, so every 10 seconds the script reads the session from `tree`, and it sets the blocked status again once this pane's active mark has not been rewritten for 30 seconds. It leaves the status alone when the tree has no change time or no surface for this pane's id. A tool call longer than that in the same pane can show blocked until it ends. A review whose call was killed is recovered from the `--output` file and `webrev.py result`, which the skill describes step by step.
 
 ## Limits
 
