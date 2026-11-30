@@ -364,6 +364,17 @@ struct ServerActionsSessionsTests {
         #expect(harness.runner.typed.map(\.bytes) == [Array("ls".utf8), [0x0D]])
     }
 
+    @Test func typeTheDaemonDoesNotConfirmIsAnErrorAndIsNotRetried() async throws {
+        let session = try harness.session(newSession())
+        harness.runner.typeFails = true
+
+        let reply = await harness.actions.typeSession(session.id.uuidString, window: nil,
+                                                      options: ControlSessionTypeOptions(text: "ls\n", select: false, pane: nil, paneID: nil))
+
+        #expect(reply == ControlResponse(ok: false, error: "could not confirm that the pane's zmx daemon queued the input; do not retry automatically"))
+        #expect(harness.runner.typed.map(\.bytes) == [Array("ls".utf8)])
+    }
+
     @Test func typeIntoTheOwningPaneClearsItsBlockedStatus() async throws {
         let session = try harness.session(newSession())
         harness.store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
