@@ -12,9 +12,10 @@ enum OpenCodeEnvironmentProbe {
     static func detect(environment: [String: String], timeout: TimeInterval = 3,
                        executableURL: URL? = nil) async -> Result? {
         await withCheckedContinuation { continuation in
-            Thread.detachNewThread {
+            let runProbe: @Sendable () -> Void = {
                 continuation.resume(returning: run(environment: environment, timeout: timeout, executableURL: executableURL))
             }
+            Thread.detachNewThread(runProbe)
         }
     }
 

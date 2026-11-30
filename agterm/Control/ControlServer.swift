@@ -627,11 +627,13 @@ final class ControlServer {
         // runs from a worker and never reaches the remote route below
         if request.args?.opID != nil {
             handedOff = true
-            let worker = Thread {
+            // type the worker separately because swift 6.2 can import the thread block as @MainActor
+            let runOperation: @Sendable () -> Void = {
                 defer { close(conn) }
                 let response = runBlocking { await server.originOperation(request) }
                 _ = server.responseWriter(conn, response ?? ControlResponse(ok: false, error: "no operation id"))
             }
+            let worker = Thread(block: runOperation)
             worker.name = "com.umputun.agterm.control.catalog"
             worker.start()
             return
@@ -645,19 +647,21 @@ final class ControlServer {
             response = reply
         case .remote(let route):
             handedOff = true
-            let worker = Thread {
+            let runRoute: @Sendable () -> Void = {
                 defer { close(conn) }
                 _ = server.responseWriter(conn, runBlocking { await server.runRemoteRoute(route) })
             }
+            let worker = Thread(block: runRoute)
             worker.name = "com.umputun.agterm.control.remote"
             worker.start()
             return
         case .network:
             handedOff = true
-            let worker = Thread {
+            let runRequest: @Sendable () -> Void = {
                 defer { close(conn) }
                 _ = server.responseWriter(conn, runBlocking { await server.dispatch(request) })
             }
+            let worker = Thread(block: runRequest)
             worker.name = "com.umputun.agterm.control.remote"
             worker.start()
             return
