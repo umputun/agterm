@@ -112,7 +112,7 @@ extension ControlServer {
             let paced = KeystrokeSegments.paced(surface.pendingComposition + text)
             let bytes = KeystrokeSegments.ptyBytes(paced.head)
             guard bytes.isEmpty || client.type(name: name, bytes: bytes) else {
-                return ControlResponse(ok: false, error: "the pane's zmx daemon did not accept the input")
+                return ControlResponse(ok: false, error: "could not confirm that the pane's zmx daemon queued the input; do not retry automatically")
             }
             surface.discardComposition()
             if paced.pacedReturn {

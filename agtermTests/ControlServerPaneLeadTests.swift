@@ -194,7 +194,7 @@ final class ControlServerPaneLeadTests: XCTestCase {
 
         zmxReply = { _ in throw ZmxClient.CommandError.failed(1, "error: type rejected") }
         XCTAssertEqual(server.coveredType("lost", into: view, session: session),
-                       ControlResponse(ok: false, error: "the pane's zmx daemon did not accept the input"),
+                       ControlResponse(ok: false, error: "could not confirm that the pane's zmx daemon queued the input; do not retry automatically"),
                        "input the daemon did not queue must never answer ok")
     }
 
@@ -225,8 +225,9 @@ final class ControlServerPaneLeadTests: XCTestCase {
         view._markedRange = NSRange(location: 0, length: 2)
 
         zmxReply = { _ in throw ZmxClient.CommandError.timedOut }
-        XCTAssertEqual(server.coveredType("hao\n", into: view, session: UUID())?.ok, false)
-        XCTAssertEqual(view.pendingComposition, "ni", "input that was not delivered leaves the composition alone")
+        XCTAssertEqual(server.coveredType("hao\n", into: view, session: UUID()),
+                       ControlResponse(ok: false, error: "could not confirm that the pane's zmx daemon queued the input; do not retry automatically"))
+        XCTAssertEqual(view.pendingComposition, "ni", "input the daemon did not confirm leaves the composition alone")
 
         zmxReply = { _ in "" }
         XCTAssertEqual(server.coveredType("hao\n", into: view, session: UUID())?.ok, true)

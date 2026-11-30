@@ -83,6 +83,7 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     private var storedCursorColumns: [String: Int] = [:]
     private var storedRecords: [ZmxSessionRecord]? = []
     private var storedKillFails = false
+    private var storedTypeFails = false
     private var storedListFails = false
     private var storedConfirmedKills: [(name: String, force: Bool)] = []
     private var storedKillOutcome = ZmxKillOutcome.killed
@@ -111,6 +112,11 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     var killFails: Bool {
         get { lock.withLock { storedKillFails } }
         set { lock.withLock { storedKillFails = newValue } }
+    }
+
+    var typeFails: Bool {
+        get { lock.withLock { storedTypeFails } }
+        set { lock.withLock { storedTypeFails = newValue } }
     }
     var records: [ZmxSessionRecord]? {
         get { lock.withLock { storedRecords } }
@@ -173,8 +179,10 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     }
 
     func type(_ name: String, bytes: [UInt8]) -> Bool {
-        lock.withLock { storedTyped.append((name, bytes)) }
-        return true
+        lock.withLock {
+            storedTyped.append((name, bytes))
+            return !storedTypeFails
+        }
     }
 }
 
