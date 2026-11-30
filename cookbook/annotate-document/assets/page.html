@@ -615,6 +615,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     const set = (patch) => {
       const next = {...get(), ...patch};
       if (isAnswer(next)) answers.set(n.id, next); else answers.delete(n.id);
+      disarmSubmit();
+      disarmCancel();
       card.classList.toggle('missing', card.classList.contains('missing') && !hasAnswer(n));
       if (cardBlock.has(n.id)) markAnswered(cardBlock.get(n.id));
       saveAnswers();
@@ -728,6 +730,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     renderReply();
     openerOf.set(n.id, open);
     prompt.addEventListener('keydown', (ev) => {
+      if (editing) return;
       if ((ev.key === 'Enter' || ev.key === ' ') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); open(); }
     });
     // the prompt is left out, since saving on its mousedown can move the card before the click lands
@@ -916,7 +919,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   document.getElementById('file-btn').addEventListener('click', fileNote);
   submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
   document.getElementById('cancel-btn').addEventListener('click', cancel);
-  // one popup serves the heading list, the note list and the inbox; a source supplies {label, text, level, go} items
+  // one popup serves the heading list, the note list and the inbox; a source supplies {label, text, level, go} items, with an optional cls
   const headings = blocks.filter((el) => /^H[1-6]$/.test(el.tagName));
   const tocEl = document.getElementById('toc');
   const tocQuery = tocEl.querySelector('.toc-q');
@@ -1141,9 +1144,14 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     settlePage();
     if (!tocEl.hidden) { tocKeys(ev); return; }
     const inCard = ev.target.closest && ev.target.closest('.agent-note');
-    // a focused choice or card text keeps Space, Enter, the arrows and Tab; a plain letter is a page shortcut
-    const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1 && ev.key !== ' ';
-    if (inCard && !shortcut) {
+    // a focused choice or card text keeps Space, Enter, the arrows and Tab; a plain letter or a page key is a page shortcut
+    const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey
+      && ((ev.key.length === 1 && ev.key !== ' ') || ['PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
+    // an open editor keeps the keyboard, except that a choice of its own card still takes these keys
+    const choiceKey = ev.target.tagName === 'INPUT' && editing && editing.agent === (inCard && inCard.dataset.agent)
+      && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ['Enter', ' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key);
+    const editorKeys = editing && !editing.host.contains(ev.target) && !choiceKey;
+    if (inCard && !shortcut && !editorKeys) {
       const own = editing && editing.agent === inCard.dataset.agent;
       if (ev.key === 'Escape') { ev.preventDefault(); if (own) closeEditor(); else ev.target.blur(); return; }
       if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {

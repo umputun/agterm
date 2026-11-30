@@ -27,9 +27,9 @@
 ## Approach
 - tests first for the Python side: cases ported from the local suite into `test_webrev.py`, seen failing
 - the page is checked with a Playwright WebKit probe, pointed at the recipe's pages; no probe file is committed
-- a plain review behaves as before: its result bytes are equal, and the document, the visible controls and the layout
-  are equal in WebKit, base against branch. The page scaffold gains a hidden Inbox button and card rules, which the
-  compare allows by name
+- a plain review page and its output behave as before (only the skill's loop changes, as the local one works): its
+  result bytes are equal, and the document, the visible controls and the layout are equal in WebKit, base against
+  branch. The page scaffold gains a hidden Inbox button and card rules, which the compare allows by name
 
 ## Files
 - `assets/page.html`: the notes code inline, from the local `shared.js` and `page.html`, with the Inbox button and the

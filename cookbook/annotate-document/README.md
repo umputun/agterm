@@ -6,7 +6,7 @@ Author: [@umputun](https://github.com/umputun)
 
 ## What it does
 
-`/webrev docs/plan.md` opens the file as a rendered page in a floating panel over the session. Markdown is rendered with headings, tables and highlighted code; any other file is shown as plain text. Click a paragraph, a table row or a code line to attach a note to it, or use the File note button for the whole file, then press Submit. Claude Code gets the notes as annotation records, each block note with its source line range, answers the ones phrased as questions, applies the rest to the file, and opens the page again so you can check the result. The loop stops when you submit with no notes or cancel.
+`/webrev docs/plan.md` opens the file as a rendered page in a floating panel over the session. Markdown is rendered with headings, tables and highlighted code; any other file is shown as plain text. Click a paragraph, a table row or a code line to attach a note to it, or use the File note button for the whole file, then press Submit. Claude Code gets the notes as annotation records, each block note with its source line range. It answers questions in chat and applies clear edit requests. It reopens the page with cards when there are edits to check, questions to clarify, or declined requests to explain. A cancel or a review with nothing further to show ends the loop.
 
 The page has two looks, both using monospace type and terminal-theme colors. The default has larger headings, rounded buttons and a header bar at the top. `WEBREV_STYLE=terminal` switches to tighter spacing, flat buttons and a status bar at the bottom.
 
