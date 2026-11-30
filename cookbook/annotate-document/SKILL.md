@@ -1,6 +1,6 @@
 ---
 name: webrev
-description: Review any text that is not a diff - a plan, a markdown or text document, or a draft such as a PR body, an issue comment or a commit message - as a rendered page in a chromeless agterm HTML overlay, with notes on blocks, code lines and the whole file handed back as annotation records. Use when the user says "webrev", "/webrev", "web review", "review this file", "review this plan", "review this doc", "let me annotate this", "webrev <file>", "review this draft before posting", "let me review the PR body first", or "let me review the commit message". Not for diffs.
+description: Review any text that is not a diff - a plan, a markdown or text document, or a draft such as a PR body, an issue comment or a commit message - as a rendered page in a chromeless agterm HTML overlay, with notes on blocks, code lines and the whole file handed back as annotation records (a JSON object instead when the agent pins its own notes with --notes). Use when the user says "webrev", "/webrev", "web review", "review this file", "review this plan", "review this doc", "let me annotate this", "webrev <file>", "review this draft before posting", "let me review the PR body first", or "let me review the commit message". Also the way an agent asks questions the user cannot answer from the question alone, or wants the user's opinion on a line ("agent notes", "questions on the plan", "pin a question to a line"), and how it shows what it changed after a review. Not for diffs.
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/webrev.py:*)
 ---
 
@@ -45,12 +45,14 @@ records keep the real file path.
 
 The call's exit status and stdout carry the result:
 
-- exit 0: stdout is the annotations. Empty stdout means the user submitted with no notes: the review is done.
+- exit 0: stdout is the annotations, or the JSON object described in Agent notes when the page opened with
+  `--notes`. Empty stdout means the user submitted with no notes: the review is done. With `--notes` a submit
+  with no notes and no replies is a JSON object whose lists are both empty.
 - exit 2: the user cancelled. Stop, change nothing.
 - exit 1: report the stderr text verbatim.
 
 Whenever the task ended without that result (killed, timed out, lost), read the backup file. It holds the
-annotations once the waiter recorded the answer (empty for no notes), `dismissed` for a cancel, or
+annotations once the waiter recorded the answer (empty for no notes, a JSON object with `--notes`), `dismissed` for a cancel, or
 `pending <page-id>`, the last state the waiter recorded. A pending line does not prove the page is still
 open: run `"${CLAUDE_SKILL_DIR}/scripts/webrev.py" result <page-id>`, which may already return the final
 answer, since agterm keeps the outcome after the page closes (same exit codes, 1 while still pending).
@@ -78,14 +80,82 @@ wrong flag name
 A paragraph, heading, list item or table row reports its source line range; a line in a code block
 reports itself. Paths are relative to the cwd the script ran in, absolute outside it.
 
+## Agent notes
+
+The agent pins its own notes to lines of the document under review with `--notes <file.json>`, on `review`
+(and `render`). Use it for questions the user cannot answer from the small context they carry, for remarks the
+user's opinion would help with ("not sure about this, did it because ..."), and for the follow-up after a
+review (see Process). A question he can answer from the question alone stays in the chat or in Claude Code's own
+question dialog. Questions about code elsewhere go in a context document the agent writes under a `mktemp -d`
+directory (the excerpts, each labelled with its path and line range), with the notes pinned to it. `--notes`
+cannot be combined with `--fit`, and a draft review never takes it: it stays plain, so an empty stdout keeps
+meaning a clean draft.
+
+A context document is laid out per question: a heading, then a short context of two to four lines that is enough
+to understand what is being asked, then the question, then the detailed context. The details say in prose what
+changes and why, and quote only the lines needed to decide, never a diff. Pin the card to the short context's last
+block, so it shows right after it and before the details. With several questions, a `---` line with blank lines
+around it goes between them.
+
+The file is a non-empty JSON array; each note has only these keys:
+
+| key | rule |
+|---|---|
+| `kind` | `question` (must be answered before the page submits), `remark` or `change` (an optional reply) |
+| `text` | non-blank; shown as plain text |
+| `lines` | required: `"N"` or `"N-M"` in the document, or `null` for the whole file |
+| `options` | questions only, non-empty: objects with `label` (non-blank, distinct), optional `description`, and optional `recommended: true` on at most one |
+| `multi` | `true` or `false`, only with `options`: checkboxes instead of radio buttons |
+
+```json
+[{"kind": "question", "lines": "12-15", "text": "cache in memory or in sqlite?",
+  "options": [{"label": "sqlite", "description": "survives restarts", "recommended": true}, {"label": "memory"}]},
+ {"kind": "remark", "lines": "40", "text": "not sure about the 5s timeout, picked it because the API p99 is 3s"},
+ {"kind": "change", "lines": null, "text": "removed the eviction section, as asked"}]
+```
+
+A bad file exits 1 before anything opens; an error in one note names its id (`A3: ...`). Notes are numbered
+A1, A2, ... in array order. Each shows as a card under the first block its lines touch, or at the top with its
+line when no block covers that line. Color marks the kind (question red, remark blue, change green). A
+question takes one of its choices or the user's own answer (with `multi`, any choices plus an answer, a "none
+of these" box the page adds itself, so never list one as an option, and a "select all" link that toggles every
+option); a remark or a change takes an optional reply; the user's own notes work as usual around the cards.
+Mark the agent's pick with `recommended`, list it first and give the reason in its description: the page tags
+it and preselects nothing.
+
+The result is JSON:
+
+```json
+{"path": "docs/plan.md",
+ "notes": [{"lines": null, "text": "split this plan"}, {"lines": "41", "text": "rename this flag"}],
+ "replies": [{"id": "A1", "lines": "12-15", "picks": ["sqlite"], "text": ""}]}
+```
+
+`notes` are the user's own notes (the file note first, then by line); `replies` hold one entry per answered
+question or replied remark or change, in id order. `lines` is `null` for a file-level note or reply. An
+ignored remark or change adds nothing. A `multi` question answered "none of these" has `"none": true` and empty
+`picks`: the user declined every option, and `text` may say why.
+
 ## Process
 
-1. Split notes into questions and directives. A question contains `??` or opens with `explain`,
-   `remind`, `describe`, `what is`, `what are`, `how does`, `how do` or `clarify` (case-insensitive):
-   answer it in chat, change nothing for it.
-2. Treat every other note as an instruction to change the file at that location, and make the changes.
-3. Relaunch webrev on the same file so the user can check the result. Stop when a review comes back
-   empty or cancelled.
+A cancel (exit 2) ends the loop at once, whatever is still open.
+
+1. Split the user's notes (the annotation records, or `notes` in a JSON result) into questions and directives.
+   A question contains `??` or opens with `explain`, `remind`, `describe`, `what is`, `what are`, `how does`,
+   `how do` or `clarify` (case-insensitive): answer it in chat, change nothing for it. `replies` answer the
+   agent's own notes: act on them as answers, never through this split; an edit a reply asks for goes
+   through steps 2 and 3 like one asked in a note.
+2. Make the edits that are clear, from directives and from replies that ask for one. An edit request too
+   ambiguous to make safely gets a `question` card on its line instead; one declined for another reason gets
+   a `remark`; neither gets a `change` card.
+3. When there are edits made, clarifying questions or declined edit requests to show, relaunch with `--notes`
+   holding one `change` card per addressed edit request ("updated to ..."), plus those questions and remarks,
+   anchored in the edited document. A deletion says what was removed and sits on a surviving block in the same
+   section when that gives useful context, file-level otherwise. Quote the user's note only when it helps
+   identify the request.
+4. Otherwise stop: questions answered in chat, replies that need no edit (a pick that settles a decision, an
+   acknowledgement, a request for an explanation, answered in chat) and an empty review all end the loop.
+   Never launch `--notes` with an empty array: with nothing to pin there is no follow-up page.
 
 ## Review a draft before posting
 
@@ -114,7 +184,9 @@ notes, or a commit message.
 ## Page controls
 
 The left rail shows each block's first source line; hovering a block shows a `+` there, and an
-annotated block keeps an amber `✎`. Click a block, code line or its `+` to annotate it; click a note
+annotated block keeps an amber `✎`. An answered or replied agent card marks the block it is pinned to with
+a `✎` in the card's color, and the amber one wins on a shared block; file-level notes and cards have no
+block to mark. Click a block, code line or its `+` to annotate it; click a note
 to edit or delete it. `j`/`k` move, Page Up/Down and Home/End scroll and move with the view, `Enter` or `a`
 annotates the current block, `f` or `A` opens the file note, `t` (or Contents) opens a heading list for
 markdown with fuzzy search (arrows or Ctrl-n/p move, Enter jumps, Esc closes), `m` (or the Notes button)
@@ -126,3 +198,17 @@ a habitual extra press after saving cannot send the review; the Submit button se
 an editor or list cancels the review, the same as the Cancel button: with notes it asks for a second `Esc`
 or click within 3 seconds before discarding them. `q` submits at once, like the Submit button, and `Q`
 cancels the same way `Esc` does. Changing the theme reloads the review. Submit first to keep your notes.
+
+With agent notes, a click on a card outside its choices (or `Enter` on its focused text) opens the same editor
+as a note (Save, Cancel, Delete, `⌘↵` saves, `Esc` cancels) for a reply or the user's own answer, and a saved
+reply shows in the card; click it to edit. `Enter` on a focused choice opens it too, and `Space` picks; a picked
+choice keeps the focus, so `Enter` works right after a mouse pick. A click that ends a text selection opens
+nothing. On a single-choice question a saved answer replaces the pick and a pick replaces the answer, a pick made
+while typing drops the draft, and Cancel restores the pick. A focused choice keeps Space, `Enter`, the arrows and
+Tab, while a plain letter key still reaches the page as its shortcut when no editor is open: `Esc` hands the
+keyboard back to the page without cancelling, and `⌘↵` is the submit chord. Using a card saves the user's open
+note editor first. The Inbox button (`i`) counts the open questions and lists every card in its kind's color for
+search by text, open questions first, then answered ones (dimmed), remarks and changes, and choosing one opens
+its editor; `u` jumps to the next open question. Every submit path (the button, `q`, `⌘↵`) is refused while a
+question is unanswered: the button shows how many and the first one gets focus. Answered cards count as notes for
+the second-press `⌘↵` and the discard confirm, and a theme change discards them like notes.

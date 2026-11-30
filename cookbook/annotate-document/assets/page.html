@@ -86,6 +86,8 @@ button.danger { color: var(--bad); }
 }
 .add::before { content: "+"; }
 .g.cur .add { background: var(--accent); color: var(--bg); }
+.g.answered .add { background: var(--kind); color: var(--bg); }
+.g.answered .add::before { content: "\270E"; }
 .g.noted .add { background: var(--warn); color: var(--bg); }
 .g.noted .add::before { content: "\270E"; }
 
@@ -127,7 +129,7 @@ span.tp { display: block; }
 
 #doc pre.code { font-size: 14px; line-height: 1.35; background: var(--tint); border-radius: 4px; padding: 6px 0; overflow-x: auto; }
 pre.code .cl { padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.35em; }
-pre.code .note, pre.code .editor { margin: 4px 12px; white-space: normal; }
+pre.code .note, pre.code .editor, pre.code .agent-note { margin: 4px 12px; white-space: normal; }
 pre.code .note .text { white-space: pre-wrap; }
 pre.code .hljs-keyword, pre.code .hljs-selector-tag, pre.code .hljs-doctag { color: var(--agterm-color-5, #b67ad8); }
 pre.code .hljs-string, pre.code .hljs-regexp, pre.code .hljs-addition, pre.code .hljs-symbol { color: var(--agterm-color-2, #5fb36a); }
@@ -150,6 +152,38 @@ pre.code .hljs-strong { font-weight: 700; }
 .editor .row { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
 .editor .row .hint { color: var(--muted); font-size: 12px; margin-left: auto; }
 tr.slot > td { border: 0 !important; padding: 0 !important; }
+.agent-note {
+  --kind: var(--bad);
+  margin: 4px 0 12px; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 13px;
+  border-left: 3px solid var(--kind); background: color-mix(in srgb, var(--kind) 9%, var(--page));
+}
+.agent-note:hover { background: color-mix(in srgb, var(--kind) 15%, var(--page)); }
+.agent-note.k-remark { --kind: var(--link); }
+.agent-note.k-change { --kind: var(--done); }
+.agent-note.k-question { font-size: 15px; }
+.agent-note.missing { outline: 2px solid var(--bad); outline-offset: 1px; }
+.an-at { font-size: 12px; color: var(--muted); }
+.an-text { white-space: pre-wrap; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
+.an-opts { display: grid; gap: 2px; margin: 4px 0 0; }
+.an-opt { display: flex; gap: 8px; align-items: baseline; cursor: pointer; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
+.an-opt:hover, .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
+.an-opt input { accent-color: var(--kind); cursor: inherit; }
+.an-desc { color: var(--muted); font-size: 13px; }
+.an-all { justify-self: start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--link); font-size: 12px; cursor: pointer; }
+.an-all:hover { background: none; text-decoration: underline; }
+.an-rec { color: var(--muted); font-size: 11px; margin-left: 6px; padding: 0 4px; border: 1px solid; border-radius: 3px; }
+.toc-item.k-question, .toc-item.k-remark, .toc-item.k-change { border-left: 3px solid var(--kind); border-radius: 3px; margin: 2px 8px; padding-left: 8px; }
+.toc-item.k-question, .g.k-question { --kind: var(--bad); }
+.toc-item.k-remark, .g.k-remark { --kind: var(--link); }
+.toc-item.k-change, .g.k-change { --kind: var(--done); }
+.toc-item.answered .t { color: var(--muted); }
+.toc-item.sel:is(.k-question, .k-remark, .k-change) { background: color-mix(in srgb, var(--kind) 35%, var(--page)); }
+.an-text:focus { outline: none; }
+.an-text:focus-visible { outline: 2px solid var(--kind); outline-offset: 2px; border-radius: 2px; }
+.agent-note .editor { cursor: auto; }
+.agent-note .note, .agent-note .editor { margin: 8px 0 0; }
+.agent-note .editor { border-color: var(--kind); }
+.agent-note .an-reply { font-size: inherit; background: color-mix(in srgb, var(--fg) 7%, transparent); border-left: 3px solid var(--warn); border-radius: 0 4px 4px 0; }
 #toc { position: fixed; inset: 0; z-index: 20; }
 #toc[hidden] { display: none; }
 .toc-panel {
@@ -169,6 +203,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .toc-item:hover { background: var(--hover); }
 .toc-item.sel { background: var(--current); }
 .toc-item .ln { flex: none; width: 3em; text-align: right; font: 12px var(--mono); color: var(--faint); }
+.toc-item:is(.k-question, .k-remark, .k-change) .ln { width: max(3em, var(--ln, 0ch)); }
 .toc-item .t { overflow: hidden; text-overflow: ellipsis; }
 .toc-item.l1 .t, .toc-item.l2 .t { font-weight: 600; }
 
@@ -223,6 +258,10 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 
 [data-style="terminal"] .note { margin: 0 0 1.32em; padding: 0 1ch; color: var(--warn); background: none; border-left: 2px solid var(--warn); }
 [data-style="terminal"] .note:hover { background: color-mix(in srgb, var(--warn) 8%, transparent); }
+[data-style="terminal"] .agent-note { margin: 0 0 1.32em; padding: 0 1ch; border-radius: 0; border-left-width: 2px; background: none; }
+[data-style="terminal"] .agent-note:hover { background: color-mix(in srgb, var(--kind) 8%, transparent); }
+[data-style="terminal"] .agent-note.k-question { font-size: 14px; }
+[data-style="terminal"] .an-at, [data-style="terminal"] .an-desc, [data-style="terminal"] .an-rec, [data-style="terminal"] .an-all { font-size: inherit; }
 [data-style="terminal"] .editor { padding: 0; overflow: hidden; background: var(--page); border-radius: 10px !important; }
 [data-style="terminal"] .editor textarea { min-height: 5.28em; padding: 0.66em 1ch; background: transparent; border: 0; }
 [data-style="terminal"] .editor .row { margin: 0; gap: 1ch; padding: 0; background: color-mix(in srgb, var(--fg) 7%, var(--page)); }
@@ -246,6 +285,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   <span class="path" id="path"></span>
   <span id="error"></span>
   <span class="spacer"></span>
+  <button type="button" id="inbox-btn" hidden>Inbox <span class="n">0</span><span class="key">i</span></button>
   <button type="button" id="count">Notes <span class="n">0</span><span class="key">m</span></button>
   <button type="button" id="toc-btn">Contents<span class="key">t</span></button>
   <button type="button" id="file-btn">File note<span class="key">f</span></button>
@@ -302,6 +342,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const label = (ls, le) => (ls === le ? String(ls) : ls + '-' + le);
+  const keyLines = (k) => label(...k.split('-').map(Number));
 
   // highlight spans can cross source lines; annotation rows must remain independently valid html
   const highlightLines = (content, lang) => {
@@ -424,10 +465,34 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   const save = () => {
     try { localStorage.setItem(storeKey, JSON.stringify(Array.from(notes.entries()))); } catch (e) { /* storage is optional */ }
   };
-  const clearSaved = () => { try { localStorage.removeItem(storeKey); } catch (e) { /* storage is optional */ } };
+  const clearSaved = () => {
+    try { localStorage.removeItem(storeKey); localStorage.removeItem(storeKey + ':answers'); } catch (e) { /* storage is optional */ }
+  };
 
-  // places a note or editor right under its block, keeping table markup valid
-  const placeAfter = (el, node) => {
+  const agentNotes = data.agent_notes || [];
+  const answers = new Map();
+  const answersKey = storeKey + ':answers';
+  const cardOf = new Map();
+  const openerOf = new Map();
+  let usedCard = null;
+  const spanText = (n) => (n.lines.length ? label(n.lines[0], n.lines[1]) : null);
+  const isAnswer = (a) => !!a.none || a.picks.length > 0 || a.text.trim() !== '';
+  const hasAnswer = (n) => answers.has(n.id) && isAnswer(answers.get(n.id));
+  const unanswered = () => agentNotes.filter((n) => n.kind === 'question' && !hasAnswer(n));
+  const saveAnswers = () => {
+    try { localStorage.setItem(answersKey, JSON.stringify(Array.from(answers.entries()))); } catch (e) { /* storage is optional */ }
+  };
+
+  const restoreAnswers = () => {
+    try {
+      const ids = new Set(agentNotes.map((n) => n.id));
+      for (const [k, v] of JSON.parse(localStorage.getItem(answersKey) || '[]')) if (ids.has(k)) answers.set(k, v);
+    } catch (e) { /* storage is optional */ }
+  };
+
+  // places a node under its block, after `after` (the block or its last agent card), keeping table markup
+  // valid; the column count always comes from the block row, since a slot row has a single cell
+  const placeAfter = (el, node, after = el) => {
     if (el.tagName === 'TR') {
       const tr = document.createElement('tr');
       tr.className = 'slot';
@@ -435,26 +500,43 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
       td.colSpan = el.children.length;
       td.appendChild(node);
       tr.appendChild(td);
-      el.after(tr);
+      after.after(tr);
       return tr;
     }
-    el.after(node);
+    after.after(node);
     return node;
   };
 
+  const cardHosts = new Map();
+  const cardBlock = new Map();
+  const lastCard = (key) => { const hosts = cardHosts.get(key); return hosts ? hosts[hosts.length - 1] : null; };
+  // the user's own note outranks an answer in the rail, as in the css
+  const railTitle = (el) => {
+    const key = keyOf(el);
+    const g = byKey.get(key).g;
+    g.querySelector('.add').title = g.classList.contains('answered') && !notes.has(key) ? 'answered card below; add note' : 'add note';
+  };
+  // a block under several answered cards takes the first one's color
+  const markAnswered = (el) => {
+    const g = byKey.get(keyOf(el)).g;
+    const n = agentNotes.find((a) => cardBlock.get(a.id) === el && hasAnswer(a));
+    g.classList.toggle('answered', !!n);
+    railTitle(el);
+    for (const k of ['question', 'remark', 'change']) g.classList.toggle('k-' + k, !!n && n.kind === k);
+  };
 
   const renderNote = (key) => {
     const el = key === 'file' ? null : findBlock(key);
     const old = document.querySelector('[data-note="' + key + '"]');
     if (old) old.remove();
-    if (el) mark(el, 'noted', notes.has(key));
+    if (el) { mark(el, 'noted', notes.has(key)); railTitle(el); }
     if (!notes.has(key)) { layout(); return; }
     const n = document.createElement('div');
     n.className = 'note';
     n.innerHTML = '<span class="text"></span>';
     n.querySelector('.text').textContent = notes.get(key);
     n.addEventListener('click', (ev) => { ev.stopPropagation(); openEditor(key); });
-    const host = el ? placeAfter(el, n) : document.getElementById('file-slot').appendChild(n);
+    const host = el ? placeAfter(el, n, lastCard(key) || el) : document.getElementById('file-slot').appendChild(n);
     host.dataset.note = key;
     layout();
   };
@@ -465,49 +547,44 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     el.querySelector('.n').textContent = c;
     el.disabled = c === 0;
   };
+  const updateAgentCount = () => {
+    document.querySelector('#inbox-btn .n').textContent = unanswered().length;
+  };
 
   const closeEditor = () => {
     if (!editing) return;
     editing.host.remove();
-    const key = editing.key;
+    const done = editing.done;
     editing = null;
-    renderNote(key);
+    done();
   };
 
-  // an open note keeps the keyboard until saved or cancelled; opening another would drop its unsaved text
-  const openEditor = (key) => {
+  // an open editor keeps the keyboard until saved or cancelled; opening another would drop its unsaved text
+  const openTarget = (target) => {
     if (editing) { editing.ta.focus(); return; }
     disarmSubmit();
     disarmCancel();
-    const old = document.querySelector('[data-note="' + key + '"]');
-    if (old) old.remove();
     const ed = document.createElement('div');
     ed.className = 'editor';
-    ed.innerHTML = '<textarea placeholder="note for this line"></textarea><div class="row">' +
+    ed.innerHTML = '<textarea></textarea><div class="row">' +
       '<button type="button" class="primary" data-act="save">Save</button>' +
       '<button type="button" data-act="cancel">Cancel</button>' +
       '<button type="button" class="danger" data-act="delete">Delete</button>' +
       '<span class="hint">⌘↵ save · esc cancel</span></div>';
     const ta = ed.querySelector('textarea');
-    ta.value = notes.get(key) || '';
-    if (!notes.has(key)) ed.querySelector('[data-act="delete"]').remove();
-    const el = key === 'file' ? null : findBlock(key);
-    const host = el ? placeAfter(el, ed) : document.getElementById('file-slot').appendChild(ed);
-    const commit = () => {
-      const v = ta.value.replace(/\s+$/, '');
-      if (v.trim()) notes.set(key, v); else notes.delete(key);
-      save();
-      updateCount();
-      closeEditor();
-    };
-    editing = {key, host, ta, commit};
+    ta.placeholder = target.placeholder || 'note for this line';
+    ta.value = target.value();
+    if (!target.saved()) ed.querySelector('[data-act="delete"]').remove();
+    const host = target.place(ed);
+    const commit = () => { target.store(ta.value.replace(/\s+$/, '')); closeEditor(); };
+    editing = {agent: target.agent, host, ta, commit, counted: target.counted, done: target.done};
     layout();
     ed.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const act = ev.target.dataset && ev.target.dataset.act;
       if (act === 'save') commit();
       if (act === 'cancel') closeEditor();
-      if (act === 'delete') { notes.delete(key); save(); updateCount(); closeEditor(); }
+      if (act === 'delete') { target.store(''); closeEditor(); }
     });
     // stopPropagation keeps the page-level ⌘↵ from submitting the review right after this save closes the editor
     ta.addEventListener('keydown', (ev) => {
@@ -515,34 +592,249 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeEditor(); }
     });
     // scrollHeight excludes the textarea borders
-    const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; layout(); };
+    const fit = () => {
+      ta.style.height = 'auto';
+      ta.style.height = ta.scrollHeight + 2 + 'px';
+      if (target.draft) target.draft(ta.value);
+      layout();
+    };
     ta.addEventListener('input', fit);
     fit();
     ta.focus();
     ed.scrollIntoView({block: 'nearest'});
   };
 
-  // revdiff output format: "## path:line ( )" for context lines, "## path (file-level)" for file notes
-  const output = () => {
-    const body = (t) => t.split('\n').map((l) => (l.trimStart().startsWith('## ') ? ' ' + l : l)).join('\n');
+  const buildCard = (n) => {
+    const card = document.createElement('div');
+    card.className = 'agent-note k-' + n.kind;
+    card.dataset.agent = n.id;
+    card.innerHTML = '<div class="an-text" tabindex="0"></div>';
+    const prompt = card.querySelector('.an-text');
+    prompt.textContent = n.text;
+    const get = () => answers.get(n.id) || {picks: [], text: ''};
+    const set = (patch) => {
+      const next = {...get(), ...patch};
+      if (isAnswer(next)) answers.set(n.id, next); else answers.delete(n.id);
+      card.classList.toggle('missing', card.classList.contains('missing') && !hasAnswer(n));
+      if (cardBlock.has(n.id)) markAnswered(cardBlock.get(n.id));
+      saveAnswers();
+      updateAgentCount();
+    };
+    const inputs = [];
+    let allBtn = null;
+    let noneBox = null;
+    // a typed answer replaces a single pick, so the radios show none while a draft has text
+    const showPicks = (draft = '') => {
+      const picks = n.multi || !draft.trim() ? get().picks : [];
+      for (const i of inputs) i.checked = picks.includes(i.value);
+      if (noneBox) noneBox.checked = !!get().none;
+      if (allBtn) allBtn.textContent = inputs.every((i) => i.checked) ? 'unselect all' : 'select all';
+    };
+    const reply = document.createElement('div');
+    const target = {
+      agent: n.id,
+      placeholder: n.kind === 'question' ? 'your answer' : 'reply',
+      value: () => get().text,
+      saved: () => get().text !== '',
+      counted: () => hasAnswer(n),
+      place: (ed) => { reply.replaceChildren(ed); return ed; },
+      store: (v) => set(n.multi || !v.trim() ? {text: v} : {text: v, picks: []}),
+      draft: (v) => showPicks(v),
+      done: () => { showPicks(); renderReply(); layout(); },
+    };
+    const open = () => {
+      if (editing && editing.agent !== n.id) editing.commit();
+      openTarget(target);
+    };
+    const renderReply = () => {
+      const text = get().text;
+      if (text) {
+        const r = document.createElement('div');
+        r.className = 'note an-reply';
+        r.innerHTML = '<span class="text"></span>';
+        r.querySelector('.text').textContent = text;
+        r.addEventListener('click', () => { if (!String(window.getSelection())) open(); });
+        reply.replaceChildren(r);
+        return;
+      }
+      reply.replaceChildren();
+    };
+    if (n.options.length) {
+      const opts = document.createElement('div');
+      opts.className = 'an-opts';
+      const addRow = (text) => {
+        const row = document.createElement('label');
+        row.className = 'an-opt';
+        row.innerHTML = '<input><span class="an-label"></span><span class="an-desc"></span>';
+        const input = row.querySelector('input');
+        input.type = n.multi ? 'checkbox' : 'radio';
+        input.name = 'agent-' + n.id;
+        row.querySelector('.an-label').textContent = text;
+        input.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); open(); }
+        });
+        opts.appendChild(row);
+        return {row, input};
+      };
+      for (const o of n.options) {
+        const {row, input} = addRow(o.label);
+        input.value = o.label;
+        inputs.push(input);
+        row.querySelector('.an-desc').textContent = o.description;
+        if (o.recommended) {
+          const tag = document.createElement('span');
+          tag.className = 'an-rec';
+          tag.textContent = 'recommended';
+          row.querySelector('.an-label').after(tag);
+        }
+      }
+      if (n.multi) {
+        // kept out of inputs, which are the note's own options
+        noneBox = addRow('none of these').input;
+        allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'an-all';
+        allBtn.addEventListener('click', () => {
+          set({none: false, picks: inputs.every((i) => i.checked) ? [] : inputs.map((i) => i.value)});
+          showPicks();
+        });
+        opts.appendChild(allBtn);
+      }
+      // a radio cannot be unchecked natively, so a click on the picked one clears it; a radio picked while
+      // this card's answer is being typed drops that draft, or a later submit would save it over the pick
+      opts.addEventListener('click', (ev) => {
+        const input = ev.target.closest('input');
+        if (!input) return;
+        // macOS WebKit does not focus a radio or checkbox on a mouse click, which leaves Enter and focusin with nothing
+        input.focus({preventScroll: true});
+        if (n.multi) {
+          const none = input === noneBox && input.checked;
+          set({none, picks: none ? [] : inputs.filter((i) => i.checked).map((i) => i.value)});
+          showPicks();
+          return;
+        }
+        const drafting = !!editing && editing.agent === n.id;
+        if (drafting) closeEditor();
+        const picked = get().picks;
+        set({picks: !drafting && picked.length === 1 && picked[0] === input.value ? [] : [input.value], text: ''});
+        showPicks();
+        renderReply();
+        layout();
+      });
+      card.appendChild(opts);
+    }
+    card.appendChild(reply);
+    showPicks();
+    renderReply();
+    openerOf.set(n.id, open);
+    prompt.addEventListener('keydown', (ev) => {
+      if ((ev.key === 'Enter' || ev.key === ' ') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); open(); }
+    });
+    // the prompt is left out, since saving on its mousedown can move the card before the click lands
+    card.addEventListener('focusin', (ev) => {
+      usedCard = card;
+      if (editing && editing.agent !== n.id && ev.target !== prompt) editing.commit();
+    });
+    card.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      usedCard = card;
+      if (ev.target.closest('.an-opts, .editor, .an-reply') || String(window.getSelection())) return;
+      open();
+    });
+    return card;
+  };
+
+  const noteTarget = (key) => ({
+    value: () => notes.get(key) || '',
+    saved: () => notes.has(key),
+    counted: () => notes.has(key),
+    place: (ed) => {
+      const old = document.querySelector('[data-note="' + key + '"]');
+      if (old) old.remove();
+      const el = key === 'file' ? null : findBlock(key);
+      return el ? placeAfter(el, ed, lastCard(key) || el) : document.getElementById('file-slot').appendChild(ed);
+    },
+    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); },
+    done: () => renderNote(key),
+  });
+
+  const openEditor = (key) => openTarget(noteTarget(key));
+
+  const renderCards = () => {
+    for (const n of agentNotes) {
+      const card = buildCard(n);
+      const el = n.lines.length
+        ? blocks.find((b) => Number(b.dataset.ls) <= n.lines[1] && Number(b.dataset.le) >= n.lines[0]) : null;
+      // markdown renders no block for some lines (a fence line, a table separator)
+      if (!el) {
+        if (n.lines.length) {
+          const at = document.createElement('div');
+          at.className = 'an-at';
+          at.textContent = 'line ' + spanText(n);
+          card.prepend(at);
+        }
+        document.getElementById('file-slot').appendChild(card);
+        cardOf.set(n.id, card);
+        continue;
+      }
+      const key = keyOf(el);
+      const host = placeAfter(el, card, lastCard(key) || el);
+      cardHosts.set(key, (cardHosts.get(key) || []).concat(host));
+      cardOf.set(n.id, card);
+      cardBlock.set(n.id, el);
+      markAnswered(el);
+    }
+  };
+
+  const noteKeys = () => {
     const keys = Array.from(notes.keys()).filter((k) => k !== 'file')
       .sort((a, b) => Number(a.split('-')[0]) - Number(b.split('-')[0]));
     if (notes.has('file')) keys.unshift('file');
-    return keys.map((k) => {
-      const head = k === 'file' ? '## ' + data.path + ' (file-level)' : '## ' + data.path + ':' + label(...k.split('-').map(Number)) + ' ( )';
+    return keys;
+  };
+
+  // with agent notes the result is json, so a reply can never be read as one of the user's notes
+  const result = () => {
+    const own = noteKeys().map((k) => ({lines: k === 'file' ? null : keyLines(k), text: notes.get(k)}));
+    const replies = agentNotes.filter(hasAnswer).map((n) => {
+      const a = answers.get(n.id);
+      return {id: n.id, lines: spanText(n), picks: a.picks, text: a.text.replace(/\s+$/, ''), ...(a.none && {none: true})};
+    });
+    return JSON.stringify({path: data.path, notes: own, replies});
+  };
+
+  // revdiff output format: "## path:line ( )" for context lines, "## path (file-level)" for file notes
+  const output = () => {
+    const body = (t) => t.split('\n').map((l) => (l.trimStart().startsWith('## ') ? ' ' + l : l)).join('\n');
+    return noteKeys().map((k) => {
+      const head = k === 'file' ? '## ' + data.path + ' (file-level)' : '## ' + data.path + ':' + keyLines(k) + ' ( )';
       return head + '\n' + body(notes.get(k)) + '\n';
     }).join('\n');
   };
 
   const showError = (e) => { document.getElementById('error').textContent = String(e && e.message ? e.message : e); };
-  const submit = () => {
-    if (editing) editing.commit();
-    agterm.request('session.overlay.submit', {args: {value: output()}}).then(clearSaved).catch(showError);
-  };
-  // ⌘↵ also saves a note, so with saved notes the chord needs a second press within 3s;
-  // a click, q, or ⌘↵ with no saved notes, submits at once
   const submitBtn = document.getElementById('submit-btn');
   const submitLabel = submitBtn.innerHTML;
+  let blocked = null;
+  const refuseSubmit = (open) => {
+    for (const n of open) cardOf.get(n.id).classList.add('missing');
+    clearTimeout(blocked);
+    submitBtn.textContent = open.length + ' unanswered';
+    blocked = setTimeout(() => { submitBtn.innerHTML = submitLabel; }, 3000);
+    const first = cardOf.get(open[0].id);
+    first.scrollIntoView({block: 'center'});
+    const choice = first.querySelector('input');
+    if (choice) choice.focus({preventScroll: true}); else openerOf.get(open[0].id)();
+  };
+  const submit = () => {
+    if (editing) editing.commit();
+    const open = unanswered();
+    if (open.length) { refuseSubmit(open); return; }
+    const value = agentNotes.length ? result() : output();
+    agterm.request('session.overlay.submit', {args: {value}}).then(clearSaved).catch(showError);
+  };
+  // ⌘↵ also saves a note, so with saved notes or answers the chord needs a second press within 3s;
+  // a click, q, or ⌘↵ with none saved, submits at once
   let submitArmed = null;
   const disarmSubmit = () => {
     if (!submitArmed) return;
@@ -552,7 +844,9 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   };
   const keySubmit = () => {
     disarmCancel();
-    if (submitArmed || !notes.size) { disarmSubmit(); submit(); return; }
+    if (unanswered().length) { disarmSubmit(); submit(); return; }
+    if (submitArmed || !(notes.size + agentNotes.filter(hasAnswer).length)) { disarmSubmit(); submit(); return; }
+    clearTimeout(blocked);
     submitBtn.textContent = 'Press ⌘↵ again';
     submitArmed = setTimeout(disarmSubmit, 3000);
   };
@@ -569,8 +863,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   const cancel = () => {
     disarmSubmit();
     // js dialogs are refused in the overlay, so a second click or esc confirms discarding notes
-    const draft = editing && !notes.has(editing.key) && editing.ta.value.trim() ? 1 : 0;
-    const pending = notes.size + draft;
+    const draft = editing && !editing.counted() && editing.ta.value.trim() ? 1 : 0;
+    const pending = notes.size + draft + agentNotes.filter(hasAnswer).length;
     if (pending && !cancelArmed) {
       cancelBtn.textContent = 'Discard ' + pending + (pending === 1 ? ' note?' : ' notes?');
       cancelBtn.classList.add('danger');
@@ -602,7 +896,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     if (el) setCur(el, false);
   };
   contentEl.addEventListener('mousemove', (ev) => {
-    follow(ev, ev.target.closest('.note, .editor') ? null : ev.target.closest('[data-ls]'));
+    follow(ev, ev.target.closest('.note, .editor, .agent-note') ? null : ev.target.closest('[data-ls]'));
   });
   gutterEl.addEventListener('mousemove', (ev) => {
     const g = ev.target.closest('.g');
@@ -617,11 +911,12 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     setCur(el);
     openEditor(keyOf(el));
   });
-  const fileNote = () => { openEditor('file'); window.scrollTo(0, 0); };
+  const slotCards = () => document.querySelector('#file-slot .agent-note');
+  const fileNote = () => { openEditor('file'); if (!slotCards()) window.scrollTo(0, 0); };
   document.getElementById('file-btn').addEventListener('click', fileNote);
   submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
   document.getElementById('cancel-btn').addEventListener('click', cancel);
-  // one popup serves the heading list and the note list; a source supplies {label, text, level, go} items
+  // one popup serves the heading list, the note list and the inbox; a source supplies {label, text, level, go} items
   const headings = blocks.filter((el) => /^H[1-6]$/.test(el.tagName));
   const tocEl = document.getElementById('toc');
   const tocQuery = tocEl.querySelector('.toc-q');
@@ -653,7 +948,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   };
   const buildItem = (it) => {
     const el = document.createElement('div');
-    el.className = 'toc-item l' + it.level;
+    el.className = 'toc-item l' + it.level + (it.cls ? ' ' + it.cls : '');
     el.innerHTML = '<span class="ln"></span><span class="t"></span>';
     el.querySelector('.ln').textContent = it.label;
     el.querySelector('.t').style.paddingLeft = (it.level - 1) * 16 + 'px';
@@ -696,6 +991,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     disarmSubmit();
     disarmCancel();
     pickItems = items.map(buildItem);
+    tocList.style.setProperty('--ln', Math.max(...items.map((it) => String(it.label).length)) + 'ch');
     tocHome = home;
     tocQuery.value = '';
     tocQuery.placeholder = placeholder;
@@ -716,7 +1012,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   const goFileNote = () => {
     if (cur) mark(cur, 'cur', false);
     cur = null;
-    window.scrollTo(0, 0);
+    const note = document.querySelector('[data-note="file"]');
+    if (note && slotCards()) note.scrollIntoView({block: 'nearest'}); else window.scrollTo(0, 0);
   };
 
   // the terminal look moves the header to the bottom, so the visible page starts at the viewport top
@@ -767,6 +1064,41 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     }
     openPick(items, home, 'search notes');
   };
+  const goCard = (card, focus) => {
+    card.scrollIntoView({block: 'center'});
+    card.querySelector(focus).focus({preventScroll: true});
+  };
+  const openAgents = () => {
+    const rank = (n) => (n.kind === 'question' ? (hasAnswer(n) ? 1 : 0) : n.kind === 'remark' ? 2 : 3);
+    const at = (n) => (n.lines.length ? n.lines[0] : 0);
+    const items = agentNotes.slice().sort((a, b) => rank(a) - rank(b) || at(a) - at(b)).map((n) => ({
+      label: spanText(n) || 'file',
+      text: n.text.split('\n')[0],
+      level: 1,
+      cls: 'k-' + n.kind + (rank(n) === 1 ? ' answered' : ''),
+      go: () => {
+        cardOf.get(n.id).scrollIntoView({block: 'center'});
+        openerOf.get(n.id)();
+      },
+    }));
+    openPick(items, 0, 'search the inbox');
+  };
+  // a search from the scroll position alone finds the same card again once it is centered, or when the
+  // scroll is clamped near the end
+  const nextOpen = () => {
+    const open = new Set(unanswered().map((n) => cardOf.get(n.id)));
+    if (!open.size) return;
+    const cards = Array.from(document.querySelectorAll('.agent-note'));
+    const from = (document.activeElement.closest && document.activeElement.closest('.agent-note')) || usedCard;
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.bottom > topEdge() && r.top < window.innerHeight; };
+    let start = from && shown(from) ? cards.indexOf(from) + 1 : cards.findIndex((c) => c.getBoundingClientRect().top >= topEdge());
+    if (start < 0) start = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[(start + i) % cards.length];
+      if (open.has(c)) { goCard(c, c.querySelector('input') ? 'input' : '.an-text'); return; }
+    }
+  };
+
   // the file note sits at position zero, and no current line counts as being on it
   const stepNote = (dir) => {
     const cycle = (notes.has('file') ? [null] : []).concat(lineNotes());
@@ -788,6 +1120,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 
   tocBtn.addEventListener('click', openToc);
   countBtn.addEventListener('click', openNotes);
+  document.getElementById('inbox-btn').addEventListener('click', openAgents);
   tocEl.addEventListener('click', (ev) => { if (ev.target === tocEl) closeToc(); });
   tocQuery.addEventListener('input', () => {
     filterPick(tocQuery.value);
@@ -807,6 +1140,20 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   document.addEventListener('keydown', (ev) => {
     settlePage();
     if (!tocEl.hidden) { tocKeys(ev); return; }
+    const inCard = ev.target.closest && ev.target.closest('.agent-note');
+    // a focused choice or card text keeps Space, Enter, the arrows and Tab; a plain letter is a page shortcut
+    const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1 && ev.key !== ' ';
+    if (inCard && !shortcut) {
+      const own = editing && editing.agent === inCard.dataset.agent;
+      if (ev.key === 'Escape') { ev.preventDefault(); if (own) closeEditor(); else ev.target.blur(); return; }
+      if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
+        ev.preventDefault();
+        if (own) editing.commit(); else if (!ev.repeat) keySubmit();
+        return;
+      }
+      if (!['Meta', 'Control', 'Shift', 'Alt'].includes(ev.key)) { disarmSubmit(); disarmCancel(); }
+      return;
+    }
     // selecting page text takes focus from an open note; keys go back to it, but copy stays with the selection
     if (editing && !editing.host.contains(document.activeElement)) {
       if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(); return; }
@@ -833,6 +1180,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     if (ev.key === 'f' || ev.key === 'A') { ev.preventDefault(); fileNote(); }
     if (ev.key === 't') { ev.preventDefault(); openToc(); }
     if (ev.key === 'm') { ev.preventDefault(); openNotes(); }
+    if (ev.key === 'i') { ev.preventDefault(); openAgents(); }
+    if (ev.key === 'u') { ev.preventDefault(); nextOpen(); }
     if (ev.key === 'n') { ev.preventDefault(); stepNote(1); }
     if (ev.key === 'p') { ev.preventDefault(); stepNote(-1); }
     // a held esc auto-repeats, which would arm and confirm the discard in one press
@@ -840,6 +1189,10 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     if (ev.key === 'q') { ev.preventDefault(); if (!ev.repeat) { disarmSubmit(); submit(); } }
   });
 
+  restoreAnswers();
+  renderCards();
+  document.getElementById('inbox-btn').hidden = !agentNotes.length;
+  updateAgentCount();
   try {
     const saved = JSON.parse(localStorage.getItem(storeKey) || '[]');
     for (const [k, v] of saved) if (k === 'file' || findBlock(k)) notes.set(k, v);

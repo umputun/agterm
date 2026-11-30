@@ -3,8 +3,10 @@
 
 import argparse
 import importlib.util
+import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -394,6 +396,145 @@ class TestReview(unittest.TestCase):
                     mock.patch.object(webrev, "review", return_value=0) as m:
                 self.assertEqual(webrev.main(), 0)
             self.assertEqual(m.call_args.args[1], want)
+
+
+class TestNotes(unittest.TestCase):
+    def test_load_notes(self) -> None:
+        items = [
+            {"kind": "question", "text": "cache where?", "lines": "2-3",
+             "options": [{"label": "sqlite", "description": "survives restarts", "recommended": True},
+                         {"label": "memory", "recommended": False}]},
+            {"kind": "question", "text": "which?", "lines": "1", "options": [{"label": "a"}, {"label": "b"}], "multi": True},
+            {"kind": "remark", "text": "not sure about 5s", "lines": "4"},
+            {"kind": "change", "text": "dropped task 4", "lines": None},
+            {"kind": "question", "text": "split it?", "lines": "1-4"},
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "notes.json"
+            f.write_text(json.dumps(items), encoding="utf-8")
+            got = webrev.load_notes(f, "a\nb\nc\nd\n")
+            self.assertEqual([n.id for n in got], ["A1", "A2", "A3", "A4", "A5"])
+            self.assertEqual(got[0], webrev.AgentNote("A1", "question", "cache where?", [2, 3], [
+                {"label": "sqlite", "description": "survives restarts", "recommended": True}, {"label": "memory", "description": ""}]))
+            self.assertEqual((got[1].lines, got[1].multi), ([1, 1], True))
+            self.assertEqual((got[2].kind, got[2].lines, got[2].options, got[2].multi), ("remark", [4, 4], [], False))
+            self.assertEqual((got[3].kind, got[3].lines), ("change", []))
+            for src in ("a\nb\nc\nd\n", "a\nb\nc\nd"):
+                f.write_text(json.dumps([{"kind": "remark", "text": "last", "lines": "4"}]), encoding="utf-8")
+                self.assertEqual(webrev.load_notes(f, src)[0].lines, [4, 4], repr(src))
+            f.write_text(json.dumps([{"kind": "remark", "text": "t", "lines": "2"}]), encoding="utf-8")
+            self.assertEqual(webrev.load_notes(f, "a\u2028x\nb\n")[0].lines, [2, 2])
+            f.write_text(json.dumps([{"kind": "remark", "text": "t", "lines": "3"}]), encoding="utf-8")
+            self.assertRaises(ValueError, webrev.load_notes, f, "a\u2028x\nb\n")
+            f.write_text(json.dumps([{"kind": "remark", "text": "t", "lines": "1"}]), encoding="utf-8")
+            self.assertRaises(ValueError, webrev.load_notes, f, "")
+
+    def test_load_notes_rejects_bad_files(self) -> None:
+        ok = {"kind": "remark", "text": "t", "lines": "1"}
+        q = {"kind": "question", "text": "t", "lines": "1"}
+        cases = [
+            ("not json", "notes"), (json.dumps({"kind": "remark"}), "non-empty JSON array"), ("[]", "non-empty JSON array"),
+            (json.dumps([ok, "x"]), "A2: must be an object"),
+            (json.dumps([{**ok, "line": "1"}]), "A1: unknown key line"),
+            (json.dumps([{**q, "options": [{"label": "a", "desc": "x"}]}]), "A1: unknown option key desc"),
+            (json.dumps([{"text": "t", "lines": "1"}]), "A1: missing kind"),
+            (json.dumps([{"kind": "remark", "lines": "1"}]), "A1: missing text"),
+            (json.dumps([{"kind": "remark", "text": "t"}]), "A1: missing lines"),
+            (json.dumps([{**ok, "kind": "note"}]), "A1: kind must be question, remark or change"),
+            (json.dumps([{**ok, "text": "  \n"}]), "A1: text must be a non-blank string"),
+            (json.dumps([{**ok, "text": 5}]), "A1: text must be a non-blank string"),
+            (json.dumps([{**ok, "lines": 3}]), "A1: lines must be"),
+            (json.dumps([{**ok, "lines": "0"}]), "A1: lines 0 is outside 1..3"),
+            (json.dumps([{**ok, "lines": "3-2"}]), "A1: lines 3-2 is outside 1..3"),
+            (json.dumps([{**ok, "lines": "2-4"}]), "A1: lines 2-4 is outside 1..3"),
+            (json.dumps([{**ok, "lines": "1,2"}]), "A1: lines must be"),
+            (json.dumps([{**ok, "options": [{"label": "a"}]}]), "A1: options need kind question"),
+            (json.dumps([{**ok, "kind": "change", "options": [{"label": "a"}]}]), "A1: options need kind question"),
+            (json.dumps([{**q, "options": []}]), "A1: options must be a non-empty array"),
+            (json.dumps([{**q, "options": ["a"]}]), "A1: each option must be an object"),
+            (json.dumps([{**q, "options": [{"label": " "}]}]), "A1: option label must be a non-blank string"),
+            (json.dumps([{**q, "options": [{"label": 1}]}]), "A1: option label must be a non-blank string"),
+            (json.dumps([{**q, "options": [{"label": "a", "description": 2}]}]), "A1: option description must be a string"),
+            (json.dumps([{**q, "options": [{"label": "a"}, {"label": "a"}]}]), "A1: duplicate option label a"),
+            (json.dumps([{**q, "multi": True}]), "A1: multi needs options"),
+            (json.dumps([{**q, "options": [{"label": "a"}], "multi": "yes"}]), "A1: multi must be true or false"),
+            (json.dumps([{**q, "options": [{"label": "a", "recommended": "yes"}]}]), "A1: option recommended must be true or false"),
+            (json.dumps([{**q, "options": [{"label": "a", "recommended": True}, {"label": "b", "recommended": True}]}]),
+             "A1: only one option can be recommended"),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "a.md"
+            doc.write_text("x\ny\nz\n", encoding="utf-8")
+            notes = Path(d) / "notes.json"
+            for body, want in cases:
+                notes.write_text(body, encoding="utf-8")
+                with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
+                        mock.patch.object(webrev, "agtermctl") as m, self.assertRaisesRegex(ValueError, re.escape(want)):
+                    webrev.review(doc, ReviewOptions(notes=notes))
+                m.assert_not_called()
+            with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), mock.patch.object(webrev, "agtermctl") as m, \
+                    self.assertRaises(FileNotFoundError):
+                webrev.review(doc, ReviewOptions(notes=Path(d) / "missing.json"))
+            m.assert_not_called()
+
+    def test_build_page_with_notes(self) -> None:
+        n = webrev.AgentNote("A1", "question", "use </script> here?", [1, 1], [{"label": "<b>yes</b>", "description": ""}])
+        page = webrev.build_page(PageData("a.md", "markdown", "x\n", "n1", agent_notes=[n]))
+        data = page.split('id="doc-data">', 1)[1].split("</script>", 1)[0]
+        self.assertNotIn("<", data)
+        self.assertEqual(json.loads(data)["agent_notes"], [
+            {"id": "A1", "kind": "question", "text": "use </script> here?", "lines": [1, 1],
+             "options": [{"label": "<b>yes</b>", "description": ""}], "multi": False}])
+        self.assertEqual(doc_data(webrev.build_page(PageData("a.md", "markdown", "x\n", "n1")))["agent_notes"], [])
+
+    def test_render_with_notes(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.md").write_text("x\ny\n", encoding="utf-8")
+            (Path(d) / "n.json").write_text(json.dumps([{"kind": "remark", "text": "hm", "lines": "2"}]), encoding="utf-8")
+            out = Path(d) / "page.html"
+            webrev.render(Path(d) / "a.md", out, notes=Path(d) / "n.json")
+            got = doc_data(out.read_text(encoding="utf-8"))["agent_notes"]
+            self.assertEqual([(n["id"], n["lines"]) for n in got], [("A1", [2, 2])])
+
+    def test_main_notes_args(self) -> None:
+        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.md", "--notes", "n.json"]), \
+                mock.patch.object(webrev, "review", return_value=0) as m:
+            self.assertEqual(webrev.main(), 0)
+        self.assertEqual(m.call_args.args[1], ReviewOptions(notes=Path("n.json")))
+        with mock.patch.object(sys, "argv", ["webrev.py", "render", "a.md", "out.html", "--notes", "n.json"]), \
+                mock.patch.object(webrev, "render") as m:
+            self.assertEqual(webrev.main(), 0)
+        self.assertEqual(m.call_args.args, (Path("a.md"), Path("out.html"), "", Path("n.json")))
+        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.md", "--notes", "n.json", "--fit"]), \
+                mock.patch("sys.stderr"), mock.patch.object(webrev, "review") as m:
+            self.assertEqual(webrev.main(), 1)
+        m.assert_not_called()
+
+    def test_review_with_notes_passes_json_result(self) -> None:
+        result = '{"path": "a.md", "notes": [], "replies": [{"id": "A1", "lines": "1", "picks": [], "text": "ok"}]}'
+        opened = done(0, json.dumps({"result": {"pageID": "P"}}))
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "a.md"
+            doc.write_text("x\n", encoding="utf-8")
+            notes = Path(d) / "n.json"
+            notes.write_text(json.dumps([{"kind": "question", "text": "q", "lines": "1"}]), encoding="utf-8")
+            backup = Path(d) / "result"
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
+                    mock.patch.object(webrev, "agtermctl", return_value=opened), \
+                    mock.patch.object(webrev, "wait_outcome", return_value=("submitted", result)), \
+                    mock.patch("sys.stdout", out), mock.patch("sys.stderr"):
+                self.assertEqual(webrev.review(doc, ReviewOptions(output=backup, notes=notes)), 0)
+            self.assertEqual(out.getvalue(), result)
+            self.assertEqual(backup.read_text(encoding="utf-8"), result)
+
+    def test_result_passes_json_result(self) -> None:
+        value = '{"path": "a.md", "notes": [], "replies": []}'
+        out = io.StringIO()
+        reply = done(0, json.dumps({"outcome": "submitted", "value": value}))
+        with mock.patch.object(webrev, "agtermctl", return_value=reply), mock.patch("sys.stdout", out):
+            self.assertEqual(webrev.result("P"), 0)
+        self.assertEqual(out.getvalue(), value)
 
 
 if __name__ == "__main__":
