@@ -10,9 +10,11 @@ Requires agterm (`AGTERM_SESSION_ID` set).
 
 ## Launch
 
-Create a backup directory first, then run it as a foreground Bash call with `timeout: 600000`. A
-background task lets Claude Code's status hooks overwrite the blinking blocked status the page sets. A
-review that outlasts the cap is recovered from the backup file:
+Create a backup directory first, then run it as a foreground Bash call with `timeout: 600000`, so the session
+shows blocked from the start. Past the cap Claude Code (observed in 2.1.332) moves the call to the background
+and says so: do not relaunch or stop it, end the turn, and its completion brings the result. While a page waits,
+the script sets the blocked status again when this pane's active one has not moved for 30 seconds. If the call
+was killed instead, the page stays open: recover it from the backup file and `result`:
 
 ```bash
 mktemp -d /tmp/webrev-XXXXXX

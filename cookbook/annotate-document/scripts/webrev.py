@@ -33,7 +33,11 @@ HIGHLIGHT = ASSETS / "highlight-11.11.1.min.js"
 TEMPLATE = ASSETS / "page.html"
 MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
 STYLES = ("", "terminal")
+PANES = ("left", "right", "scratch")
 POLL_SECONDS = 1.0
+# how often a pending page looks at its session, and how long an active mark must stand still before it is replaced
+MARK_POLL_SECONDS = 10.0
+MARK_STILL_SECONDS = 30.0
 AGTERM_STATE_DEFAULT = Path.home() / "Library" / "Application Support" / "agterm"
 # short-draft geometry in points (--fit), measured at agterm's default HTML zoom of 1.0 and rounded up to fit both
 # looks: the width follows the longest line, since nothing enforces a wrap column on a draft;
@@ -237,10 +241,40 @@ def write_backup(path: Path, state: str, text: str) -> None:
     tmp.replace(path)
 
 
+def session_node(value: object, session: str) -> dict[str, object] | None:
+    if isinstance(value, dict):
+        if value.get("id") == session and "status" in value:
+            return value
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            if node := session_node(item, session):
+                return node
+    return None
+
+
+def active_since(session: str, pane: str) -> object:
+    """Return when this pane's active mark was last written, or None when the session shows anything else."""
+    window = os.environ.get("AGTERM_WINDOW_ID")
+    try:
+        tree = json.loads(agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout)
+    except json.JSONDecodeError:
+        return None
+    node = session_node(tree, session)
+    if not node or node["status"] != "active":
+        return None
+    role = pane if pane in PANES else "left"
+    if token := os.environ.get("AGTERM_PANE_ID"):
+        # the status write resolves the token to the pane's present role, which a swap changes
+        surfaces = node.get("surfaces") or []
+        role = next((s.get("kind") for s in surfaces if isinstance(s, dict) and s.get("paneID") == token), None)
+    return node.get("statusChangedAt") if role == (node.get("statusPane") or "left") else None
+
+
 def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
     """keep both status writes on the same pane; agterm rejects another pane's reset."""
     target = ["--target", session]
-    if pane in ("left", "right", "scratch"):
+    if pane in PANES:
         target += ["--pane", pane]
     if pane_id := os.environ.get("AGTERM_PANE_ID"):
         target += ["--pane-id", pane_id]
@@ -248,9 +282,20 @@ def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
     prev = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         state, text = read_outcome(page_id)
+        seen, seen_at = None, 0.0
+        look_at = time.monotonic() + MARK_POLL_SECONDS
         while state == "pending":
             time.sleep(POLL_SECONDS)
             state, text = read_outcome(page_id)
+            # the agent's hooks set active once the call is in the background, and a stopped turn never unsets it;
+            # a working one rewrites the mark, which moves its time
+            if state == "pending" and (now := time.monotonic()) >= look_at:
+                look_at = now + MARK_POLL_SECONDS
+                mark = active_since(session, pane)
+                if mark != seen:
+                    seen, seen_at = mark, now
+                if mark is not None and now - seen_at >= MARK_STILL_SECONDS:
+                    agtermctl("session", "status", "blocked", "--blink", *target)
         return state, text
     finally:
         signal.signal(signal.SIGTERM, prev)
