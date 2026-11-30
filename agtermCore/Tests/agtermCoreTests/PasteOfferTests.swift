@@ -62,6 +62,12 @@ struct PasteOfferTests {
         #expect(PasteOffer(image: Self.png).asIsText == nil)
     }
 
+    @Test func filePathsAreTheOfferedFilesUnescapedInOfferOrder() {
+        let second = URL(fileURLWithPath: "/tmp/b c.txt")
+        #expect(PasteOffer(urls: [Self.file, Self.web, second]).filePaths == ["/tmp/my report.png", "/tmp/b c.txt"])
+        #expect(PasteOffer(image: Self.png).filePaths.isEmpty)
+    }
+
     @Test func anImageIsNamedForTheMomentItWasPasted() throws {
         var parts = DateComponents(year: 2026, month: 3, day: 7, hour: 9, minute: 5, second: 2)
         parts.timeZone = .current

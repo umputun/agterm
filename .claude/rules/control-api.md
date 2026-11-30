@@ -1156,7 +1156,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `--navigation`, whose buttons live in the strip, and closes through the Command-W ladder, which
   `ControlHtmlOverlayUITests` pins against a `--js` page that cancels every keydown.
   Page views refuse drags and pastes
-  carrying files; WKWebView's paste commands exist only at runtime, so they are overridden by selector.
+  carrying files unless opened with `--accept-files` (the accepting-page contract, under the presenter rules);
+  WKWebView's paste commands exist only at runtime, so they are overridden by selector, and its context-menu
+  Paste, which bypasses them, is retargeted in `willOpenMenu` to the same decision.
 - Reload is `overlay.reload --current` (bare `overlay.reload` loads the original source).
   Back/forward/browser/finder share `overlay.navigate` with the toolbar, even without `--navigation`.
   Finder reveals the current file via `pageURL`; browser opens the original file or current HTTP(S) URL.
@@ -2534,6 +2536,18 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `PresentationHub.pageLinksKind`; any other gets `HtmlOverlay.withoutLinks()` in the request and in the record the
   claim serves from, since an older presenter would fetch the original spelling and `.md` pictures. A markdown or
   text page companion of a remote parent stays refused.
+- An accepting page (`--accept-files`, `HtmlOverlay.acceptFiles`, read back as `htmlOverlays[].acceptFiles`) goes only
+  to a presenter listing `PresentationHub.pageAcceptKind` (`page.accept`). `presenterShows(_:log:accepts:owner:)`
+  is the Boolean gate for presentation offers and moves; the Mac and agterm-server open preflights
+  (`acceptFilesRefusal`, `ServerActions.openPage`) refuse an open with `OverlayHtmlError.acceptRemote`; a page row's SSH
+  attachment checks the viewer's `--accept-files` in `PageAttachmentBook.offer` before granting a claim token
+  (`PageAttachmentBook.acceptRefusal`). An older presenter never shows a plain page instead, which would hand an
+  image paste to WebKit.
+  Only the Mac presenter builds `RemotePresentationClient` with `acceptsFiles: true`, so no other client advertises it.
+  The drop and paste are gestures with no control twin: `session.paste` aims at a terminal, and a script already
+  hands a page data through `agterm.request`. The paths come from `ControlServer.pageFilePaths`, the pane paste's
+  copy, and reach the page as the answer to its pending `agtermFiles` wait (`HtmlOverlayFileDrop`), never as
+  evaluated script, which would lend the listener a user gesture.
 - A log page and the text actions go only to a presenter listing `PresentationHub.pageTextKind` (`page.text`): an older
   one ignores `textLog` and shows the log static, and a text action it cannot decode ends the whole stream.
   The open request carries `textLog`, the claim serves the log's end over the page channel, and the presenter's

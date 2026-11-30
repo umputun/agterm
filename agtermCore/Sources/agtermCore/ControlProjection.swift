@@ -550,6 +550,9 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let navigation: Bool?
     /// javascript says whether the page may run its own scripts.
     public let javascript: Bool
+    /// acceptFiles says whether the page receives the paths of files dropped or pasted on it. Always present; an
+    /// absent key decodes as false, since an older running server omits it.
+    public let acceptFiles: Bool
     /// chromeless says whether the page shows without its identity strip. Always present; an absent key
     /// decodes as false, since an older running server omits it.
     public let chromeless: Bool
@@ -577,7 +580,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public init(pane: String?, file: String? = nil, cwd: String? = nil, url: String? = nil, image: String? = nil,
                 markdown: String? = nil, document: String? = nil, text: ControlTextOverlayNode? = nil, state: String,
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
-                canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, chromeless: Bool = false,
+                canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
+                chromeless: Bool = false,
                 zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil) {
         self.id = id
@@ -601,6 +605,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.canGoForward = canGoForward
         self.navigation = navigation
         self.javascript = javascript
+        self.acceptFiles = acceptFiles
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
@@ -609,7 +614,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, text, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case chromeless, persistent, browse, zoom, id, hidden, remote, replica, clicked
+        case acceptFiles, chromeless, persistent, browse, zoom, id, hidden, remote, replica, clicked
     }
 
     public init(from decoder: Decoder) throws {
@@ -630,6 +635,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         canGoForward = try c.decodeIfPresent(Bool.self, forKey: .canGoForward)
         navigation = try c.decodeIfPresent(Bool.self, forKey: .navigation)
         javascript = try c.decode(Bool.self, forKey: .javascript)
+        acceptFiles = try c.decodeIfPresent(Bool.self, forKey: .acceptFiles) ?? false
         chromeless = try c.decodeIfPresent(Bool.self, forKey: .chromeless) ?? false
         persistent = try c.decodeIfPresent(Bool.self, forKey: .persistent) ?? false
         browse = try c.decodeIfPresent(Bool.self, forKey: .browse) ?? false

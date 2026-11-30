@@ -171,6 +171,17 @@ final class ControlServerCompanionPageTests: XCTestCase {
                        "a page on this Mac's loopback cannot be shown on another Mac")
     }
 
+    func testAnAcceptingPageIsHandedOnlyToAViewerThatDeclaresIt() throws {
+        let index = docs.appendingPathComponent("index.html").path
+        let page = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .file(path: index, grantRoot: docs.path),
+                                                                                 javascript: true, acceptFiles: true)).get()
+
+        XCTAssertEqual(server.attachCompanionPage(page.id.uuidString, window: nil).error, PageAttachmentBook.acceptRefusal)
+        XCTAssertTrue(server.pageAttachments.offers.isEmpty)
+        let declared = server.attachCompanionPage(page.id.uuidString, window: nil, acceptsFiles: true)
+        XCTAssertEqual(declared.result?.companionPage?.acceptFiles, true)
+    }
+
     func testAMarkdownPageCompanionIsNotHandedOutEvenWithALinkGrant() throws {
         let grant = MarkdownLinkGrant(path: docs.appendingPathComponent("a.md").path, root: docs.path)
         let overlay = HtmlOverlay(source: .markdown(path: grant.path), navigation: true, markdownLinks: grant)

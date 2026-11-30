@@ -166,11 +166,11 @@ class HtmlPageTestCase: XCTestCase {
 
     /// replicaLink serves a replica page's fetches, and the tail of `log` when set, from this Mac's disk, as a page
     /// channel serves them from the origin.
-    func replicaLink(log: String? = nil) -> HtmlReplicaLink {
+    func replicaLink(log: String? = nil, mimeType: String = "application/octet-stream") -> HtmlReplicaLink {
         HtmlReplicaLink(fetch: { [weak self] path, _ in
             self?.fetched.append(path)
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
-            return HtmlPageResource(mimeType: "application/octet-stream", chunks: AsyncThrowingStream {
+            return HtmlPageResource(mimeType: mimeType, chunks: AsyncThrowingStream {
                 $0.yield(data)
                 $0.finish()
             })

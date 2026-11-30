@@ -47,6 +47,7 @@ extension ControlDispatcher {
                                                 page: page,
                                                 navigation: request.args?.navigation ?? false,
                                                 javascript: request.args?.javascript ?? false,
+                                                acceptFiles: request.args?.acceptFiles ?? false,
                                                 chromeless: request.args?.chromeless ?? false,
                                                 persistent: request.args?.persistent ?? false,
                                                 browse: request.args?.browse ?? false,
@@ -175,9 +176,16 @@ extension ControlDispatcher {
         return nil
     }
 
+    // the paths reach the page only through its own script
+    private static func acceptFilesRefusal(_ args: ControlArgs?) -> String? {
+        guard args?.acceptFiles == true, args?.image == nil, args?.markdownFile == nil, args?.textFile == nil else { return nil }
+        if args?.html == nil { return OverlayHtmlError.acceptFilesRequiresHtml }
+        return args?.javascript == true ? nil : OverlayHtmlError.acceptFilesRequiresJS
+    }
+
     static func overlayContent(command: String, args: ControlArgs?) -> OverlayContent {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
-        if let error = textOnlyRefusal(args) { return reject(error) }
+        if let error = textOnlyRefusal(args) ?? acceptFilesRefusal(args) { return reject(error) }
         if let image = args?.image {
             guard command.isEmpty, args?.html == nil, args?.url == nil, args?.markdownFile == nil, args?.textFile == nil else {
                 return reject(OverlayHtmlError.oneSource)
@@ -228,7 +236,7 @@ extension ControlDispatcher {
 
     private static func imageContent(_ path: String, args: ControlArgs?) -> OverlayContent {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
-        let flags = [args?.wait, args?.navigation, args?.javascript, args?.chromeless, args?.persistent, args?.browse]
+        let flags = [args?.wait, args?.navigation, args?.javascript, args?.acceptFiles, args?.chromeless, args?.persistent, args?.browse]
         if args?.cwd != nil || flags.contains(true) { return reject(OverlayHtmlError.imageOptions) }
         guard path.hasPrefix("/") else { return reject(OverlayHtmlError.imageNotAbsolute) }
         let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -240,7 +248,7 @@ extension ControlDispatcher {
 
     private static func markdownContent(_ path: String, args: ControlArgs?) -> OverlayContent {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
-        let flags = [args?.wait, args?.javascript, args?.chromeless, args?.persistent, args?.browse]
+        let flags = [args?.wait, args?.javascript, args?.acceptFiles, args?.chromeless, args?.persistent, args?.browse]
         if args?.cwd != nil || flags.contains(true) { return reject(OverlayHtmlError.markdownOptions) }
         guard path.hasPrefix("/") else { return reject(OverlayHtmlError.markdownNotAbsolute) }
         let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -252,7 +260,7 @@ extension ControlDispatcher {
 
     private static func textContent(_ path: String, args: ControlArgs?) -> OverlayContent {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
-        let flags = [args?.wait, args?.navigation, args?.javascript, args?.chromeless, args?.persistent, args?.browse]
+        let flags = [args?.wait, args?.navigation, args?.javascript, args?.acceptFiles, args?.chromeless, args?.persistent, args?.browse]
         if args?.cwd != nil || flags.contains(true) { return reject(OverlayHtmlError.textOptions) }
         guard path.hasPrefix("/") else { return reject(OverlayHtmlError.textNotAbsolute) }
         if let line = args?.line, line < 1 { return reject(OverlayHtmlError.lineNotPositive) }

@@ -508,6 +508,9 @@ struct ControlDispatcherOverlayTests {
         (ControlArgs(command: "cat", navigation: true), OverlayHtmlError.navigationWithoutPage),
         (ControlArgs(command: "cat", javascript: true), OverlayHtmlError.javascriptWithoutPage),
         (ControlArgs(command: "cat", chromeless: true), OverlayHtmlError.chromelessRequiresFile),
+        (ControlArgs(command: "cat", javascript: true, acceptFiles: true), OverlayHtmlError.acceptFilesRequiresHtml),
+        (ControlArgs(url: "http://localhost:5173/", javascript: true, acceptFiles: true), OverlayHtmlError.acceptFilesRequiresHtml),
+        (ControlArgs(html: "/tmp/r.html", acceptFiles: true), OverlayHtmlError.acceptFilesRequiresJS),
         (ControlArgs(url: "http://example.com/", chromeless: true), OverlayHtmlError.chromelessRequiresLoopback),
         (ControlArgs(url: "http://127.0.0.2:8792/", chromeless: true), OverlayHtmlError.chromelessRequiresLoopback),
         (ControlArgs(navigation: true, url: "http://localhost:5173/", chromeless: true), OverlayHtmlError.chromelessWithNavigation),
@@ -561,6 +564,7 @@ struct ControlDispatcherOverlayTests {
         (ControlArgs(cwd: "/tmp", image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
         (ControlArgs(navigation: true, image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
         (ControlArgs(javascript: true, image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
+        (ControlArgs(acceptFiles: true, image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
         (ControlArgs(chromeless: true, image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
         (ControlArgs(persistent: true, image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
         (ControlArgs(browse: true, image: "/tmp/a.png"), OverlayHtmlError.imageOptions),
@@ -605,6 +609,7 @@ struct ControlDispatcherOverlayTests {
         (ControlArgs(wait: true, markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
         (ControlArgs(cwd: "/tmp", markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
         (ControlArgs(javascript: true, markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
+        (ControlArgs(acceptFiles: true, markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
         (ControlArgs(chromeless: true, markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
         (ControlArgs(persistent: true, markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
         (ControlArgs(browse: true, markdownFile: "/tmp/r.md"), OverlayHtmlError.markdownOptions),
@@ -683,6 +688,7 @@ struct ControlDispatcherOverlayTests {
         (ControlArgs(cwd: "/tmp", textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
         (ControlArgs(navigation: true, textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
         (ControlArgs(javascript: true, textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
+        (ControlArgs(acceptFiles: true, textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
         (ControlArgs(chromeless: true, textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
         (ControlArgs(persistent: true, textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
         (ControlArgs(browse: true, textFile: "/tmp/a.go"), OverlayHtmlError.textOptions),
@@ -820,6 +826,27 @@ struct ControlDispatcherOverlayTests {
                                                           backgroundColor: nil,
                                                           page: .url(try #require(URL(string: "http://localhost:5173/app"))),
                                                           navigation: true, javascript: javascript == true))
+        ])
+    }
+
+    @Test(arguments: [Bool?.none, true])
+    func htmlOpenRoutesAcceptFilesFromTheWire(_ acceptFiles: Bool?) async throws {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        let sent = try JSONEncoder().encode(ControlRequest(
+            cmd: .sessionOverlayOpen, target: "session",
+            args: ControlArgs(html: "/tmp/r.html", javascript: true, acceptFiles: acceptFiles)
+        ))
+
+        _ = await dispatcher.dispatch(try JSONDecoder().decode(ControlRequest.self, from: sent))
+
+        #expect(String(decoding: sent, as: UTF8.self).contains("acceptFiles") == (acceptFiles != nil))
+
+        #expect(actions.calls == [
+            .overlayOpen(target: "session", window: nil,
+                         ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil,
+                                                          backgroundColor: nil, page: .file(path: "/tmp/r.html", grantRoot: nil),
+                                                          javascript: true, acceptFiles: acceptFiles == true))
         ])
     }
 

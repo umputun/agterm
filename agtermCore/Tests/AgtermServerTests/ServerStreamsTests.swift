@@ -1466,6 +1466,23 @@ struct ServerStreamsTests {
             == ControlResponse(ok: false, error: OverlayHtmlError.logRemote))
     }
 
+    @Test func anAcceptingPageWaitsForAViewerAndIsRefusedWhileOnlyAnOlderOneIsConnected() async throws {
+        let session = try newSession()
+        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
+                                                       page: .file(path: try write("drop.html", "<p>drop</p>"), grantRoot: nil),
+                                                       javascript: true, acceptFiles: true)
+        #expect(harness.actions.openSessionOverlay(session.id.uuidString, window: nil, options: options).ok)
+
+        let older = try await presenter(for: session, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageAcceptKind })
+        defer { older.disconnect() }
+
+        #expect(session.remoteOverlays.slot(nil)?.owner == nil)
+        #expect(harness.actions.closeSessionOverlay(session.id.uuidString, window: nil, pane: nil).ok)
+        #expect(harness.actions.openSessionOverlay(session.id.uuidString, window: nil, options: options)
+            == ControlResponse(ok: false, error: OverlayHtmlError.acceptRemote))
+        #expect(session.remoteOverlays.slots.isEmpty)
+    }
+
     @Test func textCommandsReachThePresenterAndAnswerWithItsResult() async throws {
         let session = try newSession()
         let target = session.id.uuidString

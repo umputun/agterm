@@ -43,6 +43,11 @@ extension ServerActions {
            !hub.supports(PresentationHub.pageTextKind, owner: recipient) {
             return ControlResponse(ok: false, error: OverlayHtmlError.logRemote)
         }
+        // an accepting page waits for a Mac the same way; a connected one without it would hand an image to WebKit
+        if options.acceptFiles, let hub = store.presentationHub, let recipient = store.pageRecipient(session, pane: options.pane),
+           !hub.supports(PresentationHub.pageAcceptKind, owner: recipient) {
+            return ControlResponse(ok: false, error: OverlayHtmlError.acceptRemote)
+        }
         let checked: ControlSessionOverlayOpenOptions
         switch Self.checkedPage(page, options: options) {
         case .failure(let failure): return ControlResponse(ok: false, error: "session.overlay.open: \(failure.message)")
@@ -96,8 +101,8 @@ extension ServerActions {
     }
 
     static func pageOverlay(_ page: HtmlSource, options: ControlSessionOverlayOpenOptions) -> HtmlOverlay {
-        HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript, chromeless: options.chromeless,
-                    persistent: options.persistent, browse: options.browse, clicked: options.clicked, textLog: options.textLog,
+        HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
+                    chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, clicked: options.clicked, textLog: options.textLog,
                     markdownLinks: options.markdownLinks, imagePixels: options.imagePixels)
     }
 

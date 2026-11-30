@@ -491,6 +491,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var url: String?
     /// javascript lets an `--html` or `--url` page run its own scripts (`--js`); off by default.
     public var javascript: Bool?
+    /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`); on
+    /// `session.companion.page.attach` it says the asking Mac shows such a page.
+    public var acceptFiles: Bool?
     /// chromeless opens an `--html` page, or a `--url` page on a loopback host, with no identity strip (`--chromeless`).
     public var chromeless: Bool?
     /// persistent opens a `--url` page on the saved browser store (`--persistent`) instead of an in-memory one.
@@ -554,7 +557,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 light: String? = nil, dark: String? = nil,
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
-                javascript: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
+                javascript: Bool? = nil, acceptFiles: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
                 persistent: Bool? = nil, browse: Bool? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, line: Int? = nil,
                 tail: Int? = nil, followFile: Bool? = nil,
                 cancelButton: String? = nil, input: String? = nil,
@@ -646,6 +649,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.navigation = navigation
         self.url = url
         self.javascript = javascript
+        self.acceptFiles = acceptFiles
         self.value = value
         self.page = page
         self.chromeless = chromeless

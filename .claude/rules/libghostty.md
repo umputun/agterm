@@ -186,6 +186,9 @@ paths:
   character through the Command table, per [[keymap]]), so a non-Latin layout's V position reaches it. On a Latin
   alternative layout the V position types its own letter and falls to the bundled physical `super+key_v`, which
   is libghostty's paste and copies no files to a remote pane.
+- A page opened with `--accept-files` takes drops and pastes by the same pane rule but through
+  `HtmlOverlayFileDrop`, not this seam: it reads `GhosttyCallbacks.pasteOffer` and hands the page paths.
+  `control-api.md` owns that contract.
 - `readClipboard` never copies: it runs inside a libghostty tick, and a copy needs ssh and a panel. For a file
   offer outside the selection clipboard it answers one main turn later and hands a program on another host no
   text, since the paths name this Mac's files; a ghostty.conf paste binding therefore pastes text only there.

@@ -119,6 +119,84 @@ final class ControlServerPasteTransferTests: XCTestCase {
         XCTAssertFalse(view.pasteCopying)
     }
 
+    func testAPageGetsRawLocalPathsInOfferOrderWithoutWebLinks() async throws {
+        let row = try pane(remoteHost: nil).session!.id
+        let first = try file("a.txt"), second = try file("b c.txt")
+        let web = try XCTUnwrap(URL(string: "https://example.com/x"))
+
+        let paths = await server.pageFilePaths(PasteOffer(urls: [first, web, second]), row: row, viaOrigin: false)
+
+        XCTAssertEqual(paths, .success([first.path, second.path]))
+        XCTAssertTrue(runner.calls.isEmpty)
+    }
+
+    func testAPageImageIsSavedHereAndItsRawPathAnswered() async throws {
+        let row = try pane(remoteHost: nil).session!.id
+
+        let paths = await server.pageFilePaths(PasteOffer(image: Self.png), row: row, viaOrigin: false)
+
+        let staged = try XCTUnwrap(stagedFiles().first)
+        XCTAssertEqual(paths, .success([staged.path]))
+        XCTAssertEqual(try Data(contentsOf: staged), Self.png)
+    }
+
+    func testALocalPageOverAnAttachedSessionGetsLocalPaths() async throws {
+        let session = try remoteSession().session
+        let first = try file("a b.txt")
+
+        let paths = await server.pageFilePaths(PasteOffer(urls: [first]), row: session.id, viaOrigin: false)
+
+        XCTAssertEqual(paths, .success([first.path]))
+        XCTAssertTrue(runner.calls.isEmpty, "a page whose bridge runs here never copies to the origin")
+    }
+
+    func testAPageShownForAnotherMacGetsTheOriginsRawPaths() async throws {
+        let session = try remoteSession().session
+        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt","/o/p/1/b c.txt"]}"#, stderr: "")
+
+        let paths = await server.pageFilePaths(PasteOffer(urls: [try file("a.txt"), try file("b c.txt")]), row: session.id,
+                                               viaOrigin: true)
+
+        XCTAssertEqual(paths, .success(["/o/p/0/a.txt", "/o/p/1/b c.txt"]))
+        XCTAssertTrue(runner.calls.first?.argv.contains("studio") == true)
+        XCTAssertNil(session.hudSpec, "the copy's progress panel goes once the origin answers")
+    }
+
+    func testAPageCopyFailureIsAnsweredForTheCallerToShow() async throws {
+        let session = try remoteSession().session
+        runner.reply = RemoteCommandResult(status: 255, stdout: "", stderr: "")
+
+        let paths = await server.pageFilePaths(PasteOffer(image: Self.png), row: session.id, viaOrigin: true)
+
+        XCTAssertEqual(paths, .failure(PasteFailure("the paste could not be copied (exit 255)")))
+        XCTAssertNil(session.hudSpec)
+    }
+
+    func testAShortOriginReplyForAPageIsAFailure() async throws {
+        let session = try remoteSession().session
+        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt"]}"#, stderr: "")
+
+        let paths = await server.pageFilePaths(PasteOffer(urls: [try file("a.txt"), try file("b.txt")]), row: session.id,
+                                               viaOrigin: true)
+
+        XCTAssertEqual(paths, .failure(PasteFailure("the origin answered for a different paste")))
+    }
+
+    func testAPageRefusalShowsOverItsRowButNeverOverThePageHoldingTheSlot() throws {
+        let (store, session) = try remoteSession()
+
+        server.reportPageFileRefusal("no space left", row: session.id)
+        XCTAssertEqual(session.hudSpec?.message, "Paste: no space left")
+
+        _ = server.closeHud(session.id.uuidString, window: nil)
+        let page = HtmlOverlay(source: .file(path: try file("drop.html").path, grantRoot: nil), javascript: true, acceptFiles: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil))
+        server.reportPageFileRefusal("no space left", row: session.id)
+
+        XCTAssertNil(session.hudSpec)
+        XCTAssertEqual(session.htmlOverlay?.id, page.id)
+    }
+
     func testAFinderFilePastedIntoALocalPaneInsertsItsPath() async throws {
         let view = try pane(remoteHost: nil)
         let copied = try file("my report.txt")
@@ -315,21 +393,6 @@ final class ControlServerPasteTransferTests: XCTestCase {
         let root = stateDir.appendingPathComponent("paste")
         let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
         return (walk?.allObjects as? [URL] ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-    }
-
-    private func preserveGeneralPasteboard() {
-        let pasteboard = NSPasteboard.general
-        let saved: [NSPasteboardItem] = (pasteboard.pasteboardItems ?? []).map { item in
-            let copy = NSPasteboardItem()
-            for type in item.types {
-                if let data = item.data(forType: type) { copy.setData(data, forType: type) }
-            }
-            return copy
-        }
-        addTeardownBlock {
-            pasteboard.clearContents()
-            if !saved.isEmpty { pasteboard.writeObjects(saved) }
-        }
     }
 
     /// cat printing the marker back proves login has exec'd it, so a banner login writes first is already on screen

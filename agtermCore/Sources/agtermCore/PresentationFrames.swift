@@ -410,12 +410,16 @@ public struct PresentationPage: Codable, Equatable, Sendable {
     public var textSeed: PresentationTextState?
     /// offer numbers this hand-over under `offer.id`; every reply about it echoes it.
     public var offer: Int?
+    /// acceptFiles is true for a page that takes dropped and pasted files as paths, and left out otherwise; only a
+    /// presenter listing `page.accept` is handed one.
+    public var acceptFiles: Bool?
 
     public init(page: String, token: String, source: PresentationPageSource, identity: String, chromeless: Bool,
                 javascript: Bool, navigation: Bool, browse: Bool, persistent: Bool, backgroundColor: String?,
                 pane: PresentationPane?, sizePercent: Int?, points: OverlayPointSize = OverlayPointSize(),
                 follow: Bool, markdownLinks: MarkdownLinkGrant? = nil, textLog: TextLog? = nil,
-                textSeed: PresentationTextState? = nil) {
+                textSeed: PresentationTextState? = nil, acceptFiles: Bool = false) {
+        self.acceptFiles = acceptFiles ? true : nil
         self.markdownLinks = markdownLinks
         self.textLog = textLog
         self.textSeed = textSeed

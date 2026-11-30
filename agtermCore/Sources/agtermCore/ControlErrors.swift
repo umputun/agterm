@@ -56,6 +56,8 @@ public enum OverlayHtmlError {
     public static let invalidURL = "session.overlay.open: --url must be an absolute http or https URL"
     public static let navigationWithoutPage = "session.overlay.open: --navigation requires --html, --url or --markdown"
     public static let javascriptWithoutPage = "session.overlay.open: --js requires --html or --url"
+    public static let acceptFilesRequiresHtml = "session.overlay.open: --accept-files requires --html"
+    public static let acceptFilesRequiresJS = "session.overlay.open: --accept-files requires --js"
     public static let chromelessRequiresFile = "session.overlay.open: --chromeless requires --html or a loopback --url"
     /// chromelessRequiresLoopback: the strip is what names a URL page's origin, so only this Mac's may drop it.
     public static let chromelessRequiresLoopback =
@@ -68,15 +70,15 @@ public enum OverlayHtmlError {
     public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown or --text"
     /// imageOptions: a picture page runs no script, navigates nowhere and reads only its own file.
     public static let imageOptions =
-        "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse"
+        "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
     public static let imageNotAbsolute = "session.overlay.open: --image must be an absolute path"
     public static let imageType = "session.overlay.open: --image must be a png, jpg, jpeg, gif or webp file"
     public static let markdownOptions =
-        "session.overlay.open: --markdown takes no --wait, --cwd, --js, --chromeless, --persistent or --browse"
+        "session.overlay.open: --markdown takes no --wait, --cwd, --js, --accept-files, --chromeless, --persistent or --browse"
     public static let markdownNotAbsolute = "session.overlay.open: --markdown must be an absolute path"
     public static let markdownType = "session.overlay.open: --markdown must be a .md or .markdown file"
     public static let textOptions =
-        "session.overlay.open: --text takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse"
+        "session.overlay.open: --text takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
     public static let textNotAbsolute = "session.overlay.open: --text must be an absolute path"
     public static let textType = "session.overlay.open: --text must be a source, config, text or log file"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"
@@ -84,6 +86,8 @@ public enum OverlayHtmlError {
     public static let tailWithoutText = "session.overlay.open: --tail and --follow-file require --text"
     public static let tailWithLine = "session.overlay.open: --tail and --follow-file cannot be combined with --line"
     public static let logRemote = "session.overlay.open: the Mac presenting this session cannot show a log page"
+    public static let acceptRemote =
+        "session.overlay.open: the Mac showing this session cannot take dropped files on a page (update agterm there)"
     public static let tailRange = "session.overlay.open: --tail must be 1...\(TextPage.maxTail)"
     public static let searchRequest = "session.overlay.search needs text, --next, --prev or --close"
     public static let searchTextWithStep = "session.overlay.search: text cannot be combined with --next, --prev or --close"

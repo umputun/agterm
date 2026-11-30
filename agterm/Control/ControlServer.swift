@@ -348,6 +348,10 @@ final class ControlServer {
         }
         HtmlOverlayRegistry.shared.windowID = { [weak library] store in library?.windowID(for: store)?.uuidString }
         HtmlOverlayRegistry.shared.closePageSession = { [weak actions] store, id in actions?.closePageSession(id, in: store) ?? false }
+        HtmlOverlayFileDrop.copy = { [weak self] offer, row, viaOrigin in
+            await self?.pageFilePaths(offer, row: row, viaOrigin: viaOrigin) ?? .failure(PasteFailure("control is unavailable"))
+        }
+        HtmlOverlayFileDrop.refuse = { [weak self] reason, row in self?.reportPageFileRefusal(reason, row: row) }
     }
 
     /// The socket path the app and the CLI rendezvous on. `AGTERM_CONTROL_SOCKET` wins (tests need it —

@@ -73,8 +73,9 @@ public struct RemotePageOptions: Equatable, Sendable {
         case .url(let url): ["--url=" + url.absoluteString]
         default: []
         }
-        let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.chromeless, "--chromeless"),
-                     (options.persistent, "--persistent"), (options.browse, "--browse")].filter(\.0).map(\.1)
+        let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.acceptFiles, "--accept-files"),
+                     (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
+                     (options.browse, "--browse")].filter(\.0).map(\.1)
         return page + flags + (options.backgroundColor.map { ["--background-color=" + $0] } ?? [])
     }
 }
@@ -500,7 +501,7 @@ public final class RemoteCatalogActions {
         if prepared.attachesPane, case .refusedArguments = outcome {
             outcome = await run(words, operands: operation.operands)
         }
-        if let (command, what) = operation.ownCommand, Self.tooOld(outcome, for: command) {
+        if let what = Self.tooOld(outcome, for: operation) {
             entries[opID] = nil
             let app = mirror.originIsMac ? "agterm" : "agterm-server"
             return ControlResponse(ok: false, error: "the \(app) on \(host) is too old for \(what)")
@@ -679,6 +680,16 @@ public final class RemoteCatalogActions {
             settle(entry.opID, receipt)
         }
         return asked
+    }
+
+    // what an origin too old for `operation` lacks: its own command, or a page row's `--accept-files` its CLI refused;
+    // an older running server drops that field and opens a plain page, which `htmlOverlays[].acceptFiles` reads back
+    private static func tooOld(_ outcome: Outcome, for operation: RemoteOperation) -> String? {
+        if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
+        if case .refusedArguments = outcome, case .newPage(_, _, let page) = operation, page.options.acceptFiles {
+            return "--accept-files"
+        }
+        return nil
     }
 
     // an older CLI refuses `--parent` or `--top-level`, a newer CLI's request is refused by an older running server:

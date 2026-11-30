@@ -501,7 +501,7 @@ extension AppStore {
                                       state: page.loadState.rawValue,
                                       error: page.loadError, page: page.current?.page, title: page.current?.title,
                                       canGoBack: page.current?.canGoBack, canGoForward: page.current?.canGoForward,
-                                      navigation: page.navigation ? true : nil, javascript: page.javascript,
+                                      navigation: page.navigation ? true : nil, javascript: page.javascript, acceptFiles: page.acceptFiles,
                                       chromeless: page.chromeless, zoom: zoom, id: page.id.uuidString,
                                       persistent: page.persistent, browse: page.browse, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,

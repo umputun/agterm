@@ -12,7 +12,10 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var viewer = false
+    /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
+    var fileDrop: HtmlOverlayFileDrop?
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
+    private var menuPaste: HtmlOverlayMenuPaste?
     private var dropsEnabled = true
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, which SwiftUI
@@ -54,7 +57,9 @@ final class HtmlOverlayWebView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { onDetach?() }
+        guard window == nil else { return }
+        fileDrop?.detached()
+        onDetach?()
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -64,17 +69,35 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // a dropped or pasted file reaches the page's script with its contents, so a drag or paste carrying files
-    // is refused while text and links still go through; in a terminal the same paste gives only a path
+    // is refused while text and links still go through; in a terminal the same paste gives only a path. An
+    // accepting page takes what a pane would take as files or an image, and hands its script only their paths
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
+        if accepts(sender.draggingPasteboard) { return .copy }
+        return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
+        if accepts(sender.draggingPasteboard) { return .copy }
+        return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
     }
 
+    // the drag pasteboard is gone once this returns, so the offer and the point are read here
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        Self.carriesFiles(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
+        if let fileDrop, accepts(sender.draggingPasteboard) {
+            return fileDrop.take(GhosttyCallbacks.pasteOffer(sender.draggingPasteboard), kind: .drop, point: pagePoint(sender))
+        }
+        return Self.carriesFiles(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
+    }
+
+    private func accepts(_ pasteboard: NSPasteboard) -> Bool {
+        fileDrop != nil && HtmlOverlayFileDrop.admits(pasteboard)
+    }
+
+    // the viewport point in CSS pixels: from the top left, at the page zoom
+    private func pagePoint(_ sender: any NSDraggingInfo) -> CGPoint {
+        let point = convert(sender.draggingLocation, from: nil)
+        let top = isFlipped ? point.y : bounds.height - point.y
+        return CGPoint(x: point.x / pageZoom, y: top / pageZoom)
     }
 
     // the paste selectors are absent from Swift's WKWebView interface, so forwarding uses the base IMP
@@ -87,6 +110,7 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     @objc(readSelectionFromPasteboard:) func readSelection(from pasteboard: NSPasteboard) -> Bool {
+        if let fileDrop, accepts(pasteboard) { return fileDrop.take(GhosttyCallbacks.pasteOffer(pasteboard), kind: .paste, point: nil) }
         let selector = #selector(readSelection(from:))
         guard !Self.carriesFiles(pasteboard), let method = class_getInstanceMethod(WKWebView.self, selector) else { return false }
         typealias Read = @convention(c) (AnyObject, Selector, NSPasteboard) -> Bool
@@ -94,12 +118,36 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     private func forwardPaste(_ selector: Selector, _ sender: Any?) {
-        guard !Self.carriesFiles(.general), let method = class_getInstanceMethod(WKWebView.self, selector) else {
-            return NSSound.beep()
-        }
+        if interceptsPaste() { return }
+        guard let method = class_getInstanceMethod(WKWebView.self, selector) else { return NSSound.beep() }
         typealias Paste = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
         unsafeBitCast(method_getImplementation(method), to: Paste.self)(self, selector, sender as AnyObject?)
     }
+
+    // a general-pasteboard paste is agterm's when its files reach an accepting page as paths, or when it carries
+    // files any other way, which is refused; only the rest goes on to WebKit
+    fileprivate func interceptsPaste() -> Bool {
+        if let fileDrop, accepts(.general) {
+            _ = fileDrop.take(GhosttyCallbacks.pasteOffer(.general), kind: .paste, point: nil)
+            return true
+        }
+        guard Self.carriesFiles(.general) else { return false }
+        NSSound.beep()
+        return true
+    }
+
+    // WebKit's context-menu Paste runs its own editor command and never reaches paste:, so a page points that item at
+    // a forwarder that makes the paste selectors' decision and sends only the rest on to WebKit's own action
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard let item = menu.items.first(where: { $0.identifier == Self.webKitPaste }), let action = item.action else { return }
+        let paste = HtmlOverlayMenuPaste(view: self, target: item.target, action: action)
+        menuPaste = paste
+        item.target = paste
+        item.action = #selector(HtmlOverlayMenuPaste.paste(_:))
+    }
+
+    private static let webKitPaste = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierPaste")
 
     private static func carriesFiles(_ pasteboard: NSPasteboard) -> Bool {
         let promises = Set(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
@@ -138,5 +186,29 @@ final class HtmlOverlayWebView: WKWebView {
         onFocus?()
         onClick?()
         super.mouseDown(with: event)
+    }
+}
+
+/// HtmlOverlayMenuPaste stands in for WebKit's Paste item on a page. The item holds its target weakly,
+/// so the web view keeps it, and WebKit's own target and action stay strong here for every other paste.
+@MainActor
+private final class HtmlOverlayMenuPaste: NSObject, NSMenuItemValidation {
+    private weak var view: HtmlOverlayWebView?
+    private let target: AnyObject?
+    private let action: Selector
+
+    init(view: HtmlOverlayWebView, target: AnyObject?, action: Selector) {
+        self.view = view
+        self.target = target
+        self.action = action
+    }
+
+    @objc func paste(_ sender: NSMenuItem) {
+        if view?.interceptsPaste() == true { return }
+        NSApp.sendAction(action, to: target, from: sender)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.isEnabled
     }
 }

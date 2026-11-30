@@ -972,7 +972,8 @@ struct AppStoreTreeProjectionTests {
         session.splitSurface = SpySurface(paneToken: "right")
         #expect(store.controlTree().workspaces[0].sessions[0].htmlOverlays == nil)
 
-        let wide = HtmlOverlay(source: .file(path: "/tmp/a/wide.html", grantRoot: "/tmp/a"), navigation: true, javascript: true)
+        let wide = HtmlOverlay(source: .file(path: "/tmp/a/wide.html", grantRoot: "/tmp/a"), navigation: true, javascript: true,
+                               acceptFiles: true)
         let right = HtmlOverlay(source: .url(try #require(URL(string: "http://localhost:5173/"))), persistent: true,
                                 browse: true, clicked: true)
         let left = HtmlOverlay(source: .file(path: "/tmp/a/bare.html", grantRoot: nil), chromeless: true)
@@ -989,7 +990,7 @@ struct AppStoreTreeProjectionTests {
         #expect(node.htmlOverlays == [
             ControlHtmlOverlayNode(pane: nil, file: "/tmp/a/wide.html", cwd: "/tmp/a", state: "loading", error: nil,
                                    page: "/tmp/a/second.html", title: "Second", canGoBack: true, canGoForward: false,
-                                   navigation: true, javascript: true, id: wide.id.uuidString),
+                                   navigation: true, javascript: true, acceptFiles: true, id: wide.id.uuidString),
             ControlHtmlOverlayNode(pane: "left", file: "/tmp/a/bare.html", state: "loading", error: nil, chromeless: true,
                                    id: left.id.uuidString),
             ControlHtmlOverlayNode(pane: "right", url: "http://localhost:5173/", state: "failed", error: "not found",
@@ -1005,6 +1006,8 @@ struct AppStoreTreeProjectionTests {
         #expect(json.contains(#""persistent":true"#))
         #expect(json.contains(#""browse":false"#))
         #expect(json.contains(#""browse":true"#))
+        #expect(json.contains(#""acceptFiles":false"#))
+        #expect(json.contains(#""acceptFiles":true"#))
         #expect(json.components(separatedBy: #""clicked":true"#).count == 2)
         #expect(!json.contains(#""clicked":false"#))
     }
@@ -1013,6 +1016,7 @@ struct AppStoreTreeProjectionTests {
         let node = try JSONDecoder().decode(ControlHtmlOverlayNode.self, from: Data(
             #"{"url":"http://localhost:5173/","state":"loaded","javascript":false}"#.utf8))
         #expect(!node.browse)
+        #expect(!node.acceptFiles)
         #expect(node.hidden == nil)
         #expect(node.clicked == nil)
     }

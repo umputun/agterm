@@ -247,7 +247,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
     }
 
     /// offersFiles is whether `pb` holds a file URL a paste would turn into a path.
-    private static func offersFiles(_ pb: NSPasteboard) -> Bool {
+    static func offersFiles(_ pb: NSPasteboard) -> Bool {
         (pb.readObjects(forClasses: [NSURL.self]) as? [URL])?.contains { $0.isFileURL && !PasteOffer.urlText($0).isEmpty } ?? false
     }
 

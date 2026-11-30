@@ -30,6 +30,8 @@ public protocol ControlActions {
     func promoteCompanion(_ target: String?, placement: ControlCompanionPromotion, window: String?) async -> ControlResponse
     /// Hands out one attachment of the target page companion to another Mac.
     func attachCompanionPage(_ target: String?, window: String?) -> ControlResponse
+    /// Hands out one attachment to a Mac that says whether it shows a page taking dropped files.
+    func attachCompanionPage(_ target: String?, window: String?, acceptsFiles: Bool) -> ControlResponse
     /// Folds or unfolds a parent's companions in the sidebar tree.
     func setSessionExpansion(_ target: String?, window: String?, expanded: Bool) -> ControlResponse
     func selectSession(_ target: String?, window: String?) -> ControlResponse

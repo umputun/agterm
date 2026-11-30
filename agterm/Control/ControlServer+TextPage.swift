@@ -19,6 +19,15 @@ extension ControlServer {
         return ControlResponse(ok: false, error: OverlayHtmlError.logRemote)
     }
 
+    /// acceptFilesRefusal refuses an accepting page the placement rule hands to an attached Mac without `page.accept`, nil
+    /// otherwise: that Mac would hand an image pasted or dropped on the page to WebKit, its contents included.
+    func acceptFilesRefusal(in store: AppStore, sessionID id: UUID, options: ControlSessionOverlayOpenOptions) -> ControlResponse? {
+        guard options.acceptFiles, let session = store.session(withID: id),
+              let recipient = options.forwardedTo ?? store.pageRecipient(session, pane: options.pane),
+              store.presentationHub?.supports(PresentationHub.pageAcceptKind, owner: recipient) != true else { return nil }
+        return ControlResponse(ok: false, error: OverlayHtmlError.acceptRemote)
+    }
+
     /// openTextLink reads and validates the file off the main actor, then rechecks eligibility, since the session
     /// may have changed meanwhile.
     func openTextLink(_ link: LinkPolicy.TextLink, forward: Int? = nil, completion: @escaping @MainActor (Bool) -> Void) {

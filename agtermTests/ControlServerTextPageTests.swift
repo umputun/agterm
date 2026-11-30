@@ -60,7 +60,8 @@ final class ControlServerTextPageTests: XCTestCase {
     }
 
     @discardableResult
-    private func present(_ session: Session, liveText: Bool = false) throws -> (sink: PresenterSink, id: PresentationHub.SubscriberID) {
+    private func present(_ session: Session, liveText: Bool = false,
+                         accepting: Bool = false) throws -> (sink: PresenterSink, id: PresentationHub.SubscriberID) {
         for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) {
             ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: true), pane: pane)
             _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: pane)
@@ -68,6 +69,7 @@ final class ControlServerTextPageTests: XCTestCase {
         server.attachPresentationHub()
         let sink = PresenterSink()
         let kinds = PresentationHub.pageKinds + [PresentationHub.pageContentKind] + (liveText ? [PresentationHub.pageTextKind] : [])
+            + (accepting ? [PresentationHub.pageAcceptKind] : [])
         let id = try server.presentationHub.subscribe(
             session: session.id, hello: PresentationHello(version: 1, kinds: kinds, mode: .presenter), sink: sink
         ) { PresentationSnapshot(status: nil, hud: nil) }
@@ -98,6 +100,36 @@ final class ControlServerTextPageTests: XCTestCase {
         let tail = server.openSessionOverlay(session.id.uuidString, window: nil,
                                              options: options(big.path, log: TextLog(tail: 10, follow: false)))
         XCTAssertTrue(tail.ok, String(describing: tail.error))
+    }
+
+    func testAPresenterWithoutAcceptingPagesRefusesOneBeforeTheSlotIsTaken() throws {
+        let (_, session) = try addSession()
+        try present(session)
+        let page = stateDir.appendingPathComponent("drop.html")
+        try Data("<p>drop</p>".utf8).write(to: page)
+        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
+                                                       page: .file(path: page.path, grantRoot: nil), javascript: true, acceptFiles: true)
+
+        let refused = server.openSessionOverlay(session.id.uuidString, window: nil, options: options)
+
+        XCTAssertEqual(refused, ControlResponse(ok: false, error: OverlayHtmlError.acceptRemote))
+        XCTAssertNil(session.htmlOverlay)
+        XCTAssertTrue(session.remoteOverlays.slots.isEmpty)
+    }
+
+    func testAPresenterWithAcceptingPagesIsHandedOne() throws {
+        let (_, session) = try addSession()
+        let (sink, _) = try present(session, accepting: true)
+        let page = stateDir.appendingPathComponent("drop.html")
+        try Data("<p>drop</p>".utf8).write(to: page)
+        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
+                                                       page: .file(path: page.path, grantRoot: nil), javascript: true, acceptFiles: true)
+
+        let opened = server.openSessionOverlay(session.id.uuidString, window: nil, options: options)
+
+        XCTAssertTrue(opened.ok, String(describing: opened.error))
+        let request = sink.bodies.compactMap { if case .pageRequest(let request) = $0 { request } else { nil } }.last
+        XCTAssertEqual(request?.acceptFiles, true)
     }
 
     func testAnOlderPresenterRefusesALogPageAndTakesAPlainTextPage() throws {

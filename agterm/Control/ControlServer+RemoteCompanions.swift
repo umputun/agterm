@@ -22,6 +22,12 @@ enum RemoteCompanionRequest {
         }
     }
 
+    /// tooOld words the error for an origin whose CLI refused the command line.
+    func tooOld(on host: String) -> String {
+        if case .page(let options) = self, options.acceptFiles { return "the agterm on \(host) is too old for --accept-files" }
+        return "the agterm on \(host) is too old for companions"
+    }
+
     var command: Command {
         switch self {
         case .terminal: .sessionCompanionNew
@@ -56,7 +62,7 @@ enum RemoteCompanionRequest {
         case .replica, .image, .markdown, .text, .document, .unreadable, nil: break
         }
         let flags: [(Bool, String)] = [(options.navigation, "--navigation"), (options.javascript, "--js"),
-                                       (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
+                                       (options.acceptFiles, "--accept-files"), (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
                                        (options.browse, "--browse")]
         arguments += flags.filter(\.0).map(\.1)
         if let color = options.backgroundColor { arguments += ["--background-color", color] }
@@ -118,7 +124,7 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "invalid host")
         }
         if result.refusedArguments {
-            return ControlResponse(ok: false, error: "the agterm on \(host) is too old for companions")
+            return ControlResponse(ok: false, error: request.tooOld(on: host))
         }
         guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else {
             let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -259,15 +265,21 @@ extension ControlServer {
         return replicaPages[local]?.channel?.closed == false
     }
 
+    /// runPageAttach asks `host` for one attachment of its page session `session`, saying this Mac shows a page taking
+    /// dropped files. A far CLI predating that refuses the command line before sending anything, so the request then runs
+    /// once without it. Nil when `host` cannot be addressed.
+    func runPageAttach(_ session: String, host: String, controlPath: String? = nil) async -> RemoteCommandResult? {
+        let words = ["session", "overlay", "page-attach", "--target", session]
+        guard let declared = try? RemoteSession.controlCommand(host: host, arguments: words + ["--accept-files"], controlPath: controlPath),
+              let plain = try? RemoteSession.controlCommand(host: host, arguments: words, controlPath: controlPath) else { return nil }
+        let result = await remoteRunner.run(declared, deadline: Self.remoteCompanionDeadline)
+        guard result.refusedArguments else { return result }
+        return await remoteRunner.run(plain, deadline: Self.remoteCompanionDeadline)
+    }
+
     /// requestRemotePage asks `host` to hand over one attachment of its page session `originSession`.
     func requestRemotePage(_ originSession: String, host: String) async -> RemotePageHandover {
-        let argv: [String]
-        do {
-            argv = try RemoteSession.controlCommand(host: host, arguments: ["session", "overlay", "page-attach", "--target", originSession])
-        } catch {
-            return .refused("invalid host")
-        }
-        let result = await remoteRunner.run(argv, deadline: Self.remoteCompanionDeadline)
+        guard let result = await runPageAttach(originSession, host: host) else { return .refused("invalid host") }
         if result.refusedArguments {
             return .tooOld("the agterm on \(host) is too old for page companions")
         }

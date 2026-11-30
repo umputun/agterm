@@ -243,6 +243,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public internal(set) var navigation: Bool
     /// javascript lets the page run its own scripts; agterm's theme script runs either way.
     public let javascript: Bool
+    /// acceptFiles takes a `--js` file page's file drops and pastes from WebKit and hands the page their paths.
+    public let acceptFiles: Bool
     /// chromeless drops the identity strip: a file page, or a URL page on a loopback host whose frames stay on
     /// its origin, since nothing else names whose content it shows.
     public let chromeless: Bool
@@ -293,13 +295,13 @@ public struct HtmlOverlay: Equatable, Sendable {
     public var reloadTarget = HtmlReloadTarget.original
 
     public init(pageRow source: HtmlSource, options: ControlSessionOverlayOpenOptions) {
-        self.init(source: source, navigation: options.navigation, javascript: options.javascript, chromeless: options.chromeless,
-                  persistent: options.persistent, browse: options.browse)
+        self.init(source: source, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
+                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse)
     }
 
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and
     /// Forward its links cannot use.
-    public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, chromeless: Bool = false,
+    public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, chromeless: Bool = false,
                 persistent: Bool = false, browse: Bool = false, clicked: Bool = false, id: UUID = UUID(),
                 replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
                 imagePixels: ImagePixels? = nil) {
@@ -314,6 +316,7 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.markdownLinks = links
         self.navigation = navigation && (source.kind != .markdown || links != nil)
         self.javascript = javascript
+        self.acceptFiles = acceptFiles
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse

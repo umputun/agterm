@@ -73,7 +73,7 @@ struct RemotePresentationClientTests {
     static let blocked = PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil,
                                             changedAt: nil)
 
-    func makeClient(version: Int? = 1, observer: Bool = false) -> RemotePresentationClient {
+    func makeClient(version: Int? = 1, observer: Bool = false, acceptsFiles: Bool = false) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
@@ -116,7 +116,8 @@ struct RemotePresentationClientTests {
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
-                                        transport: transport, effects: effects, now: { clock.now }, observer: observer)
+                                        transport: transport, effects: effects, now: { clock.now }, observer: observer,
+                                        acceptsFiles: acceptsFiles)
     }
 
     func line(_ body: PresentationFrame.Body, gen: Int = 7, rev: Int) -> Data {
@@ -164,6 +165,20 @@ struct RemotePresentationClientTests {
         #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: RemotePresentationClient.observerKinds,
                                                        mode: .mirror)))
         #expect(RemotePresentationClient.observerKinds == [PresentationHub.companionsKind, PresentationHub.endedKind])
+    }
+
+    @Test(arguments: [false, true])
+    func aPresenterAdvertisesAcceptingPagesOnlyWhenItsRendererTakesThem(accepts: Bool) throws {
+        let client = makeClient(acceptsFiles: accepts)
+        client.start()
+
+        let hello = try #require(transport.links.first?.sent.first)
+        guard case .hello(let sent) = hello.body else {
+            Issue.record("\(hello.body)")
+            return
+        }
+        #expect(sent.kinds.contains(PresentationHub.pageAcceptKind) == accepts)
+        #expect(Set(sent.kinds).union([PresentationHub.pageAcceptKind]) == Set(PresentationHub.supportedKinds))
     }
 
     @Test func anObserverTakesOnlyTheMembershipAndAnswersNothingButPings() {
@@ -226,7 +241,7 @@ struct RemotePresentationClientTests {
     }
 
     @Test func startingLaunchesTheBridgeAndOpensWithHello() throws {
-        let client = makeClient()
+        let client = makeClient(acceptsFiles: true)
 
         client.start()
 

@@ -44,6 +44,11 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   A hosted test sending a ⌘ chord offers it to `window.performKeyEquivalent` first, as
   `HtmlPageTestCase.sendKey` does. Owner PRs skip the hosted job, so a hosted test that fails only on CI's
   macOS 26 first fails on the master push; a throwaway branch with a push-triggered workflow runs it there first.
+- Never pass a fake `NSDraggingInfo` to `WKWebView`'s own `performDragOperation`: the host exits with code 1 at
+  the start of the next test. Assert what agterm decides before handing over (`HtmlOverlayFileDrop.admits`, the
+  `draggingEntered` answer), as `HtmlOverlayFileDropTests` does.
+- A hosted `_killWebContentProcess` on a page's web view never reaches `webViewWebContentProcessDidTerminate`;
+  call the delegate method directly. The document is still alive then, so its scripts keep running.
 - Never stub `GhosttyApp`; its handler is the only crash record.
 - `AGTERM_HOSTED_TESTS=1`, set by the `agtermTests` scheme, renders `HostedTestPlaceholder`, skips the
   launch `NSApp.activate()`, and skips the scene task that assigns `appDelegate.library`; it stays nil.
