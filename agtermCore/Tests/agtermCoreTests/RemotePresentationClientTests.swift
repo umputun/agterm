@@ -74,7 +74,7 @@ struct RemotePresentationClientTests {
     static let blocked = PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil,
                                             changedAt: nil)
 
-    func makeClient(version: Int? = 1, observer: Bool = false, acceptsFiles: Bool = false,
+    func makeClient(version: Int? = 1, observer: Bool = false, activeMirror: Bool = false, acceptsFiles: Bool = false,
                     kinds: [String]? = nil, device: PresentationDevice? = nil) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
@@ -119,7 +119,7 @@ struct RemotePresentationClientTests {
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
-                                        transport: transport, effects: effects, now: { clock.now }, observer: observer,
+                                        transport: transport, effects: effects, now: { clock.now }, observer: observer, activeMirror: activeMirror,
                                         acceptsFiles: acceptsFiles, kinds: kinds, device: device)
     }
 
@@ -182,6 +182,37 @@ struct RemotePresentationClientTests {
         }
         #expect(sent.kinds.contains(PresentationHub.pageAcceptKind) == accepts)
         #expect(Set(sent.kinds).union([PresentationHub.pageAcceptKind]) == Set(PresentationHub.supportedKinds))
+    }
+
+    @Test func aDesktopHelloCarriesNoPhoneKind() throws {
+        let client = makeClient(acceptsFiles: true)
+        client.start()
+
+        guard case .hello(let sent)? = transport.links.first?.sent.first?.body else {
+            Issue.record("no hello")
+            return
+        }
+        #expect(!sent.kinds.contains(PresentationHub.asksOnlyKind))
+        #expect(sent.mode == .presenter)
+    }
+
+    @Test func anActiveMirrorReportsLeadsAndAnswersButNeverAsksForTheRole() {
+        let client = makeClient(activeMirror: true, kinds: PresentationHub.phoneKinds)
+        let pane = UUID()
+        recorder.leads = [pane]
+        client.start()
+        #expect(transport.links[0].sent.first?.body == .hello(PresentationHello(version: PresentationCodec.version,
+                                                                                kinds: PresentationHub.phoneKinds, mode: .mirror)))
+        connect(client, mode: .presenter, kinds: PresentationHub.phoneKinds)
+        transport.deliver(line(.presenterVacant, rev: 2))
+        transport.deliver(line(.askRequest(Self.handedOver), rev: 3))
+        let answer = PresentationFrame.Body.askResolve(PresentationAskAnswer(id: Self.handedOver.id, owner: Self.handedOver.owner, button: "yes"))
+        client.answer(answer)
+
+        #expect(recorder.asks.map(\.id) == [Self.handedOver.id])
+        #expect(transport.links[0].sent.map(\.body).dropFirst()
+            == [.leadReport(PresentationLeadReport(leaders: [pane])), answer])
+        #expect(client.claimsLead)
     }
 
     @Test func anObserverTakesOnlyTheMembershipAndAnswersNothingButPings() {

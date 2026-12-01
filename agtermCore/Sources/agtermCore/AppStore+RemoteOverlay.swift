@@ -48,7 +48,7 @@ extension AppStore {
         guard session.remoteOverlays.slot(pane) == nil, !localOverlayHolds(pane, in: session) else { return .slotTaken }
         let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
         if case .some(nil) = identity { return .paneMissing }
-        let owner = remoteRecipient(session, paneIdentity: identity.flatMap { $0 })
+        let owner = remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .overlay)
         guard owner != nil || headless else { return .notPresented }
         guard let frame = try? OverlayJobFrame.context(context).line(),
               frame.count <= PresentationCodec.maxFrameBytes else { return .tooLarge }
@@ -90,7 +90,7 @@ extension AppStore {
     @discardableResult
     func offerPendingOverlay(_ slot: RemoteOverlaySlot, in session: Session) -> Bool {
         guard slot.owner == nil, slot.page == nil, var request = slot.request, let hub = presentationHub, let jobs = overlayJobs,
-              let owner = pendingRecipient(session, paneIdentity: request.pane?.identity) else { return false }
+              let owner = pendingRecipient(session, paneIdentity: request.pane?.identity, for: .overlay) else { return false }
         let token = UUID().uuidString
         guard jobs.offer(slot.job, owner: owner, token: token) else { return false }
         trackingSlots(of: session) {

@@ -126,7 +126,7 @@ extension AppStore {
     /// remotely. False when playback must stay on this Mac.
     public func presentStatusSoundRemotely(_ sound: PresentationSound, in session: Session, pane: StatusPane?) -> Bool {
         guard let hub = presentationHub, case .identity(let identity) = session.presentationPane(ofStatus: pane),
-              let owner = remoteRecipient(session, paneIdentity: identity) else { return false }
+              let owner = remoteRecipient(session, paneIdentity: identity, for: .statusSound) else { return false }
         return hub.send(.sound(sound), toOwner: owner)
     }
 }

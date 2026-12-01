@@ -328,7 +328,7 @@ extension AppStore {
     /// next work to an attached Mac; nil for any other pane and when it does not.
     func remotelyPresented(_ session: Session, pane: UUID?) -> Bool? {
         guard let pane, pane == session.paneIdentity || pane == session.splitPaneIdentity,
-              remoteRecipient(session, paneIdentity: pane) != nil else { return nil }
+              remoteRecipient(session, paneIdentity: pane, for: .overlay) != nil else { return nil }
         return true
     }
 
