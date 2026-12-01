@@ -686,8 +686,16 @@ html, body { overflow: hidden; }
     }
     setCur(els[Math.max(0, Math.min(els.length - 1, i + dir))]);
   };
-  // the box the paging keys move, the one at the middle of the view, null for the window
-  const pageBox = () => scrollerAt(frame.clientWidth / 2, frame.clientHeight / 2, (el) => canScroll(el, 0, 1) || canScroll(el, 0, -1));
+  // the paging keys move the window (null), or the outermost box at the middle of the view when the window does not
+  // scroll; a box inside either is left to the wheel, since paging would stop in it
+  const pageBox = () => {
+    if (dom.scrollHeight(dom.documentElement(doc)) > win.innerHeight + 1) return null;
+    let box = null;
+    for (let el = dom.elementFromPoint(doc, frame.clientWidth / 2, frame.clientHeight / 2); el; el = dom.parentElement(el)) {
+      if (!isRoot(el) && (canScroll(el, 0, 1) || canScroll(el, 0, -1))) box = el;
+    }
+    return box;
+  };
   const boxEls = (box) => navEls().filter((el) => !box || dom.contains(box, el));
   // after keyboard paging the current element follows the view, or the next j, k or Enter would act off screen
   const followView = (box) => {
