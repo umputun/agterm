@@ -616,6 +616,8 @@ class TestHtmlAnchors(unittest.TestCase):
             ('<meta http-equiv="Refresh" content="0;url=x">', True),
             ('<meta http-equiv="content-type" content="text/html">', False),
             ('<base href="x">', True),
+            ('<model src="x">', True),
+            ('<MODEL environmentmap="x">', True),
         ]
         for tag, removed in cases:
             out, anchors = HtmlAnchors(tag + "\n<p>x</p>", "N").stamp()

@@ -44,7 +44,7 @@ MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
 HTML_EXT = {".html", ".htm"}
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 LINK_HINTS = {"preconnect", "dns-prefetch", "prefetch", "preload", "modulepreload", "prerender"}
-HINT_TAG = re.compile(r"<(link|meta|base|iframe)(?=[\t\n\f\r />])", re.IGNORECASE)
+HINT_TAG = re.compile(r"<(link|meta|base|model|iframe)(?=[\t\n\f\r />])", re.IGNORECASE)
 HINT_PASSES = 5
 HINT_SCAN_BUDGET = 4
 CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
@@ -320,7 +320,7 @@ class HtmlAnchors(HTMLParser):
         # the browser keeps the first of duplicated attributes
         for name, value in attrs:
             first.setdefault(name, value.lower())
-        if tag == "base":
+        if tag in {"base", "model"}:
             return True
         if tag == "iframe":
             return "srcdoc" in first

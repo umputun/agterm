@@ -126,6 +126,6 @@ When `AGTERM_WINDOW_ID` is missing or stale, `tree` can miss the session, and th
 
 Markdown images in the reviewed document load from wherever they point, network included.
 
-`--render` leaves out remote images, fonts, stylesheets and frames, and anything a script would have built. It can drop a tag that looks like a load hint even where the page shows it as text, for example inside a `textarea`. A frame embedded with `srcdoc` shows as an empty box of the default size. Text in the page cannot be selected and its links are not followed.
+`--render` leaves out remote images, fonts, stylesheets and frames, and anything a script would have built. It can drop a tag that looks like a load hint even where the page shows it as text, for example inside a `textarea`. A frame embedded with `srcdoc` shows as an empty box of the default size. Text in the page cannot be selected and its links are not followed. Page Up/Down, Space, Home and End scroll the window only: on a page whose content scrolls in a box of its own, use the wheel or `j`/`k`.
 
 In a rendered review, making the panel smaller can clip an open editor, and scrolling with the wheel can carry one out of view. Elements a narrow panel hides keep their notes and cards in boxes at the top left, where they can cover each other; `n`, `m`, `u` and `i` bring one to the front.

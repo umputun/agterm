@@ -93,7 +93,7 @@ Launch, backup, exit codes, `--pane`, `--size`, `--title` and `--notes` work as 
 The page shows in a sandboxed frame as a static preview: its scripts do not run and no connection is made for it,
 so remote images, fonts, stylesheets and frames are missing, and a page built by script shows only its static
 markup. Inline CSS and `data:` images and fonts render. Text cannot be selected, links are not followed, hover
-effects do not show, and every `<details>` is opened. Tags that could load past the preview (`base`, a meta
+effects do not show, and every `<details>` is opened. Tags that could load past the preview (`base`, `model`, a meta
 refresh, `link` hints such as `preload`) are removed, also where the page only shows them as text, and an embedded
 `srcdoc` frame shows as an empty box. A page that still forms such a tag after a few passes exits 1 before anything opens.
 

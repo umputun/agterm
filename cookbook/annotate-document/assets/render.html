@@ -105,9 +105,10 @@ html, body { overflow: hidden; }
   const dom = {};
   for (const [proto, names] of [
     [Node.prototype, ['contains', 'parentElement']],
-    [Element.prototype, ['clientHeight', 'clientWidth', 'getAttribute', 'getBoundingClientRect', 'getClientRects', 'hasAttribute',
-      'removeAttribute', 'scrollBy', 'scrollHeight', 'scrollIntoView', 'scrollLeft', 'scrollTo', 'scrollTop', 'scrollWidth',
+    [Element.prototype, ['clientHeight', 'clientLeft', 'clientTop', 'clientWidth', 'getAttribute', 'getBoundingClientRect', 'getClientRects', 'hasAttribute',
+      'removeAttribute', 'scrollBy', 'scrollHeight', 'scrollIntoView', 'scrollLeft', 'scrollTop', 'scrollWidth',
       'setAttribute', 'tagName']],
+    [HTMLElement.prototype, ['offsetHeight', 'offsetWidth']],
     [Document.prototype, ['body', 'createElement', 'createTreeWalker', 'documentElement', 'elementFromPoint', 'fonts', 'head',
       'querySelector', 'querySelectorAll']],
   ]) {
@@ -217,7 +218,13 @@ html, body { overflow: hidden; }
     if (!el) { scrollBox(s, node); return; }
     // instant, since the rects below and in revealEditor are read right after it, even on a smooth-scrolling page
     dom.scrollIntoView(el, {block, behavior: 'instant'});
+    raise(s);
+    if (outOfView(dom.getBoundingClientRect(el))) parked.add(s);
     place();
+    if (parked.has(s)) {
+      if (s.classList.contains('tall')) scrollBox(s, node);
+      return;
+    }
     // the box hangs below its element, so it can end past the view; scroll it in, never past the element's top
     const over = s.getBoundingClientRect().bottom - floatEl.getBoundingClientRect().bottom + 8;
     const room = dom.getBoundingClientRect(el).top - 8;
@@ -261,6 +268,9 @@ html, body { overflow: hidden; }
   // notes float under their elements and each has a gutter mark spanning it. The frame runs no script and
   // sends the parent no scroll events, so every parent action that scrolls or changes notes calls schedule()
   const marks = new Map();
+  // the boxes of elements a jump could not scroll into view, such as a toast a script would slide in
+  const parked = new WeakSet();
+  const outOfView = (r) => r.height > 0 && (r.bottom <= 0 || r.top >= floatEl.clientHeight);
   // an editor that opened out of view; end is where its slot ends, measured from the top of its element
   let lifted = null;
   const isPinned = (el) => {
@@ -285,7 +295,9 @@ html, body { overflow: hidden; }
       setTall(s);
       // scrolling brings nothing below a pinned element into view
       const floor = el && isPinned(el) ? h : Math.max(h, below);
-      return {s, el, r: el && dom.getBoundingClientRect(el), sw: s.offsetWidth, sh: s.offsetHeight, floor};
+      const r = el && dom.getBoundingClientRect(el);
+      if (!el || !outOfView(r)) parked.delete(s);
+      return {s, el, r, sw: s.offsetWidth, sh: s.offsetHeight, floor};
     });
     const leftOf = (r, sw) => Math.round(Math.max(8, Math.min(r.left, w - sw - 8)));
     const inView = (r) => r.bottom > 0 && r.top < h;
@@ -303,7 +315,7 @@ html, body { overflow: hidden; }
     const fixed = [];
     const placed = [];
     const hit = (over, l, sw, t, sh) => over.find((p) => l < p.r && p.l < l + sw && t < p.b && p.t < t + sh);
-    const shown = rows.filter(({s, el}) => el && !(s.classList.contains('off') && !s.querySelector('.editor')));
+    const shown = rows.filter(({s, el}) => el && !parked.has(s) && !(s.classList.contains('off') && !s.querySelector('.editor')));
     // the file-level block and the boxes of elements no longer in the page keep their places at the top
     if (fileSlot.offsetHeight) {
       const l = topEl.offsetLeft + fileSlot.offsetLeft;
@@ -371,7 +383,8 @@ html, body { overflow: hidden; }
         s.style.left = '8px';
         continue;
       }
-      const top = stacked.has(s) ? stacked.get(s) : alone(r, sh, floor);
+      const free = stacked.has(s) ? stacked.get(s) : alone(r, sh, floor);
+      const top = parked.has(s) ? Math.max(0, Math.min(r.bottom + 4, h - sh - 8)) : free;
       s.style.top = Math.round(top) + 'px';
       s.style.left = leftOf(r, sw) + 'px';
       let m = marks.get(s);
@@ -686,45 +699,43 @@ html, body { overflow: hidden; }
     }
     setCur(els[Math.max(0, Math.min(els.length - 1, i + dir))]);
   };
-  // the paging keys move the window (null), or the outermost box at the middle of the view when the window does not
-  // scroll; a box inside either is left to the wheel, since paging would stop in it
-  const pageBox = () => {
-    if (dom.scrollHeight(dom.documentElement(doc)) > win.innerHeight + 1) return null;
-    let box = null;
-    for (let el = dom.elementFromPoint(doc, frame.clientWidth / 2, frame.clientHeight / 2); el; el = dom.parentElement(el)) {
-      if (!isRoot(el) && (canScroll(el, 0, 1) || canScroll(el, 0, -1))) box = el;
+  // the elements that show some part of themselves; one inside a box can be scrolled or clipped out of it
+  const shownEls = () => navEls().filter((el) => {
+    const r = dom.getBoundingClientRect(el);
+    let [left, right, top, bottom] = [Math.max(0, r.left), Math.min(frame.clientWidth, r.right), Math.max(0, r.top), Math.min(frame.clientHeight, r.bottom)];
+    for (let e = dom.parentElement(el); e && !isRoot(e) && left < right && top < bottom; e = dom.parentElement(e)) {
+      const s = win.getComputedStyle(e);
+      if (s.display === 'inline' || !(e instanceof win.HTMLElement)) continue;
+      const b = dom.getBoundingClientRect(e);
+      // client sizes are in the box's own pixels, which a transform scales
+      const [sx, sy] = [b.width / dom.offsetWidth(e) || 0, b.height / dom.offsetHeight(e) || 0];
+      const [x, y] = [b.left + dom.clientLeft(e) * sx, b.top + dom.clientTop(e) * sy];
+      if (s.overflowX !== 'visible') [left, right] = [Math.max(left, x), Math.min(right, x + dom.clientWidth(e) * sx)];
+      if (s.overflowY !== 'visible') [top, bottom] = [Math.max(top, y), Math.min(bottom, y + dom.clientHeight(e) * sy)];
     }
-    return box;
+    return left < right && top < bottom;
+  });
+  // after keyboard paging the current element is one in view, or none, as the next j, k or Enter would act off screen
+  const pageTo = (top, pick) => {
+    if (!win) return;
+    // instant, so the new view is measured even on a page that sets scroll-behavior: smooth
+    win.scrollTo({top, behavior: 'instant'});
+    const el = pick(shownEls());
+    if (!el && cur) {
+      setAttr(cur, 'data-webrev-cur', false);
+      cur = null;
+      markSlot();
+    }
+    setCur(el, false);
   };
-  const boxEls = (box) => navEls().filter((el) => !box || dom.contains(box, el));
-  // after keyboard paging the current element follows the view, or the next j, k or Enter would act off screen
-  const followView = (box) => {
-    const h = frame.clientHeight;
-    const r = box ? dom.getBoundingClientRect(box) : {top: 0, bottom: h};
-    const from = Math.max(0, r.top);
-    const to = Math.min(h, r.bottom);
-    const top = (el) => dom.getBoundingClientRect(el).top;
-    const els = boxEls(box);
-    const shown = els.find((el) => top(el) >= from && top(el) < to) || els.findLast((el) => top(el) < from);
-    if (shown) setCur(shown, false);
-  };
+  const pageEnd = () => dom.scrollHeight(dom.documentElement(doc)) - win.innerHeight;
+  const first = (els) => els[0];
+  const last = (els) => els.at(-1);
   const pageBy = (dir) => {
     if (!win) return;
-    const box = pageBox();
-    // instant, so followView measures the new view even on a page that sets scroll-behavior: smooth
-    const to = {top: dir * (box ? dom.clientHeight(box) : frame.clientHeight) * 0.9, behavior: 'instant'};
-    if (box) dom.scrollBy(box, to); else win.scrollBy(to);
-    schedule();
-    const end = box ? !canScroll(box, 0, 1) : win.scrollY >= dom.scrollHeight(dom.documentElement(doc)) - win.innerHeight - 1;
-    if (dir > 0 && end) setCur(boxEls(box).pop(), !!box); else followView(box);
-  };
-  const pageTo = (end) => {
-    const box = pageBox();
-    const to = {top: end ? dom.scrollHeight(box || dom.documentElement(doc)) : 0, behavior: 'instant'};
-    if (box) dom.scrollTo(box, to); else win.scrollTo(to);
-    schedule();
-    // a box can reach past the view, so its first or last element is scrolled in
-    setCur(boxEls(box).at(end ? -1 : 0), !!box);
+    const top = win.scrollY + dir * frame.clientHeight * 0.9;
+    const atEnd = top >= pageEnd() - 1;
+    pageTo(top, atEnd ? last : (els) => els.find((el) => dom.getBoundingClientRect(el).top >= 0) || last(els));
   };
 
   document.addEventListener('keydown', (ev) => {
@@ -735,10 +746,8 @@ html, body { overflow: hidden; }
     if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); moveCur(-1); }
     if (ev.key === 'PageDown' || (ev.key === ' ' && !ev.shiftKey)) { ev.preventDefault(); pageBy(1); }
     if (ev.key === 'PageUp' || (ev.key === ' ' && ev.shiftKey)) { ev.preventDefault(); pageBy(-1); }
-    if ((ev.key === 'Home' || ev.key === 'End') && win) {
-      ev.preventDefault();
-      pageTo(ev.key === 'End');
-    }
+    if (ev.key === 'Home') { ev.preventDefault(); pageTo(0, first); }
+    if (ev.key === 'End') { ev.preventDefault(); if (win) pageTo(pageEnd(), last); }
     if ((ev.key === 'Enter' || ev.key === 'a') && cur && keyEl(keyOf(cur))) { ev.preventDefault(); openEditor(keyOf(cur)); }
     if (ev.key === 'f' || ev.key === 'A') { ev.preventDefault(); fileNote(); }
     if (ev.key === 't') { ev.preventDefault(); openToc(); }
