@@ -186,3 +186,8 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   connecting. Both runners recovered once Eugene allowed the pending authorization, with the same stale
   session host and the same `testmanagerd` still running, so neither needs a restart. SIP refuses
   `launchctl kickstart -k` on `testmanagerd`. [Unverified] which authorization that was.
+  One measured cause (2026-11-30) is a pending authentication request: coreauthd logged `evaluatePolicy:2` with
+  the option `2 = "Enable UI Automation"` for `/usr/libexec/testmanagerd` in the timed-out run's window, and
+  tccd logged no `-67034`. `automationmodetool` with no argument says whether Automation Mode needs
+  authentication. When that request is in the log (subsystem `com.apple.LocalAuthentication`), ask Eugene to be at the
+  keyboard for the retry; the next run with him there passed.
