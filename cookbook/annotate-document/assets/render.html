@@ -1,0 +1,729 @@
+<!doctype html>
+<html data-style="__WEBREV_STYLE__">
+<head>
+<meta charset="utf-8">
+<title>__WEBREV_TITLE__</title>
+<style>
+/*__WEBREV_CSS__*/</style>
+<style>
+html, body { overflow: hidden; }
+:root { --top: 33px; --bottom: 0px; }
+[data-style="terminal"] { --top: 0px; --bottom: 22px; }
+#wrap { position: fixed; top: var(--top); bottom: var(--bottom); left: 0; right: 0; display: flex; }
+#stage { position: relative; flex: 1; min-width: 0; display: flex; background: var(--agterm-background, #fff); }
+#rail { position: relative; width: 14px; flex: none; overflow: clip; background: var(--bar); border-right: 1px solid var(--hairline); }
+.mark { position: absolute; left: 3px; width: 7px; border-radius: 3px; background: var(--accent); cursor: pointer; }
+.mark.off { opacity: 0.35; }
+#view { position: relative; flex: 1; min-width: 0; }
+#frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+#cap { position: absolute; inset: 0; cursor: pointer; }
+#float { position: absolute; inset: 0; overflow: clip; pointer-events: none; z-index: 2; font-size: 14px; line-height: 1.45; }
+/* notes take the light or dark webrev palette of the page under them; derived colors are redeclared here, since
+   a custom property resolves its var() where it is declared and :root's copies follow the agterm theme */
+#float.light, #float.dark {
+  --accent: #3d7fd9; --warn: #c99a1e; --bad: #c8463c; --link: #3fb5c0; --done: #5fb36a; --page: var(--bg);
+  --muted: color-mix(in srgb, var(--fg) 55%, transparent); --faint: color-mix(in srgb, var(--fg) 32%, transparent);
+  --rule: color-mix(in srgb, var(--fg) 13%, transparent); --hairline: var(--rule);
+  --surface: color-mix(in srgb, var(--fg) 5%, var(--page)); --hover: color-mix(in srgb, var(--fg) 4%, transparent);
+  --current: color-mix(in srgb, var(--accent) 10%, transparent); --code: color-mix(in srgb, #e07a6e 75%, var(--fg));
+}
+#float.light { color-scheme: light; --bg: #fff; --fg: #1f1f1f; }
+#float.dark { color-scheme: dark; --bg: #1e1e1e; --fg: #d4d4d4; }
+#float .slot { position: absolute; margin: 0; width: min(460px, calc(100% - 16px)); pointer-events: auto; color: var(--fg); }
+#float .slot.off:not(:has(.editor)) { display: none; }
+#float .slot.front { z-index: 1; }
+#float .slot-head { display: none; }
+#float .slot.loose .slot-head { display: block; }
+#top { position: absolute; top: 8px; left: 8px; right: 8px; pointer-events: none; }
+#top .slot { position: relative; }
+#file-slot:not(:has(.note, .editor, .agent-note)) { display: none; }
+#file-slot { margin-bottom: 8px; }
+/* taller than the view it scrolls on its own; the padding keeps a missing card's outline from being clipped */
+#float .slot.tall {
+  max-height: calc(100vh - var(--top) - var(--bottom) - 10px); overflow-y: auto;
+  width: calc(min(460px, 100% - 16px) + 6px); padding: 3px; margin: -3px 0 5px -3px;
+}
+.slot { margin: 0 0 12px; }
+.slot-head { font-size: 12px; color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-head:hover { color: var(--fg); }
+.slot.cur > .slot-head { color: var(--fg); }
+#float .note, #float .editor, #float .agent-note { margin: 0 0 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+[data-style="terminal"] #float { font-size: inherit; }
+/* the terminal look draws a note with no fill; floating over the author's page it needs webrev's own page color behind it */
+[data-style="terminal"] #float :is(.note, .agent-note) { background: var(--page); }
+[data-style="terminal"] .slot-head { font-size: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <span class="path" id="path"></span>
+  <span id="error"></span>
+  <span class="spacer"></span>
+  <button type="button" id="inbox-btn" hidden>Inbox <span class="n">0</span><span class="key">i</span></button>
+  <button type="button" id="count">Notes <span class="n">0</span><span class="key">m</span></button>
+  <button type="button" id="toc-btn">Contents<span class="key">t</span></button>
+  <button type="button" id="file-btn">File note<span class="key">f</span></button>
+  <button type="button" id="float-btn">Hide notes<span class="key">s</span></button>
+  <button type="button" id="cancel-btn">Cancel<span class="key">esc</span></button>
+  <button type="button" id="submit-btn" class="primary" disabled>Submit<span class="key">⌘↵</span></button>
+</header>
+<div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list"></div></div></div>
+<div id="wrap">
+  <div id="stage">
+    <div id="rail"></div>
+    <div id="view">
+      <iframe id="frame" sandbox="allow-same-origin" title="rendered page" tabindex="-1"></iframe>
+      <div id="cap"></div>
+      <div id="float">
+        <div id="top"><div id="file-slot" class="slot"><div class="cards"></div><div class="mine"></div></div></div>
+        <div id="slots"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="application/json" id="doc-data">__WEBREV_DATA__</script>
+<script>
+(() => {
+/*__WEBREV_SHARED__*/
+
+  const frame = document.getElementById('frame');
+  const cap = document.getElementById('cap');
+  const floatEl = document.getElementById('float');
+  const slotsEl = document.getElementById('slots');
+  const topEl = document.getElementById('top');
+  const rail = document.getElementById('rail');
+  const floatBtn = document.getElementById('float-btn');
+  // the note last jumped to, which n and p step from; a file note moves no element, so cur alone cannot tell
+  let notePos = null;
+  let hover = null;
+
+  // filled once the frame has parsed the stamped document
+  let doc = null;
+  let win = null;
+  const rangeOf = new Map();
+  const keyEls = new Map();
+  const keyOf = (el) => { const r = rangeOf.get(el); return r ? r.ls + '-' + r.le : null; };
+  const lsOf = (k) => Number(k.split('-')[0]);
+  const leOf = (k) => Number(k.split('-')[1]);
+  const depth = (el) => { let d = 0; for (let p = el.parentElement; p; p = p.parentElement) d++; return d; };
+  // elements sharing a line range are named and reached by the most specific one, the first on a tie
+  const visible = (el) => el.getClientRects().length > 0;
+  const keyEl = (key) => (keyEls.get(key) || []).filter(visible).reduce((best, el) => (!best || depth(el) > depth(best) ? el : best), null);
+
+  // a candidate end line counts only when the browser applied that end tag: its marker comment sits outside the
+  // element, and every anchor stamped before the end tag lies inside it
+  const mapAnchors = () => {
+    const byIndex = new Map();
+    for (const el of doc.querySelectorAll('[data-webrev-a]')) {
+      const i = Number(el.getAttribute('data-webrev-a'));
+      if (Number.isInteger(i) && i >= 0 && i < data.anchors.length && !byIndex.has(i)) byIndex.set(i, el);
+    }
+    const marks = new Map();
+    const re = new RegExp('^webrev-' + data.nonce + '-e(\\d+)$');
+    const walk = doc.createTreeWalker(doc, NodeFilter.SHOW_COMMENT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const m = re.exec(n.data);
+      if (!m) continue;
+      const i = Number(m[1]);
+      marks.set(i, marks.has(i) ? null : n);
+    }
+    data.anchors.forEach((a, i) => {
+      const el = byIndex.get(i);
+      if (!el) return;
+      let le = a.te;
+      const mark = marks.get(i);
+      if (a.ce !== null && mark && !el.contains(mark)) {
+        let inside = true;
+        for (let j = i + 1; j < a.hi && inside; j++) inside = byIndex.has(j) && el.contains(byIndex.get(j));
+        if (inside) le = a.ce;
+      }
+      rangeOf.set(el, {ls: a.ls, le, i});
+      const key = a.ls + '-' + le;
+      if (!keyEls.has(key)) keyEls.set(key, []);
+      keyEls.get(key).push(el);
+    });
+  };
+
+  const NAV = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TR', 'PRE', 'BLOCKQUOTE', 'FIGURE', 'DT', 'DD', 'SUMMARY', 'IMG']);
+  // read on every use, since a resize can hide elements and show others
+  const navEls = () => Array.from(rangeOf.keys()).filter((el) => NAV.has(el.tagName) && visible(el));
+  const headings = () => navEls().filter((el) => /^H[1-6]$/.test(el.tagName));
+  const PAGE_ROOTS = new Set(['HTML', 'HEAD', 'BODY']);
+
+  // outlines live in a style element of the frame, so no author inline style is touched
+  const injectStyle = () => {
+    const cs = getComputedStyle(document.documentElement);
+    const color = (v, fallback) => cs.getPropertyValue(v).trim() || fallback;
+    const st = doc.createElement('style');
+    st.textContent =
+      '[data-webrev-hover]{outline:1px dashed color-mix(in srgb, ' + color('--accent', '#3d7fd9') + ' 60%, transparent) !important;outline-offset:2px !important}' +
+      '[data-webrev-noted][data-webrev-hidden]{outline:2px dashed ' + color('--warn', '#c99a1e') + ' !important;outline-offset:2px !important}' +
+      '[data-webrev-cur]{outline:1px solid color-mix(in srgb, ' + color('--accent', '#3d7fd9') + ' 70%, transparent) !important;outline-offset:2px !important}';
+    (doc.head || doc.documentElement).appendChild(st);
+    // agterm gives its theme variables and default look to the overlay page only, so the frame gets copies;
+    // :where and first place in head let every author rule win, as agterm's own default does
+    const names = ['--agterm-background', '--agterm-foreground'].concat(Array.from({length: 16}, (_, i) => '--agterm-color-' + i));
+    const vars = names.map((n) => [n, cs.getPropertyValue(n).trim()]).filter(([, v]) => v);
+    if (!vars.length) return;
+    const theme = doc.createElement('style');
+    theme.textContent = ':where(:root){' + vars.map(([n, v]) => n + ':' + v).join(';') +
+      ';color-scheme:' + cs.colorScheme + ';background:var(--agterm-background);color:var(--agterm-foreground)}';
+    const into = doc.head || doc.documentElement;
+    into.insertBefore(theme, into.firstChild);
+  };
+
+  const setAttr = (el, name, on) => { if (on) el.setAttribute(name, ''); else el.removeAttribute(name); };
+
+  const markSlot = () => {
+    for (const s of slotsEl.children) s.classList.toggle('cur', s.dataset.key === keyOf(cur));
+  };
+  let floatsOff = false;
+  const showFloats = (on) => {
+    floatsOff = !on;
+    for (const s of floatEl.querySelectorAll('.slot')) s.classList.toggle('off', floatsOff);
+    floatBtn.firstChild.textContent = floatsOff ? 'Show notes' : 'Hide notes';
+  };
+  // the file-level block and a loose box never move with the page, so what is past their edge is reached inside
+  const scrollBox = (box, node) => {
+    place();
+    const r = node.getBoundingClientRect();
+    const v = box.getBoundingClientRect();
+    if (r.top < v.top + 3 || r.height > v.height - 6) box.scrollTop += r.top - v.top - 3;
+    else if (r.bottom > v.bottom - 3) box.scrollTop += r.bottom - v.bottom + 3;
+  };
+  // scrolls the page to a note's element; a hidden note is shown, since jumping to it asks for it
+  const showAt = (node, block) => {
+    const s = node.closest('.slot');
+    if (!s) return;
+    s.classList.remove('off');
+    const el = s.dataset.key && keyEl(s.dataset.key);
+    if (!el) { scrollBox(s, node); return; }
+    // instant, since the rects below and in revealEditor are read right after it, even on a smooth-scrolling page
+    el.scrollIntoView({block, behavior: 'instant'});
+    place();
+    // the box hangs below its element, so it can end past the view; scroll it in, never past the element's top
+    const over = s.getBoundingClientRect().bottom - floatEl.getBoundingClientRect().bottom + 8;
+    const room = el.getBoundingClientRect().top - 8;
+    if (over <= 0 || room <= 0) return;
+    win.scrollBy({top: Math.min(over, room), behavior: 'instant'});
+    place();
+  };
+  // under an element as tall as the view a box shows only once the element's top is scrolled off
+  const reveal = (node, block) => {
+    showAt(node, block);
+    const r = node.getBoundingClientRect();
+    const v = floatEl.getBoundingClientRect();
+    const by = Math.min(r.bottom - v.bottom + 8, r.top - v.top - 8);
+    if (by <= 0) return;
+    win.scrollBy({top: by, behavior: 'instant'});
+    place();
+  };
+  const probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  // a canvas resolves any css color form, color-mix and color() included; null for a transparent one
+  const isLight = (color) => {
+    probe.clearRect(0, 0, 1, 1);
+    probe.fillStyle = color;
+    probe.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
+    return a ? (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.5 : null;
+  };
+  const matchPage = () => {
+    let page = null;
+    for (const el of [doc.body, doc.documentElement]) {
+      if (el && page === null) page = isLight(win.getComputedStyle(el).backgroundColor);
+    }
+    if (page === null) page = true;
+    if (page === isLight(getComputedStyle(document.body).backgroundColor)) return;
+    floatEl.classList.add(page ? 'light' : 'dark');
+  };
+  // notes float under their elements and each has a gutter mark spanning it. The frame runs no script and
+  // sends the parent no scroll events, so every parent action that scrolls or changes notes calls schedule()
+  const marks = new Map();
+  // an editor that opened out of view; end is where its slot ends, measured from the top of its element
+  let lifted = null;
+  const isPinned = (el) => {
+    for (let e = el; e; e = e.parentElement) if (/^(fixed|sticky)$/.test(win.getComputedStyle(e).position)) return true;
+    return false;
+  };
+  const place = () => {
+    const w = floatEl.clientWidth;
+    const h = floatEl.clientHeight;
+    const below = doc ? doc.documentElement.scrollHeight - win.scrollY : h;
+    const setTall = (s, fixed) => {
+      const tall = s.classList.contains('tall');
+      s.classList.toggle('tall', fixed && s.scrollHeight - (tall ? 6 : 0) > h - 16);
+    };
+    setTall(fileSlot, true);
+    let y = topEl.offsetHeight ? topEl.offsetTop + topEl.offsetHeight + 6 : 8;
+    const seen = new Set();
+    // every size and rect is read before any position is written
+    const rows = Array.from(slotsEl.children, (s) => {
+      const el = keyEl(s.dataset.key);
+      s.classList.toggle('loose', !el);
+      setTall(s, !el);
+      // scrolling brings nothing below a pinned element into view
+      const floor = el && isPinned(el) ? h : Math.max(h, below);
+      return {s, el, r: el && el.getBoundingClientRect(), sw: s.offsetWidth, sh: s.offsetHeight, floor};
+    });
+    const leftOf = (r, sw) => Math.round(Math.max(8, Math.min(r.left, w - sw - 8)));
+    const inView = (r) => r.bottom > 0 && r.top < h;
+    const fits = (r, top, sh, floor) => !(inView(r) && top + sh > floor - 8);
+    // a box that no scroll can bring in below its element goes above it, or stays inside the view when the
+    // element fills it; an element out of view keeps its box under it, clipped away with it
+    const alone = (r, sh, floor) => {
+      const top = r.bottom + 4;
+      if (fits(r, top, sh, floor)) return top;
+      return r.top - 4 - sh >= 0 ? r.top - 4 - sh : Math.max(0, Math.min(top, h - sh - 8));
+    };
+    // boxes of nearby elements stack instead of covering each other's controls; when a box can only fall back
+    // onto another, every box keeps its unstacked place, so stacking never leaves a layout worse than before
+    const stacked = new Map();
+    const fixed = [];
+    const placed = [];
+    const hit = (over, l, sw, t, sh) => over.find((p) => l < p.r && p.l < l + sw && t < p.b && p.t < t + sh);
+    const shown = rows.filter(({s, el}) => el && !(s.classList.contains('off') && !s.querySelector('.editor')));
+    // the file-level block and the boxes of elements no longer in the page keep their places at the top
+    if (fileSlot.offsetHeight) {
+      const l = topEl.offsetLeft + fileSlot.offsetLeft;
+      const t = topEl.offsetTop + fileSlot.offsetTop;
+      const b = t + fileSlot.offsetHeight;
+      fixed.push({l, r: l + fileSlot.offsetWidth, t, b, low: b});
+    }
+    const looseTop = new Map();
+    for (const {s, el, sw, sh} of rows) {
+      if (el) continue;
+      // kept inside the view, since no scroll moves it there
+      const top = Math.max(0, Math.min(y, h - sh - 8));
+      looseTop.set(s, top);
+      fixed.push({l: 8, r: 8 + sw, t: top, b: top + sh, low: top + sh});
+      y += sh + 6;
+    }
+    // the slot of a lifted editor is placed before the rest, which stack around it. It goes under a fixed box only
+    // when the editor stays in view there, and back to its usual place once its element is below the view
+    const lift = lifted && shown.find(({s, r}) => s.contains(lifted.ed) && r.top < h);
+    let liftTop = 0;
+    if (lift) {
+      const {s, r, sw, sh} = lift;
+      const l = leftOf(r, sw);
+      const edEnd = lifted.ed.getBoundingClientRect().bottom - s.getBoundingClientRect().top;
+      const home = r.top + lifted.end - sh;
+      liftTop = home;
+      if (inView(r)) for (let p = hit(fixed, l, sw, liftTop, sh); p; p = hit(fixed, l, sw, liftTop, sh)) liftTop = p.b + 4;
+      if (liftTop + edEnd > h) liftTop = home;
+      placed.push({l, r: l + sw, t: liftTop, b: liftTop + sh, low: -Infinity});
+    }
+    // a box of an element out of view keeps its place in the stack, so the stack scrolls off in one piece, but
+    // leaves the fixed boxes and is clipped with its element
+    for (const {s, r, sw, sh, floor} of shown.filter((row) => row !== lift).sort((a, b) => a.r.top - b.r.top)) {
+      const over = inView(r) ? fixed.concat(placed) : placed;
+      const l = leftOf(r, sw);
+      let top = r.bottom + 4;
+      // the highest place scrolling can bring the box to, when a fixed box is what pushes it down
+      let low = -Infinity;
+      for (let p = hit(over, l, sw, top, sh); p; p = hit(over, l, sw, top, sh)) {
+        top = p.b + 4;
+        low = Math.max(low, p.low + 4);
+      }
+      // a pushed box must come whole into view by the time reveal() has its element 8px below the top
+      const room = inView(r) ? Math.max(0, r.top - 8) : r.bottom;
+      const end = Math.max(low, top - room) + sh;
+      const lost = top > r.bottom + 4 && end > h && r.top < h && top + sh > 0;
+      if (lost || !fits(r, top, sh, floor)) {
+        let up = r.top - 4 - sh;
+        for (let p = hit(over, l, sw, up, sh); p && up >= 0; p = hit(over, l, sw, up, sh)) up = p.t - 4 - sh;
+        if (up >= 0) {
+          top = up;
+          low = -Infinity;
+        } else {
+          top = alone(r, sh, floor);
+          if (hit(over, l, sw, top, sh)) { stacked.clear(); break; }
+        }
+      }
+      placed.push({l, r: l + sw, t: top, b: top + sh, low: low + sh});
+      stacked.set(s, top);
+    }
+    if (lift) stacked.set(lift.s, liftTop);
+    for (const {s, el, r, sw, sh, floor} of rows) {
+      if (!el) {
+        s.style.top = looseTop.get(s) + 'px';
+        s.style.left = '8px';
+        continue;
+      }
+      const top = stacked.has(s) ? stacked.get(s) : alone(r, sh, floor);
+      s.style.top = Math.round(top) + 'px';
+      s.style.left = leftOf(r, sw) + 'px';
+      let m = marks.get(s);
+      if (!m) {
+        m = document.createElement('div');
+        m.className = 'mark';
+        m.addEventListener('click', () => { s.classList.toggle('off'); schedule(); });
+        rail.appendChild(m);
+        marks.set(s, m);
+      }
+      m.style.top = Math.round(r.top) + 'px';
+      m.style.height = Math.max(6, Math.round(r.height)) + 'px';
+      const off = s.classList.contains('off') && !s.querySelector('.editor');
+      m.classList.toggle('off', off);
+      // the note box marks its element, so the page outline stands in only while the box is hidden
+      if (el.hasAttribute('data-webrev-hidden') !== off) setAttr(el, 'data-webrev-hidden', off);
+      seen.add(s);
+    }
+    for (const [s, m] of marks) {
+      if (seen.has(s)) continue;
+      m.remove();
+      marks.delete(s);
+    }
+  };
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; place(); });
+  };
+
+  const setCur = (el, scroll = true) => {
+    notePos = null;
+    fileSlot.classList.remove('cur');
+    // callers scroll the frame around this call, which moves the notes even when the element stays current
+    schedule();
+    if (!el || el === cur) return;
+    if (cur) setAttr(cur, 'data-webrev-cur', false);
+    cur = el;
+    setAttr(cur, 'data-webrev-cur', true);
+    // instant, since schedule() places the notes once and a smooth scroll would move the page after it
+    if (scroll) cur.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    markSlot();
+  };
+
+  // the capture layer takes every pointer event, since the frame runs no script and a listener the parent puts
+  // on the frame's document never fires in agterm's webkit
+  const hitAt = (ev) => {
+    if (!doc) return null;
+    const r = frame.getBoundingClientRect();
+    let el = doc.elementFromPoint(ev.clientX - r.left, ev.clientY - r.top);
+    while (el && !rangeOf.has(el)) el = el.parentElement;
+    return el && !PAGE_ROOTS.has(el.tagName) ? el : null;
+  };
+  cap.addEventListener('mousemove', (ev) => {
+    const el = hitAt(ev);
+    if (el === hover) return;
+    if (hover) setAttr(hover, 'data-webrev-hover', false);
+    hover = el;
+    if (hover) setAttr(hover, 'data-webrev-hover', true);
+  });
+  cap.addEventListener('mouseleave', () => { if (hover) setAttr(hover, 'data-webrev-hover', false); hover = null; });
+  cap.addEventListener('click', (ev) => {
+    const el = hitAt(ev);
+    if (!el) return;
+    setCur(el, false);
+    openEditor(keyOf(el));
+  });
+
+  // a wheel moves the innermost box under the pointer that can still scroll that way, else the page
+  const canScroll = (el, dx, dy) => {
+    const s = win.getComputedStyle(el);
+    const y = dy !== 0 && /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight &&
+      (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+    const x = dx !== 0 && /(auto|scroll)/.test(s.overflowX) && el.scrollWidth > el.clientWidth &&
+      (dx > 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0);
+    return x || y;
+  };
+  // on the whole view, so a wheel over a floating note still scrolls the page; an editor and a tall box keep what they can scroll
+  document.getElementById('view').addEventListener('wheel', (ev) => {
+    if (!doc) return;
+    const ta = ev.target.closest && ev.target.closest('textarea');
+    if (ta && (ev.deltaY > 0 ? ta.scrollTop + ta.clientHeight < ta.scrollHeight - 1 : ta.scrollTop > 0)) return;
+    const tall = ev.target.closest && ev.target.closest('.slot.tall');
+    if (tall && canScroll(tall, 0, ev.deltaY)) return;
+    ev.preventDefault();
+    const unit = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? frame.clientHeight : 1;
+    const dx = ev.deltaX * unit;
+    const dy = ev.deltaY * unit;
+    const r = frame.getBoundingClientRect();
+    let el = doc.elementFromPoint(ev.clientX - r.left, ev.clientY - r.top);
+    while (el && el !== doc.body && el !== doc.documentElement && !canScroll(el, dx, dy)) el = el.parentElement;
+    // instant, since an author's scroll-behavior: smooth would animate every wheel step and lag the pointer
+    const to = {left: dx, top: dy, behavior: 'instant'};
+    if (el && el !== doc.body && el !== doc.documentElement) el.scrollBy(to); else win.scrollBy(to);
+    schedule();
+  }, {passive: false});
+
+  // one floating slot per range: the agent cards pinned there, then the user's own note or its editor
+  const fileSlot = document.getElementById('file-slot');
+  const slotOf = (key) => {
+    if (key === 'file') return fileSlot;
+    let s = slotsEl.querySelector('.slot[data-key="' + key + '"]');
+    if (s) return s;
+    s = document.createElement('div');
+    s.className = floatsOff ? 'slot off' : 'slot';
+    s.dataset.key = key;
+    s.innerHTML = '<div class="slot-head"></div><div class="cards"></div><div class="mine"></div>';
+    const head = s.querySelector('.slot-head');
+    head.textContent = 'line ' + keyLines(key);
+    head.addEventListener('click', () => goKey(key));
+    const after = Array.from(slotsEl.children).find((o) => {
+      const [a, b] = o.dataset.key.split('-').map(Number);
+      const [c, d] = key.split('-').map(Number);
+      return a > c || (a === c && (b || a) > (d || c));
+    });
+    slotsEl.insertBefore(s, after || null);
+    return s;
+  };
+  const dropEmpty = (key) => {
+    if (key === 'file') return;
+    const s = slotsEl.querySelector('.slot[data-key="' + key + '"]');
+    if (s && !s.querySelector('.cards').children.length && !s.querySelector('.mine').children.length) s.remove();
+  };
+
+  const cardTarget = new Map();
+  // scrollHeight excludes the textarea borders
+  const fitArea = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; schedule(); };
+  const NOTE_PLACEHOLDER = 'note for this element';
+  const relayout = () => {};
+  // an editor the scroll could not bring in is lifted over its element, its buttons at the bottom of the view
+  const revealEditor = (ed) => {
+    showAt(ed, 'nearest');
+    const s = ed.closest('.slot');
+    const el = s.dataset.key && keyEl(s.dataset.key);
+    const r = ed.getBoundingClientRect();
+    const v = floatEl.getBoundingClientRect();
+    if (!el || (r.top >= v.top && r.bottom <= v.bottom)) return;
+    const rest = s.getBoundingClientRect().bottom - r.bottom;
+    lifted = {ed, end: v.height - 8 + rest - el.getBoundingClientRect().top};
+    place();
+  };
+  const cardAnswered = () => {};
+  const cardClicked = (n) => { const el = cardTarget.get(n.id); if (el) setCur(el, false); };
+  const cardTargetShown = (n) => { const el = cardTarget.get(n.id); if (el) goEl(el); };
+
+  const markNoted = (key) => { for (const el of keyEls.get(key) || []) setAttr(el, 'data-webrev-noted', notes.has(key)); };
+
+  const renderNote = (key) => {
+    const mine = slotOf(key).querySelector('.mine');
+    mine.replaceChildren();
+    markNoted(key);
+    if (!notes.has(key)) { dropEmpty(key); return; }
+    const n = document.createElement('div');
+    n.className = 'note';
+    n.innerHTML = '<span class="text"></span>';
+    n.querySelector('.text').textContent = notes.get(key);
+    n.addEventListener('click', (ev) => { ev.stopPropagation(); openEditor(key); });
+    mine.appendChild(n);
+  };
+
+  const noteTarget = (key) => ({
+    value: () => notes.get(key) || '',
+    saved: () => notes.has(key),
+    counted: () => notes.has(key),
+    place: (ed) => slotOf(key).querySelector('.mine').replaceChildren(ed) || ed,
+    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); },
+    done: () => renderNote(key),
+  });
+
+  const openEditor = (key) => { if (key) openTarget(noteTarget(key)); };
+
+  // the deepest visible element whose range covers the note's lines, the first in document order on a tie;
+  // the page roots and the head always cover more than the note means
+  const targetFor = (n) => {
+    if (!n.lines.length) return null;
+    let best = null;
+    let bestDepth = -1;
+    for (const [el, r] of rangeOf) {
+      if (r.ls > n.lines[0] || r.le < n.lines[1] || PAGE_ROOTS.has(el.tagName) || !visible(el)) continue;
+      const d = depth(el);
+      if (d > bestDepth || (d === bestDepth && r.i < rangeOf.get(best).i)) { best = el; bestDepth = d; }
+    }
+    return best;
+  };
+  const renderCards = () => {
+    for (const n of agentNotes) {
+      const card = buildCard(n);
+      cardOf.set(n.id, card);
+      const el = targetFor(n);
+      if (el) cardTarget.set(n.id, el);
+      // no element is visible for some lines (a style rule, a comment)
+      else if (n.lines.length) labelLines(card, n);
+      slotOf(el ? keyOf(el) : 'file').querySelector('.cards').appendChild(card);
+    }
+  };
+
+  const noteKeys = () => {
+    const keys = Array.from(notes.keys()).filter((k) => k !== 'file').sort((a, b) => lsOf(a) - lsOf(b) || leOf(a) - leOf(b));
+    if (notes.has('file')) keys.unshift('file');
+    return keys;
+  };
+
+  const fileNote = () => openEditor('file');
+  document.getElementById('file-btn').addEventListener('click', fileNote);
+  floatBtn.addEventListener('click', () => showFloats(floatsOff));
+  // boxes can overlap, so raise the one clicked, focused or jumped to
+  const raise = (s) => {
+    if (!s || s.classList.contains('front')) return;
+    for (const o of floatEl.querySelectorAll('.slot.front')) o.classList.remove('front');
+    s.classList.add('front');
+  };
+  const raiseAt = (ev) => raise(ev.target.closest && ev.target.closest('#float .slot'));
+  floatEl.addEventListener('pointerdown', raiseAt);
+  floatEl.addEventListener('focusin', raiseAt);
+  submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
+  cancelBtn.addEventListener('click', cancel);
+
+  const goEl = (el) => { el.scrollIntoView({block: 'start', behavior: 'instant'}); setCur(el, false); };
+  const goKey = (key) => {
+    const el = keyEl(key);
+    if (el) goEl(el);
+    notePos = key;
+    fileSlot.classList.toggle('cur', key === 'file');
+    const s = key === 'file' ? fileSlot : slotsEl.querySelector('.slot[data-key="' + key + '"]');
+    if (!s) return;
+    raise(s);
+    reveal(s.querySelector('.mine').firstElementChild || s, 'nearest');
+  };
+  const curLine = () => (cur ? rangeOf.get(cur).ls : null);
+  const openToc = () => {
+    const line = curLine();
+    const list = headings();
+    let home = 0;
+    list.forEach((h, n) => { if (line !== null && rangeOf.get(h).ls <= line) home = n; });
+    openPick(list.map((h) => ({label: rangeOf.get(h).ls, text: h.textContent.replace(/\s+/g, ' ').trim(), level: Number(h.tagName[1]), go: () => goEl(h)})), home, 'search headings');
+  };
+  const lineKeys = () => noteKeys().filter((k) => k !== 'file');
+  const openNotes = () => {
+    const items = [];
+    if (notes.has('file')) items.push({label: 'file', text: notes.get('file').split('\n')[0], level: 1, go: () => goKey('file')});
+    const line = curLine();
+    let home = 0;
+    for (const k of lineKeys()) {
+      if (line !== null && lsOf(k) <= line) home = items.length;
+      items.push({label: lsOf(k), text: notes.get(k).split('\n')[0], level: 1, go: () => goKey(k)});
+    }
+    openPick(items, home, 'search notes');
+  };
+  const nextOpen = () => {
+    const open = new Set(unanswered().map((n) => cardOf.get(n.id)));
+    if (!open.size) return;
+    const cards = Array.from(floatEl.querySelectorAll('.agent-note'));
+    const from = (document.activeElement.closest && document.activeElement.closest('.agent-note')) || usedCard;
+    const start = from ? cards.indexOf(from) + 1 : 0;
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[(start + i) % cards.length];
+      if (!open.has(c)) continue;
+      const n = agentNotes.find((a) => cardOf.get(a.id) === c);
+      const el = n && cardTarget.get(n.id);
+      if (el) goEl(el);
+      usedCard = c;
+      goCard(c, c.querySelector('input') ? 'input' : '.an-text');
+      return;
+    }
+  };
+  // notes are stepped by full range with the file note first, from the note last jumped to, else the current element
+  const before = (a, b) => (a === 'file' ? b !== 'file' : b !== 'file' && (lsOf(a) - lsOf(b) || leOf(a) - leOf(b)) < 0);
+  const stepNote = (dir) => {
+    const cycle = noteKeys();
+    if (!cycle.length) return;
+    let i = notePos === null ? -1 : cycle.indexOf(notePos);
+    if (i < 0 && cur) {
+      const k = keyOf(cur);
+      i = cycle.indexOf(k);
+      if (i < 0) {
+        const after = cycle.findIndex((c) => before(k, c));
+        i = (after < 0 ? cycle.length : after) - (dir > 0 ? 1 : 0);
+      }
+    }
+    if (i < 0 && !cur) i = dir > 0 ? -1 : cycle.length;
+    const target = cycle[(((i + dir) % cycle.length) + cycle.length) % cycle.length];
+    goKey(target);
+  };
+
+  wirePickers();
+
+  const moveCur = (dir) => {
+    const els = navEls();
+    if (!els.length) return;
+    let i = cur ? els.indexOf(cur) : -1;
+    // an inline element is no step of its own, so j and k move on from the block that holds it
+    for (let el = cur && cur.parentElement; el && i < 0; el = el.parentElement) i = els.indexOf(el);
+    if (i < 0) {
+      const top = els.find((el) => el.getBoundingClientRect().bottom > 0) || els[0];
+      setCur(top);
+      return;
+    }
+    setCur(els[Math.max(0, Math.min(els.length - 1, i + dir))]);
+  };
+  // after keyboard paging the current element follows the view, or the next j, k or Enter would act off screen
+  const followView = () => {
+    const h = frame.clientHeight;
+    const top = (el) => el.getBoundingClientRect().top;
+    const els = navEls();
+    const shown = els.find((el) => top(el) >= 0 && top(el) < h) || els.findLast((el) => top(el) < 0);
+    if (shown) setCur(shown, false);
+  };
+  const pageBy = (dir) => {
+    if (!win) return;
+    // instant, so followView measures the new view even on a page that sets scroll-behavior: smooth
+    win.scrollBy({top: dir * frame.clientHeight * 0.9, behavior: 'instant'});
+    schedule();
+    const end = doc.documentElement.scrollHeight - win.innerHeight;
+    if (dir > 0 && win.scrollY >= end - 1) setCur(navEls().pop(), false); else followView();
+  };
+
+  document.addEventListener('keydown', (ev) => {
+    if (!tocEl.hidden) { tocKeys(ev); return; }
+    if (noteKeyDown(ev)) return;
+    if (editing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); moveCur(1); }
+    if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); moveCur(-1); }
+    if (ev.key === 'PageDown' || (ev.key === ' ' && !ev.shiftKey)) { ev.preventDefault(); pageBy(1); }
+    if (ev.key === 'PageUp' || (ev.key === ' ' && ev.shiftKey)) { ev.preventDefault(); pageBy(-1); }
+    if ((ev.key === 'Home' || ev.key === 'End') && win) {
+      ev.preventDefault();
+      const end = ev.key === 'End';
+      win.scrollTo({top: end ? doc.documentElement.scrollHeight : 0, behavior: 'instant'});
+      schedule();
+      setCur(navEls().at(end ? -1 : 0), false);
+    }
+    if ((ev.key === 'Enter' || ev.key === 'a') && cur && keyEl(keyOf(cur))) { ev.preventDefault(); openEditor(keyOf(cur)); }
+    if (ev.key === 'f' || ev.key === 'A') { ev.preventDefault(); fileNote(); }
+    if (ev.key === 't') { ev.preventDefault(); openToc(); }
+    if (ev.key === 's') { ev.preventDefault(); showFloats(floatsOff); }
+    if (ev.key === 'm') { ev.preventDefault(); openNotes(); }
+    if (ev.key === 'i') { ev.preventDefault(); openAgents(); }
+    if (ev.key === 'u') { ev.preventDefault(); nextOpen(); }
+    if (ev.key === 'n') { ev.preventDefault(); stepNote(1); }
+    if (ev.key === 'p') { ev.preventDefault(); stepNote(-1); }
+    // a held esc auto-repeats, which would arm and confirm the discard in one press
+    if (ev.key === 'Escape' || ev.key === 'Q') { ev.preventDefault(); if (!ev.repeat) cancel(); }
+    if (ev.key === 'q') { ev.preventDefault(); if (!ev.repeat) { disarmSubmit(); submit(); } }
+  });
+
+  frame.addEventListener('load', () => {
+    doc = frame.contentDocument;
+    win = frame.contentWindow;
+    if (!doc) { showError('the rendered page could not be read'); return; }
+    mapAnchors();
+    injectStyle();
+    matchPage();
+    for (const d of doc.querySelectorAll('details')) d.open = true;
+    tocBtn.hidden = !doc.querySelector('h1, h2, h3, h4, h5, h6');
+    restoreAnswers();
+    renderCards();
+    document.getElementById('inbox-btn').hidden = !agentNotes.length;
+    updateAgentCount();
+    try {
+      for (const [k, v] of JSON.parse(localStorage.getItem(storeKey) || '[]')) if (k === 'file' || keyEls.has(k)) notes.set(k, v);
+    } catch (e) { /* storage is optional */ }
+    for (const k of notes.keys()) renderNote(k);
+    updateCount();
+    // notes appear, close and toggle through the float layer's markup; class is the only attribute that moves them
+    new MutationObserver(schedule).observe(floatEl, {childList: true, subtree: true, attributeFilter: ['class']});
+    const ro = new ResizeObserver(schedule);
+    for (const el of [floatEl, topEl, doc.documentElement]) ro.observe(el);
+    if (doc.fonts) doc.fonts.ready.then(schedule);
+    schedule();
+    submitBtn.disabled = false;
+  }, {once: true});
+  frame.srcdoc = data.stamped;
+})();
+</script>
+</body>
+</html>

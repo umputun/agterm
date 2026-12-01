@@ -241,12 +241,7 @@
         ? blocks.find((b) => Number(b.dataset.ls) <= n.lines[1] && Number(b.dataset.le) >= n.lines[0]) : null;
       // markdown renders no block for some lines (a fence line, a table separator)
       if (!el) {
-        if (n.lines.length) {
-          const at = document.createElement('div');
-          at.className = 'an-at';
-          at.textContent = 'line ' + spanText(n);
-          card.prepend(at);
-        }
+        if (n.lines.length) labelLines(card, n);
         document.getElementById('file-slot').appendChild(card);
         cardOf.set(n.id, card);
         continue;

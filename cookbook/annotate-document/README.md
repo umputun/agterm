@@ -6,9 +6,11 @@ Author: [@umputun](https://github.com/umputun)
 
 ## What it does
 
-`/webrev docs/plan.md` opens the file as a rendered page in a floating panel over the session. Markdown is rendered with headings, tables and highlighted code; any other file is shown as plain text. Click a paragraph, a table row or a code line to attach a note to it, or use the File note button for the whole file, then press Submit. Claude Code gets the notes as annotation records, each block note with its source line range. It answers questions in chat and applies clear edit requests. It reopens the page with cards when there are edits to check, questions to clarify, or declined requests to explain. A cancel or a review with nothing further to show ends the loop.
+`/webrev docs/plan.md` opens the file as a rendered page in a floating panel over the session. Markdown is rendered with headings, tables and highlighted code; any other file is shown as plain text, and an HTML file can be shown as it looks instead. Click a paragraph, a table row or a code line to attach a note to it, or use the File note button for the whole file, then press Submit. Claude Code gets the notes as annotation records, each block note with its source line range. It answers questions in chat and applies clear edit requests. It reopens the page with cards when there are edits to check, questions to clarify, or declined requests to explain. A cancel or a review with nothing further to show ends the loop.
 
 The page has two looks, both using monospace type and terminal-theme colors. The default has larger headings, rounded buttons and a header bar at the top. `WEBREV_STYLE=terminal` switches to tighter spacing, flat buttons and a status bar at the bottom.
+
+`/webrev page.html --render` shows an `.html` or `.htm` file as the page it makes, and a click notes the element under the pointer. Notes float next to their elements, with a bar in the left gutter for each, and the records carry the element's source lines. It is a static preview: the page's scripts do not run, and nothing loads over the network.
 
 The same page reviews a draft before it leaves the machine. Ask "review this draft before posting" while Claude Code is writing a PR body, an issue comment, release notes or a commit message, and it writes the draft to a temp file, opens it at a size fitted to the text, and applies your notes until a review comes back clean. A commit message is committed after the clean review; anything posted to a forge still waits for your explicit go-ahead, and is posted from the reviewed file.
 
@@ -66,10 +68,11 @@ Inside an agterm session, ask Claude Code:
 ```
 /webrev docs/plan.md
 review this plan
+review this html page as rendered
 review this draft before posting
 ```
 
-On the page, `j`/`k` move between blocks, `a` or Enter annotates the current one, `A` opens the note for the whole file, `t` lists headings, `m` lists notes, and `n`/`p` jump between notes. `⌘↵` saves a note. `q` or the Submit button sends the review; `Esc`, `Q` or Cancel discards it, asking for a second press when notes would be lost. The skill file lists every key.
+On the page, `j`/`k` move between blocks, `a` or Enter annotates the current one, `A` opens the note for the whole file, `t` lists headings, `m` lists notes, `n`/`p` jump between notes, and `s` (or the Hide notes button, left out of a narrow panel) hides the notes and cards and shows them again. `⌘↵` saves a note. `q` or the Submit button sends the review; `Esc`, `Q` or Cancel discards it, asking for a second press when notes would be lost. The skill file lists every key.
 
 The script runs without the skill too, from any shell or agent in an agterm session:
 
@@ -77,6 +80,7 @@ The script runs without the skill too, from any shell or agent in an agterm sess
 ~/.claude/skills/webrev/scripts/webrev.py review notes.md
 ~/.claude/skills/webrev/scripts/webrev.py review draft.txt --fit --title "commit message"
 ~/.claude/skills/webrev/scripts/webrev.py review plan.md --notes questions.json
+~/.claude/skills/webrev/scripts/webrev.py review page.html --render
 WEBREV_STYLE=terminal ~/.claude/skills/webrev/scripts/webrev.py review notes.md
 ```
 
@@ -86,7 +90,9 @@ It blocks until you answer. A submitted review exits 0 with the records on stdou
 
 ## How it works
 
-`webrev.py` builds one self-contained HTML file per review from `assets/page.html`. markdown-it 14.1.0 and highlight.js 11.11.1 are inlined from `assets/`, with their license texts beside them, so the page loads no script from the network; a CDN would run remote code in a page that can drive agterm. The document and the cards go into the page as JSON with every `<` escaped, so a `</script>` in either stays text, and card text, option labels and descriptions are set as text content. markdown-it runs with raw HTML off, because the page has the agterm bridge and markup from the document must never become live.
+`webrev.py` builds one self-contained HTML file per review from `assets/page.html`, or `assets/render.html` with `--render`; both take their styles and the note, card and list code from `assets/webrev.css` and `assets/shared.js`. markdown-it 14.1.0 and highlight.js 11.11.1 are inlined from `assets/`, with their license texts beside them, so the page loads no script from the network; a CDN would run remote code in a page that can drive agterm. The document and the cards go into the page as JSON with every `<` escaped, so a `</script>` in either stays text, and card text, option labels and descriptions are set as text content. markdown-it runs with raw HTML off, because the page has the agterm bridge and markup from the document must never become live.
+
+With `--render` the HTML file goes into a sandboxed frame through `srcdoc`, so its scripts, forms and popups are off and the agterm bridge is not in it. A content security policy placed before any of the page's own markup allows inline styles and `data:` images and fonts and nothing else. Tags that could load or navigate past that policy are taken out first: `base`, a meta refresh and `link` hints are removed, and an `iframe` with `srcdoc` becomes an empty one, since its document is escaped text the scan cannot read. A page that still forms such a tag is refused. `webrev.py` stamps every start tag with a number and records its source lines, and the page keeps an end line only when the browser closed the element at that end tag. A transparent layer over the frame takes every click and scroll.
 
 It opens the page with `session overlay open --html FILE --chromeless --js` on the session in `AGTERM_SESSION_ID`, marks the session's status as blocked and blinking, and polls `session overlay result --page` once a second. Submit calls `agterm.request('session.overlay.submit')` with the records as the value, or the JSON object when the page has cards; Cancel calls `session.overlay.close`, which reads back as dismissed. When the outcome arrives, the script clears its status to idle, deletes the page file and prints the result. It does not restore the status it found: the session has one status, and replaying a block another pane set would claim it for this pane. An agent's own status hooks set its next state after the call returns. Both status writes pass `--pane` from `AGTERM_PANE` and `--pane-id` from `AGTERM_PANE_ID`, so they land on the pane that opened the review even after a split pane was swapped or promoted. Changing the theme reloads the review. Submit first to keep your notes and answers.
 
@@ -119,3 +125,7 @@ A page in a session shared with another Mac can open on the other Mac. If the re
 When `AGTERM_WINDOW_ID` is missing or stale, `tree` can miss the session, and then `--fit` does not correct its size for the zoom and a lost blocked status is not restored. The review itself works.
 
 Markdown images in the reviewed document load from wherever they point, network included.
+
+`--render` leaves out remote images, fonts, stylesheets and frames, and anything a script would have built. It can drop a tag that looks like a load hint even where the page shows it as text, for example inside a `textarea`. A frame embedded with `srcdoc` shows as an empty box of the default size. Text in the page cannot be selected and its links are not followed.
+
+In a rendered review, making the panel smaller can clip an open editor, and scrolling with the wheel can carry one out of view. Elements a narrow panel hides keep their notes and cards in boxes at the top left, where they can cover each other; `n`, `m`, `u` and `i` bring one to the front.

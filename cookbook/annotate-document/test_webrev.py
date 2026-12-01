@@ -20,6 +20,9 @@ webrev = importlib.util.module_from_spec(SPEC)
 # dataclasses resolves deferred annotations through sys.modules on 3.9
 sys.modules["webrev"] = webrev
 SPEC.loader.exec_module(webrev)
+Anchor = webrev.Anchor
+CSP_META = webrev.CSP_META
+HtmlAnchors = webrev.HtmlAnchors
 PageData = webrev.PageData
 ReviewOptions = webrev.ReviewOptions
 
@@ -556,6 +559,229 @@ class TestNotes(unittest.TestCase):
         with mock.patch.object(webrev, "agtermctl", return_value=reply), mock.patch("sys.stdout", out):
             self.assertEqual(webrev.result("P"), 0)
         self.assertEqual(out.getvalue(), value)
+
+
+class TestHtmlAnchors(unittest.TestCase):
+    def test_stamp_first_attribute(self) -> None:
+        out, anchors = HtmlAnchors('<p class="x" data-webrev-a="9">a\nb</p>', "N").stamp()
+        self.assertEqual(out, CSP_META + '<p data-webrev-a="0" class="x" data-webrev-a="9">a\nb</p><!--webrev-N-e0-->')
+        self.assertEqual(anchors, [Anchor(1, 1, 2, 1)])
+
+    def test_ranges(self) -> None:
+        cases = [
+            ("<div>\n<p>a</p>\n</div>", [Anchor(1, 1, 3, 2), Anchor(2, 2, 2, 2)]),
+            ('<div\n class="x">\n</div>', [Anchor(1, 2, 3, 1)]),
+            ("<div>\n<br>\n<div/>\n</div>", [Anchor(1, 1, 4, 3), Anchor(2, 2), Anchor(3, 3)]),
+            ("<ul>\n<li>a\n<li>b\n</ul>", [Anchor(1, 1, 4, 3), Anchor(2, 2), Anchor(3, 3)]),
+            ("<div>\n<table><tr><td>\n</div>\nx</td></tr></table>\n</div>",
+             [Anchor(1, 1, 3, 4), Anchor(2, 2), Anchor(2, 2), Anchor(2, 2)]),
+            ("</p>\n<p>x</p>", [Anchor(2, 2, 2, 1)]),
+        ]
+        for src, want in cases:
+            self.assertEqual(HtmlAnchors(src, "N").stamp()[1], want, src)
+
+    def test_marker_follows_end_tag(self) -> None:
+        for src, want in (("<p>a</p>b", '<p data-webrev-a="0">a</p><!--webrev-N-e0-->b'),
+                          ("<p>a</p >b", '<p data-webrev-a="0">a</p ><!--webrev-N-e0-->b'),
+                          ("<p>a<div/></div>", '<p data-webrev-a="0">a<div data-webrev-a="1"/></div>')):
+            self.assertEqual(HtmlAnchors(src, "N").stamp()[0], CSP_META + want, src)
+
+    def test_leave_raw_text_unstamped(self) -> None:
+        src = ("<script>if (a<b) x='<p>'</script><style>p>a{}</style><xmp><b>x</b></xmp>"
+               "<textarea><i>t</i></textarea><title><u>u</u></title><iframe><b>f</b></iframe>"
+               "<noembed><b>e</b></noembed><noframes><b>n</b></noframes>")
+        out, anchors = HtmlAnchors(src, "N").stamp()
+        self.assertEqual(len(anchors), 8)
+        for inner in ("x='<p>'", "<b>x</b>", "<i>t</i>", "<u>u</u>", "<b>f</b>", "<b>e</b>", "<b>n</b>"):
+            self.assertIn(inner, out)
+
+    def test_neutralize(self) -> None:
+        cases = [
+            ('<link rel="preconnect" rel="stylesheet" href="x">', True),
+            ('<link rel="Preload stylesheet" href="x">', True),
+            ("<link rel=dns-prefetch href=x>", True),
+            ('<link rel="stylesheet" href="x">', False),
+            ('<meta http-equiv="Refresh" content="0;url=x">', True),
+            ('<meta http-equiv="content-type" content="text/html">', False),
+            ('<base href="x">', True),
+        ]
+        for tag, removed in cases:
+            out, anchors = HtmlAnchors(tag + "\n<p>x</p>", "N").stamp()
+            self.assertEqual(f"<{tag[1:].split()[0]}" not in out.removeprefix(CSP_META), removed, tag)
+            self.assertEqual(len(anchors), 1 if removed else 2, tag)
+        out, anchors = HtmlAnchors("<link\nrel=preload href=x>\n<p>x</p>", "N").stamp()
+        self.assertEqual(out, CSP_META + '\n\n<p data-webrev-a="0">x</p><!--webrev-N-e0-->')
+        self.assertEqual(anchors, [Anchor(3, 3, 3, 1)])
+
+    def test_neutralize_where_htmlparser_reads_text(self) -> None:
+        # a browser reads these as live tags while HTMLParser reads them as text, a comment or raw text
+        cases = [
+            "<p>a</p><![CDATA[ > <link rel=preconnect href=https://x/> ]]>",
+            "<svg><style><p><link rel=preconnect href=https://x/></style></svg>",
+            '<svg><title><link rel="preconnect" href="https://x/"></title></svg>',
+            "<script><!-- <script> </script> <!-- </script>\n<LINK REL=preconnect href=https://x/>\n<!-- -->",
+            '<svg><style><p><meta http-equiv=refresh content="0; url=https://x/"></style></svg>',
+            "<textarea><base href=https://x/></textarea>",
+            '<p title="<link rel=preconnect href=https://x/>">a</p>',
+            "<li<base>nk rel=preconnect href=https://x/>",
+            "<link <base>rel=preconnect href=https://x/>",
+            "<li<ba<base>se>nk rel=preconnect href=https://x/>",
+            '<me<base>ta http-equiv=refresh content="0;url=https://x/">',
+            "<ba<base>se href=https://x/>",
+            "<li<link rel=dns-prefetch href=y>nk rel=preconnect href=https://x/>",
+        ]
+        for src in cases:
+            out = HtmlAnchors(src, "N").stamp()[0]
+            self.assertNotIn("https://x/", out, src)
+            self.assertEqual(out.count("\n"), src.count("\n") + CSP_META.count("\n"), src)
+
+    def test_refuse_deep_splices(self) -> None:
+        # each pass exposes one new base, so an unbounded rescan is quadratic in the nesting depth
+        self.assertEqual(HtmlAnchors("<ba" * 3 + "<base>" + "se>" * 3, "N").stamp()[0], CSP_META)
+        for depth in (4, 100000):
+            with self.assertRaisesRegex(ValueError, "too deep"):
+                HtmlAnchors("<ba" * depth + "<base>" + "se>" * depth, "N")
+
+    def test_scan_budget(self) -> None:
+        # each unclosed opening scans to the end of the page, so many of them made one pass quadratic
+        with self.assertRaisesRegex(ValueError, "too many unclosed tag openings"):
+            HtmlAnchors("<link " * 50000, "N")
+        _, anchors = HtmlAnchors('<link rel="stylesheet" href="x">\n' * 20000 + "<p>x</p>", "N").stamp()
+        self.assertEqual(len(anchors), 20001)
+
+    def test_refuse_hint_exposed_by_stamping(self) -> None:
+        # an anchor's quote closes the title where HTMLParser saw a <b> inside it, so rel=preconnect goes live
+        src = '<svg><style><p><link title="</style><b rel=preconnect href=https://x/>" rel=stylesheet>'
+        with self.assertRaisesRegex(ValueError, "would load past"):
+            HtmlAnchors(src, "N").stamp()
+
+    def test_tag_attrs(self) -> None:
+        cases = [
+            (' rel=preconnect href=x>', 23, [("rel", "preconnect"), ("href", "x")]),
+            (' REL="a>b" href=\'c d\'>', 22, [("rel", "a>b"), ("href", "c d")]),
+            (' rel = "dns-prefetch" / >', 25, [("rel", "dns-prefetch")]),
+            (' rel="x"href=y>', 15, [("rel", "x"), ("href", "y")]),
+            (' a"b=c rel=&#112;reconnect>', 27, [('a"b', "c"), ("rel", "preconnect")]),
+            (' =x rel>', 8, [("=x", ""), ("rel", "")]),
+            (' rel=>', 6, [("rel", "")]),
+            (' rel="x', None, []),
+            (' rel=x', None, [("rel", "x")]),
+        ]
+        for src, end, attrs in cases:
+            self.assertEqual(HtmlAnchors.tag_attrs(src, 0), (end, attrs), src)
+
+    def test_csp_position(self) -> None:
+        cases = [
+            ("<!doctype html><p>", "<!doctype html>" + CSP_META + '<p data-webrev-a="0">'),
+            ("<!-- c -->\n<!DOCTYPE html>\n<p>", "<!-- c -->\n<!DOCTYPE html>" + CSP_META + '\n<p data-webrev-a="0">'),
+            ("<p>", CSP_META + '<p data-webrev-a="0">'),
+            ("\ufeff<p>", CSP_META + '<p data-webrev-a="0">'),
+            ("<p><!doctype html>", CSP_META + '<p data-webrev-a="0"><!doctype html>'),
+            ("intro\n<!doctype html>\n<p>", CSP_META + 'intro\n<!doctype html>\n<p data-webrev-a="0">'),
+            ('<base href="http://x/">\n<!doctype html>\n<p>', '\n<!doctype html>' + CSP_META + '\n<p data-webrev-a="0">'),
+            ("\ufeff \n<!-- a --><!-- b -->\n<!doctype html><p>",
+             " \n<!-- a --><!-- b -->\n<!doctype html>" + CSP_META + '<p data-webrev-a="0">'),
+            ("<!-- first -->intro<!-- second --><!doctype html><p>",
+             CSP_META + '<!-- first -->intro<!-- second --><!doctype html><p data-webrev-a="0">'),
+            ("<!-- a --!>x<!-- b --><!doctype html><p>", CSP_META + '<!-- a --!>x<!-- b --><!doctype html><p data-webrev-a="0">'),
+            ("<!--><!---><!-- c --!><!doctype html><p>", '<!--><!---><!-- c --!><!doctype html>' + CSP_META + '<p data-webrev-a="0">'),
+        ]
+        for src, want in cases:
+            self.assertEqual(HtmlAnchors(src, "N").stamp()[0], want, src)
+
+    def test_empties_frames_holding_a_document(self) -> None:
+        # regression: a preconnect hint escaped in srcdoc opened a connection from the preview
+        stamped = '<iframe data-webrev-a="0"'
+        cases = [
+            ('<iframe srcdoc="&lt;link rel=preconnect href=https://x/&gt;"></iframe>', f"{stamped}></iframe>"),
+            ("<IFRAME src=https://x/ SRCDOC='&lt;p&gt;a&lt;/p&gt;'></iframe>", f"{stamped}></iframe>"),
+            ("<iframe\n srcdoc='a\nb'\n>\n</iframe>", f"{stamped}\n\n\n>\n</iframe>"),
+            ('<iframe srcdoc="a"><b>fallback</b></iframe>', f"{stamped}><b>fallback</b></iframe>"),
+            ('<iframe src="https://x/"></iframe>', f'{stamped} src="https://x/"></iframe>'),
+        ]
+        for src, want in cases:
+            out, anchors = HtmlAnchors(src + "\n<p>x</p>", "N").stamp()
+            self.assertEqual(out, CSP_META + want + '<!--webrev-N-e0-->\n<p data-webrev-a="1">x</p><!--webrev-N-e1-->', src)
+            self.assertEqual(anchors[1].ls, src.count("\n") + 2, src)
+        out = HtmlAnchors("<ifr<base>ame srcdoc=https://x/></iframe>", "N").stamp()[0]
+        self.assertNotIn("https://x/", out)
+
+
+class TestRender(unittest.TestCase):
+    def test_render_html_writes_stamped_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.HTML").write_text("<p>x</p>\n<p>y</p>\n", encoding="utf-8")
+            (Path(d) / "n.json").write_text(json.dumps([{"kind": "remark", "text": "hm", "lines": "2"}]), encoding="utf-8")
+            out = Path(d) / "page.html"
+            webrev.render_html(Path(d) / "a.HTML", out, "", Path(d) / "n.json")
+            page = out.read_text(encoding="utf-8")
+            data = doc_data(page)
+        self.assertIn("<title>a.HTML</title>", page)
+        self.assertNotIn("source", data)
+        self.assertTrue(data["stamped"].startswith(CSP_META + '<p data-webrev-a="0">x</p><!--webrev-' + data["nonce"] + "-e0-->"))
+        self.assertEqual(data["anchors"], [{"ls": 1, "te": 1, "ce": 1, "hi": 1}, {"ls": 2, "te": 2, "ce": 2, "hi": 2}])
+        self.assertEqual([(n["id"], n["lines"]) for n in data["agent_notes"]], [("A1", [2, 2])])
+
+    def test_render_html_refuses_other_files(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.md").write_text("x\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "an .html or .htm file, not a.md"):
+                webrev.render_html(Path(d) / "a.md", Path(d) / "out.html")
+            for argv in (["review", str(Path(d) / "a.md"), "--render"],
+                         ["render", str(Path(d) / "a.md"), str(Path(d) / "out.html"), "--render"]):
+                err = io.StringIO()
+                with mock.patch.object(sys, "argv", ["webrev.py", *argv]), mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
+                        mock.patch.object(webrev, "agtermctl") as m, mock.patch("sys.stderr", err):
+                    self.assertEqual(webrev.main(), 1, argv)
+                self.assertIn("an .html or .htm file", err.getvalue())
+                m.assert_not_called()
+            self.assertFalse((Path(d) / "out.html").exists())
+
+    def test_main_render_args(self) -> None:
+        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.html", "--render"]), \
+                mock.patch.object(webrev, "review", return_value=0) as m:
+            self.assertEqual(webrev.main(), 0)
+        self.assertEqual(m.call_args.args, (Path("a.html"), ReviewOptions(render=True)))
+        with mock.patch.object(sys, "argv", ["webrev.py", "render", "a.html", "out.html", "--render"]), \
+                mock.patch.object(webrev, "render_html") as m, mock.patch.object(webrev, "render") as legacy:
+            self.assertEqual(webrev.main(), 0)
+        self.assertEqual(m.call_args.args, (Path("a.html"), Path("out.html"), "", None))
+        legacy.assert_not_called()
+        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.html", "--render", "--fit"]), \
+                mock.patch("sys.stderr"), mock.patch.object(webrev, "review") as m:
+            self.assertEqual(webrev.main(), 1)
+        m.assert_not_called()
+
+    def test_review_renders_and_passes_json_result(self) -> None:
+        result = '{"path": "a.html", "notes": [], "replies": [{"id": "A1", "lines": "1", "picks": [], "text": "ok"}]}'
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "a.html"
+            doc.write_text("<p>x</p>\n", encoding="utf-8")
+            notes = Path(d) / "n.json"
+            notes.write_text(json.dumps([{"kind": "question", "text": "q", "lines": "1"}]), encoding="utf-8")
+            out, pages = io.StringIO(), []
+
+            def open_page(*args: str) -> subprocess.CompletedProcess[str]:
+                pages.append(Path(args[args.index("--html") + 1]).read_text(encoding="utf-8"))
+                return done(0, json.dumps({"result": {"pageID": "P"}}))
+
+            with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}), \
+                    mock.patch.object(webrev, "agtermctl", side_effect=open_page), \
+                    mock.patch.object(webrev, "wait_outcome", return_value=("submitted", result)), \
+                    mock.patch("sys.stdout", out), mock.patch("sys.stderr"):
+                self.assertEqual(webrev.review(doc, ReviewOptions(notes=notes, render=True)), 0)
+        self.assertEqual(out.getvalue(), result)
+        self.assertEqual([sorted(set(doc_data(page)) & {"stamped", "source"}) for page in pages], [["stamped"]])
+
+    def test_render_html_inlines_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.html").write_text("<p>__WEBREV_TITLE__ /*__WEBREV_SHARED__*/</p>\n", encoding="utf-8")
+            webrev.render_html(Path(d) / "a.html", Path(d) / "out.html", "a <b>")
+            page = (Path(d) / "out.html").read_text(encoding="utf-8")
+        self.assertEqual(page.count(webrev.STYLESHEET.read_text(encoding="utf-8")), 1)
+        self.assertEqual(page.count(webrev.SHARED.read_text(encoding="utf-8")), 1)
+        self.assertIn("<title>a &lt;b&gt;</title>", page)
+        self.assertIn("__WEBREV_TITLE__ /*__WEBREV_SHARED__*/", doc_data(page)["stamped"])
 
 
 if __name__ == "__main__":

@@ -223,8 +223,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] header button.primary:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] button .key { margin-left: 1ch; }
 /* a narrow header needs the room for Submit, and the s key still works */
-@media (max-width: 860px) { header:has(#inbox-btn:not([hidden])) #notes-btn { display: none; } }
-@media (max-width: 710px) { #notes-btn { display: none; } }
+@media (max-width: 860px) { header:has(#inbox-btn:not([hidden])) :is(#notes-btn, #float-btn) { display: none; } }
+@media (max-width: 710px) { :is(#notes-btn, #float-btn) { display: none; } }
 @media (max-width: 740px) {
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.75ch; }

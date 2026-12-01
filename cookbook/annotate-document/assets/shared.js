@@ -128,6 +128,12 @@ const openTarget = (target) => {
   revealEditor(ed);
 };
 
+const labelLines = (card, n) => {
+  const at = document.createElement('div');
+  at.className = 'an-at';
+  at.textContent = 'line ' + spanText(n);
+  card.prepend(at);
+};
 const buildCard = (n) => {
   const card = document.createElement('div');
   card.className = 'agent-note k-' + n.kind;

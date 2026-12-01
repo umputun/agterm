@@ -94,28 +94,31 @@
       the 740px compact rule still starts where it does
 
 ### Task 3: Rendered view
-- [ ] port the stamper, neutralizer, CSP, `render_html()` and CLI cases without local's timed ones, add the nested
+- [x] port the stamper, neutralizer, CSP, `render_html()` and CLI cases without local's timed ones, add the nested
       `srcdoc` cases (an `iframe` with both `src` and `srcdoc`, fallback markup left unstamped, the next element keeping
       its line), watch them fail, then port the code with the eight raw-text tags and the `iframe` rule; suite on both
       Pythons
-- [ ] `render.html`; the unmatched-card probe fails on local's page first: a stack of them with a question at the
+- [x] `render.html`; the unmatched-card probe fails on local's page first: a stack of them with a question at the
       bottom, reached by a refused Submit, `u`, the Inbox and the wheel in a short view; several questions whose
       elements one resize hides, each reached by `u` and a refused Submit; one such card taller than the view, whose
       options can be reached and used; where a clamp cannot do that, the box scrolls as the top block does
-- [ ] the header widths measured on `render.html` as in task 2
-- [ ] probe, notes: click an element, save, edit, delete, file note, record lines, JSON with cards, question refusal,
+- [x] the header widths measured on `render.html` as in task 2
+- [x] probe, notes: click an element, save, edit, delete, file note, record lines, JSON with cards, question refusal,
       Inbox, `u`, `j`/`k`/`n`/`p`, paging, gutter bars, `s`, Contents, Cancel
-- [ ] probe, placement in both looks and on light and dark pages: local's scenarios for overlapping boxes, tall
+- [x] probe, placement in both looks and on light and dark pages: local's scenarios for overlapping boxes, tall
       elements, tall card stacks, page end, smooth-scrolling pages, a narrow panel
-- [ ] probe, isolation: a page with scripts, inline handlers, forms, `javascript:` links, remote images, stylesheets and
+- [x] probe, isolation: a page with scripts, inline handlers, forms, `javascript:` links, remote images, stylesheets and
       frames, meta refresh, `base`, `link` hints and nested `srcdoc` with escaped markup runs nothing and never reaches
       `agterm`; a TCP listener records no connection, and records one for the same page without the preview. A DNS
       lookup is not seen by it, so the docs say no connection is made
-- [ ] `SKILL.md`: the trigger, a section on rendered review with its limits, the `s` key; `README.md`: what it does,
+- [x] `SKILL.md`: the trigger, a section on rendered review with its limits, the `s` key; `README.md`: what it does,
       usage, how it works, and limits the recipe has; the index row. Rendered-view limits: a static preview that can
       drop hint-like tags even where a page shows them as text, an embedded `srcdoc` frame shows as an empty box of the
       default size, shrinking the panel can clip an open editor, and a wheel scroll can carry one out of view
-- [ ] suite, ruff, a Markdown re-read of both docs
+- [x] suite, ruff, a Markdown re-read of both docs
+- [x] ➕ found in review, each failing its probe first: `j`/`k`, Contents and Enter follow the elements a resize shows;
+      a jump to a note or card on a full-height element scrolls to it; jumps reach notes and cards on fixed and
+      sticky bars
 
 ## Post-Completion
 - a throwaway XCUITest against an isolated Debug agterm running the branch's script, both views: click an element, save,
@@ -123,6 +126,6 @@
   bytes and read the window captures. Keyboard and layout as approved.
 - the built page shown to Eugene before the PR.
 - revmux loop, then the PR.
-- after the merge, one handoff to dot-files with the two defects' fixes and their probes.
+- after the merge, one handoff to dot-files with the two defects' fixes, those found in review, and their probes.
 
 Smells pre-check: skipped - non-Go project
