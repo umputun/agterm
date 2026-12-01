@@ -736,6 +736,10 @@ class TestHtmlAnchors(unittest.TestCase):
             """<textarea><base href="x</textarea><p title=">">after</p>""",
             """<title><base href="x</title><p title=">">after</p>""",
             "<svg><![CDATA[ <base ]]></svg><p>after</p>",
+            "<svg><script><![CDATA[ if (a<base && b) f(); ]]></script></svg>",
+            "<svg><style><![CDATA[ /* a <model b */ ]]></style></svg>",
+            """<script><!-- var s="<script>"; if (a<base && b) f(); --></script>""",
+            "<svg><style><!-- a <base --!></style></svg>",
             "<script>const e = '</scr<base>ipt><p>example</p><xmp>'; if (a<base && b) f();</script><p>actual</p></xmp>",
         ]
         for src in cases:

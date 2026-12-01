@@ -49,6 +49,8 @@ COMMENT_END = re.compile(r"--!?\s*>")
 HINT_TAG = re.compile(r"<(link|meta|base|model|iframe)(?=[\t\n\f\r />])", re.IGNORECASE)
 HINT_PASSES = 5
 HINT_SCAN_BUDGET = 4
+LOSSY_REMOVAL = ("removing a tag that would load past the preview's CSP would drop other parts of the page; "
+                 "review it without --render")
 CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
             'img-src data:; font-src data:">')
 STYLES = ("", "terminal")
@@ -316,6 +318,9 @@ class HtmlAnchors(PageParser):
                                  "the preview's CSP")
             if end is None or not self.neutralized(m.group(1).lower(), attrs):
                 continue
+            # only a browser reads such a closer in svg and script text, so check_kept would miss its loss
+            if source.endswith(("-->", "--!>", "]]>"), m.start(), end):
+                raise ValueError(LOSSY_REMOVAL)
             lines = "\n" * source.count("\n", m.start(), end)
             left = f"<iframe{lines}>" if m.group(1).lower() == "iframe" else lines
             parts += [source[prev:m.start()], left]
@@ -342,8 +347,7 @@ class HtmlAnchors(PageParser):
             after.add((runs[i] + at - kept[i], name))
         # a < in a name is an opening spliced into another, which a removal is meant to break up
         if any(at not in removed and "<" not in name for at, name in PageTags(source).tags - after):
-            raise ValueError("removing a tag that would load past the preview's CSP would drop other parts of the "
-                             "page; review it without --render")
+            raise ValueError(LOSSY_REMOVAL)
 
     @staticmethod
     def tag_attrs(source: str, i: int) -> tuple[int | None, list[tuple[str, str]]]:
