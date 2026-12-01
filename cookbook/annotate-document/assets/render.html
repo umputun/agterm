@@ -457,45 +457,37 @@ html, body { overflow: hidden; }
     openEditor(keyOf(el));
   });
 
-  const canScroll = (el, dx, dy) => {
+  // scrolls a box and reports whether it moved, as the offsets of a right-to-left or reversed box run below zero
+  const scrolled = (el, dx, dy) => {
     const s = win.getComputedStyle(el);
-    const endY = dom.scrollHeight(el) - dom.clientHeight(el);
-    const endX = dom.scrollWidth(el) - dom.clientWidth(el);
-    const top = dom.scrollTop(el);
-    // a right-to-left box counts its offset from the right edge, in negative numbers
-    const left = dom.scrollLeft(el) + (s.direction === 'rtl' ? endX : 0);
-    const y = dy !== 0 && /(auto|scroll)/.test(s.overflowY) && endY > 0 && (dy > 0 ? top < endY - 1 : top > 0);
-    const x = dx !== 0 && /(auto|scroll)/.test(s.overflowX) && endX > 0 && (dx > 0 ? left < endX - 1 : left > 0);
-    return x || y;
+    const by = (overflow, d) => (/(auto|scroll)/.test(overflow) ? d : 0);
+    const [left, top] = [dom.scrollLeft(el), dom.scrollTop(el)];
+    // instant, since an author's scroll-behavior: smooth would animate every wheel step and lag the pointer
+    dom.scrollBy(el, {left: by(s.overflowX, dx), top: by(s.overflowY, dy), behavior: 'instant'});
+    return dom.scrollLeft(el) !== left || dom.scrollTop(el) !== top;
   };
   // the window scrolls for html, and for a body whose overflow html passes on to it
   const isRoot = (el) => {
     const root = dom.documentElement(doc);
     return el === root || (el === dom.body(doc) && win.getComputedStyle(root).overflow === 'visible');
   };
-  // the innermost box at a point of the frame that passes can, null for the window
-  const scrollerAt = (x, y, can) => {
-    let el = dom.elementFromPoint(doc, x, y);
-    while (el && (isRoot(el) || !can(el))) el = dom.parentElement(el);
-    return el;
-  };
   // on the whole view, so a wheel over a floating note still scrolls the page; an editor and a tall box keep what they can scroll
   document.getElementById('view').addEventListener('wheel', (ev) => {
     if (!doc) return;
     const ta = ev.target.closest && ev.target.closest('textarea');
-    if (ta && (ev.deltaY > 0 ? ta.scrollTop + ta.clientHeight < ta.scrollHeight - 1 : ta.scrollTop > 0)) return;
+    const roomIn = (el) => (ev.deltaY > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+    if (ta && roomIn(ta)) return;
     const tall = ev.target.closest && ev.target.closest('.slot.tall');
-    if (tall && canScroll(tall, 0, ev.deltaY)) return;
+    if (tall && ev.deltaY && roomIn(tall)) return;
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? frame.clientHeight : 1;
     const dx = ev.deltaX * unit;
     const dy = ev.deltaY * unit;
     const r = frame.getBoundingClientRect();
     // a wheel moves the innermost box under the pointer that can still scroll that way, else the page
-    const el = scrollerAt(ev.clientX - r.left, ev.clientY - r.top, (e) => canScroll(e, dx, dy));
-    // instant, since an author's scroll-behavior: smooth would animate every wheel step and lag the pointer
-    const to = {left: dx, top: dy, behavior: 'instant'};
-    if (el) dom.scrollBy(el, to); else win.scrollBy(to);
+    let el = dom.elementFromPoint(doc, ev.clientX - r.left, ev.clientY - r.top);
+    while (el && (isRoot(el) || !scrolled(el, dx, dy))) el = dom.parentElement(el);
+    if (!el) win.scrollBy({left: dx, top: dy, behavior: 'instant'});
     schedule();
   }, {passive: false});
 
