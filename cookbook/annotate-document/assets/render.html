@@ -344,7 +344,7 @@ html, body { overflow: hidden; }
       const {s, r, sw, sh} = lift;
       const l = leftOf(r, sw);
       const edEnd = lifted.ed.getBoundingClientRect().bottom - s.getBoundingClientRect().top;
-      const home = r.top + lifted.end - Math.min(edEnd, sh);
+      const home = r.top + lifted.end - Math.min(edEnd + s.scrollTop, sh);
       liftTop = home;
       if (inView(r, h)) for (let p = hit(fixed, l, sw, liftTop, sh); p; p = hit(fixed, l, sw, liftTop, sh)) liftTop = p.b + 4;
       if (liftTop + edEnd > h) liftTop = home;
@@ -547,7 +547,8 @@ html, body { overflow: hidden; }
     const over = ed.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom + 3;
     if (over > 0) { s.scrollTop += over; place(); }
     const el = s.dataset.key && keyEl(s.dataset.key);
-    if (el && ed.getBoundingClientRect().bottom > floatEl.getBoundingClientRect().bottom) lift(ed, el);
+    const below = ed.getBoundingClientRect().bottom > floatEl.getBoundingClientRect().bottom;
+    if (el && below && dom.getBoundingClientRect(el).top < floatEl.clientHeight) lift(ed, el);
   });
   const cardAnswered = () => {};
   const cardClicked = (n) => { const el = cardTarget.get(n.id); if (el) setCur(el, false); };
