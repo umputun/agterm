@@ -85,11 +85,11 @@
 - [x] suite on `/usr/bin/python3` and Homebrew's, and CI's ruff line
 
 ### Task 2: Hide notes in the document view
-- [ ] the button, the `s` key and `showNotes()`, as in local
-- [ ] probe: `s` and the button hide notes and cards but not a card whose editor is open, and show them again; `n`, `m`,
+- [x] the button, the `s` key and `showNotes()`, as in local
+- [x] probe: `s` and the button hide notes and cards but not a card whose editor is open, and show them again; `n`, `m`,
       `i`, `u` and a refused Submit show hidden notes; `f` opens a usable file editor and leaves the others hidden; `s`
       types into an open editor; the rest still matches the base
-- [ ] the width rule for the button; a sweep of the real viewport in every state of the table, Hide and Show labels, one
+- [x] the width rule for the button; a sweep of the real viewport in every state of the table, Hide and Show labels, one
       to three digits: at and below the rule's width the header's boxes equal the base's, above it nothing clips, and
       the 740px compact rule still starts where it does
 

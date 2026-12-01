@@ -13,6 +13,7 @@
   <span class="spacer"></span>
   <button type="button" id="inbox-btn" hidden>Inbox <span class="n">0</span><span class="key">i</span></button>
   <button type="button" id="count">Notes <span class="n">0</span><span class="key">m</span></button>
+  <button type="button" id="notes-btn">Hide notes<span class="key">s</span></button>
   <button type="button" id="toc-btn">Contents<span class="key">t</span></button>
   <button type="button" id="file-btn">File note<span class="key">f</span></button>
   <button type="button" id="cancel-btn">Cancel<span class="key">esc</span></button>
@@ -195,7 +196,7 @@
   // scrollHeight excludes the textarea borders
   const fitArea = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
   const NOTE_PLACEHOLDER = 'note for this line';
-  const reveal = (el, block) => el.scrollIntoView({block});
+  const reveal = (el, block) => { showNotes(true); el.scrollIntoView({block}); };
   const revealEditor = (ed) => ed.scrollIntoView({block: 'nearest'});
   const cardAnswered = (n) => { if (cardBlock.has(n.id)) markAnswered(cardBlock.get(n.id)); };
   const cardClicked = () => {};
@@ -303,6 +304,12 @@
     openEditor(keyOf(el));
   });
   const slotCards = () => document.querySelector('#file-slot .agent-note');
+  const notesBtn = document.getElementById('notes-btn');
+  const showNotes = (on) => {
+    document.body.classList.toggle('notes-off', !on);
+    notesBtn.firstChild.textContent = on ? 'Hide notes' : 'Show notes';
+  };
+  notesBtn.addEventListener('click', () => showNotes(document.body.classList.contains('notes-off')));
   const fileNote = () => { openEditor('file'); if (!slotCards()) window.scrollTo(0, 0); };
   document.getElementById('file-btn').addEventListener('click', fileNote);
   submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
@@ -313,11 +320,13 @@
   const goBlock = (el) => { el.scrollIntoView({block: 'start'}); setCur(el, false); };
   // a tall annotated block can push its note below the view, so the note is brought in after the block
   const goNote = (el) => {
+    showNotes(true);
     goBlock(el);
     const card = document.querySelector('[data-note="' + keyOf(el) + '"]');
     if (card) card.scrollIntoView({block: 'nearest'});
   };
   const goFileNote = () => {
+    showNotes(true);
     if (cur) mark(cur, 'cur', false);
     cur = null;
     const note = document.querySelector('[data-note="file"]');
@@ -427,6 +436,7 @@
     if ((ev.key === 'Enter' || ev.key === 'a') && cur) { ev.preventDefault(); openEditor(keyOf(cur)); }
     if (ev.key === 'f' || ev.key === 'A') { ev.preventDefault(); fileNote(); }
     if (ev.key === 't') { ev.preventDefault(); openToc(); }
+    if (ev.key === 's') { ev.preventDefault(); showNotes(document.body.classList.contains('notes-off')); }
     if (ev.key === 'm') { ev.preventDefault(); openNotes(); }
     if (ev.key === 'i') { ev.preventDefault(); openAgents(); }
     if (ev.key === 'u') { ev.preventDefault(); nextOpen(); }

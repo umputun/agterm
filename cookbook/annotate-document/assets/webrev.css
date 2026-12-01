@@ -138,6 +138,7 @@ pre.code .hljs-strong { font-weight: 700; }
 .note { margin: 4px 0 12px; padding: 6px 12px 8px; border-radius: 4px; background: color-mix(in srgb, var(--warn) 11%, var(--page)); cursor: pointer; }
 .note:hover { background: color-mix(in srgb, var(--warn) 16%, var(--page)); }
 .note .text { white-space: pre-wrap; }
+body.notes-off :is(.note, .agent-note:not(:has(.editor))) { display: none; }
 .editor { margin: 4px 0 12px; padding: 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent); cursor: auto; }
 .editor textarea {
   display: block; width: 100%; min-height: 5.6em; max-height: 50vh; resize: none; padding: 8px 10px; outline: none;
@@ -221,6 +222,9 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] header button.primary { font-weight: 700; background: transparent; }
 [data-style="terminal"] header button.primary:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] button .key { margin-left: 1ch; }
+/* a narrow header needs the room for Submit, and the s key still works */
+@media (max-width: 860px) { header:has(#inbox-btn:not([hidden])) #notes-btn { display: none; } }
+@media (max-width: 710px) { #notes-btn { display: none; } }
 @media (max-width: 740px) {
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.75ch; }
