@@ -1,6 +1,6 @@
 ---
 name: webrev
-description: Review any text that is not a diff - a plan, a markdown or text document, or a draft such as a PR body, an issue comment or a commit message - as a rendered page in a chromeless agterm HTML overlay, with notes on blocks, code lines and the whole file handed back as annotation records (a JSON object instead when the agent pins its own notes with --notes). Use when the user says "webrev", "/webrev", "web review", "review this file", "review this plan", "review this doc", "let me annotate this", "webrev <file>", "review this draft before posting", "let me review the PR body first", or "let me review the commit message". Also the way an agent asks questions the user cannot answer from the question alone, or wants the user's opinion on a line ("agent notes", "questions on the plan", "pin a question to a line"), and how it shows what it changed after a review. Not for diffs.
+description: Review any text that is not a diff - a plan, a markdown or text document, or a draft such as a PR body, an issue comment or a commit message - as a rendered page in a chromeless agterm HTML overlay, with notes on blocks, code lines and the whole file handed back as annotation records (a JSON object instead when the agent pins its own notes with --notes). Use when the user says "webrev", "/webrev", "web review", "review this file", "review this plan", "review this doc", "let me annotate this", "webrev <file>", "review this draft before posting", "let me review the PR body first", or "let me review the commit message"; for an HTML page reviewed as it looks rather than as source ("review this html page", "annotate the rendered page", "webrev --render") it runs with --render. Also the way an agent asks questions the user cannot answer from the question alone, or wants the user's opinion on a line ("agent notes", "questions on the plan", "pin a question to a line"), and how it shows what it changed after a review. Not for diffs.
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/webrev.py:*)
 ---
 
@@ -79,6 +79,34 @@ wrong flag name
 
 A paragraph, heading, list item or table row reports its source line range; a line in a code block
 reports itself. Paths are relative to the cwd the script ran in, absolute outside it.
+
+## Rendered HTML review
+
+`--render` reviews an `.html` or `.htm` file as it looks: a mockup, a generated report. Without it an HTML file
+is shown as source text.
+
+```bash
+"${CLAUDE_SKILL_DIR}/scripts/webrev.py" review page.html --render --output <that dir>/result [--notes NOTES]
+```
+
+Launch, backup, exit codes, `--pane`, `--size`, `--title` and `--notes` work as in any review; `--fit` is refused.
+The page shows in a sandboxed frame as a static preview: its scripts do not run and no connection is made for it,
+so remote images, fonts, stylesheets and frames are missing, and a page built by script shows only its static
+markup. Inline CSS and `data:` images and fonts render. Text cannot be selected, links are not followed, hover
+effects do not show, and every `<details>` is opened. Tags that could load past the preview (`base`, `model`, a meta
+refresh, `link` hints such as `preload`) are removed, also where the page only shows them as text, and an embedded
+`srcdoc` frame shows as an empty box. A page that still forms such a tag after a few passes exits 1 before anything opens.
+
+A click notes the innermost element under the pointer. Its record covers the source lines from its start tag to
+its end tag (`## page.html:12-18 ( )`), or the start tag's lines alone when the browser closed the element
+somewhere else. Elements with the same lines share a note. A card pins to the most specific visible element
+covering its lines, or goes to the top with its line when none does. Notes, cards and the editor float under
+their element, or above it when the page has no room left below; an editor that would open out of view sits at
+the bottom of the view instead. A bar in the left gutter marks each noted element, and a click on it hides or
+shows that note. A note covers what lies under it, so `s` (or Hide notes) hides the notes and cards, outlining
+the noted elements in amber, and shows them again; the box with an open editor stays visible. A jump or a refused
+Submit reveals only the destination box. Other keys are those in Page controls; Space and Shift-Space scroll by a
+page too.
 
 ## Agent notes
 
@@ -191,7 +219,9 @@ to edit or delete it. `j`/`k` move, Page Up/Down and Home/End scroll and move wi
 annotates the current block, `f` or `A` opens the file note, `t` (or Contents) opens a heading list for
 markdown with fuzzy search (arrows or Ctrl-n/p move, Enter jumps, Esc closes), `m` (or the Notes button)
 opens the same list for the notes, `n`/`p` jump to the next and previous note, `⌘↵` saves a note, `Esc`
-closes the editor. An open editor keeps its text and the keyboard until saved or closed: a click elsewhere
+closes the editor. `s` (or the Hide notes button, left out of a narrow panel) hides the notes and cards, all but
+one with an open editor, leaving the `✎` marks. The same key or button, a jump to a note or card, or a refused
+Submit shows them again. An open editor keeps its text and the keyboard until saved or closed: a click elsewhere
 and keys typed after selecting page text go back to it, while `⌘C` copies the selection. Outside an editor
 `⌘↵` submits at once when there are no saved notes; with notes it needs a second press within 3 seconds, so
 a habitual extra press after saving cannot send the review; the Submit button sends at once. `Esc` outside

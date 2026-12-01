@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Review a markdown or text file in an agterm HTML overlay and print the annotations.
+"""Review a markdown, text or HTML file in an agterm HTML overlay and print the annotations.
 
 Usage:
-    webrev.py review FILE [--pane left|right] [--output PATH] [--title T] [--size N | --fit] [--notes NOTES]
+    webrev.py review FILE [--pane left|right] [--output PATH] [--title T] [--size N | --fit] [--notes NOTES] [--render]
                                                                 open the page, wait, print annotations;
                                                                 with --notes the agent's notes are pinned to the
-                                                                document and the result is a JSON object
+                                                                document and the result is a JSON object;
+                                                                --render shows an .html or .htm file as it looks
     webrev.py result PAGE_ID                                    read the outcome of an earlier page
-    webrev.py render FILE OUT [--notes NOTES]                   write the page without opening it
+    webrev.py render FILE OUT [--notes NOTES] [--render]        write the page without opening it
 
 Exit codes: 0 submitted (stdout holds annotations, empty when none; with --notes a JSON object whose lists are
 empty when none), 2 dismissed, 1 error or pending.
@@ -27,7 +28,9 @@ import sys
 import tempfile
 import time
 import uuid
+from bisect import bisect_right
 from dataclasses import asdict, dataclass, field
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import NoReturn
 
@@ -35,7 +38,19 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 MARKDOWN_IT = ASSETS / "markdown-it-14.1.0.min.js"
 HIGHLIGHT = ASSETS / "highlight-11.11.1.min.js"
 TEMPLATE = ASSETS / "page.html"
+RENDER_TEMPLATE = ASSETS / "render.html"
+STYLESHEET = ASSETS / "webrev.css"
+SHARED = ASSETS / "shared.js"
 MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
+HTML_EXT = {".html", ".htm"}
+VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+LINK_HINTS = {"preconnect", "dns-prefetch", "prefetch", "preload", "modulepreload", "prerender"}
+COMMENT_END = re.compile(r"--!?\s*>")
+HINT_TAG = re.compile(r"<(link|meta|base|model|iframe)(?=[\t\n\f\r />])", re.IGNORECASE)
+HINT_PASSES = 5
+HINT_SCAN_BUDGET = 4
+CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+            'img-src data:; font-src data:">')
 STYLES = ("", "terminal")
 NOTE_KINDS = ("question", "remark", "change")
 NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
@@ -83,6 +98,28 @@ class PageData:
 
 
 @dataclass
+class Anchor:
+    ls: int
+    # the line the start tag text ends on, for a start tag spanning lines
+    te: int
+    # the end tag's line and the anchor count at that point, only for an element an end tag names
+    ce: int | None = None
+    hi: int | None = None
+
+
+@dataclass
+class RenderPageData:
+    path: str
+    stamped: str
+    anchors: list[Anchor]
+    nonce: str
+    sidebar_shift: float = 0.0
+    title: str = ""
+    style: str = ""
+    agent_notes: list[AgentNote] = field(default_factory=list)
+
+
+@dataclass
 class ReviewOptions:
     pane: str | None = None
     output: Path | None = None
@@ -90,6 +127,7 @@ class ReviewOptions:
     size: int = 95
     fit: bool = False
     notes: Path | None = None
+    render: bool = False
 
 
 def display_path(path: Path) -> str:
@@ -123,27 +161,309 @@ def page_style() -> str:
     return style
 
 
-def build_page(data: PageData) -> str:
-    """Return the self-contained review page for one document."""
+def fill_template(template: Path, title: str, style: str, data: object) -> str:
     libs = {}
-    for name, path in (("MARKDOWN_IT", MARKDOWN_IT), ("HIGHLIGHT", HIGHLIGHT)):
+    for name, path in (("MARKDOWN_IT", MARKDOWN_IT), ("HIGHLIGHT", HIGHLIGHT), ("SHARED", SHARED)):
         libs[name] = path.read_text(encoding="utf-8")
         if "</script" in libs[name].lower():
             raise ValueError(f"{path} contains </script and cannot be inlined")
+    css = STYLESHEET.read_text(encoding="utf-8")
+    if "</style" in css.lower():
+        raise ValueError(f"{STYLESHEET} contains </style and cannot be inlined")
     payload = json.dumps(asdict(data))
     # json escapes nothing that ends a script element, so "<" is encoded to keep "</script>" in a document inert
     payload = payload.replace("<", "\\u003c")
-    page = TEMPLATE.read_text(encoding="utf-8")
-    page = page.replace("__WEBREV_TITLE__", html.escape(data.title or Path(data.path).name))
-    page = page.replace("__WEBREV_STYLE__", html.escape(data.style))
+    page = template.read_text(encoding="utf-8").replace("/*__WEBREV_CSS__*/", css)
     for name, lib in libs.items():
         page = page.replace(f"/*__WEBREV_{name}__*/", lib)
-    # the document goes in last, so placeholder text inside it is never substituted
+    page = page.replace("__WEBREV_STYLE__", html.escape(style))
+    page = page.replace("__WEBREV_TITLE__", html.escape(title))
+    # the title follows the assets and the document goes in last, so an asset marker in a title and any
+    # placeholder in the document stay literal
     return page.replace("__WEBREV_DATA__", payload)
+
+
+def build_page(data: PageData) -> str:
+    """Return the self-contained review page for one document."""
+    return fill_template(TEMPLATE, data.title or Path(data.path).name, data.style, data)
 
 
 def doc_kind(file: Path) -> str:
     return "markdown" if file.suffix.lower() in MARKDOWN_EXT else "text"
+
+
+class PageParser(HTMLParser):
+    """PageParser holds the tokenizer settings the stamper and the check of its removals share."""
+
+    # older parsers end raw text at script and style only, and would stamp tags a browser shows as text
+    CDATA_CONTENT_ELEMENTS = ("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
+
+    def __init__(self, source: str) -> None:
+        # a malformed character reference stops a parser that reports references apart from text
+        super().__init__(convert_charrefs=True)
+        self.source = source
+        self.starts = [0]
+        for line in source.split("\n"):
+            self.starts.append(self.starts[-1] + len(line) + 1)
+
+    def position(self) -> int:
+        line, col = self.getpos()
+        return self.starts[line - 1] + col
+
+    def parse_marked_section(self, i: int, report: int = 1) -> int:
+        # an unknown section raises on Python 3.9, where a browser reads a bogus comment
+        if self.rawdata.startswith("<![CDATA[", i):
+            return super().parse_marked_section(i, report)
+        return self.parse_bogus_comment(i)
+
+
+class PageTags(PageParser):
+    """PageTags collects the offset and name of every start tag, end tag and comment end."""
+
+    def __init__(self, source: str) -> None:
+        super().__init__(source)
+        self.tags: set[tuple[int, str]] = set()
+        self.feed(source)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.add((self.position(), tag))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.add((self.position(), tag))
+
+    def handle_endtag(self, tag: str) -> None:
+        self.tags.add((self.position(), "/" + tag))
+
+    def handle_comment(self, data: str) -> None:
+        # a comment the page leaves open is reported too, some parsers dropping a trailing -- from its text
+        end = self.position() + len("<!--") + len(data)
+        if self.source.startswith("<!--", self.position()) and COMMENT_END.match(self.source, end):
+            self.tags.add((end, "-->"))
+
+
+class HtmlAnchors(PageParser):
+    """HtmlAnchors stamps every start tag of an html document with a webrev anchor and records its source lines.
+
+    The end line it records is only a candidate: the page keeps it when the browser's own tree agrees.
+    """
+
+    def __init__(self, source: str, nonce: str) -> None:
+        super().__init__(self.neutralize(source))
+        self.nonce = nonce
+        # each edit is (offset, text inserted there)
+        self.edits: list[tuple[int, str]] = []
+        self.anchors: list[Anchor] = []
+        self.open: list[tuple[str, int | None]] = []
+        # how many of each tag are on the open stack, so an end tag with none open costs no scan
+        self.open_count: dict[str, int] = {}
+        self.csp_at: int | None = None
+
+    def stamp(self) -> tuple[str, list[Anchor]]:
+        """Return the stamped document with its CSP, and the anchors in source order."""
+        self.feed(self.source)
+        self.close()
+        csp_at = self.csp_at if self.csp_at is not None else (1 if self.source.startswith("\ufeff") else 0)
+        self.edits.append((csp_at, CSP_META))
+        parts, prev = [], 0
+        for at, text in sorted(self.edits):
+            parts += [self.source[prev:at], text]
+            prev = at
+        parts.append(self.source[prev:])
+        # srcdoc is parsed from a string, where a byte order mark is a character that starts the body
+        out = "".join(parts).removeprefix("\ufeff")
+        # an anchor's quote can end an attribute value where HTMLParser saw a tag inside it, turning the rest of
+        # that value into live attributes; only a crafted page gets here, so it is refused rather than repaired
+        if self.remove_hints(out) != out:
+            raise ValueError("the page hides a tag that would load past the preview's CSP once stamped")
+        return out, self.anchors
+
+    def neutralize(self, source: str) -> str:
+        """Remove every tag that could load or navigate past the CSP, keeping its newlines.
+
+        A removal joins the text around it, which can form a new tag, so the scan repeats; a page that
+        still forms one after a few passes is refused, since each pass costs a scan of the whole page.
+        """
+        for _ in range(HINT_PASSES):
+            out = self.remove_hints(source)
+            if out == source:
+                return source
+            source = out
+        raise ValueError("the page nests tags that would load past the preview's CSP too deep to remove")
+
+    def remove_hints(self, source: str) -> str:
+        """Remove, in one pass, every tag that could load or navigate past the CSP, keeping its newlines.
+
+        Any opening of such a tag counts, wherever it sits: HTMLParser reads CDATA, svg style and title
+        and script double escapes differently from a browser. An opening inside another tag is still
+        checked, since the outer one may be a comment to the browser, so overlapping unclosed openings
+        could make a pass quadratic; past a scan budget of a few page lengths the page is refused.
+        A frame keeps its bare tag, since without one its fallback text would become markup.
+        A removal that takes another tag with it, as from script text, would drop the page after it, so
+        the page is refused.
+        """
+        parts, prev, budget = [], 0, HINT_SCAN_BUDGET * len(source) + 65536
+        # where each kept run starts, in the result and in source
+        size, kept, runs = 0, [0], [0]
+        removed: set[int] = set()
+        for m in HINT_TAG.finditer(source):
+            if m.start() < prev:
+                continue
+            end, attrs = self.tag_attrs(source, m.end())
+            budget -= (end or len(source)) - m.end()
+            if budget < 0:
+                raise ValueError("the page holds too many unclosed tag openings to check for loads past "
+                                 "the preview's CSP")
+            if end is None or not self.neutralized(m.group(1).lower(), attrs):
+                continue
+            lines = "\n" * source.count("\n", m.start(), end)
+            left = f"<iframe{lines}>" if m.group(1).lower() == "iframe" else lines
+            parts += [source[prev:m.start()], left]
+            size += m.start() - prev + len(left)
+            prev = end
+            kept.append(size)
+            runs.append(end)
+            removed.add(m.start())
+        parts.append(source[prev:])
+        out = "".join(parts)
+        if removed:
+            self.check_kept(source, out, removed, kept, runs)
+        return out
+
+    @staticmethod
+    def check_kept(source: str, out: str, removed: set[int], kept: list[int], runs: list[int]) -> None:
+        """Refuse a result that lost a tag other than the removed ones, since the page after it goes too.
+
+        Tags match by their offset in source, so one a removal forms never stands in for one it took.
+        """
+        after = set()
+        for at, name in PageTags(out).tags:
+            i = bisect_right(kept, at) - 1
+            after.add((runs[i] + at - kept[i], name))
+        # a < in a name is an opening spliced into another, which a removal is meant to break up
+        if any(at not in removed and "<" not in name for at, name in PageTags(source).tags - after):
+            raise ValueError("removing a tag that would load past the preview's CSP would drop other parts of the "
+                             "page; review it without --render")
+
+    @staticmethod
+    def tag_attrs(source: str, i: int) -> tuple[int | None, list[tuple[str, str]]]:
+        """Read a start tag's attributes from i, just past its name, as the HTML tokenizer does.
+
+        Returns the offset past the closing > and the attributes in order; the offset is None for a tag
+        cut off by the end of the source, which a browser drops.
+        """
+        ws, n, attrs = "\t\n\f\r ", len(source), []
+        while i < n:
+            if source[i] in ws or source[i] == "/":
+                i += 1
+                continue
+            if source[i] == ">":
+                return i + 1, attrs
+            # the first character always belongs to the name, even an = or a quote
+            j = i + 1
+            while j < n and source[j] not in ws + "/>=":
+                j += 1
+            name, i = source[i:j].lower(), j
+            while i < n and source[i] in ws:
+                i += 1
+            if i >= n or source[i] != "=":
+                attrs.append((name, ""))
+                continue
+            i += 1
+            while i < n and source[i] in ws:
+                i += 1
+            if i < n and source[i] in "\"'":
+                close = source.find(source[i], i + 1)
+                if close < 0:
+                    return None, attrs
+                value, i = source[i + 1:close], close + 1
+            else:
+                j = i
+                while j < n and source[j] not in ws + ">":
+                    j += 1
+                value, i = source[i:j], j
+            attrs.append((name, html.unescape(value)))
+        return None, attrs
+
+    @staticmethod
+    def neutralized(tag: str, attrs: list[tuple[str, str]]) -> bool:
+        """Report a tag that could load or navigate past the CSP, a frame whose escaped document can hold one included."""
+        first: dict[str, str] = {}
+        # the browser keeps the first of duplicated attributes
+        for name, value in attrs:
+            first.setdefault(name, value.lower())
+        if tag in {"base", "model"}:
+            return True
+        if tag == "iframe":
+            return "srcdoc" in first
+        if tag == "meta":
+            return first.get("http-equiv", "").strip() == "refresh"
+        return tag == "link" and bool(LINK_HINTS & set(first.get("rel", "").split()))
+
+    def handle_decl(self, decl: str) -> None:
+        # a policy the parser meets after text or a tag lands in the body, where the browser ignores it
+        at = self.position()
+        if decl.lower().startswith("doctype") and self.csp_at is None and self.leading(at):
+            self.csp_at = self.source.index(">", at) + 1
+
+    def leading(self, end: int) -> bool:
+        """Report whether only a BOM, whitespace and comments come before end, each comment closed at its first end."""
+        i = 1 if self.source.startswith("\ufeff") else 0
+        while i < end:
+            if self.source[i] in "\t\n\f\r ":
+                i += 1
+                continue
+            if not self.source.startswith("<!--", i):
+                return False
+            abrupt = next((c for c in ("<!-->", "<!--->") if self.source.startswith(c, i)), None)
+            if abrupt:
+                i += len(abrupt)
+                continue
+            closes = [(j, len(t)) for t in ("-->", "--!>") if (j := self.source.find(t, i + 4)) >= 0]
+            if not closes:
+                return False
+            j, n = min(closes)
+            i = j + n
+        return i == end
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        anchor = self.start(tag)
+        if tag not in VOID_TAGS:
+            self.open.append((tag, anchor))
+            self.open_count[tag] = self.open_count.get(tag, 0) + 1
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # the default calls handle_endtag, so <div/> would close an open div the browser keeps open
+        self.start(tag)
+
+    def start(self, tag: str) -> int | None:
+        """Stamp one start tag and return its anchor's index, None for a template and what it holds."""
+        # a browser keeps a template's content out of the page's tree
+        if tag == "template" or self.open_count.get("template"):
+            return None
+        text, line = self.get_starttag_text() or "", self.getpos()[0]
+        self.edits.append((self.position() + 1 + len(tag), f' data-webrev-a="{len(self.anchors)}"'))
+        self.anchors.append(Anchor(line, line + text.count("\n")))
+        return len(self.anchors) - 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.open_count.get(tag):
+            return
+        while self.open:
+            # an end tag inside a template closes nothing outside it
+            if tag != "template" and self.open[-1][0] == "template":
+                return
+            name, i = self.open.pop()
+            self.open_count[name] -= 1
+            if name != tag:
+                continue
+            if i is not None:
+                at = self.position()
+                end = self.source.index(">", at) + 1
+                self.anchors[i].ce = self.getpos()[0] + self.source.count("\n", at, end)
+                self.anchors[i].hi = len(self.anchors)
+                self.edits.append((end, f"<!--webrev-{self.nonce}-e{i}-->"))
+            return
 
 
 def parse_note(nid: str, item: object, count: int) -> AgentNote:
@@ -226,6 +546,19 @@ def render(file: Path, out: Path, title: str = "", notes: Path | None = None) ->
     data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_settings()), title, page_style(),
                     agent_notes)
     out.write_text(build_page(data), encoding="utf-8")
+
+
+def render_html(file: Path, out: Path, title: str = "", notes: Path | None = None) -> None:
+    """Write the rendered-html review page for file to out."""
+    if file.suffix.lower() not in HTML_EXT:
+        raise ValueError(f"--render takes an .html or .htm file, not {file.name}")
+    source = file.read_text(encoding="utf-8")
+    agent_notes = load_notes(notes, source) if notes else []
+    nonce = uuid.uuid4().hex
+    stamped, anchors = HtmlAnchors(source, nonce).stamp()
+    data = RenderPageData(display_path(file), stamped, anchors, nonce, sidebar_shift(agterm_settings()), title,
+                          page_style(), agent_notes)
+    out.write_text(fill_template(RENDER_TEMPLATE, title or file.name, data.style, data), encoding="utf-8")
 
 
 def fit_lines(source: str) -> list[str]:
@@ -407,7 +740,10 @@ def review(file: Path, opts: ReviewOptions) -> int:
     workdir = Path(tempfile.gettempdir()) / "webrev"
     workdir.mkdir(exist_ok=True)
     page_file = workdir / f"{uuid.uuid4().hex}.html"
-    render(file, page_file, opts.title, opts.notes)
+    if opts.render:
+        render_html(file, page_file, opts.title, opts.notes)
+    else:
+        render(file, page_file, opts.title, opts.notes)
     cmd = ["session", "overlay", "open", "--html", str(page_file), "--chromeless", "--js", "--target", session, "--json"]
     # agterm refuses --size-percent with --pane, a pane overlay is always full; it takes points only with a percent
     points = bool(opts.fit and not opts.pane)
@@ -475,6 +811,7 @@ def main() -> int:
     p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
     p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text")
     p_review.add_argument("--notes", type=Path, help="agent notes file (JSON) pinned to the document; the result becomes JSON")
+    p_review.add_argument("--render", action="store_true", help="review an .html file as the rendered page instead of its source")
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
     p_result.add_argument("page_id")
     p_render = sub.add_parser("render", help="write the page without opening it")
@@ -482,6 +819,7 @@ def main() -> int:
     p_render.add_argument("out", type=Path)
     p_render.add_argument("--title", default="")
     p_render.add_argument("--notes", type=Path)
+    p_render.add_argument("--render", action="store_true")
     args = parser.parse_args()
     if args.cmd == "review" and args.fit and (args.size is not None or args.pane):
         print("webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane", file=sys.stderr)
@@ -489,12 +827,18 @@ def main() -> int:
     if args.cmd == "review" and args.fit and args.notes:
         print("webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes", file=sys.stderr)
         return 1
+    if args.cmd == "review" and args.fit and args.render:
+        print("webrev: --fit sizes a short text draft and cannot be combined with --render", file=sys.stderr)
+        return 1
     try:
         if args.cmd == "review":
             size = 95 if args.size is None else args.size
-            return review(args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit, args.notes))
+            return review(args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit, args.notes, args.render))
         if args.cmd == "result":
             return result(args.page_id)
+        if args.render:
+            render_html(args.file, args.out, args.title, args.notes)
+            return 0
         render(args.file, args.out, args.title, args.notes)
         return 0
     except (OSError, ValueError, KeyError) as e:
