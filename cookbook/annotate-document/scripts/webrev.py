@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 import uuid
+from bisect import bisect_right
 from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -44,6 +45,7 @@ MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
 HTML_EXT = {".html", ".htm"}
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 LINK_HINTS = {"preconnect", "dns-prefetch", "prefetch", "preload", "modulepreload", "prerender"}
+COMMENT_END = re.compile(r"--!?\s*>")
 HINT_TAG = re.compile(r"<(link|meta|base|model|iframe)(?=[\t\n\f\r />])", re.IGNORECASE)
 HINT_PASSES = 5
 HINT_SCAN_BUDGET = 4
@@ -190,23 +192,65 @@ def doc_kind(file: Path) -> str:
     return "markdown" if file.suffix.lower() in MARKDOWN_EXT else "text"
 
 
-class HtmlAnchors(HTMLParser):
+class PageParser(HTMLParser):
+    """PageParser holds the tokenizer settings the stamper and the check of its removals share."""
+
+    # older parsers end raw text at script and style only, and would stamp tags a browser shows as text
+    CDATA_CONTENT_ELEMENTS = ("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
+
+    def __init__(self, source: str) -> None:
+        # a malformed character reference stops a parser that reports references apart from text
+        super().__init__(convert_charrefs=True)
+        self.source = source
+        self.starts = [0]
+        for line in source.split("\n"):
+            self.starts.append(self.starts[-1] + len(line) + 1)
+
+    def position(self) -> int:
+        line, col = self.getpos()
+        return self.starts[line - 1] + col
+
+    def parse_marked_section(self, i: int, report: int = 1) -> int:
+        # an unknown section raises on Python 3.9, where a browser reads a bogus comment
+        if self.rawdata.startswith("<![CDATA[", i):
+            return super().parse_marked_section(i, report)
+        return self.parse_bogus_comment(i)
+
+
+class PageTags(PageParser):
+    """PageTags collects the offset and name of every start tag, end tag and comment end."""
+
+    def __init__(self, source: str) -> None:
+        super().__init__(source)
+        self.tags: set[tuple[int, str]] = set()
+        self.feed(source)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.add((self.position(), tag))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.add((self.position(), tag))
+
+    def handle_endtag(self, tag: str) -> None:
+        self.tags.add((self.position(), "/" + tag))
+
+    def handle_comment(self, data: str) -> None:
+        # a comment the page leaves open is reported too, some parsers dropping a trailing -- from its text
+        end = self.position() + len("<!--") + len(data)
+        if self.source.startswith("<!--", self.position()) and COMMENT_END.match(self.source, end):
+            self.tags.add((end, "-->"))
+
+
+class HtmlAnchors(PageParser):
     """HtmlAnchors stamps every start tag of an html document with a webrev anchor and records its source lines.
 
     The end line it records is only a candidate: the page keeps it when the browser's own tree agrees.
     """
 
-    # older parsers end raw text at script and style only, and would stamp tags a browser shows as text
-    CDATA_CONTENT_ELEMENTS = ("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
-
     def __init__(self, source: str, nonce: str) -> None:
-        # a malformed character reference stops a parser that reports references apart from text
-        super().__init__(convert_charrefs=True)
-        self.source = self.neutralize(source)
+        super().__init__(self.neutralize(source))
         self.nonce = nonce
-        self.starts = [0]
-        for line in self.source.split("\n"):
-            self.starts.append(self.starts[-1] + len(line) + 1)
         # each edit is (offset, text inserted there)
         self.edits: list[tuple[int, str]] = []
         self.anchors: list[Anchor] = []
@@ -255,8 +299,13 @@ class HtmlAnchors(HTMLParser):
         checked, since the outer one may be a comment to the browser, so overlapping unclosed openings
         could make a pass quadratic; past a scan budget of a few page lengths the page is refused.
         A frame keeps its bare tag, since without one its fallback text would become markup.
+        A removal that takes another tag with it, as from script text, would drop the page after it, so
+        the page is refused.
         """
         parts, prev, budget = [], 0, HINT_SCAN_BUDGET * len(source) + 65536
+        # where each kept run starts, in the result and in source
+        size, kept, runs = 0, [0], [0]
+        removed: set[int] = set()
         for m in HINT_TAG.finditer(source):
             if m.start() < prev:
                 continue
@@ -268,10 +317,33 @@ class HtmlAnchors(HTMLParser):
             if end is None or not self.neutralized(m.group(1).lower(), attrs):
                 continue
             lines = "\n" * source.count("\n", m.start(), end)
-            parts += [source[prev:m.start()], f"<iframe{lines}>" if m.group(1).lower() == "iframe" else lines]
+            left = f"<iframe{lines}>" if m.group(1).lower() == "iframe" else lines
+            parts += [source[prev:m.start()], left]
+            size += m.start() - prev + len(left)
             prev = end
+            kept.append(size)
+            runs.append(end)
+            removed.add(m.start())
         parts.append(source[prev:])
-        return "".join(parts)
+        out = "".join(parts)
+        if removed:
+            self.check_kept(source, out, removed, kept, runs)
+        return out
+
+    @staticmethod
+    def check_kept(source: str, out: str, removed: set[int], kept: list[int], runs: list[int]) -> None:
+        """Refuse a result that lost a tag other than the removed ones, since the page after it goes too.
+
+        Tags match by their offset in source, so one a removal forms never stands in for one it took.
+        """
+        after = set()
+        for at, name in PageTags(out).tags:
+            i = bisect_right(kept, at) - 1
+            after.add((runs[i] + at - kept[i], name))
+        # a < in a name is an opening spliced into another, which a removal is meant to break up
+        if any(at not in removed and "<" not in name for at, name in PageTags(source).tags - after):
+            raise ValueError("removing a tag that would load past the preview's CSP would drop other parts of the "
+                             "page; review it without --render")
 
     @staticmethod
     def tag_attrs(source: str, i: int) -> tuple[int | None, list[tuple[str, str]]]:
@@ -328,10 +400,6 @@ class HtmlAnchors(HTMLParser):
             return first.get("http-equiv", "").strip() == "refresh"
         return tag == "link" and bool(LINK_HINTS & set(first.get("rel", "").split()))
 
-    def position(self) -> int:
-        line, col = self.getpos()
-        return self.starts[line - 1] + col
-
     def handle_decl(self, decl: str) -> None:
         # a policy the parser meets after text or a tag lands in the body, where the browser ignores it
         at = self.position()
@@ -357,12 +425,6 @@ class HtmlAnchors(HTMLParser):
             j, n = min(closes)
             i = j + n
         return i == end
-
-    def parse_marked_section(self, i: int, report: int = 1) -> int:
-        # an unknown section raises on Python 3.9, where a browser reads a bogus comment
-        if self.rawdata.startswith("<![CDATA[", i):
-            return super().parse_marked_section(i, report)
-        return self.parse_bogus_comment(i)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         anchor = self.start(tag)

@@ -720,6 +720,56 @@ class TestHtmlAnchors(unittest.TestCase):
         out = HtmlAnchors("<ifr<base>ame srcdoc=https://x/></iframe>", "N").stamp()[0]
         self.assertNotIn("https://x/", out)
 
+    def test_refuse_removal_that_drops_other_tags(self) -> None:
+        # regression: removing such a tag took the closer after it, and the rest of the page with that
+        cases = [
+            """<script>var h = '<iframe srcdoc="' + esc(d) + '"'; h += '></iframe>';</script>""",
+            """<script>var h = '<link rel="preload" href="' + u + '"'; h += '>';</script>""",
+            """<script>var h = '<model src="' + u + '"'; h += '></model>';</script>""",
+            "<script>if (a<model && b) f();</script>",
+            "<script>if (a<base && b) f();</script>",
+            "<script>const example = '<base href=x';</script>",
+            "<!-- <base -->",
+            "<!-- see <base href=x -->",
+            "<!-- <base --!><p>after</p>",
+            "<style>/* a <model b */ p { color: red }</style>",
+            """<textarea><base href="x</textarea><p title=">">after</p>""",
+            """<title><base href="x</title><p title=">">after</p>""",
+            "<svg><![CDATA[ <base ]]></svg><p>after</p>",
+            "<script>const e = '</scr<base>ipt><p>example</p><xmp>'; if (a<base && b) f();</script><p>actual</p></xmp>",
+        ]
+        for src in cases:
+            with self.assertRaisesRegex(ValueError, "review it without --render", msg=src):
+                HtmlAnchors("<p>a</p>\n" + src + "\n<p>b</p>\n<p>c</p>", "N").stamp()
+
+        for src in ("<!doctype html><body>before<!-- <base -->after", "a<!-- <base -->b<!-- c -->d"):
+            with self.assertRaisesRegex(ValueError, "review it without --render", msg=src):
+                HtmlAnchors(src, "N").stamp()
+
+    def test_page_tags_comment_ends(self) -> None:
+        for src, want in (("<!-- a -->", {(7, "-->")}), ("<!-- a --", set()), ("<!-- a --!", set()), ("<!-- a", set()),
+                          ("<!-- a --><!-- b", {(7, "-->")}), ("<!doctype html>", set())):
+            self.assertEqual(webrev.PageTags(src).tags, want, src)
+
+    def test_removal_that_keeps_other_tags(self) -> None:
+        cases = [
+            """<script>var h = '<base href="' + u; h += '">';</script>""",
+            "<script>if (a<base && b) f(x => x);</script>",
+            "<script>if (a<base && c<d) [x].map(x => x);</script>",
+            """<script>var h = '<iframe srcdoc="x"></iframe>';</script>""",
+            '<link rel="preload" href="x" />',
+            '<iframe srcdoc="<p>a</p><script>b()</script>"></iframe>',
+            '<base href="x"><base href="y"><link rel="preload" href="z"><b>k</b>',
+            '<!-- <link rel="preload" href="x"> -->',
+            '<!-- a --><base href="x"><!-- b --><!-- <base href="y"> -->',
+            '<textarea><base href="x"></textarea>',
+        ]
+        for src in cases:
+            page = f"<p>a</p>\n{src}\n<p>b</p>\n<p>c</p>"
+            stamper = HtmlAnchors(page, "N")
+            self.assertNotEqual(stamper.source, page, src)
+            self.assertEqual([a.ls for a in stamper.stamp()[1][-2:]], [3, 4], src)
+
 
 class TestRender(unittest.TestCase):
     def test_render_html_writes_stamped_payload(self) -> None:

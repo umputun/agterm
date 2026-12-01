@@ -27,6 +27,8 @@ html, body { overflow: hidden; }
   --surface: color-mix(in srgb, var(--fg) 5%, var(--page)); --hover: color-mix(in srgb, var(--fg) 4%, transparent);
   --current: color-mix(in srgb, var(--accent) 10%, transparent); --code: color-mix(in srgb, #e07a6e 75%, var(--fg));
 }
+/* contrast-color picks black on this accent, so Save takes a shade where white has the higher contrast */
+:root:not([data-style="terminal"]) :is(#float.light, #float.dark) button.primary { --accent: #2d68bc; }
 #float.light { color-scheme: light; --bg: #fff; --fg: #1f1f1f; }
 #float.dark { color-scheme: dark; --bg: #1e1e1e; --fg: #d4d4d4; }
 #float .slot { position: absolute; margin: 0; width: min(460px, calc(100% - 16px)); pointer-events: auto; color: var(--fg); }
