@@ -1,6 +1,7 @@
 import Foundation
 
 extension AppStore {
+    #if !os(iOS)
     /// Duplicates a session: a fresh shell in the SAME workspace, inserted directly after the source, rooted
     /// at its focused-pane cwd (`focusedCwd`, the directory the sidebar row shows) passed through
     /// `localWorkingDirectory`, since the duplicate is a local shell even when the source is a remote pane.
@@ -15,4 +16,5 @@ extension AppStore {
                                                 homeDirectory: FileManager.default.homeDirectoryForCurrentUser.path)
         return addSession(toWorkspace: location.workspace, cwd: cwd, at: location.index + 1)
     }
+    #endif
 }

@@ -76,7 +76,8 @@ struct RemotePresentationClientTests {
     static let blocked = PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil,
                                             changedAt: nil)
 
-    func makeClient(version: Int? = 1, observer: Bool = false, acceptsFiles: Bool = false) -> RemotePresentationClient {
+    func makeClient(version: Int? = 1, observer: Bool = false, acceptsFiles: Bool = false,
+                    kinds: [String]? = nil) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
@@ -122,7 +123,7 @@ struct RemotePresentationClientTests {
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
                                         transport: transport, effects: effects, now: { clock.now }, observer: observer,
-                                        acceptsFiles: acceptsFiles)
+                                        acceptsFiles: acceptsFiles, kinds: kinds)
     }
 
     func line(_ body: PresentationFrame.Body, gen: Int = 7, rev: Int) -> Data {
@@ -255,6 +256,16 @@ struct RemotePresentationClientTests {
         #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version,
                                                        kinds: PresentationHub.supportedKinds, mode: .presenter)))
         #expect(recorder.connections == [.connecting])
+    }
+
+    @Test func aClientWithKindsOfItsOwnOpensWithExactlyThose() throws {
+        let client = makeClient(acceptsFiles: true, kinds: ["status", "layout"])
+
+        client.start()
+
+        let hello = try #require(transport.links.first?.sent.first)
+        #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: ["status", "layout"],
+                                                       mode: .presenter)))
     }
 
     private func pendingAsk(_ id: String, title: String = "deploy?") -> PresentationAsk {

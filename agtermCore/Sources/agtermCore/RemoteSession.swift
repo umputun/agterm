@@ -1,5 +1,21 @@
 import Foundation
 
+/// RemoteCommand is the command a host runs for one `RemoteSession` invocation, for a caller with its own ssh client.
+public struct RemoteCommand: Equatable, Sendable {
+    /// line is the command string for the account's shell.
+    public let line: String
+    /// pty is whether the command runs on a pty.
+    public let pty: Bool
+
+    /// Reads the command out of an argv a `RemoteSession` builder returned; nil for one that runs no remote command,
+    /// such as a forward.
+    public init?(argv: [String]) {
+        guard argv.count > 3, argv[0] == "ssh", argv[1] == "-T" || argv[1] == "-tt", let line = argv.last else { return nil }
+        self.line = line
+        pty = argv[1] == "-tt"
+    }
+}
+
 /// The ssh command lines that reach another agterm's zmx daemons. Pure and host-free: callers run what
 /// these return, and the app target owns process execution.
 public enum RemoteSession {
@@ -245,6 +261,7 @@ public enum RemoteSession {
         return CommandRestore.shellQuotedLine(["/usr/bin/env", "/bin/sh", "-c", script])
     }
 
+    // RemoteCommand reads the flag and the trailing command back, so both keep their places
     private static func sshArguments(host: String, connectTimeout: Int, interactive: Bool, controlPath: String? = nil) -> [String] {
         var argv = ["ssh", interactive ? "-tt" : "-T",
                     "-o", "BatchMode=yes",

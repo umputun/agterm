@@ -43,6 +43,7 @@ public enum TerminalClipboard {
         return path
     }
 
+    #if !os(iOS)
     /// copy returns once `zmx print` exits zero. That confirms neither that the daemon received the
     /// write nor that a terminal applied it: zmx reads no reply, and each terminal applies its own
     /// clipboard-write policy.
@@ -78,6 +79,7 @@ public enum TerminalClipboard {
                                       stderr: String(decoding: diagnostics, as: UTF8.self))
         }
     }
+    #endif
 
     #if !canImport(Darwin)
     // linux has no per-descriptor SIGPIPE switch; a broken-pipe SIGPIPE goes to the writing thread, so blocking

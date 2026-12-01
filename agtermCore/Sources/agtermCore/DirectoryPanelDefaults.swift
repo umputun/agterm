@@ -3,6 +3,7 @@ import Foundation
 /// Resolves a useful starting directory for folder-picking panels. Candidates are tried in order;
 /// stale saved paths fall through to the next candidate, then finally to the user's home directory.
 public enum DirectoryPanelDefaults {
+    #if !os(iOS)
     public static func url(paths: String?...) -> URL {
         url(paths: paths)
     }
@@ -13,6 +14,7 @@ public enum DirectoryPanelDefaults {
         }
         return FileManager.default.homeDirectoryForCurrentUser
     }
+    #endif
 
     public static func existingDirectoryURL(for path: String?) -> URL? {
         guard let path, !path.isEmpty else { return nil }
