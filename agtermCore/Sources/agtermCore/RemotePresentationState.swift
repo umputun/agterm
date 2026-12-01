@@ -130,6 +130,8 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// mail is the origin's unacked mail keyed by origin pane, as the stream last reported it; nil while the origin
     /// sends none. A catalog-owned row reads its catalog instead.
     var mail: PresentationMail?
+    /// leadDevices are the devices leading the origin's panes, by origin pane, as the stream last reported them.
+    var leadDevices: [UUID: PresentationDevice] = [:]
     /// statusKeySent is set once plain typing on the bridged status went to the origin; a submit or an interrupt
     /// still goes, so an origin clearing only on those hears them.
     var statusKeySent = false

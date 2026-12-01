@@ -869,6 +869,26 @@ struct AppStoreTreeProjectionTests {
         #expect(remote()["right"] == .some(nil))
     }
 
+    @Test func aSurfaceNamesThePhoneLeadingItAndOmitsTheFieldOtherwise() throws {
+        let store = makeStore()
+        let hub = PresentationHub(staleTimeout: 30)
+        store.presentationHub = hub
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/tmp"))
+        session.surface = SpySurface(paneToken: "left")
+        lead(.follower, pane: session.paneIdentity)
+        #expect(!String(decoding: try JSONEncoder().encode(store.controlTree()), as: UTF8.self).contains("\"device\""))
+
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind], mode: .mirror, device: "iphone")
+        let id = try hub.subscribe(session: session.id, hello: hello, sink: NullSink()) {
+            store.presentationSnapshot(forSession: session.id)
+        }
+        hub.receive(PresentationFrame(gen: 1, rev: 0, body: .leadReport(PresentationLeadReport(leaders: [session.paneIdentity]))), from: id)
+
+        let surface = store.controlTree().workspaces[0].sessions[0].surfaces?.first
+        #expect(surface?.lead == .follower)
+        #expect(surface?.device == "iphone")
+    }
+
     private func lead(_ role: ZmxLeadRole, pane: UUID) {
         let attachment = ZmxLeadAttachment(claim: false)
         ZmxLeadBook.shared.begin(attachment, pane: pane)

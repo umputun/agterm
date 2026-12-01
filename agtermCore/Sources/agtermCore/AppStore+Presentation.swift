@@ -116,29 +116,31 @@ extension AppStore {
         guard indicator.status != .idle else { return nil }
         return PresentationStatus(status: indicator.status, blink: indicator.blink, color: indicator.color,
                                   shape: indicator.shape,
-                                  pane: presentationStatusPane(indicator.statusPane, of: session),
+                                  pane: session.presentationPane(ofStatus: indicator.statusPane),
                                   changedAt: session.statusChangedAt?.timeIntervalSince1970,
                                   autoReset: indicator.autoReset ? true : nil,
                                   activePanes: StatusPane.allCases.filter { session.paneActivity[$0] != nil }
-                                      .map { presentationStatusPane($0, of: session) })
-    }
-
-    /// A status owner as the stable identity a viewer can follow across a swap or promotion on either Mac.
-    /// An unspecified owner is the primary pane, as `AgentIndicator` treats it, and a swap rewrites it to an
-    /// explicit role without publishing, so it has to travel as that identity from the start.
-    func presentationStatusPane(_ pane: StatusPane?, of session: Session) -> PresentationPane {
-        switch pane {
-        case nil, .left: return .identity(session.paneIdentity)
-        case .right: return .identity(session.splitPaneIdentity ?? session.paneIdentity)
-        case .scratch: return .scratch
-        }
+                                      .map { session.presentationPane(ofStatus: $0) })
     }
 
     /// presentStatusSoundRemotely hands a status sound to the viewer leading the status pane when that pane follows
     /// remotely. False when playback must stay on this Mac.
     public func presentStatusSoundRemotely(_ sound: PresentationSound, in session: Session, pane: StatusPane?) -> Bool {
-        guard let hub = presentationHub, case .identity(let identity) = presentationStatusPane(pane, of: session),
+        guard let hub = presentationHub, case .identity(let identity) = session.presentationPane(ofStatus: pane),
               let owner = remoteRecipient(session, paneIdentity: identity) else { return false }
         return hub.send(.sound(sound), toOwner: owner)
+    }
+}
+
+extension Session {
+    /// A status owner as the stable identity a viewer can follow across a swap or promotion on either Mac.
+    /// An unspecified owner is the primary pane, as `AgentIndicator` treats it, and a swap rewrites it to an
+    /// explicit role without publishing, so it has to travel as that identity from the start.
+    func presentationPane(ofStatus pane: StatusPane?) -> PresentationPane {
+        switch pane {
+        case nil, .left: return .identity(paneIdentity)
+        case .right: return .identity(splitPaneIdentity ?? paneIdentity)
+        case .scratch: return .scratch
+        }
     }
 }

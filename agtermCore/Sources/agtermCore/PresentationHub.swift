@@ -49,11 +49,15 @@ public final class PresentationHub {
         /// leads are the origin panes this viewer last reported leading; leadsAt orders its report among all viewers'.
         var leads: Set<UUID> = []
         var leadsAt = 0
+        let device: PresentationDevice?
+        /// leadDevices are the devices this viewer last accepted, from its snapshot or a lead.device frame.
+        var leadDevices = PresentationLeadDevices()
 
-        init(session: UUID, generation: Int, sink: PresentationSink) {
+        init(session: UUID, generation: Int, sink: PresentationSink, device: PresentationDevice?) {
             self.session = session
             self.generation = generation
             self.sink = sink
+            self.device = device
         }
 
         @MainActor func decodable(_ body: PresentationFrame.Body) -> PresentationFrame.Body {
@@ -84,7 +88,7 @@ public final class PresentationHub {
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
-                                        jobProgressKind]
+                                        jobProgressKind, leadDeviceKind]
                                         + pageKinds + pickKinds
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
@@ -92,6 +96,8 @@ public final class PresentationHub {
     public static let jobProgressKind = "job.progress"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
+    /// leadDeviceKind is a viewer's capability of taking the devices leading the session's panes.
+    public static let leadDeviceKind = "lead.device"
     /// endedKind is a viewer's capability of taking `ended`, the origin's word that the session is gone for good.
     public static let endedKind = "ended"
     /// pageKinds are the presentation kinds a presenter must speak to be handed a page.
@@ -209,15 +215,18 @@ public final class PresentationHub {
         }
         lastGeneration += 1
         let id = SubscriberID(generation: lastGeneration)
-        let subscriber = Subscriber(session: session, generation: lastGeneration, sink: sink)
+        let subscriber = Subscriber(session: session, generation: lastGeneration, sink: sink,
+                                    device: hello.device.flatMap(PresentationDevice.init(rawValue:)))
         subscribers[id] = subscriber
 
-        let state = snapshot()
+        var state = snapshot()
         if layouts[session] == nil { layouts[session] = state.layout }
         let held = subscriber.held ?? []
         subscriber.held = nil
         let kinds = Self.supportedKinds.filter(hello.kinds.contains)
         subscriber.kinds = Set(kinds)
+        let devices = leadDevices(of: session)
+        if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
         // presenter is offered only to a viewer that asked for it, so a slice-1 viewer stays a mirror
         let answer = PresentationHello(version: version, kinds: kinds, mode: hello.mode)
         for body in [.hello(answer), .snapshot(state)] + held where takes(body, subscriber) {
@@ -336,6 +345,20 @@ public final class PresentationHub {
         }
     }
 
+    private func leadDevices(of session: UUID) -> [UUID: PresentationDevice] {
+        let panes = subscribers.values.filter { $0.session == session }.reduce(into: Set()) { $0.formUnion($1.leads) }
+        return panes.reduce(into: [:]) { $0[$1] = claimant(session: session, pane: $1)?.device }
+    }
+
+    private func publishLeadDevices(session: UUID) {
+        LeadDeviceBook.shared.set(leadDevices(of: session), session: session)
+        for (id, subscriber) in subscribers where subscriber.session == session && subscriber.kinds.contains(Self.leadDeviceKind) {
+            // read again for each viewer: a send can drop a stalled one, and its claims go with it
+            let devices = PresentationLeadDevices(leadDevices(of: session))
+            if subscriber.leadDevices != devices { send(.leadDevices(devices), to: id) }
+        }
+    }
+
     /// subscribedSessions are the sessions at least one viewer follows.
     public var subscribedSessions: Set<UUID> { Set(subscribers.values.map(\.session)) }
 
@@ -378,6 +401,7 @@ public final class PresentationHub {
             sessionLeadReports[subscriber.session, default: 0] += 1
             onLeadReport?(subscriber.session)
             scheduleOpenWork(subscriber.session)
+            publishLeadDevices(session: subscriber.session)
         case .askResolve(let answer):
             if answer.owner == id.generation { onPresenterFrame?(subscriber.session, id.generation, frame.body) }
         case .askRejected(let ref):
@@ -470,8 +494,10 @@ public final class PresentationHub {
         case .snapshot(let snapshot):
             subscriber.mail = snapshot.mail
             subscriber.companions = snapshot.companions
+            subscriber.leadDevices = snapshot.leadDevices ?? PresentationLeadDevices()
         case .mail(let mail): subscriber.mail = mail
         case .companions(let companions): subscriber.companions = companions
+        case .leadDevices(let devices): subscriber.leadDevices = devices
         default: break
         }
         return true
@@ -489,6 +515,7 @@ public final class PresentationHub {
         onOwnerLost?(session, id.generation)
         scheduleOpenWork(session)
         for session in vacated { announceVacancy(session: session) }
+        publishLeadDevices(session: session)
     }
 
     // a refused mirror asks only once per stream, so without this the role stays empty until a viewer reconnects.

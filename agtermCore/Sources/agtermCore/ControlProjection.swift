@@ -18,6 +18,8 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     /// does not lead is covered and its reads come from the daemon. Nil until the pane's zmx reports a
     /// role, which a zmx or an origin without explicit leadership never does.
     public let lead: ZmxLeadRole?
+    /// device is what leads this pane when that is not a Mac, `iphone`; omitted otherwise and while this Mac leads it.
+    public let device: String?
     /// reconnect is present while this pane's ssh lost its connection and the app waits to attach it
     /// again, omitted otherwise.
     public let reconnect: ControlReconnect?
@@ -35,7 +37,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     }
 
     public init(id: String, kind: String, active: Bool, visible: Bool, backedByZmx: Bool?,
-                lead: ZmxLeadRole? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil,
+                lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil,
                 paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil) {
         self.id = id
         self.kind = kind
@@ -43,6 +45,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
         self.visible = visible
         self.backedByZmx = backedByZmx
         self.lead = lead
+        self.device = device
         self.reconnect = reconnect
         self.attachEnded = attachEnded
         self.paneID = paneID

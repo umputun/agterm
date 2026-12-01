@@ -38,7 +38,7 @@ public final class AgtermServer {
         actions = ServerActions(store: store, catalog: catalog, identity: identity, panes: panes, events: events)
         observer = PaneObserver(store: store, panes: panes)
         observer.onRespawn = { [weak actions] session, daemon in actions?.streams.noteRespawn(session: session, daemon: daemon) }
-        observer.onApplied = { [weak actions] in actions?.streams.catalogHub.refresh() }
+        observer.onApplied = { [weak actions] in actions?.streams.refreshCatalogs() }
         actions.paneExited = { [weak observer] session, identity in observer?.settleExited(session, identity: identity) }
     }
 

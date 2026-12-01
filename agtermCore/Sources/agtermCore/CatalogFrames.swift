@@ -72,10 +72,14 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
     public var flagged: Bool?
     public var tint: String?
     public var tintOn: [String]?
+    /// context and status are sent only to a viewer whose hello asked for activity; nil is also none.
+    public var context: String?
+    public var status: CatalogStatus?
 
     public init(id: UUID, name: String, parent: UUID?, cwd: String, primary: UUID, axis: String?, shown: Bool,
                 lifecycle: CatalogLifecycle, scratch: CatalogScratch? = nil, page: CatalogPage? = nil,
-                customName: String? = nil, flagged: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil) {
+                customName: String? = nil, flagged: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil,
+                context: String? = nil, status: CatalogStatus? = nil) {
         self.id = id
         self.name = name
         self.parent = parent
@@ -90,6 +94,21 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
         self.flagged = flagged
         self.tint = tint
         self.tintOn = tintOn
+        self.context = context
+        self.status = status
+    }
+}
+
+/// CatalogStatus is a session's agent status, absent while idle: its state, the pane that set it and its color override.
+public struct CatalogStatus: Codable, Equatable, Sendable {
+    public var state: AgentStatus
+    public var pane: PresentationPane
+    public var color: String?
+
+    public init(state: AgentStatus, pane: PresentationPane, color: String? = nil) {
+        self.state = state
+        self.pane = pane
+        self.color = color
     }
 }
 
@@ -253,14 +272,17 @@ public struct CatalogHello: Codable, Equatable, Sendable {
     public var pageRows: Bool?
     /// window names the Mac window a viewer's opening hello subscribes to; a server's catalog takes none.
     public var window: String?
+    /// activity is set on a viewer's opening hello to be sent each session's context and status.
+    public var activity: Bool?
 
     public init(version: Int, epoch: String? = nil, versions: CatalogVersions? = nil, pageRows: Bool? = nil,
-                window: String? = nil) {
+                window: String? = nil, activity: Bool? = nil) {
         self.version = version
         self.epoch = epoch
         self.versions = versions
         self.pageRows = pageRows
         self.window = window
+        self.activity = activity
     }
 }
 

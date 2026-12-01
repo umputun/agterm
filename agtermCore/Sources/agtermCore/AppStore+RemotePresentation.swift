@@ -40,6 +40,12 @@ extension AppStore {
         session.remotePresentation?.mail = mail
     }
 
+    /// applyRemoteLeadDevices records the devices leading the origin's panes, which a covered pane's title names.
+    public func applyRemoteLeadDevices(_ devices: [UUID: PresentationDevice], forSession id: UUID) {
+        guard let session = session(withID: id), session.remotePresentation != nil else { return }
+        session.remotePresentation?.leadDevices = devices
+    }
+
     /// Applies the origin's status, nil for idle. Bypasses `applyControlStatus`: that rule arbitrates
     /// between panes writing locally, and would refuse a clear the origin already accepted.
     public func applyRemoteStatus(_ status: PresentationStatus?, forSession id: UUID) {
@@ -171,6 +177,7 @@ extension AppStore {
         applyRemoteContext(nil, forSession: id)
         applyRemoteInfo(nil, forSession: id)
         session.remotePresentation?.mail = nil
+        session.remotePresentation?.leadDevices = [:]
         if session.remotePresentation?.statusBridged == true { showRemainingActivity(of: session) }
         session.remotePresentation?.activePanes = nil
         closeBridgedHud(forSession: id)

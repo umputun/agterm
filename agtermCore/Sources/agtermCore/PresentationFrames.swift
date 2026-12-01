@@ -46,11 +46,14 @@ public struct PresentationHello: Codable, Equatable, Sendable {
     public var version: Int
     public var kinds: [String]
     public var mode: PresentationMode
+    /// device is the viewer's own `PresentationDevice`, set on its opening hello; a Mac sends none.
+    public var device: String?
 
-    public init(version: Int, kinds: [String], mode: PresentationMode) {
+    public init(version: Int, kinds: [String], mode: PresentationMode, device: String? = nil) {
         self.version = version
         self.kinds = kinds
         self.mode = mode
+        self.device = device
     }
 }
 
@@ -719,10 +722,13 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     public var companions: PresentationCompanions?
     /// progress is nil from an origin that predates mirrored progress; it lists every pane holding a report.
     public var progress: [PresentationProgress]?
+    /// leadDevices is nil when no pane is led from a device, and for a viewer not listing the kind.
+    public var leadDevices: PresentationLeadDevices?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
-                companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil) {
+                companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil,
+                leadDevices: PresentationLeadDevices? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -732,6 +738,7 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
         self.mail = mail
         self.companions = companions
         self.progress = progress
+        self.leadDevices = leadDevices
     }
 }
 
@@ -815,6 +822,8 @@ public struct PresentationFrame: Equatable, Sendable {
         case progress(PresentationProgress)
         /// jobProgress goes to the job's presenter alone, which lists the kind.
         case jobProgress(PresentationJobProgress)
+        /// leadDevices replaces the devices leading the session's panes; sent only to a viewer listing the kind.
+        case leadDevices(PresentationLeadDevices)
         case sound(PresentationSound)
         /// A viewer asking to be the session's sole presenter. Sent only after the origin's hello offered it.
         case presenterAcquire
@@ -891,6 +900,7 @@ public struct PresentationFrame: Equatable, Sendable {
             case .companions: return "companions"
             case .progress: return "progress"
             case .jobProgress: return "job.progress"
+            case .leadDevices: return "lead.device"
             case .sound: return "sound"
             case .presenterAcquire: return "presenter.acquire"
             case .presenterGranted: return "presenter.granted"

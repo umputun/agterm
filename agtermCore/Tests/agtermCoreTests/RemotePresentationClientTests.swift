@@ -44,6 +44,7 @@ struct RemotePresentationClientTests {
         var progress: [PresentationProgress] = []
         var order: [String] = []
         var jobProgress: [PresentationJobProgress] = []
+        var leadDevices: [[UUID: PresentationDevice]] = []
         var sounds: [PresentationSound] = []
         var connections: [RemotePresentationConnection] = []
         var modes: [PresentationMode] = []
@@ -77,7 +78,7 @@ struct RemotePresentationClientTests {
                                             changedAt: nil)
 
     func makeClient(version: Int? = 1, observer: Bool = false, acceptsFiles: Bool = false,
-                    kinds: [String]? = nil) -> RemotePresentationClient {
+                    kinds: [String]? = nil, device: PresentationDevice? = nil) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
@@ -117,13 +118,14 @@ struct RemotePresentationClientTests {
             companions: { recorder.companions.append($0) },
             progress: { recorder.progress.append($0); recorder.order.append("progress") },
             jobProgress: { recorder.jobProgress.append($0) },
+            leadDevices: { recorder.leadDevices.append($0) },
             leads: { recorder.leads },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
                                         transport: transport, effects: effects, now: { clock.now }, observer: observer,
-                                        acceptsFiles: acceptsFiles, kinds: kinds)
+                                        acceptsFiles: acceptsFiles, kinds: kinds, device: device)
     }
 
     func line(_ body: PresentationFrame.Body, gen: Int = 7, rev: Int) -> Data {
@@ -256,6 +258,36 @@ struct RemotePresentationClientTests {
         #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version,
                                                        kinds: PresentationHub.supportedKinds, mode: .presenter)))
         #expect(recorder.connections == [.connecting])
+    }
+
+    @Test func aClientNamesItsDeviceInItsHello() throws {
+        let client = makeClient(kinds: ["status"], device: .iphone)
+
+        client.start()
+
+        let hello = try #require(transport.links.first?.sent.first)
+        #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: ["status"], mode: .presenter,
+                                                       device: "iphone")))
+    }
+
+    @Test func leadDevicesComeFromTheSnapshotThenTheirFrames() {
+        let pane = UUID()
+        let client = makeClient()
+        client.start()
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, leadDevices: PresentationLeadDevices([pane: .iphone])))
+        transport.deliver(line(.leadDevices(PresentationLeadDevices()), rev: 2))
+
+        #expect(recorder.leadDevices == [[pane: .iphone], [:]])
+    }
+
+    @Test func aSnapshotWithoutLeadDevicesClearsThem() {
+        let client = makeClient()
+        client.start()
+
+        connect(client)
+
+        #expect(recorder.leadDevices == [[:]])
     }
 
     @Test func aClientWithKindsOfItsOwnOpensWithExactlyThose() throws {

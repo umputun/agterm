@@ -348,4 +348,37 @@ struct ServerCatalogTests {
         }
         return nil
     }
+
+    @Test func aStatusAViewerClearsReachesOnlyTheActivityCatalog() async throws {
+        let session = try await newSession()
+        let streams = harness.actions.streams
+        let plain = try subscribe()
+        let activity = Sink()
+        guard case .serve(let served, let versions) = streams.catalogSubscription(for: CatalogHello(version: 1, activity: true)) else {
+            Issue.record("refused")
+            return
+        }
+        try served.subscribe(hello: CatalogHello(version: 1, activity: true), sink: activity, versions: versions)
+        streams.catalogViewersChanged()
+        let rev = hub.rev
+        harness.store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
+        #expect(await eventually { activity.changes.count == 1 })
+
+        streams.receivePresenterFrame(.statusClear(PresentationStatusClear(reason: .key, pane: .identity(session.paneIdentity))),
+                                      forSession: session.id, from: 1)
+
+        #expect(await eventually { activity.changes.count == 2 })
+        let states = activity.changes.map { change -> AgentStatus? in
+            if case .sessionChanged(let fields) = change { fields.status?.state } else { nil }
+        }
+        #expect(states == [.blocked, nil])
+        #expect(plain.changes.isEmpty)
+        #expect(hub.rev == rev)
+        #expect(served.epoch != hub.epoch)
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<3000 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        return condition()
+    }
 }

@@ -309,4 +309,30 @@ struct CatalogProjectionTests {
 
         #expect(confirmations.applied(readBegan: began.advanced(by: .milliseconds(10)), inventory: orphan).isEmpty)
     }
+
+    @Test func onlyAnActivityProjectionCarriesContextAndStatus() throws {
+        let session = try terminal(in: workspace(), split: true)
+        session.context = "build"
+        session.agentIndicator = AgentIndicator(status: .blocked, color: "#ff0000", statusPane: .right)
+        var activity = projection
+        activity.activity = true
+
+        let plain = projection.session(session, scratch: nil).fields
+        let fields = activity.session(session, scratch: nil).fields
+
+        #expect(plain.context == nil && plain.status == nil)
+        #expect(fields.context == "build")
+        #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(try #require(session.splitPaneIdentity)), color: "#ff0000"))
+    }
+
+    @Test func anIdleSessionCarriesNoStatusAndAScratchOwnerTravelsAsTheScratch() throws {
+        let session = try terminal(in: workspace())
+        var activity = projection
+        activity.activity = true
+        #expect(activity.session(session, scratch: nil).fields.status == nil)
+
+        session.agentIndicator = AgentIndicator(status: .active, statusPane: .scratch)
+
+        #expect(activity.session(session, scratch: nil).fields.status == CatalogStatus(state: .active, pane: .scratch))
+    }
 }

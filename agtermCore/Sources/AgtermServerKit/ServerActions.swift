@@ -57,7 +57,7 @@ public final class ServerActions: ControlActions {
         }
         wireAskOwners()
         streams.catalogVersions = catalogVersions
-        streams.catalogWorkspaces = { [weak self] in self?.catalogWorkspaces() ?? [] }
+        streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
     }
 
@@ -68,12 +68,12 @@ public final class ServerActions: ControlActions {
         defer {
             pendingCloses?.record(store)
             recentItems = nil
-            streams.catalogHub.refresh()
+            streams.refreshCatalogs()
         }
         if let opID = request.args?.opID { return await operationBook.serve(request, opID: opID, host: self) }
         if let refusal = pageRowRefusal(request) { return refusal }
         let response = await runOperation(request)
-        streams.catalogHub.refresh()
+        streams.refreshCatalogs()
         return response
     }
 

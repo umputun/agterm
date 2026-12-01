@@ -10,6 +10,12 @@ public final class OriginCatalog {
     public private(set) var store: AppStore?
     public private(set) lazy var hub = CatalogHub(epoch: epoch, staleTimeout: staleTimeout) { [unowned self] in snapshot() }
     public private(set) lazy var publisher = CatalogPublisher(hub: hub, schedule: schedule)
+    /// activityHub serves the viewers asking for activity, in an epoch of its own: a status change moves no revision
+    /// of `hub`.
+    public private(set) lazy var activityHub = CatalogHub(epoch: epoch + ".activity", staleTimeout: staleTimeout) { [unowned self] in
+        activitySnapshot()
+    }
+    public private(set) lazy var activityPublisher = CatalogPublisher(hub: activityHub, whileWatched: true, schedule: schedule)
 
     private let epoch: String
     private let staleTimeout: TimeInterval
@@ -18,6 +24,7 @@ public final class OriginCatalog {
     private let recent: (UUID) -> [ControlRecentItem]
     private let schedule: (@escaping @MainActor () -> Void) -> Void
     private var last: [CatalogWorkspace] = []
+    private var lastActivity: [CatalogWorkspace] = []
 
     /// Options are what every window's catalog on this Mac shares.
     public struct Options {
@@ -57,7 +64,16 @@ public final class OriginCatalog {
         self.store = store
         guard let store else { return }
         publisher.publish()
+        activityPublisher.publish()
         store.catalogOperations?.adopt(epoch: hub.epoch, rev: hub.rev)
+    }
+
+    public var hubs: [CatalogHub] { [hub, activityHub] }
+
+    /// markDirty republishes both catalogs for a change Observation cannot see.
+    public func markDirty() {
+        publisher.markDirty()
+        activityPublisher.markDirty()
     }
 
     /// operation is the host that runs one operation in this window through `run`, keeping its receipts in the store
@@ -70,6 +86,16 @@ public final class OriginCatalog {
     private func snapshot() -> CatalogSnapshot {
         if let store { last = projection.workspaces(of: store, projection: shape) }
         return CatalogSnapshot(epoch: epoch, rev: 0, catalogID: window, versions: versions, workspaces: last, recent: recent(window))
+    }
+
+    private func activitySnapshot() -> CatalogSnapshot {
+        if let store {
+            var shape = shape
+            shape.activity = true
+            lastActivity = projection.workspaces(of: store, projection: shape)
+        }
+        return CatalogSnapshot(epoch: epoch, rev: 0, catalogID: window, versions: versions, workspaces: lastActivity,
+                               recent: recent(window))
     }
 }
 
