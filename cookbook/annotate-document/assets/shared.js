@@ -312,7 +312,7 @@ const refuseSubmit = (open) => {
   const choice = first.querySelector('input');
   if (choice) choice.focus({preventScroll: true}); else openerOf.get(open[0].id)();
 };
-// a page disables Submit until its saved notes and cards are in, or an early press would submit without them
+// the rendered page disables Submit until its saved notes and cards are in, or an early press would submit without them
 const submit = () => {
   if (submitBtn.disabled) return;
   if (editing) editing.commit();
@@ -364,7 +364,8 @@ const cancel = () => {
   agterm.request('session.overlay.close', {}).catch(showError);
 };
 
-// one popup serves the heading list, the note list and the inbox; a source supplies {label, text, level, go} items
+// one popup serves the heading list, the note list and the inbox; a source supplies {label, text, level, go} items,
+// with an optional cls
 const tocEl = document.getElementById('toc');
 const tocQuery = tocEl.querySelector('.toc-q');
 const tocList = tocEl.querySelector('.toc-list');

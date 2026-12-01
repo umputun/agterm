@@ -104,8 +104,9 @@ covering its lines, or goes to the top with its line when none does. Notes, card
 their element, or above it when the page has no room left below; an editor that would open out of view sits at
 the bottom of the view instead. A bar in the left gutter marks each noted element, and a click on it hides or
 shows that note. A note covers what lies under it, so `s` (or Hide notes) hides the notes and cards, outlining
-the noted elements in amber, and shows them again; the box with an open editor stays visible. Other keys are those
-in Page controls; Space and Shift-Space scroll by a page too.
+the noted elements in amber, and shows them again; the box with an open editor stays visible. A jump or a refused
+Submit reveals only the destination box. Other keys are those in Page controls; Space and Shift-Space scroll by a
+page too.
 
 ## Agent notes
 

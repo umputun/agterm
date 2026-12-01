@@ -200,7 +200,8 @@ class HtmlAnchors(HTMLParser):
     CDATA_CONTENT_ELEMENTS = ("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
 
     def __init__(self, source: str, nonce: str) -> None:
-        super().__init__(convert_charrefs=False)
+        # a malformed character reference stops a parser that reports references apart from text
+        super().__init__(convert_charrefs=True)
         self.source = self.neutralize(source)
         self.nonce = nonce
         self.starts = [0]
@@ -209,7 +210,7 @@ class HtmlAnchors(HTMLParser):
         # each edit is (offset, text inserted there)
         self.edits: list[tuple[int, str]] = []
         self.anchors: list[Anchor] = []
-        self.open: list[tuple[str, int]] = []
+        self.open: list[tuple[str, int | None]] = []
         # how many of each tag are on the open stack, so an end tag with none open costs no scan
         self.open_count: dict[str, int] = {}
         self.csp_at: int | None = None
@@ -357,32 +358,49 @@ class HtmlAnchors(HTMLParser):
             i = j + n
         return i == end
 
+    def parse_marked_section(self, i: int, report: int = 1) -> int:
+        # an unknown section raises on Python 3.9, where a browser reads a bogus comment
+        if self.rawdata.startswith("<![CDATA[", i):
+            return super().parse_marked_section(i, report)
+        return self.parse_bogus_comment(i)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self.start(tag)
+        anchor = self.start(tag)
         if tag not in VOID_TAGS:
-            self.open.append((tag, len(self.anchors) - 1))
+            self.open.append((tag, anchor))
             self.open_count[tag] = self.open_count.get(tag, 0) + 1
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         # the default calls handle_endtag, so <div/> would close an open div the browser keeps open
         self.start(tag)
 
-    def start(self, tag: str) -> None:
-        """Stamp one start tag with its anchor."""
+    def start(self, tag: str) -> int | None:
+        """Stamp one start tag and return its anchor's index, None for a template and what it holds."""
+        # a browser keeps a template's content out of the page's tree
+        if tag == "template" or self.open_count.get("template"):
+            return None
         text, line = self.get_starttag_text() or "", self.getpos()[0]
         self.edits.append((self.position() + 1 + len(tag), f' data-webrev-a="{len(self.anchors)}"'))
         self.anchors.append(Anchor(line, line + text.count("\n")))
+        return len(self.anchors) - 1
 
     def handle_endtag(self, tag: str) -> None:
         if not self.open_count.get(tag):
             return
         while self.open:
+            # an end tag inside a template closes nothing outside it
+            if tag != "template" and self.open[-1][0] == "template":
+                return
             name, i = self.open.pop()
             self.open_count[name] -= 1
             if name != tag:
                 continue
-            self.anchors[i].ce, self.anchors[i].hi = self.getpos()[0], len(self.anchors)
-            self.edits.append((self.source.index(">", self.position()) + 1, f"<!--webrev-{self.nonce}-e{i}-->"))
+            if i is not None:
+                at = self.position()
+                end = self.source.index(">", at) + 1
+                self.anchors[i].ce = self.getpos()[0] + self.source.count("\n", at, end)
+                self.anchors[i].hi = len(self.anchors)
+                self.edits.append((end, f"<!--webrev-{self.nonce}-e{i}-->"))
             return
 
 

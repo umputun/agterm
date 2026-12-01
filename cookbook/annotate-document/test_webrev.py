@@ -576,9 +576,21 @@ class TestHtmlAnchors(unittest.TestCase):
             ("<div>\n<table><tr><td>\n</div>\nx</td></tr></table>\n</div>",
              [Anchor(1, 1, 3, 4), Anchor(2, 2), Anchor(2, 2), Anchor(2, 2)]),
             ("</p>\n<p>x</p>", [Anchor(2, 2, 2, 1)]),
+            ("<p>a</p\n>\n<p>b</p>", [Anchor(1, 1, 2, 1), Anchor(3, 3, 3, 2)]),
+            ("<div>\n<p>a&#8212and</p>\n<p>b &# c</p>\n</div>",
+             [Anchor(1, 1, 4, 3), Anchor(2, 2, 2, 2), Anchor(3, 3, 3, 3)]),
+            ("<div>\n<p>a <![ b</p>\n<p><![alt](x)</p>\n</div>", [Anchor(1, 1, 4, 3), Anchor(2, 2), Anchor(3, 3)]),
         ]
         for src, want in cases:
             self.assertEqual(HtmlAnchors(src, "N").stamp()[1], want, src)
+
+    def test_leave_template_unstamped(self) -> None:
+        div, after = Anchor(1, 1, 5, 2), Anchor(4, 4, 4, 2)
+        for inner in ("<p>x</p>", "<li>x", "</div></p>", "<template><p>x</template></div><p>y</p>"):
+            src = f"<div>\n<template>{inner}</template>\n\n<p>a</p>\n</div>"
+            out, anchors = HtmlAnchors(src, "N").stamp()
+            self.assertEqual(anchors, [div, after], src)
+            self.assertIn(f"<template>{inner}</template>", out)
 
     def test_marker_follows_end_tag(self) -> None:
         for src, want in (("<p>a</p>b", '<p data-webrev-a="0">a</p><!--webrev-N-e0-->b'),
@@ -769,8 +781,10 @@ class TestRender(unittest.TestCase):
                     mock.patch.object(webrev, "agtermctl", side_effect=open_page), \
                     mock.patch.object(webrev, "wait_outcome", return_value=("submitted", result)), \
                     mock.patch("sys.stdout", out), mock.patch("sys.stderr"):
-                self.assertEqual(webrev.review(doc, ReviewOptions(notes=notes, render=True)), 0)
+                self.assertEqual(webrev.review(doc, ReviewOptions(title="T", notes=notes, render=True)), 0)
         self.assertEqual(out.getvalue(), result)
+        self.assertEqual([(doc_data(page)["title"], [n["id"] for n in doc_data(page)["agent_notes"]]) for page in pages],
+                         [("T", ["A1"])])
         self.assertEqual([sorted(set(doc_data(page)) & {"stamped", "source"}) for page in pages], [["stamped"]])
 
     def test_render_html_inlines_assets(self) -> None:
