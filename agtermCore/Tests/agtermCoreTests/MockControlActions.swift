@@ -147,6 +147,7 @@ final class MockControlActions: ControlActions {
         case pickResult(target: String, window: String?)
         case pickCancel(target: String, window: String?)
         case askOpen(PendingAsk, target: String?, window: String?, placement: ControlAskPlacement, follow: Bool)
+        case askAgent(PendingAsk, target: String?, window: String?, placement: ControlAskPlacement, token: String?)
         case askResult(target: String, window: String?)
         case askCancel(target: String, window: String?)
         case restoreClear
@@ -993,6 +994,12 @@ final class MockControlActions: ControlActions {
     func openAsk(_ ask: PendingAsk, target: String?, window: String?,
                  placement: ControlAskPlacement, follow: Bool) -> ControlResponse {
         calls.append(.askOpen(ask, target: target, window: window, placement: placement, follow: follow))
+        return nextAskOpenResponse
+    }
+
+    func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?, placement: ControlAskPlacement,
+                      token: String?) -> ControlResponse {
+        calls.append(.askAgent(ask, target: target, window: window, placement: placement, token: token))
         return nextAskOpenResponse
     }
 

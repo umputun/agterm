@@ -109,6 +109,39 @@ struct AskCommandsTests {
         #expect(try cancel.makeRequest() == ControlRequest(cmd: .askCancel, target: "ask-id", args: ControlArgs(window: "w")))
     }
 
+    @Test func agentQuestionSendsItsOwnCommandWithTheToken() throws {
+        let command = try open(["Where?", "--button", "a=A", "--agent-question", "--pane-id", "p", "--agent-token", "lead"])
+        let request = try command.makeRequest()
+        #expect(request.cmd == .askAgent)
+        #expect(request.args?.token == "lead")
+        #expect(request.args?.paneID == "p")
+        #expect(try open(["Where?", "--button", "a=A"]).makeRequest().cmd == .askOpen)
+    }
+
+    @Test(arguments: [
+        ["--agent-question"],
+        ["--agent-question", "--pane-id", "p", "--style", "gui", "--target", "s"],
+        ["--agent-question", "--pane-id", "p", "--follow"],
+        ["--agent-token", "lead"],
+    ])
+    func agentQuestionRefusesWhatItCannotDo(options: [String]) {
+        #expect(throws: (any Error).self) { try open(["Where?", "--button", "a=A"] + options) }
+    }
+
+    @Test func anAppWithoutAgentQuestionsReadsAsTooOld() throws {
+        let command = try open(["Where?", "--button", "a=A", "--agent-question", "--pane-id", "p"])
+        var sent: [Command] = []
+        var errors: [String] = []
+        #expect(throws: ExitCode.failure) {
+            try command.execute(send: {
+                sent.append($0.cmd)
+                return SocketReply(ControlResponse(ok: false, error: "invalid request: cannot initialize Command from ask.agent"))
+            }, sleep: { _ in }, output: { _ in }, errorOutput: { errors.append($0) })
+        }
+        #expect(sent == [.askAgent])
+        #expect(errors == ["error: the running app is too old for agent questions"])
+    }
+
     @Test func noBlockPrintsOnlyIDWithoutPolling() throws {
         let command = try open(["Continue?", "--button", "yes=Yes", "--no-block", "--json"])
         var requests: [ControlRequest] = []
@@ -124,6 +157,20 @@ struct AskCommandsTests {
         let line = try #require(lines.first)
         let fields = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String])
         #expect(fields == ["id": "ask-id"])
+    }
+
+    @Test func anAgentQuestionWithoutBlockingPrintsItsToken() throws {
+        let command = try open(["Where?", "--button", "a=A", "--agent-question", "--pane-id", "p", "--no-block", "--json"])
+        var lines: [String] = []
+        try command.execute(send: { _ in
+            var result = ControlResult(id: "ask-id")
+            result.token = "lead"
+            return SocketReply(ControlResponse(ok: true, result: result))
+        }, sleep: { _ in Issue.record("no-block must not sleep") }, output: { lines.append($0) })
+
+        let line = try #require(lines.first)
+        let fields = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String])
+        #expect(fields == ["id": "ask-id", "token": "lead"])
     }
 
     @Test func blockingPollUsesGlobalIDBackoffAndPrintsOneAnswer() throws {

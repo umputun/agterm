@@ -10,7 +10,7 @@ public enum ServerCommandPolicy {
         .sessionSwap, .sessionCompanionNew, .sessionPage, .sessionCompanionPage, .sessionCompanionPageAttach, .sessionText, .sessionType,
         .sessionScratch,
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove,
-        .pickOpen, .pickResult, .pickCancel, .askOpen, .askResult, .askCancel,
+        .pickOpen, .pickResult, .pickCancel, .askOpen, .askAgent, .askResult, .askCancel,
         .zmxTree, .zmxPresent, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe,
         .sessionStatus, .sessionContext, .sessionInfo, .notify, .sessionHudOpen, .sessionHudUpdate, .sessionHudClose,
         .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult,

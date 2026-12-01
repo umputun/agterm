@@ -197,6 +197,8 @@ public struct PresentationAsk: Codable, Equatable, Sendable {
     public var cancelID: String?
     /// offer numbers this hand-over under `offer.id`; every reply about it echoes it.
     public var offer: Int?
+    /// remaining is the seconds the ask has left at the hand-over, nil for one that waits for an answer.
+    public var remaining: Double?
 
     public init(_ ask: PendingAsk, pane: PresentationPane?, owner: Int, offer: Int? = nil) {
         id = ask.id
@@ -212,6 +214,7 @@ public struct PresentationAsk: Codable, Equatable, Sendable {
         self.owner = owner
         self.offer = offer
         cancelID = ask.cancelID
+        remaining = ask.deadline.map { max($0.timeIntervalSinceNow, 0) }
         switch ask.form {
         case .input(let form): input = form
         case .choices(let form): choices = form
@@ -237,7 +240,8 @@ public struct PresentationAsk: Codable, Equatable, Sendable {
     /// already carried, but a checkbox list's free-form text rides beside every id.
     public func fitsFrames() -> Bool {
         guard Self.fits(.askRequest(self)) else { return false }
-        let text = String(repeating: "\"", count: AskInputForm.maxTextBytes)
+        // String(repeating:) of this size takes 0.6 s in the static Linux build
+        let text = String(decoding: [UInt8](repeating: UInt8(ascii: "\""), count: AskInputForm.maxTextBytes), as: UTF8.self)
         if input != nil {
             return buttons.allSatisfy { Self.fits(.askResolve(PresentationAskAnswer(id: id, owner: owner, button: $0.id, text: text))) }
         }

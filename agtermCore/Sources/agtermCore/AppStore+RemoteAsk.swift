@@ -69,7 +69,8 @@ extension AppStore {
     @discardableResult
     public func moveRemoteAsk(forSession id: UUID, to owner: Int) -> Bool {
         guard let hub = presentationHub, let session = session(withID: id), let ask = session.askPending,
-              let previous = session.askRemoteOwner, previous != owner, takesHeldAsk(owner), mayHandOver(ask.id, to: owner)
+              let previous = session.askRemoteOwner, previous != owner,
+              takesHeldAsk(owner), mayHandOver(ask.id, to: owner)
         else { return false }
         let request = PresentationAsk(ask, pane: session.askPaneIdentity.map { .identity($0) }, owner: owner,
                                       offer: hub.newOffer(toOwner: owner))
@@ -129,13 +130,14 @@ extension AppStore {
     /// returnAskToPending takes `id`'s ask back as unpresented after the viewer `owner` it was handed to was lost or
     /// refused it; an answer from that viewer is then stale.
     public func returnAskToPending(forSession id: UUID, owner: Int) {
-        guard let session = session(withID: id), session.askPresentedRemotely, session.askRemoteOwner == owner else { return }
+        guard let session = session(withID: id), session.askPresentedRemotely, session.askRemoteOwner == owner,
+              !endAgentAsk(session) else { return }
         session.askPending.map { RemoteAskOffers.shared.forget(ask: $0.id) }
         session.askPending.map { noteGivenUp($0.id, by: owner) }
         session.takeAskBack()
     }
 
-    private func askOfferRefusal(_ request: PresentationAsk, hub: PresentationHub) -> RemoteAskOpening? {
+    func askOfferRefusal(_ request: PresentationAsk, hub: PresentationHub) -> RemoteAskOpening? {
         if request.needsFormSupport {
             guard hub.supports(PresentationHub.askFormKind, owner: request.owner) else { return .formUnsupported }
             guard request.fitsFrames() else { return .tooLarge }
@@ -146,7 +148,7 @@ extension AppStore {
         return nil
     }
 
-    private func handOver(_ request: PresentationAsk, in session: Session, hub: PresentationHub) {
+    func handOver(_ request: PresentationAsk, in session: Session, hub: PresentationHub) {
         RemoteAskOffers.shared.set(request.offer, ask: request.id)
         session.onRemoteAskEnded = { [weak hub, owner = request.owner] askID in
             RemoteAskOffers.shared.forget(ask: askID)
@@ -163,6 +165,10 @@ extension AppStore {
     public func resolveRemoteAsk(_ answer: PresentationAskAnswer, forSession id: UUID) -> Bool {
         guard let session = session(withID: id), let ask = session.askPending, ask.id == answer.id,
               session.askRemoteOwner == answer.owner, RemoteAskOffers.shared.matches(answer.offer, ask: ask.id) else { return false }
+        guard agentAskStands(ask, in: session) else {
+            endAgentAsk(session)
+            return false
+        }
         guard let buttonID = answer.button else {
             guard answer.text == nil, answer.selected == nil else { return false }
             return session.resolveAsk(id: ask.id, ControlAskResult(result: .escaped))
@@ -186,7 +192,7 @@ extension AppStore {
     /// marked remote; the host moves it or completes it with `failHandback`.
     public func takeBackRemoteAsk(forSession id: UUID, owner: Int) -> PendingAsk? {
         guard let session = session(withID: id), let ask = session.askPending, session.askPresentedRemotely,
-              session.askRemoteOwner == owner else { return nil }
+              session.askRemoteOwner == owner, !endAgentAsk(session) else { return nil }
         RemoteAskOffers.shared.forget(ask: ask.id)
         noteGivenUp(ask.id, by: owner)
         guard ask.style == .gui else {

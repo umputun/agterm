@@ -1954,10 +1954,16 @@ terminal area, excluding the sidebar. An explicit GUI target must be selected in
 GUI pane selectors require it. Terminal asks can coexist with GUI asks and picks.
 `--window W` selects the window; `--follow` raises it without changing session selection.
 `--timeout SECONDS` (at most 86400) cancels the dialog unanswered after that long.
+`--agent-question` (`ask.agent`) asks as an agent's own question: it opens only on the iPhone leading the pane (`--pane` or
+`--pane-id`, terminal style, no `--follow`), and otherwise fails `not presented` with nothing opened. With
+`--no-block` it prints `{"id":"…","token":"…"}`; `--agent-token TOKEN` on the next question fails `not presented` once
+that phone lost the pane in between, even if it took it back. An agterm too old for it opens nothing and fails, printing
+`the running app is too old for agent questions` without `--json`.
 
 Supply one to six buttons with unique ids and nonempty labels; a question with a field or a list may omit
 them. A token without `=` is both id and label;
-otherwise the first `=` separates them. Title, message, and labels reject control characters.
+otherwise the first `=` separates them. A message may have up to 8 lines (`--message "$(printf 'one\ntwo')"`);
+other control characters in it, and any in the title or a label, are refused.
 `--default ID` sets the initial highlight; otherwise the first non-destructive button is highlighted,
 or the first button if it is the only choice. On a buttons-only question Tab/arrows move the highlight, Return answers, and
 `--hotkey ID=LETTER` assigns a unique ASCII letter shortcut; a Latin layout matches the typed letter, any

@@ -31,6 +31,75 @@ struct ControlDispatcherAskTests {
         #expect(actions.calls.isEmpty)
     }
 
+    private func agentArgs(pane: String? = nil, paneID: String? = "pane-id", style: String? = nil, message: String? = nil) -> ControlArgs {
+        ControlArgs(message: message, buttons: [ControlAskButton(id: "send", label: "Send")], style: style, window: "w",
+                    pane: pane, paneID: paneID, title: "Where?")
+    }
+
+    @Test func anAgentAskReachesTheHostWithItsToken() async throws {
+        let actions = MockControlActions()
+        var args = agentArgs(pane: "right")
+        args.token = "lead"
+        args.timeout = 30
+
+        let response = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .askAgent, target: "session", args: args))
+
+        #expect(response == ControlResponse(ok: true))
+        guard case let .askAgent(ask, target, window, placement, token) = try #require(actions.calls.first) else {
+            Issue.record("expected ask.agent")
+            return
+        }
+        #expect(ask.title == "Where?")
+        #expect(ask.deadline != nil)
+        #expect(target == "session")
+        #expect(window == "w")
+        #expect(placement == ControlAskPlacement(pane: .right, paneID: "pane-id"))
+        #expect(token == "lead")
+    }
+
+    @Test func theAgentAskTokenRoundTripsAndIsAbsentFromOtherReplies() throws {
+        var args = agentArgs()
+        args.token = "lead"
+        let request = ControlRequest(cmd: .askAgent, target: "session-id", args: args)
+        #expect(try JSONDecoder().decode(ControlRequest.self, from: JSONEncoder().encode(request)) == request)
+        var result = ControlResult(id: "ask-id")
+        result.token = "lead"
+        #expect(try JSONDecoder().decode(ControlResult.self, from: JSONEncoder().encode(result)) == result)
+        #expect(!String(decoding: try JSONEncoder().encode(ControlResult(id: "ask-id")), as: UTF8.self).contains("token"))
+    }
+
+    @Test func anAgentAskNeedsAPaneAndTheTerminalStyle() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        func reply(_ args: ControlArgs?) async -> String? {
+            await dispatcher.dispatch(ControlRequest(cmd: .askAgent, target: "session", args: args))?.error
+        }
+
+        #expect(await reply(agentArgs(paneID: nil)) == "ask.agent requires a pane")
+        #expect(await reply(agentArgs(style: "gui")) == "ask.agent takes only the terminal style")
+        #expect(await reply(ControlArgs(paneID: "p", title: "Where?")) == "ask.agent requires buttons")
+        #expect(await reply(nil) == "ask.agent requires a title")
+        #expect(actions.calls.isEmpty)
+    }
+
+    @Test func anAskMessageMaySpanEightLines() async {
+        for command in [Command.askOpen, .askAgent] {
+            let actions = MockControlActions()
+            let dispatcher = ControlDispatcher(actions: actions)
+            func reply(_ message: String) async -> ControlResponse? {
+                await dispatcher.dispatch(ControlRequest(cmd: command, args: agentArgs(message: message)))
+            }
+            let eight = Array(repeating: "line", count: 8).joined(separator: "\n")
+
+            #expect(await reply(eight)?.ok == true)
+            #expect(await reply(eight + "\nmore")?.error == "ask message must be at most 8 lines")
+            #expect(await reply("a\tb")?.error == "ask text must not contain control characters")
+            #expect(await reply("a\rb")?.error == "ask text must not contain control characters")
+            #expect(await reply("a\u{1b}[31m")?.error == "ask text must not contain control characters")
+            #expect(actions.calls.count == 1)
+        }
+    }
+
     @Test func aTimeoutBecomesTheAsksDeadline() async throws {
         let actions = MockControlActions()
         var args = ControlArgs(buttons: [ControlAskButton(id: "ok", label: "OK")], title: "Choose")

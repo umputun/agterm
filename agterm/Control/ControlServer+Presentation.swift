@@ -35,6 +35,10 @@ extension ControlServer: PresentationStreamHost {
     /// Points every open store at the hub. Stores are created by the window library, which this file cannot
     /// reach into, so the server assigns wherever it already walks the open windows.
     func attachPresentationHub() {
+        presentationHub.onAgentLeaseLost = { [weak self] session, token in
+            self?.library.store(forSession: session)?.agentLeaseLost(token, session: session)
+        }
+        ZmxLeadBook.shared.onChange = { [weak self] in self?.paneLeadsChanged() }
         // what the lost viewer held is placed by the pass the hub schedules after this
         presentationHub.onOwnerLost = { [weak self] session, owner in
             self?.library.store(forSession: session)?.remoteOverlayOwnerLost(forSession: session, owner: owner)
@@ -68,6 +72,13 @@ extension ControlServer: PresentationStreamHost {
         resumeRestoredAttachedRows()
         mailRelay.start()
         trackOpenWorkPlaces()
+    }
+
+    /// paneLeadsChanged reports what this Mac leads to each attached row's origin, and ends the agent asks of a viewer
+    /// whose lead of a pane here broke.
+    func paneLeadsChanged() {
+        for client in remoteClients.values { client.refreshLeads() }
+        presentationHub.revokeAgentLeases { ZmxLeadBook.shared.breaksLead(pane: $0) }
     }
 
     /// publishPresentationMail sends each viewed session's mail counts through the store hosting it.

@@ -96,7 +96,7 @@ public struct ControlDispatcher {
             return nil
         case .pickOpen, .pickResult, .pickCancel:
             return dispatchPickCommand(request)
-        case .askOpen, .askResult, .askCancel:
+        case .askOpen, .askAgent, .askResult, .askCancel:
             return dispatchAskCommand(request)
         case .msgSend, .msgRead, .msgAck:
             return dispatchMessageCommand(request)

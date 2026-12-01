@@ -140,6 +140,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case askOpen = "ask.open"
     case askResult = "ask.result"
     case askCancel = "ask.cancel"
+    /// askAgent is `ask.open` for an agent's own question, its own verb so a host predating it opens nothing.
+    case askAgent = "ask.agent"
     case msgSend = "msg.send"
     case msgRead = "msg.read"
     case msgAck = "msg.ack"
@@ -198,7 +200,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var attachPending: Bool?
     /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it.
     public var timeout: Double?
-    /// token is the offer token a `session.overlay.job.run` helper claims its job with.
+    /// token is the offer token a `session.overlay.job.run` helper claims its job with, or the lead an `ask.agent`
+    /// after the first belongs to.
     public var token: String?
     /// New name for `workspace.new`/`workspace.rename`/`session.rename`; the initial `session.new` name
     /// (blank/omitted leaves the auto basename); the `theme.set` theme (omitted/empty = ghostty's built-in
@@ -754,6 +757,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var pick: ControlPickResult?
     /// ask is the current or terminal dialog outcome for ask.result.
     public var ask: ControlAskResult?
+    /// token names the lead an `ask.agent` was opened under, which the same agent's next one passes back.
+    public var token: String?
     /// The addressed surface's cursor position for `surface.cursor`.
     public var cursor: ControlCursor?
     /// The app serving this socket, for `version`. The same value `tree` carries.

@@ -14,7 +14,7 @@ public enum PageSessionRefusal {
     public static func refusal(_ request: ControlRequest,
                                isPageSession: (_ target: String?, _ window: String?) -> Bool) -> ControlResponse? {
         let floats = request.cmd == .sessionOverlayResize && request.args?.full != true
-        let terminalAsk = request.cmd == .askOpen && request.args?.style != "gui"
+        let terminalAsk = [.askOpen, .askAgent].contains(request.cmd) && request.args?.style != "gui"
         let namedSurface = (request.cmd == .surfaceCursor || (request.cmd == .surfaceZoom && request.args?.mode != "hide"))
             && request.target.map { $0 != "active" } == true
         guard refused.contains(request.cmd) || floats || terminalAsk || namedSurface,

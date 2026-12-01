@@ -92,7 +92,7 @@ extension AppStore {
     // MARK: asks
 
     private func placeSessionAsk(_ session: Session, local: OpenWorkLocal?) {
-        guard let ask = session.askPending, !session.askReplica else { return }
+        guard let ask = session.askPending, !session.askReplica, ask.agentToken == nil else { return }
         let pane = session.askPaneIdentity
         guard let owner = session.askRemoteOwner else {
             if !headless, case .viewer(let next)? = place(session, pane: pane, for: .ask) { offerAsk(forSession: session.id, to: next) }

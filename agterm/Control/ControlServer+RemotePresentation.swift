@@ -37,10 +37,7 @@ extension ControlServer {
         library.store(forSession: id)?.onOriginFrame = { [weak self] session, body in
             MainActor.assumeIsolated { self?.sendToOrigin(body, forSession: session) ?? false }
         }
-        ZmxLeadBook.shared.onChange = { [weak self] in
-            guard let self else { return }
-            for client in remoteClients.values { client.refreshLeads() }
-        }
+        ZmxLeadBook.shared.onChange = { [weak self] in self?.paneLeadsChanged() }
         client.start()
         startRemoteTick()
     }

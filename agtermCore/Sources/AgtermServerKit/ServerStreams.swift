@@ -79,6 +79,7 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         self.overlayJobs = overlayJobs
         store.presentationHub = presentationHub
         store.overlayJobs = overlayJobs
+        presentationHub.onAgentLeaseLost = { [weak self] session, token in self?.store.agentLeaseLost(token, session: session) }
         presentationHub.onOwnerLost = { [weak self] session, owner in self?.ownerLost(session, owner: owner) }
         presentationHub.onPresenterGranted = { [weak self] session in self?.offerPending(session) }
         presentationHub.onLeadReport = { [weak self] session in self?.offerPending(session) }

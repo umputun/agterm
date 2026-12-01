@@ -230,6 +230,7 @@ extension AppStore {
         let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity
         if let identity, session.hudPaneIdentity == identity { closeHud(sessionID) }
         if let identity, session.askPaneIdentity == identity { session.cancelPendingAsk() }
+        if let identity { presentationHub?.revokeAgentLeases { $0 == identity } }
         let slot: OverlayPane = pane == .left ? .left : .right
         closePaneOverlay(sessionID, pane: slot)
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job

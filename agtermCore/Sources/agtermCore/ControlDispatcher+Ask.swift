@@ -17,8 +17,16 @@ extension ControlDispatcher {
     /// dispatchAskCommand validates caller input before the host resolves placement or changes modal state.
     func dispatchAskCommand(_ request: ControlRequest) -> ControlResponse {
         switch request.cmd {
-        case .askOpen:
-            return dispatchAskOpen(request)
+        case .askOpen, .askAgent:
+            switch parseAsk(request) {
+            case .rejected(let response): return response
+            case let .ask(ask, placement):
+                guard request.cmd == .askAgent else {
+                    return actions.openAsk(ask, target: request.target, window: request.args?.window, placement: placement,
+                                           follow: request.args?.follow == true)
+                }
+                return dispatchAgentAsk(request, ask: ask, placement: placement)
+            }
         case .askResult:
             guard let target = request.target else {
                 return ControlResponse(ok: false, error: "ask.result requires an ask id")
@@ -34,85 +42,105 @@ extension ControlDispatcher {
         }
     }
 
-    private func dispatchAskOpen(_ request: ControlRequest) -> ControlResponse {
+    private func dispatchAgentAsk(_ request: ControlRequest, ask: PendingAsk, placement: ControlAskPlacement) -> ControlResponse {
+        guard ask.style == .terminal else { return ControlResponse(ok: false, error: "ask.agent takes only the terminal style") }
+        guard placement.pane != nil || placement.paneID != nil else {
+            return ControlResponse(ok: false, error: "ask.agent requires a pane")
+        }
+        return actions.openAgentAsk(ask, target: request.target, window: request.args?.window, placement: placement,
+                                    token: request.args?.token)
+    }
+
+    private enum AskParse {
+        case ask(PendingAsk, ControlAskPlacement)
+        case rejected(ControlResponse)
+
+        static func reject(_ error: String) -> AskParse { .rejected(ControlResponse(ok: false, error: error)) }
+    }
+
+    /// parseAsk validates what `ask.open` and `ask.agent` share.
+    private func parseAsk(_ request: ControlRequest) -> AskParse {
         guard let args = request.args, let title = args.title,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return ControlResponse(ok: false, error: "ask.open requires a title")
+            return .reject("\(request.cmd.rawValue) requires a title")
         }
         let form: AskForm?
         switch parseAskForm(args) {
         case .form(let parsed): form = parsed
-        case .rejected(let response): return response
+        case .rejected(let response): return .rejected(response)
         }
         let generated = args.buttons == nil && form != nil
         guard let buttons = args.buttons ?? (generated ? Self.askFormButtons : nil) else {
-            return ControlResponse(ok: false, error: "ask.open requires buttons")
+            return .reject("\(request.cmd.rawValue) requires buttons")
         }
         let defaultButton = args.defaultButton ?? (generated ? "ok" : nil)
         let cancelButton = args.cancelButton ?? (generated ? "cancel" : nil)
         guard !buttons.isEmpty else {
-            return ControlResponse(ok: false, error: "ask.open requires at least one button")
+            return .reject("\(request.cmd.rawValue) requires at least one button")
         }
         guard buttons.count <= ControlAskButton.maxButtons else {
-            return ControlResponse(ok: false, error: "too many buttons (max \(ControlAskButton.maxButtons))")
+            return .reject("too many buttons (max \(ControlAskButton.maxButtons))")
         }
         guard buttons.allSatisfy({ !$0.label.isEmpty }) else {
-            return ControlResponse(ok: false, error: "ask button label must not be empty")
+            return .reject("ask button label must not be empty")
         }
         var ids = Set<String>()
         guard buttons.allSatisfy({ ids.insert($0.id).inserted }) else {
-            return ControlResponse(ok: false, error: "ask button ids must be unique")
+            return .reject("ask button ids must be unique")
         }
-        guard !containsControlCharacters(title), !containsControlCharacters(args.message ?? ""),
+        guard !containsControlCharacters(title), !containsControlCharacters(args.message ?? "", allowing: ["\n"]),
               buttons.allSatisfy({ !containsControlCharacters($0.label) }) else {
-            return ControlResponse(ok: false, error: "ask text must not contain control characters")
+            return .reject("ask text must not contain control characters")
+        }
+        guard (args.message ?? "").split(separator: "\n", omittingEmptySubsequences: false).count <= PendingAsk.maxMessageLines else {
+            return .reject("ask message must be at most \(PendingAsk.maxMessageLines) lines")
         }
         for (role, id) in [("default", defaultButton),
                            ("destructive", args.destructiveButton),
                            ("cancel", cancelButton)] {
             if let id, !ids.contains(id) {
-                return ControlResponse(ok: false, error: "unknown \(role) button: \(id)")
+                return .reject("unknown \(role) button: \(id)")
             }
         }
         if let destructive = args.destructiveButton {
             if defaultButton == destructive {
-                return ControlResponse(ok: false, error: "default button must not be destructive")
+                return .reject("default button must not be destructive")
             }
         }
         if case .input = form, buttons.contains(where: { $0.hotkey != nil }) {
-            return ControlResponse(ok: false, error: "ask input does not take hotkeys")
+            return .reject("ask input does not take hotkeys")
         }
         guard let style = ControlAskStyle(rawValue: args.style ?? "terminal") else {
-            return ControlResponse(ok: false, error: "unknown style")
+            return .reject("unknown style")
         }
         guard let align = ControlAskAlignment(rawValue: args.align ?? "right") else {
-            return ControlResponse(ok: false, error: "unknown align")
+            return .reject("unknown align")
         }
         if let width = args.width, !(10...100).contains(width) {
-            return ControlResponse(ok: false, error: "width must be 10 to 100")
+            return .reject("width must be 10 to 100")
         }
         var hotkeys = Set<String>()
         for button in buttons {
             guard let hotkey = button.hotkey else { continue }
             guard hotkey.utf8.count == 1, let ascii = hotkey.utf8.first,
                   (65...90).contains(ascii) || (97...122).contains(ascii) else {
-                return ControlResponse(ok: false, error: "ask button hotkey must be one ASCII letter")
+                return .reject("ask button hotkey must be one ASCII letter")
             }
             guard hotkeys.insert(hotkey.lowercased()).inserted else {
-                return ControlResponse(ok: false, error: "ask button hotkeys must be unique")
+                return .reject("ask button hotkeys must be unique")
             }
         }
         if style == .gui, args.pane != nil || args.paneID != nil, request.target == nil {
-            return ControlResponse(ok: false, error: "--pane requires a session")
+            return .reject("--pane requires a session")
         }
         let pane: OverlayPane?
         switch parsePane(args.pane, error: "--pane must be left or right",
                          parse: { OverlayPane(controlName: $0) }) {
         case .pane(let parsed): pane = parsed
-        case .rejected(let response): return response
+        case .rejected(let response): return .rejected(response)
         }
         if let timeout = args.timeout, !ControlInteraction.isValidTimeout(timeout) {
-            return ControlResponse(ok: false, error: ControlInteraction.timeoutError)
+            return .reject(ControlInteraction.timeoutError)
         }
         var ask = PendingAsk(
             id: UUID().uuidString, title: title, message: args.message,
@@ -121,9 +149,7 @@ extension ControlDispatcher {
             form: form, cancelID: cancelButton
         )
         ask.deadline = args.timeout.map { Date().addingTimeInterval($0) }
-        return actions.openAsk(ask, target: request.target, window: args.window,
-                               placement: ControlAskPlacement(pane: pane, paneID: args.paneID),
-                               follow: args.follow == true)
+        return .ask(ask, ControlAskPlacement(pane: pane, paneID: args.paneID))
     }
 
     private static let askFormButtons = [ControlAskButton(id: "ok", label: "OK"), ControlAskButton(id: "cancel", label: "Cancel")]

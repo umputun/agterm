@@ -9,6 +9,24 @@ extension ControlServer {
         }
     }
 
+    func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?,
+                      placement: ControlAskPlacement, token: String?) -> ControlResponse {
+        let response = resolver.resolveSession(target, window: window) { store, id in
+            guard let session = store.session(withID: id), let windowID = library.windowID(for: store) else {
+                return ControlResponse(ok: false, error: "no such session")
+            }
+            switch session.panePlacement(placement.pane, paneID: placement.paneID, requireVisible: false,
+                                         invalidPaneError: "ask pane must be left or right") {
+            case .rejected(let response):
+                return response
+            case let .resolved(identity, pane):
+                return store.openAgentAsk(ask, in: session, pane: identity ?? session.paneIdentity, token: token,
+                                          window: windowID).response(ask, pane: pane)
+            }
+        }
+        return timed(response, deadline: ask.deadline) { [weak self] in _ = self?.cancelAsk(ask.id, window: nil) }
+    }
+
     /// timed ends an ask or pick that opened at its `--timeout` deadline, through `cancel`, when it is still pending.
     func timed(_ response: ControlResponse, deadline: Date?, cancel: @escaping @MainActor () -> Void) -> ControlResponse {
         guard response.ok, let deadline else { return response }
