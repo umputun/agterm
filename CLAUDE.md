@@ -307,6 +307,9 @@ C-boundary concurrency before changing the bridge.
 - A libdispatch callback closure written inside a `@MainActor` method inherits main-actor isolation, and
   libdispatch running it on another queue aborts under `dispatch_assert_queue`. Declare such closures
   `@Sendable` explicitly (`HookProcessRunner`'s `DispatchIO` cleanup and write handlers).
+- Xcode 26.3 (Swift 6.2.4) can import `Thread`'s block as `@MainActor` when a WebKit block of the same signature is
+  used (#1145). Swift 6.3 fixes the import, so CI does not catch it. Give the worker a separate `let` typed
+  `@Sendable () -> Void` before passing it to `Thread`. An inline `@Sendable` closure can still inherit the wrong isolation.
 - The session-wide overlay slot holds a caller's program, an HTML page, or a HUD. Raw `overlayActive` answers
   only "the slot is occupied"; a layer asking "does a cover own this session's input" reads
   `Session.coverOverlayVisible`, and one asking about the covering terminal surface reads
