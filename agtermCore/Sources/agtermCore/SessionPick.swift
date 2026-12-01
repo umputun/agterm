@@ -431,7 +431,7 @@ extension AppStore {
     /// caller; false means the session already has a pick.
     public func presentPickRemotely(_ pick: PendingPick, in session: Session, window: WindowInfo.ID?,
                                     follow: Bool = false) -> Bool? {
-        guard let hub = presentationHub, let owner = remoteRecipient(session, paneIdentity: nil),
+        guard let hub = presentationHub, let owner = remoteRecipient(session, paneIdentity: nil, for: .pick),
               hub.supports("pick.request", owner: owner) else { return nil }
         // an expired pick is never shown: the caller holds it and its deadline ends it
         guard !pick.expired(at: Date()) else { return nil }
@@ -469,7 +469,7 @@ extension AppStore {
     @discardableResult
     public func offerPendingPick(forSession id: UUID) -> Bool {
         guard let hub = presentationHub, let session = session(withID: id),
-              let owner = pendingRecipient(session, paneIdentity: nil), hub.supports("pick.request", owner: owner),
+              let owner = pendingRecipient(session, paneIdentity: nil, for: .pick), hub.supports("pick.request", owner: owner),
               let (pick, follow) = SessionPickBook.shared.unpresented(forSession: id), mayHandOver(pick.id, to: owner) else { return false }
         let request = PresentationPick(pick, owner: owner, follow: follow, offer: hub.newOffer(toOwner: owner))
         guard request.fitsFrame else { return false }

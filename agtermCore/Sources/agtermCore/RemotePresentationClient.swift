@@ -190,6 +190,8 @@ public final class RemotePresentationClient {
     /// observer is a client that only follows the origin's companion membership, for a row the origin shows its asks
     /// and pages to itself: it never asks for the presenter role and answers nothing but pings.
     public let observer: Bool
+    /// activeMirror is a client that reports its leads and answers what it is handed, and never asks for the presenter role.
+    public let activeMirror: Bool
     private let kinds: [String]
     private let device: PresentationDevice?
 
@@ -197,13 +199,14 @@ public final class RemotePresentationClient {
     /// presenter kinds: a client says so when its page renderer takes drops and pastes as paths.
     public init(argv: [String], presentationVersion: Int?, transport: RemotePresentationTransport,
                 effects: RemotePresentationEffects, now: @escaping () -> Date = Date.init, observer: Bool = false,
-                acceptsFiles: Bool = false, kinds: [String]? = nil, device: PresentationDevice? = nil) {
+                activeMirror: Bool = false, acceptsFiles: Bool = false, kinds: [String]? = nil, device: PresentationDevice? = nil) {
         self.argv = argv
         self.presentationVersion = presentationVersion
         self.transport = transport
         self.effects = effects
         self.now = now
         self.observer = observer
+        self.activeMirror = activeMirror
         self.device = device
         self.kinds = kinds ?? (observer ? Self.observerKinds
             : PresentationHub.supportedKinds.filter { acceptsFiles || $0 != PresentationHub.pageAcceptKind })
@@ -351,11 +354,11 @@ public final class RemotePresentationClient {
         // an origin that predates the role answers mirror, and nothing is asked of it
         case .hello(let answer):
             originKinds = Set(answer.kinds)
-            if answer.mode == .presenter { send(.presenterAcquire, on: link) }
+            if answer.mode == .presenter, !activeMirror { send(.presenterAcquire, on: link) }
             refreshLeads()
         case .presenterGranted: report(.presenter)
         case .presenterRefused: report(.mirror)
-        case .presenterVacant: if mode != .presenter { send(.presenterAcquire, on: link) }
+        case .presenterVacant: if mode != .presenter, !activeMirror { send(.presenterAcquire, on: link) }
         case .askRequest(let ask):
             if !effects.askRequest(ask) { send(.askRejected(PresentationAskRef(id: ask.id, owner: ask.owner, offer: ask.offer)), on: link) }
         case .askDismiss(let ref): effects.askDismiss(ref)
@@ -440,7 +443,7 @@ public final class RemotePresentationClient {
             onLine: { [weak self] line in self?.receive(line, launch: launch) },
             onClose: { [weak self] reason in self?.linkClosed(reason: reason, launch: launch) })
         link = opened
-        let hello = PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: observer ? .mirror : .presenter,
+        let hello = PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: observer || activeMirror ? .mirror : .presenter,
                                       device: device?.rawValue)
         send(.hello(hello), on: opened)
     }

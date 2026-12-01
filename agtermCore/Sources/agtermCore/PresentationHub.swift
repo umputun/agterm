@@ -82,7 +82,7 @@ public final class PresentationHub {
         }
     }
 
-    /// The frame kinds this origin can produce.
+    /// The kinds a desktop viewer lists in its hello.
     public static let supportedKinds = ["status", "hud", "notify", "message", "mail", "context", "info", "layout", "sound", askFormKind, askOtherKind,
                                         overlayPointsKind, pageContentKind, pageDocumentKind, pagePdfKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
@@ -94,6 +94,13 @@ public final class PresentationHub {
     public static let progressKind = "progress"
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
     public static let jobProgressKind = "job.progress"
+    /// hostKinds are what this origin agrees with a viewer: the desktop's kinds and those only a phone lists.
+    static let hostKinds = supportedKinds + [asksOnlyKind]
+    /// phoneKinds are what a phone lists in its hello.
+    public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
+                                    leadReportKind, offerIdentityKind, endedKind, asksOnlyKind]
+    /// asksOnlyKind is a viewer's word that it takes asks and no other work, so no overlay, page or pick goes to it.
+    public static let asksOnlyKind = "asks.only"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
     /// leadDeviceKind is a viewer's capability of taking the devices leading the session's panes.
@@ -223,7 +230,7 @@ public final class PresentationHub {
         if layouts[session] == nil { layouts[session] = state.layout }
         let held = subscriber.held ?? []
         subscriber.held = nil
-        let kinds = Self.supportedKinds.filter(hello.kinds.contains)
+        let kinds = Self.hostKinds.filter(hello.kinds.contains)
         subscriber.kinds = Set(kinds)
         let devices = leadDevices(of: session)
         if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
@@ -262,7 +269,7 @@ public final class PresentationHub {
             return
         }
         lastGeneration += 1
-        let answer = PresentationHello(version: version, kinds: Self.supportedKinds.filter(hello.kinds.contains), mode: hello.mode)
+        let answer = PresentationHello(version: version, kinds: Self.hostKinds.filter(hello.kinds.contains), mode: hello.mode)
         guard sink.offer(PresentationFrame(gen: lastGeneration, rev: 0, body: .hello(answer))) else {
             sink.close(.stalled)
             return
@@ -439,16 +446,20 @@ public final class PresentationHub {
 
     /// route is the token of the viewer that takes new work for `pane` of `session`, or for the session as a whole when
     /// `pane` is nil: the viewer leading that pane (the primary one for session-wide work), else the grant holder.
-    public func route(session: UUID, pane: UUID?) -> Int? {
-        if let target = pane ?? layouts[session]?.primary, let claimant = claimant(session: session, pane: target) {
+    public func route(session: UUID, pane: UUID?) -> Int? { route(session: session, pane: pane) { _ in true } }
+
+    /// route among the viewers `eligible` accepts.
+    func route(session: UUID, pane: UUID?, eligible: (Int) -> Bool) -> Int? {
+        if let target = pane ?? layouts[session]?.primary, let claimant = claimant(session: session, pane: target, eligible: eligible) {
             return claimant.generation
         }
-        return grant.holder(of: session)?.generation
+        return grant.holder(of: session).map(\.generation).flatMap { eligible($0) ? $0 : nil }
     }
 
     // the newest report still naming the pane wins, so withdrawing a claim hands the pane back to an older claimant
-    private func claimant(session: UUID, pane: UUID) -> Subscriber? {
-        subscribers.values.filter { $0.session == session && $0.leads.contains(pane) }.max { $0.leadsAt < $1.leadsAt }
+    private func claimant(session: UUID, pane: UUID, eligible: (Int) -> Bool = { _ in true }) -> Subscriber? {
+        subscribers.values.filter { $0.session == session && $0.leads.contains(pane) && eligible($0.generation) }
+            .max { $0.leadsAt < $1.leadsAt }
     }
 
     /// Whether a viewer holds `session`'s presenter role.
@@ -471,6 +482,11 @@ public final class PresentationHub {
     /// leadClaimant is the token of the viewer newest leading `pane` of `session`, nil when none does; unlike `route`
     /// it never falls back to the grant holder.
     public func leadClaimant(session: UUID, pane: UUID) -> Int? { claimant(session: session, pane: pane)?.generation }
+
+    /// leadClaimant among the viewers `eligible` accepts.
+    func leadClaimant(session: UUID, pane: UUID, eligible: (Int) -> Bool) -> Int? {
+        claimant(session: session, pane: pane, eligible: eligible)?.generation
+    }
 
     /// scheduleOpenWork asks for a placement pass over `session`'s open work (`onOpenWork`).
     public func scheduleOpenWork(_ session: UUID) {
