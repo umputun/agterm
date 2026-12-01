@@ -46,11 +46,14 @@ public struct PresentationHello: Codable, Equatable, Sendable {
     public var version: Int
     public var kinds: [String]
     public var mode: PresentationMode
+    /// device is the viewer's own `PresentationDevice`, set on its opening hello; a Mac sends none.
+    public var device: String?
 
-    public init(version: Int, kinds: [String], mode: PresentationMode) {
+    public init(version: Int, kinds: [String], mode: PresentationMode, device: String? = nil) {
         self.version = version
         self.kinds = kinds
         self.mode = mode
+        self.device = device
     }
 }
 
@@ -683,10 +686,12 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     /// a parent in its undo grace. An empty list means no companions the origin owns, though it may still show a
     /// companion from another host.
     public var companions: PresentationCompanions?
+    /// leadDevices is nil when no pane is led from a device, and for a viewer not listing the kind.
+    public var leadDevices: PresentationLeadDevices?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
-                companions: PresentationCompanions? = nil) {
+                companions: PresentationCompanions? = nil, leadDevices: PresentationLeadDevices? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -695,6 +700,7 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
         self.info = info
         self.mail = mail
         self.companions = companions
+        self.leadDevices = leadDevices
     }
 }
 
@@ -774,6 +780,8 @@ public struct PresentationFrame: Equatable, Sendable {
         case mail(PresentationMail)
         /// companions replaces the session's companion membership; sent only to a viewer listing the kind, when it changed.
         case companions(PresentationCompanions)
+        /// leadDevices replaces the devices leading the session's panes; sent only to a viewer listing the kind.
+        case leadDevices(PresentationLeadDevices)
         case sound(PresentationSound)
         /// A viewer asking to be the session's sole presenter. Sent only after the origin's hello offered it.
         case presenterAcquire
@@ -848,6 +856,7 @@ public struct PresentationFrame: Equatable, Sendable {
             case .message: return "message"
             case .mail: return "mail"
             case .companions: return "companions"
+            case .leadDevices: return "lead.device"
             case .sound: return "sound"
             case .presenterAcquire: return "presenter.acquire"
             case .presenterGranted: return "presenter.granted"

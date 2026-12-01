@@ -183,4 +183,45 @@ final class OriginCatalogTests {
         #expect(reopened.catalogOperations?.receipt("op-1")?.outcome == .applied)
         #expect(catalog.hub.snapshot().workspaces.first?.sessions.first?.fields.name == "renamed")
     }
+
+    private final class Sink: CatalogSink {
+        var changes: [CatalogChange] = []
+
+        func offer(_ frame: CatalogFrame) -> Bool {
+            if case .delta(_, _, let change) = frame { changes.append(change) }
+            return true
+        }
+
+        func close(_: CatalogHub.CloseReason) {}
+    }
+
+    @Test func aStatusChangeReachesOnlyAnActivityViewerAndMovesNoOtherRevision() throws {
+        let plain = Sink(), activity = Sink()
+        try catalog.hub.subscribe(hello: CatalogHello(version: 1), sink: plain, versions: CatalogFixture.versions)
+        try catalog.activityHub.subscribe(hello: CatalogHello(version: 1, activity: true), sink: activity, versions: CatalogFixture.versions)
+        let rev = catalog.hub.rev
+
+        store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
+        session.context = "build"
+        catalog.publisher.publish()
+        catalog.activityPublisher.publish()
+
+        guard case .sessionChanged(let fields)? = activity.changes.last else { Issue.record("no session change"); return }
+        #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(session.paneIdentity)))
+        #expect(fields.context == "build")
+        #expect(activity.changes.count == 1)
+        #expect(plain.changes.isEmpty)
+        #expect(catalog.hub.rev == rev)
+        #expect(catalog.activityHub.epoch != catalog.hub.epoch)
+    }
+
+    @Test func aClosingWindowPublishesNoRemovalToAnActivityViewer() throws {
+        let activity = Sink()
+        try catalog.activityHub.subscribe(hello: CatalogHello(version: 1, activity: true), sink: activity, versions: CatalogFixture.versions)
+
+        catalog.bind(nil)
+        catalog.activityPublisher.publish()
+
+        #expect(activity.changes.isEmpty)
+    }
 }

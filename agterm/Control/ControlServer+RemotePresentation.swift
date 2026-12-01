@@ -185,6 +185,9 @@ extension ControlServer {
             message: { [weak self] message in self?.library.store(forSession: id)?.emitRemoteMessage(message, forSession: id) },
             mail: { [weak self] mail in self?.library.store(forSession: id)?.applyRemoteMail(mail, forSession: id) },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            leadDevices: { [weak self] devices in
+                self?.library.store(forSession: id)?.applyRemoteLeadDevices(devices, forSession: id)
+            },
             leads: { [weak self] in
                 guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return [] }
                 return store.originLeads(of: session)

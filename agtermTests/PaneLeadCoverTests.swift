@@ -54,6 +54,17 @@ final class PaneLeadCoverTests: XCTestCase {
         XCTAssertEqual(PaneLeadCover.title(state: unowned, remote: true), "Reconnecting…")
     }
 
+    func testTheCoverTitleNamesThePhoneOnTheHostAndOnAnotherMac() throws {
+        var follower = ZmxLeadState(attachment: ZmxLeadAttachment(claim: false))
+        let report = try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;\(follower.attachment.nonce):follower:1"))
+        XCTAssertTrue(follower.apply(report))
+        XCTAssertEqual(PaneLeadCover.title(state: follower, remote: false, device: .iphone), "In use from iPhone")
+        XCTAssertEqual(PaneLeadCover.title(state: follower, remote: true, device: .iphone), "In use from iPhone")
+
+        let takeover = ZmxLeadState(attachment: ZmxLeadAttachment(claim: true), reattaching: true)
+        XCTAssertEqual(PaneLeadCover.title(state: takeover, remote: true, device: .iphone), "Taking over…")
+    }
+
     func testTheCoverOffersTheTakeoverOnlyWhereAKeyOrClickCanTakeIt() {
         let offer = "Press any key or click to use it here"
         let follower = ZmxLeadState(attachment: ZmxLeadAttachment(claim: true))

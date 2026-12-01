@@ -59,6 +59,8 @@ public struct RemotePresentationEffects {
     public var mail: @MainActor (PresentationMail?) -> Void
     /// companions is the origin's companion membership of the session; nil from a snapshot that carries none.
     public var companions: @MainActor (PresentationCompanions?) -> Void
+    /// leadDevices replaces the devices leading the origin's panes, by origin pane.
+    public var leadDevices: @MainActor ([UUID: PresentationDevice]) -> Void
     /// leads is the set of the origin's panes this Mac leads, read whenever the client checks for a change.
     public var leads: @MainActor () -> Set<UUID>
     /// ended reports the origin removed the session for good, or, for an observer, that the origin's hello left out the
@@ -95,6 +97,7 @@ public struct RemotePresentationEffects {
                 message: @escaping @MainActor (PresentationMessage) -> Void = { _ in },
                 mail: @escaping @MainActor (PresentationMail?) -> Void = { _ in },
                 companions: @escaping @MainActor (PresentationCompanions?) -> Void = { _ in },
+                leadDevices: @escaping @MainActor ([UUID: PresentationDevice]) -> Void = { _ in },
                 leads: @escaping @MainActor () -> Set<UUID> = { [] },
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
@@ -126,6 +129,7 @@ public struct RemotePresentationEffects {
         self.message = message
         self.mail = mail
         self.companions = companions
+        self.leadDevices = leadDevices
         self.leads = leads
         self.ended = ended
         self.acked = acked
@@ -179,18 +183,20 @@ public final class RemotePresentationClient {
     /// and pages to itself: it never asks for the presenter role and answers nothing but pings.
     public let observer: Bool
     private let kinds: [String]
+    private let device: PresentationDevice?
 
     /// `kinds` replaces the default hello kinds as given. `acceptsFiles` adds `page.accept` only to the default
     /// presenter kinds: a client says so when its page renderer takes drops and pastes as paths.
     public init(argv: [String], presentationVersion: Int?, transport: RemotePresentationTransport,
                 effects: RemotePresentationEffects, now: @escaping () -> Date = Date.init, observer: Bool = false,
-                acceptsFiles: Bool = false, kinds: [String]? = nil) {
+                acceptsFiles: Bool = false, kinds: [String]? = nil, device: PresentationDevice? = nil) {
         self.argv = argv
         self.presentationVersion = presentationVersion
         self.transport = transport
         self.effects = effects
         self.now = now
         self.observer = observer
+        self.device = device
         self.kinds = kinds ?? (observer ? Self.observerKinds
             : PresentationHub.supportedKinds.filter { acceptsFiles || $0 != PresentationHub.pageAcceptKind })
     }
@@ -316,6 +322,7 @@ public final class RemotePresentationClient {
             effects.info(snapshot.info)
             effects.mail(snapshot.mail)
             effects.companions(snapshot.companions)
+            effects.leadDevices(snapshot.leadDevices?.devices ?? [:])
             if let respawns = snapshot.respawns { effects.respawns(respawns, true) }
         case .status(let status): effects.status(status)
         case .context(let context): effects.context(context)
@@ -326,6 +333,7 @@ public final class RemotePresentationClient {
         case .message(let message): effects.message(message)
         case .mail(let mail): effects.mail(mail)
         case .companions(let companions): effects.companions(companions)
+        case .leadDevices(let devices): effects.leadDevices(devices.devices)
         case .sound(let sound): effects.sound(sound)
         case .ping: send(.ack, on: link)
         // an origin that predates the role answers mirror, and nothing is asked of it
@@ -420,7 +428,8 @@ public final class RemotePresentationClient {
             onLine: { [weak self] line in self?.receive(line, launch: launch) },
             onClose: { [weak self] reason in self?.linkClosed(reason: reason, launch: launch) })
         link = opened
-        let hello = PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: observer ? .mirror : .presenter)
+        let hello = PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: observer ? .mirror : .presenter,
+                                      device: device?.rawValue)
         send(.hello(hello), on: opened)
     }
 

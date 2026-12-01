@@ -227,4 +227,20 @@ struct CatalogFramesTests {
         #expect(decoded.macCatalog == CatalogFixture.versions)
         #expect(decoded.versions == nil)
     }
+
+    @Test func activityFieldsCrossTheWireAndAnOlderServersFieldsDecodeWithoutThem() throws {
+        var session = CatalogFixture.session()
+        let older = try CatalogCodec.encode(.delta(epoch: "e1", rev: 1, change: .sessionChanged(session.fields)))
+        #expect(!String(decoding: older, as: UTF8.self).contains("status"))
+        session.fields.context = "build"
+        session.fields.status = CatalogStatus(state: .blocked, pane: .identity(UUID()), color: "#00ff00")
+        let frame = CatalogFrame.delta(epoch: "e1", rev: 2, change: .sessionChanged(session.fields))
+
+        #expect(try CatalogCodec.decode(try CatalogCodec.encode(frame).dropLast()) == frame)
+        guard case .delta(_, _, .sessionChanged(let fields)) = try CatalogCodec.decode(older.dropLast()) else {
+            Issue.record("no session change")
+            return
+        }
+        #expect(fields.status == nil && fields.context == nil)
+    }
 }

@@ -5,14 +5,19 @@ import agtermCore
 /// store and by zmx inventory reads taken only when the window's panes may have changed.
 extension ControlServer: CatalogStreamHost {
     var catalogHelloDeadline: TimeInterval { presentationHelloDeadline }
-    var catalogHubs: [CatalogHub] { originCatalogs.values.map(\.hub) }
+    var catalogHubs: [CatalogHub] { originCatalogs.values.flatMap(\.hubs) }
 
-    func catalogViewersChanged() { refreshWindowCache() }
+    func catalogViewersChanged() {
+        for catalog in originCatalogs.values { catalog.activityPublisher.publish() }
+        refreshWindowCache()
+    }
 
     func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
         switch originStore(hello.window) {
         case .failure(let refusal): return .refuse(reason: refusal.message(host: originHostName), final: refusal.final)
-        case .success(let origin): return .serve(originCatalog(origin.id, store: origin.store).hub, macCatalogVersions)
+        case .success(let origin):
+            let catalog = originCatalog(origin.id, store: origin.store)
+            return .serve(hello.activity == true ? catalog.activityHub : catalog.hub, macCatalogVersions)
         }
     }
 }
@@ -83,7 +88,7 @@ extension ControlServer {
             endOriginCatalog(catalog)
             return
         }
-        catalog.publisher.markDirty()
+        catalog.markDirty()
         let signature = Self.paneSignature(store)
         guard originSignatures[id] != signature else { return }
         originSignatures[id] = signature
@@ -199,7 +204,7 @@ extension ControlServer {
         originSignatures[catalog.window] = nil
         let name = library.windows.first { $0.id == catalog.window }?.name ?? catalog.window.uuidString
         let reason = OriginCatalogRefusal.closed(name).message(host: originHostName)
-        for stream in catalogStreams where stream.serves(catalog.hub) { stream.refuse(reason: reason, final: false) }
+        for stream in catalogStreams where catalog.hubs.contains(where: stream.serves) { stream.refuse(reason: reason, final: false) }
     }
 
     /// runOriginOperation runs one operation's command in its window: creation without selecting and with a bounded

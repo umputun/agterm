@@ -141,6 +141,16 @@ final class RemoteCatalogClientTests {
         #expect(mirror.state == .connecting)
     }
 
+    @Test func aClientAskingForActivitySaysSoInItsHello() async throws {
+        let client = RemoteCatalogClient(mirror: mirror, transport: transport,
+                                         runner: { [self] _ in (0, versionReply(Self.versions)) }, activity: true)
+
+        await client.connect()
+
+        #expect(transport.links.first?.sent == [.hello(CatalogHello(version: CatalogCodec.version, pageRows: true, activity: true))])
+        client.stop()
+    }
+
     @Test func anOriginWithNoCatalogIsRefusedAndNoStreamIsOpened() async {
         answers = [(0, versionReply(nil))]
         let client = client()

@@ -31,8 +31,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     var dispatch: ((ControlRequest) async -> ControlResponse)?
     var catalogStreams: [CatalogStream] = []
     var catalogHeartbeat: Task<Void, Never>?
-    /// catalogWorkspaces projects the store's workspaces into the catalog.
-    var catalogWorkspaces: @MainActor () -> [CatalogWorkspace] = { [] }
+    /// catalogWorkspaces projects the store's workspaces into the catalog, with each session's activity when asked.
+    var catalogWorkspaces: @MainActor (Bool) -> [CatalogWorkspace] = { _ in [] }
     /// catalogRecent is the server's Recent Closed list as the catalog carries it.
     var catalogRecent: @MainActor () -> [ControlRecentItem]? = { nil }
     var catalogVersions = CatalogVersions(server: "", protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version)
@@ -45,15 +45,33 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         return row.htmlOverlay
     })
     /// catalogHub numbers the catalog in this run's epoch, the same one respawn counts carry.
-    lazy var catalogHub = CatalogHub(epoch: originEpoch, staleTimeout: 30) { [unowned self] in
-        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions, workspaces: catalogWorkspaces(),
-                        recent: catalogRecent())
+    lazy var catalogHub = CatalogHub(epoch: originEpoch, staleTimeout: 30) { [unowned self] in catalogSnapshot(activity: false) }
+    /// activityHub serves the viewers asking for activity, in an epoch of its own: a status change moves no revision of
+    /// `catalogHub`. Its publisher tracks what `refreshCatalogs` is not called for, such as a status a viewer cleared.
+    lazy var activityHub = CatalogHub(epoch: originEpoch + ".activity", staleTimeout: 30) { [unowned self] in
+        catalogSnapshot(activity: true)
     }
+    lazy var activityPublisher = CatalogPublisher(hub: activityHub, whileWatched: true)
 
     var catalogHelloDeadline: TimeInterval { presentationHelloDeadline }
-    var catalogHubs: [CatalogHub] { [catalogHub] }
+    var catalogHubs: [CatalogHub] { [catalogHub, activityHub] }
 
-    func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription { .serve(catalogHub, catalogVersions) }
+    func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
+        .serve(hello.activity == true ? activityHub : catalogHub, catalogVersions)
+    }
+
+    func catalogViewersChanged() { activityPublisher.publish() }
+
+    /// refreshCatalogs publishes what a served command or an observed pane changed.
+    func refreshCatalogs() {
+        catalogHub.refresh()
+        activityPublisher.markDirty()
+    }
+
+    private func catalogSnapshot(activity: Bool) -> CatalogSnapshot {
+        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions,
+                        workspaces: catalogWorkspaces(activity), recent: catalogRecent())
+    }
 
     init(store: AppStore, catalogID: UUID, overlayJobs: OverlayJobs) {
         self.store = store

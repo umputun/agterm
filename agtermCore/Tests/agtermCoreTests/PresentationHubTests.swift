@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct PresentationHubTests {
-    final class Sink: PresentationSink {
+    class Sink: PresentationSink {
         var frames: [PresentationFrame] = []
         var closed: PresentationHub.CloseReason?
         var capacity = Int.max

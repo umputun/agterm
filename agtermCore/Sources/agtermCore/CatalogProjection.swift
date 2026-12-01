@@ -8,6 +8,8 @@ public struct CatalogProjection {
     public let endpoint: ControlZmxEndpoint
     /// mail is a pane's unacked message count, nil at none.
     public let mail: (UUID) -> Int?
+    /// activity adds each session's context and status.
+    public var activity = false
 
     public init(endpoint: ControlZmxEndpoint, mail: @escaping (UUID) -> Int?) {
         self.endpoint = endpoint
@@ -37,9 +39,17 @@ public struct CatalogProjection {
                                           lifecycle: session.ended ? .ended : .live,
                                           scratch: scratch.map { CatalogScratch(pane: scratchPane($0.identity), shown: $0.shown) },
                                           page: page, customName: session.customName ?? "", flagged: session.flagged,
-                                          tint: session.tint?.color.rawValue ?? "", tintOn: session.tint?.parts.map(\.rawValue))
+                                          tint: session.tint?.color.rawValue ?? "", tintOn: session.tint?.parts.map(\.rawValue),
+                                          context: activity ? session.context : nil, status: activity ? status(session) : nil)
         let panes = session.ended || page != nil ? [] : Self.identities(of: session).map(pane)
         return CatalogSession(fields: fields, panes: panes)
+    }
+
+    private func status(_ session: Session) -> CatalogStatus? {
+        let indicator = session.agentIndicator
+        guard indicator.status != .idle else { return nil }
+        return CatalogStatus(state: indicator.status, pane: session.presentationPane(ofStatus: indicator.statusPane),
+                             color: indicator.color)
     }
 
     /// scratchPane is agterm-server's scratch daemon, named apart from its panes'; a Mac's Live scratch is an
