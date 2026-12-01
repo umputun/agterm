@@ -276,7 +276,7 @@ html, body { overflow: hidden; }
   // the boxes of elements a jump could not scroll into view, such as a toast a script would slide in
   const parked = new WeakSet();
   const inView = (r, h) => r.bottom > 0 && r.top < h;
-  // an editor that opened out of view; end is where its slot ends, measured from the top of its element
+  // an editor that opened out of view; end is where it ends, measured from the top of its element
   let lifted = null;
   const isPinned = (el) => {
     for (let e = el; e; e = dom.parentElement(e)) if (/^(fixed|sticky)$/.test(win.getComputedStyle(e).position)) return true;
@@ -344,7 +344,7 @@ html, body { overflow: hidden; }
       const {s, r, sw, sh} = lift;
       const l = leftOf(r, sw);
       const edEnd = lifted.ed.getBoundingClientRect().bottom - s.getBoundingClientRect().top;
-      const home = r.top + lifted.end - sh;
+      const home = r.top + lifted.end - Math.min(edEnd, sh);
       liftTop = home;
       if (inView(r, h)) for (let p = hit(fixed, l, sw, liftTop, sh); p; p = hit(fixed, l, sw, liftTop, sh)) liftTop = p.b + 4;
       if (liftTop + edEnd > h) liftTop = home;
@@ -533,8 +533,7 @@ html, body { overflow: hidden; }
     const r = ed.getBoundingClientRect();
     const v = floatEl.getBoundingClientRect();
     if (!el || (r.top >= v.top && r.bottom <= v.bottom)) return;
-    const rest = s.getBoundingClientRect().bottom - r.bottom;
-    lifted = {ed, end: v.height - 8 + rest - dom.getBoundingClientRect(el).top};
+    lifted = {ed, end: v.height - 8 - dom.getBoundingClientRect(el).top};
     place();
   };
   const cardAnswered = () => {};
@@ -743,7 +742,7 @@ html, body { overflow: hidden; }
     if (ev.key === 'PageDown' || (ev.key === ' ' && !ev.shiftKey)) { ev.preventDefault(); pageBy(1); }
     if (ev.key === 'PageUp' || (ev.key === ' ' && ev.shiftKey)) { ev.preventDefault(); pageBy(-1); }
     if (ev.key === 'Home') { ev.preventDefault(); pageTo(0, first); }
-    if (ev.key === 'End') { ev.preventDefault(); if (win) pageTo(pageEnd(), last); }
+    if (ev.key === 'End') { ev.preventDefault(); if (win) pageTo(dom.scrollHeight(dom.documentElement(doc)), last); }
     if ((ev.key === 'Enter' || ev.key === 'a') && cur && keyEl(keyOf(cur))) { ev.preventDefault(); openEditor(keyOf(cur)); }
     if (ev.key === 'f' || ev.key === 'A') { ev.preventDefault(); fileNote(); }
     if (ev.key === 't') { ev.preventDefault(); openToc(); }
