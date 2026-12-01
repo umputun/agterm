@@ -37,6 +37,22 @@ extension ServerActions {
         }
     }
 
+    public func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?,
+                             placement: ControlAskPlacement, token: String?) -> ControlResponse {
+        withSession(target, window: window) { session in
+            switch session.panePlacement(placement.pane, paneID: placement.paneID, requireVisible: false,
+                                         invalidPaneError: "ask pane must be left or right") {
+            case .rejected(let response):
+                return response
+            case let .resolved(identity, pane):
+                let response = store.openAgentAsk(ask, in: session, pane: identity ?? session.paneIdentity, token: token,
+                                                  window: catalog.id).response(ask, pane: pane)
+                if response.ok { armDeadline(ask.id, ask.deadline) }
+                return response
+            }
+        }
+    }
+
     public func askResult(_ target: String, window: String?) -> ControlResponse {
         if let refusal = windowRefusal(window) { return refusal }
         guard let retained = store.askRegistry.result(for: target), retained.windowID == catalog.id else {

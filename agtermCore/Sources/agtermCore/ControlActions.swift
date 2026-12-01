@@ -269,6 +269,9 @@ public protocol ControlActions {
     /// openAsk lets the host resolve a validated dialog's window and session or pane anchor.
     func openAsk(_ ask: PendingAsk, target: String?, window: String?,
                  placement: ControlAskPlacement, follow: Bool) -> ControlResponse
+    /// openAgentAsk opens an agent's own question on the viewer leading its pane, and nowhere else.
+    func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?,
+                      placement: ControlAskPlacement, token: String?) -> ControlResponse
     /// askResult reads the current or retained outcome by globally unique dialog id.
     func askResult(_ target: String, window: String?) -> ControlResponse
     /// cancelAsk administratively cancels a dialog without answering a named button.

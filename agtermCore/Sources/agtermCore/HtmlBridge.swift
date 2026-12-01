@@ -100,7 +100,7 @@ public enum HtmlBridge {
     }
 
     private static func isSessionTargeted(_ cmd: Command, args: ControlArgs) -> Bool {
-        if cmd == .askOpen { return args.style != "gui" }
+        if cmd == .askOpen || cmd == .askAgent { return args.style != "gui" }
         return (cmd.rawValue.hasPrefix("session.") && !notSessionTargeted.contains(cmd)) || sessionTargeted.contains(cmd)
     }
 }

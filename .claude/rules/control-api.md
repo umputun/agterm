@@ -68,6 +68,12 @@ paths:
   so `--auto-reset` cannot idle the row. Anything else, an unreadable payload included, posts argv.
   `AGTERM_CLAUDE_IGNORE_SHELLS=1` (exactly `1`) in Claude's environment drops shells from that running set; it is a
   hook-local knob because the hook decides before the status reaches the app, and agterm-server has no settings to read.
+- `agterm-claude-question.sh` is Claude's `PreToolUse` hook for `AskUserQuestion` and execs `agtermctl agent-question`
+  (hidden), whose stdout is the hook's decision; empty output leaves the question to Claude. It opens each question and a
+  review with `ask.agent` under one 180 s deadline (hook timeout `questionHookTimeout`, 200 s), so it answers at once with
+  no phone leading the pane. It posts `blocked` itself after the first admission, since no status hook runs while it
+  holds. It is the one generated Claude entry outside `claudeHooks`: the merge finds it by its script path and leaves
+  every other `PreToolUse` entry alone. Esc in Claude's terminal SIGTERMs it, and Claude records the question declined.
 - `agent-owner.sh` holds the worker walk the Claude, Codex, agy and Copilot adapters source
   (Codex after its watcher entry, before any token or status write); its `is_agent` list must keep every
   hook-driven agent and the `AGTERM_AGENT_RE` default, which `ClaudeStatusHookTests` pins.
@@ -244,7 +250,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.hud.open`, `.hud.update`,
   `.hud.close`
 - `surface.zoom`, `surface.cursor`, `dashboard`, `pick.open`, `pick.result`, `pick.cancel`,
-  `ask.open`, `ask.result`, `ask.cancel`
+  `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.expand`, `sidebar.collapse`, `sidebar.width`,
@@ -1470,7 +1476,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `--no-block` prints picker ID JSON; result/cancel are one-shot commands.
 
 - `ask.open` accepts a nonblank `title`, optional `message`, and 1...6 `buttons` with unique ids and
-  nonempty labels; a plain ask requires them, a form synthesizes them when omitted. Title, message, and labels reject control characters. Optional button `hotkey` is
+  nonempty labels; a plain ask requires them, a form synthesizes them when omitted. Title, message, and labels reject control characters, except line feeds in a message of up to `PendingAsk.maxMessageLines`. Optional button `hotkey` is
   one ASCII letter, unique case-insensitively and stored lowercase.
 - `defaultButton` and `destructiveButton` name supplied ids and cannot name the same button.
   Default seeds the highlight; otherwise the first non-destructive button is selected, or the first
@@ -1547,6 +1553,16 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   consumed without resolving or closing anything behind it. `ask.cancel` and owner teardown
   return `cancelled`. Result/cancel use the exact global ask id; an explicit window must match its owner,
   including for retained results. Cancelling a retained finished result is a successful no-op.
+- `ask.agent` (CLI `ask open --agent-question`) is `ask.open`'s arguments for an agent's own question, its own command so
+  an older host refuses it and opens nothing. Terminal style with a pane only. `AppStore.openAgentAsk` admits it while a
+  stream listing `ask.agent` is the pane's live lead claimant (`PresentationHub.agentClaimant`, never `route`'s presenter
+  fallback) and, on a Mac, the pane reports `follower`; otherwise `not presented`, with nothing reserved. The reply's
+  `token` is that tenure's lease: one per pane and stream, reused by every admission until it breaks, and a later step
+  passing it is refused once it broke, whoever leads now. A lease breaks on the claimant's lead report leaving the pane,
+  its stream ending, another claimant, a local role other than `follower`, or the pane's restart
+  (`settleAgentLeases`, `revokeAgentLeases`), and its ask ends cancelled before any other work is placed. An agent ask
+  never moves, comes home or parks, and an answer is checked against the lease and the local role again. Breaks are what
+  this host observes: a dead link under a live TCP stream is bounded by the heartbeat and the deadline.
 - `AskRegistry` indexes both live owner types. Open the owner's slot before registering the id, and retain
   the result before clearing the slot. Pending requests are never evicted. Finished results keep their
   owning window in one 32-entry cache across both styles, ordered by resolution. `PickRegistry` retains

@@ -830,7 +830,7 @@ final class ControlServer {
             return setDebugAppearance(args: request.args)
         case .pickOpen, .pickResult, .pickCancel:
             preconditionFailure("pick command returned nil from ControlDispatcher")
-        case .askOpen, .askResult, .askCancel:
+        case .askOpen, .askAgent, .askResult, .askCancel:
             preconditionFailure("ask command returned nil from ControlDispatcher")
         case .msgSend, .msgRead, .msgAck:
             preconditionFailure("msg command returned nil from ControlDispatcher")

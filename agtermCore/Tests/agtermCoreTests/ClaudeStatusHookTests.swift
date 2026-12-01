@@ -4,13 +4,15 @@ import Testing
 // Exercises only the Claude adapter shipped by the Help-menu installer. Its guard is a claim about process
 // TOPOLOGY, so each case builds a real chain of processes above the script rather than stubbing one out.
 struct ClaudeStatusHookTests {
-    private static var hook: String {
+    private static let hook = script("agterm-claude-status.sh")
+
+    private static func script(_ name: String) -> String {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("agterm/Resources/agent-status/agterm-claude-status.sh")
+            .appendingPathComponent("agterm/Resources/agent-status/\(name)")
             .path
     }
 
@@ -29,7 +31,7 @@ struct ClaudeStatusHookTests {
     // would inherit whatever ancestry the runner happens to have, and `swift test` run from inside a Claude
     // session — the very thing this adapter exists for — would put a real `claude` above the fixture and turn
     // the owner cases silent. The boundary makes each case depend only on the processes it builds.
-    private func run(chain: [String], args: [String], sessionID: String? = "sid",
+    private func run(chain: [String], args: [String], sessionID: String? = "sid", hook: String = hook,
                      extraEnv: [String: String] = [:], input: HookInput = .pipe("")) throws -> (calls: [String], exit: Int32) {
         let fm = FileManager.default
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("agterm-claude-hook-\(UUID().uuidString)")
@@ -69,9 +71,10 @@ struct ClaudeStatusHookTests {
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
-        proc.arguments = [spawner.path] + chain + ["--", Self.hook] + args
+        proc.arguments = [spawner.path] + chain + ["--", hook] + args
         var environment = [
             "AGTERM_STATUS_WRAPPER": wrapper.path,
+            "AGTERMCTL": wrapper.path,
             "AGTERM_SOCKET": "/tmp/agterm.sock",
             "PATH": "/usr/bin:/bin",
         ]
@@ -116,6 +119,38 @@ struct ClaudeStatusHookTests {
         // with every argument intact — the flags are the wrapper's, and a user may have appended more
         let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset", "--pane", "right"])
         #expect(result.calls == ["completed --auto-reset --pane right"])
+        #expect(result.exit == 0)
+    }
+
+    private func runQuestion(chain: [String] = ["login", "claude"], sessionID: String? = "sid",
+                             extraEnv: [String: String] = [:]) throws -> (calls: [String], exit: Int32) {
+        try run(chain: chain, args: [], sessionID: sessionID, hook: Self.script("agterm-claude-question.sh"),
+                extraEnv: ["AGTERM_PANE_ID": "pid"].merging(extraEnv) { _, new in new })
+    }
+
+    @Test func questionHookRunsTheCommandOnThePanesOwnSocket() throws {
+        let result = try runQuestion()
+        #expect(result.calls == ["agent-question --socket /tmp/agterm.sock"])
+        #expect(result.exit == 0)
+        #expect(try runQuestion(extraEnv: ["AGTERM_SOCKET": ""]).calls == ["agent-question"])
+    }
+
+    @Test func questionHookOfASpawnedAgentStaysSilent() throws {
+        let result = try runQuestion(chain: ["login", "claude", "zsh", "claude"])
+        #expect(result.calls.isEmpty)
+        #expect(result.exit == 0)
+    }
+
+    @Test func questionHookOutsideAPaneStaysSilent() throws {
+        for result in [try runQuestion(sessionID: nil), try runQuestion(extraEnv: ["AGTERM_PANE_ID": ""])] {
+            #expect(result.calls.isEmpty)
+            #expect(result.exit == 0)
+        }
+    }
+
+    @Test func questionHookWithoutTheCLILeavesTheQuestionToClaude() throws {
+        let result = try runQuestion(extraEnv: ["AGTERMCTL": "/nonexistent/agtermctl"])
+        #expect(result.calls.isEmpty)
         #expect(result.exit == 0)
     }
 

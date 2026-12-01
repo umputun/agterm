@@ -197,6 +197,8 @@ public struct AskDraft: Equatable, Sendable {
 
 /// A dialog awaiting an answer in its owning session or window.
 public struct PendingAsk: Equatable, Sendable {
+    /// maxMessageLines caps the lines a message's line feeds make.
+    public static let maxMessageLines = 8
     /// id is the globally unique dialog request id.
     public let id: String
     /// title is the dialog headline.
@@ -223,6 +225,8 @@ public struct PendingAsk: Equatable, Sendable {
     public let cancelID: String?
     /// deadline is when the origin cancels the ask unanswered (`--timeout`); nil waits for an answer.
     public var deadline: Date?
+    /// agentToken names the lead an agent ask was opened under; nil for an ordinary ask.
+    var agentToken: String?
 
     /// expired reports whether the deadline passed by `now`; an answer then resolves cancelled.
     public func expired(at now: Date) -> Bool { deadline.map { $0 <= now } ?? false }
@@ -300,6 +304,7 @@ public struct PendingAsk: Equatable, Sendable {
                               destructiveID: destructiveID, style: style, align: align, width: width, anchor: anchor,
                               form: form, cancelID: cancelID)
         copy.deadline = deadline
+        copy.agentToken = agentToken
         return copy
     }
 }

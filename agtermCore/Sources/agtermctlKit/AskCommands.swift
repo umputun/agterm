@@ -47,6 +47,10 @@ struct Ask: ParsableCommand {
         @Flag(name: .long, help: "Raise the owning window.") var follow = false
         @Option(name: .long, help: "Cancel the dialog unanswered after this many seconds (at most 86400).") var timeout: Double?
         @Flag(name: .long, help: "Print the dialog id and return without waiting.") var noBlock = false
+        @Flag(name: .long, help: "Open only on the phone showing the pane, as an agent's own question; needs --pane or --pane-id.")
+        var agentQuestion = false
+        @Option(name: .long, help: "Token of an earlier --agent-question, refused once that phone lost the pane since.")
+        var agentToken: String?
         @OptionGroup var options: ClientOptions
 
         func validate() throws {
@@ -54,6 +58,13 @@ struct Ask: ParsableCommand {
                 throw ValidationError("ask.open requires a title")
             }
             if let timeout, !ControlInteraction.isValidTimeout(timeout) { throw ValidationError(ControlInteraction.timeoutError) }
+            if agentQuestion {
+                guard style == "terminal" else { throw ValidationError("--agent-question takes only the terminal style") }
+                guard pane != nil || paneID != nil else { throw ValidationError("--agent-question requires --pane or --pane-id") }
+                guard !follow else { throw ValidationError("--agent-question does not take --follow") }
+            } else if agentToken != nil {
+                throw ValidationError("--agent-token requires --agent-question")
+            }
             if style == "gui", pane != nil || paneID != nil, target == nil {
                 throw ValidationError("--pane requires a session")
             }
@@ -75,7 +86,8 @@ struct Ask: ParsableCommand {
                                    multiple: multiple ? true : nil, checked: checked.isEmpty ? nil : checked, other: other)
             var timed = args
             timed.timeout = timeout
-            return ControlRequest(cmd: .askOpen, target: target, args: options.withWindow(timed))
+            timed.token = agentToken
+            return ControlRequest(cmd: agentQuestion ? .askAgent : .askOpen, target: target, args: options.withWindow(timed))
         }
 
         private func parsedWidth() throws -> Int? {
@@ -145,9 +157,21 @@ struct Ask: ParsableCommand {
         func execute(send: @escaping (ControlRequest) throws -> SocketReply,
                      sleep: @escaping (TimeInterval) -> Void, output: @escaping (String) -> Void,
                      errorOutput: @escaping (String) -> Void = ModalCommandRunner.writeStandardError) throws {
+            let send = agentQuestion ? agentSend(send, errorOutput: errorOutput) : send
             let runner = ModalCommandRunner(family: .ask, json: options.json, send: send, sleep: sleep,
                                             output: output, errorOutput: errorOutput)
             try runner.open(makeRequest(), noBlock: noBlock)
+        }
+
+        // an app predating `ask.agent` refuses it as an unknown command and opens nothing
+        private func agentSend(_ send: @escaping (ControlRequest) throws -> SocketReply,
+                               errorOutput: @escaping (String) -> Void) -> (ControlRequest) throws -> SocketReply {
+            { [json = options.json] request in
+                let reply = try send(request)
+                guard !json, reply.response.refusesUnknown(request.cmd) else { return reply }
+                errorOutput("error: the running app is too old for agent questions")
+                throw ExitCode.failure
+            }
         }
     }
 

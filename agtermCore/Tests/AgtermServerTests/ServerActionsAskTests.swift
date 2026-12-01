@@ -34,6 +34,65 @@ struct ServerActionsAskTests {
         #expect(node?.interactions == [ControlInteraction(kind: "ask", id: pending.id, state: ControlInteraction.unpresented)])
     }
 
+    private func phone(on session: Session, leading panes: [UUID]) throws -> PhoneSink {
+        let sink = PhoneSink()
+        let hub = try #require(harness.store.presentationHub)
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror, device: "iphone")
+        let id = try hub.subscribe(session: session.id, hello: hello, sink: sink) { PresentationSnapshot(status: nil, hud: nil) }
+        let gen = sink.frames[0].gen
+        hub.receive(PresentationFrame(gen: gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: panes))), from: id)
+        sink.lost = { hub.unsubscribe(id) }
+        return sink
+    }
+
+    private func openAgent(_ ask: PendingAsk, in session: Session, paneID: String? = nil, token: String? = nil) -> ControlResponse {
+        harness.actions.openAgentAsk(ask, target: session.id.uuidString, window: nil,
+                                     placement: ControlAskPlacement(paneID: paneID ?? session.paneIdentity.uuidString), token: token)
+    }
+
+    @Test func anAgentAskWithNoPhoneIsRefusedAndLeavesTheSlotFree() throws {
+        let session = try newSession()
+
+        #expect(openAgent(ask(), in: session) == ControlResponse(ok: false, error: "not presented"))
+
+        #expect(session.askPending == nil)
+        let unknown = UUID().uuidString
+        #expect(openAgent(ask(), in: session, paneID: unknown).error == "unknown pane id: \(unknown)")
+    }
+
+    @Test func anAgentAskReachesThePhoneAndEndsWhenItIsGone() throws {
+        let session = try newSession()
+        let sink = try phone(on: session, leading: [session.paneIdentity])
+        let pending = ask()
+
+        let reply = openAgent(pending, in: session)
+
+        #expect(reply.result?.id == pending.id)
+        #expect(reply.result?.token?.isEmpty == false)
+        #expect(sink.frames.contains { if case .askRequest(let request) = $0.body { request.id == pending.id } else { false } })
+        var ended: ControlAskOutcome?
+        let earlier = session.onRemoteAskEnded
+        session.onRemoteAskEnded = { [harness] id in
+            ended = harness.actions.askResult(id, window: nil).result?.ask?.result
+            earlier?(id)
+        }
+        sink.lost()
+        #expect(ended == .cancelled)
+        #expect(session.askPending == nil)
+    }
+
+    @Test func anAgentAskEndsAtItsDeadline() async throws {
+        let session = try newSession()
+        _ = try phone(on: session, leading: [session.paneIdentity])
+        var timed = ask()
+        timed.deadline = Date().addingTimeInterval(0.1)
+        try #require(openAgent(timed, in: session).ok)
+
+        let ended = await eventually { session.askPending == nil }
+
+        #expect(ended)
+    }
+
     @Test func anAskNoFrameCanCarryIsRefusedBeforeBooking() throws {
         let session = try newSession()
         let huge = PendingAsk(id: UUID().uuidString, title: "deploy?", message: String(repeating: "x", count: 300 * 1024),
@@ -77,6 +136,18 @@ struct ServerActionsAskTests {
         #expect(ended, "pending \(String(describing: session.askPending?.id))")
         #expect(resolved?.reply.result?.ask?.result == .cancelled, "\(String(describing: resolved))")
         #expect(session.askPending == nil)
+    }
+
+    private final class PhoneSink: PresentationSink {
+        var frames: [PresentationFrame] = []
+        var lost: () -> Void = {}
+
+        func offer(_ frame: PresentationFrame) -> Bool {
+            frames.append(frame)
+            return true
+        }
+
+        func close(_: PresentationHub.CloseReason) {}
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {

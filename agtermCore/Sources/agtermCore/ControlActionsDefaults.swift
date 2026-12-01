@@ -122,6 +122,11 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("ask.open"))
     }
 
+    func openAgentAsk(_: PendingAsk, target _: String?, window _: String?,
+                      placement _: ControlAskPlacement, token _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("ask.agent"))
+    }
+
     func askResult(_: String, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("ask.result"))
     }

@@ -219,6 +219,67 @@ final class AskDialogViewTests: XCTestCase {
         XCTAssertEqual(AskButtonLayout.sharedWidth(natural: [], proposal: 90, axis: .horizontal), 0)
     }
 
+    func testAMessageOfSeveralLinesKeepsThemAndItsButtonsStayReachableInANarrowPane() throws {
+        let message = (1...PendingAsk.maxMessageLines).map { "Question \($0): an answer long enough to wrap" }.joined(separator: "\n")
+        for (name, style, size) in [("tall-terminal", ControlAskStyle.terminal, CGSize(width: 300, height: 600)),
+                                    ("tall-gui", .gui, CGSize(width: 300, height: 600)),
+                                    ("short-terminal", .terminal, CGSize(width: 300, height: 180)),
+                                    ("short-gui", .gui, CGSize(width: 300, height: 180))] {
+            func host(_ message: String) -> (NSWindow, NSView) {
+                let ask = PendingAsk(id: "lines", title: "Send both answers?", message: message,
+                                     buttons: [ControlAskButton(id: "agent", label: "In Claude"), ControlAskButton(id: "send", label: "Send")],
+                                     defaultID: "send", style: style)
+                let view = AskDialogView(ask: ask, anchorFrame: CGRect(origin: .zero, size: size),
+                                         font: .monospacedSystemFont(ofSize: 13, weight: .regular),
+                                         foreground: Color(white: 0.85), background: Color(white: 0.08),
+                                         focusAllowed: false, onAnswer: { _ in }, onDismiss: {})
+                    .frame(width: size.width, height: size.height)
+                    .background(Color(white: 0.15))
+                    .environment(\.colorScheme, .dark)
+                let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                let host = NSHostingView(rootView: view)
+                window.contentView = host
+                window.orderFront(nil)
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                return (window, host)
+            }
+            func attach(_ view: NSView, _ suffix: String) throws {
+                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                let image = NSImage(size: view.bounds.size)
+                image.addRepresentation(bitmap)
+                let attachment = XCTAttachment(image: image)
+                attachment.name = "ask-lines-\(name)-\(suffix)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            let (oneLine, _) = host(message.replacingOccurrences(of: "\n", with: " "))
+            defer { oneLine.close() }
+            let (window, view) = host(message)
+            defer { window.close() }
+            try attach(view, "top")
+            let scroll = descendant(NSScrollView.self, in: view)
+            guard size.height < 200 else {
+                XCTAssertNil(scroll, "\(name): the whole dialog fits")
+                continue
+            }
+            let list = try XCTUnwrap(scroll, name)
+            let document = try XCTUnwrap(list.documentView)
+            let single = try XCTUnwrap(descendant(NSScrollView.self, in: XCTUnwrap(oneLine.contentView))?.documentView)
+            XCTAssertGreaterThan(document.frame.height, single.frame.height, "\(name): the lines are kept apart")
+            XCTAssertLessThanOrEqual(list.frame.height, size.height)
+            let bottom = document.isFlipped ? document.frame.height - list.contentView.bounds.height : 0
+            list.contentView.scroll(to: NSPoint(x: 0, y: bottom))
+            list.reflectScrolledClipView(list.contentView)
+            view.layoutSubtreeIfNeeded()
+            let visible = list.documentVisibleRect
+            XCTAssertEqual(document.isFlipped ? visible.maxY : document.frame.height - visible.minY, document.frame.height, accuracy: 1)
+            try attach(view, "end")
+        }
+    }
+
     func testTerminalPanelFitsShortContentAndCapsLongLabelsInBothAppearances() throws {
         for dark in [false, true] {
             for long in [false, true] {
