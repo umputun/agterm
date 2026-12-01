@@ -13,7 +13,9 @@ extension AppStore {
     public func snapshot() -> Snapshot {
         let workspaceSnapshots = workspaces.map { workspace in
             var saved = workspaceSnapshot(workspace)
+            #if !os(iOS)
             saved.attached = attachedSnapshots(of: workspace)
+            #endif
             return saved
         }
         // TREE order keeps the on-disk list deterministic (not the Set's hash order); an unmarked store omits
@@ -203,7 +205,11 @@ extension AppStore {
             let local = workspaceSnapshot.sessions
                 .filter { seenSessionIDs.insert($0.id).inserted }
                 .map { session(from: $0, launchRestore: launchRestore) }
+            #if os(iOS)
+            let sessions = local
+            #else
             let sessions = placingAttached(workspaceSnapshot.attached, among: local, seen: &seenSessionIDs)
+            #endif
             if let existing = restored.firstIndex(where: { $0.id == workspaceSnapshot.id || (workspaceSnapshot.root == true && $0.isRoot) }) {
                 restored[existing].sessions.append(contentsOf: sessions)
                 return

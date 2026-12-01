@@ -392,7 +392,9 @@ public final class WindowLibrary {
         store.ensureRoot()
         let atRoot = source.map { !$0.isRemoteWindow && $0.selectedSessionID.flatMap($0.workspace(forSession:))?.isRoot == true } ?? false
         let destination = (atRoot ? store.rootWorkspace : nil) ?? store.addWorkspace(name: "workspace 1")
+        #if !os(iOS)
         store.addSession(toWorkspace: destination.id, cwd: FileManager.default.homeDirectoryForCurrentUser.path)
+        #endif
         windows.append(info)
         stores[info.id] = store
         openSetVersion += 1

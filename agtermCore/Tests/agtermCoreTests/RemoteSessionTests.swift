@@ -78,6 +78,35 @@ struct RemoteSessionTests {
         #expect(lines.last.map(String.init) == "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:\(home.path)/.local/bin")
     }
 
+    @Test(arguments: [nil, "/tmp/p-0"] as [String?])
+    func everyRemoteCommandReadsBackFromItsArgv(pool: String?) throws {
+        let host = "buildbox"
+        let plain = [try RemoteSession.treeCommand(host: host, controlPath: pool),
+                     try RemoteSession.presentCommand(host: host, session: "0F1E2D3C", controlPath: pool),
+                     try RemoteSession.catalogCommand(host: host, controlPath: pool),
+                     try RemoteSession.pageServeCommand(host: host, token: "t1", controlPath: pool),
+                     try RemoteSession.pasteReceiveCommand(host: host, controlPath: pool),
+                     try RemoteSession.controlCommand(host: host, arguments: ["version"], controlPath: pool),
+                     try RemoteSession.probeCommand(host: host, controlPath: pool)]
+        let terminals = [try RemoteSession.runJobCommand(host: host, job: "j1", controlPath: pool),
+                         try RemoteSession.attachCommand(host: host, endpoint: endpoint, daemon: daemon,
+                                                         lead: ZmxLeadAttachment(claim: true), controlPath: pool)]
+
+        for argv in plain + terminals {
+            let command = try #require(RemoteCommand(argv: argv))
+            #expect(command.line == argv.last)
+            #expect(argv.dropLast().last == host)
+        }
+        #expect(plain.allSatisfy { RemoteCommand(argv: $0)?.pty == false })
+        #expect(terminals.allSatisfy { RemoteCommand(argv: $0)?.pty == true })
+    }
+
+    @Test func anArgvWithNoRemoteCommandReadsAsNone() throws {
+        #expect(RemoteCommand(argv: try RemoteSession.forwardCommand(host: "buildbox", spec: "1:localhost:2")) == nil)
+        #expect(RemoteCommand(argv: try RemoteSession.forwardControlCommand("check", host: "buildbox", controlPath: "/tmp/p-0")) == nil)
+        #expect(RemoteCommand(argv: []) == nil)
+    }
+
     @Test func aPooledCommandRidesItsConnectionAndAnUnpooledOneIsUnchanged() throws {
         let pooled = try RemoteSession.presentCommand(host: "buildbox", session: "0F1E2D3C", controlPath: "/tmp/p-0")
         let plain = try RemoteSession.presentCommand(host: "buildbox", session: "0F1E2D3C")

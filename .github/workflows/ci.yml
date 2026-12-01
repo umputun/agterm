@@ -165,6 +165,9 @@ jobs:
         with:
           name: coverage-lcov
           path: agtermCore/coverage.lcov
+      - name: Compile agtermCore for iOS
+        working-directory: agtermCore
+        run: xcodebuild -scheme agtermCore -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/core-ios" -quiet build
 
   coverage:
     name: Coverage upload
