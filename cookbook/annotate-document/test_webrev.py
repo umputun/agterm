@@ -58,6 +58,27 @@ class TestPage(unittest.TestCase):
         self.assertIn("markdown-it 14.1.0", page)
         self.assertIn("Highlight.js v11.11.1", page)
 
+    def test_build_page_inlines_styles_and_shared_script(self) -> None:
+        page = webrev.build_page(PageData("a.md", "markdown", "x", "n1"))
+        self.assertEqual(page.count(webrev.STYLESHEET.read_text(encoding="utf-8")), 1)
+        self.assertEqual(page.count(webrev.SHARED.read_text(encoding="utf-8")), 1)
+
+    def test_build_page_refuses_assets_that_close_their_element(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            for name, attr, texts in (("shared.js", "SHARED", ("a </script> b", "a </SCRIPT> b", "a </Script\n> b")),
+                                      ("webrev.css", "STYLESHEET", ("a </style> b", "a </STYLE> b"))):
+                bad = Path(d) / name
+                for text in texts:
+                    bad.write_text(text, encoding="utf-8")
+                    with mock.patch.object(webrev, attr, bad), self.assertRaisesRegex(ValueError, f"{name} contains </"):
+                        webrev.build_page(PageData("a.md", "markdown", "x", "n1"))
+
+    def test_build_page_keeps_asset_markers_in_title_and_document(self) -> None:
+        text = "/*__WEBREV_CSS__*/ /*__WEBREV_SHARED__*/ /*__WEBREV_HIGHLIGHT__*/ /*__WEBREV_MARKDOWN_IT__*/"
+        page = webrev.build_page(PageData("a.md", "markdown", text, "n1", title=text))
+        self.assertIn(f"<title>{text}</title>", page)
+        self.assertEqual(doc_data(page)["source"], text)
+
     def test_build_page_sets_style(self) -> None:
         page = webrev.build_page(PageData("a.md", "markdown", "x", "n1", style="terminal"))
         self.assertIn('<html data-style="terminal">', page)

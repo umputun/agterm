@@ -35,6 +35,8 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 MARKDOWN_IT = ASSETS / "markdown-it-14.1.0.min.js"
 HIGHLIGHT = ASSETS / "highlight-11.11.1.min.js"
 TEMPLATE = ASSETS / "page.html"
+STYLESHEET = ASSETS / "webrev.css"
+SHARED = ASSETS / "shared.js"
 MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
 STYLES = ("", "terminal")
 NOTE_KINDS = ("question", "remark", "change")
@@ -123,23 +125,31 @@ def page_style() -> str:
     return style
 
 
-def build_page(data: PageData) -> str:
-    """Return the self-contained review page for one document."""
+def fill_template(template: Path, title: str, style: str, data: object) -> str:
     libs = {}
-    for name, path in (("MARKDOWN_IT", MARKDOWN_IT), ("HIGHLIGHT", HIGHLIGHT)):
+    for name, path in (("MARKDOWN_IT", MARKDOWN_IT), ("HIGHLIGHT", HIGHLIGHT), ("SHARED", SHARED)):
         libs[name] = path.read_text(encoding="utf-8")
         if "</script" in libs[name].lower():
             raise ValueError(f"{path} contains </script and cannot be inlined")
+    css = STYLESHEET.read_text(encoding="utf-8")
+    if "</style" in css.lower():
+        raise ValueError(f"{STYLESHEET} contains </style and cannot be inlined")
     payload = json.dumps(asdict(data))
     # json escapes nothing that ends a script element, so "<" is encoded to keep "</script>" in a document inert
     payload = payload.replace("<", "\\u003c")
-    page = TEMPLATE.read_text(encoding="utf-8")
-    page = page.replace("__WEBREV_TITLE__", html.escape(data.title or Path(data.path).name))
-    page = page.replace("__WEBREV_STYLE__", html.escape(data.style))
+    page = template.read_text(encoding="utf-8").replace("/*__WEBREV_CSS__*/", css)
     for name, lib in libs.items():
         page = page.replace(f"/*__WEBREV_{name}__*/", lib)
-    # the document goes in last, so placeholder text inside it is never substituted
+    page = page.replace("__WEBREV_STYLE__", html.escape(style))
+    page = page.replace("__WEBREV_TITLE__", html.escape(title))
+    # the title follows the assets and the document goes in last, so an asset marker in a title and any
+    # placeholder in the document stay literal
     return page.replace("__WEBREV_DATA__", payload)
+
+
+def build_page(data: PageData) -> str:
+    """Return the self-contained review page for one document."""
+    return fill_template(TEMPLATE, data.title or Path(data.path).name, data.style, data)
 
 
 def doc_kind(file: Path) -> str:
