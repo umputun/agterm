@@ -219,9 +219,12 @@ html, body { overflow: hidden; }
     // instant, since the rects below and in revealEditor are read right after it, even on a smooth-scrolling page
     dom.scrollIntoView(el, {block, behavior: 'instant'});
     raise(s);
-    if (outOfView(dom.getBoundingClientRect(el))) parked.add(s);
     place();
+    const v = floatEl.getBoundingClientRect();
+    const b = s.getBoundingClientRect();
+    if (!inView(dom.getBoundingClientRect(el), v.height) && (b.top < v.top || b.bottom > v.bottom)) parked.add(s);
     if (parked.has(s)) {
+      place();
       if (s.classList.contains('tall')) scrollBox(s, node);
       return;
     }
@@ -270,7 +273,7 @@ html, body { overflow: hidden; }
   const marks = new Map();
   // the boxes of elements a jump could not scroll into view, such as a toast a script would slide in
   const parked = new WeakSet();
-  const outOfView = (r) => r.height > 0 && (r.bottom <= 0 || r.top >= floatEl.clientHeight);
+  const inView = (r, h) => r.bottom > 0 && r.top < h;
   // an editor that opened out of view; end is where its slot ends, measured from the top of its element
   let lifted = null;
   const isPinned = (el) => {
@@ -296,12 +299,11 @@ html, body { overflow: hidden; }
       // scrolling brings nothing below a pinned element into view
       const floor = el && isPinned(el) ? h : Math.max(h, below);
       const r = el && dom.getBoundingClientRect(el);
-      if (!el || !outOfView(r)) parked.delete(s);
+      if (!el || inView(r, h)) parked.delete(s);
       return {s, el, r, sw: s.offsetWidth, sh: s.offsetHeight, floor};
     });
     const leftOf = (r, sw) => Math.round(Math.max(8, Math.min(r.left, w - sw - 8)));
-    const inView = (r) => r.bottom > 0 && r.top < h;
-    const fits = (r, top, sh, floor) => !(inView(r) && top + sh > floor - 8);
+    const fits = (r, top, sh, floor) => !(inView(r, h) && top + sh > floor - 8);
     // a box that no scroll can bring in below its element goes above it, or stays inside the view when the
     // element fills it; an element out of view keeps its box under it, clipped away with it
     const alone = (r, sh, floor) => {
@@ -342,14 +344,14 @@ html, body { overflow: hidden; }
       const edEnd = lifted.ed.getBoundingClientRect().bottom - s.getBoundingClientRect().top;
       const home = r.top + lifted.end - sh;
       liftTop = home;
-      if (inView(r)) for (let p = hit(fixed, l, sw, liftTop, sh); p; p = hit(fixed, l, sw, liftTop, sh)) liftTop = p.b + 4;
+      if (inView(r, h)) for (let p = hit(fixed, l, sw, liftTop, sh); p; p = hit(fixed, l, sw, liftTop, sh)) liftTop = p.b + 4;
       if (liftTop + edEnd > h) liftTop = home;
       placed.push({l, r: l + sw, t: liftTop, b: liftTop + sh, low: -Infinity});
     }
     // a box of an element out of view keeps its place in the stack, so the stack scrolls off in one piece, but
     // leaves the fixed boxes and is clipped with its element
     for (const {s, r, sw, sh, floor} of shown.filter((row) => row !== lift).sort((a, b) => a.r.top - b.r.top)) {
-      const over = inView(r) ? fixed.concat(placed) : placed;
+      const over = inView(r, h) ? fixed.concat(placed) : placed;
       const l = leftOf(r, sw);
       let top = r.bottom + 4;
       // the highest place scrolling can bring the box to, when a fixed box is what pushes it down
@@ -359,7 +361,7 @@ html, body { overflow: hidden; }
         low = Math.max(low, p.low + 4);
       }
       // a pushed box must come whole into view by the time reveal() has its element 8px below the top
-      const room = inView(r) ? Math.max(0, r.top - 8) : r.bottom;
+      const room = inView(r, h) ? Math.max(0, r.top - 8) : r.bottom;
       const end = Math.max(low, top - room) + sh;
       const lost = top > r.bottom + 4 && end > h && r.top < h && top + sh > 0;
       if (lost || !fits(r, top, sh, floor)) {
