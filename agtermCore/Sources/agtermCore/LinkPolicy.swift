@@ -28,6 +28,8 @@ public enum LinkPolicy {
         case text(URL, line: Int?)
         /// document is a local file with a `DocumentPage.extensions` extension, shown as an unprivileged page.
         case document(URL)
+        /// pdf is a local file with a `PdfPage.extensions` extension, shown by WebKit's PDF view.
+        case pdf(URL)
         case ignore
     }
 
@@ -127,6 +129,8 @@ public enum LinkPolicy {
         /// document shows a local HTML file over `session` at `sizePercent`, nil for full size; a refused open reveals
         /// it instead.
         case document(URL, session: UUID, sizePercent: Int?)
+        /// pdf shows a local PDF file over `session` at `sizePercent`, nil for full size; a refused open reveals it instead.
+        case pdf(URL, session: UUID, sizePercent: Int?)
         case reveal(URL)
         /// forwardRemote hands a path clicked in a pane attached from another Mac, as typed, to that Mac, which
         /// resolves and opens it; this Mac never reads or reveals it.
@@ -139,7 +143,7 @@ public enum LinkPolicy {
         /// web route, a forwarded one, a session link and an ignored link.
         public var localFile: URL? {
             switch self {
-            case .image(let url, _), .markdown(let url, _, _), .document(let url, _, _), .reveal(let url): return url
+            case .image(let url, _), .markdown(let url, _, _), .document(let url, _, _), .pdf(let url, _, _), .reveal(let url): return url
             case .text(let link): return link.url
             case .browser, .overlay, .forwardRemote, .selectSession, .ignore: return nil
             }
@@ -221,7 +225,7 @@ public enum LinkPolicy {
     }
 
     /// disposition maps a raw terminal link to an action: a permitted web/mail scheme → `.open`; a local path → `.image`,
-    /// `.markdown`, `.document`, `.text` or `.reveal` (`localPath`); a `file://` with a non-local host, or any other scheme, schemeless or
+    /// `.markdown`, `.document`, `.pdf`, `.text` or `.reveal` (`localPath`); a `file://` with a non-local host, or any other scheme, schemeless or
     /// unparseable input → `.ignore`. A local path is a LOCAL `file://` link (empty host, or a host in
     /// `localHosts`), host-stripped so Finder never leans on the original authority, or a bare path
     /// (`isBarePath`) taken literally with `~/` expanded against `home`. Both are injected so the decision
@@ -247,7 +251,7 @@ public enum LinkPolicy {
     }
 
     /// localPath classifies a decoded local path: `.image` for an `imageExtensions` file, `.markdown` for a
-    /// `markdownExtensions` one, `.document` for a `DocumentPage.extensions` one, `.text` for a `TextPage`-eligible one, `.reveal` for anything else, and `.ignore` for an empty or relative path (which `URL(fileURLWithPath:)` would
+    /// `markdownExtensions` one, `.document` for a `DocumentPage.extensions` one, `.pdf` for a `PdfPage.extensions` one, `.text` for a `TextPage`-eligible one, `.reveal` for anything else, and `.ignore` for an empty or relative path (which `URL(fileURLWithPath:)` would
     /// resolve against the process directory), a UNC-style `//` path (a remote target the host check cannot
     /// see), or an auto-mount path. The automount check runs after LEXICAL `..` collapsing, so
     /// `/tmp/../net/x` cannot sneak through and the classifier never stats the path it is about to deny.
@@ -260,6 +264,7 @@ public enum LinkPolicy {
         if imageExtensions.contains(ext) { return .image(url) }
         if markdownExtensions.contains(ext) { return .markdown(url) }
         if DocumentPage.extensions.contains(ext) { return .document(url) }
+        if PdfPage.extensions.contains(ext) { return .pdf(url) }
         return TextPage.isEligible(file: normalized) ? .text(url, line: line) : .reveal(url)
     }
 
@@ -338,6 +343,7 @@ public enum LinkPolicy {
         case .image: return ImagePage.maxBytes
         case .markdown: return MarkdownPage.maxBytes
         case .document: return DocumentPage.maxBytes
+        case .pdf: return PdfPage.maxBytes
         case .text: return TextPage.maxBytes
         case .open, .reveal, .ignore: return nil
         }
@@ -430,7 +436,7 @@ public enum LinkPolicy {
     public static func openerFile(for route: Route, source: ClickSource, intent: ClickIntent) -> URL? {
         guard source == .detected, intent == .normal else { return nil }
         switch route {
-        case .image(let url, _), .markdown(let url, _, _), .document(let url, _, _): return url
+        case .image(let url, _), .markdown(let url, _, _), .document(let url, _, _), .pdf(let url, _, _): return url
         case .text(let link): return link.url
         case .browser, .overlay, .reveal, .forwardRemote, .selectSession, .ignore: return nil
         }
@@ -511,6 +517,13 @@ public enum LinkPolicy {
             switch origin {
             case .pane(let session), .scratch(let session):
                 return .document(url, session: session, sizePercent: pageSize)
+            case .remotePane: return .ignore
+            case .hud, .programOverlay, .quick: return .reveal(url)
+            }
+        case .pdf(let url):
+            switch origin {
+            case .pane(let session), .scratch(let session):
+                return .pdf(url, session: session, sizePercent: pageSize)
             case .remotePane: return .ignore
             case .hud, .programOverlay, .quick: return .reveal(url)
             }

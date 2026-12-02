@@ -154,6 +154,7 @@ struct AppStoreReplicaPageTests {
         (.markdown(path: "/docs/README.md"), .markdown),
         (.text(path: "/src/main.go", line: 12), .text(line: 12)),
         (.document(path: "/docs/pr.html"), .document),
+        (.pdf(path: "/docs/spec.pdf"), .pdf),
     ])
     func aContentPageIsShownAsAReplicaOfItsKind(source: PresentationPageSource, content: ReplicaContent) throws {
         let (store, session) = try attached()

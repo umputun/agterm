@@ -65,6 +65,9 @@ struct ServerActionsOverlayTests {
         #expect(open(session, page: .markdown(path: missing)).error == "session.overlay.open: \(MarkdownFile.Failure.unreadable(missing))")
         #expect(open(session, page: .text(path: binary, line: nil)).error == "session.overlay.open: \(TextProbe.Failure.notText(binary))")
         #expect(open(session, page: .image(path: notImage)).error == "session.overlay.open: \(ImageFile.Failure.notAnImage(notImage))")
+        let notPdf = try file("fake.pdf", Array("<html>".utf8))
+        #expect(open(session, page: .pdf(path: notPdf)).error == "session.overlay.open: \(PdfPage.Failure.notPdf(notPdf))")
+        #expect(open(session, page: .pdf(path: try file("spec.pdf", Array("%PDF-1.4\n".utf8)))).ok)
     }
 
     @Test func aLogOverTheWholeFileCapWaitsForAMacWhileAPlainTextPageIsRefused() throws {

@@ -24,6 +24,9 @@ public enum HtmlSource: Equatable, Sendable {
     /// document is an HTML file a terminal click named, so untrusted: the app reads its text and loads it with no
     /// file grant or bridge, themed like a file page.
     case document(path: String)
+    /// pdf is a PDF file shown by WebKit's PDF view, its checked bytes served to that page alone: no file grant,
+    /// theme or bridge.
+    case pdf(path: String)
     /// unreadable is a saved page row whose descriptor this build cannot use: it loads nothing and shows `reason`
     /// as its failed state, so the row stays a page instead of restoring as a terminal.
     case unreadable(reason: String)
@@ -37,6 +40,7 @@ public enum HtmlSource: Equatable, Sendable {
         case .markdown: return .markdown
         case .text: return .text
         case .document: return .document
+        case .pdf: return .pdf
         case .unreadable: return .unreadable
         case .replica(_, let content):
             switch content {
@@ -45,6 +49,7 @@ public enum HtmlSource: Equatable, Sendable {
             case .markdown: return .markdown
             case .text: return .text
             case .document: return .document
+            case .pdf: return .pdf
             }
         }
     }
@@ -58,6 +63,12 @@ public enum HtmlSource: Equatable, Sendable {
     /// markdownPath is the file a `.markdown` page renders, nil for every other source.
     public var markdownPath: String? {
         if case .markdown(let path) = self { return path }
+        return nil
+    }
+
+    /// pdfPath is the file a `.pdf` page shows, nil for every other source.
+    public var pdfPath: String? {
+        if case .pdf(let path) = self { return path }
         return nil
     }
 
@@ -85,21 +96,22 @@ public enum HtmlSource: Equatable, Sendable {
 }
 
 /// ReplicaContent is the kind of page a replica's origin opened: an HTML file it loads as is, or a picture,
-/// markdown, text or clicked HTML file this Mac builds a page from. An image carries its oriented pixel size for sizing.
+/// markdown, text, clicked HTML or PDF file this Mac builds a page from. An image carries its oriented pixel size for sizing.
 public enum ReplicaContent: Equatable, Sendable {
     case html
     case image(width: Int, height: Int)
     case markdown
     case text(line: Int?)
     case document
+    case pdf
 }
 
 /// HtmlPageKind is what a page shows, independent of which Mac read its file.
 public enum HtmlPageKind: Equatable, Sendable {
-    case file, url, image, markdown, text, document, unreadable
+    case file, url, image, markdown, text, document, pdf, unreadable
 
     /// isViewer says whether the page is a file agterm draws itself, the kind Esc closes; a web page owns Esc.
-    public var isViewer: Bool { [.text, .markdown, .image].contains(self) }
+    public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
 }
 
 /// HtmlOrigin is a web page's origin: lowercase scheme and host plus the effective port, so an omitted
@@ -388,7 +400,7 @@ extension HtmlOverlay {
         case .replica(let path, .html), .replica(let path, .markdown): return URL(fileURLWithPath: current?.page ?? path).lastPathComponent
         case .replica(let path, _): return URL(fileURLWithPath: path).lastPathComponent
         case .markdown(let path): return URL(fileURLWithPath: current?.page ?? path).lastPathComponent
-        case .image(let path), .text(let path, _), .document(let path):
+        case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
         case .unreadable: return "unreadable page"
         case .url(let url):
@@ -509,7 +521,8 @@ public enum HtmlNavigationPolicy {
         let scheme = action.url.scheme?.lowercased()
         let web = scheme == "http" || scheme == "https"
         if action.target == .newWindow { return web && action.userActivated ? .openExternal : .cancel }
-        if scheme == "about" { return .allow }
+        // the PDF view loads only its own address, so an about: link would only blank the page under the file's name
+        if scheme == "about", overlay.source.kind != .pdf { return .allow }
         switch overlay.source {
         case .file(_, let grantRoot):
             if web { return action.userActivated ? .openExternal : .cancel }
@@ -526,6 +539,13 @@ public enum HtmlNavigationPolicy {
             return followsLink(action, overlay: overlay) ? .allow : .cancel
         case .document, .replica(_, .document):
             return web && action.userActivated ? .openExternal : .cancel
+        case .pdf, .replica(_, .pdf):
+            if web { return action.userActivated ? .openExternal : .cancel }
+            // only the app's own load: a relative link in the file resolves under /pdf/ too, and this check cannot
+            // see which load the staged bytes answer
+            let own = action.url.host?.lowercased() == overlay.id.uuidString.lowercased()
+            let load = scheme == HtmlSource.replicaScheme && own && action.url.path.hasPrefix("/pdf/")
+            return load && action.target == .mainFrame && !action.userActivated ? .allow : .cancel
         case .replica(_, .text), .text, .unreadable:
             return .cancel
         case .url(let original):

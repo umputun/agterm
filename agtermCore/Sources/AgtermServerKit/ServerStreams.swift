@@ -329,7 +329,7 @@ extension ServerStreams {
             // a location nobody found routes as typed, and a relative one then has nothing to open
             if route == .ignore, !candidates.isEmpty { return refuseLinkClick(.notFound, to: sender, click: clickID) }
             switch route {
-            case .image, .markdown, .text, .document, .reveal:
+            case .image, .markdown, .text, .document, .pdf, .reveal:
                 guard present else { return refuseLinkClick(.notFound, to: sender, click: clickID) }
             default:
                 break
@@ -359,6 +359,7 @@ extension ServerStreams {
         case .markdown(let url, _, let percent): (source, sizePercent) = (.markdown(path: url.path(percentEncoded: false)), percent)
         case .text(let link): (source, sizePercent) = (.text(path: link.url.path(percentEncoded: false), line: link.line), link.sizePercent)
         case .document(let url, _, let percent): (source, sizePercent) = (.document(path: url.path(percentEncoded: false)), percent)
+        case .pdf(let url, _, let percent): (source, sizePercent) = (.pdf(path: url.path(percentEncoded: false)), percent)
         case .reveal, .ignore, .browser, .overlay, .forwardRemote, .selectSession: return nil
         }
         let navigation = if case .markdown = source { true } else { false }

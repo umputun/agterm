@@ -379,7 +379,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         case .file(let path, let grantRoot): source = .file(path: path, grantRoot: grantRoot)
         case .url(let url): source = .url(url)
         case .unreadable(let reason): source = .unreadable(reason)
-        case .replica, .image, .markdown, .text, .document: return nil
+        case .replica, .image, .markdown, .text, .document, .pdf: return nil
         }
         javascript = overlay.javascript
         acceptFiles = overlay.acceptFiles

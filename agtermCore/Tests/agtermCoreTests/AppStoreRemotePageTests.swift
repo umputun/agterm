@@ -86,6 +86,7 @@ struct AppStoreRemotePageTests {
         (.markdown(path: "/tmp/notes/README.md"), .markdown(path: "/tmp/notes/README.md")),
         (.text(path: "/tmp/src/main.go", line: 3), .text(path: "/tmp/src/main.go", line: 3)),
         (.document(path: "/tmp/agdoc/pr.html"), .document(path: "/tmp/agdoc/pr.html")),
+        (.pdf(path: "/tmp/docs/spec.pdf"), .pdf(path: "/tmp/docs/spec.pdf")),
     ])
     func aContentPageOpensOnAPresenterThatBuildsIt(source: HtmlSource, sent: PresentationPageSource) throws {
         let (session, _) = try origin()
@@ -106,6 +107,17 @@ struct AppStoreRemotePageTests {
     @Test func aPresenterWithoutDocumentPagesIsNotHandedOne() throws {
         let (session, _) = try origin(kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageDocumentKind })
         let page = HtmlOverlay(source: .document(path: "/tmp/agdoc/pr.html"))
+        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil)
+
+        #expect(store.openRemotePage(session.id, overlay: page, options: options, now: Self.start) == .unsupported)
+        #expect(session.remoteOverlays.slots.isEmpty)
+        #expect(presenter.bodies.allSatisfy { if case .pageRequest = $0 { false } else { true } })
+    }
+
+    // a presenter that predates pdf pages cannot decode one and would drop its whole stream
+    @Test func aPresenterWithoutPdfPagesIsNotHandedOne() throws {
+        let (session, _) = try origin(kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pagePdfKind })
+        let page = HtmlOverlay(source: .pdf(path: "/tmp/docs/spec.pdf"))
         let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil)
 
         #expect(store.openRemotePage(session.id, overlay: page, options: options, now: Self.start) == .unsupported)

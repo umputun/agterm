@@ -1421,7 +1421,8 @@ struct ServerStreamsTests {
         let session = try clickSession()
         let viewer = try await presenter(for: session)
         defer { viewer.disconnect() }
-        let pages = [("notes.md", "# notes\n"), ("main.go", "package main\n"), ("page.html", "<!doctype html><p>hi</p>\n")]
+        let pages = [("notes.md", "# notes\n"), ("main.go", "package main\n"), ("page.html", "<!doctype html><p>hi</p>\n"),
+                     ("spec.pdf", "%PDF-1.4\n")]
 
         for (name, text) in pages {
             _ = try write(name, text)
@@ -1562,7 +1563,7 @@ struct ServerStreamsTests {
         #expect(page.source == .text(path: path, line: 3))
     }
 
-    @Test(arguments: [("./gone.md", RemoteLinkRefusal.notFound), ("./gone.bin", .notFound), ("./data.bin", .notAPage),
+    @Test(arguments: [("./gone.md", RemoteLinkRefusal.notFound), ("./gone.pdf", .notFound), ("./gone.bin", .notFound), ("./data.bin", .notAPage),
                       ("agterm://session/0F5C1E2A-3B4D-4E6F-8A9B-0C1D2E3F4A5B", .notAPage)])
     func aClickThatNamesNoPageIsRefused(raw: String, reason: RemoteLinkRefusal) async throws {
         let session = try clickSession()
@@ -1592,6 +1593,37 @@ struct ServerStreamsTests {
         let page = try #require(await pageRequest(from: leader))
         #expect(page.source == .markdown(path: path))
         #expect(session.remoteOverlays.slot(nil)?.page?.overlay.clicked == true)
+    }
+
+    @Test func aClickedPdfOpensOnAPresenterWithPdfPagesAndAFakeOneIsNotOpened() async throws {
+        let session = try clickSession()
+        let viewer = try await presenter(for: session)
+        defer { viewer.disconnect() }
+        let path = try write("spec.pdf", "%PDF-1.4\n")
+        _ = try write("fake.pdf", "<html>")
+
+        try click("./fake.pdf", on: session, from: viewer)
+        #expect(await refusal(from: viewer) == .notOpened)
+        try click("./spec.pdf", on: session, from: viewer)
+
+        let page = try #require(await pageRequest(from: viewer))
+        #expect(page.source == .pdf(path: path))
+        #expect(session.remoteOverlays.slot(nil)?.page?.overlay.clicked == true)
+    }
+
+    // regression: a click held for another viewer left the session's slot taken, and no click opened there again
+    @Test(arguments: [("spec.pdf", "%PDF-1.4\n", "page.pdf"),
+                      ("page.html", "<p>hi</p>\n", "page.document")])
+    func aClickThePresenterCannotShowIsNotOpenedAndLeavesTheSlotFree(name: String, text: String, kind: String) async throws {
+        let session = try clickSession()
+        let older = try await presenter(for: session, kinds: PresentationHub.supportedKinds.filter { $0 != kind })
+        defer { older.disconnect() }
+        _ = try write(name, text)
+
+        try click("./" + name, on: session, from: older)
+
+        #expect(await refusal(from: older) == .notOpened)
+        #expect(session.remoteOverlays.slots.isEmpty)
     }
 
     @Test func aClickInAPaneTheSessionDoesNotHaveIsRefused() async throws {

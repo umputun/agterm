@@ -474,7 +474,7 @@ extension AppStore {
 
     private func htmlOverlayNode(_ page: HtmlOverlay, pane: OverlayPane?, zoom: Double?, hidden: Bool,
                                  remote: Bool = false) -> ControlHtmlOverlayNode {
-        var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?
+        var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?, pdf: String?
         var text: ControlTextOverlayNode?
         switch page.source {
         case .file(let path, let grantRoot): (file, cwd) = (path, grantRoot)
@@ -483,6 +483,7 @@ extension AppStore {
         case .image(let path), .replica(let path, .image): image = path
         case .markdown(let path), .replica(let path, .markdown): markdown = path
         case .document(let path), .replica(let path, .document): document = path
+        case .pdf(let path), .replica(let path, .pdf): pdf = path
         case .unreadable: break
         case .text(let path, let line), .replica(let path, .text(let line)):
             let log = page.logState
@@ -497,7 +498,7 @@ extension AppStore {
                                           files: page.textFiles.map { ControlTextFilesNode(count: $0.count, current: $0.current, path: $0.path) },
                                           wrap: page.textWrap ? true : nil, expand: page.textExpand ? true : nil)
         }
-        return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown, document: document, text: text,
+        return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown, document: document, pdf: pdf, text: text,
                                       state: page.loadState.rawValue,
                                       error: page.loadError, page: page.current?.page, title: page.current?.title,
                                       canGoBack: page.current?.canGoBack, canGoForward: page.current?.canGoForward,

@@ -48,6 +48,9 @@ extension ControlServer: ControlActions {
                 return openHtmlOverlay(in: store, sessionID: id, page: .markdown(path: path), options: options.with(markdownLinks: links))
             }
             if let path = options.page?.textPath, let refusal = textFileRefusal(path, log: options.textLog) { return refusal }
+            if let path = options.page?.pdfPath, case .failure(let failure) = PdfPage.check(path: path) {
+                return ControlResponse(ok: false, error: "session.overlay.open: \(failure)")
+            }
             if let page = options.page {
                 return openHtmlOverlay(in: store, sessionID: id, page: page, options: options)
             }

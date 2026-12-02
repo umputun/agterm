@@ -111,6 +111,7 @@ struct OverlayCommandsTests {
         (["--image", "/tmp/a.png", "--accept-files"], "--image takes no"),
         (["--markdown", "/tmp/r.md", "--accept-files"], "--markdown takes no"),
         (["--text", "/tmp/a.go", "--accept-files"], "--text takes no"),
+        (["--pdf", "/tmp/a.pdf", "--accept-files"], "--pdf takes no"),
     ])
     func acceptFilesIsRefusedOutsideAJavaScriptFilePage(_ argv: [String], _ message: String) {
         do {
@@ -216,12 +217,30 @@ struct OverlayCommandsTests {
         ["session", "overlay", "open", "--text", "/tmp/a.log", "--line", "3", "--follow-file"],
         ["session", "overlay", "open", "--text", "/tmp/a.log", "--tail", "0"],
         ["session", "overlay", "open", "--text", "/tmp/a.log", "--tail", "100001"],
+        ["session", "overlay", "open", "revdiff", "--pdf", "/tmp/a.pdf"],
+        ["session", "overlay", "open", "--html", "/tmp/r.html", "--pdf", "/tmp/a.pdf"],
+        ["session", "overlay", "open", "--url", "http://localhost:5173/", "--pdf", "/tmp/a.pdf"],
+        ["session", "overlay", "open", "--image", "/tmp/a.png", "--pdf", "/tmp/a.pdf"],
+        ["session", "overlay", "open", "--markdown", "/tmp/r.md", "--pdf", "/tmp/a.pdf"],
+        ["session", "overlay", "open", "--text", "/tmp/a.go", "--pdf", "/tmp/a.pdf"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--companion"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--page"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--block"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--wait"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--navigation"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--js"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--chromeless"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--persistent"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--browse"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--cwd", "/tmp"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--width", "400"],
+        ["session", "overlay", "open", "--pdf", "/tmp/a.pdf", "--line", "3"],
     ])
     func openRejectsAMissingOrConflictingContent(_ argv: [String]) {
         #expect(rejects(argv))
     }
 
-    @Test(arguments: [("--html", true), ("--image", false), ("--markdown", false), ("--text", false)])
+    @Test(arguments: [("--html", true), ("--image", false), ("--markdown", false), ("--text", false), ("--pdf", false)])
     func aShellDescriptorPathIsRefusedWithAHint(flag: String, mentionsBlock: Bool) {
         do {
             _ = try Agtermctl.parseAsRoot(["session", "overlay", "open", flag, "/dev/fd/63"])
@@ -248,6 +267,20 @@ struct OverlayCommandsTests {
         #expect(req.args?.cwd == nil)
         #expect(req.args?.sizePercent == nil)
         #expect(req.args?.follow == true)
+    }
+
+    @Test func pdfOpenSendsTheResolvedPathInItsOwnField() throws {
+        let req = try request(["session", "overlay", "open", "--pdf", "docs/../docs/spec.pdf", "--size-percent", "80", "--follow"])
+        let cwd = FileManager.default.currentDirectoryPath
+        #expect(req.cmd == .sessionOverlayOpen)
+        #expect(req.args?.pdf == URL(fileURLWithPath: cwd).appendingPathComponent("docs/spec.pdf").standardizedFileURL.path)
+        #expect(req.args?.image == nil)
+        #expect(req.args?.html == nil)
+        #expect(req.args?.cwd == nil)
+        #expect(req.args?.sizePercent == 80)
+        #expect(req.args?.follow == true)
+        let data = try JSONEncoder().encode(req)
+        #expect(try JSONDecoder().decode(ControlRequest.self, from: data) == req)
     }
 
     @Test func markdownOpenTakesNavigation() throws {

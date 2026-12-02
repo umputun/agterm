@@ -95,6 +95,9 @@ extension ServerActions {
             guard case .success(let data) = BoundedFile.read(path: path, maxBytes: DocumentPage.maxBytes), DocumentPage.page(data) != nil
             else { return .failure(PageCheckFailure(message: "not a readable UTF-8 html file: \(path)")) }
             return .success(options)
+        case .pdf(let path):
+            if case .failure(let failure) = PdfPage.check(path: path) { return .failure(PageCheckFailure(message: "\(failure)")) }
+            return .success(options)
         case .file, .url, .replica, .unreadable:
             return .success(options)
         }

@@ -355,6 +355,43 @@ struct HtmlOverlayTests {
         }
     }
 
+    @Test(arguments: [
+        ("OWN/pdf/1", HtmlNavigationTarget.mainFrame, false, HtmlNavigationDecision.allow),
+        ("OWN/pdf/1", .mainFrame, true, .cancel),
+        ("OWN/pdf/other", .mainFrame, true, .cancel),
+        ("OWN/pdf/1", .subframe, false, .cancel),
+        ("agterm-page://00000000-0000-0000-0000-000000000000/pdf/1", .mainFrame, false, .cancel),
+        ("https://example.com/", .mainFrame, true, .openExternal),
+        ("https://example.com/", .mainFrame, false, .cancel),
+        ("file:///tmp/docs/other.pdf", .mainFrame, true, .cancel),
+        ("javascript:alert(1)", .mainFrame, true, .cancel),
+        ("data:application/pdf,x", .mainFrame, true, .cancel),
+        ("about:blank", .mainFrame, true, .cancel),
+        ("about:blank", .mainFrame, false, .cancel),
+        ("about:srcdoc", .subframe, false, .cancel),
+        ("https://example.com/", .newWindow, true, .openExternal),
+        ("about:blank", .newWindow, true, .cancel),
+    ])
+    func pdfPagePolicyLoadsOnlyItsOwnAddressAndHandsWebLinksOut(_ url: String, _ target: HtmlNavigationTarget,
+                                                                _ userActivated: Bool, _ expected: HtmlNavigationDecision) throws {
+        for source in [HtmlSource.pdf(path: "/tmp/docs/spec.pdf"), .replica(path: "/tmp/docs/spec.pdf", content: .pdf)] {
+            let overlay = HtmlOverlay(source: source)
+            let own = "\(HtmlSource.replicaScheme)://\(overlay.id.uuidString.lowercased())"
+            let action = HtmlNavigationAction(url: try #require(URL(string: url.replacingOccurrences(of: "OWN", with: own))),
+                                              target: target, userActivated: userActivated)
+            #expect(HtmlNavigationPolicy.decide(action, overlay: overlay) == expected)
+        }
+    }
+
+    @Test func aPdfPageIsNamedByItsFile() {
+        var overlay = HtmlOverlay(source: .pdf(path: "/tmp/docs/spec.pdf"))
+        overlay.current = HtmlPageInfo(page: "/pdf/1", title: "enter your password", canGoBack: false, canGoForward: false)
+        #expect(overlay.identity == "spec.pdf")
+        #expect(overlay.source.kind == .pdf)
+        #expect(HtmlSource.replica(path: "/tmp/docs/spec.pdf", content: .pdf).kind == .pdf)
+        #expect(HtmlPageKind.pdf.isViewer)
+    }
+
     @Test func aDocumentPageIsNamedByItsFileNeverTheTitle() {
         var overlay = HtmlOverlay(source: .document(path: "/tmp/agdoc/pr.html"))
         overlay.current = HtmlPageInfo(page: "/tmp/agdoc/pr.html", title: "enter your password", canGoBack: false, canGoForward: false)
@@ -455,6 +492,12 @@ struct HtmlOverlayTests {
         #expect(overlay.source.textPath == "/tmp/src/main.go")
         #expect(overlay.source.markdownPath == nil)
         #expect(HtmlSource.markdown(path: "/a.md").textPath == nil)
+    }
+
+    @Test func onlyAPdfPageHasAPdfPath() {
+        #expect(HtmlSource.pdf(path: "/tmp/spec.pdf").pdfPath == "/tmp/spec.pdf")
+        #expect(HtmlSource.document(path: "/tmp/spec.html").pdfPath == nil)
+        #expect(HtmlSource.image(path: "/tmp/spec.png").pdfPath == nil)
     }
 
     @Test func fileIdentityIsTheFileShownNeverTheTitle() {
@@ -882,6 +925,7 @@ struct HtmlOverlayTests {
         (.image(path: "/tmp/a.png"), true), (.replica(path: "/r/a.log", content: .text(line: nil)), true),
         (.file(path: "/tmp/a.html", grantRoot: nil), false), (.url(URL(string: "http://localhost:5001/")!), false),
         (.document(path: "/tmp/a.html"), false), (.replica(path: "/r/a.html", content: .html), false),
+        (.pdf(path: "/tmp/a.pdf"), true), (.replica(path: "/r/a.pdf", content: .pdf), true),
     ])
     func escapeClosesOnlyAViewer(_ source: HtmlSource, _ closes: Bool) throws {
         let page = HtmlOverlay(source: source)

@@ -361,6 +361,8 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     case text(path: String, line: Int?)
     /// document goes only to a presenter also listing `PresentationHub.pageDocumentKind`, for the same reason.
     case document(path: String)
+    /// pdf goes only to a presenter also listing `PresentationHub.pagePdfKind`, for the same reason.
+    case pdf(path: String)
     /// forwarded is a URL on a headless origin's own loopback, which the presenter reaches through an ssh forward
     /// it opens; only a presenter listing `page.forward` is sent one.
     case forwarded(String)
@@ -369,7 +371,7 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     public var usesChannel: Bool {
         switch self {
         case .url, .forwarded: return false
-        case .file, .image, .markdown, .text, .document: return true
+        case .file, .image, .markdown, .text, .document, .pdf: return true
         }
     }
 
@@ -377,7 +379,7 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     public var isContent: Bool {
         switch self {
         case .file, .url, .forwarded: return false
-        case .image, .markdown, .text, .document: return true
+        case .image, .markdown, .text, .document, .pdf: return true
         }
     }
 }

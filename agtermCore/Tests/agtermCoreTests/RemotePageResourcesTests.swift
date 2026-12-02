@@ -40,28 +40,36 @@ struct RemotePageResourcesTests {
     @Test func anImageOrTextPageServesOnlyItsOwnFile() {
         let image = HtmlSource.image(path: docs + "/img/a.png")
         #expect(RemotePageResources.content(docs + "/img/a.png", source: image)
-            == .init(path: docs + "/img/a.png", maxBytes: ImagePage.maxBytes, picture: true))
+            == .init(path: docs + "/img/a.png", maxBytes: ImagePage.maxBytes, check: .picture))
         #expect(RemotePageResources.content(docs + "/index.html", source: image) == nil)
         let text = HtmlSource.text(path: docs + "/index.html", line: 4)
         #expect(RemotePageResources.content(docs + "/index.html", source: text)
-            == .init(path: docs + "/index.html", maxBytes: TextPage.maxBytes, picture: false))
+            == .init(path: docs + "/index.html", maxBytes: TextPage.maxBytes, check: .text))
         #expect(RemotePageResources.content(docs + "/img/a.png", source: text) == nil)
     }
 
     @Test func aDocumentPageServesOnlyItsOwnFile() {
         let document = HtmlSource.document(path: docs + "/index.html")
         #expect(RemotePageResources.content(docs + "/index.html", source: document)
-            == .init(path: docs + "/index.html", maxBytes: DocumentPage.maxBytes, picture: false))
+            == .init(path: docs + "/index.html", maxBytes: DocumentPage.maxBytes, check: .text))
         #expect(RemotePageResources.content(docs + "/img/a.png", source: document) == nil)
         #expect(RemotePageResources.resolve(docs + "/index.html", source: document) == nil)
+    }
+
+    @Test func aPdfPageServesOnlyItsOwnFileAsAPdf() {
+        let pdf = HtmlSource.pdf(path: docs + "/index.html")
+        #expect(RemotePageResources.content(docs + "/index.html", source: pdf)
+            == .init(path: docs + "/index.html", maxBytes: PdfPage.maxBytes, check: .pdf))
+        #expect(RemotePageResources.content(docs + "/img/a.png", source: pdf) == nil)
+        #expect(RemotePageResources.resolve(docs + "/index.html", source: pdf) == nil)
     }
 
     @Test func aMarkdownPageServesItsOwnFileAndPicturesInItsFolder() {
         let markdown = HtmlSource.markdown(path: docs + "/index.html")
         #expect(RemotePageResources.content(docs + "/index.html", source: markdown)
-            == .init(path: docs + "/index.html", maxBytes: MarkdownPage.maxBytes, picture: false))
+            == .init(path: docs + "/index.html", maxBytes: MarkdownPage.maxBytes, check: .text))
         #expect(RemotePageResources.content(docs + "/img/a.png", source: markdown)
-            == .init(path: docs + "/img/a.png", maxBytes: MarkdownPage.maxImageBytes, picture: true))
+            == .init(path: docs + "/img/a.png", maxBytes: MarkdownPage.maxImageBytes, check: .picture))
     }
 
     @Test(arguments: ["/docs/../secret.txt", "/docs/out.txt", "/secret.txt", "/docs", "/docs/img/../../secret.txt"])
@@ -79,8 +87,8 @@ struct RemotePageResourcesTests {
         try fm.createSymbolicLink(atPath: root + "/outside.md", withDestinationPath: docs + "/a.md")
         let source = HtmlSource.markdown(path: docs + "/a.md")
         let grant = try #require(MarkdownPage.linkGrant(for: docs + "/a.md"))
-        let text = { (path: String) in RemotePageResources.ContentResource(path: path, maxBytes: MarkdownPage.maxBytes, picture: false) }
-        let picture = { (path: String) in RemotePageResources.ContentResource(path: path, maxBytes: MarkdownPage.maxImageBytes, picture: true) }
+        let text = { (path: String) in RemotePageResources.ContentResource(path: path, maxBytes: MarkdownPage.maxBytes, check: .text) }
+        let picture = { (path: String) in RemotePageResources.ContentResource(path: path, maxBytes: MarkdownPage.maxImageBytes, check: .picture) }
 
         #expect(RemotePageResources.content(grant.path, source: source, links: grant) == text(grant.path))
         #expect(RemotePageResources.content(grant.root + "/sub/b.md", source: source, links: grant) == text(grant.root + "/sub/b.md"))

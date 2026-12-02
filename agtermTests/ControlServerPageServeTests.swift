@@ -798,6 +798,52 @@ final class ControlServerPageServeTests: XCTestCase {
         XCTAssertEqual(answer, .failure(id: 4, error: "this page has no bridge"))
     }
 
+    func testAPdfPageServesItsFileAsAPdfAndHasNoBridge() throws {
+        let fix = try fixture()
+        let spec = docs.appendingPathComponent("spec.pdf")
+        try Data("%PDF-1.4\n%%EOF\n".utf8).write(to: spec)
+        _ = try openContent(fix, .pdf(path: spec.path))
+        let request = try XCTUnwrap(fix.presenter.bodies.compactMap { if case .pageRequest(let r) = $0 { r } else { nil } }.last)
+        XCTAssertEqual(request.source, .pdf(path: spec.path))
+        let (client, _) = try claim(try XCTUnwrap(fix.presenter.token))
+
+        let answers = offMain { () -> ((String?, Data, String?), PageServeFrame?) in
+            client.send(.resource(id: 1, path: spec.path))
+            let body = client.body(1)
+            client.send(.bridge(id: 2, request: #"{"cmd":"tree"}"#))
+            return (body, client.frame())
+        }
+
+        XCTAssertEqual(answers?.0.0, PdfPage.mimeType)
+        XCTAssertEqual(answers?.0.1, try Data(contentsOf: spec))
+        XCTAssertEqual(answers?.1, .failure(id: 2, error: "this page has no bridge"))
+    }
+
+    func testAPdfFileThatStoppedBeingAPdfOrGrewPastTheCapIsRefused() throws {
+        let fix = try fixture()
+        let spec = docs.appendingPathComponent("spec.pdf")
+        try Data("%PDF-1.4\n".utf8).write(to: spec)
+        _ = try openContent(fix, .pdf(path: spec.path))
+        let (client, _) = try claim(try XCTUnwrap(fix.presenter.token))
+        try Data("<html><script>x</script>".utf8).write(to: spec)
+
+        let notPdf = offMain { () -> String? in
+            client.send(.resource(id: 1, path: spec.path))
+            return client.body(1).error
+        } ?? nil
+        try Data("%PDF-1.4\n".utf8).write(to: spec)
+        let handle = try FileHandle(forWritingTo: spec)
+        try handle.truncate(atOffset: UInt64(PdfPage.maxBytes + 1))
+        try handle.close()
+        let tooLarge = offMain { () -> String? in
+            client.send(.resource(id: 2, path: spec.path))
+            return client.body(2).error
+        } ?? nil
+
+        XCTAssertEqual(notPdf, "not a pdf file")
+        XCTAssertEqual(tooLarge, "file is too large for the page")
+    }
+
     func testLosingTheHelperEndsOnlyThePage() throws {
         let fix = try fixture()
         let page = try openFile(fix)

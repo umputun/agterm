@@ -28,7 +28,7 @@ extension ControlServer {
             // a location nobody found routes as typed, and a relative one then has nothing to open
             if route == .ignore, !candidates.isEmpty { return refuseForwardedClick(.notFound, to: sender, click: clickID) }
             switch route {
-            case .image, .markdown, .text, .document, .reveal:
+            case .image, .markdown, .text, .document, .pdf, .reveal:
                 guard present else { return refuseForwardedClick(.notFound, to: sender, click: clickID) }
             default:
                 break
@@ -58,6 +58,7 @@ extension ControlServer {
         case .text(let link): openTextLink(link, forward: sender, completion: done)
         case .document(let url, _, let percent): openDocumentLink(url, session: id, sizePercent: percent, forward: sender,
                                                                   completion: done)
+        case .pdf(let url, _, let percent): openPdfLink(url, session: id, sizePercent: percent, forward: sender, completion: done)
         case .reveal, .ignore, .browser, .overlay, .forwardRemote, .selectSession:
             refuseForwardedClick(.notAPage, to: sender, click: click)
         }
