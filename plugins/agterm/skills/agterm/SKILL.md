@@ -3,21 +3,20 @@ name: agterm
 description: >
   Drive the agterm terminal via agtermctl:
   manage and move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
-  read exit status; show HTML pages (taking dropped files), URLs or dev servers in an overlay or
-  page row;
-  post a HUD/caption/notification/sidebar activity line; message panes; show a picker, question or input dialog; show images/markdown/code/JSONL; type
+  read exit status; show HTML pages (taking dropped files), URLs or dev servers in an overlay/page row;
+  post a HUD/caption/notification/sidebar activity line; message panes; show a picker, question or input dialog; show images/markdown/code/JSONL/PDF; type
   into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
   theme; reload or edit the keymap, event hooks and agterm-scoped ghostty config; run a custom command or file renderer; read
   a closed window's screen; subscribe to status, notify, lifecycle, selection,
   pane, tree and launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
-  another Mac's sessions or windows, agterm-server hosts, cookbook recipes, version/upgrades, diagnosing
+  another Mac's sessions/windows, agterm-server hosts, cookbook recipes, version/upgrades, diagnosing
   problems, filing a bug or feature request.
 when_to_use: >
   Trigger on: agterm, agtermctl, AGTERM_SESSION_ID, and, from inside a session, plain requests such as
   split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask,
   ask the user to type a value or a message, let the user pick one or several items from a list,
-  show an image inline, show this markdown file rendered, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
+  show an image inline, show this markdown file rendered, show this PDF, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
   it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, search the scrollback, flag every session in a workspace, tint a session or workspace row a color, show status or activity under a session in the sidebar, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, wait for a message, tell me when the selected session changes, wait until that worker session finishes, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, what recipes are there,
   the keymap editor will not open.
 allowed-tools: Bash(agtermctl *)
@@ -881,6 +880,10 @@ from another Mac, open it with `--markdown`. Read back `markdown` in `htmlOverla
 
 A ⌘-clicked `.html` or `.htm` path shows as a page with scripts off, no tagged controls, no access to other
 files and no network loads, read back as `document`. A page that needs its scripts, its controls or files beside it opens with `--html`.
+
+Show a PDF with `--pdf FILE`, the page a ⌘-click on a `.pdf` path opens: macOS's PDF view with the document's
+scripts off, no bridge and no network loads; a web link in it goes to the browser after the user confirms. A file
+that does not start with `%PDF-` or is over 64 MB is refused. Read back `pdf` in `htmlOverlays`.
 
 ## Showing a source file or log at a line
 

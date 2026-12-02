@@ -66,6 +66,12 @@ public enum HtmlSource: Equatable, Sendable {
         return nil
     }
 
+    /// pdfPath is the file a `.pdf` page shows, nil for every other source.
+    public var pdfPath: String? {
+        if case .pdf(let path) = self { return path }
+        return nil
+    }
+
     /// textPath is the file a `.text` page shows, nil for every other source.
     public var textPath: String? {
         if case .text(let path, _) = self { return path }
@@ -515,7 +521,8 @@ public enum HtmlNavigationPolicy {
         let scheme = action.url.scheme?.lowercased()
         let web = scheme == "http" || scheme == "https"
         if action.target == .newWindow { return web && action.userActivated ? .openExternal : .cancel }
-        if scheme == "about" { return .allow }
+        // the PDF view loads only its own address, so an about: link would only blank the page under the file's name
+        if scheme == "about", overlay.source.kind != .pdf { return .allow }
         switch overlay.source {
         case .file(_, let grantRoot):
             if web { return action.userActivated ? .openExternal : .cancel }

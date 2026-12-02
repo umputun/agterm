@@ -154,6 +154,24 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertNil(first.webView.navigationDelegate)
     }
 
+    func testOnlyAWebPageOffersLinkPreviewsSinceAPreviewSkipsTheBrowserPrompt() throws {
+        let sources: [(HtmlSource, Bool)] = [
+            (.file(path: pages.appendingPathComponent("a.html").path, grantRoot: nil), true),
+            (.url(try XCTUnwrap(URL(string: "http://127.0.0.1:9/"))), true),
+            (.pdf(path: pages.appendingPathComponent("a.pdf").path), false),
+            (.document(path: pages.appendingPathComponent("b.html").path), false),
+            (.markdown(path: pages.appendingPathComponent("a.md").path), false),
+            (.replica(path: "/origin/a.pdf", content: .pdf), false),
+        ]
+        for (source, previews) in sources {
+            let origin: UUID? = if case .replica = source { UUID() } else { nil }
+            let overlay = HtmlOverlay(source: source, replicaOf: origin)
+            XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+            XCTAssertEqual(registry.page(for: overlay, store: store).webView.allowsLinkPreview, previews, "\(source)")
+            XCTAssertTrue(store.closeOverlay(session.id))
+        }
+    }
+
     func testASwapKeepsEachPageWithItsWebView() throws {
         store.toggleSplit(session.id)
         session.surface = StubSurface("left")

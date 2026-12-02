@@ -215,7 +215,7 @@ session not laid out yet),
 `paneOverlays` (the panes covered by their own pane-scoped overlay — `["left"]`, `["right"]` or
 `["left","right"]`, omitted when neither is; the read side of `session overlay open --pane`, reported
 independently of the session-wide `overlay` flag, which a pane overlay never sets),
-`htmlOverlays` (the pages in the overlay slots, see `session overlay open --html`, `--url`, `--image`, `--markdown` and `--text`, plus `document` for a ⌘-clicked `.html` file; `overlay` and
+`htmlOverlays` (the pages in the overlay slots, see `session overlay open --html`, `--url`, `--image`, `--markdown`, `--text` and `--pdf`, plus `document` for a ⌘-clicked `.html` file; `overlay` and
 `paneOverlays` count them as covers too),
 `hud` (the message panel occupying the session-wide overlay slot — the read side of `session hud`; omitted
 when none is up. A
@@ -1182,7 +1182,7 @@ error keeps those names for compatibility.
   SVG, data URIs, or remote images and stylesheets. With `--cwd DIR` the page may read files inside DIR, relative links and assets work, and FILE
   must be inside DIR; `/` and the home directory are refused (`cwd must not be / or the home directory`).
   agterm reads FILE itself, when the page shows and again on reload, so a `<(...)` path (`/dev/fd/N`) is refused
-  here and for `--image`, `--markdown` and `--text`: pass a named file. For self-contained HTML, zsh's
+  here and for `--image`, `--markdown`, `--text` and `--pdf`: pass a named file. For self-contained HTML, zsh's
   `=(...)` with `--block` keeps the file until the page closes.
   Relative paths resolve against your shell's directory. A page that styles nothing takes the
   terminal theme's background, text color and light/dark scheme (`--background-color` replaces the
@@ -1290,6 +1290,15 @@ error keeps those names for compatibility.
   picture over 100 megapixels (`image too large`). The file is read synchronously, so one on slow or network
   storage stalls the app until it is read. On a session another Mac presents it opens there (Remote
   sessions). Read back `image` in `htmlOverlays`.
+- `session overlay open --pdf FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
+  - show a `.pdf` file in macOS's PDF view, the page a user's ⌘-click on its path opens. The document runs no
+  script, reads no other file, loads nothing from the network and gets no bridge; a web link in it opens in the
+  browser after the confirmation, and Open in Browser is refused. Refuses a COMMAND, `--html`, `--url`,
+  `--image`, `--markdown`, `--text`, the page flags, `--cwd`, `--wait`, `--block`, `--companion` and `--page`; a
+  relative FILE resolves against the caller's directory. Refused: a name without the `.pdf` extension (`--pdf must be a
+  .pdf file`), a path that is not a regular readable file (`unreadable pdf file`), contents that do not start with
+  `%PDF-` (`not a pdf file`) and a file over 64 MB (`pdf file too large`). Opens on a presenting Mac
+  like an image page. Read back `pdf` in `htmlOverlays`.
 - `session overlay open --markdown FILE [--navigation] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   - render a `.md` or `.markdown` file as a page in the terminal theme, the view a user's ⌘-click on its path opens
   (at the link-open size, 95% when links open in the browser). Code is highlighted, task lists show boxes, and
@@ -2760,10 +2769,10 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   page `file` names the origin path, a URL page keeps `url`, and refuses a socket `overlay submit` on it. A page the presenting Mac refuses still
   answered ok at open and ends `dismissed`. Losing the Mac showing it ends the page `dismissed`, keeping an
   answer already submitted.
-- An image, markdown or text page (`--image`, `--markdown`, `--text`) follows the same rule. The presenting Mac
+- An image, markdown, text or PDF page (`--image`, `--markdown`, `--text`, `--pdf`) follows the same rule. The presenting Mac
   fetches the file over the same channel, the origin serving only that file, or a markdown file's pictures in its
   own folder, under the same size limits, and shows the same page with no bridge; an image opened without a size
-  is sized for that Mac's screen. Its `htmlOverlays` lists `image`, `markdown`, `document` or `text` with `replica: true`.
+  is sized for that Mac's screen. Its `htmlOverlays` lists `image`, `markdown`, `document`, `text` or `pdf` with `replica: true`.
   A presenting Mac too old for these pages keeps the refusal (`a viewer presents this session`).
 - A presenting Mac whose agterm shows live text pages (its hello lists `page.text`) also shows log pages
   (`--tail`, `--follow-file`, a clicked `.log` or `.out`). On the origin, `session overlay follow`, `search`, `wrap`,

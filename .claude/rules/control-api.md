@@ -979,7 +979,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   twin: `overlay open --text` and Finder reveal are already reachable. `wantsBrowser` stays public for the
   agterm-linux fork's caller.
 - An image page (`HtmlSource.image`, `--image`) is an about:blank HTML string whose picture its own
-  `ImagePageSource` serves once through the page's scheme handler, at an address that names the load, so it gets no
+  `StagedPageSource` serves once through the page's scheme handler, at an address that names the load, so it gets no
   file grant, theme or bridge, and the bytes never become base64; a presented session shows it on the presenting Mac
   as a content page (Remote sessions). `ImagePage.html(data:mimeType:)` keeps the data-URI form for agterm-linux. `BoundedFile.read` opens the path once and judges that
   descriptor (`fstat`): a symlink is measured at its target, and a non-regular file, an offloaded iCloud
@@ -1030,6 +1030,17 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   DNS-prefetch hints against rule lists, never the CSP. A refused compile fails the page. Clicking a link may still
   connect to its host before the browser prompt, which Cancel cannot undo; no request or ping is sent. Browser hand-off is refused: the browser would run its scripts. A presenter is handed one only when it lists
   `page.document`, and page-serve refuses its bridge requests. Read back `htmlOverlays[].document`.
+- A PDF page (`HtmlSource.pdf`, `--pdf` or a clicked `.pdf`) is WebKit's own PDF view as the main frame: `PdfPage.read`
+  judges one descriptor (regular file, 64 MB, `%PDF-` on the bytes read) off the main actor, and `StagedPageSource`
+  serves those bytes once as `application/pdf` at `agterm-page://<id>/pdf/<load>`. It gets no file grant, no bridge and
+  no page JavaScript, loads only after `DocumentRules` installs, and `HtmlNavigationPolicy` admits only its own
+  unactivated `/pdf/` load, ahead of the shared `about:` exit, so a link reaches the browser prompt or nothing. Browser
+  hand-off is refused (`pdfInOverlay`): the browser would run the document's scripts. The PDF view's own "Open with"
+  menu item and hover button still hand the file to the default PDF app, a deliberate pick like a Finder double-click.
+  Every page but `--html` and `--url` sets `allowsLinkPreview` false, since a Force Click preview loads a link without
+  the prompt. Esc closes it as a viewer. The margin follows the
+  terminal theme through the web view's appearance; the pages stay white. A presenter is handed one only when it lists
+  `page.pdf`. Read back `htmlOverlays[].pdf`.
 - A log page is a text page with `HtmlOverlay.textLog` (`--tail`, `--follow-file`, wire `tail`/`followFile`, or a plain
   click on a `TextPage.isLog` file). The request and the live `logState` ride the model, not `HtmlSource`, so
   `presentationSource`, replicas and the fork's `.text` matches are untouched, and the CLI can change following before a
@@ -2518,7 +2529,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   one `end` or `failure` frame, a cancel included, and a bridge call in one `reply` or `failure`. The presenter's
   `RemotePageChannel` holds the same limits and frees a slot only on its request's terminal frame, and holds a
   chunk's inbound permit until WebKit takes it. Bridge replies reach the page as the raw JSON the origin sent.
-- An image, markdown or text page travels as a content page: a typed `PresentationPageSource` case, sent only to a
+- An image, markdown, text or PDF page travels as a content page: a typed `PresentationPageSource` case, sent only to a
   presenter listing `PresentationHub.pageContentKind`, since an older one fails its whole stream on a case it
   cannot decode; without it the open keeps `OverlayHtmlError.presenter`. The origin still probes at open and sends
   an image's oriented pixel size (`ImagePixels`); an auto-sized image carries no origin-computed points, the
@@ -2526,7 +2537,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   its own file and a markdown page its own file plus pictures its folder contains after resolving symlinks there
   (with a link grant: markdown-spelled requests only through `linkedDocument`, the original included, and pictures
   anywhere in the grant's root), each read whole through `BoundedFile` under its kind's cap, a picture sent only when its bytes carry a picture
-  signature; the bridge is refused. The presenter holds it as `HtmlSource.replica(path:content:)`, an origin path
+  signature and a PDF only when they start with `%PDF-`, which the presenter checks again before staging; a PDF goes
+  only to a presenter listing `page.pdf`. The bridge is refused. The presenter holds it as `HtmlSource.replica(path:content:)`, an origin path
   no local read ever takes, judges the fetched bytes with the local probes, lists markdown pictures lexically
   (`MarkdownPage.remoteImageReferences`) and builds the page off the main actor. Limit: an inward symlink alias
   is a second file there, so aliases count separately toward the picture budgets and one can fall to alt text

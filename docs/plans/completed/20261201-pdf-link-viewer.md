@@ -53,7 +53,7 @@
 - Registry (`agterm/Views/HtmlOverlayRegistry.swift`): the staged-bytes source is created for `.pdf` and `.replica(_, .pdf)` as well as images (line 241), so the scheme-handler branch (line 265) serves it instead of the generic `replica.fetch` handler; the web view keeps drawing its own background (line 283), since WebKit's PDF view paints its own canvas; `pageURL` returns the file path for a local or replica pdf page ahead of the `replicaScheme` branch (line 772), or the strip and `page` would read `/pdf/1`; `.pdf` counts as `textLoaded`, so reload calls `loadOriginal` and re-reads the file instead of `webView.reload()`; the pdf load installs `DocumentRules` before loading and records its navigation in `builtNavigations`, as `show(_:load:)` does, so a late finish cannot overwrite a failed reload.
 - `navigate browser` on a pdf page is refused (`OverlayHtmlError.pdfInOverlay`) for the document page's reason: the browser's PDF viewer can run the file's scripts. `navigate finder` answers `finderRequiresFile`, as for every non-`--html` page; ⌘⌥-click still reveals the file.
 - Focus: if WebKit's PDF view makes a descendant of the web view first responder, the ⌘. repeat check (`agterm/Views/HtmlOverlayWebView.swift:167`) and the Esc check (`HtmlOverlayRegistry.swift:317`) accept a descendant, as `holdsFocus` (line 55) already does.
-- Control: `session overlay open --pdf FILE` (wire `pdfFile`), `HtmlSource.pdfPath`, refused synchronously in `ControlServer+SessionActions.swift` like `--text` before opening; exclusive with the other page flags in `ControlErrors.oneSource`, in `validateNoDescriptorPath` (`SessionCommands.swift:716`) and in `acceptFilesRefusal` (`ControlDispatcher+Overlay.swift:181`). Read back as `htmlOverlays[].pdf: String?` on `ControlHtmlOverlayNode`, the source-path field family (`file`, `image`, `document`…), defaulted in its init for agterm-linux.
+- Control: `session overlay open --pdf FILE` (wire `pdf`), `HtmlSource.pdfPath`, refused synchronously in `ControlServer+SessionActions.swift` like `--text` before opening; exclusive with the other page flags in `ControlErrors.oneSource`, in `validateNoDescriptorPath` (`SessionCommands.swift:716`) and in `acceptFilesRefusal` (`ControlDispatcher+Overlay.swift:181`). Read back as `htmlOverlays[].pdf: String?` on `ControlHtmlOverlayNode`, the source-path field family (`file`, `image`, `document`…), defaulted in its init for agterm-linux.
 
 ## What Goes Where
 - **Implementation Steps**: code, tests and docs in this repo.
@@ -120,14 +120,16 @@
 - Modify tests: `agtermCore/Tests/agtermctlKitTests/OverlayCommandsTests.swift`, `agtermCore/Tests/agtermCoreTests/ControlDispatcherOverlayTests.swift`, `agtermCore/Tests/AgtermServerTests/ServerActionsOverlayTests.swift`, `agtermTests/ControlServerLinkOverlayTests.swift`
 - Modify docs: `site/docs.html`, `site/commands.html`, `plugins/agterm/skills/agterm/SKILL.md`, `plugins/agterm/skills/agterm/reference.md`, `.claude/rules/control-api.md`
 
-- [ ] write failing tests: `session overlay open --pdf FILE` parses, is exclusive with the other page flags (`oneSource`, `validateNoDescriptorPath`), refuses `--accept-files` and the other flags `--image` refuses, and opens a pdf page read back as `htmlOverlays[].pdf`; a non-PDF or oversize file is refused before opening; agterm-server's `openPage` does the same
-- [ ] implement protocol, dispatcher, `agtermctl` flag and app open path until the tests pass
-- [ ] docs, `site/docs.html`: clicked PDFs in the click-viewer section and in the `open` rule paragraph's list of kinds
-- [ ] docs, `site/commands.html`: `--pdf` on `session overlay open`; `pdf?` in the `htmlOverlays` field list and its "one of file, url, …" sentence (line 517); PDF in the remote content-page paragraph (line 4695)
-- [ ] docs, skill: `SKILL.md` description trigger and `reference.md` entry for clicked PDFs and `--pdf`
-- [ ] docs, `.claude/rules/control-api.md`: a PDF page bullet beside the document page bullet (line 1022) covering scheme staging, navigation, no bridge, `DocumentRules`, refused browser hand-off and Esc; `page.pdf` and the pdf content check in the remote content-page paragraph (line 2521)
-- [ ] gates once: `cd agtermCore && swift test`, `make test-app`, `make lint`; revert `agtermCore/Package.resolved`; `lsappinfo list | grep -A4 agterm.debug` after the hosted run
-- [ ] verify every Overview item is covered by a passing test or the Task 2 Debug check; move this plan to `docs/plans/completed/`
+- [x] write failing tests: `session overlay open --pdf FILE` parses, is exclusive with the other page flags (`oneSource`, `validateNoDescriptorPath`), refuses `--accept-files` and the other flags `--image` refuses, and opens a pdf page read back as `htmlOverlays[].pdf`; a non-PDF or oversize file is refused before opening; agterm-server's `openPage` does the same
+- [x] implement protocol, dispatcher, `agtermctl` flag and app open path until the tests pass
+- [x] docs, `site/docs.html`: clicked PDFs in the click-viewer section and in the `open` rule paragraph's list of kinds
+- [x] docs, `site/commands.html`: `--pdf` on `session overlay open`; `pdf?` in the `htmlOverlays` field list and its "one of file, url, …" sentence (line 517); PDF in the remote content-page paragraph (line 4695)
+- [x] docs, skill: `SKILL.md` description trigger and `reference.md` entry for clicked PDFs and `--pdf`
+- [x] docs, `.claude/rules/control-api.md`: a PDF page bullet beside the document page bullet (line 1022) covering scheme staging, navigation, no bridge, `DocumentRules`, refused browser hand-off and Esc; `page.pdf` and the pdf content check in the remote content-page paragraph (line 2521)
+- [x] ➕ page rows refuse `.page(.pdf)` in `pageRowOptions` (agy review); `overlayContent`'s file arms moved to `fileContent` and the CLI file-page refusals to `validateFilePage()` to stay inside lint limits
+- [x] ➕ security review (codex and Fable): `allowsLinkPreview` off except `--html`/`--url`, and a pdf page cancels `about:` links. Eugene declined gating WebKit's "Open with" hand-off (a deliberate pick, like a Finder double-click) and limiting replica page flags (not a PDF concern)
+- [x] gates once: `cd agtermCore && swift test`, `make test-app`, `make lint`; revert `agtermCore/Package.resolved`; `lsappinfo list | grep -A4 agterm.debug` after the hosted run
+- [x] verify every Overview item is covered by a passing test or the Task 2 Debug check; move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 - Cross-host check: ⌘-click a PDF in a session attached from another Mac and in an agterm-server session, and run an `open *.pdf` rule on each; needs a second Mac and a server host.

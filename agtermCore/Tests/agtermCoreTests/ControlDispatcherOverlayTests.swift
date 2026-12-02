@@ -603,6 +603,53 @@ struct ControlDispatcherOverlayTests {
     }
 
     @Test(arguments: [
+        (ControlArgs(command: "cat", pdf: "/tmp/a.pdf"), OverlayHtmlError.oneSource),
+        (ControlArgs(html: "/tmp/r.html", pdf: "/tmp/a.pdf"), OverlayHtmlError.oneSource),
+        (ControlArgs(url: "http://localhost:5173/", pdf: "/tmp/a.pdf"), OverlayHtmlError.oneSource),
+        (ControlArgs(image: "/tmp/a.png", pdf: "/tmp/a.pdf"), OverlayHtmlError.oneSource),
+        (ControlArgs(markdownFile: "/tmp/r.md", pdf: "/tmp/a.pdf"), OverlayHtmlError.oneSource),
+        (ControlArgs(textFile: "/tmp/a.go", pdf: "/tmp/a.pdf"), OverlayHtmlError.oneSource),
+        (ControlArgs(wait: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(cwd: "/tmp", pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(navigation: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(javascript: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(acceptFiles: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(chromeless: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(persistent: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(browse: true, pdf: "/tmp/a.pdf"), OverlayHtmlError.pdfOptions),
+        (ControlArgs(pdf: "a.pdf"), OverlayHtmlError.pdfNotAbsolute),
+        (ControlArgs(pdf: "/tmp/a.html"), OverlayHtmlError.pdfType),
+        (ControlArgs(pdf: "/tmp/a"), OverlayHtmlError.pdfType),
+        (ControlArgs(width: 400, pdf: "/tmp/a.pdf"), OverlayPointError.needsPercent),
+    ])
+    func pdfOpenRejectsInvalidInputsBeforeCallingActions(_ args: ControlArgs, _ error: String) async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        let response = await dispatcher.dispatch(ControlRequest(cmd: .sessionOverlayOpen, target: "session", args: args))
+
+        #expect(response == ControlResponse(ok: false, error: error))
+        #expect(actions.calls.isEmpty)
+    }
+
+    @Test func pdfOpenRoutesTheStandardizedPathAndItsSize() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        _ = await dispatcher.dispatch(ControlRequest(
+            cmd: .sessionOverlayOpen, target: "session",
+            args: ControlArgs(sizePercent: 80, follow: true, pane: nil, pdf: "/tmp/../tmp/Spec.PDF")
+        ))
+
+        #expect(actions.calls == [
+            .overlayOpen(target: "session", window: nil,
+                         ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: 80,
+                                                          backgroundColor: nil, follow: true,
+                                                          page: .pdf(path: "/tmp/Spec.PDF")))
+        ])
+    }
+
+    @Test(arguments: [
         (ControlArgs(command: "cat", markdownFile: "/tmp/r.md"), OverlayHtmlError.oneSource),
         (ControlArgs(html: "/tmp/r.html", markdownFile: "/tmp/r.md"), OverlayHtmlError.oneSource),
         (ControlArgs(url: "http://localhost:5173/", markdownFile: "/tmp/r.md"), OverlayHtmlError.oneSource),
@@ -769,6 +816,17 @@ struct ControlDispatcherOverlayTests {
 
         let response = await dispatcher.dispatch(ControlRequest(cmd: .sessionCompanionPage, target: "session",
                                                                 args: ControlArgs(image: "/tmp/a.png")))
+
+        #expect(response == ControlResponse(ok: false, error: OverlayHtmlError.companionNeedsPage))
+        #expect(actions.calls.isEmpty)
+    }
+
+    @Test func pageCompanionRefusesAPdf() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        let response = await dispatcher.dispatch(ControlRequest(cmd: .sessionCompanionPage, target: "session",
+                                                                args: ControlArgs(pdf: "/tmp/a.pdf")))
 
         #expect(response == ControlResponse(ok: false, error: OverlayHtmlError.companionNeedsPage))
         #expect(actions.calls.isEmpty)

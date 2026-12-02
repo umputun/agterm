@@ -366,6 +366,11 @@ struct HtmlOverlayTests {
         ("file:///tmp/docs/other.pdf", .mainFrame, true, .cancel),
         ("javascript:alert(1)", .mainFrame, true, .cancel),
         ("data:application/pdf,x", .mainFrame, true, .cancel),
+        ("about:blank", .mainFrame, true, .cancel),
+        ("about:blank", .mainFrame, false, .cancel),
+        ("about:srcdoc", .subframe, false, .cancel),
+        ("https://example.com/", .newWindow, true, .openExternal),
+        ("about:blank", .newWindow, true, .cancel),
     ])
     func pdfPagePolicyLoadsOnlyItsOwnAddressAndHandsWebLinksOut(_ url: String, _ target: HtmlNavigationTarget,
                                                                 _ userActivated: Bool, _ expected: HtmlNavigationDecision) throws {
@@ -487,6 +492,12 @@ struct HtmlOverlayTests {
         #expect(overlay.source.textPath == "/tmp/src/main.go")
         #expect(overlay.source.markdownPath == nil)
         #expect(HtmlSource.markdown(path: "/a.md").textPath == nil)
+    }
+
+    @Test func onlyAPdfPageHasAPdfPath() {
+        #expect(HtmlSource.pdf(path: "/tmp/spec.pdf").pdfPath == "/tmp/spec.pdf")
+        #expect(HtmlSource.document(path: "/tmp/spec.html").pdfPath == nil)
+        #expect(HtmlSource.image(path: "/tmp/spec.png").pdfPath == nil)
     }
 
     @Test func fileIdentityIsTheFileShownNeverTheTitle() {

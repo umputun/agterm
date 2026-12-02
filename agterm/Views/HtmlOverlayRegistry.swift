@@ -278,6 +278,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         webView = HtmlOverlayWebView(frame: .zero, configuration: configuration)
         webView.pageID = overlay.id
+        // a Force Click preview loads a link without the browser prompt a file from terminal output must go through
+        webView.allowsLinkPreview = [.file, .url].contains(overlay.source.kind)
         if overlay.acceptFiles, Self.bridged(overlay.source, linked: replica != nil) {
             webView.fileDrop = HtmlOverlayFileDrop(pageID: overlay.id, store: store, viaOrigin: replica != nil)
         }

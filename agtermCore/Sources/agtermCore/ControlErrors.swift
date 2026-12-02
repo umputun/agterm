@@ -67,7 +67,7 @@ public enum OverlayHtmlError {
     public static let persistentRequiresURL = "session.overlay.open: --persistent requires --url"
     public static let persistentUnavailable = "persistent browser storage is not available"
     public static let browseRequiresURL = "session.overlay.open: --browse requires --url"
-    public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown or --text"
+    public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text or --pdf"
     /// imageOptions: a picture page runs no script, navigates nowhere and reads only its own file.
     public static let imageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
@@ -81,6 +81,10 @@ public enum OverlayHtmlError {
         "session.overlay.open: --text takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
     public static let textNotAbsolute = "session.overlay.open: --text must be an absolute path"
     public static let textType = "session.overlay.open: --text must be a source, config, text or log file"
+    public static let pdfOptions =
+        "session.overlay.open: --pdf takes no --wait, --cwd, --navigation, --js, --accept-files, --chromeless, --persistent or --browse"
+    public static let pdfNotAbsolute = "session.overlay.open: --pdf must be an absolute path"
+    public static let pdfType = "session.overlay.open: --pdf must be a .pdf file"
     public static let lineWithoutText = "session.overlay.open: --line requires --text"
     public static let lineNotPositive = "session.overlay.open: --line must be 1 or more"
     public static let tailWithoutText = "session.overlay.open: --tail and --follow-file require --text"

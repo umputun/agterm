@@ -271,6 +271,38 @@ final class ControlServerLinkOverlayTests: XCTestCase {
         store.closeOverlay(session.id)
     }
 
+    func testAPdfFileOpensOverTheControlPathAndOneThePdfCheckRefusesOpensNothing() throws {
+        let (store, session) = try addSession()
+        try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+        let pdf = stateDir.appendingPathComponent("spec.pdf")
+        try Data("%PDF-1.4\n%%EOF\n".utf8).write(to: pdf)
+        let missing = stateDir.appendingPathComponent("missing.pdf").path
+        let fake = stateDir.appendingPathComponent("fake.pdf")
+        try Data("<html><script>x</script>".utf8).write(to: fake)
+        let big = stateDir.appendingPathComponent("big.pdf")
+        try Data("%PDF-1.4\n".utf8).write(to: big)
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.truncate(atOffset: UInt64(PdfPage.maxBytes + 1))
+        try handle.close()
+        let open = { (path: String) in
+            self.server.openSessionOverlay(session.id.uuidString, window: nil, options: ControlSessionOverlayOpenOptions(
+                command: "", cwd: nil, wait: false, sizePercent: 80, backgroundColor: nil, page: .pdf(path: path)))
+        }
+
+        XCTAssertEqual(open(missing), ControlResponse(ok: false, error: "session.overlay.open: \(PdfPage.Failure.unreadable(missing))"))
+        XCTAssertEqual(open(fake.path), ControlResponse(ok: false, error: "session.overlay.open: \(PdfPage.Failure.notPdf(fake.path))"))
+        XCTAssertEqual(open(big.path), ControlResponse(ok: false, error: "session.overlay.open: \(PdfPage.Failure.tooLarge(big.path))"))
+        XCTAssertNil(session.htmlOverlay)
+
+        XCTAssertTrue(open(pdf.path).ok)
+        XCTAssertEqual(session.htmlOverlay?.source, .pdf(path: pdf.path))
+        XCTAssertEqual(session.htmlOverlay?.clicked, false)
+        XCTAssertEqual(session.overlaySizePercent, 80)
+        let node = store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }?.htmlOverlays?.first
+        XCTAssertEqual(node?.pdf, pdf.path)
+        store.closeOverlay(session.id)
+    }
+
     func testAClickedMarkdownFileOpensAtItsSizeWithoutSelectingIt() async throws {
         let (store, session) = try addSession()
         let other = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID), cwd: NSHomeDirectory()))

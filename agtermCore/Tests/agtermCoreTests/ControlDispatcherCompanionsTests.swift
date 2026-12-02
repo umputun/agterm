@@ -209,6 +209,7 @@ struct ControlDispatcherCompanionsTests {
         (ControlArgs(image: "/tmp/a.png"), OverlayHtmlError.pageSessionNeedsPage),
         (ControlArgs(markdownFile: "/tmp/r.md"), OverlayHtmlError.pageSessionNeedsPage),
         (ControlArgs(textFile: "/tmp/a.go"), OverlayHtmlError.pageSessionNeedsPage),
+        (ControlArgs(pdf: "/tmp/a.pdf"), OverlayHtmlError.pageSessionNeedsPage),
         (ControlArgs(pane: "right", html: "/tmp/p.html"), "a page session is full size: it takes no --pane, --size-percent, --width or --height"),
         (ControlArgs(sizePercent: 50, html: "/tmp/p.html"), "a page session is full size: it takes no --pane, --size-percent, --width or --height"),
         (ControlArgs(height: 300, html: "/tmp/p.html"), "a page session is full size: it takes no --pane, --size-percent, --width or --height"),
