@@ -1,0 +1,81 @@
+---
+paths:
+  - "scripts/setup.sh"
+  - "scripts/run.sh"
+  - "scripts/build.sh"
+  - "Makefile"
+  - "agtermCore/Sources/agtermCore/StateDirectoryLock.swift"
+  - "agtermCore/Sources/agtermCore/DebugStateDirectory.swift"
+---
+
+## Worktrees and local builds
+
+- Fetch `origin master` before creating a native Claude worktree so it forks the current remote tip.
+  Do not manually `git worktree add`.
+- Fresh worktrees lack ignored `GhosttyKit.xcframework`, `agterm/Resources/{ghostty,terminfo,zmx}`,
+  `.ghostty-build-stamp`, and `.zmx-build-stamp`. Symlink all six from the main checkout instead of rebuilding;
+  use absolute targets for resources. Each stamp makes its staged artifacts count as current. They remain
+  untracked and disappear with worktree removal.
+- Symlink an artifact set only while the main checkout's matching stamp equals what the worktree's
+  `setup.sh` would write for that set: `GHOSTTY_REV` and the digest of
+  `scripts/ghostty-patches/*.patch` for ghostty, and `ZMX_REV`, `ZMX_TARGET`, the Zig line
+  and the digest of `scripts/zmx-patches/*.patch` for zmx, so a target
+  or a patch change invalidates a set whose revision still matches. When either differs, remove that
+  set's artifact and stamp links before setup runs and let it build locally. `setup.sh` writes stamps
+  through symlinks while replacing linked artifacts with local files and directories, so a linked build
+  leaves the main checkout claiming a build its artifacts never came from.
+- A contributor PR is built on master's dependency pins, never its own older ones: merge fetched
+  `origin/master` into its local branch before setup, and match stamps against that merged tree.
+- After merge, verify the PR merge commit on fetched `origin/master`, then remove the worktree without
+  changing the main checkout's branch. Squash/rebase makes removal report unmerged commits; after
+  verification, discard the worktree safely. Native removal may leave a renamed branch, which must be
+  deleted separately after checking the remote.
+- A worktree removed under a live session leaves that session's custom commands starting in HOME, so one
+  written with relative paths acts on HOME, not the repository. When ExitWorktree reports no active
+  session, leave the removal to a session started in the main checkout.
+- Before removing a worktree, and after any hosted or UI test run, run
+  `lsappinfo list | grep -A4 agterm.debug`.
+  An entry marked `exited-with-subordinates` that lists `relatedCoalitionPIDs` is held by those pids:
+  identify them with `ps -p`, stop the ones that are leaked test processes, and report anything else to
+  Eugene.
+  An entry without `relatedCoalitionPIDs` right after a run can be transient; check again after a minute
+  before acting, and report it to Eugene if it persists.
+- Debug Swift code lives in `agterm.debug.dylib`; inspect it or object files, not the stub executable.
+- For throwaway launch-time probes, append to a temp file. `NSLog` from `open -n` is unreliable; production
+  logging uses `os.Logger`.
+- An instance whose control socket is bound never enters App Nap: `ControlServer` holds a
+  `userInitiatedAllowingIdleSystemSleep` activity for exactly that time (`control-api.md`).
+  An instance not serving its socket (refused, or its bind failed) can still nap, about 70 to 95 s after it is hidden.
+- `scripts/run.sh` activates an existing instance instead of loading a rebuild. Use a distinct isolated
+  launch for current code.
+- Stop an isolated Live-mode Debug instance and its daemons before rebuilding the same DerivedData.
+  Rewriting the bundle's `zmx` or `agterm-session-host` under running daemons can trigger
+  `SIGKILL (Code Signature Invalid)`; the reports go to `~/Library/Logs/DiagnosticReports/`.
+  Foreground programs can survive without a tty; stop any survivors by pid.
+- `make deploy` copies Release to `~/Applications`, whose app, PATH CLI, and installed hooks shadow Debug.
+  Test fresh CLI/hooks with the Debug binary or redeploy and reinstall them. Debug uses
+  `com.umputun.agterm.debug`, distinct from Release.
+- A Debug build launched with `AGTERM_STATE_DIR` unset or empty adopts
+  `~/Library/Application Support/agterm-debug` (`DebugStateDirectory`), exporting it so its shells and
+  their `agtermctl` resolve the same socket. A non-empty value always wins, the live directory included.
+  Config is not adopted: that launch reads the default config directory, `~/.config/agterm` unless the
+  setting names another. Manual runs still pass a short `/tmp`
+  directory: the adopted one is shared by every unisolated Debug launch and persists between them.
+- A second instance on a state directory another process owns exits with status 1 before reading or
+  writing anything there. `agtermApp.init` first takes an exclusive `flock` on `<stateDir>/agterm.lock`
+  (`StateDirectoryLock`), and a lock it cannot take exits too. Every store save rewrites its whole file
+  from memory, so a second loader once overwrote the owner's newer sessions with its stale tree (#741);
+  `agterm --help` started one, since libghostty appends `Contents/MacOS` to every pane's PATH.
+  A running build predating the lock holds no `agterm.lock`, so the first fixed launch beside one is
+  unprotected: stop old instances before it.
+- Instances on different state directories that share one `AGTERM_CONTROL_SOCKET` are separated by the
+  socket lock instead. `ControlServer.init` takes an exclusive `flock` on `<socket>.lock` and `start`
+  refuses to bind while another live instance holds it, logging `already served by another instance`.
+  Ownership is settled at init so the launch window's first shell, whose environment is snapshotted
+  before `start` runs, cannot bake the owner's path.
+  A refused instance advertises `<socket>.unavailable` in `AGTERM_SOCKET`, so a command passing
+  `--socket "$AGTERM_SOCKET"` fails rather than reaching the owner. A BARE `agtermctl` still reaches it:
+  the CLI never reads that variable and resolves the default path.
+- `lsof -p <pid> | grep agterm.sock` showing an fd on a socket path `ls` cannot find means an orphaned
+  socket; a window scene that never bound one is a different fault. Reaching it now takes a build
+  predating the lock, or the socket file being deleted by hand.

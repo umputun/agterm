@@ -13,6 +13,8 @@ paths:
   - "agtermUITests/MultiWindowUITests.swift"
   - "agtermUITests/QuickTerminalUITests.swift"
   - "agtermTests/DockMenuTests.swift"
+  - "agterm/Ghostty/LiveResetConsumer.swift"
+  - "agterm/Ghostty/ZmxClient.swift"
 ---
 
 ## Windows
@@ -271,6 +273,20 @@ session drag are out of scope.
   hold the host's pid.
   A deleted lock or log cannot be brought back, and a host started by an older build does none of this
   until it is replaced.
+
+- A confirmed Live sessions reset (Help item or `zmx.reset`) is the one path that ends CLAIMED daemons at a
+  Live launch: `LiveResetConsumer` consumes the marker before any kill and only narrows it, then the
+  ordinary reap runs. Nothing arms it but the dialog or an explicit `--force` request; `control-api.md`
+  owns the contract.
+- Live-session reap follows the requested restore mode. A requested-live launch preserves claimed daemons
+  when eligibility falls back to fresh shells; a deliberate Fresh shells or Re-run commands launch reaps
+  every detached app daemon in the state directory. Semantic deletion kills the named daemon, while app and
+  reopenable-window close only end attach clients. Keep reap, semantic kill, and leader refresh synchronous:
+  launch ordering, termination finalization, and same-call tree foreground depend on their completion.
+- Live fallback capture and replay are paired across two boundaries. Clean-exit capture reads each zmx-backed
+  pane from the kernel under the exit deadline, never from `zmx list`. A restored factory consumes the pending argv only
+  after `.wrapped` is established, then passes it to zmx as a create-only attach payload. A surviving daemon
+  ignores it; a missing daemon runs it. Never add an app-side daemon preflight or consume on fallback.
 
 ## Attachment and cache
 

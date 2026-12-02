@@ -1,0 +1,35 @@
+---
+paths:
+  - "site/**"
+  - "scripts/screenshots.sh"
+  - "agtermUITests/ScreenshotUITests.swift"
+---
+
+## Website
+
+- `agterm.com` is the static `site/` directory on Cloudflare Pages with no build step or repository deploy
+  config. Dashboard-owned wiring deploys every master push. Canonical URLs omit `.html` because Pages
+  redirects with 308.
+- Assets are self-hosted: CSS, latin woff2 fonts, WebP screenshots, 1200x630 social card, and favicons.
+  Inline page styles come from a design-tool export whose source archive is on the maintainer's Desktop.
+- Browsers cache `style.css` for 4 hours, so a page change that depends on a `style.css` change bumps the
+  `?v=` on its `<link>` in every page, or cached visitors get new HTML with old CSS.
+- Hero images must match the fixed `1187 / 696` ratio, about 1.70:1; capture dense dashboards at that
+  ratio before WebP conversion; existing shots are 2374x1392. Dense shots (dashboard, agent pair) run
+  230-305k at WebP quality 70, single-window shots 90-205k at 82.
+  The index page's `#shots` grid is the one ordered list of full-window shots: its script pages the grid
+  and rotates the hero through the same figures, so a shot is added or reordered there alone.
+- Auto-fit feature grids can strand orphan cards. Use a fixed column count, explicit spans, and narrow
+  media fallbacks as in `.surfaces-grid`.
+- Demo and screenshot staging shows two or three agent statuses at most, and never notification badges
+  next to statuses; they are alternative mechanisms.
+- A screenshot may show the username, the hostname, the agent's plan and usage, and Claude Code or codex working
+  on agterm itself with nothing private in it. A feature that serves agents is shown with real agents on agterm,
+  other sessions with made-up output; never another project's content, private folder or host names.
+  Start codex with `--no-daemon`: a bare `codex` runs its hooks in the background service, which reports no status.
+- Site and README shots are staged by `agtermUITests/ScreenshotUITests` and captured with
+  `scripts/screenshots.sh [method...]` into `build/screenshots`; the script sets
+  `TEST_RUNNER_AGTERM_SCREENSHOTS=1`, without which the suite skips, and takes over the screen and
+  keyboard. Retake a shot by rerunning its scene.
+  A WKWebView's AX frame can span the whole document, so a scene positions its target relative to
+  `app.windows.firstMatch.frame`; a scroll loop bounded by the web view's own frame can scroll past it.
