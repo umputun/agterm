@@ -154,6 +154,39 @@ final class HostLink {
         return link
     }
 
+    /// attach opens a pane attach on the connection's one attach slot, its pty sized to `grid` from the first request.
+    /// A link that could not open ends at once with `.lost`.
+    func attach(_ argv: [String], grid: PtyGrid, onStart: @escaping @MainActor () -> Void,
+                onOutput: @escaping @MainActor (Data) -> Void, onEnd: @escaping @MainActor (AttachEnd) -> Void) -> AttachLink {
+        guard let parent, budget.take(.attach) else {
+            let link = AttachLink(grid: grid, onStart: onStart, onOutput: onOutput, onEnd: onEnd, release: {})
+            link.fail(parent == nil ? .closed("not connected") : .channelLimit(.attach))
+            return link
+        }
+        let budget = budget
+        let link = AttachLink(grid: grid, onStart: onStart, onOutput: onOutput, onEnd: onEnd, release: { budget.release(.attach) })
+        guard let command = RemoteCommand(argv: argv), command.pty else {
+            link.fail(.closed("not a pty command"))
+            return link
+        }
+        let (events, gate) = (link.events, link.gate)
+        Task {
+            do {
+                link.attach(try await parent.openChild(command: command.line, pty: true, grid: grid, events: events, gate: gate))
+            } catch {
+                link.fail(error as? LinkError ?? .closed(String(describing: error)))
+            }
+        }
+        let current = generation
+        Task { [timing] in
+            await timing.sleep(timing.open)
+            guard link.isOpening else { return }
+            link.fail(.timedOut("open"))
+            self.connectionLost(current)
+        }
+        return link
+    }
+
     private func dial(after delay: TimeInterval) {
         attempt?.cancel()
         generation += 1

@@ -462,7 +462,7 @@ omitted when expanded).
   legacy left/right behavior. The GUI actions are ⌘D for vertical and ⌘⇧D for horizontal; either
   transposes a shown split of the other orientation. Hide keeps it alive; `close` destroys the pane and
   whatever runs in it.
-- `session lead [--pane left|right|scratch]`: for a session shared with another Mac, take the lead of a pane here
+- `session lead [--pane left|right|scratch | --pane-id ID]`: for a session shared with another Mac, take the lead of a pane here
   (what a key press or click on its "in use" cover does). `tree`'s `surfaces[].lead` reads `leader`/`follower`/
   `unowned`. On the Mac the session runs on, a covered pane still takes `session type`/`text`.
 - `session restart --pane-id ID [--command LINE]`: end one pane's shell and its foreground program, and start a

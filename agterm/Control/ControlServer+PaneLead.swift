@@ -58,20 +58,35 @@ extension ControlServer {
             case .scratch: session?.scratchSurface
             default: session?.surface
             }
-            guard let surface = slot as? GhosttySurfaceView,
-                  let identity = UUID(uuidString: surface.paneToken) else {
-                return ControlResponse(ok: false, error: "session not realized")
-            }
-            guard ZmxLeadBook.shared.role(pane: identity) != nil || surface.leadCovered else {
-                return ControlResponse(ok: false, error: "pane has no lead to take")
-            }
-            let book = ZmxLeadBook.shared
-            let reattaching = book.reattaching(pane: identity)
-            if surface.leadCovered, !reattaching { PaneLead.reattach?(surface, true) }
-            // a reconnect or the unowned retry attaches without the claim; its first report takes the lead
-            if reattaching, book.states[identity]?.attachment.claim == false { book.claimOnReport(pane: identity) }
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            return takeLead(of: slot as? GhosttySurfaceView, session: id)
         }
+    }
+
+    /// `session.lead` naming the pane by identity: whichever slot it holds now, and never the pane that replaced it.
+    func takeSessionLead(_ target: String?, window: String?, identity: UUID) -> ControlResponse {
+        return resolver.resolveSession(target, window: window) { store, id in
+            let session = store.session(withID: id)
+            let surfaces = [session?.surface, session?.splitSurface, session?.scratchSurface].compactMap { $0 as? GhosttySurfaceView }
+            guard let surface = surfaces.first(where: { UUID(uuidString: $0.paneToken) == identity }) else {
+                return ControlResponse(ok: false, error: "no pane \(identity.uuidString) in this session")
+            }
+            return takeLead(of: surface, session: id)
+        }
+    }
+
+    private func takeLead(of surface: GhosttySurfaceView?, session id: UUID) -> ControlResponse {
+        guard let surface, let identity = UUID(uuidString: surface.paneToken) else {
+            return ControlResponse(ok: false, error: "session not realized")
+        }
+        guard ZmxLeadBook.shared.role(pane: identity) != nil || surface.leadCovered else {
+            return ControlResponse(ok: false, error: "pane has no lead to take")
+        }
+        let book = ZmxLeadBook.shared
+        let reattaching = book.reattaching(pane: identity)
+        if surface.leadCovered, !reattaching { PaneLead.reattach?(surface, true) }
+        // a reconnect or the unowned retry attaches without the claim; its first report takes the lead
+        if reattaching, book.states[identity]?.attachment.claim == false { book.claimOnReport(pane: identity) }
+        return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
     }
 
     /// `session.text` answered by the daemon, nil when the pane's own surface is the source.

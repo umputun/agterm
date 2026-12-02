@@ -703,6 +703,17 @@ struct ControlDispatcherTests {
                                   .sessionLead(target: "active", window: nil, pane: nil)])
     }
 
+    @Test func sessionLeadRoutesAPaneIdentityToItsOwnAction() async {
+        let actions = MockControlActions()
+        let identity = UUID()
+
+        let response = await ControlDispatcher(actions: actions).dispatch(ControlRequest(
+            cmd: .sessionLead, target: "session", args: ControlArgs(window: "win", pane: identity.uuidString.lowercased())))
+
+        #expect(response?.ok == true)
+        #expect(actions.calls == [.sessionLeadIdentity(target: "session", window: "win", identity: identity)])
+    }
+
     @Test func sessionLeadRejectsAnUnknownPaneBeforeDispatch() async {
         let actions = MockControlActions()
 

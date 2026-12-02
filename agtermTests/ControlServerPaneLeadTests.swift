@@ -351,6 +351,37 @@ final class ControlServerPaneLeadTests: XCTestCase {
                        ControlResponse(ok: false, error: "the scratch terminal has no lead"))
     }
 
+    func testSessionLeadByIdentityTakesThatPaneWhereverItSitsAndNeverItsReplacement() throws {
+        let server = makeServer()
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID),
+                                                     cwd: NSHomeDirectory()))
+        var taken: [GhosttySurfaceView] = []
+        PaneLead.reattach = { view, _ in taken.append(view) }
+        let (left, leftID) = try pane(role: .follower)
+        let (right, rightID) = try pane(role: .follower)
+        session.surface = left
+        session.splitSurface = right
+        session.hasSplit = true
+
+        XCTAssertNil(store.swapPanes(session.id))
+        XCTAssertTrue(server.takeSessionLead(session.id.uuidString, window: nil, identity: leftID).ok)
+        XCTAssertTrue(taken.last === left, "the swap moved the pane, and its identity follows it")
+
+        session.surface = right
+        session.splitSurface = nil
+        session.hasSplit = false
+        XCTAssertTrue(server.takeSessionLead(session.id.uuidString, window: nil, identity: rightID).ok)
+        XCTAssertTrue(taken.last === right, "a promotion moved the pane into the primary slot")
+
+        let (replacement, _) = try pane(role: .follower)
+        session.splitSurface = replacement
+        session.hasSplit = true
+        XCTAssertEqual(server.takeSessionLead(session.id.uuidString, window: nil, identity: leftID),
+                       ControlResponse(ok: false, error: "no pane \(leftID.uuidString) in this session"))
+        XCTAssertEqual(taken.count, 2, "the pane that took the removed one's slot is never taken")
+    }
+
     func testSessionLeadDuringAReattachWithoutTheClaimTakesTheLeadOnItsFirstReport() throws {
         let server = makeServer()
         let store = try XCTUnwrap(library.activeStore)

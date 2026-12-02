@@ -1811,13 +1811,15 @@
 
             <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
-                agtermctl session lead [--pane left|right|scratch] [--target T] [--window W]
+                agtermctl session lead [--pane left|right|scratch | --pane-id ID] [--target T] [--window W]
               </div>
               <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11.5px; color: #6b727a; margin-top: 6px">session.lead</div>
               <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
                 Take the lead of a pane for this Mac. A session attached from another Mac has one leading Mac per pane, whose
                 window size the program sees; a pane that does not lead is covered. This uncovers it here and covers it on
                 the other Mac, exactly as a key press or click on the cover does. <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane</span> defaults to the primary pane.
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane-id</span> names the pane by its identity (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">$AGTERM_PANE_ID</span>) instead, wherever a swap or a
+                closed pane moved it; an identity the session no longer has answers <span style="font-family: &quot;JetBrains Mono&quot;, monospace">no pane ID in this session</span> and leads nothing.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
                 A pane that already leads answers ok. One whose terminal reports no lead answers <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pane has no lead to take</span>, and a scratch outside Live sessions <span style="font-family: &quot;JetBrains Mono&quot;, monospace">the scratch terminal has no lead</span>. Read each pane's

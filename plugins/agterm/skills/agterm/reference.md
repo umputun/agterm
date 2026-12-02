@@ -854,8 +854,10 @@ error keeps those names for compatibility.
   Works when the split is shown or hidden and under zoom/dashboard. Errors when there is no split or a
   surface is not ready. The new primary supplies `tree`'s `cwd`/`title`/`foreground`/`restoreCommand`/
   `commandWait`; the other side supplies `splitCwd`/`splitForeground`/`splitRestoreCommand`/`splitCommandWait`.
-- `session lead [--pane left|right|scratch] [--target] [--window W]`: take the lead of a pane for this Mac, as a
-  key press or click on its cover does; the pane is then covered on the other Mac. Ok when it already leads,
+- `session lead [--pane left|right|scratch | --pane-id ID] [--target] [--window W]`: take the lead of a pane for this
+  Mac, as a key press or click on its cover does; the pane is then covered on the other Mac. `--pane-id` names it by
+  its identity wherever it sits now, and an identity the session no longer has answers `no pane ID in this session`;
+  a host predating it refuses the identity as an invalid pane. Ok when it already leads,
   `pane has no lead to take` when its terminal reports none, `the scratch terminal has no lead` for a scratch
   outside Live sessions. Read back `surfaces[].lead`.
 - `session scratch [on|off|toggle] [--command CMD] [--follow] [--target] [--window W]` — a third, full-coverage

@@ -7,9 +7,14 @@ struct SessionsView: View {
     let host: Host
     let link: HostLink
     let sessions: HostSessions
+    @State private var shown: PaneSession?
 
     var body: some View {
         List {
+            if let notice = sessions.notice {
+                Section { Text(notice).foregroundStyle(.secondary) }
+                    .accessibilityIdentifier("sessions-notice")
+            }
             if let banner {
                 Section {
                     Label(banner, systemImage: "arrow.triangle.2.circlepath")
@@ -45,6 +50,7 @@ struct SessionsView: View {
             }
         }
         .refreshable { sessions.reload() }
+        .navigationDestination(item: $shown) { PaneView(pane: $0, sessions: sessions) }
     }
 
     /// banner says why a list on screen is dimmed while it is being reached again; a refusal or a stopped link is not that.
@@ -90,7 +96,7 @@ struct SessionsView: View {
                     .accessibilityIdentifier("sessions-refusal")
             }
             if let feed = sessions.feed, let snapshot = feed.snapshot {
-                SessionTree(list: SessionList.build(snapshot), sessions: sessions)
+                SessionTree(list: SessionList.build(snapshot), sessions: sessions) { shown = sessions.openPane($0) }
                     .opacity(feed.fresh && link.state == .connected ? 1 : 0.5)
                     .disabled(!feed.fresh || link.state != .connected)
             } else if sessions.feed?.refusal == nil, !stopped {
@@ -104,11 +110,12 @@ struct SessionsView: View {
 private struct SessionTree: View {
     let list: SessionList
     let sessions: HostSessions
+    let open: (UUID) -> Void
 
     var body: some View {
         if !list.needsYou.isEmpty {
             Section {
-                ForEach(list.needsYou) { SessionRow(row: $0) }
+                ForEach(list.needsYou) { SessionRow(row: $0, open: open) }
             } header: {
                 Text("NEEDS YOU").foregroundStyle(.orange)
             }
@@ -116,11 +123,11 @@ private struct SessionTree: View {
         }
         ForEach(list.workspaces) { workspace in
             if workspace.root {
-                Section { ForEach(workspace.rows) { SessionRow(row: $0) } }
+                Section { ForEach(workspace.rows) { SessionRow(row: $0, open: open) } }
             } else {
                 Section {
                     if !sessions.folded.contains(workspace.id) {
-                        ForEach(workspace.rows) { SessionRow(row: $0) }
+                        ForEach(workspace.rows) { SessionRow(row: $0, open: open) }
                     }
                 } header: {
                     WorkspaceHeader(workspace: workspace, folded: sessions.folded.contains(workspace.id)) {
@@ -155,8 +162,15 @@ private struct WorkspaceHeader: View {
 
 private struct SessionRow: View {
     let row: SessionList.Row
+    let open: (UUID) -> Void
 
     var body: some View {
+        Button { open(row.id) } label: { label }
+            .disabled(row.ended)
+            .accessibilityIdentifier("sessions-row-\(row.name)")
+    }
+
+    private var label: some View {
         HStack(spacing: 8) {
             Group {
                 if let status = row.status, status.state != .idle {
@@ -178,7 +192,7 @@ private struct SessionRow: View {
             }
         }
         .padding(.leading, CGFloat(row.depth) * 20)
-        .accessibilityIdentifier("sessions-row-\(row.name)")
+        .foregroundStyle(.primary)
     }
 }
 

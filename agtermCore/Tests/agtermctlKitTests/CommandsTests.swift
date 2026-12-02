@@ -413,6 +413,17 @@ struct CommandsTests {
         #expect(try request(["session", "lead"]) == ControlRequest(cmd: .sessionLead, target: "active", args: ControlArgs()))
     }
 
+    @Test func sessionLeadSendsAPaneIdentityInThePaneSelector() throws {
+        let identity = UUID().uuidString
+        let expected = ControlRequest(cmd: .sessionLead, target: "s1", args: ControlArgs(pane: identity))
+        #expect(try request(["session", "lead", "--target", "s1", "--pane-id", identity]) == expected)
+    }
+
+    @Test(arguments: [["--pane-id", "left"], ["--pane-id", UUID().uuidString, "--pane", "left"]])
+    func sessionLeadRefusesABadOrCombinedPaneIdentity(arguments: [String]) {
+        #expect(throws: (any Error).self) { try request(["session", "lead"] + arguments) }
+    }
+
     @Test func sessionScratchDefaultsToggle() throws {
         let expected = ControlRequest(cmd: .sessionScratch, target: "active", args: ControlArgs(mode: "toggle"))
         #expect(try request(["session", "scratch"]) == expected)

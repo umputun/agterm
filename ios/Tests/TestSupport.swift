@@ -16,6 +16,8 @@ final class TestSSHServer: Sendable {
         case silent
         /// stream accepts and stays open; `emit` writes to it.
         case stream
+        /// streamWith is a stream that writes its first output right after the host accepted the command.
+        case streamWith(String)
     }
 
     struct Seen: Sendable {
@@ -28,6 +30,10 @@ final class TestSSHServer: Sendable {
         var stdin = Data()
         var channelOpens = 0
         var ptyRequests = 0
+        /// grids are the sizes the pty requests asked for, as "COLSxROWS".
+        var grids: [String] = []
+        /// resizes are the window changes received, as "COLSxROWS".
+        var resizes: [String] = []
         var channelCloses = 0
     }
 
@@ -134,10 +140,24 @@ final class TestSSHServer: Sendable {
 
     /// emit writes `text` to every open stream.
     func emit(_ text: String) {
+        emit(Data(text.utf8))
+    }
+
+    /// emit writes `data` to every open stream.
+    func emit(_ data: Data) {
         for channel in state.withLockedValue({ $0.streams }) {
-            var buffer = channel.allocator.buffer(capacity: text.utf8.count)
-            buffer.writeString(text)
+            var buffer = channel.allocator.buffer(capacity: data.count)
+            buffer.writeBytes(data)
             channel.writeAndFlush(SSHChannelData(type: .channel, data: .byteBuffer(buffer)), promise: nil)
+        }
+    }
+
+    /// exitStreams ends every open stream with `status`, as a command that exits does.
+    func exitStreams(status: Int) {
+        for channel in state.withLockedValue({ $0.streams }) {
+            channel.triggerUserOutboundEvent(SSHChannelRequestEvent.ExitStatus(exitStatus: status)).whenComplete { _ in
+                channel.close(promise: nil)
+            }
         }
     }
 
@@ -221,9 +241,10 @@ final class TestSSHServer: Sendable {
 
         func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
             switch event {
-            case is SSHChannelRequestEvent.PseudoTerminalRequest:
+            case let pty as SSHChannelRequestEvent.PseudoTerminalRequest:
                 let held = state.withLockedValue { value -> Bool in
                     value.seen.ptyRequests += 1
+                    value.seen.grids.append("\(pty.terminalCharacterWidth)x\(pty.terminalRowHeight)")
                     guard value.heldPTY != nil else { return false }
                     value.heldPTY?.append(context.channel)
                     return true
@@ -234,6 +255,8 @@ final class TestSSHServer: Sendable {
                 } else {
                     context.triggerUserOutboundEvent(ChannelSuccessEvent(), promise: nil)
                 }
+            case let change as SSHChannelRequestEvent.WindowChangeRequest:
+                state.withLockedValue { $0.seen.resizes.append("\(change.terminalCharacterWidth)x\(change.terminalRowHeight)") }
             case let exec as SSHChannelRequestEvent.ExecRequest:
                 state.withLockedValue { $0.seen.commands.append(exec.command) }
                 answer(exec.command, context: context)
@@ -271,6 +294,12 @@ final class TestSSHServer: Sendable {
             case .stream:
                 state.withLockedValue { $0.streams.append(context.channel) }
                 context.triggerUserOutboundEvent(ChannelSuccessEvent(), promise: nil)
+            case .streamWith(let first):
+                state.withLockedValue { $0.streams.append(context.channel) }
+                context.triggerUserOutboundEvent(ChannelSuccessEvent(), promise: nil)
+                var buffer = context.channel.allocator.buffer(capacity: first.utf8.count)
+                buffer.writeString(first)
+                context.channel.writeAndFlush(SSHChannelData(type: .channel, data: .byteBuffer(buffer)), promise: nil)
             }
         }
     }

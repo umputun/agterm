@@ -94,6 +94,7 @@ final class CatalogFeed {
             events.snapshot(taken)
         case .changed:
             snapshot = cursor.snapshot
+            if let snapshot { events.snapshot(snapshot) }
         case .reply(let frame):
             send(frame)
         case .resubscribe:
