@@ -952,7 +952,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <h3 id="remote-sessions-present">Questions, overlays and pages from the other Mac</h3>
 <p>The first attached Mac to ask presents the session while nobody else does; its row's <code>presentation</code> reads <code>mode: presenter</code>. When that Mac leaves, another attached Mac takes over without reconnecting, if it and the other Mac (or agterm-server) both run a current agterm.</p>
 <ul>
-<li>A question (<code>ask</code>, <code>pick</code>) or program overlay that a program there opens is shown on the attached Mac leading its pane, the one you last typed in; one covering the whole session follows the other Mac's main pane. When no attached Mac leads that pane, the presenting Mac shows it.</li>
+<li>A question (<code>ask</code>, <code>pick</code>) or program overlay that a program there opens is shown on the attached Mac leading its pane, the one you last typed in; one covering the whole session follows the other Mac's main pane. When no attached Mac leads that pane, the presenting Mac shows it. While the <a href="#phone">iPhone app</a> leads the pane, an <code>ask</code> goes to the phone instead (<a href="#phone-pane">Open a pane</a>).</li>
 <li>When the other Mac is a Mac rather than agterm-server, this happens only while that pane follows another Mac's lead there; while you work at the other Mac itself, it stays there.</li>
 <li>A question or page already open follows the lead too: it moves to the Mac you now type in, or back to the other Mac when you type there. A dialog moving to an attached Mac waits there until that Mac can show it; one coming back waits on its old Mac until the other Mac can, for example once a picker closes, the session is selected or a dashboard closes. A page an attached Mac refuses stays where it is and is offered again the next time the lead moves. Moving a dialog clears text typed into it and a picker's filter, and moving a page reloads it. A program overlay stays on the Mac it started on.</li>
 <li>A Mac leading one of the session's panes also opens clicked pages and clears the status, as the presenting Mac does. With an older agterm on either side, everything goes to the presenting Mac.</li>
@@ -1184,6 +1184,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <ul>
 <li>A split session shows one pane at a time, with a Left / Right (or Top / Bottom) switch. A ◆ marks the side the session's agent status comes from.</li>
 <li>The keyboard button shows the on-screen keyboard. The key row above it sends Esc, Tab, ^C, the arrows and Return; ctrl applies to the next letter typed; paste sends the clipboard. A multi-line paste is refused unless the program asked for pastes, since each line would otherwise run as typed. Opening the keyboard moves the view and leaves the program's size alone; rotating the phone resizes it.</li>
+<li>While the phone leads the pane, a question a program there opens (<code>agtermctl ask</code>, or Claude's below) comes to the phone as a card. A picker, program overlay or page for that pane stays on the Mac; on agterm-server it goes to an attached Mac that can show it, and waits while none can.</li>
 <li>When the Mac takes the pane back, the phone dims it and shows <strong>in use on the Mac</strong>, with <strong>Take back</strong> and <strong>Close</strong>.</li>
 <li>When the connection drops, the phone keeps the last screen, pauses input and reconnects. Nothing typed while it was away is sent later.</li>
 </ul>
@@ -1191,7 +1192,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <p>A question Claude Code's main agent asks with its question tool, in the pane the phone leads, comes to the phone as a card over the dimmed terminal instead of Claude's own picker. It needs the <a href="#status-hooks">agent hooks</a> installed on the host. A subagent's question, or one too large for the cards to carry whole, stays in Claude.</p>
 <ul>
 <li>The card shows the question, Claude's options with their descriptions, a field for an answer of your own under <strong>Other</strong>, and how long it stays open. Typing in the terminal stops while it is up.</li>
-<li><strong>Send</strong> answers. Several questions come one card at a time with <strong>Next</strong>, then a card that lists the answers before they go.</li>
+<li><strong>Send</strong> answers. Several questions come one card at a time with <strong>Next</strong>, then a card that lists the answers before they go. A checkbox question sent with nothing picked or typed comes back asking for at least one.</li>
 <li><strong>In Claude</strong> hands the question back, and Claude asks it in the terminal as usual. So does every other way the card ends before the last <strong>Send</strong> is accepted: three minutes passing, the phone leaving the pane, the Mac taking it back, or the connection dropping. Answers given on earlier cards are then discarded; once the final answer is accepted, it is kept.</li>
 <li>With no phone on that pane, Claude asks as usual and nothing waits.</li>
 </ul>

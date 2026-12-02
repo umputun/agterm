@@ -20,7 +20,7 @@ paths:
 - Every job carries its own `timeout-minutes`, with generous headroom over observed runtime. A job without
   one inherits GitHub's 360-minute default, so a wedge can hold its check pending for six hours. Give a new
   job a cap in the commit that adds it.
-- The `dorny/paths-filter` Swift set includes `**/*.swift`, `agtermCore/**`, `agterm/**`, `plugins/**`,
+- The `dorny/paths-filter` Swift set includes `**/*.swift`, `agtermCore/**`, `agterm/**`, `ios/**`, `plugins/**`,
   `.claude-plugin/**`, `.agents/**`, `project.yml`, `scripts/**`, both SwiftLint configs, and `ci.yml`.
   Keep all three plugin paths: `SkillInstallTests` checks the bundled `SKILL.md` command count, every
   manifest path, and agreement among the three versions. A skill/manifest-only release preflight commit
@@ -46,6 +46,7 @@ paths:
   slow runner does not count against the 600s; `swift test` with the same flag reuses that build. The
   35-minute job cap leaves room for a slow build plus the watchdog's 600s and 120s.
   `coverage` downloads it for best-effort Coveralls.
+  It also compiles `agtermCore` for the iOS Simulator, where the iPhone app uses it.
 - `linux` builds and tests `agtermCore` in the `swift:6.3.2-noble` container on ubuntu-24.04, the
   toolchain agterm-server ships on, under the Swift filter. It installs jq, which the Codex, Claude and Copilot status
   hooks read JSON with on Linux, and runs as an unprivileged user because root passes the
@@ -66,7 +67,10 @@ paths:
   build stamp, and install xcodegen. A zmx pin change does not rebuild libghostty. A libghostty cache miss
   also runs the teardown patch's Zig tests inside `setup.sh`, and a zmx miss runs zmx's own `zig build test`;
   bump the `ghosttykit-vN` or `zmx-vN` key when its gate changes, since a hit skips it. `build` runs Release
-  `scripts/build.sh`, the surface teardown script and the entitlement assertions. On full runs, build runs
+  `scripts/build.sh`, the surface teardown script and the entitlement assertions.
+  It also runs `scripts/test-ios.sh`, the only CI coverage of `ios/`, with ghostty-vt cached on `GHOSTTY_REV`,
+  the ghostty patches and `setup-ios.sh`; it rides `build`, which already has zig and xcodegen, since a job of
+  its own would be a sixth macOS job. On full runs, build runs
   SwiftLint (`swiftlint lint --strict`, every warning fails) before compiling. A standalone lint job would
   exceed the five concurrent macOS jobs on a free account. The teardown script fails
   only on a control call unanswered for 60 s, and has no eight-producer case, removed after sustained runner

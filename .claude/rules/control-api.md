@@ -299,6 +299,9 @@ staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a r
 file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
 a missing file fails: the path was named, so a typo must not read as a clean keymap.
 
+`phone add|list|remove` is another. It edits this user's `~/.ssh/authorized_keys` through
+`AuthorizedPhones` and opens no socket.
+
 `session wait` is not an exemption but a client-side composite, like `overlay open --block`: it
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
 `session.wait` command and nothing new to read back. It cannot be a server command: the inline accept loop
@@ -1559,7 +1562,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   fallback) and, on a Mac, the pane reports `follower`; otherwise `not presented`, with nothing reserved. The reply's
   `token` is that tenure's lease: one per pane and stream, reused by every admission until it breaks, and a later step
   passing it is refused once it broke, whoever leads now. A lease breaks on the claimant's lead report leaving the pane,
-  its stream ending, another claimant, a local role other than `follower`, or the pane's restart
+  its stream ending, another claimant, a local role other than `follower` or a claiming re-attach not yet
+  reporting one (a passive re-attach keeps the lease, `ZmxLeadBook.breaksLead`), or the pane's restart
   (`settleAgentLeases`, `revokeAgentLeases`), and its ask ends cancelled before any other work is placed. An agent ask
   never moves, comes home or parks, and an answer is checked against the lease and the local role again. Breaks are what
   this host observes: a dead link under a live TCP stream is bounded by the heartbeat and the deadline.
@@ -2568,6 +2572,15 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   work (Open work, below). `onOwnerLost` returns only that owner's work. A viewer leading any of the session's panes forwards
   clicks and status seen/keystroke frames like the holder (`sendToOrigin`, `client.claimsLead`), only to an
   origin taking `lead.report`. A viewer or origin without the kind keeps the holder-only rule.
+- A viewer whose hello lists `asks.only` (the iPhone app) takes asks and status sounds only (`RemoteWork`):
+  overlay, pick and page work passes it over. A Mac origin keeps that work, its own pane being the one the
+  viewer covered; a headless origin gives it to the next claimant able to take it, or holds it while none can.
+  `remoteRecipient` decides new work and `leadRecipient` open work.
+- A viewer's hello `device` names what it runs on; the origin publishes each pane leader's device in a
+  `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from iPhone"
+  title and the tree's `surfaces[].device`.
+- A catalog hello with `activity` asks for status changes as they happen. They come from a separate
+  `.activity` epoch hub (`OriginCatalog`), so they move no plain-catalog revision.
 - A `session.status` sound follows the same routing on the status pane, scratch staying local: the origin sends
   a one-shot `sound` frame to that pane's recipient and does not play it. A nil name is the blocked-default marker,
   sent on a transition into `blocked` even when the origin's own blocked sound is off, and the presenter

@@ -60,7 +60,7 @@ struct HostsModelTests {
         #expect(await eventually { server.seen.authRequests == 1 })
         model.scene(.background)
         server.releaseAuth()
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(await eventually { server.seen.openConnections == 0 })
         #expect(store.hosts.isEmpty)
         model.scene(.active)
 

@@ -121,9 +121,6 @@ final class AttachLink {
         }
     }
 
-    /// openGrid is the size the pty request carries.
-    var openGrid: PtyGrid { sentGrid }
-
     var events: ChildEvents {
         let feed = feed
         return ChildEvents(

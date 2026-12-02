@@ -88,6 +88,9 @@ final class PaneSession {
     @ObservationIgnored private var attach: PaneAttach?
     @ObservationIgnored private var tracker: LeadTracker?
     @ObservationIgnored private var attachCount = 0
+    // the shown pane's siblings as the attach started: a catalog applied before its exit is judged may already list a
+    // pane that replaced it
+    @ObservationIgnored private var attachSiblings: Set<UUID> = []
     @ObservationIgnored private var withdrawing = false
     @ObservationIgnored private var awaitingOutput = false
     /// ready is the leading attach having shown output or stayed quiet past `quiet`, whether or not a card covers it.
@@ -452,6 +455,7 @@ final class PaneSession {
         }
         attachCount += 1
         let count = attachCount
+        attachSiblings = Set(panes.map(\.identity)).subtracting([pane.identity])
         tracker = LeadTracker(attachment: lead)
         closeInput()
         screen.replies = nil
@@ -629,8 +633,15 @@ final class PaneSession {
             phase = .gone
         case .found(let session):
             catalog(session)
-            let same = session.panes.first { $0.identity == pane.identity }
-            guard session.fields.lifecycle != .ended, let same, same.daemon == pane.daemon, same.held != true else {
+            guard session.fields.lifecycle != .ended else {
+                phase = .gone
+                return
+            }
+            guard let same = session.panes.first(where: { $0.identity == pane.identity }) else {
+                showSibling()
+                return
+            }
+            guard same.daemon == pane.daemon, same.held != true else {
                 phase = .gone
                 return
             }
@@ -638,6 +649,20 @@ final class PaneSession {
             phase = .reconnecting
             startAttach()
         }
+    }
+
+    /// showSibling attaches a running pane that was the shown pane's sibling when its attach started, claiming nothing so
+    /// whoever leads it keeps it; with none, the session is gone.
+    private func showSibling() {
+        guard let sibling = panes.first(where: { attachSiblings.contains($0.identity) && $0.held != true }) else {
+            phase = .gone
+            return
+        }
+        pane = sibling
+        claiming = false
+        reclaim = nil
+        phase = .reconnecting
+        startAttach()
     }
 
     private func sessionEnded() {
