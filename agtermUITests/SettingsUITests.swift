@@ -205,6 +205,27 @@ final class SettingsUITests: XCTestCase {
                       "the default 'Browser' should remove linkOpenMode from settings.json")
     }
 
+    func testPhonesTabFitsAndAddPhoneOpensTheKeySheetWithoutInstalling() throws {
+        let add = settingsControl(tab: "Phones", control: "settings-phones-add")
+        let window = app.windows.containing(.any, identifier: "settings-phones-add").firstMatch
+        let note = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "Remove stops new logins")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "the Phones tab should say what Remove does")
+        XCTAssertLessThanOrEqual(note.frame.maxY, window.frame.maxY, "the Remove note should be on screen")
+        let before = note.frame.minY
+        note.scroll(byDeltaX: 0, deltaY: -80)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(note.frame.minY, before, accuracy: 0.5, "the Phones tab should not scroll")
+        try window.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "settings-phones.png"))
+
+        add.click()
+        let key = app.descendants(matching: .any).matching(identifier: "settings-phones-key").firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5), "Add Phone… should open the key sheet")
+        XCTAssertTrue(app.buttons["settings-phones-install"].exists, "the sheet should offer Install")
+        try window.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "settings-phones-add.png"))
+        app.buttons["Cancel"].firstMatch.click()
+        XCTAssertTrue(key.waitForNonExistence(timeout: 5), "Cancel should close the sheet")
+    }
+
     func testDockBouncePickerPersists() throws {
         let picker = settingsControl(tab: "Notifications", control: "settings-dock-bounce")
 
