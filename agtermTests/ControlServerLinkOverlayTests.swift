@@ -350,6 +350,31 @@ final class ControlServerLinkOverlayTests: XCTestCase {
         store.closeOverlay(session.id)
     }
 
+    func testAClickedPdfOpensAsAPdfPageAndOneThePdfCheckRefusesOpensNothing() async throws {
+        let (store, session) = try addSession()
+        try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+        let pdf = stateDir.appendingPathComponent("spec.pdf")
+        try Data("%PDF-1.4\n%%EOF\n".utf8).write(to: pdf)
+        let fake = stateDir.appendingPathComponent("fake.pdf")
+        try Data("<html>".utf8).write(to: fake)
+        let fifo = stateDir.appendingPathComponent("pipe.pdf")
+        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+
+        for refused in [stateDir.appendingPathComponent("missing.pdf"), fake, fifo] {
+            let opened = await openPdf(refused, session: session.id, sizePercent: nil)
+            XCTAssertFalse(opened, refused.lastPathComponent)
+        }
+        XCTAssertNil(session.htmlOverlay)
+
+        let shown = await openPdf(pdf, session: session.id, sizePercent: 75)
+        XCTAssertTrue(shown)
+        XCTAssertEqual(session.htmlOverlay?.source, .pdf(path: pdf.path))
+        XCTAssertEqual(session.htmlOverlay?.javascript, false)
+        XCTAssertEqual(session.htmlOverlay?.clicked, true)
+        XCTAssertEqual(session.overlaySizePercent, 75)
+        store.closeOverlay(session.id)
+    }
+
     func testAClickedLogOpensAsAFollowingLogPageAndItsLocationAsTheStaticPage() async throws {
         let (store, session) = try addSession()
         try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
@@ -616,6 +641,12 @@ final class ControlServerLinkOverlayTests: XCTestCase {
     private func openDocument(_ url: URL, session id: UUID, sizePercent: Int?) async -> Bool {
         await withCheckedContinuation { continuation in
             server.openDocumentLink(url, session: id, sizePercent: sizePercent) { continuation.resume(returning: $0) }
+        }
+    }
+
+    private func openPdf(_ url: URL, session id: UUID, sizePercent: Int?) async -> Bool {
+        await withCheckedContinuation { continuation in
+            server.openPdfLink(url, session: id, sizePercent: sizePercent) { continuation.resume(returning: $0) }
         }
     }
 

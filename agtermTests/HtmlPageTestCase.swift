@@ -195,6 +195,18 @@ class HtmlPageTestCase: XCTestCase {
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: url)
         return url.path
     }
+
+    func writePDF(_ name: String, pages count: Int) throws -> String {
+        let url = pages.appendingPathComponent(name)
+        var box = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        for _ in 0..<count {
+            context.beginPDFPage(nil)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return url.path
+    }
 }
 
 @MainActor

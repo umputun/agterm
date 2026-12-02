@@ -33,6 +33,15 @@ public enum PdfPage {
         data.starts(with: signature)
     }
 
+    /// read returns the whole file at `path` once it passes `check`'s rules, through one descriptor.
+    public static func read(path: String) -> Result<Data, Failure> {
+        switch BoundedFile.read(path: path, maxBytes: maxBytes) {
+        case .failure(.tooLarge): return .failure(.tooLarge(path))
+        case .failure(.unreadable): return .failure(.unreadable(path))
+        case .success(let data): return isPdf(data) ? .success(data) : .failure(.notPdf(path))
+        }
+    }
+
     /// check decides whether `path` can open as a page, reading only its signature through the descriptor whose
     /// size it judged.
     public static func check(path: String) -> Result<Void, Failure> {

@@ -153,25 +153,7 @@ struct agtermApp: App {
             return library.store(for: target.windowID)?.session(withID: target.sessionID)?.displayName
         }
         controlServer.installRemoteLinkClicks()
-        LinkOpener.shared.overlay = { [weak controlServer] url, session, percent in
-            controlServer?.openLinkOverlay(url, session: session, sizePercent: percent) ?? false
-        }
-        LinkOpener.shared.image = { [weak controlServer] url, session, done in
-            guard let controlServer else { return done(false) }
-            controlServer.openImageLink(url, session: session, completion: done)
-        }
-        LinkOpener.shared.markdown = { [weak controlServer] url, session, percent, done in
-            guard let controlServer else { return done(false) }
-            controlServer.openMarkdownLink(url, session: session, sizePercent: percent, completion: done)
-        }
-        LinkOpener.shared.text = { [weak controlServer] link, done in
-            guard let controlServer else { return done(false) }
-            controlServer.openTextLink(link, completion: done)
-        }
-        LinkOpener.shared.document = { [weak controlServer] url, session, percent, done in
-            guard let controlServer else { return done(false) }
-            controlServer.openDocumentLink(url, session: session, sizePercent: percent, completion: done)
-        }
+        controlServer.installLinkOpeners()
         PasteTransfer.shared.text = { [weak controlServer] offer, surface in
             guard let controlServer else { return .failure(PasteFailure("control server is gone")) }
             return await controlServer.pasteText(offer, for: surface)

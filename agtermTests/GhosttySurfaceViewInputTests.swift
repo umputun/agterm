@@ -16,6 +16,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         var markdowns: [(URL, UUID, Int?)] = []
         var texts: [LinkPolicy.TextLink] = []
         var documents: [(URL, UUID, Int?)] = []
+        var pdfs: [(URL, UUID, Int?)] = []
     }
 
     private final class ExistsProbe: @unchecked Sendable {
@@ -58,6 +59,10 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         }
         LinkOpener.shared.document = { url, session, percent, done in
             followed.documents.append((url, session, percent))
+            done(overlayOpens)
+        }
+        LinkOpener.shared.pdf = { url, session, percent, done in
+            followed.pdfs.append((url, session, percent))
             done(overlayOpens)
         }
         LinkOpener.shared.exists = { _ in false }
@@ -373,6 +378,25 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         let refused = recordLinks(mode: .overlay, overlayOpens: false)
         pane.openLink("file:///tmp/pr.html", intent: .normal, source: .detected)
         XCTAssertEqual(refused.documents.count, 1)
+        XCTAssertEqual(refused.revealed, [url])
+    }
+
+    func testAPanePdfPathOpensAtItsModeSizeAndRevealsWhenItCannot() {
+        let session = Session(initialCwd: NSTemporaryDirectory())
+        let pane = bareSurface()
+        pane.session = session
+        let url = URL(fileURLWithPath: "/tmp/spec.pdf", isDirectory: false)
+
+        let shown = recordLinks(mode: .overlay75, overlayOpens: true)
+        pane.openLink("/tmp/spec.pdf", intent: .normal, source: .detected)
+        XCTAssertEqual(shown.pdfs.map(\.0), [url])
+        XCTAssertEqual(shown.pdfs.map(\.1), [session.id])
+        XCTAssertEqual(shown.pdfs.map(\.2), [75])
+        XCTAssertTrue(shown.revealed.isEmpty)
+
+        let refused = recordLinks(mode: .overlay, overlayOpens: false)
+        pane.openLink("file:///tmp/spec.pdf", intent: .normal, source: .detected)
+        XCTAssertEqual(refused.pdfs.count, 1)
         XCTAssertEqual(refused.revealed, [url])
     }
 

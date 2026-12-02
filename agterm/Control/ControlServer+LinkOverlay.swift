@@ -2,6 +2,33 @@ import Foundation
 import agtermCore
 
 extension ControlServer {
+    /// installLinkOpeners points the clicked-link page routes at this server.
+    func installLinkOpeners() {
+        LinkOpener.shared.overlay = { [weak self] url, session, percent in
+            self?.openLinkOverlay(url, session: session, sizePercent: percent) ?? false
+        }
+        LinkOpener.shared.image = { [weak self] url, session, done in
+            guard let self else { return done(false) }
+            openImageLink(url, session: session, completion: done)
+        }
+        LinkOpener.shared.markdown = { [weak self] url, session, percent, done in
+            guard let self else { return done(false) }
+            openMarkdownLink(url, session: session, sizePercent: percent, completion: done)
+        }
+        LinkOpener.shared.text = { [weak self] link, done in
+            guard let self else { return done(false) }
+            openTextLink(link, completion: done)
+        }
+        LinkOpener.shared.document = { [weak self] url, session, percent, done in
+            guard let self else { return done(false) }
+            openDocumentLink(url, session: session, sizePercent: percent, completion: done)
+        }
+        LinkOpener.shared.pdf = { [weak self] url, session, percent, done in
+            guard let self else { return done(false) }
+            openPdfLink(url, session: session, sizePercent: percent, completion: done)
+        }
+    }
+
     /// openLinkOverlay shows a clicked link as a browsing page over its session, at `sizePercent` or full size
     /// when nil, and says whether it did.
     /// A HUD on the session and a zoomed terminal in its window both refuse it up front: the store would

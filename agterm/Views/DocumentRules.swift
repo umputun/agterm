@@ -5,7 +5,7 @@ import WebKit
 @MainActor
 final class DocumentRules {
     static let shared = DocumentRules()
-    static let unavailable = "the network filter for a clicked html page could not be installed"
+    static let unavailable = "the network filter for this page could not be installed"
     // content-blocker patterns have no alternation, so each scheme gets its own rule
     private static let source = "[" + ["^https?://", "^wss?://", "^ftps?://"]
         .map { #"{"trigger":{"url-filter":"\#($0)"},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"

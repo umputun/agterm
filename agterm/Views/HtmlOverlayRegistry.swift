@@ -223,13 +223,13 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var closeRequested = false
     // an image, markdown, text or document page reads its file off the main actor; a result is applied only while this still
     // counts the load that started it, so a close or a newer reload drops a slow read's late result
-    private var textLoad = 0
+    var textLoad = 0
     // navigations show() started, with their load: an older navigation cannot change the current load state
     private var builtNavigations: [(navigation: WKNavigation, load: Int)] = []
     private(set) var textPage: TextPageBridge?
     private let storageFailure: String?
     private let replica: HtmlReplicaLink?
-    private let images: ImagePageSource?
+    let staged: StagedPageSource?
     private let revision: HtmlReplicaRevision
     /// usesSavedStore is true for a page built on the saved browser store.
     let usesSavedStore: Bool
@@ -238,7 +238,11 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
          browser: any HtmlBrowser, sharing: any HtmlSharing, storage: Storage, replica: HtmlReplicaLink? = nil) {
         id = overlay.id
         self.replica = replica
-        images = overlay.source.kind == .image ? ImagePageSource(pageID: overlay.id) : nil
+        staged = switch overlay.source.kind {
+        case .image: StagedPageSource(pageID: overlay.id, segment: "image")
+        case .pdf: StagedPageSource(pageID: overlay.id, segment: "pdf")
+        default: nil
+        }
         let revision = HtmlReplicaRevision()
         revision.value = overlay.reloadRevision
         self.revision = revision
@@ -262,8 +266,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         // the page's own scripts only; the theme user script and app evaluation run either way
         configuration.defaultWebpagePreferences.allowsContentJavaScript = overlay.javascript
-        if let images {
-            configuration.setURLSchemeHandler(HtmlPageSchemeHandler(pageID: overlay.id, source: images.source), forURLScheme: HtmlPageSchemeHandler.scheme)
+        if let staged {
+            configuration.setURLSchemeHandler(HtmlPageSchemeHandler(pageID: overlay.id, source: staged.source), forURLScheme: HtmlPageSchemeHandler.scheme)
         } else if case .replica = overlay.source, let replica {
             var source: HtmlPageSchemeHandler.Source = { path in try await replica.fetch(path, revision) }
             if overlay.markdownLinks != nil { source = MarkdownPageSource.replicaLinkSource(replica, revision: revision) }
@@ -285,6 +289,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         super.init()
         installScripts()
+        applyPdfAppearance()
         if bridged {
             let handler = HtmlOverlayBridgeHandler()
             handler.page = self
@@ -340,8 +345,16 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard theme != self.theme else { return }
         self.theme = theme
         installScripts()
+        applyPdfAppearance()
         if let textPage { return textPage.loadDocument(fresh: false) }
         if styled { reloadShown() }
+    }
+
+    // WebKit's pdf view paints its margin from the view's appearance, never from page CSS, and repaints when it
+    // changes; the pages stay the author's paper
+    private func applyPdfAppearance() {
+        guard overlay.source.kind == .pdf else { return }
+        webView.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
     }
 
     // one set, because removing user scripts removes them all: the theme, the markdown or text renderer, and on a file
@@ -430,7 +443,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .file: return true
         case .replica(_, .html): return linked
         case .replica: return false
-        case .url, .image, .markdown, .text, .document, .unreadable: return false
+        case .url, .image, .markdown, .text, .document, .pdf, .unreadable: return false
         }
     }
 
@@ -469,6 +482,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             if case .markdown = overlay.source { return OverlayHtmlError.markdownInOverlay }
             if case .text = overlay.source { return OverlayHtmlError.textInOverlay }
             if case .document = overlay.source { return OverlayHtmlError.documentInOverlay }
+            if case .pdf = overlay.source { return OverlayHtmlError.pdfInOverlay }
             guard let url = browserURL else { return OverlayHtmlError.unreadablePage }
             guard browser.open(url) else { return OverlayHtmlError.noBrowser }
         case .finder:
@@ -501,7 +515,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func close() {
         webView.fileDrop?.close()
         textLoad += 1
-        images?.clear()
+        staged?.clear()
         builtNavigations.removeAll()
         textPage?.stop()
         endPrompt()
@@ -519,10 +533,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     // a file page without a grant and an image, text or document page, or a markdown page without a link grant, are
     // loaded from text: they sit at about:blank and cannot navigate, so the file they came from is both the current
-    // page and what the user is looking at
+    // page and what the user is looking at; a pdf page shows only its staged bytes, so it reloads from its file too
     private var textLoaded: Bool {
         switch overlay.source {
-        case .file(_, nil), .image, .text, .document: return true
+        case .file(_, nil), .image, .text, .document, .pdf: return true
         case .markdown: return overlay.markdownLinks == nil
         case .replica(_, let content): return content != .html && overlay.markdownLinks == nil
         default: return false
@@ -553,6 +567,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .replica(let path, .image):
             guard replica != nil else { return fail(OverlayHtmlError.remoteFile) }
             loadImage { [weak self] in await self?.replicaImage(path) ?? .failure(ReplicaContentFailure(message: OverlayHtmlError.remoteFile)) }
+        case .replica(let path, .pdf):
+            guard replica != nil else { return fail(OverlayHtmlError.remoteFile) }
+            loadPdf { [weak self] in await self?.replicaPdf(path) ?? .failure(ReplicaContentFailure(message: OverlayHtmlError.remoteFile)) }
         case .replica(let path, let content):
             guard replica != nil else { return fail(OverlayHtmlError.remoteFile) }
             textLoad += 1
@@ -580,6 +597,12 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .text:
             textPage?.loadDocument(fresh: true)
         case .document(let path): loadBuilt { DocumentProbe.load(path: path) }
+        case .pdf(let path):
+            loadPdf {
+                await Task.detached(priority: .userInitiated) {
+                    PdfPage.read(path: path).mapError { ReplicaContentFailure(message: $0.description) }
+                }.value
+            }
         case .unreadable(let reason): fail(reason)
         }
     }
@@ -597,38 +620,16 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    private typealias ImageRead = Result<(mimeType: String, data: Data), ReplicaContentFailure>
-
-    private func loadImage(_ read: @escaping @MainActor () async -> ImageRead) {
-        textLoad += 1
-        let load = textLoad
-        Task { @MainActor [weak self] in
-            let image = await read()
-            guard let self, textLoad == load else { return }
-            switch image {
-            case .failure(let failure): fail(failure.message)
-            case .success(let image):
-                guard let url = images?.stage(image.data, mimeType: image.mimeType, load: load) else { return fail(OverlayHtmlError.remoteFile) }
-                await show(ImagePage.html(src: url.absoluteString), load: load)
-            }
-        }
+    func show(_ html: String, load: Int) async {
+        await show(load: load) { $0.loadHTMLString(html, baseURL: nil) }
     }
 
-    // the origin already judged the file, but the bytes are probed again here, since the channel checks no pixel count
-    private func replicaImage(_ path: String) async -> ImageRead {
-        let fetched = await fetchReplica(path, limit: ImagePage.maxBytes,
-                                         local: (ImageFile.Failure.tooLarge(path).description, ImageFile.Failure.unreadable(path).description))
-        guard case .success(let data) = fetched else { return fetched.map { _ in ("", Data()) } }
-        return await Task.detached(priority: .userInitiated) {
-            ImageProbe.probe(data, path: path).map { ($0.mimeType, data) }.mapError { ReplicaContentFailure(message: $0.description) }
-        }.value
-    }
-
-    private func show(_ html: String, load: Int) async {
-        let filtered = overlay.source.kind != .document ? true : await DocumentRules.shared.install(on: webView.configuration.userContentController)
+    func show(load: Int, _ start: (WKWebView) -> WKNavigation?) async {
+        let filtered = [.document, .pdf].contains(overlay.source.kind)
+            ? await DocumentRules.shared.install(on: webView.configuration.userContentController) : true
         guard textLoad == load else { return }
         guard filtered else { return fail(DocumentRules.unavailable) }
-        if let navigation = webView.loadHTMLString(html, baseURL: nil) { builtNavigations.append((navigation, load)) }
+        if let navigation = start(webView) { builtNavigations.append((navigation, load)) }
     }
 
     private func isStale(_ navigation: WKNavigation?) -> Bool {
@@ -642,14 +643,14 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         return stale
     }
 
-    private typealias ReplicaContentFailure = HtmlReplicaLink.ReadFailure
+    typealias ReplicaContentFailure = HtmlReplicaLink.ReadFailure
 
     // the origin already judged these files, but the bytes are judged again here as a local file's would be, since
     // a file can change between the origin's check and this fetch
     private func replicaContentPage(path: String, content: ReplicaContent) async -> Result<String, ReplicaContentFailure> {
         switch content {
-        // an html page and a picture load through the scheme handler, a text page through its bridge
-        case .html, .text, .image:
+        // an html page, a picture and a pdf load through the scheme handler, a text page through its bridge
+        case .html, .text, .image, .pdf:
             return .failure(ReplicaContentFailure(message: OverlayHtmlError.remoteFile))
         case .markdown:
             let fetched = await fetchReplica(path, limit: MarkdownPage.maxBytes,
@@ -700,8 +701,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    private func fetchReplica(_ path: String, limit: Int,
-                              local: (tooLarge: String, unreadable: String)) async -> Result<Data, ReplicaContentFailure> {
+    func fetchReplica(_ path: String, limit: Int,
+                      local: (tooLarge: String, unreadable: String)) async -> Result<Data, ReplicaContentFailure> {
         guard let replica else { return .failure(ReplicaContentFailure(message: local.unreadable)) }
         return await replica.read(path, revision: revision, limit: limit, local: local)
     }
@@ -711,7 +712,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var browserURL: URL? {
         switch overlay.source {
         case .unreadable: return nil
-        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path):
+        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let original):
             let shown = overlay.browse ? shownURL : webView.url
@@ -767,12 +768,15 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var pageURL: URL? {
         if overlay.browse, case .url(let source) = overlay.source { return shownURL ?? source }
         if textLoaded, case .file(let path, _) = overlay.source { return URL(fileURLWithPath: path) }
+        // a pdf page's scheme address names its staged load, never the file
+        if case .pdf(let path) = overlay.source { return URL(fileURLWithPath: path) }
+        if case .replica(let path, .pdf) = overlay.source { return URL(fileURLWithPath: path) }
         if overlay.markdownLinks != nil, let shownURL { return URL(fileURLWithPath: shownURL.path) }
         // a replica's scheme address names this Mac's page id; what it shows is that path on the other Mac
         if let url = webView.url, url.scheme == HtmlSource.replicaScheme { return URL(fileURLWithPath: url.path) }
         if let url = webView.url, url.scheme != "about" { return url }
         switch overlay.source {
-        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path):
+        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let url): return url
         case .unreadable: return nil
@@ -857,9 +861,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         fail(nsError.localizedDescription)
     }
 
-    private func fail(_ message: String) {
+    func fail(_ message: String) {
         loadPending = false
-        images?.clear()
+        staged?.clear()
         store?.setHtmlLoadState(id, state: .failed, error: message)
     }
 

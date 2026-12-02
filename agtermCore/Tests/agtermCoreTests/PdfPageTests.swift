@@ -52,6 +52,21 @@ struct PdfPageTests {
         #expect(throws: PdfPage.Failure.tooLarge(file.path)) { try PdfPage.check(path: file.path).get() }
     }
 
+    @Test func readReturnsTheWholeCheckedFile() throws {
+        let file = dir.appendingPathComponent("doc.pdf")
+        let bytes = Data("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n".utf8)
+        try bytes.write(to: file)
+        #expect(try PdfPage.read(path: file.path).get() == bytes)
+    }
+
+    @Test func readRefusesWhatCheckRefuses() throws {
+        let fake = dir.appendingPathComponent("fake.pdf")
+        try Data("<html>".utf8).write(to: fake)
+        let missing = dir.appendingPathComponent("gone.pdf").path
+        #expect(throws: PdfPage.Failure.notPdf(fake.path)) { try PdfPage.read(path: fake.path).get() }
+        #expect(throws: PdfPage.Failure.unreadable(missing)) { try PdfPage.read(path: missing).get() }
+    }
+
     @Test func aMissingFileOrADirectoryIsUnreadable() {
         let missing = dir.appendingPathComponent("gone.pdf").path
         #expect(throws: PdfPage.Failure.unreadable(missing)) { try PdfPage.check(path: missing).get() }

@@ -111,6 +111,21 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         XCTAssertEqual(after, "1 of 2")
     }
 
+    func testEscapeClosesAShownPdfPage() async throws {
+        let overlay = HtmlOverlay(source: .pdf(path: try writePDF("spec.pdf", pages: 2)))
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let (page, window) = try shown(overlay)
+        defer { window.orderOut(nil) }
+        window.makeKeyAndOrderFront(nil)
+        try await waitFor("loaded") { self.current?.loadState == .loaded }
+        window.makeFirstResponder(page.webView)
+        let responder = try XCTUnwrap(window.firstResponder as? NSView)
+        XCTAssertTrue(responder === page.webView || responder.isDescendant(of: page.webView), "the pdf view keeps the keyboard")
+
+        try sendEscape(to: window)
+        try await waitFor("the pdf page closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
+    }
+
     func testEscapeKeepsAViewerWhoseFocusMovedBeforeWebKitAnswered() async throws {
         let (overlay, page, window) = try await shownViewer("a.txt", "alpha\n")
         defer { window.orderOut(nil) }
