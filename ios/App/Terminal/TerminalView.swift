@@ -45,6 +45,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     private weak var screen: TerminalScreen?
     private var fitted: (cols: Int, rows: Int)?
     private var dragged: CGFloat = 0
+    // taken as the menu opens: output arriving while it is up can scroll the selected rows away
+    private var copied: String?
     private lazy var menu = UIEditMenuInteraction(delegate: self)
 
     override init(frame: CGRect) {
@@ -118,13 +120,15 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
-        guard canvas.selection != nil else { return nil }
+        guard let selection = canvas.selection, let terminal = canvas.terminal else { return nil }
+        copied = selection.text(in: terminal.frame())
         return UIMenu(children: [UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }])
     }
 
-    private func copySelection() {
-        guard let selection = canvas.selection, let terminal = canvas.terminal else { return }
-        UIPasteboard.general.string = selection.text(in: terminal.frame())
+    func copySelection() {
+        guard let copied else { return }
+        UIPasteboard.general.string = copied
+        self.copied = nil
         canvas.selection = nil
     }
 }

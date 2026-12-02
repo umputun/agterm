@@ -17,7 +17,7 @@ struct TerminalScreenTests {
 
         #expect(screen.terminal.cols == 30)
         #expect(screen.terminal.rows == 10)
-        #expect(!screen.terminal.plainText().contains("old"))
+        #expect(!TerminalSelection(anchor: .init(x: 0, y: 0), end: .init(x: 29, y: 9)).text(in: screen.terminal.frame()).contains("old"))
         #expect(titles == ["new"])
         #expect(replies == 1)
     }

@@ -124,7 +124,7 @@ final class AgentQuestionRunner: @unchecked Sendable {
             guard steps.allSatisfy(Self.fits) else { return nil }
             var answers: [String] = []
             for (index, step) in steps.enumerated() {
-                answers.append(try Self.answer(try ask(step), to: call.questions[index]))
+                answers.append(try answer(step, to: call.questions[index]))
             }
             if answers.count > 1 { _ = try ask(review(answers)) }
             return try call.decision(answers: answers)
@@ -170,6 +170,19 @@ final class AgentQuestionRunner: @unchecked Sendable {
         let ask = PendingAsk(id: UUID().uuidString, title: args.title ?? "", message: args.message, buttons: args.buttons ?? [],
                              defaultID: args.defaultButton, form: .choices(form), cancelID: args.cancelButton)
         return PresentationAsk(ask, pane: .identity(UUID()), owner: .max, offer: .max).fitsFrames()
+    }
+
+    /// answer asks one step, again with the reason when a checkbox question comes back with nothing picked or typed:
+    /// Claude takes an empty answer as no answer, which would send it and the answers already given back to Claude.
+    private func answer(_ step: ControlArgs, to question: AgentQuestionCall.Question) throws -> String {
+        var asked = step
+        while true {
+            let result = try ask(asked)
+            guard question.multiple, (result.selected ?? []).isEmpty, (result.text ?? "").isEmpty else {
+                return try Self.answer(result, to: question)
+            }
+            asked.message = (step.message ?? "") + "\nPick at least one, or choose In Claude."
+        }
     }
 
     private static func answer(_ result: ControlAskResult, to question: AgentQuestionCall.Question) throws -> String {

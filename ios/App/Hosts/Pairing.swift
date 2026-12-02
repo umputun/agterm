@@ -1,5 +1,6 @@
 import agtermCore
 import Foundation
+import LocalAuthentication
 import NIOSSH
 import Observation
 
@@ -135,6 +136,10 @@ final class Pairing {
         case LinkError.keyRefused:
             state = .keyRefused
         case LinkError.presenceNeeded:
+            state = .presenceNeeded
+        case _ where (error as NSError).domain == LAError.errorDomain:
+            // the Secure Enclave refused a grant still cached, as HostLink handles it
+            keys.forget()
             state = .presenceNeeded
         case LinkError.hostKeyNotInCode(let presented):
             state = .hostKeyNotInCode(presented: presented)

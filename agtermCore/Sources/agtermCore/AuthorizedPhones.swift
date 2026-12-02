@@ -132,7 +132,7 @@ public struct AuthorizedPhones: Sendable {
     }
 
     /// add installs `key` under `name`, creating `~/.ssh` and the file when missing.
-    public func add(_ key: PhoneKey, name: String, now: Date = Date()) throws -> Addition {
+    func add(_ key: PhoneKey, name: String, now: Date = Date()) throws -> Addition {
         let name = Self.cleanName(name)
         guard !name.isEmpty else { throw Failure.emptyName }
         guard let target = try resolve(creating: true) else { throw Failure.io("cannot create \(file.path)") }
@@ -179,7 +179,7 @@ public struct AuthorizedPhones: Sendable {
 
     /// cleanName drops control characters, whitespace and quotes: the name ends agterm's marker comment, which must stay
     /// one unquoted field for the entry to read back as agterm's.
-    public static func cleanName(_ name: String) -> String {
+    static func cleanName(_ name: String) -> String {
         let dropped = CharacterSet.controlCharacters.union(.whitespacesAndNewlines).union(CharacterSet(charactersIn: "\"'`‘’“”"))
         return String(String.UnicodeScalarView(name.unicodeScalars.filter { !dropped.contains($0) }))
     }

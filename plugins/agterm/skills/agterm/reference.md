@@ -294,15 +294,17 @@ the read side of `font --pane`; each omitted when that pane isn't realized. `fon
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
 `font --pane left` writes); only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
-of `{id, kind, active, visible, backedByZmx?, lead?, reconnect?, attachEnded?, paneID?, pendingMessages?, remote?}` where `kind` is
+of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
-Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it. `paneID` is the surface's
+Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
+`device` is `iphone` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
 stable token, the value `--pane-id` takes; it follows the terminal through a swap and is omitted for an
 overlay or a pane whose surface is not created yet. In Live mode a split hidden since a relaunch reports it
 while its program runs. That id names the pane even before its surface exists: `msg` and `zmx kill --pane-id` reach it,
 and a command that needs a surface refuses it until the surface exists. `pendingMessages` counts the messages waiting in the
 pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
-next ask, overlay or page goes to an attached Mac (see Remote sessions), omitted otherwise. `lead` is `leader`, `follower`
+next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
+takes its next ask without it. `lead` is `leader`, `follower`
 or `unowned`: whether this Mac's window size is the one the pane's program sees. A pane that does not
 lead is covered. Absent until the pane's terminal reports one (see Remote sessions).
 `attachEnded` is `true` while a remote pane shows the "SESSION on HOST ended" panel, omitted otherwise.

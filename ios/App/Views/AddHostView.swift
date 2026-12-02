@@ -48,13 +48,13 @@ struct KeyStepView: View {
                 }
             }
             Section("On the host") {
-                Label("On a Mac: open agterm's Settings ▸ Phones ▸ Add Phone…, paste the key and press Install.",
-                      systemImage: "1.circle")
-                Label("On a server: run `agtermctl phone add` and paste the key.", systemImage: "2.circle")
-                Label("The host then shows a pairing code. Scan it on the next step.", systemImage: "3.circle")
+                Label("On a Mac: open agterm's Settings ▸ Phones ▸ Add Phone…, paste the key and press Install. On the next step, scan the code it shows.",
+                      systemImage: "desktopcomputer")
+                Label("On a server: run `agtermctl phone add --json`, paste the key and press Return. On the next step, enter the server's address and one of its key fingerprints from that output.",
+                      systemImage: "server.rack")
             }
             Section {
-                NavigationLink("Next: scan the host") { ScanStepView(model: model, done: done) }
+                NavigationLink("Next: pair with the host") { ScanStepView(model: model, done: done) }
                     .disabled(!hasKey)
                     .accessibilityIdentifier("add-next")
             }
@@ -89,7 +89,7 @@ struct ScanStepView: View {
                                 .frame(height: 300)
                                 .listRowInsets(EdgeInsets())
                         } footer: {
-                            Text("Scan the pairing code the host shows after installing the key.")
+                            Text("Scan the pairing code a Mac shows after installing the key.")
                         }
                     } else {
                         Section {
@@ -106,7 +106,7 @@ struct ScanStepView: View {
                 }
             }
         }
-        .navigationTitle("Scan the host")
+        .navigationTitle("Pair with the host")
         .sheet(isPresented: $manual) {
             ManualCodeView { code in
                 manual = false

@@ -1,5 +1,6 @@
 import agtermCore
 import Foundation
+import LocalAuthentication
 import NIOSSH
 import Testing
 @testable import agterm
@@ -81,6 +82,19 @@ struct PairingTests {
         #expect(server.seen.connections == 0)
     }
 
+    @Test func aGrantTheSecureEnclaveRefusesAsksForFaceIDAgainAndDropsTheCachedOne() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey])
+        defer { server.stop() }
+        keys.refusal = LAError(.authenticationFailed)
+        let pairing = pairing(code(server))
+
+        pairing.start()
+
+        #expect(await eventually { pairing.state == .presenceNeeded })
+        #expect(keys.forgotten == 1)
+        #expect(store.hosts.isEmpty)
+    }
+
     @Test func aHostThatAcceptsAfterCancelSavesNothing() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey])
         defer { server.stop() }
@@ -92,7 +106,7 @@ struct PairingTests {
         pairing.cancel()
         server.releaseAuth()
 
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(await eventually { server.seen.openConnections == 0 })
         #expect(store.hosts.isEmpty)
         #expect(pairing.state == .connecting)
     }

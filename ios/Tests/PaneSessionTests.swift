@@ -684,6 +684,49 @@ struct PaneSessionTests {
         #expect(harness.pane.phase == .reconnecting)
     }
 
+    @Test func aSwitchToAPaneTheMacClosedReturnsToItsRunningSiblingWithoutClaimingIt() async {
+        let harness = Harness(panes: 2)
+        await harness.live()
+        let first = harness.attach
+        let shown = harness.session.panes[0]
+        let switching = Task { await harness.pane.switchPane(to: harness.session.panes[1].identity) }
+        await settle()
+        first.role("follower", 2)
+        await switching.value
+        harness.connect()
+        #expect(harness.attaches.count == 2)
+        var row = harness.session
+        row.panes.removeLast()
+        harness.pane.catalog(row)
+        harness.lookup = .found(row)
+
+        harness.attach.end(.exit(1))
+        await settle()
+
+        #expect(harness.pane.pane.identity == shown.identity)
+        #expect(harness.attaches.count == 3)
+        #expect(harness.attach.argv.joined(separator: " ").contains(shown.daemon))
+        #expect(!harness.attach.claims)
+        #expect(harness.attach.reclaim == nil)
+        harness.attach.role("follower", 3)
+        #expect(harness.pane.phase == .takenBack)
+    }
+
+    @Test func aShownPaneReplacedByAPaneItNeverListedEndsTheSession() async {
+        let harness = Harness()
+        await harness.live()
+        var row = harness.session
+        row.panes[0].identity = UUID()
+        harness.pane.catalog(row)
+        harness.lookup = .found(row)
+
+        harness.attach.end(.exit(1))
+        await settle()
+
+        #expect(harness.pane.phase == .gone)
+        #expect(harness.attaches.count == 1)
+    }
+
     @Test(arguments: [ExitCase.sameDaemon, .otherDaemon, .held, .ended, .missing, .unknown])
     func anExitIsJudgedByAFreshCatalog(_ exit: ExitCase) async {
         let harness = Harness()

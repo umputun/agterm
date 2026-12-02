@@ -369,6 +369,7 @@ final class ManualSleep: Sendable {
 final class FakeKeys: KeySource {
     let key = P256.Signing.PrivateKey()
     var declines = false
+    var refusal: Error?
     private(set) var asked = 0
     private(set) var forgotten = 0
 
@@ -377,6 +378,7 @@ final class FakeKeys: KeySource {
     func signingKey() async throws -> NIOSSHPrivateKey {
         asked += 1
         if declines { throw LinkError.presenceNeeded }
+        if let refusal { throw refusal }
         return NIOSSHPrivateKey(p256Key: key)
     }
 

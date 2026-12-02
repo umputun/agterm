@@ -120,7 +120,6 @@ final class VTerminal {
         ghostty_terminal_scroll_viewport(terminal, behavior)
     }
 
-    var cursorKeys: Bool { mode(1) }
     var bracketedPaste: Bool { mode(2004) }
 
     var alternateScreen: Bool {
@@ -192,22 +191,6 @@ final class VTerminal {
         var output = [CChar](repeating: 0, count: max(size, 1))
         guard ghostty_paste_encode(&input, input.count, bracketed, &output, output.count, &size) == GHOSTTY_SUCCESS else { return nil }
         return Data(output[0..<size].map { UInt8(bitPattern: $0) })
-    }
-
-    /// plainText is the scrollback and screen as text, the shape `session text` reads.
-    func plainText() -> String {
-        var options = GhosttyFormatterTerminalOptions()
-        options.size = MemoryLayout<GhosttyFormatterTerminalOptions>.size
-        options.emit = GHOSTTY_FORMATTER_FORMAT_PLAIN
-        options.trim = true
-        var formatter: GhosttyFormatter?
-        guard ghostty_formatter_terminal_new(nil, &formatter, terminal, options) == GHOSTTY_SUCCESS else { return "" }
-        defer { ghostty_formatter_free(formatter) }
-        var buffer: UnsafeMutablePointer<UInt8>?
-        var length = 0
-        guard ghostty_formatter_format_alloc(formatter, nil, &buffer, &length) == GHOSTTY_SUCCESS, let buffer else { return "" }
-        defer { ghostty_free(nil, buffer, length) }
-        return String(decoding: UnsafeBufferPointer(start: buffer, count: length), as: UTF8.self)
     }
 
     /// frame reads the viewport into cells.

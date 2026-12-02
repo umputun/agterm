@@ -19,4 +19,20 @@ struct TerminalViewTests {
         let fit = TerminalGrid.fit(CGSize(width: 393, height: 600), cell: host.canvas.cell)
         #expect(grids == ["\(fit.cols)x\(fit.rows)"])
     }
+
+    @Test func copyTakesTheSelectionAsTheMenuOpenedWhenOutputScrollsItAway() {
+        let host = TerminalHost()
+        let terminal = VTerminal(cols: 20, rows: 3)
+        terminal.feed(Data("first\r\nsecond\r\nthird".utf8))
+        host.canvas.terminal = terminal
+        host.canvas.selection = TerminalSelection(anchor: .init(x: 0, y: 0), end: .init(x: 4, y: 0))
+        _ = host.editMenuInteraction(UIEditMenuInteraction(delegate: host), menuFor: UIEditMenuConfiguration(identifier: nil, sourcePoint: .zero),
+                                     suggestedActions: [])
+
+        terminal.feed(Data("\r\nfourth".utf8))
+        host.copySelection()
+
+        #expect(UIPasteboard.general.string == "first")
+        #expect(host.canvas.selection == nil)
+    }
 }

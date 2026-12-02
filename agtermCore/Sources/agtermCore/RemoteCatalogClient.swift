@@ -21,7 +21,6 @@ public final class RemoteCatalogClient {
     private let sleep: Sleep
     private let now: () -> Date
     private let pool: SshConnectionPool?
-    private let activity: Bool
     private var link: RemotePresentationLink?
     private var generation = 0
     private var attempt = 0
@@ -31,13 +30,11 @@ public final class RemoteCatalogClient {
     private var watchdog: Task<Void, Never>?
     private var lastFrame = Date.distantPast
 
-    /// With `activity` the catalog carries each session's context and status.
     public init(mirror: RemoteCatalogMirror, transport: any RemotePresentationTransport, runner: @escaping Runner,
-                pool: SshConnectionPool? = nil, activity: Bool = false,
+                pool: SshConnectionPool? = nil,
                 sleep: @escaping Sleep = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
                 now: @escaping () -> Date = Date.init) {
         self.pool = pool
-        self.activity = activity
         self.mirror = mirror
         host = mirror.host
         self.transport = transport
@@ -103,8 +100,7 @@ public final class RemoteCatalogClient {
         lastFrame = now()
         link = transport.open(argv, onLine: { [weak self] line in self?.receive(line, generation: current) },
                               onClose: { [weak self] reason in self?.closed(reason, generation: current) })
-        send(.hello(CatalogHello(version: CatalogCodec.version, pageRows: true, window: mirror.originWindow?.uuidString,
-                                 activity: activity ? true : nil)))
+        send(.hello(CatalogHello(version: CatalogCodec.version, pageRows: true, window: mirror.originWindow?.uuidString)))
         startWatchdog()
     }
 

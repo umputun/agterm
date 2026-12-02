@@ -273,7 +273,36 @@ struct AgentQuestionTests {
         for answer in [Self.picked("7"), Self.picked(), Self.picked("0", "1"), Self.picked("0", text: "also")] {
             #expect(try runner(Self.payload([Self.question()]), host: Host([answer])).run() == nil)
         }
-        #expect(try runner(Self.payload([Self.question(multiple: true)]), host: Host([Self.picked()])).run() == nil)
+    }
+
+    @Test func anEmptyCheckboxAnswerAsksTheSameQuestionAgainWithTheReason() throws {
+        let host = Host([Self.picked(), Self.picked(), Self.picked("1")])
+        let output = try runner(Self.payload([Self.question("Which?", multiple: true)]), host: host).run()
+
+        #expect(try answers(output) == ["Which?": "Linux"])
+        #expect(host.opens.count == 3)
+        #expect(host.opens[2].message == host.opens[1].message)
+        #expect(host.opens[1].title == host.opens[0].title)
+        #expect(host.opens[1].choices == host.opens[0].choices)
+        #expect(host.opens[1].token == "lead")
+        #expect(host.opens[1].message == "Claude Code\nPick at least one, or choose In Claude.")
+        #expect(host.cancels.isEmpty)
+    }
+
+    @Test func anEmptyCheckboxAnswerKeepsTheAnswersAlreadyGiven() throws {
+        let host = Host([Self.picked("0"), Self.picked(), Self.picked("1"), Self.picked()])
+        let output = try runner(Data(Self.twoQuestions.utf8), host: host).run()
+
+        #expect(try answers(output) == ["Where should the build run?": "Mac", "Which docs need updates?": "site docs"])
+        #expect(host.opens.count == 4)
+        #expect(host.opens[2].message == "Claude Code · 2 of 2\nPick at least one, or choose In Claude.")
+    }
+
+    @Test func aLeaseLostBeforeTheRepeatedQuestionLeavesItToClaude() throws {
+        let host = Host([Self.picked()])
+        host.refuseOpenAt = 2
+        #expect(try runner(Self.payload([Self.question(multiple: true)]), host: host).run() == nil)
+        #expect(host.opens.count == 2)
     }
 
     @Test func aPaneIsNeeded() {

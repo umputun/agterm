@@ -13,7 +13,6 @@ struct VTerminalTests {
 
         terminal.feed(Data("\u{1b}[?1h".utf8))
 
-        #expect(terminal.cursorKeys)
         #expect(text(terminal.encode(key)) == application)
     }
 
