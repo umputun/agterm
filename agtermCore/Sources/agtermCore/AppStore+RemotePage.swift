@@ -70,7 +70,9 @@ extension AppStore {
         if recipient == nil, !headless { return .local }
         let shows = recipient.map { presenterShows(source, log: overlay.textLog != nil, accepts: overlay.acceptFiles, owner: $0) } ?? false
         if case .forwarded = source, recipient != nil, !shows { return .loopback }
-        if !shows, !headless { return .unsupported }
+        // a headless origin holds a page for a viewer to come, but a click belongs to the viewer that sent it, and a held
+        // slot with no owner never expires
+        if !shows, !headless || options.forwarded { return .unsupported }
         let token = UUID().uuidString
         let size = pane == nil ? options.sizePercent.map { min(100, max(1, $0)) } : nil
         let points = size == nil ? OverlayPointSize() : options.points

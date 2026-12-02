@@ -104,12 +104,14 @@
 - Modify: `agtermCore/Sources/AgtermServerKit/ServerStreams.swift`, `agtermCore/Sources/AgtermServerKit/ServerActions+Overlay.swift`
 - Modify tests: `agtermTests/ControlServerForwardedClickTests.swift`, `ControlServerPageServeTests.swift`, `HtmlOverlayRegistryTests.swift`, `agtermCore/Tests/AgtermServerTests/ServerStreamsTests.swift`, `ServerActionsOverlayTests.swift`
 
-- [ ] write failing tests: a forwarded `.pdf` click from a presenter listing `page.pdf` opens a pdf page whose bytes come over the page channel; a presenter without `page.pdf` gets a refusal, not a dropped stream; a forwarded click on a missing `.pdf` is refused `notFound`; the viewer re-checks `%PDF-` before staging and fails the page otherwise; a replica pdf page's strip and `page` name the origin file
-- [ ] write failing tests in `ControlServerPageServeTests`: `contentBody` serves a pdf page's file as `application/pdf`, refuses non-PDF bytes and an oversize file, and a bridge request on a pdf page's channel is refused `this page has no bridge`
-- [ ] write failing tests: agterm-server's `receiveLinkClick` and `checkedPage` accept a `.pdf` file under the cap with the signature, refuse a missing one `notFound` and refuse the rest, same as the Mac origin
-- [ ] write failing tests: an `open *.pdf` rule runs on a copied remote PDF, and a remote PDF over the cap follows the built-in page rules
-- [ ] implement the origin, viewer and agterm-server paths until the tests pass, including `.pdf` in the `present` guards at `ControlServer+ForwardedClick.swift:31` and `ServerStreams.swift:332` (both `default: break`, so the compiler does not force them)
-- [ ] run the touched test classes and `swift test --filter` for AgtermServerKit - must pass before Task 4
+- [x] write failing tests: a forwarded `.pdf` click from a presenter listing `page.pdf` opens a pdf page whose bytes come over the page channel; a presenter without `page.pdf` gets a refusal, not a dropped stream; a forwarded click on a missing `.pdf` is refused `notFound`; the viewer re-checks `%PDF-` before staging and fails the page otherwise; a replica pdf page's strip and `page` name the origin file
+- [x] write failing tests in `ControlServerPageServeTests`: `contentBody` serves a pdf page's file as `application/pdf`, refuses non-PDF bytes and an oversize file, and a bridge request on a pdf page's channel is refused `this page has no bridge`
+- [x] write failing tests: agterm-server's `receiveLinkClick` and `checkedPage` accept a `.pdf` file under the cap with the signature, refuse a missing one `notFound` and refuse the rest, same as the Mac origin
+- [x] write failing tests: an `open *.pdf` rule runs on a copied remote PDF, and a remote PDF over the cap follows the built-in page rules
+- [x] implement the origin, viewer and agterm-server paths until the tests pass, including `.pdf` in the `present` guards at `ControlServer+ForwardedClick.swift:31` and `ServerStreams.swift:332` (both `default: break`, so the compiler does not force them)
+- [x] run the touched test classes and `swift test --filter` for AgtermServerKit - must pass before Task 4
+- ➕ the origin and viewer arms landed with Task 2 (the forwarded-click `.pdf` arm and the replica load), so these tests pinned existing code rather than failing first
+- ➕ agterm-server held a forwarded click the clicking viewer could not show (pdf, document) in an unowned slot that never expired, refusing every later click in the session; `openRemotePage` now refuses a forwarded click there `notOpened` as a Mac origin does, while a CLI open still waits for a viewer (approved by Eugene)
 
 ### Task 4: Control API, docs and gates
 

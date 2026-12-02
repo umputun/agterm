@@ -60,9 +60,9 @@ final class ControlServerForwardedClickTests: XCTestCase {
     func testEachPageKindAClickNamesOpensOnThePresenterAndNothingHere() async throws {
         let (store, session) = try addSession()
         let presenter = try present(session)
-        let files = try ["a.md", "b.txt", "c.html"].map { try write($0, "# a\n") } + [try writePNG()]
+        let files = try ["a.md", "b.txt", "c.html"].map { try write($0, "# a\n") } + [try write("d.pdf", "%PDF-1.4\n"), try writePNG()]
         let sources: [(String) -> PresentationPageSource] = [
-            { .markdown(path: $0) }, { .text(path: $0, line: nil) }, { .document(path: $0) },
+            { .markdown(path: $0) }, { .text(path: $0, line: nil) }, { .document(path: $0) }, { .pdf(path: $0) },
         ]
 
         for (index, file) in files.enumerated() {
@@ -74,7 +74,7 @@ final class ControlServerForwardedClickTests: XCTestCase {
         for (file, source) in zip(files, sources) {
             XCTAssertTrue(presenter.requests.contains { $0.source == source(file) }, file)
         }
-        XCTAssertTrue(presenter.requests.contains { if case .image(let path, _, _) = $0.source { path == files[3] } else { false } })
+        XCTAssertTrue(presenter.requests.contains { if case .image(let path, _, _) = $0.source { path == files[4] } else { false } })
         XCTAssertTrue(presenter.refusals.isEmpty)
         XCTAssertNil(session.htmlOverlay)
     }
@@ -159,6 +159,31 @@ final class ControlServerForwardedClickTests: XCTestCase {
         XCTAssertEqual(presenter.refusals, cases.map(\.2))
         XCTAssertTrue(presenter.requests.isEmpty)
         XCTAssertNil(session.htmlOverlay)
+    }
+
+    func testAPdfClickThePresenterCannotShowOrTheOriginRefusesIsRefusedAndOpensNothing() async throws {
+        let (_, session) = try addSession()
+        let older = try present(session, pdf: false)
+        click(try write("spec.pdf", "%PDF-1.4\n"), in: session, pane: session.paneIdentity)
+        try await waitUntil { !older.refusals.isEmpty }
+        XCTAssertEqual(older.refusals, [.notOpened])
+        XCTAssertTrue(older.requests.isEmpty)
+
+        let (_, other) = try addSession()
+        let presenter = try present(other)
+        let cases: [(String, RemoteLinkRefusal)] = [
+            (stateDir.appendingPathComponent("gone.pdf").path, .notFound), (try write("fake.pdf", "<html>"), .notOpened),
+        ]
+        for (raw, _) in cases {
+            let before = presenter.refusals.count
+            click(raw, in: other, pane: other.paneIdentity)
+            try await waitUntil { presenter.refusals.count == before + 1 }
+        }
+
+        XCTAssertEqual(presenter.refusals, cases.map(\.1))
+        XCTAssertTrue(presenter.requests.isEmpty)
+        XCTAssertNil(session.htmlOverlay)
+        XCTAssertNil(other.htmlOverlay)
     }
 
     func testAClickIntoABusySlotIsRefused() async throws {
@@ -352,6 +377,26 @@ final class ControlServerForwardedClickTests: XCTestCase {
         XCTAssertFalse(server.claimPageServe(snapshot.token).ok)
     }
 
+    func testAPdfAnOpenRuleTakesIsOfferedAndOneOverThePageCapFollowsThePageRules() async throws {
+        let (_, session) = try addSession()
+        let presenter = try present(session, snapshots: true)
+        _ = try write("spec.pdf", "%PDF-1.4\n")
+        let big = try write("big.pdf", "%PDF-1.4\n")
+        let handle = try XCTUnwrap(FileHandle(forWritingAtPath: big))
+        try handle.truncate(atOffset: UInt64(PdfPage.maxBytes + 1))
+        try handle.close()
+
+        clickForSnapshot("./spec.pdf", in: session, click: UUID(), openers: ["*.pdf"])
+        try await waitUntil { !presenter.snapshots.isEmpty }
+        XCTAssertEqual(presenter.snapshots.map(\.name), ["spec.pdf"])
+
+        clickForSnapshot("./big.pdf", in: session, click: UUID(), openers: ["*.pdf"])
+        try await waitUntil { !presenter.refusals.isEmpty }
+        XCTAssertEqual(presenter.refusals, [.notOpened])
+        XCTAssertEqual(presenter.snapshots.count, 1)
+        XCTAssertTrue(presenter.requests.isEmpty)
+    }
+
     func testAnOfferNobodyClaimsExpiresOnTheServersClock() async throws {
         let (_, session) = try addSession()
         let presenter = try present(session, snapshots: true)
@@ -406,13 +451,14 @@ final class ControlServerForwardedClickTests: XCTestCase {
                                      forSession: session.id, from: holder)
     }
 
-    private func present(_ session: Session, liveText: Bool = false, snapshots: Bool = false) throws -> Presenter {
+    private func present(_ session: Session, liveText: Bool = false, snapshots: Bool = false, pdf: Bool = true) throws -> Presenter {
         for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) { lead(.follower, pane: pane) }
         server.attachPresentationHub()
         let sink = Presenter()
         let kinds = PresentationHub.pageKinds + [PresentationHub.pageContentKind, PresentationHub.pageDocumentKind,
                                                  PresentationHub.linkClickKind, PresentationHub.pageLinksKind]
             + (liveText ? [PresentationHub.pageTextKind] : []) + (snapshots ? [PresentationHub.linkSnapshotKind] : [])
+            + (pdf ? [PresentationHub.pagePdfKind] : [])
         let id = try server.presentationHub.subscribe(
             session: session.id, hello: PresentationHello(version: 1, kinds: kinds, mode: .presenter), sink: sink
         ) { PresentationSnapshot(status: nil, hud: nil) }
