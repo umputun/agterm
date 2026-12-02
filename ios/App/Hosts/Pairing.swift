@@ -122,10 +122,9 @@ final class Pairing {
               let result = try? await Deadline.bounded(timing.run, sleep: timing.sleep, error: .timedOut("run"), {
                   try await parent.run(command)
               }),
-              result.status == 0,
-              let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)), response.ok
+              case .serves(let kind) = Host.Kind.probe(status: result.status, stdout: result.stdout)
         else { return nil }
-        return response.result?.macCatalog == nil ? .server : .mac
+        return kind
     }
 
     private func failed(_ error: Error) {

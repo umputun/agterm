@@ -83,3 +83,22 @@ final class HostStore {
         hosts = next
     }
 }
+
+extension Host.Kind {
+    /// Probe is what a host's `agtermctl version` says about the sessions it serves.
+    enum Probe: Equatable {
+        case serves(Host.Kind)
+        /// cannotServe is an agterm that answered without a catalog to offer.
+        case cannotServe
+        case noAnswer
+    }
+
+    /// probe reads `version`: agterm-server advertises `versions`, a Mac serving its windows `macCatalog` alone.
+    static func probe(status: Int32, stdout: String) -> Probe {
+        guard status == 0, let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(stdout.utf8)), response.ok
+        else { return .noAnswer }
+        if response.result?.versions != nil { return .serves(.server) }
+        if response.result?.macCatalog != nil { return .serves(.mac) }
+        return .cannotServe
+    }
+}

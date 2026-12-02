@@ -24,11 +24,10 @@ final class SSHParent: Sendable {
     /// hostKey is the key the host presented and the check accepted.
     let hostKey: NIOSSHPublicKey
     private let channel: Channel
-    private let group: MultiThreadedEventLoopGroup
+    private let ended = NIOLockedValueBox(false)
 
-    private init(channel: Channel, group: MultiThreadedEventLoopGroup, hostKey: NIOSSHPublicKey) {
+    private init(channel: Channel, hostKey: NIOSSHPublicKey) {
         self.channel = channel
-        self.group = group
         self.hostKey = hostKey
     }
 
@@ -37,7 +36,8 @@ final class SSHParent: Sendable {
     static func connect(to target: SSHTarget, key: NIOSSHPrivateKey, check: HostCheck,
                         deadline: TimeInterval, sleep: @escaping RemoteCatalogClient.Sleep) async throws -> SSHParent {
         let (host, port, user) = (target.host, target.port, target.user)
-        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+        // one group for the app: a group stopped with its connection strands every later call on its channels
+        let group = MultiThreadedEventLoopGroup.singleton
         let hostCheck = HostKeyCheck(check)
         let handshake = group.next().makePromise(of: Void.self)
         let offer = OfferKey(user: user, key: key) { handshake.fail(LinkError.keyRefused) }
@@ -66,10 +66,9 @@ final class SSHParent: Sendable {
                 }
             }
             guard let presented = hostCheck.presented else { throw LinkError.closed("no host key") }
-            return SSHParent(channel: channel, group: group, hostKey: presented)
+            return SSHParent(channel: channel, hostKey: presented)
         } catch {
             late.abandon()
-            try? await group.shutdownGracefully()
             throw error
         }
     }
@@ -81,6 +80,7 @@ final class SSHParent: Sendable {
     /// Abandoning `gate` (or cancelling the task) settles the open at once, and a child the host confirms after that
     /// closes without sending its pty or exec request.
     func openChild(command: String, pty: Bool, events: ChildEvents, gate: LateChannel) async throws -> Channel {
+        guard !ended.withLockedValue({ $0 }) else { throw LinkError.closed("the connection closed") }
         let promise = channel.eventLoop.makePromise(of: Channel.self)
         gate.waits(for: promise)
         let opened = channel.pipeline.handler(type: NIOSSHHandler.self).flatMap { ssh -> EventLoopFuture<Channel> in
@@ -123,17 +123,16 @@ final class SSHParent: Sendable {
         }
     }
 
+    /// close ends the connection; a channel open after this is refused.
     func close() {
+        ended.withLockedValue { $0 = true }
         channel.close(promise: nil)
-        group.shutdownGracefully { _ in }
     }
 
-    /// shutdown closes the connection and returns once it has closed; waiting on `closed` after `close` never ends,
-    /// since its event loop is already shut down.
+    /// shutdown closes the connection and returns once it has closed.
     func shutdown() async {
-        channel.close(promise: nil)
+        close()
         try? await channel.closeFuture.get()
-        try? await group.shutdownGracefully()
     }
 }
 

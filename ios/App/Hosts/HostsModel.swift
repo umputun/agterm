@@ -9,6 +9,7 @@ import SwiftUI
 final class HostsModel {
     let store: HostStore
     private(set) var links: [Host.ID: HostLink] = [:]
+    private(set) var sessions: [Host.ID: HostSessions] = [:]
 
     @ObservationIgnored private var keySource: DeviceKeySource?
     @ObservationIgnored private weak var enrolling: Pairing?
@@ -44,6 +45,7 @@ final class HostsModel {
         case .background:
             foreground = false
             for link in links.values { link.suspend() }
+            for served in sessions.values { served.pause() }
             enrolling?.suspend()
         default:
             break
@@ -52,6 +54,7 @@ final class HostsModel {
 
     func remove(_ host: Host) throws {
         links[host.id]?.suspend()
+        sessions[host.id]?.forget()
         try store.remove(host.id)
         sync()
     }
@@ -61,12 +64,17 @@ final class HostsModel {
         for id in links.keys where !store.hosts.contains(where: { $0.id == id }) {
             links[id]?.suspend()
             links[id] = nil
+            sessions[id]?.pause()
+            sessions[id] = nil
         }
         for host in store.hosts where links[host.id] == nil {
             guard let keys = try? keys() else { continue }
             let store = store
             let link = HostLink(host: host, keys: keys) { seen in try? store.update(host.id) { $0.lastSeen = seen } }
+            let served = HostSessions(hostID: host.id, link: link, store: store)
+            link.onConnected = { [weak served] in served?.connected() }
             links[host.id] = link
+            sessions[host.id] = served
             if foreground { link.start() }
         }
     }

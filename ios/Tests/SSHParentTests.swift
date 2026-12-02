@@ -100,6 +100,17 @@ struct SSHParentTests {
         await #expect(throws: LinkError.refused("exec")) { try await parent.run(try command("nope")) }
     }
 
+    @Test func aClosedConnectionRefusesAChannelInsteadOfQueueingOnItsStoppedLoop() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey])
+        defer { server.stop() }
+        let parent = try await connect(server, check: .pinned(server.hostKey.publicKey))
+
+        parent.close()
+
+        await #expect(throws: LinkError.closed("the connection closed")) { try await parent.run(try command("late")) }
+        #expect(server.seen.channelOpens == 0)
+    }
+
     @Test(arguments: [true, false])
     func aRunCancelledBeforeItsCommandIsSentEndsAtOnceAndNeverSendsIt(holdingPTY: Bool) async throws {
         let server = try TestSSHServer(accept: [keys.publicKey])
