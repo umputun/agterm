@@ -9,8 +9,13 @@ struct HostsModelTests {
     let service = "com.umputun.agterm.ios.tests.\(UUID().uuidString)"
     let store = HostStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json"))
 
-    private func model() -> HostsModel {
-        HostsModel(store: store, loadKey: { [service] in try DeviceKey.loadOrCreate(service: service) })
+    private func model(holdBackground: @escaping HostsModel.BackgroundHold = { work, finish in
+        Task { @MainActor in
+            await work()
+            finish()
+        }
+    }) -> HostsModel {
+        HostsModel(store: store, loadKey: { [service] in try DeviceKey.loadOrCreate(service: service) }, holdBackground: holdBackground)
     }
 
     private func removeKey() {
@@ -64,6 +69,85 @@ struct HostsModelTests {
         #expect(await eventually { link.state == .connected })
         #expect(server.seen.connections == 3)
         model.scene(.background)
+    }
+
+    private func shown(_ model: HostsModel) async throws -> (TestSSHServer, HostLink, PaneSession) {
+        let version = #"{"ok":true,"result":{"versions":{"server":"1","protocol":1,"catalog":1}}}"#
+        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) { $0.contains("version") ? .exit(stdout: version, status: 0) : .stream }
+        try store.add(Host(name: "studio", address: "127.0.0.1", port: server.port, user: "me",
+                           hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: .server))
+        model.sync()
+        model.scene(.active)
+        let id = store.hosts[0].id
+        let sessions = try #require(model.sessions[id])
+        let link = try #require(model.links[id])
+        #expect(await eventually { sessions.feeds.count == 1 && server.streamsOpened == 1 })
+        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
+        let pane = CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)
+        let row = CatalogSession(fields: CatalogFixture.session("a").fields, panes: [pane])
+        server.emit(CatalogFixture.text([CatalogFixture.hello(), .snapshot(CatalogFixture.snapshot([CatalogFixture.workspace("w", [row])]))]))
+        #expect(await eventually { sessions.feed?.snapshot != nil })
+        let shown = try #require(sessions.openPane(row.id))
+        return (server, link, shown)
+    }
+
+    @Test func backgroundingHandsTheShownPaneBackBeforeTheLinkGoes() async throws {
+        defer { removeKey() }
+        var held: [(() async -> Void, () -> Void)] = []
+        let model = model { held.append(($0, $1)) }
+        let (server, link, pane) = try await shown(model)
+        defer { server.stop() }
+
+        model.scene(.background)
+        #expect(held.count == 1)
+        #expect(link.state == .connected)
+
+        await held[0].0()
+        #expect(!pane.isLeaving)
+        held[0].1()
+        #expect(link.state == .idle)
+    }
+
+    @Test func aReturnToTheFrontBeforeTheHandBackStartsLeavesThePaneAndTheCatalogRunning() async throws {
+        defer { removeKey() }
+        var held: [(() async -> Void, () -> Void)] = []
+        let model = model { held.append(($0, $1)) }
+        let (server, link, pane) = try await shown(model)
+        defer { server.stop() }
+        let sessions = try #require(model.sessions[store.hosts[0].id])
+        #expect(await eventually { server.streamsOpened == 2 })
+
+        model.scene(.background)
+        model.scene(.active)
+        await held[0].0()
+        held[0].1()
+        await pane.resume()
+        try await Task.sleep(for: .milliseconds(200))
+
+        #expect(link.state == .connected)
+        #expect(sessions.feeds.allSatisfy { !$0.idle })
+        #expect(server.streamsOpened == 2)
+        link.suspend()
+    }
+
+    @Test func aReturnToTheFrontDuringTheHandBackReopensThePaneAndKeepsTheCatalog() async throws {
+        defer { removeKey() }
+        var held: [(() async -> Void, () -> Void)] = []
+        let model = model { held.append(($0, $1)) }
+        let (server, link, _) = try await shown(model)
+        defer { server.stop() }
+        let sessions = try #require(model.sessions[store.hosts[0].id])
+        #expect(await eventually { server.streamsOpened == 2 })
+
+        model.scene(.background)
+        await held[0].0()
+        model.scene(.active)
+        held[0].1()
+
+        #expect(link.state == .connected)
+        #expect(sessions.feeds.allSatisfy { !$0.idle })
+        #expect(await eventually { server.streamsOpened == 3 })
+        link.suspend()
     }
 
     @Test func backgroundingDuringTheKindProbeShowsTheHostPairedWithItsKindUnknown() async throws {

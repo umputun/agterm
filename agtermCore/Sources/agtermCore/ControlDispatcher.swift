@@ -400,6 +400,10 @@ public struct ControlDispatcher {
         case .sessionSwap:
             return await actions.swapSessionPanes(request.target, window: request.args?.window)
         case .sessionLead:
+            // a pane identity rides in the same selector, so a host that predates it refuses it as an invalid pane
+            if let identity = request.args?.pane.flatMap(UUID.init(uuidString:)) {
+                return actions.takeSessionLead(request.target, window: request.args?.window, identity: identity)
+            }
             switch parseSurfacePane(request.args?.pane) {
             case .pane(let pane): return actions.takeSessionLead(request.target, window: request.args?.window, pane: pane)
             case .rejected(let rejection): return rejection

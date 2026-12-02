@@ -14,9 +14,17 @@ struct ChildEvents: Sendable {
     var closed: @Sendable (Int32?) -> Void
 }
 
-/// ChildHandler runs one command on a session channel. It asks for a pty first when wanted and sends exec only after
-/// the pty was granted, so a command never starts without the terminal it asked for. A channel whose gate was abandoned
-/// closes instead of sending either request.
+/// PtyGrid is a terminal size in cells.
+struct PtyGrid: Equatable, Sendable {
+    var cols: Int
+    var rows: Int
+
+    static let standard = PtyGrid(cols: 80, rows: 24)
+}
+
+/// ChildHandler runs one command on a session channel. It asks for a pty of `grid` first when wanted and sends exec only
+/// after the pty was granted, so a command never starts without the terminal it asked for. A channel whose gate was
+/// abandoned closes instead of sending either request.
 final class ChildHandler: ChannelDuplexHandler {
     typealias InboundIn = SSHChannelData
     typealias OutboundIn = ByteBuffer
@@ -24,18 +32,18 @@ final class ChildHandler: ChannelDuplexHandler {
 
     private enum Step { case pty, exec, running }
 
-    static let ptySize = (cols: 80, rows: 24)
-
     private let command: String
     private let pty: Bool
+    private let grid: PtyGrid
     private let events: ChildEvents
     private let gate: LateChannel
     private var step = Step.exec
     private var status: Int32?
 
-    init(command: String, pty: Bool, events: ChildEvents, gate: LateChannel) {
+    init(command: String, pty: Bool, grid: PtyGrid = .standard, events: ChildEvents, gate: LateChannel) {
         self.command = command
         self.pty = pty
+        self.grid = grid
         self.events = events
         self.gate = gate
     }
@@ -56,8 +64,8 @@ final class ChildHandler: ChannelDuplexHandler {
         if pty {
             step = .pty
             let request = SSHChannelRequestEvent.PseudoTerminalRequest(
-                wantReply: true, term: "xterm-256color", terminalCharacterWidth: Self.ptySize.cols,
-                terminalRowHeight: Self.ptySize.rows, terminalPixelWidth: 0, terminalPixelHeight: 0, terminalModes: .init([:]))
+                wantReply: true, term: "xterm-256color", terminalCharacterWidth: grid.cols,
+                terminalRowHeight: grid.rows, terminalPixelWidth: 0, terminalPixelHeight: 0, terminalModes: .init([:]))
             context.triggerUserOutboundEvent(request, promise: nil)
         } else {
             sendExec(context: context)
@@ -121,5 +129,12 @@ extension Channel {
         var buffer = allocator.buffer(capacity: data.count)
         buffer.writeBytes(data)
         writeAndFlush(buffer, promise: nil)
+    }
+
+    /// resize tells the command's pty its new size.
+    func resize(_ grid: PtyGrid) {
+        let change = SSHChannelRequestEvent.WindowChangeRequest(terminalCharacterWidth: grid.cols, terminalRowHeight: grid.rows,
+                                                                terminalPixelWidth: 0, terminalPixelHeight: 0)
+        triggerUserOutboundEvent(change, promise: nil)
     }
 }

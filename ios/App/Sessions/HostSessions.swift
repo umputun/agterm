@@ -33,6 +33,8 @@ final class HostSessions {
 
     /// maxFeeds is the catalog share of one connection's channels.
     static let maxFeeds = 5
+    /// lookupDeadline bounds the wait for a fresh catalog after an attach exited.
+    static let lookupDeadline: TimeInterval = 5
 
     let hostID: Host.ID
     private(set) var availability = Availability.waiting
@@ -44,6 +46,10 @@ final class HostSessions {
     private(set) var folded: Set<UUID> = []
     /// listFailed is a Mac whose windows were listed before but not the last time; the old list stays.
     private(set) var listFailed = false
+    /// pane is the session shown on the phone, one at a time: a connection has one attach and one presentation slot.
+    private(set) var pane: PaneSession?
+    /// notice says why the last session opened from the list did not open.
+    var notice: String?
 
     @ObservationIgnored private let link: HostLink
     @ObservationIgnored private let store: HostStore
@@ -51,6 +57,8 @@ final class HostSessions {
     @ObservationIgnored private let sleep: RemoteCatalogClient.Sleep
     @ObservationIgnored private var recent: [UUID] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var waiters: [UUID?: [Once<CatalogSnapshot>]] = [:]
+    @ObservationIgnored private var switching: Task<Void, Never>?
 
     init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
          sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) }) {
@@ -77,6 +85,64 @@ final class HostSessions {
     /// connected loads what the host serves after its connection came up, and starts every feed over.
     func connected() {
         load(restart: true)
+        pane?.connected()
+    }
+
+    /// openPane shows `id` from the selected catalog, after the pane shown before it has left.
+    func openPane(_ id: UUID) -> PaneSession? {
+        notice = nil
+        if let pane, pane.sessionID == id, pane.phase != .closed, !pane.isLeaving { return pane }
+        guard let host = store.hosts.first(where: { $0.id == hostID }), let kind, let feed, let snapshot = feed.snapshot,
+              let session = Self.session(id, in: snapshot), session.fields.lifecycle == .live, !session.panes.isEmpty,
+              session.panes.allSatisfy({ $0.held != true }) else { return nil }
+        let window = feed.window
+        let environment = PaneEnvironment(
+            attach: { [link] argv, grid, output, end in link.attach(argv, grid: grid, onStart: {}, onOutput: output, onEnd: end) },
+            transport: link.transport(.presentation),
+            run: { [link] argv, deadline in await link.run(argv, deadline: deadline) },
+            lookup: { [weak self] fresh in await self?.lookup(id, window: window, fresh: fresh) ?? .unknown },
+            connected: { [link] in link.state == .connected },
+            sleep: sleep)
+        let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address, kind: kind),
+                               environment: environment)
+        let previous = pane
+        pane = next
+        let before = switching
+        switching = Task {
+            await before?.value
+            await previous?.close()
+            next.open()
+        }
+        return next
+    }
+
+    /// closePane leaves `shown`, and forgets it unless another session replaced it.
+    func closePane(_ shown: PaneSession) async {
+        await shown.close()
+        if pane === shown { pane = nil }
+    }
+
+    /// lookup reads `id` from the catalog of `window`; `fresh` subscribes again and waits for the next snapshot.
+    func lookup(_ id: UUID, window: UUID?, fresh: Bool) async -> CatalogLookup {
+        guard let feed = feeds.first(where: { $0.window == window }) else { return .unknown }
+        var snapshot = feed.snapshot
+        if fresh {
+            let waiter = Once<CatalogSnapshot>()
+            waiters[window, default: []].append(waiter)
+            feed.connected()
+            Task { [sleep] in
+                await sleep(Self.lookupDeadline)
+                waiter.fire(nil)
+            }
+            snapshot = await waiter.wait()
+            waiters[window]?.removeAll { $0 === waiter }
+        }
+        guard let snapshot else { return .unknown }
+        return Self.session(id, in: snapshot).map(CatalogLookup.found) ?? .missing
+    }
+
+    private static func session(_ id: UUID, in snapshot: CatalogSnapshot) -> CatalogSession? {
+        snapshot.workspaces.lazy.flatMap(\.sessions).first { $0.id == id }
     }
 
     /// reload lists a Mac's windows again, keeping the feeds that still apply.
@@ -209,7 +275,14 @@ final class HostSessions {
         let address = store.hosts.first { $0.id == hostID }?.address ?? ""
         return CatalogFeed(window: window, host: address, transport: link.transport(.catalog), sleep: sleep,
                            events: .init(windowClosed: { [weak self] in self?.reload() },
-                                         snapshot: { [weak self] snapshot in self?.prune(window, snapshot) }))
+                                         snapshot: { [weak self] snapshot in self?.updated(window, snapshot) }))
+    }
+
+    /// updated follows each snapshot of a catalog: waiting lookups, the shown pane's row and the folds.
+    private func updated(_ window: UUID?, _ snapshot: CatalogSnapshot) {
+        for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.fire(snapshot) }
+        if let pane, pane.window == window, let session = Self.session(pane.sessionID, in: snapshot) { pane.catalog(session) }
+        prune(window, snapshot)
     }
 
     /// prune drops fold entries for workspaces a fresh snapshot of that same catalog no longer has.

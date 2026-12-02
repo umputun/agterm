@@ -1,0 +1,135 @@
+import agtermCore
+import SwiftUI
+
+/// PaneView is screens 4 to 9: a session's pane opening, live, taken back on the Mac, switched between split panes and
+/// reconnecting. Leaving the screen hands the pane back. A session that never opened goes back to the list with the
+/// reason.
+struct PaneView: View {
+    let pane: PaneSession
+    let sessions: HostSessions
+    @State private var keyboard = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if pane.panes.count > 1 { switcher }
+            if pane.phase == .reconnecting {
+                Label("Reconnecting… input paused.", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.callout)
+                    .frame(maxWidth: .infinity)
+                    .padding(6)
+                    .background(Color.orange)
+                    .foregroundStyle(.black)
+                    .accessibilityIdentifier("pane-reconnecting")
+            }
+            ZStack {
+                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen) { pane.grid(cols: $0, rows: $1) }
+                    .opacity(pane.phase == .live ? 1 : 0.35)
+                if pane.phase == .opening { ProgressView().controlSize(.large) }
+                if let card { card.padding() }
+            }
+            KeyRow(screen: pane.screen, keyboard: $keyboard)
+        }
+        .background(Color.black)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(pane.name).font(.headline)
+                    Text(subtitle).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Close", action: close)
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityIdentifier("pane-menu")
+            }
+        }
+        .onChange(of: pane.phase) { _, phase in
+            guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
+            sessions.notice = reason
+            dismiss()
+        }
+        .onDisappear { [pane, sessions] in Task { await sessions.closePane(pane) } }
+    }
+
+    private var subtitle: String {
+        guard let status = pane.status, status.status != .idle else { return "\(pane.host.name) · idle" }
+        if status.pane == .scratch { return "\(pane.host.name) · in scratch, open on the host" }
+        return "\(pane.host.name) · \(status.status.rawValue)"
+    }
+
+    private var switcher: some View {
+        Picker("Pane", selection: Binding(get: { pane.pane.identity }, set: { id in Task { await pane.switchPane(to: id) } })) {
+            ForEach(Array(pane.panes.enumerated()), id: \.element.identity) { index, item in
+                Text(label(index, item)).tag(item.identity)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(6)
+        .disabled(pane.isLeaving)
+        .accessibilityIdentifier("pane-switch")
+    }
+
+    private func label(_ index: Int, _ item: CatalogPane) -> String {
+        let side = pane.axis == "horizontal" ? (index == 0 ? "Top" : "Bottom") : (index == 0 ? "Left" : "Right")
+        return pane.asking == item.identity ? "\(side) ◆" : side
+    }
+
+    private var card: PaneCard? {
+        switch pane.phase {
+        case .takenBack:
+            PaneCard(title: "\(pane.name) is in use on the Mac", action: "Take back", close: close) { pane.takeBack() }
+        case .gone:
+            PaneCard(title: "\(pane.name) ended on \(pane.host.name)", close: close)
+        case .needsUpdate:
+            PaneCard(title: "Update agterm on \(pane.host.name) to use this session from the phone", close: close)
+        case .unknown:
+            PaneCard(title: "Could not tell whether \(pane.name) is still running", action: "Retry", close: close) { pane.retry() }
+        case .failed(let reason):
+            PaneCard(title: reason, action: "Retry", close: close) { pane.retry() }
+        default:
+            nil
+        }
+    }
+
+    private func close() {
+        dismiss()
+    }
+
+    /// openFailure is the reason the list shows for a session that never opened.
+    static func openFailure(_ phase: PaneSession.Phase, pane: PaneSession) -> String? {
+        switch phase {
+        case .failed(let reason): reason
+        case .gone: "\(pane.name) ended on \(pane.host.name)."
+        case .needsUpdate: "Update agterm on \(pane.host.name) to use its sessions from the phone."
+        case .unknown: "Could not tell whether \(pane.name) is still running."
+        default: nil
+        }
+    }
+}
+
+/// PaneCard says why the pane is not live, with Close and the one action that can change it.
+private struct PaneCard: View {
+    let title: String
+    var action: String?
+    let close: () -> Void
+    var run: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.headline)
+            HStack {
+                Button("Close", action: close)
+                Spacer()
+                if let action { Button(action, action: run).bold() }
+            }
+        }
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier("pane-card")
+    }
+}

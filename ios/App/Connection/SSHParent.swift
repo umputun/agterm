@@ -79,7 +79,8 @@ final class SSHParent: Sendable {
     /// openChild opens a session channel whose handler runs `command`; it fails when the host refuses the channel.
     /// Abandoning `gate` (or cancelling the task) settles the open at once, and a child the host confirms after that
     /// closes without sending its pty or exec request.
-    func openChild(command: String, pty: Bool, events: ChildEvents, gate: LateChannel) async throws -> Channel {
+    func openChild(command: String, pty: Bool, grid: PtyGrid = .standard, events: ChildEvents,
+                   gate: LateChannel) async throws -> Channel {
         guard !ended.withLockedValue({ $0 }) else { throw LinkError.closed("the connection closed") }
         let promise = channel.eventLoop.makePromise(of: Channel.self)
         gate.waits(for: promise)
@@ -90,7 +91,8 @@ final class SSHParent: Sendable {
             }
             ssh.createChannel(promise, channelType: .session) { child, _ in
                 child.eventLoop.makeCompletedFuture {
-                    try child.pipeline.syncOperations.addHandler(ChildHandler(command: command, pty: pty, events: events, gate: gate))
+                    try child.pipeline.syncOperations.addHandler(ChildHandler(command: command, pty: pty, grid: grid, events: events,
+                                                                                   gate: gate))
                 }
             }
             return promise.futureResult

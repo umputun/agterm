@@ -112,6 +112,9 @@ public protocol ControlActions {
     /// Take the lead of a pane's zmx daemon for this Mac, as a key press on the pane's cover does. The
     /// default below keeps existing hosts source-compatible.
     func takeSessionLead(_ target: String?, window: String?, pane: StatusPane?) -> ControlResponse
+    /// Take the lead of the pane whose stable identity is `identity`, wherever it sits in the session now, so a
+    /// caller that holds the pane across a swap or a promotion never takes the one that replaced it in its slot.
+    func takeSessionLead(_ target: String?, window: String?, identity: UUID) -> ControlResponse
     func scratchSession(_ target: String?, window: String?, mode: String?, command: String?) -> ControlResponse
     /// Selection-aware entry point: `follow` selects the target when showing its scratch. Its default
     /// delegates to the original method so an existing conformer keeps its own selection behavior.

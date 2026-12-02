@@ -2,6 +2,7 @@ import agtermCore
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 /// HostsModel ties the host store to one live link per host and follows the app between foreground and background.
 @MainActor
@@ -14,11 +15,19 @@ final class HostsModel {
     @ObservationIgnored private var keySource: DeviceKeySource?
     @ObservationIgnored private weak var enrolling: Pairing?
     @ObservationIgnored private var foreground = false
+    @ObservationIgnored private var sceneChanges = 0
     @ObservationIgnored private let loadKey: () throws -> DeviceKey
+    @ObservationIgnored private let holdBackground: BackgroundHold
 
-    init(store: HostStore, loadKey: @escaping () throws -> DeviceKey = { try DeviceKey.loadOrCreate() }) {
+    /// BackgroundHold runs work after the app left the screen, then `finish` once the work ended or the time ran out.
+    typealias BackgroundHold = @MainActor (_ work: @escaping @MainActor () async -> Void,
+                                           _ finish: @escaping @MainActor () -> Void) -> Void
+
+    init(store: HostStore, loadKey: @escaping () throws -> DeviceKey = { try DeviceKey.loadOrCreate() },
+         holdBackground: @escaping BackgroundHold = HostsModel.backgroundTask) {
         self.store = store
         self.loadKey = loadKey
+        self.holdBackground = holdBackground
         sync()
     }
 
@@ -35,20 +44,55 @@ final class HostsModel {
     }
 
     /// scene keeps the links up only while the app is in front. An inactive scene, as under a Face ID or permission
-    /// prompt, keeps whatever attempt is running; backgrounding ends it, and coming back starts one fresh.
+    /// prompt, keeps whatever attempt is running; backgrounding ends it, and coming back starts one fresh. A shown pane
+    /// is handed back before its link goes, and a return to the front in the meantime keeps the link.
     func scene(_ phase: ScenePhase) {
         switch phase {
         case .active:
             foreground = true
+            sceneChanges += 1
             for link in links.values { link.start() }
             enrolling?.resume()
+            for pane in sessions.values.compactMap(\.pane) { Task { await pane.resume() } }
         case .background:
             foreground = false
-            for link in links.values { link.suspend() }
-            for served in sessions.values { served.pause() }
+            sceneChanges += 1
+            let change = sceneChanges
             enrolling?.suspend()
+            let panes = sessions.values.compactMap(\.pane)
+            guard !panes.isEmpty else { return suspendLinks() }
+            holdBackground({ [weak self] in
+                for pane in panes {
+                    guard let self, change == sceneChanges else { return }
+                    await pane.leave()
+                }
+            }, { [weak self] in
+                guard let self, change == sceneChanges else { return }
+                suspendLinks()
+            })
         default:
             break
+        }
+    }
+
+    /// suspendLinks ends every catalog stream and connection; a return to the front starts them again.
+    private func suspendLinks() {
+        for served in sessions.values { served.pause() }
+        for link in links.values { link.suspend() }
+    }
+
+    /// backgroundTask asks UIKit for the time `work` needs; when it runs out first, `finish` runs anyway.
+    static func backgroundTask(_ work: @escaping @MainActor () async -> Void, _ finish: @escaping @MainActor () -> Void) {
+        let done = Once<Void>()
+        let task = UIApplication.shared.beginBackgroundTask(withName: "agterm.handback") { done.fire(()) }
+        Task { @MainActor in
+            Task { @MainActor in
+                await work()
+                done.fire(())
+            }
+            await done.wait()
+            finish()
+            UIApplication.shared.endBackgroundTask(task)
         }
     }
 

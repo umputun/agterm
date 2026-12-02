@@ -57,6 +57,7 @@ final class MockControlActions: ControlActions {
         case sessionSplitClose(target: String?, window: String?)
         case sessionSwap(target: String?, window: String?)
         case sessionLead(target: String?, window: String?, pane: StatusPane?)
+        case sessionLeadIdentity(target: String?, window: String?, identity: UUID)
         case sessionScratch(target: String?, window: String?, String?, command: String?, follow: Bool)
         case sessionFocus(target: String?, window: String?, String?)
         case sessionResize(target: String?, window: String?, ControlSplitResize)
@@ -504,6 +505,11 @@ final class MockControlActions: ControlActions {
 
     func takeSessionLead(_ target: String?, window: String?, pane: StatusPane?) -> ControlResponse {
         calls.append(.sessionLead(target: target, window: window, pane: pane))
+        return ControlResponse(ok: true, result: ControlResult(id: "session-id"))
+    }
+
+    func takeSessionLead(_ target: String?, window: String?, identity: UUID) -> ControlResponse {
+        calls.append(.sessionLeadIdentity(target: target, window: window, identity: identity))
         return ControlResponse(ok: true, result: ControlResult(id: "session-id"))
     }
 
