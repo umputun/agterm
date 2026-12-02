@@ -57,10 +57,10 @@ public enum BoundedFile {
         }
     }
 
-    /// readPrefix returns the first `count` bytes of the regular file at `path`, whatever its length now; nil when it
-    /// holds fewer.
-    public static func readPrefix(path: String, count: Int) -> Result<Data?, Failure> {
-        withDescriptor(path: path, maxBytes: nil) { fd, _ in .success(readFully(fd, offset: 0, count: count)) }
+    /// readPrefix returns the first `count` bytes of the regular file at `path`, any length unless `maxBytes` caps it;
+    /// nil when it holds fewer.
+    public static func readPrefix(path: String, count: Int, maxBytes: Int? = nil) -> Result<Data?, Failure> {
+        withDescriptor(path: path, maxBytes: maxBytes) { fd, _ in .success(readFully(fd, offset: 0, count: count)) }
     }
 
     /// readTail returns the last `maxBytes` of the regular file at `path` plus the byte before them, which tells

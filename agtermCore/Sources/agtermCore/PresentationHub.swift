@@ -80,7 +80,7 @@ public final class PresentationHub {
 
     /// The frame kinds this origin can produce.
     public static let supportedKinds = ["status", "hud", "notify", "message", "mail", "context", "info", "layout", "sound", askFormKind, askOtherKind,
-                                        overlayPointsKind, pageContentKind, pageDocumentKind, pageLinksKind, statusShapesKind,
+                                        overlayPointsKind, pageContentKind, pageDocumentKind, pagePdfKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind]
@@ -123,6 +123,8 @@ public final class PresentationHub {
     public static let pageContentKind = "page.content"
     /// pageDocumentKind advertises the clicked-HTML document page source.
     public static let pageDocumentKind = "page.document"
+    /// pagePdfKind advertises the PDF page source.
+    public static let pagePdfKind = "page.pdf"
     /// pageLinksKind advertises a markdown page that follows its links under `PresentationPage.markdownLinks`; an older
     /// presenter would fetch the original spelling and `.md` pictures, so it is handed the page without links.
     public static let pageLinksKind = "page.links"

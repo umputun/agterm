@@ -128,6 +128,7 @@ extension AppStore {
         if accepts, !hub.supports(PresentationHub.pageAcceptKind, owner: owner) { return false }
         if source.isContent, !hub.supports(PresentationHub.pageContentKind, owner: owner) { return false }
         if case .document = source { return hub.supports(PresentationHub.pageDocumentKind, owner: owner) }
+        if case .pdf = source { return hub.supports(PresentationHub.pagePdfKind, owner: owner) }
         if case .forwarded = source { return hub.supports(PresentationHub.pageForwardKind, owner: owner) }
         return true
     }
@@ -351,6 +352,7 @@ extension AppStore {
         case .markdown(let path): return .markdown(path: path)
         case .text(let path, let line): return .text(path: path, line: line)
         case .document(let path): return .document(path: path)
+        case .pdf(let path): return .pdf(path: path)
         case .replica, .unreadable: return nil
         }
     }

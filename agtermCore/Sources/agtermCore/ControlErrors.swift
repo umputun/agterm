@@ -106,6 +106,8 @@ public enum OverlayHtmlError {
     public static let textInOverlay = "a text page opens only in its overlay"
     /// documentInOverlay: a clicked HTML file came from terminal output, and a browser would run its scripts.
     public static let documentInOverlay = "a clicked html page opens only in its overlay"
+    /// pdfInOverlay: a browser's PDF viewer can run the file's scripts.
+    public static let pdfInOverlay = "a pdf page opens only in its overlay"
     /// unreadablePage: a saved page this build could not read has no file or address to hand anywhere.
     public static let unreadablePage = "the saved page could not be read"
     /// remoteFile: a file page shown for another Mac has no file here to reveal or open.

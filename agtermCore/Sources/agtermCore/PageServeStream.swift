@@ -371,7 +371,7 @@ public final class PageServeStream {
     /// queued before its page closed or moved never runs against the old place.
     private func answer(id: Int, request: String) async -> PageServeFrame {
         if attachment != nil, case .url = source { return .failure(id: id, error: "a URL page has no bridge") }
-        if [.image, .markdown, .text, .document, .unreadable].contains(source.kind) {
+        if [.image, .markdown, .text, .document, .pdf, .unreadable].contains(source.kind) {
             return .failure(id: id, error: "this page has no bridge")
         }
         // a retired channel's queued request must not act on the page its replacement now serves
@@ -417,8 +417,8 @@ public final class PageServeStream {
         let message: String
     }
 
-    // a content page's file is read whole under its kind's cap through one checked descriptor, and a picture is
-    // sent only when its bytes carry a picture signature, so a markdown page sends text only for its own file or
+    // a content page's file is read whole under its kind's cap through one checked descriptor, and a picture or
+    // pdf is sent only when its bytes carry that signature, so a markdown page sends text only for its own file or
     // the documents its link grant admits
     nonisolated private static func contentBody(
         _ resource: RemotePageResources.ContentResource
@@ -429,11 +429,18 @@ public final class PageServeStream {
         case .failure(.tooLarge): return .failure(ContentRefusal(message: "file is too large for the page"))
         case .failure(.unreadable): return .failure(ContentRefusal(message: "file cannot be read"))
         }
-        guard resource.picture else { return .success(("text/plain; charset=utf-8", data)) }
-        guard let mimeType = ImagePage.mimeType(sniffing: data) else {
-            return .failure(ContentRefusal(message: "not a png, jpg, gif or webp image"))
+        switch resource.check {
+        case .text:
+            return .success(("text/plain; charset=utf-8", data))
+        case .pdf:
+            guard PdfPage.isPdf(data) else { return .failure(ContentRefusal(message: "not a pdf file")) }
+            return .success((PdfPage.mimeType, data))
+        case .picture:
+            guard let mimeType = ImagePage.mimeType(sniffing: data) else {
+                return .failure(ContentRefusal(message: "not a png, jpg, gif or webp image"))
+            }
+            return .success((mimeType, data))
         }
-        return .success((mimeType, data))
     }
 }
 

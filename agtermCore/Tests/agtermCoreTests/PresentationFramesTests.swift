@@ -122,6 +122,10 @@ struct PresentationFramesTests {
             page: "p8", token: "t8", source: .document(path: "/tmp/agdoc/pr.html"), identity: "pr.html",
             chromeless: false, javascript: false, navigation: false, browse: false, persistent: false, backgroundColor: nil,
             pane: nil, sizePercent: 95, follow: false))),
+        PresentationFrame(gen: 1, rev: 56, body: .pageRequest(PresentationPage(
+            page: "p11", token: "t11", source: .pdf(path: "/tmp/docs/spec.pdf"), identity: "spec.pdf",
+            chromeless: false, javascript: false, navigation: false, browse: false, persistent: false, backgroundColor: nil,
+            pane: nil, sizePercent: 95, follow: false))),
         PresentationFrame(gen: 1, rev: 54, body: .pageRequest(PresentationPage(
             page: "p9", token: "t9", source: .markdown(path: "/tmp/notes/README.md"), identity: "README.md",
             chromeless: false, javascript: false, navigation: true, browse: false, persistent: false, backgroundColor: nil,

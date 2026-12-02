@@ -69,12 +69,13 @@
 - Modify: `agtermCore/Sources/agtermCore/LinkPolicy.swift`, `HtmlOverlay.swift`, `PresentationFrames.swift`, `PresentationHub.swift`, `RemotePageResources.swift`, `PageServeStream.swift`, `AppStore+RemotePage.swift`, `AppStore+ReplicaPage.swift`, `AppStore+HtmlOverlay.swift`, `ControlProjection.swift`, `ControlErrors.swift`
 - Modify tests: `LinkPolicyTests.swift`, `HtmlOverlayTests.swift`, `PresentationFramesTests.swift`, `RemotePageResourcesTests.swift`, `AppStoreRemotePageTests.swift`, `AppStoreReplicaPageTests.swift`, `AppStoreTreeProjectionTests.swift`
 
-- [ ] write failing tests: `.pdf` paths (bare, `file://`, `~`, upper-case extension) classify as `.pdf`, and `LinkPolicyTests.otherBarePathsReveal` keeps its other cases; `previewBytes("x.pdf")` is `PdfPage.maxBytes`; `openerFile` returns the file for a `.pdf` route
-- [ ] write failing tests: `HtmlNavigationPolicy` allows a pdf page's own non-user-activated `/pdf/` main-frame load only, cancels a user-activated `agterm-page://<id>/pdf/other`, sends a user-activated `https` link to `.openExternal`, and cancels `file:`, `javascript:`, a subframe and another page's host; `HtmlPageKind.pdf.isViewer` is true
-- [ ] write failing tests: `PdfPage.isPdf` accepts `%PDF-1.7…`, refuses empty, short, BOM-prefixed and `%PDF` not at offset 0; `RemotePageResources.content` gives a pdf page only its own file with the `pdf` check
-- [ ] write failing tests: `PresentationPageSource.pdf` round-trips and goes only to a presenter listing `page.pdf`; a replica of a pdf page keeps `ReplicaContent.pdf`; the tree projects `htmlOverlays[].pdf` with the file and omits it for other pages
-- [ ] implement `PdfPage`, the new enum cases, the navigation arm, `ContentCheck` with `contentBody`'s pdf branch, the no-bridge list, `page.pdf` in `supportedKinds` with its gate, `ControlHtmlOverlayNode.pdf` (godoc at `ControlProjection.swift:531` names it) and `OverlayHtmlError.pdfInOverlay` until the tests pass
-- [ ] `cd agtermCore && swift test --filter` the touched suites - must pass before Task 2
+- [x] write failing tests: `.pdf` paths (bare, `file://`, `~`, upper-case extension) classify as `.pdf`, and `LinkPolicyTests.otherBarePathsReveal` keeps its other cases; `previewBytes("x.pdf")` is `PdfPage.maxBytes`; `openerFile` returns the file for a `.pdf` route
+- [x] write failing tests: `HtmlNavigationPolicy` allows a pdf page's own non-user-activated `/pdf/` main-frame load only, cancels a user-activated `agterm-page://<id>/pdf/other`, sends a user-activated `https` link to `.openExternal`, and cancels `file:`, `javascript:`, a subframe and another page's host; `HtmlPageKind.pdf.isViewer` is true
+- [x] write failing tests: `PdfPage.isPdf` accepts `%PDF-1.7…`, refuses empty, short, BOM-prefixed and `%PDF` not at offset 0; `RemotePageResources.content` gives a pdf page only its own file with the `pdf` check
+- [x] write failing tests: `PresentationPageSource.pdf` round-trips and goes only to a presenter listing `page.pdf`; a replica of a pdf page keeps `ReplicaContent.pdf`; the tree projects `htmlOverlays[].pdf` with the file and omits it for other pages
+- [x] implement `PdfPage`, the new enum cases, the navigation arm, `ContentCheck` with `contentBody`'s pdf branch, the no-bridge list, `page.pdf` in `supportedKinds` with its gate, `ControlHtmlOverlayNode.pdf` (godoc at `ControlProjection.swift:531` names it) and `OverlayHtmlError.pdfInOverlay` until the tests pass
+- [x] ➕ `PdfPage.check` (one descriptor for size and signature via a `maxBytes` on `BoundedFile.readPrefix`) with tests, and the `.pdf` arms of AgtermServerKit's `checkedPage` and click switches, which the build needs now; their behavior tests stay in Task 3
+- [x] `cd agtermCore && swift test --filter` the touched suites - must pass before Task 2
 
 ### Task 2: Local clicked-PDF page in the app
 

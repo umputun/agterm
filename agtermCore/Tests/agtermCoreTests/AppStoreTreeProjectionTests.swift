@@ -943,6 +943,24 @@ struct AppStoreTreeProjectionTests {
         #expect(String(decoding: data, as: UTF8.self).contains(#""document":"\/tmp\/agdoc\/pr.html""#))
     }
 
+    @Test func aPdfPageProjectsOnlyItsPdfSource() throws {
+        let store = makeStore()
+        let workspace = store.addWorkspace(name: "work")
+        let session = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/tmp"))
+        let page = HtmlOverlay(source: .pdf(path: "/tmp/docs/spec.pdf"))
+        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: 95) == nil)
+
+        let node = try #require(store.controlTree().workspaces[0].sessions[0].htmlOverlays?.first)
+
+        #expect(node == ControlHtmlOverlayNode(pane: nil, pdf: "/tmp/docs/spec.pdf", state: "loading", error: nil,
+                                               id: page.id.uuidString))
+        let data = try JSONEncoder().encode(node)
+        #expect(try JSONDecoder().decode(ControlHtmlOverlayNode.self, from: data) == node)
+        #expect(String(decoding: data, as: UTF8.self).contains(#""pdf":"\/tmp\/docs\/spec.pdf""#))
+        let file = ControlHtmlOverlayNode(pane: nil, file: "/tmp/r.html", state: "loaded", error: nil)
+        #expect(!String(decoding: try JSONEncoder().encode(file), as: UTF8.self).contains("pdf"))
+    }
+
     @Test func aTextPageProjectsItsFileMappedLanguageAndRequestedLine() throws {
         let store = makeStore()
         let workspace = store.addWorkspace(name: "work")

@@ -217,7 +217,6 @@ struct LinkPolicyTests {
     @Test(arguments: [
         ("/tmp/notes.bin", "/tmp/notes.bin"),
         ("/tmp/x.svg", "/tmp/x.svg"),
-        ("/tmp/x.pdf", "/tmp/x.pdf"),
         ("/usr/bin", "/usr/bin"),
         ("/tmp/png", "/tmp/png"),
         ("~/notes.bin", "/Users/me/notes.bin"),
@@ -319,6 +318,33 @@ struct LinkPolicyTests {
     func sessionlessOriginsRevealDocuments(_ origin: LinkPolicy.ClickOrigin) {
         #expect(LinkPolicy.route(for: "/tmp/pr.html", mode: .overlay, origin: origin, localHosts: Self.localHosts, home: Self.home)
             == .reveal(URL(fileURLWithPath: "/tmp/pr.html", isDirectory: false)))
+    }
+
+    @Test(arguments: [
+        ("/tmp/docs/spec.pdf", "/tmp/docs/spec.pdf"),
+        ("/tmp/REPORT.PDF", "/tmp/REPORT.PDF"),
+        ("~/paper.pdf", "/Users/me/paper.pdf"),
+        ("file:///tmp/a%20b.pdf", "/tmp/a b.pdf"),
+    ])
+    func localPdfPathsOpenAsPdfPages(_ raw: String, _ path: String) {
+        #expect(LinkPolicy.disposition(for: raw, localHosts: Self.localHosts, home: Self.home)
+            == .pdf(URL(fileURLWithPath: path, isDirectory: false)))
+    }
+
+    @Test(arguments: LinkOpenMode.allCases, [LinkPolicy.ClickOrigin.pane(session), .scratch(session)])
+    func pdfOpensOnTheOwningSessionAtItsModeSize(_ mode: LinkOpenMode, _ origin: LinkPolicy.ClickOrigin) {
+        let url = URL(fileURLWithPath: "/tmp/spec.pdf", isDirectory: false)
+        let percent = mode == .browser ? 95 : mode.overlaySizePercent
+        for raw in ["/tmp/spec.pdf", "file:///tmp/spec.pdf"] {
+            #expect(LinkPolicy.route(for: raw, mode: mode, origin: origin, localHosts: Self.localHosts, home: Self.home)
+                == .pdf(url, session: Self.session, sizePercent: percent))
+        }
+    }
+
+    @Test(arguments: [LinkPolicy.ClickOrigin.hud, .programOverlay, .quick])
+    func sessionlessOriginsRevealPdfs(_ origin: LinkPolicy.ClickOrigin) {
+        #expect(LinkPolicy.route(for: "/tmp/spec.pdf", mode: .overlay, origin: origin, localHosts: Self.localHosts, home: Self.home)
+            == .reveal(URL(fileURLWithPath: "/tmp/spec.pdf", isDirectory: false)))
     }
 
     // regression: a pane attached from another Mac revealed this Mac's same-named file for a local-host file:// link
@@ -686,6 +712,7 @@ struct LinkPolicyTests {
         #expect(LinkPolicy.Route.image(file, session: session).localFile == file)
         #expect(LinkPolicy.Route.markdown(file, session: session, sizePercent: 95).localFile == file)
         #expect(LinkPolicy.Route.document(file, session: session, sizePercent: 95).localFile == file)
+        #expect(LinkPolicy.Route.pdf(file, session: session, sizePercent: 95).localFile == file)
         #expect(LinkPolicy.Route.text(LinkPolicy.TextLink(url: file, line: 3, session: session, sizePercent: nil)).localFile == file)
         #expect(LinkPolicy.Route.reveal(file).localFile == file)
         #expect(LinkPolicy.Route.browser(web).localFile == nil)
@@ -708,7 +735,7 @@ struct LinkPolicyTests {
         let session = UUID()
         let previews: [LinkPolicy.Route] = [
             .image(file, session: session), .markdown(file, session: session, sizePercent: nil),
-            .document(file, session: session, sizePercent: 95),
+            .document(file, session: session, sizePercent: 95), .pdf(file, session: session, sizePercent: 95),
             .text(LinkPolicy.TextLink(url: file, line: 3, session: session, sizePercent: nil)),
         ]
         for route in previews {
@@ -763,6 +790,7 @@ struct LinkPolicyTests {
         #expect(LinkPolicy.previewBytes(forFileName: "shot.PNG") == ImagePage.maxBytes)
         #expect(LinkPolicy.previewBytes(forFileName: "notes.md") == MarkdownPage.maxBytes)
         #expect(LinkPolicy.previewBytes(forFileName: "page.html") == DocumentPage.maxBytes)
+        #expect(LinkPolicy.previewBytes(forFileName: "paper.PDF") == PdfPage.maxBytes)
         #expect(LinkPolicy.previewBytes(forFileName: "main.go") == TextPage.maxBytes)
         #expect(LinkPolicy.previewBytes(forFileName: "Makefile") == TextPage.maxBytes)
         #expect(LinkPolicy.previewBytes(forFileName: "archive.zip") == nil)
