@@ -225,6 +225,7 @@
             <a href="#windows" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Windows</a>
             <a href="#remote-sessions" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Remote sessions</a>
             <a href="#remote-server" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Remote server</a>
+            <a href="#phone" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">iPhone</a>
             <a href="#notifications" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Notifications</a>
             <a href="#accessibility" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Accessibility</a>
             <a href="#settings" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Customization</a>
@@ -1155,6 +1156,44 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Each Mac shows the row through a view of its own. While it has none, the row shows why (waiting for the host, the host unreachable, or the page's connection ended) and keeps retrying until the page shows. A refusal from the server stays shown; detaching and reattaching the row tries again.</li>
 <li>Only closing the row on the server removes it, which closing its page from the Mac does.</li>
 <li>An older agterm on the Mac does not show page rows, and their companions appear there as top-level rows.</li>
+</ul>
+</section>
+
+          <!-- PHONE -->
+          <section id="phone" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+<h2>iPhone</h2>
+<p>The agterm iPhone app lists the sessions of a Mac or an agterm-server host and opens one pane at a time to read and type into. While the phone leads a pane, a question Claude Code's main agent asks there comes to the phone as a card. The phone reaches the host over ssh with a key of its own: nothing new listens on the host, and agterm runs no relay.</p>
+<p>The app is not on the App Store yet. To try it, run <code>scripts/setup-ios.sh</code> in a checkout, generate the project with <code>xcodegen</code> in <code>ios/</code>, and build it in Xcode signed with your own team.</p>
+<h3 id="phone-pair">Pair the phone with a host</h3>
+<p>On the phone, tap <strong>Add a host</strong>. The app shows the phone's public key, and <strong>Copy public key</strong> copies it. Then install the key on the host:</p>
+<ul>
+<li><strong>A Mac.</strong> Open <strong>Settings ▸ Phones ▸ Add Phone…</strong>, paste the key and press <strong>Install</strong>. Settings shows a pairing code; scan it on the phone's next step. When it cannot be scanned or no code is shown, tap <strong>Enter address and fingerprint by hand</strong> as for a server.</li>
+<li><strong>An agterm-server host.</strong> Run <code>agtermctl phone add --json</code>, paste the key and press Return. The phone cannot read the code it prints, so tap <strong>Enter address and fingerprint by hand</strong> and type the ssh address, port and account, and one of the SHA256 fingerprints listed under <code>fingerprints</code>.</li>
+</ul>
+<p>The code is optional: fields typed by hand are checked the same way. No code is made when no ssh server answers with one of the host's own keys, and no fingerprints are listed when the host's public key files cannot be read. The phone connects once to check, and the host joins its list. A Mac host needs <strong>Remote Login</strong> on in System Settings ▸ General ▸ Sharing, and <a href="#restore-live">Live sessions</a>. When no ssh server answers, Settings ▸ Phones says so and offers <strong>Open Sharing Settings…</strong>.</p>
+<ul>
+<li>The key opens a shell with a terminal under your account on that host, with no port, agent or X11 forwarding. It is kept in the phone's Secure Enclave and never leaves it.</li>
+<li>Using the key takes Face ID or the passcode. One unlock is reused for up to five minutes, reconnects included.</li>
+<li>While pairing, the phone accepts only a host key the code or the typed fingerprint names, then keeps the one that answered. A host that later presents another key stops with <strong>The host's identity changed</strong>. If the host was reinstalled, remove it on the phone and pair it again.</li>
+<li><strong>Settings ▸ Phones</strong> and <code>agtermctl phone list</code> show each phone's name and paired date. <strong>Remove</strong> deletes the entry agterm wrote; a connection already open keeps running until the phone closes it. When the same key is also on a line agterm did not write, it can still log in, and Remove says so.</li>
+</ul>
+<h3 id="phone-sessions">Sessions on the phone</h3>
+<p>The host list shows how each host's connection stands and, once connected, its window count and the most urgent <a href="#status">agent status</a> among the sessions it watches, so a blocked agent shows on the first screen. On a Mac, at most five of its own open windows are watched; with more, the host reads <strong>not all watched</strong>, and a blocked agent in another window may not show. Tap a host to see its sessions: a Mac's own open windows, with a switch between them, or the server's sessions. Sessions that need you come first under <strong>NEEDS YOU</strong>, then each workspace with its sessions, their status and their context line. Pull down to reload.</p>
+<h3 id="phone-pane">Open a pane</h3>
+<p>Tap a session to open its pane. The phone takes the pane the way another Mac does (<a href="#remote-sessions-lead">Who leads a pane</a>): the program is sized for the phone, and the Mac shows the pane covered. Closing the pane on the phone hands it back: while the phone still leads, it asks the Mac to take the pane and waits up to three seconds for it; on agterm-server it detaches.</p>
+<ul>
+<li>A split session shows one pane at a time, with a Left / Right (or Top / Bottom) switch. A ◆ marks the side the session's agent status comes from.</li>
+<li>The keyboard button shows the on-screen keyboard. The key row above it sends Esc, Tab, ^C, the arrows and Return; ctrl applies to the next letter typed; paste sends the clipboard. A multi-line paste is refused unless the program asked for pastes, since each line would otherwise run as typed. Opening the keyboard moves the view and leaves the program's size alone; rotating the phone resizes it.</li>
+<li>When the Mac takes the pane back, the phone dims it and shows <strong>in use on the Mac</strong>, with <strong>Take back</strong> and <strong>Close</strong>.</li>
+<li>When the connection drops, the phone keeps the last screen, pauses input and reconnects. Nothing typed while it was away is sent later.</li>
+</ul>
+<h3 id="phone-claude">Claude's questions on the phone</h3>
+<p>A question Claude Code's main agent asks with its question tool, in the pane the phone leads, comes to the phone as a card over the dimmed terminal instead of Claude's own picker. It needs the <a href="#status-hooks">agent hooks</a> installed on the host. A subagent's question, or one too large for the cards to carry whole, stays in Claude.</p>
+<ul>
+<li>The card shows the question, Claude's options with their descriptions, a field for an answer of your own under <strong>Other</strong>, and how long it stays open. Typing in the terminal stops while it is up.</li>
+<li><strong>Send</strong> answers. Several questions come one card at a time with <strong>Next</strong>, then a card that lists the answers before they go.</li>
+<li><strong>In Claude</strong> hands the question back, and Claude asks it in the terminal as usual. So does every other way the card ends before the last <strong>Send</strong> is accepted: three minutes passing, the phone leaving the pane, the Mac taking it back, or the connection dropping. Answers given on earlier cards are then discarded; once the final answer is accepted, it is kept.</li>
+<li>With no phone on that pane, Claude asks as usual and nothing waits.</li>
 </ul>
 </section>
 
@@ -2506,7 +2545,7 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 </tr>
 <tr>
 <td>Claude Code</td>
-<td>six hooks: prompt and tool run → active, Stop → completed, interrupt → idle, permission request and permission prompt → blocked</td>
+<td>six hooks: prompt and tool run → active, Stop → completed, interrupt → idle, permission request and permission prompt → blocked; and a question hook that hands the main agent's questions to a <a href="#phone-claude">phone</a> leading the pane</td>
 </tr>
 <tr>
 <td>Codex</td>
@@ -2530,7 +2569,7 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 </tr>
 </tbody>
 </table>
-<p>The Claude Code, Codex, agy and Copilot CLI hooks each give up after 5 seconds, so an agent never waits on a status update agterm is slow to take. Hooks installed by an earlier version get that limit when you run the installer again. Codex hooks you added by hand are not updated: add <code>timeout = 5</code> to each one yourself, as in <a href="#codex-hooks-manual">the manual setup</a>.</p>
+<p>The Claude Code, Codex, agy and Copilot CLI status hooks each give up after 5 seconds, so an agent never waits on a status update agterm is slow to take. Hooks installed by an earlier version get that limit when you run the installer again. Codex hooks you added by hand are not updated: add <code>timeout = 5</code> to each one yourself, as in <a href="#codex-hooks-manual">the manual setup</a>.</p>
 <p><strong>Where it writes</strong></p>
 <ul>
 <li>The scripts go to <code>~/.config/agterm/agent-status/</code>, with the bundled <code>agtermctl</code>'s absolute path baked in, so they work without the CLI on your PATH.</li>

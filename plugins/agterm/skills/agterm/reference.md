@@ -3014,6 +3014,27 @@ same four ssh options, the same installer-owned execution settings and the same 
   the agent hooks incomplete, 1 for any refusal or failure with the reason on stderr. A usage error keeps the
   parser's own exit code.
 
+## phone
+
+`agtermctl phone add|list|remove` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
+own `~/.ssh/authorized_keys`, never opens the socket and needs no running agterm; it works on a Mac and on an
+agterm-server host. A Mac's Settings ▸ Phones does the same.
+
+- `phone add [KEY] [--name NAME] [--address HOST] [--port PORT] [--json]` installs the phone's `ecdsa-sha2-nistp256`
+  public key (stdin when `KEY` is omitted) as one entry with `restrict,pty`: a shell with a terminal under this
+  account, no port, agent or X11 forwarding. An installed key is left as it is. It prints a text pairing code: the address (`--address`,
+  default the Tailscale name, else the host name), the port (`--port`, default the port sshd reports, else 22) and the
+  fingerprints of this host's ed25519 or ECDSA keys that answered there. The phone scans a code only from a Mac's
+  Settings ▸ Phones; for agterm-server it takes the address, port, account and one fingerprint by hand. With no server
+  answering, none answering with this host's keys, or the public key files unreadable, it prints no code, only the reason
+  and the fingerprints it could read; on a Mac with no server answering, check that
+  Remote Login is on. When sshd's
+  `AuthorizedKeysFile` leaves out this file, nothing is installed. `--json`: `added`, `phone` (`id`, `name`, `paired`), `fingerprints`, and
+  `code` or `unconfirmed`.
+- `phone list [--json]` lists the entries agterm wrote: name, paired date, id.
+- `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
+  running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.
+
 ## update
 
 `agtermctl update check` — asks the app serving the socket's feed for a newer version with no alert, and

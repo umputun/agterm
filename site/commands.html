@@ -214,6 +214,7 @@
             <a href="#paste" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">paste</a>
             <a href="#terminfo" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">terminfo</a>
             <a href="#server" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">server</a>
+            <a href="#phone" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">phone</a>
             <a href="#update" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">update</a>
             <a href="#version" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">version</a>
             <div style="height: 16px"></div>
@@ -5089,6 +5090,66 @@
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
                 Exits 0 when installed, 3 when installed but the agent hooks are incomplete, and 1 on installation failure, with the reason on stderr.
+              </p>
+            </div>
+          </section>
+
+          <section id="phone" style="scroll-margin-top: 88px; padding-top: 56px">
+            <h2
+              style="
+                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-weight: 700;
+                font-size: 28px;
+                letter-spacing: -0.02em;
+                margin: 0 0 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+              "
+            >
+              phone
+            </h2>
+
+            <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 0 0 12px">
+              Local-only: this group edits this user's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">~/.ssh/authorized_keys</span> directly, never opens the control socket, and needs no running agterm. It runs on a Mac and on an agterm-server host; on a Mac, <strong>Settings ▸ Phones</strong> does the same. See <a href="/docs#phone" style="color: #6d82f3">iPhone</a> in the guide.
+            </p>
+
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl phone add [KEY] [--name NAME] [--address HOST] [--port PORT] [--json]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                Install an iPhone's public key and print a text pairing code. <span style="font-family: &quot;JetBrains Mono&quot;, monospace">KEY</span> is the line the app shows under <strong>Add a host</strong>, an <span style="font-family: &quot;JetBrains Mono&quot;, monospace">ecdsa-sha2-nistp256</span> key, read from stdin when omitted. It is written as one entry that opens a shell with a terminal under this account, with no port, agent or X11 forwarding. A key already installed is left as it is, and the reply gives its paired date.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--name</span> is the name the phone list shows, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">iPhone</span> by default. The code names the address and port the phone dials and the fingerprints of this host's keys that answered there: <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--address</span> defaults to the Tailscale name, else this host's name, and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--port</span> to the port sshd reports, else 22.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                The phone scans the code from Settings ▸ Phones on a Mac; it cannot read the text this prints, so on agterm-server the phone takes the address, port, account and one fingerprint by hand. With no ssh server answering there, none answering with one of this host's ed25519 or ECDSA keys, or this host's public key files unreadable, the key is still installed and no code is printed: the reply says why and lists the fingerprints it could read. On a Mac with no ssh server answering, check that <strong>Remote Login</strong> is on in System Settings ▸ General ▸ Sharing. When sshd's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">AuthorizedKeysFile</span> setting leaves out this file, nothing is installed and the reply names the files sshd reads.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--json</span> prints <span style="font-family: &quot;JetBrains Mono&quot;, monospace">added</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">phone</span> (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">id</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">name</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">paired</span>), <span style="font-family: &quot;JetBrains Mono&quot;, monospace">fingerprints</span>, and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">code</span> or, without one, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">unconfirmed</span> with the reason.
+              </p>
+            </div>
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl phone list [--json]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                List the phones whose keys agterm installed: name, paired date and id, or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">no phones</span>. Entries written by hand or by another tool are not listed.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--json</span> prints an array of <span style="font-family: &quot;JetBrains Mono&quot;, monospace">id</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">name</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">paired</span>.
+              </p>
+            </div>
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl phone remove PHONE
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                Remove a phone's entry. <span style="font-family: &quot;JetBrains Mono&quot;, monospace">PHONE</span> is its id, or its name when no other phone has it. It deletes the entry agterm wrote; a connection already open keeps running until the phone closes it.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                When the same key is also on a line agterm did not write, it can still log in, and the reply says so.
               </p>
             </div>
           </section>
