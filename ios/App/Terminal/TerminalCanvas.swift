@@ -1,0 +1,207 @@
+import CoreText
+import UIKit
+
+/// TerminalCanvas draws a terminal's viewport with CoreText. Each row's drawing is kept until that row's cells change,
+/// so a stream of output that moves only the last rows rebuilds only those.
+@MainActor
+final class TerminalCanvas: UIView {
+    var terminal: VTerminal? {
+        didSet {
+            guard terminal !== oldValue else { return }
+            rows = []
+            selection = nil
+            setNeedsDisplay()
+        }
+    }
+    var selection: TerminalSelection? {
+        didSet { setNeedsDisplay() }
+    }
+    /// visibleHeight is how much of the canvas the keyboard leaves; the drawing moves up so the cursor row shows in it.
+    var visibleHeight: CGFloat? {
+        didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
+    }
+    private(set) var shift: CGFloat = 0
+    let font: CTFont
+    let cell: CGSize
+    /// rowBuilds counts the rows built from cells since the canvas was made, the measure of the row cache.
+    private(set) var rowBuilds = 0
+    private var rows: [Row] = []
+    private let bold: CTFont
+    private let italic: CTFont
+
+    /// Run is text drawn from column `x`, scaled down when a glyph is wider than its cells.
+    private struct Run {
+        let x: Int
+        let line: CTLine
+        let scale: CGFloat
+    }
+
+    /// Row is one row's drawing: merged backgrounds, text runs and box-drawing cells.
+    private struct Row {
+        let cells: [VTCell]
+        let colors: (fg: UInt32, bg: UInt32)
+        var backgrounds: [(from: Int, to: Int, color: CGColor)] = []
+        var runs: [Run] = []
+        var boxes: [(x: Int, arms: BoxDrawing.Arms, color: CGColor)] = []
+    }
+
+    init(size: CGFloat = 9) {
+        font = CTFontCreateWithFontDescriptor(UIFont.monospacedSystemFont(ofSize: size, weight: .regular).fontDescriptor as CTFontDescriptor, size, nil)
+        bold = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitBold, .traitBold) ?? font
+        italic = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitItalic, .traitItalic) ?? font
+        var glyph = CGGlyph()
+        var character: UniChar = 0x4D
+        CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
+        var advance = CGSize.zero
+        CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
+        cell = CGSize(width: advance.width, height: (CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)).rounded(.up))
+        super.init(frame: .zero)
+        isOpaque = true
+        contentMode = .redraw
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), let terminal else { return }
+        let frame = terminal.frame()
+        context.setFillColor(Self.color(frame.background))
+        context.fill(bounds)
+        shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visibleHeight ?? bounds.height)
+        context.translateBy(x: 0, y: -shift)
+        context.textMatrix = .identity
+        prepare(frame)
+        for (y, row) in rows.enumerated() {
+            draw(row, at: CGFloat(y) * cell.height, in: context)
+        }
+        drawSelection(frame, in: context)
+        if let cursor = frame.cursor {
+            context.setStrokeColor(Self.color(frame.foreground))
+            context.stroke(CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y) * cell.height, width: cell.width, height: cell.height)
+                .insetBy(dx: 0.5, dy: 0.5))
+        }
+    }
+
+    /// prepare brings the row cache up to `frame`, rebuilding only rows whose cells or default colors changed.
+    func prepare(_ frame: VTFrame) {
+        if rows.count > frame.cells.count { rows.removeLast(rows.count - frame.cells.count) }
+        for (y, cells) in frame.cells.enumerated() {
+            let colors = (frame.foreground, frame.background)
+            if y < rows.count, rows[y].cells == cells, rows[y].colors == colors { continue }
+            let row = build(cells, colors: colors)
+            rowBuilds += 1
+            if y < rows.count { rows[y] = row } else { rows.append(row) }
+        }
+    }
+
+    private func build(_ cells: [VTCell], colors: (fg: UInt32, bg: UInt32)) -> Row {
+        var row = Row(cells: cells, colors: colors)
+        for (x, cell) in cells.enumerated() {
+            guard let bg = cell.inverse ? (cell.fg ?? colors.fg) : cell.bg else { continue }
+            let color = Self.color(bg)
+            if let last = row.backgrounds.last, last.to == x, last.color == color {
+                row.backgrounds[row.backgrounds.count - 1].to = x + (cell.wide ? 2 : 1)
+            } else {
+                row.backgrounds.append((x, x + (cell.wide ? 2 : 1), color))
+            }
+        }
+        var x = 0
+        while x < cells.count {
+            x = addRun(cells, at: x, colors: colors, to: &row)
+        }
+        return row
+    }
+
+    /// addRun adds the text that starts at `x` and returns the column after it. Narrow ASCII cells of one style join one
+    /// run; a wide or non-ASCII glyph is drawn alone at its own column.
+    private func addRun(_ cells: [VTCell], at x: Int, colors: (fg: UInt32, bg: UInt32), to row: inout Row) -> Int {
+        let cell = cells[x]
+        let span = cell.wide ? 2 : 1
+        // concealed text (SGR 8) keeps its background and draws nothing, as the Mac's Ghostty does
+        guard !cell.spacer, !cell.invisible, !cell.text.isEmpty, cell.text != " " else { return x + 1 }
+        let fg = Self.color(cell.inverse ? (cell.bg ?? colors.bg) : (cell.fg ?? colors.fg))
+        if let scalar = cell.text.unicodeScalars.first, cell.text.unicodeScalars.count == 1, let arms = BoxDrawing.arms(scalar) {
+            row.boxes.append((x, arms, cell.faint ? fg.copy(alpha: 0.5) ?? fg : fg))
+            return x + 1
+        }
+        var end = x + span
+        var text = cell.text
+        if !cell.wide, Self.ascii(cell.text) {
+            while end < cells.count, Self.joins(cells[end], cell) {
+                text += cells[end].text.isEmpty ? " " : cells[end].text
+                end += 1
+            }
+        }
+        // a narrow symbol such as the record mark is text in a terminal; without VS15 iOS draws the color emoji
+        if !cell.wide, text.unicodeScalars.count == 1, let only = text.unicodeScalars.first, only.value > 0xff,
+           only.properties.isEmoji, !only.properties.isEmojiPresentation {
+            text += "\u{fe0e}"
+        }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .init(kCTFontAttributeName as String): cell.bold ? bold : (cell.italic ? italic : font),
+            .init(kCTForegroundColorAttributeName as String): cell.faint ? fg.copy(alpha: 0.5) ?? fg : fg,
+            .init(kCTUnderlineStyleAttributeName as String): cell.underline ? CTUnderlineStyle.single.rawValue : 0,
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        let room = CGFloat(end - x) * self.cell.width
+        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        row.runs.append(Run(x: x, line: line, scale: end - x <= 2 && width > room ? room / width : 1))
+        return end
+    }
+
+    private func draw(_ row: Row, at top: CGFloat, in context: CGContext) {
+        let scale = window?.screen.scale ?? 3
+        for background in row.backgrounds {
+            // both edges on device pixels, so neighboring cells share an edge and no seam shows between them
+            let left = (CGFloat(background.from) * cell.width * scale).rounded(.down) / scale
+            let right = (CGFloat(background.to) * cell.width * scale).rounded(.down) / scale
+            context.setFillColor(background.color)
+            context.fill(CGRect(x: left, y: top, width: right - left, height: cell.height))
+        }
+        let ascent = CTFontGetAscent(font)
+        for run in row.runs {
+            context.saveGState()
+            context.translateBy(x: CGFloat(run.x) * cell.width, y: top + ascent)
+            context.scaleBy(x: run.scale, y: -run.scale)
+            context.textPosition = .zero
+            CTLineDraw(run.line, context)
+            context.restoreGState()
+        }
+        for box in row.boxes {
+            let left = (CGFloat(box.x) * cell.width * scale).rounded(.down) / scale
+            let right = (CGFloat(box.x + 1) * cell.width * scale).rounded(.down) / scale
+            BoxDrawing.draw(box.arms, in: CGRect(x: left, y: top, width: right - left, height: cell.height), color: box.color, scale: scale,
+                            context: context)
+        }
+    }
+
+    private func drawSelection(_ frame: VTFrame, in context: CGContext) {
+        guard let selection else { return }
+        context.setFillColor(UIColor.systemBlue.withAlphaComponent(0.35).cgColor)
+        for span in selection.spans(cols: frame.cols, rows: frame.cells.count) {
+            context.fill(CGRect(x: CGFloat(span.from) * cell.width, y: CGFloat(span.y) * cell.height,
+                                width: CGFloat(span.to - span.from + 1) * cell.width, height: cell.height))
+        }
+    }
+
+    /// point is the viewport cell under a location in the view.
+    func point(at location: CGPoint) -> TerminalSelection.Point {
+        let cols = terminal?.cols ?? 1
+        let rows = terminal?.rows ?? 1
+        return TerminalSelection.Point(x: min(cols - 1, max(0, Int(location.x / cell.width))),
+                                       y: min(rows - 1, max(0, Int((location.y + shift) / cell.height))))
+    }
+
+    private static func joins(_ next: VTCell, _ first: VTCell) -> Bool {
+        !next.wide && !next.spacer && !next.invisible && next.fg == first.fg && next.bg == first.bg && next.bold == first.bold && next.italic == first.italic
+            && next.faint == first.faint && next.inverse == first.inverse && next.underline == first.underline && ascii(next.text)
+            && !(next.text.unicodeScalars.first.map { BoxDrawing.arms($0) != nil } ?? false)
+    }
+
+    private static func ascii(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { $0.value < 0x80 } }
+
+    static func color(_ rgb: UInt32) -> CGColor {
+        CGColor(red: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+    }
+}

@@ -1,0 +1,78 @@
+import CoreGraphics
+
+/// TerminalGrid sizes the pane from its laid-out area. The keyboard never counts: it covers the pane and the view moves
+/// so the cursor row shows, while the grid, and with it the program's layout, stays the same.
+enum TerminalGrid {
+    static func fit(_ size: CGSize, cell: CGSize) -> (cols: Int, rows: Int) {
+        guard cell.width > 0, cell.height > 0 else { return (2, 2) }
+        return (max(2, Int(size.width / cell.width)), max(2, Int(size.height / cell.height)))
+    }
+
+    /// shift is how far the terminal moves up so the cursor row stays within `visible` points from the top.
+    static func shift(cursorRow: Int?, cell: CGSize, visible: CGFloat) -> CGFloat {
+        guard let cursorRow else { return 0 }
+        return max(0, CGFloat(cursorRow + 1) * cell.height - visible)
+    }
+}
+
+/// TerminalSelection is a range of viewport cells between two points, in reading order whichever way it was dragged.
+struct TerminalSelection: Equatable {
+    struct Point: Equatable, Comparable {
+        let x: Int
+        let y: Int
+
+        static func < (lhs: Point, rhs: Point) -> Bool { (lhs.y, lhs.x) < (rhs.y, rhs.x) }
+    }
+
+    var anchor: Point
+    var end: Point
+
+    var first: Point { min(anchor, end) }
+    var last: Point { max(anchor, end) }
+
+    func contains(x: Int, y: Int) -> Bool {
+        let point = Point(x: x, y: y)
+        return first <= point && point <= last
+    }
+
+    /// Span is the selected columns of one row.
+    struct Span: Equatable {
+        let y: Int
+        let from: Int
+        let to: Int
+    }
+
+    /// spans are the selected columns of each row, clipped to a grid; a selection the grid shrank away from has none.
+    func spans(cols: Int, rows: Int) -> [Span] {
+        let top = max(0, first.y)
+        let bottom = min(rows - 1, last.y)
+        guard cols > 0, top <= bottom else { return [] }
+        return (top...bottom).compactMap { y in
+            let from = y == first.y ? max(0, first.x) : 0
+            let to = y == last.y ? min(last.x, cols - 1) : cols - 1
+            return from <= to ? Span(y: y, from: from, to: to) : nil
+        }
+    }
+
+    /// text is the selected cells as the user reads them: a soft-wrapped row runs on into the next with no line break,
+    /// and each line loses its trailing blanks.
+    func text(in frame: VTFrame) -> String {
+        let spans = spans(cols: frame.cols, rows: frame.cells.count)
+        var lines: [String] = []
+        var line = ""
+        for span in spans {
+            let row = frame.cells[span.y]
+            if span.to < row.count {
+                line += row[span.from...span.to].map { $0.spacer ? "" : ($0.text.isEmpty ? " " : $0.text) }.joined()
+            }
+            if span != spans.last, span.y < frame.wraps.count, frame.wraps[span.y] { continue }
+            lines.append(Self.trimmed(line))
+            line = ""
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func trimmed(_ line: String) -> String {
+        String(line.reversed().drop { $0 == " " }.reversed())
+    }
+}
