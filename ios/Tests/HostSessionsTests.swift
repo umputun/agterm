@@ -214,6 +214,26 @@ struct HostSessionsTests {
         link.suspend()
     }
 
+    @Test func aSplitSessionWithOneHeldPaneOpensItsRunningPane() async throws {
+        let mac = Mac(version: Self.serverVersion)
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .server)
+        link.start()
+        #expect(await eventually { sessions.feeds.count == 1 && server.streamsOpened == 1 })
+        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
+        var session = Make.session("split")
+        session.panes = [CatalogPane(identity: UUID(), daemon: "agterm-a", endpoint: endpoint, held: true),
+                         CatalogPane(identity: UUID(), daemon: "agterm-b", endpoint: endpoint)]
+        server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", [session])]))]))
+        #expect(await eventually { sessions.feeds[0].snapshot != nil })
+
+        let pane = sessions.openPane(session.id)
+
+        #expect(pane?.pane.identity == session.panes[1].identity)
+        link.suspend()
+    }
+
     @Test func foldingBelongsToItsWindowAndAFreshSnapshotDropsWorkspacesItNoLongerHas() async throws {
         let mac = Mac(version: Self.macVersion)
         let open = Self.windows(6)

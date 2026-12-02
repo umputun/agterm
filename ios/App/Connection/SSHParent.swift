@@ -68,6 +68,9 @@ final class SSHParent: Sendable {
             guard let presented = hostCheck.presented else { throw LinkError.closed("no host key") }
             return SSHParent(channel: channel, hostKey: presented)
         } catch {
+            // a connect that fails before the channel exists completes nothing else, and NIO traps on an unfulfilled
+            // promise; a promise already completed ignores this
+            handshake.fail(error)
             late.abandon()
             throw error
         }

@@ -79,6 +79,7 @@ struct PaneView: View {
 
     private func label(_ index: Int, _ item: CatalogPane) -> String {
         let side = side(index)
+        if item.held == true { return "\(side) · stopped" }
         return pane.asking == item.identity ? "\(side) ◆" : side
     }
 
