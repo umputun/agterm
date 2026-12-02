@@ -956,12 +956,11 @@ extension Session {
 extension Session.Overlay.Open {
     // a page read from one local file takes none of the flags that shape an html or url page or a program
     fileprivate func validateFilePage() throws {
-        let rowFlag = companion || page
-        let pageOnly = [rowFlag, block, wait, navigation, javascript, acceptFiles, chromeless, persistent, browse, cwd != nil].contains(true)
+        let pageOnly = [rowFlag != nil, block, wait, navigation, javascript, acceptFiles, chromeless, persistent, browse, cwd != nil].contains(true)
         let pageOnlyFlags = "--companion, --page, --block, --wait, --navigation, --js, --accept-files, --chromeless, --persistent, "
             + "--browse or --cwd"
         if image != nil, pageOnly { throw ValidationError("--image takes no \(pageOnlyFlags)") }
-        if markdown != nil, [rowFlag, block, wait, javascript, acceptFiles, chromeless, persistent, browse, cwd != nil].contains(true) {
+        if markdown != nil, [rowFlag != nil, block, wait, javascript, acceptFiles, chromeless, persistent, browse, cwd != nil].contains(true) {
             throw ValidationError("--markdown takes no --companion, --page, --block, --wait, --js, --accept-files, --chromeless, "
                                   + "--persistent, --browse or --cwd")
         }

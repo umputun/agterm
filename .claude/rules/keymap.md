@@ -51,7 +51,7 @@ paths:
   `keymap.list` carries it as `openers`, omitted when none.
 - `LinkPolicy.openerFile(for:source:intent:)` is the local gate for an `open` rule: a `.detected` source (ghostty's
   UNKNOWN kind during a real mouse release), `.normal` intent (the browser and reveal intents keep their routes,
-  whatever chord produced them), an image, markdown, text or document route, and a regular file by
+  whatever chord produced them), an image, markdown, text, document or pdf route, and a regular file by
   `BoundedFile.check`. An OSC 8 target the program chose and a non-regular file keep the built-in route.
   `CustomCommandRunner.runOpener` names the clicked pane by exact slot membership, since a closed split's
   retained view keeps its session pointer. A remote pane's click takes the snapshot path in [[control-api]].

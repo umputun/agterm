@@ -11,7 +11,7 @@ public enum PdfPage {
     public static let mimeType = "application/pdf"
     /// signature is the header a PDF file starts with; `isPdf` checks it at offset 0, so a file that merely
     /// contains it elsewhere is refused.
-    public static let signature = Data("%PDF-".utf8)
+    private static let signature = Data("%PDF-".utf8)
 
     /// Failure is why a file cannot open as a pdf page.
     public enum Failure: Error, Sendable, Equatable, CustomStringConvertible {

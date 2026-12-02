@@ -221,7 +221,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // restored page closes at its next mount; a page row's stays set while its window's picker refuses the
     // session close, and is spent once that close accepts it, confirmed or cancelled
     private var closeRequested = false
-    // an image, markdown, text or document page reads its file off the main actor; a result is applied only while this still
+    // an image, markdown, text, document or pdf page reads its file off the main actor; a result is applied only while this still
     // counts the load that started it, so a close or a newer reload drops a slow read's late result
     var textLoad = 0
     // navigations show() started, with their load: an older navigation cannot change the current load state

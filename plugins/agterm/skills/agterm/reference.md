@@ -2286,7 +2286,7 @@ Key Mapping). Four verbs, line-based; blank lines and `#` comments ignored:
 
   A rule runs only for a normal link click on a path ghostty detected in the output (never an OSC 8
   hyperlink, whose target the screen need not show, nor the browser or reveal intent), on a regular file that
-  opens as a picture, markdown, text or HTML page. In a session attached from another Mac or an agterm-server
+  opens as a picture, markdown, text, HTML or PDF page. In a session attached from another Mac or an agterm-server
   host, the file is copied here first (one file, within its page's size limit, under `agterm/open` in the
   cache folder, swept after an hour at launch and on the next copy) and the rule runs on the copy; an
   over-limit file and an older origin follow the built-in page rules, and a click sent under a panel can only
