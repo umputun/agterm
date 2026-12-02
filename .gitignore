@@ -8,6 +8,11 @@ agterm/Resources/zmx
 .zmx-build-stamp
 *.tar.gz
 
+# the iOS app's ghostty-vt, built by scripts/setup-ios.sh, and its generated project
+ios/ghostty-vt.xcframework
+ios/.ghostty-vt-build-stamp
+ios/agtermiOS.xcodeproj/
+
 # build artifacts
 build/
 .build/

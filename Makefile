@@ -5,7 +5,7 @@ INSTALL_DIR := $(HOME)/Applications
 RELEASE_APP := build/DerivedData/Build/Products/Release/agterm.app
 
 .DEFAULT_GOAL := help
-.PHONY: help prep generate build run release deploy test test-app lint dist clean
+.PHONY: help prep generate build run release deploy test test-app test-ios lint dist clean
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -37,6 +37,9 @@ test: ## host-free agtermCore unit tests (scripts/test.sh)
 
 test-app: ## application-hosted AppKit unit tests (scripts/test-app.sh)
 	./scripts/test-app.sh
+
+test-ios: ## iOS app tests on a simulator plus an unsigned device build (scripts/test-ios.sh)
+	./scripts/test-ios.sh
 
 lint: ## swiftlint over the tree (strict — warnings fail too)
 	swiftlint lint --strict --quiet
