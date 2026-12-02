@@ -40,6 +40,9 @@ html, body { overflow: hidden; }
 #top .slot { position: relative; }
 #file-slot:not(:has(.note, .editor, .agent-note)) { display: none; }
 #file-slot { margin-bottom: 8px; }
+/* opaque, since the page under it can be anything; sticky only in a tall slot, the one box it can scroll within */
+#float #file-slot > .slot-head { display: block; width: fit-content; padding: 0 6px; margin-bottom: 2px; border-radius: 3px; background: var(--page); cursor: default; }
+#float #file-slot.tall > .slot-head { position: sticky; top: 0; z-index: 1; }
 /* taller than the view it scrolls on its own; the padding keeps a missing card's outline from being clipped */
 #float .slot.tall {
   max-height: calc(100vh - var(--top) - var(--bottom) - 10px); overflow-y: auto;
@@ -77,7 +80,7 @@ html, body { overflow: hidden; }
       <iframe id="frame" sandbox="allow-same-origin" title="rendered page" tabindex="-1"></iframe>
       <div id="cap"></div>
       <div id="float">
-        <div id="top"><div id="file-slot" class="slot"><div class="cards"></div><div class="mine"></div></div></div>
+        <div id="top"><div id="file-slot" class="slot"><div class="slot-head">file note</div><div class="cards"></div><div class="mine"></div></div></div>
         <div id="slots"></div>
       </div>
     </div>
@@ -208,7 +211,9 @@ html, body { overflow: hidden; }
     place();
     const r = node.getBoundingClientRect();
     const v = box.getBoundingClientRect();
-    if (r.top < v.top + 3 || r.height > v.height - 6) box.scrollTop += r.top - v.top - 3;
+    // the file note's label sticks over the top of a tall slot's scroll
+    const vt = v.top + (box === fileSlot && box.classList.contains('tall') ? box.querySelector('.slot-head').offsetHeight : 0);
+    if (r.top < vt + 3 || r.height > v.bottom - vt - 6) box.scrollTop += r.top - vt - 3;
     else if (r.bottom > v.bottom - 3) box.scrollTop += r.bottom - v.bottom + 3;
   };
   // scrolls the page to a note's element; a hidden note is shown, since jumping to it asks for it
@@ -217,7 +222,17 @@ html, body { overflow: hidden; }
     if (!s) return;
     s.classList.remove('off');
     const el = s.dataset.key && keyEl(s.dataset.key);
-    if (!el) { scrollBox(s, node); return; }
+    if (!el) {
+      // paging resets the note n and p step from, which this jump keeps
+      if (s === fileSlot && win && win.scrollY > 0) {
+        const pos = notePos;
+        pageTo(0, first);
+        notePos = pos;
+        fileSlot.classList.toggle('cur', pos === 'file');
+      }
+      scrollBox(s, node);
+      return;
+    }
     // instant, since the rects below and in revealEditor are read right after it, even on a smooth-scrolling page
     dom.scrollIntoView(el, {block, behavior: 'instant'});
     raise(s);
@@ -243,7 +258,8 @@ html, body { overflow: hidden; }
   const reveal = (node, block) => {
     showAt(node, block);
     const s = node.closest('.slot');
-    if (!s) return;
+    // the file note has no element to scroll past, and the frame scroll would move it off the top of the page
+    if (!s || s === fileSlot) return;
     const r = node.getBoundingClientRect();
     const v = floatEl.getBoundingClientRect();
     const by = Math.min(r.bottom, s.getBoundingClientRect().bottom) - v.bottom + 8;
@@ -290,10 +306,14 @@ html, body { overflow: hidden; }
       const tall = s.classList.contains('tall');
       s.classList.toggle('tall', s.scrollHeight - (tall ? 6 : 0) > h - 16);
     };
+    topEl.style.top = 8 - (win ? win.scrollY : 0) + 'px';
     setTall(fileSlot);
-    let y = topEl.offsetHeight ? topEl.offsetTop + topEl.offsetHeight + 6 : 8;
+    const fileT = topEl.offsetTop + fileSlot.offsetTop;
+    const fileB = fileT + fileSlot.offsetHeight;
+    const fileShown = fileSlot.offsetHeight > 0 && fileB > 0;
+    let y = fileShown ? topEl.offsetTop + topEl.offsetHeight + 6 : 8;
     const seen = new Set();
-    // every size and rect is read before any position is written
+    // for the element slots, every size and rect is read before any position is written
     const rows = Array.from(slotsEl.children, (s) => {
       const el = keyEl(s.dataset.key);
       s.classList.toggle('loose', !el);
@@ -320,12 +340,10 @@ html, body { overflow: hidden; }
     const placed = [];
     const hit = (over, l, sw, t, sh) => over.find((p) => l < p.r && p.l < l + sw && t < p.b && p.t < t + sh);
     const shown = rows.filter(({s, el}) => el && !parked.has(s) && !(s.classList.contains('off') && !s.querySelector('.editor')));
-    // the file-level block and the boxes of elements no longer in the page keep their places at the top
-    if (fileSlot.offsetHeight) {
+    // the file note scrolls with the page, so a box it pushes down has no fixed lower bound
+    if (fileShown) {
       const l = topEl.offsetLeft + fileSlot.offsetLeft;
-      const t = topEl.offsetTop + fileSlot.offsetTop;
-      const b = t + fileSlot.offsetHeight;
-      fixed.push({l, r: l + fileSlot.offsetWidth, t, b, low: b});
+      fixed.push({l, r: l + fileSlot.offsetWidth, t: fileT, b: fileB, low: -Infinity});
     }
     const looseTop = new Map();
     for (const {s, el, sw, sh} of rows) {
@@ -611,7 +629,12 @@ html, body { overflow: hidden; }
     return keys;
   };
 
-  const fileNote = () => openEditor('file');
+  // an open file editor may have scrolled away with the page, and openTarget only refocuses it
+  const fileNote = () => {
+    const ed = editing && fileSlot.querySelector('.editor');
+    if (ed) revealEditor(ed);
+    openEditor('file');
+  };
   document.getElementById('file-btn').addEventListener('click', fileNote);
   floatBtn.addEventListener('click', () => showFloats(floatsOff));
   // boxes can overlap, so raise the one clicked, focused or jumped to
@@ -623,6 +646,10 @@ html, body { overflow: hidden; }
   const raiseAt = (ev) => raise(ev.target.closest && ev.target.closest('#float .slot'));
   floatEl.addEventListener('pointerdown', raiseAt);
   floatEl.addEventListener('focusin', raiseAt);
+  // a Tab can land on the file note after it scrolled away with the page
+  fileSlot.addEventListener('focusin', (ev) => {
+    if (ev.target.getBoundingClientRect().bottom < floatEl.getBoundingClientRect().top) showAt(ev.target, 'nearest');
+  });
   submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
   cancelBtn.addEventListener('click', cancel);
 
