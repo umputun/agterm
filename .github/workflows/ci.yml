@@ -44,6 +44,7 @@ jobs:
               - ".swiftlint.yml"
               - "agtermTests/.swiftlint.yml"
               - "agtermUITests/.swiftlint.yml"
+              - "ios/**"
               - ".github/workflows/ci.yml"
             cookbook:
               - "cookbook/**"
@@ -299,7 +300,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swift == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       # a job of its own would be a sixth macOS job in a full run, past the five a free account runs at once
@@ -472,6 +473,17 @@ jobs:
             diff <(echo "$expected") <(echo "$adhoc") >&2 || true
             exit 1
           fi
+      # the iOS app rides this job, which already has zig and xcodegen: a job of its own would be a sixth
+      # macOS job in a full run
+      - name: Cache ghostty-vt for iOS
+        uses: actions/cache@v6
+        with:
+          path: |
+            ios/ghostty-vt.xcframework
+            ios/.ghostty-vt-build-stamp
+          key: ghostty-vt-v1-${{ steps.revisions.outputs.ghostty }}-${{ hashFiles('scripts/ghostty-patches/*.patch', 'scripts/setup-ios.sh') }}
+      - name: iOS app tests and device build
+        run: scripts/test-ios.sh
 
   hosted:
     name: App-hosted tests (${{ matrix.shard }})
