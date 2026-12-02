@@ -165,6 +165,38 @@ struct PaneSessionTests {
             }
         }
 
+        var rejected: [PresentationAskRef] {
+            transport.links.flatMap(\.sent).compactMap {
+                if case .askRejected(let ref) = $0 { return ref }
+                return nil
+            }
+        }
+
+        var resolved: [PresentationAskAnswer] {
+            transport.links.flatMap(\.sent).compactMap {
+                if case .askResolve(let answer) = $0 { return answer }
+                return nil
+            }
+        }
+
+        private var rev = 1
+
+        func next(_ body: PresentationFrame.Body) {
+            rev += 1
+            deliver(body, rev: rev)
+        }
+
+        func offer(_ form: AskForm? = nil, id: String = "a1", pane: PresentationPane? = nil, remaining: Double? = nil,
+                   offer: Int? = 3) {
+            next(.askRequest(AskFixture.request(form, id: id, pane: pane, remaining: remaining, offer: offer)))
+        }
+
+        func typing() async {
+            await live()
+            clock.fire(PaneSession.quiet)
+            await settle()
+        }
+
         func connect(asksOnly: Bool = true) {
             var kinds = ["status", PresentationHub.leadReportKind, PresentationHub.statusClearKind]
             if asksOnly { kinds.append(PresentationHub.asksOnlyKind) }
@@ -370,6 +402,20 @@ struct PaneSessionTests {
         #expect(harness.attach.closed)
         #expect(harness.link.stopped)
         #expect(harness.pane.phase == .closed)
+    }
+
+    @Test func aKeyEventHeldThroughAHandBackReachesNothing() async {
+        let harness = Harness()
+        await harness.typing()
+        let held = harness.pane.screen.input.send
+
+        let closing = Task { await harness.pane.close() }
+        await settle()
+        held?(Data("z".utf8))
+        harness.attach.role("follower", 2)
+        await closing.value
+
+        #expect(harness.attach.sent.isEmpty)
     }
 
     @Test func closeEndsWithinTheHandBackDeadlineWhenTheMacNeverAnswers() async {
@@ -859,6 +905,243 @@ struct PaneSessionTests {
         #expect(harness.attach.closed)
         #expect(harness.pane.phase == .failed("studio did not open ci flakes in time."))
         #expect(!harness.pane.reachedLive)
+    }
+
+    @Test func anAskForTheLeadPaneCoversItAndStopsTypingButNotTheTerminalsReplies() async {
+        let harness = Harness()
+        await harness.typing()
+
+        harness.offer(AskFixture.radio, pane: .identity(identity(harness)))
+        harness.pane.screen.input.insert("x")
+
+        #expect(harness.pane.ask?.request.id == "a1")
+        #expect(!harness.pane.inputOpen)
+        #expect(harness.pane.screen.replies != nil)
+        #expect(harness.attach.sent.isEmpty)
+        #expect(harness.rejected.isEmpty)
+    }
+
+    @Test func aKeyEventHeldFromBeforeTheCardReachesNothingUnderIt() async {
+        let harness = Harness()
+        await harness.typing()
+        let held = harness.pane.screen.input.send
+
+        harness.offer()
+        held?(Data("y".utf8))
+
+        #expect(harness.attach.sent.isEmpty)
+    }
+
+    @Test func anAskForAnotherPaneOrBeforeThePhoneLeadsGoesBack() async {
+        let split = Harness(panes: 2)
+        await split.live()
+        let early = Harness()
+        early.pane.open()
+        early.pane.grid(cols: 60, rows: 20)
+        early.connect()
+
+        split.offer(pane: .identity(split.session.panes[1].identity))
+        early.offer()
+
+        #expect(split.pane.ask == nil)
+        #expect(split.rejected == [PresentationAskRef(id: "a1", owner: 2, offer: 3)])
+        #expect(early.pane.ask == nil)
+        #expect(early.rejected == [PresentationAskRef(id: "a1", owner: 2, offer: 3)])
+    }
+
+    @Test func anAnswerGoesOutOnceAndTheCardStaysUntilTheHostsOfferlessDismissal() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer()
+        let card = harness.pane.ask!
+
+        harness.pane.answer(card, buttonAt: 1)
+        harness.pane.answer(card, buttonAt: 1)
+
+        #expect(harness.resolved == [PresentationAskAnswer(id: "a1", owner: 2, button: "send", offer: 3)])
+        #expect(harness.pane.ask === card)
+        #expect(card.sent)
+
+        harness.next(.askDismiss(PresentationAskRef(id: "a1", owner: 2)))
+
+        #expect(harness.pane.ask == nil)
+        #expect(harness.pane.inputOpen)
+    }
+
+    @Test func aTapOnACardTheHostOfferedAgainSendsNothingAndTheNewOneStartsClean() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer(AskFixture.line)
+        let old = harness.pane.ask!
+        old.draft.text = "draft"
+
+        harness.offer(AskFixture.line, offer: 4)
+        harness.pane.answer(old, buttonAt: 1)
+
+        #expect(harness.resolved.isEmpty)
+        #expect(harness.pane.ask?.request.offer == 4)
+        #expect(harness.pane.ask?.draft.text == "")
+    }
+
+    @Test func anUnansweredAskGoesBackWhenOnlyTheAttachIsLost() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer()
+
+        harness.attach.end(.lost("reset"))
+
+        #expect(harness.pane.ask == nil)
+        #expect(harness.rejected == [PresentationAskRef(id: "a1", owner: 2, offer: 3)])
+    }
+
+    @Test func aMacTakingThePaneDropsTheCardAndHandsTheAskBack() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer()
+
+        harness.attach.role("follower", 2)
+
+        #expect(harness.pane.phase == .takenBack)
+        #expect(harness.pane.ask == nil)
+        #expect(harness.rejected == [PresentationAskRef(id: "a1", owner: 2, offer: 3)])
+    }
+
+    @Test func aRegainedLeadRetiresTheCardBeforeReportingTheLeadAgain() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer()
+        let before = harness.link.sent.count
+
+        harness.attach.role("leader", 3)
+
+        let after = Array(harness.link.sent.dropFirst(before))
+        let rejection = after.firstIndex { if case .askRejected = $0 { return true }; return false }
+        let report = after.lastIndex { if case .leadReport(let report) = $0 { return !report.leaders.isEmpty }; return false }
+        #expect(harness.pane.ask == nil)
+        #expect(rejection != nil && report != nil && rejection! < report!)
+        #expect(harness.pane.inputOpen)
+    }
+
+    @Test func aCardDismissedBeforeTheAttachIsReadyKeepsTypingClosedUntilItsOutput() async {
+        let harness = Harness()
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        harness.attach.role("leader", 1)
+        harness.offer()
+
+        harness.next(.askDismiss(PresentationAskRef(id: "a1", owner: 2)))
+
+        #expect(harness.pane.ask == nil)
+        #expect(!harness.pane.inputOpen)
+
+        harness.attach.print("$ ")
+
+        #expect(harness.pane.inputOpen)
+    }
+
+    @Test func aKeyEventHeldFromAReplacedAttachReachesNothing() async {
+        let harness = Harness()
+        await harness.typing()
+        let held = harness.pane.screen.input.send
+
+        harness.attach.end(.lost("reset"))
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        await settle()
+        harness.attach.role("leader", 2)
+        harness.attach.print("$ ")
+        held?(Data("z".utf8))
+        #expect(harness.attach.sent.isEmpty)
+
+        harness.pane.screen.input.send?(Data("y".utf8))
+
+        #expect(harness.attach.sent == [Data("y".utf8)])
+    }
+
+    @Test func anAskOfferedAgainAfterAMoveToTheMacAndBackStartsFromAFreshDraft() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer(AskFixture.line)
+        harness.pane.ask?.draft.text = "half typed"
+
+        harness.attach.role("follower", 2)
+        harness.pane.takeBack()
+        harness.attach.role("leader", 3)
+        harness.attach.print("$ ")
+        harness.offer(AskFixture.line, offer: 4)
+
+        #expect(harness.rejected == [PresentationAskRef(id: "a1", owner: 2, offer: 3)])
+        #expect(harness.pane.ask?.request.offer == 4)
+        #expect(harness.pane.ask?.draft.text == "")
+    }
+
+    @Test func aSplitSwitchAfterNextHandsTheNextStepBackAndAnswersNothingMore() async {
+        let harness = Harness(kind: .server, panes: 2)
+        await harness.typing()
+        harness.offer(AskFixture.radio, pane: .identity(identity(harness)))
+        harness.pane.answer(harness.pane.ask!, buttonAt: 1)
+        harness.next(.askDismiss(PresentationAskRef(id: "a1", owner: 2)))
+        harness.offer(AskFixture.radio, id: "a2", pane: .identity(identity(harness)), offer: 4)
+
+        await harness.pane.switchPane(to: harness.session.panes[1].identity)
+
+        #expect(harness.resolved.map(\.id) == ["a1"])
+        #expect(harness.rejected == [PresentationAskRef(id: "a2", owner: 2, offer: 4)])
+        #expect(harness.pane.ask == nil)
+    }
+
+    @Test func anAnsweredAskIsNotHandedBackWhenTheLeadGoes() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer()
+        harness.pane.answer(harness.pane.ask!, buttonAt: 1)
+
+        harness.attach.role("follower", 2)
+
+        #expect(harness.pane.ask == nil)
+        #expect(harness.rejected.isEmpty)
+    }
+
+    @Test func aLostStreamDropsTheCardAndLeavesTheAskToTheHost() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer()
+
+        harness.transport.closes.last?("reset")
+        await settle()
+
+        #expect(harness.pane.ask == nil)
+        #expect(harness.rejected.isEmpty)
+        #expect(harness.pane.inputOpen)
+    }
+
+    @Test func theDeadlineTakesTheCardDownAndTypingResumes() async {
+        let harness = Harness()
+        await harness.typing()
+        harness.offer(remaining: 30)
+        await settle()
+
+        harness.clock.fire(30)
+        await settle()
+
+        #expect(harness.pane.ask == nil)
+        #expect(harness.pane.inputOpen)
+        #expect(harness.rejected.isEmpty)
+    }
+
+    @Test func closingHandsAnUnansweredAskBackAfterWithdrawingTheLead() async {
+        let harness = Harness(kind: .server)
+        await harness.typing()
+        harness.offer()
+
+        await harness.pane.close()
+
+        let sent = harness.transport.links[0].sent
+        let rejection = sent.firstIndex { if case .askRejected = $0 { return true }; return false }
+        let withdrawal = sent.lastIndex { if case .leadReport(let report) = $0 { return report.leaders.isEmpty }; return false }
+        #expect(harness.pane.ask == nil)
+        #expect(withdrawal != nil && rejection != nil && withdrawal! < rejection!)
     }
 }
 

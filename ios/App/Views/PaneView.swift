@@ -24,9 +24,12 @@ struct PaneView: View {
             }
             ZStack {
                 TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen) { pane.grid(cols: $0, rows: $1) }
-                    .opacity(pane.phase == .live ? 1 : 0.35)
+                    .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                 if pane.phase == .opening { ProgressView().controlSize(.large) }
                 if let card { card.padding() }
+                if let ask = pane.ask {
+                    AskCard(card: ask, side: askSide) { pane.answer(ask, buttonAt: $0) }.padding()
+                }
             }
             KeyRow(screen: pane.screen, keyboard: $keyboard)
         }
@@ -75,8 +78,18 @@ struct PaneView: View {
     }
 
     private func label(_ index: Int, _ item: CatalogPane) -> String {
-        let side = pane.axis == "horizontal" ? (index == 0 ? "Top" : "Bottom") : (index == 0 ? "Left" : "Right")
+        let side = side(index)
         return pane.asking == item.identity ? "\(side) ◆" : side
+    }
+
+    private func side(_ index: Int) -> String {
+        pane.axis == "horizontal" ? (index == 0 ? "Top" : "Bottom") : (index == 0 ? "Left" : "Right")
+    }
+
+    /// askSide names the shown pane on an ask's card in a split session.
+    private var askSide: String? {
+        guard pane.panes.count > 1, let index = pane.panes.firstIndex(where: { $0.identity == pane.pane.identity }) else { return nil }
+        return "\(side(index)) pane"
     }
 
     private var card: PaneCard? {

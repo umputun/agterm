@@ -31,6 +31,7 @@ struct PaneEnvironment {
     var lookup: @MainActor (_ fresh: Bool) async -> CatalogLookup
     var connected: @MainActor () -> Bool
     var sleep: RemoteCatalogClient.Sleep
+    var now: @MainActor () -> Date = { Date() }
 }
 
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
@@ -77,6 +78,8 @@ final class PaneSession {
     private(set) var status: PresentationStatus?
     /// reachedLive is whether the pane was ever live since it was opened from the list.
     private(set) var reachedLive = false
+    /// ask is the host's ask shown over the pane; typing waits until it is taken down.
+    private(set) var ask: PaneAsk?
 
     @ObservationIgnored private let env: PaneEnvironment
     @ObservationIgnored private var client: RemotePresentationClient?
@@ -87,6 +90,8 @@ final class PaneSession {
     @ObservationIgnored private var attachCount = 0
     @ObservationIgnored private var withdrawing = false
     @ObservationIgnored private var awaitingOutput = false
+    /// ready is the leading attach having shown output or stayed quiet past `quiet`, whether or not a card covers it.
+    @ObservationIgnored private var ready = false
     @ObservationIgnored private var openedInAlternate = false
     @ObservationIgnored private var repaired = false
     @ObservationIgnored private var reclaim: String?
@@ -110,6 +115,8 @@ final class PaneSession {
     private var leaving: Task<Void, Never>?
     @ObservationIgnored private var follower: Once<Void>?
     @ObservationIgnored private var sent: Set<PresentationClearReason> = []
+    /// askCount fences an ask's expiry against the ask that replaced it.
+    @ObservationIgnored private var askCount = 0
 
     init(session: CatalogSession, window: UUID?, host: Host, environment: PaneEnvironment) {
         sessionID = session.id
@@ -278,6 +285,7 @@ final class PaneSession {
         closeInput()
         withdrawing = true
         client?.refreshLeads()
+        dropAsk(refuse: true)
         if host.kind == .mac, tracker?.role == .leader, attach != nil, let argv = handBackCommand() {
             let once = Once<Void>()
             follower = once
@@ -319,6 +327,8 @@ final class PaneSession {
             snapshotStatus: { [weak self] in self?.update($0) },
             hud: { _ in }, notify: { _ in },
             connection: { [weak self] in self?.presentation($0) },
+            askRequest: { [weak self] in self?.offered($0) ?? false },
+            askDismiss: { [weak self] in self?.dismissed($0) },
             leads: { [weak self] in self?.leads() ?? [] },
             ended: { [weak self] in self?.sessionEnded() },
             warn: { _ in })
@@ -335,6 +345,63 @@ final class PaneSession {
         return [pane.identity]
     }
 
+    /// leadsShownPane is whether the phone leads the shown pane over an agreed stream, which an ask and its answer need.
+    private var leadsShownPane: Bool {
+        agreed && !withdrawing && leaving == nil && attach != nil && tracker?.role == .leader && phase == .live
+    }
+
+    /// offered shows an ask for the shown pane or the whole session while the phone leads it, in place of any shown.
+    private func offered(_ request: PresentationAsk) -> Bool {
+        guard leadsShownPane, request.pane == nil || request.pane == .identity(pane.identity) else { return false }
+        askCount += 1
+        ask = PaneAsk(request, now: env.now())
+        syncInput()
+        if let remaining = request.remaining {
+            let count = askCount
+            Task { [weak self, env] in
+                await env.sleep(remaining)
+                guard let self, count == askCount else { return }
+                dropAsk(refuse: false)
+                syncInput()
+            }
+        }
+        return true
+    }
+
+    private func dismissed(_ ref: PresentationAskRef) {
+        guard let ask, ask.matches(ref) else { return }
+        dropAsk(refuse: false)
+        syncInput()
+    }
+
+    /// answer sends the card's answer for the button at `index` while the card is the one shown and the phone still
+    /// leads; the card stays as sent until the host takes it down.
+    func answer(_ card: PaneAsk, buttonAt index: Int) {
+        guard card === ask, leadsShownPane, let answer = card.answer(buttonAt: index, now: env.now()) else { return }
+        client?.answer(.askResolve(answer))
+    }
+
+    /// dropAsk takes the card down; with `refuse` an unanswered one goes back to the host, which places it again.
+    private func dropAsk(refuse: Bool) {
+        guard let ask else { return }
+        askCount += 1
+        self.ask = nil
+        if refuse, !ask.sent { client?.answer(.askRejected(ask.ref)) }
+    }
+
+    /// typable is the leading attach ready and live, with no card over it and no hand-back under way.
+    private var typable: Bool {
+        ready && ask == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
+    }
+
+    /// syncInput opens typing exactly while the pane is typable.
+    private func syncInput() {
+        let open = typable
+        guard open != screen.open else { return }
+        let count = attachCount
+        screen.openInput(open ? { [weak self] in self?.typed($0, count) } : nil)
+    }
+
     private func presentation(_ state: RemotePresentationConnection) {
         switch state {
         case .connected:
@@ -348,10 +415,13 @@ final class PaneSession {
             if attach == nil, phase == .opening || phase == .reconnecting { startAttach() }
         case .unsupported:
             agreed = false
+            dropAsk(refuse: false)
             endAttach()
             phase = .needsUpdate
         default:
             agreed = false
+            dropAsk(refuse: false)
+            syncInput()
         }
     }
 
@@ -366,7 +436,7 @@ final class PaneSession {
         attachCount += 1
         let count = attachCount
         tracker = LeadTracker(attachment: lead)
-        awaitingOutput = false
+        closeInput()
         screen.replies = nil
         screen.titles = { [weak self] in self?.title($0, count) }
         screen.reset(cols: grid.cols, rows: grid.rows)
@@ -382,6 +452,7 @@ final class PaneSession {
         attach = nil
         tracker = nil
         client?.refreshLeads()
+        dropAsk(refuse: true)
     }
 
     private func title(_ text: String, _ count: Int) {
@@ -396,8 +467,10 @@ final class PaneSession {
             let was = withdrawing
             withdrawing = true
             client?.refreshLeads()
+            dropAsk(refuse: true)
             withdrawing = was
             client?.refreshLeads()
+            syncInput()
         case .role(.leader):
             becameLeader(count)
         case .role(let role):
@@ -416,7 +489,7 @@ final class PaneSession {
         Task { [weak self, env] in
             await env.sleep(Self.quiet)
             guard let self, count == attachCount, awaitingOutput else { return }
-            openInput()
+            becameReady()
         }
     }
 
@@ -425,6 +498,7 @@ final class PaneSession {
         closeInput()
         screen.replies = nil
         client?.refreshLeads()
+        dropAsk(refuse: true)
         if let follower {
             if role == .follower { follower.fire(()) }
             return
@@ -437,7 +511,7 @@ final class PaneSession {
         let waited = awaitingOutput
         screen.feed(data)
         guard count == attachCount else { return }
-        if waited, awaitingOutput { openInput() }
+        if waited, awaitingOutput { becameReady() }
         if screen.open, openedInAlternate, !screen.terminal.alternateScreen, !repaired, tracker?.role == .leader, let tracker {
             // an attach taken on the alternate screen lacks the primary one; once, without a claim, so a Mac that
             // took the pane meanwhile keeps it
@@ -448,15 +522,19 @@ final class PaneSession {
         }
     }
 
-    private func openInput() {
+    /// becameReady records the leading attach ready for typing, once per attach, and lets the gate open it.
+    private func becameReady() {
         guard awaitingOutput, tracker?.role == .leader, leaving == nil else { return }
         awaitingOutput = false
+        ready = true
         openedInAlternate = screen.terminal.alternateScreen
-        screen.openInput { [weak self] in self?.typed($0) }
         clearStatus(.select)
+        syncInput()
     }
 
-    private func typed(_ data: Data) {
+    private func typed(_ data: Data, _ count: Int) {
+        // a key event already under way when typing closed, or delivered to an attach since replaced, reaches nothing
+        guard typable, count == attachCount else { return }
         attach?.send(data)
         switch data {
         case Data([0x03]): clearStatus(.interrupt, again: true)
@@ -474,6 +552,7 @@ final class PaneSession {
 
     private func closeInput() {
         awaitingOutput = false
+        ready = false
         screen.openInput(nil)
     }
 
@@ -545,6 +624,7 @@ final class PaneSession {
     }
 
     private func sessionEnded() {
+        dropAsk(refuse: false)
         endAttach()
         client = nil
         ticker?.cancel()

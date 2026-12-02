@@ -427,3 +427,21 @@ enum CatalogFixture {
         .hello(CatalogHello(version: CatalogCodec.version, epoch: epoch, versions: versions))
     }
 }
+
+enum AskFixture {
+    static let buttons = [ControlAskButton(id: "decline", label: "In Claude"), ControlAskButton(id: "send", label: "Send")]
+    static let choices = [ControlAskChoice(id: "0", label: "Yes"), ControlAskChoice(id: "1", label: "No")]
+    static let radio = AskForm.choices(AskChoiceForm(choices: choices, other: "Other"))
+    static let checkbox = AskForm.choices(AskChoiceForm(choices: choices, multiple: true, other: "Other"))
+    static let line = AskForm.input(AskInputForm(mode: .line))
+    static let multiline = AskForm.input(AskInputForm(mode: .multiline))
+
+    static func request(_ form: AskForm? = nil, id: String = "a1", pane: PresentationPane? = nil, remaining: Double? = nil,
+                        offer: Int? = 3) -> PresentationAsk {
+        let pending = PendingAsk(id: id, title: "Which?", message: "Claude Code", buttons: buttons, defaultID: "send", form: form,
+                                 cancelID: "decline")
+        var request = PresentationAsk(pending, pane: pane, owner: 2, offer: offer)
+        request.remaining = remaining
+        return request
+    }
+}
