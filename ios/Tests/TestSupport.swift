@@ -1,3 +1,4 @@
+import agtermCore
 import CryptoKit
 import Foundation
 import NIOConcurrencyHelpers
@@ -123,6 +124,8 @@ final class TestSSHServer: Sendable {
         }
         for channel in held { channel.triggerUserOutboundEvent(ChannelSuccessEvent(), promise: nil) }
     }
+
+    var streamsOpened: Int { state.withLockedValue { $0.streams.count } }
 
     /// endStreams closes every open stream from the host's side.
     func endStreams() {
@@ -362,4 +365,36 @@ func eventually(_ seconds: TimeInterval = 10, _ condition: () -> Bool) async -> 
         try? await Task.sleep(for: .milliseconds(10))
     }
     return condition()
+}
+
+enum CatalogFixture {
+    static let versions = CatalogVersions(server: "1", protocolVersion: 1, catalog: CatalogCodec.version)
+
+    static func session(_ name: String, id: UUID = UUID(), parent: UUID? = nil, status: AgentStatus? = nil,
+                        context: String? = nil, ended: Bool = false) -> CatalogSession {
+        CatalogSession(fields: CatalogSessionFields(
+            id: id, name: name, parent: parent, cwd: "/tmp", primary: UUID(), axis: nil, shown: false,
+            lifecycle: ended ? .ended : .live, context: context,
+            status: status.map { CatalogStatus(state: $0, pane: .identity(UUID())) }), panes: [])
+    }
+
+    static func workspace(_ name: String, id: UUID = UUID(), _ sessions: [CatalogSession]) -> CatalogWorkspace {
+        CatalogWorkspace(id: id, name: name, sessions: sessions)
+    }
+
+    static func snapshot(epoch: String = "e1", rev: Int = 1, _ workspaces: [CatalogWorkspace]) -> CatalogSnapshot {
+        CatalogSnapshot(epoch: epoch, rev: rev, catalogID: UUID(), versions: versions, workspaces: workspaces)
+    }
+
+    static func line(_ frame: CatalogFrame) -> Data {
+        (try? CatalogCodec.encode(frame)) ?? Data()
+    }
+
+    static func text(_ frames: [CatalogFrame]) -> String {
+        frames.map { String(decoding: line($0), as: UTF8.self) }.joined()
+    }
+
+    static func hello(epoch: String = "e1") -> CatalogFrame {
+        .hello(CatalogHello(version: CatalogCodec.version, epoch: epoch, versions: versions))
+    }
 }

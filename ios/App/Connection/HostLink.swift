@@ -43,6 +43,8 @@ final class HostLink {
 
     private(set) var state = State.idle
     let host: Host
+    /// onConnected runs each time a connection comes up, so the streams over it can open again.
+    @ObservationIgnored var onConnected: () -> Void = {}
 
     @ObservationIgnored private let keys: KeySource
     @ObservationIgnored private let timing: LinkTiming
@@ -187,6 +189,7 @@ final class HostLink {
         everConnected = true
         state = .connected
         seen(Date())
+        onConnected()
         parent.closed.whenComplete { _ in
             Task { @MainActor in self.connectionLost(current) }
         }

@@ -5,6 +5,7 @@ struct HostsView: View {
     let model: HostsModel
     @State private var adding = false
     @State private var mismatch: Host?
+    @State private var opened: Host?
     @State private var failure: String?
 
     var body: some View {
@@ -13,7 +14,7 @@ struct HostsView: View {
                 Section {
                     ForEach(model.store.hosts) { host in
                         if let link = model.links[host.id] {
-                            HostRow(host: host, link: link) { tapped(host, link) }
+                            HostRow(host: host, link: link, summary: model.sessions[host.id]?.summary) { tapped(host, link) }
                                 .swipeActions {
                                     Button("Remove", role: .destructive) { remove(host) }
                                 }
@@ -33,6 +34,11 @@ struct HostsView: View {
             .sheet(isPresented: $adding) {
                 AddHostView(model: model) { adding = false }
             }
+            .navigationDestination(item: $opened) { host in
+                if let link = model.links[host.id], let sessions = model.sessions[host.id] {
+                    SessionsView(host: host, link: link, sessions: sessions)
+                }
+            }
             .navigationDestination(item: $mismatch) { host in
                 HostKeyMismatchView(host: host, link: model.links[host.id]) {
                     remove(host)
@@ -43,11 +49,14 @@ struct HostsView: View {
     }
 
     private func tapped(_ host: Host, _ link: HostLink) {
-        if case .stopped(.hostKeyChanged) = link.state {
+        switch link.state {
+        case .stopped(.hostKeyChanged):
             mismatch = host
-            return
+        case .stopped, .unreachable:
+            link.retry()
+        case .idle, .connecting, .connected, .reconnecting:
+            opened = host
         }
-        link.retry()
     }
 
     private func remove(_ host: Host) {
@@ -64,6 +73,7 @@ struct HostsView: View {
 struct HostRow: View {
     let host: Host
     let link: HostLink
+    let summary: HostSessions.Summary?
     let tap: () -> Void
 
     var body: some View {
@@ -82,6 +92,9 @@ struct HostRow: View {
                     status
                 }
                 Spacer()
+                if let summary, link.state == .connected {
+                    HostSummary(summary: summary)
+                }
             }
             .opacity(link.state == .unreachable ? 0.5 : 1)
         }
@@ -119,5 +132,27 @@ struct HostRow: View {
         case .presenceNeeded: "locked · tap to unlock"
         default: "stopped · tap to retry"
         }
+    }
+}
+
+/// HostSummary is a host's window count and the worst status over the catalogs watched; a summary that cannot see
+/// every catalog says so, since a blocked session may be in one it does not watch.
+struct HostSummary: View {
+    let summary: HostSessions.Summary
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let text = Self.text(summary) {
+                Text(text).font(.caption).foregroundStyle(.secondary)
+            }
+            if let worst = summary.worst { StatusMark(state: worst) }
+        }
+        .accessibilityIdentifier("hosts-summary")
+    }
+
+    static func text(_ summary: HostSessions.Summary) -> String? {
+        let count = summary.windows.map { $0 == 1 ? "1 window" : "\($0) windows" }
+        guard summary.partial else { return count }
+        return [count, "not all watched"].compactMap { $0 }.joined(separator: " · ")
     }
 }
