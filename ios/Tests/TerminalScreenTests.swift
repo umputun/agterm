@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+@testable import agterm
+
+@MainActor
+struct TerminalScreenTests {
+    @Test func aResetStartsAFreshTerminalAtTheGridAndKeepsTheCallbacks() {
+        let screen = TerminalScreen()
+        var titles: [String] = []
+        var replies = 0
+        screen.titles = { titles.append($0) }
+        screen.replies = { _ in replies += 1 }
+        screen.feed(Data("old".utf8))
+
+        screen.reset(cols: 30, rows: 10)
+        screen.feed(Data("\u{1b}]2;new\u{7}\u{1b}[c".utf8))
+
+        #expect(screen.terminal.cols == 30)
+        #expect(screen.terminal.rows == 10)
+        #expect(!screen.terminal.plainText().contains("old"))
+        #expect(titles == ["new"])
+        #expect(replies == 1)
+    }
+
+    @Test func inputReachesThePaneOnlyWhileOpen() {
+        let screen = TerminalScreen()
+        var writes: [String] = []
+
+        screen.input.insert("dropped")
+        screen.openInput { writes.append(String(decoding: $0, as: UTF8.self)) }
+        screen.input.insert("sent")
+        screen.input.ctrlLatched = true
+        screen.openInput(nil)
+        screen.input.insert("dropped")
+
+        #expect(writes == ["sent"])
+        #expect(!screen.open)
+        #expect(!screen.input.ctrlLatched)
+    }
+
+    @Test func typingReturnsTheViewportToTheBottom() {
+        let screen = TerminalScreen(cols: 10, rows: 3)
+        screen.feed(Data((1...20).map { "line\($0)" }.joined(separator: "\r\n").utf8))
+        screen.openInput { _ in }
+        screen.terminal.scroll(-10)
+        #expect(screen.terminal.frame().cells[2].map(\.text).joined() != "line20")
+
+        screen.input.insert("x")
+
+        #expect(screen.terminal.frame().cells[2].map(\.text).joined().hasPrefix("line20"))
+    }
+
+    @Test func aRefusedPasteIsReported() {
+        let screen = TerminalScreen()
+        screen.openInput { _ in }
+
+        screen.input.paste("a\nb")
+
+        #expect(screen.pasteRefused)
+    }
+}

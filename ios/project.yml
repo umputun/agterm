@@ -31,6 +31,8 @@ targets:
       - package: agtermCore
       - package: swift-nio-ssh
         product: NIOSSH
+      - framework: ghostty-vt.xcframework
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.umputun.agterm.ios
