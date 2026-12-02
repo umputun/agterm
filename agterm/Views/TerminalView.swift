@@ -67,8 +67,9 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context _: Context) -> GhosttySurfaceView {
+    func makeNSView(context: Context) -> GhosttySurfaceView {
         let view = (session[keyPath: surfaceKeyPath] as? GhosttySurfaceView) ?? makeSurface(session)
+        view.hostClaim = context.coordinator
         session[keyPath: surfaceKeyPath] = view
         linkHover.adopt(view)
         view.focusSession = session
@@ -83,6 +84,8 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: GhosttySurfaceView, context: Context) {
+        // the outgoing host can still update after another host mounts the same surface
+        guard nsView.hostClaim === context.coordinator else { return }
         // keep the auto-focus gate in sync with selection, set BEFORE createSurface (which fires the overlay
         // auto-focus) so a background slot never starts the focus-grab retry.
         nsView.focusSession = session

@@ -106,7 +106,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         try write("later.html", Self.activationProbe)
         let page = registry.page(for: try open("later.html"), store: store)
         try await waitFor("request held") { held.pending.count == 1 }
-        XCTAssertEqual(page.webView.title, "W")
+        try await waitFor("title before reply") { page.webView.title == "W" }
         held.release()
         try await waitFor("continuation ran") { page.webView.title?.hasPrefix("act:") == true }
         XCTAssertEqual(page.webView.title, "act:false")

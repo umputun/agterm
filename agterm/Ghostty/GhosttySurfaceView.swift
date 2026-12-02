@@ -327,6 +327,8 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     /// move, and the miniaturize/hide observers), several of which can fire for a single transition, so the
     /// latch is what keeps one flip to one `.layoutChanged`.
     var axPostedExposed = false
+    /// hostClaim identifies the latest `TerminalSurfaceHost` mount by its coordinator.
+    weak var hostClaim: AnyObject?
 
     /// True only for the duration of the `discardMarkedText()` call inside `commitOrDiscardComposition`,
     /// where `insertText` refuses re-entrant input. That helper commits our copy of the composition itself

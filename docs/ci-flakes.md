@@ -407,6 +407,15 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   waits up to 5 s for `leaderTimer` to clear. The other fixed waits on the leader and repeat timers in that file
   take the same form.
 
+### `HtmlOverlayFileDropTests.testAReplyAnsweredLaterResolvesWithoutUserActivation`
+
+- **Symptom.** `XCTAssertEqual failed: ("Optional("")") is not equal to ("Optional("W")")` at the title check
+  while the reply is held.
+- **Runs.** Local only, one full `make test-app` on 2026-12-02; alone it failed on run 23 of 40.
+- **Cause, demonstrated.** The probe declares `<title>W</title>` just before the inline script that sends the
+  request, and the request can reach the held dispatcher before WebKit publishes the page title.
+- **Fix.** The test waits for `W` before releasing the reply; it then passed 80 of 80 alone.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
