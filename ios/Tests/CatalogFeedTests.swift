@@ -138,7 +138,7 @@ struct CatalogFeedTests {
         link.suspend()
     }
 
-    @Test func aFinalRefusalStopsTheFeedForGood() async throws {
+    @Test func aFinalRefusalStopsRetryingUntilTheFeedIsConnectedAgain() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .stream }
         defer { server.stop() }
         let link = try await connected(server)
@@ -148,9 +148,14 @@ struct CatalogFeedTests {
 
         server.emit(Make.text([.refused(reason: "not served", final: true)]))
         #expect(await eventually { feed.refusal == "not served" })
+        feed.open()
+        #expect(server.seen.commands.count == 1)
+        #expect(feed.idle)
+
         feed.connected()
 
-        #expect(server.seen.commands.count == 1)
+        #expect(feed.refusal == nil)
+        #expect(await eventually { server.streamsOpened == 2 })
         link.suspend()
     }
 }

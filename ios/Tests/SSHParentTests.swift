@@ -81,6 +81,21 @@ struct SSHParentTests {
         await #expect(throws: LinkError.timedOut("connect")) { try await dial.value }
     }
 
+    // a refused TCP connect left the handshake promise unfulfilled, which traps when its future is released
+    @Test func aHostNothingListensOnFailsTheDialWithoutLeakingTheHandshake() async throws {
+        let gone = try SilentListener()
+        let port = gone.port
+        gone.stop()
+
+        for _ in 0..<3 {
+            await #expect(throws: (any Error).self) {
+                try await SSHParent.connect(to: SSHTarget(host: "127.0.0.1", port: port, user: "me"), key: NIOSSHPrivateKey(p256Key: keys.key),
+                                            check: .fingerprints([]), deadline: 10, sleep: ManualSleep().sleep)
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+
     @Test func aRefusedPtyNeverStartsTheCommand() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey], refusesPTY: true)
         defer { server.stop() }

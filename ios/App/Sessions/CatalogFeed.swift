@@ -23,7 +23,7 @@ final class CatalogFeed {
     private(set) var snapshot: CatalogSnapshot?
     /// fresh is true while `snapshot` belongs to the open subscription.
     private(set) var fresh = false
-    /// refusal is why the host will not serve this catalog; nothing reopens it.
+    /// refusal is why the host will not serve this catalog; the backoff never retries it, only `connected` does.
     private(set) var refusal: String?
 
     @ObservationIgnored private let host: String
@@ -46,8 +46,8 @@ final class CatalogFeed {
         self.events = events
     }
 
-    /// idle is a feed with no stream, no retry pending and no refusal: nothing will open it unless asked.
-    var idle: Bool { link == nil && retry == nil && refusal == nil }
+    /// idle is a feed with no stream and no retry pending, a refused one included: nothing will open it unless asked.
+    var idle: Bool { link == nil && retry == nil }
 
     /// open subscribes afresh, replacing any stream or retry in progress.
     func open() {
@@ -74,9 +74,11 @@ final class CatalogFeed {
         fresh = false
     }
 
-    /// connected starts over after the host connection came back, with the backoff reset.
+    /// connected starts over after the host connection came back or a reload, with the backoff reset; a final refusal
+    /// is asked again, since the host may serve the catalog now.
     func connected() {
         failures = 0
+        refusal = nil
         open()
     }
 

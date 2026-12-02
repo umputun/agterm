@@ -98,10 +98,11 @@ struct PaneSessionTests {
         let session: CatalogSession
         let pane: PaneSession
 
-        init(kind: agterm.Host.Kind = .mac, panes: Int = 1, asking: Int? = nil) {
+        init(kind: agterm.Host.Kind = .mac, panes: Int = 1, asking: Int? = nil, held: Set<Int> = []) {
             let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
-            let items = (0..<panes).map { _ in
-                CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)
+            let items = (0..<panes).map { index in
+                CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint,
+                            held: held.contains(index) ? true : nil)
             }
             let status = asking.map { CatalogStatus(state: .blocked, pane: .identity(items[$0].identity)) }
             session = CatalogSession(fields: CatalogSessionFields(
@@ -892,6 +893,50 @@ struct PaneSessionTests {
         #expect(harness.attaches.count == 2)
     }
 
+    @Test func aSwitchTargetThatStopsDuringTheHandBackKeepsTheShownPaneWithoutClaimingIt() async {
+        let harness = Harness(panes: 2)
+        await harness.live()
+        let first = harness.attach
+        let shown = harness.session.panes[0]
+
+        let switching = Task { await harness.pane.switchPane(to: harness.session.panes[1].identity) }
+        await settle()
+        var stopped = harness.session
+        stopped.panes[1].held = true
+        harness.pane.catalog(stopped)
+        first.role("follower", 2)
+        await switching.value
+
+        #expect(harness.pane.pane.identity == shown.identity)
+        harness.connect()
+        #expect(harness.attaches.count == 2)
+        #expect(harness.attach.argv.joined(separator: " ").contains(shown.daemon))
+        #expect(!harness.attach.claims)
+        #expect(harness.attach.reclaim == nil)
+
+        harness.attach.role("follower", 3)
+
+        #expect(harness.pane.phase == .takenBack)
+    }
+
+    @Test func aSwitchWhoseTargetAndShownPaneBothStopDuringTheHandBackShowsTheSessionGone() async {
+        let harness = Harness(panes: 2)
+        await harness.live()
+        let first = harness.attach
+
+        let switching = Task { await harness.pane.switchPane(to: harness.session.panes[1].identity) }
+        await settle()
+        var stopped = harness.session
+        stopped.panes[0].held = true
+        stopped.panes[1].held = true
+        harness.pane.catalog(stopped)
+        first.role("follower", 2)
+        await switching.value
+
+        #expect(harness.pane.phase == .gone)
+        #expect(harness.transport.links.count == 1)
+    }
+
     @Test func aFirstOpenThatNeverGoesLiveFailsAtTheDeadline() async {
         let harness = Harness()
         harness.pane.open()
@@ -1057,6 +1102,20 @@ struct PaneSessionTests {
         harness.pane.screen.input.send?(Data("y".utf8))
 
         #expect(harness.attach.sent == [Data("y".utf8)])
+    }
+
+    @Test(arguments: [nil, 0])
+    func aSplitWithAHeldPaneOpensTheRunningOneAndNeverSwitchesToTheHeldOne(asking: Int?) async {
+        let harness = Harness(panes: 2, asking: asking, held: [0])
+        let running = harness.session.panes[1].identity
+        #expect(harness.pane.pane.identity == running)
+        await harness.typing()
+
+        await harness.pane.switchPane(to: harness.session.panes[0].identity)
+
+        #expect(harness.pane.pane.identity == running)
+        #expect(harness.attaches.count == 1)
+        #expect(harness.pane.inputOpen)
     }
 
     @Test func anAskOfferedAgainAfterAMoveToTheMacAndBackStartsFromAFreshDraft() async {

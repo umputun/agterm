@@ -126,7 +126,8 @@ final class PaneSession {
         name = session.fields.name
         panes = session.panes
         let asking = session.fields.status?.pane.identity
-        pane = session.panes.first { $0.identity == asking } ?? session.panes[0]
+        let running = session.panes.filter { $0.held != true }
+        pane = running.first { $0.identity == asking } ?? running.first ?? session.panes[0]
         axis = session.fields.axis
     }
 
@@ -240,15 +241,31 @@ final class PaneSession {
         panes = session.panes
     }
 
-    /// switchPane leaves the shown pane, handing it back, and opens the other one.
+    /// switchPane leaves the shown pane, handing it back, and opens the other one. A target that stopped or went away
+    /// during the hand-back keeps the shown pane selected, attached without a claim: it was just handed back.
     func switchPane(to identity: UUID) async {
-        guard identity != pane.identity, let next = panes.first(where: { $0.identity == identity }) else { return }
+        guard identity != pane.identity, runningPane(identity) != nil else { return }
         intent += 1
         let mine = intent
         await leave()
         guard mine == intent else { return }
-        pane = next
-        open()
+        if let next = runningPane(identity) {
+            pane = next
+            return open()
+        }
+        guard runningPane(pane.identity) != nil else {
+            phase = .gone
+            return
+        }
+        phase = .opening
+        claiming = false
+        reclaim = nil
+        armDeadline()
+        start()
+    }
+
+    private func runningPane(_ identity: UUID) -> CatalogPane? {
+        panes.first { $0.identity == identity && $0.held != true }
     }
 
     /// resume runs the stream again after the app came back, once a leave still running has ended. A pane that led

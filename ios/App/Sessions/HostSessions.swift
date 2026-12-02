@@ -94,7 +94,7 @@ final class HostSessions {
         if let pane, pane.sessionID == id, pane.phase != .closed, !pane.isLeaving { return pane }
         guard let host = store.hosts.first(where: { $0.id == hostID }), let kind, let feed, let snapshot = feed.snapshot,
               let session = Self.session(id, in: snapshot), session.fields.lifecycle == .live, !session.panes.isEmpty,
-              session.panes.allSatisfy({ $0.held != true }) else { return nil }
+              session.panes.contains(where: { $0.held != true }) else { return nil }
         let window = feed.window
         let environment = PaneEnvironment(
             attach: { [link] argv, grid, output, end in link.attach(argv, grid: grid, onStart: {}, onOutput: output, onEnd: end) },
