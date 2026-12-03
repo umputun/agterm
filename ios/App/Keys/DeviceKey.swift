@@ -12,7 +12,7 @@ struct DeviceKey: Sendable {
     let publicKey: NIOSSHPublicKey
     private let stored: Data
 
-    /// line is the public key as the host's Add Phone and `agtermctl phone add` take it.
+    /// line is the public key as authorized_keys holds it.
     var line: String { String(openSSHPublicKey: publicKey) + " " + Self.comment }
 
     /// needsPresence is true when signing needs an authorized `LAContext`.

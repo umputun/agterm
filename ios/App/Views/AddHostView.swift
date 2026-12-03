@@ -2,132 +2,84 @@ import agtermCore
 import SwiftUI
 import VisionKit
 
-/// AddHostView pairs a host in two steps: this iPhone's key to install on the host, then the host's pairing code.
+/// AddHostView pairs a host from one scan of the code the host shows, or that code pasted.
 struct AddHostView: View {
     let model: HostsModel
     let done: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            KeyStepView(model: model, done: done)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: done) }
-                }
-        }
-    }
-}
-
-/// KeyStepView is step 1: the key to install and how to install it.
-struct KeyStepView: View {
-    let model: HostsModel
-    let done: () -> Void
-    @State private var key: Result<DeviceKey, Error>?
-    @State private var copied = false
-
-    var body: some View {
-        List {
-            Section("This iPhone's key") {
-                switch key {
-                case .success(let key):
-                    LabeledContent("Name", value: DeviceKey.comment)
-                    Text(DeviceKey.needsPresence ? "Secure Enclave · Face ID to use" : "Software key · simulator only")
-                        .foregroundStyle(.secondary)
-                    Text(key.line)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("add-key")
-                    Button(copied ? "Copied" : "Copy public key", systemImage: "doc.on.doc") {
-                        UIPasteboard.general.string = key.line
-                        copied = true
-                    }
-                    ShareLink("Share…", item: key.line)
-                case .failure(let error):
-                    Text("This iPhone's key could not be created: \(error.localizedDescription)").foregroundStyle(.red)
-                case nil:
-                    ProgressView()
-                }
-            }
-            Section("On the host") {
-                Label("On a Mac: open agterm's Settings ▸ Phones ▸ Add Phone…, paste the key and press Install. On the next step, scan the code it shows.",
-                      systemImage: "desktopcomputer")
-                Label("On a server: run `agtermctl phone add --json`, paste the key and press Return. On the next step, enter the server's address and one of its key fingerprints from that output.",
-                      systemImage: "server.rack")
-            }
-            Section {
-                NavigationLink("Next: pair with the host") { ScanStepView(model: model, done: done) }
-                    .disabled(!hasKey)
-                    .accessibilityIdentifier("add-next")
-            }
-        }
-        .navigationTitle("Add a host")
-        .task { key = Result { try model.deviceKey() } }
-    }
-
-    private var hasKey: Bool {
-        if case .success = key { return true }
-        return false
-    }
-}
-
-/// ScanStepView is step 2: the host's pairing code, scanned or typed, then the first connection.
-struct ScanStepView: View {
-    let model: HostsModel
-    let done: () -> Void
     @State private var pairing: Pairing?
-    @State private var manual = false
     @State private var problem: String?
 
     var body: some View {
-        Group {
-            if let pairing {
-                PairingProgressView(pairing: pairing, done: done) { self.pairing = nil }
-            } else {
-                List {
-                    if Self.canScan {
-                        Section {
-                            CodeScanner { take($0) }
-                                .frame(height: 300)
-                                .listRowInsets(EdgeInsets())
-                        } footer: {
-                            Text("Scan the pairing code a Mac shows after installing the key.")
-                        }
-                    } else {
-                        Section {
-                            Text("The camera is not available, so enter the host's address and fingerprint by hand.")
-                        }
-                    }
-                    if let problem {
-                        Section { Text(problem).foregroundStyle(.red).accessibilityIdentifier("add-problem") }
-                    }
-                    Section {
-                        Button("Enter address and fingerprint by hand") { manual = true }
-                            .accessibilityIdentifier("add-manual")
-                    }
+        NavigationStack {
+            Group {
+                if let pairing {
+                    PairingProgressView(pairing: pairing, done: done) { self.pairing = nil }
+                } else {
+                    scanList
                 }
             }
-        }
-        .navigationTitle("Pair with the host")
-        .sheet(isPresented: $manual) {
-            ManualCodeView { code in
-                manual = false
-                begin(code)
+            .navigationTitle("Add Host")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if case .paired = pairing?.state {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: done).accessibilityIdentifier("pairing-done")
+                    }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: done) }
+                }
             }
         }
         .onDisappear { pairing?.cancel() }
     }
 
+    private var scanList: some View {
+        List {
+            if Self.canScan {
+                Section {
+                    CodeScanner { take($0) }
+                        .frame(height: 320)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
+            Section {
+                Text("Scan the code in agterm on your Mac: **Settings ▸ Phones ▸ Add Phone**. On a server, run `agtermctl phone pair`.")
+                    .accessibilityIdentifier("add-instructions")
+                if let problem {
+                    Text(problem).foregroundStyle(.red).accessibilityIdentifier("add-problem")
+                }
+                PasteButton(payloadType: String.self) { strings in
+                    Task { @MainActor in take(strings.first ?? "") }
+                }
+                .accessibilityIdentifier("add-paste")
+            } footer: {
+                Text(Self.canScan ? "Paste takes a code copied with Copy Code on the Mac." : "This iPhone cannot scan: use Copy Code on the Mac, then Paste here.")
+            }
+        }
+    }
+
     static var canScan: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
+
+    /// ScanProblem is why a scanned or pasted text cannot start a pairing.
+    enum ScanProblem: String, Error {
+        case notACode = "That is not an agterm pairing code."
+        case noInvite = "This code is from an older agterm. Update agterm on the host and show a new code."
+    }
+
+    static func code(from text: String) -> Result<PairingCode, ScanProblem> {
+        guard let code = PairingCode(url: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return .failure(.notACode) }
+        return code.inviteSeed == nil ? .failure(.noInvite) : .success(code)
+    }
 
     private func take(_ text: String) {
         guard pairing == nil else { return }
-        guard let code = PairingCode(url: text) else {
-            problem = "That is not an agterm pairing code."
+        let code: PairingCode
+        switch Self.code(from: text) {
+        case .success(let scanned): code = scanned
+        case .failure(let scanProblem):
+            problem = scanProblem.rawValue
             return
         }
-        begin(code)
-    }
-
-    private func begin(_ code: PairingCode) {
         do {
             let pairing = try model.pairing(code)
             pairing.start()
@@ -139,49 +91,7 @@ struct ScanStepView: View {
     }
 }
 
-/// ManualCodeView takes a pairing code's fields by hand, checked as a scanned code is.
-struct ManualCodeView: View {
-    let submit: (PairingCode) -> Void
-    @State private var address = ""
-    @State private var port = "22"
-    @State private var user = ""
-    @State private var fingerprint = ""
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Address", text: $address).accessibilityIdentifier("manual-address")
-                TextField("Port", text: $port).keyboardType(.numberPad).accessibilityIdentifier("manual-port")
-                TextField("User", text: $user).accessibilityIdentifier("manual-user")
-                TextField("SHA256:…", text: $fingerprint, axis: .vertical).accessibilityIdentifier("manual-fingerprint")
-            }
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .navigationTitle("Host by hand")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Connect") { code.map(submit) }.disabled(code == nil).accessibilityIdentifier("manual-connect")
-                }
-            }
-        }
-    }
-
-    /// code is the typed fields as a pairing code, nil until they would pass as a scanned one.
-    var code: PairingCode? {
-        Self.code(address: address, port: port, user: user, fingerprint: fingerprint)
-    }
-
-    static func code(address: String, port: String, user: String, fingerprint: String) -> PairingCode? {
-        let trimmed = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard let port = Int(trimmed(port)) else { return nil }
-        let typed = PairingCode(host: trimmed(address), port: port, user: trimmed(user), fingerprints: [trimmed(fingerprint)])
-        return PairingCode(url: typed.url)
-    }
-}
-
-/// PairingProgressView follows the first connection to a host being paired.
+/// PairingProgressView follows a pairing from the scan to the first connection with this iPhone's own key.
 struct PairingProgressView: View {
     let pairing: Pairing
     let done: () -> Void
@@ -189,36 +99,65 @@ struct PairingProgressView: View {
 
     var body: some View {
         List {
-            Section {
-                switch pairing.state {
-                case .connecting:
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Connecting to \(Host.name(for: pairing.code))…")
+            switch pairing.state {
+            case .paired(let host):
+                Section {
+                    VStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
+                        Text("Paired").font(.title2.bold())
                     }
-                case .keyRefused:
-                    Text("\(Host.name(for: pairing.code)) refused this iPhone's key. Install the key on the host, then Retry.")
-                    retry
-                case .presenceNeeded:
-                    Text("Face ID or the passcode is needed to use this iPhone's key.")
-                    retry
-                case .hostKeyNotInCode(let presented):
-                    Text("The host presented a key its pairing code does not list (\(presented)). "
-                         + "The connection is refused; scan the code again from the host itself.")
-                        .foregroundStyle(.red)
-                    Button("Back", action: back)
-                case .unreachable(let reason):
-                    Text("Could not reach \(pairing.code.host): \(reason)")
-                    retry
-                case .duplicate(let name):
-                    Text("\(name) is already added. Remove it first to pair it again.")
-                    Button("Back", action: back)
-                case .paired(let host):
-                    Text("\(host.name) is paired.")
-                    Button("Done", action: done).accessibilityIdentifier("pairing-done")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
                 }
+                Section {
+                    LabeledContent("Host", value: host.address)
+                    LabeledContent("Account", value: host.user)
+                }
+                .accessibilityIdentifier("pairing-state")
+            default:
+                Section {
+                    status
+                }
+                .accessibilityIdentifier("pairing-state")
             }
-            .accessibilityIdentifier("pairing-state")
+        }
+    }
+
+    private var name: String { Host.name(for: pairing.code) }
+
+    @ViewBuilder
+    private var status: some View {
+        switch pairing.state {
+        case .connecting:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Pairing with **\(name)**")
+                }
+                Text("Checking the host's identity and installing this iPhone's key…").foregroundStyle(.secondary)
+            }
+        case .codeRefused:
+            Text("\(name) no longer takes this code: it was used, it expired, or it was cancelled. Show a new code on the host and scan it.")
+            Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
+        case .keyRefused:
+            Text("\(name) took the code but refused this iPhone's key.")
+            retry
+        case .presenceNeeded:
+            Text("Face ID or the passcode is needed to use this iPhone's key.")
+            retry
+        case .hostKeyNotInCode(let presented):
+            Text("The host presented a key its pairing code does not list (\(presented)). "
+                 + "The connection is refused; scan the code again from the host itself.")
+                .foregroundStyle(.red)
+            Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
+        case .unreachable(let reason):
+            Text("Could not reach \(pairing.code.host): \(reason)")
+            retry
+        case .duplicate(let existing):
+            Text("\(existing) is already added. Remove it first to pair it again.")
+            Button("Back", action: back)
+        case .paired:
+            EmptyView()
         }
     }
 

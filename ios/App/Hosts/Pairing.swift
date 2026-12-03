@@ -1,20 +1,24 @@
 import agtermCore
+import CryptoKit
 import Foundation
 import LocalAuthentication
 import NIOSSH
 import Observation
 
-/// Pairing dials the host a pairing code names, accepts only a host key the code lists, and pins that key in the host
-/// store the moment the host accepts the phone's key, before any command runs. `added` fires once a pinned host's
+/// Pairing dials the host a pairing code names, accepts only a host key the code lists, installs this iPhone's key with
+/// the code's throwaway login, and pins the host key in the host store the moment the host accepts the iPhone's own key,
+/// before any command runs. `added` fires once a pinned host's
 /// pairing connection has closed, so the host's own link never dials while this one is still open.
 @MainActor
 @Observable
 final class Pairing {
     enum State: Equatable {
         case connecting
-        /// keyRefused waits for an explicit Retry: refusals in a row make OpenSSH refuse this phone for minutes,
-        /// even after its key is installed.
+        /// keyRefused is a host that took the code yet refused this iPhone's key; Retry waits for the user, since
+        /// refusals in a row make OpenSSH refuse this phone for minutes.
         case keyRefused
+        /// codeRefused is a code the host no longer takes: used, expired or cancelled.
+        case codeRefused
         case presenceNeeded
         /// hostKeyNotInCode is a host presenting a key its code does not list; there is no way past it.
         case hostKeyNotInCode(presented: String)
@@ -30,13 +34,15 @@ final class Pairing {
     @ObservationIgnored private let keys: KeySource
     @ObservationIgnored private let timing: LinkTiming
     @ObservationIgnored private let added: () -> Void
+    @ObservationIgnored private let deviceName: String
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var pinned: Host?
     @ObservationIgnored private var suspended = false
 
-    init(code: PairingCode, store: HostStore, keys: KeySource, timing: LinkTiming = LinkTiming(),
+    init(code: PairingCode, store: HostStore, keys: KeySource, deviceName: String = "iPhone", timing: LinkTiming = LinkTiming(),
          added: @escaping () -> Void = {}) {
+        self.deviceName = deviceName
         self.code = code
         self.store = store
         self.keys = keys
@@ -44,22 +50,34 @@ final class Pairing {
         self.added = added
     }
 
-    /// start makes one attempt; Retry calls it again.
+    /// start makes one attempt; Retry calls it again. The code's throwaway key logs in first and hands the host this
+    /// iPhone's key; the iPhone's own key then connects, pinned to the host key the first login verified. A host that
+    /// already installed the key, from an earlier attempt whose reply was lost, takes the second login all the same.
     func start() {
         cancel()
         if let host = store.existing(code) {
             state = .duplicate(name: host.name)
             return
         }
+        guard let seed = code.inviteSeed, let invite = try? Curve25519.Signing.PrivateKey(rawRepresentation: seed) else {
+            state = .codeRefused
+            return
+        }
         state = .connecting
         let current = generation
-        attempt = Task { [code, keys, timing] in
+        attempt = Task { [keys, timing] in
             do {
+                let (hostKey, redeemed) = try await self.redeem(NIOSSHPrivateKey(ed25519Key: invite))
+                guard current == self.generation else { return }
                 let key = try await keys.signingKey()
                 guard current == self.generation else { return }
-                let parent = try await SSHParent.connect(to: SSHTarget(host: code.host, port: code.port, user: code.user), key: key,
-                                                         check: .fingerprints(code.fingerprints), deadline: timing.connect,
-                                                         sleep: timing.sleep)
+                let parent: SSHParent
+                do {
+                    parent = try await SSHParent.connect(to: self.target, key: key, check: .pinned(hostKey),
+                                                         deadline: timing.connect, sleep: timing.sleep)
+                } catch LinkError.keyRefused where !redeemed {
+                    throw PairingRefusal()
+                }
                 guard current == self.generation, !Task.isCancelled else {
                     parent.close()
                     return
@@ -77,6 +95,26 @@ final class Pairing {
                 self.failed(error)
             }
         }
+    }
+
+    private var target: SSHTarget { SSHTarget(host: code.host, port: code.port, user: code.user) }
+
+    // redeemed is false only when the host answered and refused the code; a lost answer may follow a redeem that
+    // landed, so it counts as redeemed and the iPhone's own key decides
+    private func redeem(_ invite: NIOSSHPrivateKey) async throws -> (hostKey: NIOSSHPublicKey, redeemed: Bool) {
+        let parent = try await SSHParent.connect(to: target, key: invite, check: .fingerprints(code.fingerprints),
+                                                 deadline: timing.connect, sleep: timing.sleep)
+        guard let command = RemoteCommand(argv: ["ssh", "-T", code.host, "agtermctl phone redeem"]) else {
+            parent.close()
+            throw LinkError.closed("no redeem command")
+        }
+        let request = try JSONEncoder().encode(["key": keys.publicKeyLine, "name": deviceName])
+        let run = timing.run
+        let result = try? await Deadline.bounded(run, sleep: timing.sleep, error: .timedOut("redeem")) {
+            try await parent.run(command, stdin: request)
+        }
+        await parent.shutdown()
+        return (parent.hostKey, result.map { $0.status == 0 } ?? true)
     }
 
     /// cancel drops the attempt; a host that accepts the key after this saves nothing, and a kind probe still
@@ -135,6 +173,8 @@ final class Pairing {
             state = .duplicate(name: duplicate.name)
         case LinkError.keyRefused:
             state = .keyRefused
+        case is PairingRefusal:
+            state = .codeRefused
         case LinkError.presenceNeeded:
             state = .presenceNeeded
         case _ where (error as NSError).domain == LAError.errorDomain:
@@ -148,3 +188,6 @@ final class Pairing {
         }
     }
 }
+
+/// PairingRefusal is a host that answered the code's login and refused the code.
+struct PairingRefusal: Error {}

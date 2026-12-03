@@ -1,5 +1,7 @@
 import agtermCore
 import Foundation
+import CryptoKit
+import NIOSSH
 import Security
 import Testing
 @testable import agterm
@@ -7,6 +9,7 @@ import Testing
 @MainActor
 struct HostsModelTests {
     let service = "com.umputun.agterm.ios.tests.\(UUID().uuidString)"
+    let invite = Curve25519.Signing.PrivateKey()
     let store = HostStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json"))
 
     private func model(holdBackground: @escaping HostsModel.BackgroundHold = { work, finish in
@@ -23,26 +26,33 @@ struct HostsModelTests {
     }
 
     private func code(_ server: TestSSHServer) -> PairingCode {
-        PairingCode(host: "127.0.0.1", port: server.port, user: "me", fingerprints: [HostKeyFingerprint.sha256(server.hostKey.publicKey)])
+        PairingCode(host: "127.0.0.1", port: server.port, user: "me", fingerprints: [HostKeyFingerprint.sha256(server.hostKey.publicKey)],
+                    inviteSeed: invite.rawRepresentation)
+    }
+
+    private func keys(_ model: HostsModel) throws -> [NIOSSHPublicKey] {
+        [NIOSSHPrivateKey(ed25519Key: invite).publicKey, try model.deviceKey().publicKey]
     }
 
     @Test func aPairedHostGetsItsRowOnceThePairingConnectionClosesAndThenDialsItsOwn() async throws {
         defer { removeKey() }
         let model = model()
         model.scene(.active)
-        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) { $0.contains("version") ? .silent : .exit(stdout: "", status: 0) }
+        let server = try TestSSHServer(accept: try keys(model)) {
+            TestSSHServer.Reply.redeemed($0) ?? ($0.contains("version") ? .silent : .exit(stdout: "", status: 0))
+        }
         defer { server.stop() }
         let pairing = try model.pairing(code(server))
 
         pairing.start()
-        #expect(await eventually { server.seen.commands.count == 1 })
+        #expect(await eventually { server.seen.commands.count == 2 })
         #expect(store.hosts.count == 1)
         #expect(model.links.isEmpty)
         pairing.cancel()
 
         let link = try #require(await eventually { model.links.count == 1 } ? model.links[store.hosts[0].id] : nil)
         #expect(await eventually { link.state == .connected })
-        #expect(server.seen.connections == 2)
+        #expect(server.seen.connections == 3)
         #expect(server.seen.mostOpenAtOnce == 1)
         link.suspend()
     }
@@ -51,7 +61,7 @@ struct HostsModelTests {
         defer { removeKey() }
         let model = model()
         model.scene(.active)
-        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey])
+        let server = try TestSSHServer(accept: try keys(model)) { TestSSHServer.Reply.redeemed($0) ?? .exit(stdout: "", status: 0) }
         defer { server.stop() }
         server.holdAuth()
         let pairing = try model.pairing(code(server))
@@ -67,7 +77,7 @@ struct HostsModelTests {
         #expect(await eventually { if case .paired = pairing.state { true } else { false } })
         let link = try #require(await eventually { model.links.count == 1 } ? model.links[store.hosts[0].id] : nil)
         #expect(await eventually { link.state == .connected })
-        #expect(server.seen.connections == 3)
+        #expect(server.seen.connections == 4)
         model.scene(.background)
     }
 
@@ -154,12 +164,12 @@ struct HostsModelTests {
         defer { removeKey() }
         let model = model()
         model.scene(.active)
-        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) { _ in .silent }
+        let server = try TestSSHServer(accept: try keys(model)) { TestSSHServer.Reply.redeemed($0) ?? .silent }
         defer { server.stop() }
         let pairing = try model.pairing(code(server))
 
         pairing.start()
-        #expect(await eventually { server.seen.commands.count == 1 })
+        #expect(await eventually { server.seen.commands.count == 2 })
         model.scene(.background)
 
         let host = try #require(store.hosts.first)

@@ -69,6 +69,8 @@ final class DeviceKeySource: KeySource {
         self.gate = gate
     }
 
+    var publicKeyLine: String { key.line }
+
     func signingKey() async throws -> NIOSSHPrivateKey {
         try key.privateKey(context: DeviceKey.needsPresence ? try await gate.context() : nil)
     }

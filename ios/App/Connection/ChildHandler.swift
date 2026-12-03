@@ -37,10 +37,13 @@ final class ChildHandler: ChannelDuplexHandler {
     private let grid: PtyGrid
     private let events: ChildEvents
     private let gate: LateChannel
+    private let stdin: Data?
     private var step = Step.exec
     private var status: Int32?
 
-    init(command: String, pty: Bool, grid: PtyGrid = .standard, events: ChildEvents, gate: LateChannel) {
+    /// `stdin`, when given, is written once the host accepts the command and is followed by end of input.
+    init(command: String, pty: Bool, grid: PtyGrid = .standard, stdin: Data? = nil, events: ChildEvents, gate: LateChannel) {
+        self.stdin = stdin
         self.command = command
         self.pty = pty
         self.grid = grid
@@ -82,6 +85,12 @@ final class ChildHandler: ChannelDuplexHandler {
         case is ChannelSuccessEvent where step == .exec:
             step = .running
             events.started()
+            if let stdin {
+                var buffer = context.channel.allocator.buffer(capacity: stdin.count)
+                buffer.writeBytes(stdin)
+                context.writeAndFlush(wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(buffer))), promise: nil)
+                context.close(mode: .output, promise: nil)
+            }
         case is ChannelFailureEvent where step != .running:
             events.refused(step == .pty ? "pty" : "exec")
             context.close(promise: nil)

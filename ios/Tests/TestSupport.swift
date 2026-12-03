@@ -18,10 +18,19 @@ final class TestSSHServer: Sendable {
         case stream
         /// streamWith is a stream that writes its first output right after the host accepted the command.
         case streamWith(String)
+        /// exitAfterInput answers once the client has sent its whole stdin, as a command reading its input does.
+        case exitAfterInput(stdout: String, status: Int)
+
+        /// redeemed answers `phone redeem` as a host that installed the key, and nil for any other command.
+        nonisolated static func redeemed(_ command: String) -> Reply? {
+            command.contains("phone redeem") ? .exitAfterInput(stdout: #"{"added":true}"#, status: 0) : nil
+        }
     }
 
     struct Seen: Sendable {
         var authRequests = 0
+        /// authenticated are the user keys the server accepted, in order, as authorized_keys lines.
+        var authenticated: [String] = []
         var connections = 0
         var openConnections = 0
         /// mostOpenAtOnce is the peak of connections open together.
@@ -188,6 +197,7 @@ final class TestSSHServer: Sendable {
                 guard case .publicKey(let offered) = request.request, value.accepted.contains(offered.publicKey) else {
                     return (false, false)
                 }
+                value.seen.authenticated.append(String(openSSHPublicKey: offered.publicKey))
                 guard value.held != nil else { return (true, false) }
                 value.held?.append(responsePromise)
                 return (true, true)
@@ -231,6 +241,7 @@ final class TestSSHServer: Sendable {
         let state: NIOLockedValueBox<Shared>
         let refusesPTY: Bool
         let reply: @Sendable (String) -> Reply
+        private var afterInput: (stdout: String, status: Int)?
 
         init(state: NIOLockedValueBox<Shared>,
              refusesPTY: Bool, reply: @escaping @Sendable (String) -> Reply) {
@@ -239,8 +250,16 @@ final class TestSSHServer: Sendable {
             self.reply = reply
         }
 
+        func handlerAdded(context: ChannelHandlerContext) {
+            try? context.channel.syncOptions?.setOption(ChannelOptions.allowRemoteHalfClosure, value: true)
+        }
+
         func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
             switch event {
+            case ChannelEvent.inputClosed:
+                guard let (stdout, status) = afterInput else { return }
+                afterInput = nil
+                exit(stdout, status, context.channel)
             case let pty as SSHChannelRequestEvent.PseudoTerminalRequest:
                 let held = state.withLockedValue { value -> Bool in
                     value.seen.ptyRequests += 1
@@ -276,17 +295,23 @@ final class TestSSHServer: Sendable {
             context.fireChannelInactive()
         }
 
+        private func exit(_ stdout: String, _ status: Int, _ channel: Channel) {
+            var buffer = channel.allocator.buffer(capacity: stdout.utf8.count)
+            buffer.writeString(stdout)
+            channel.writeAndFlush(SSHChannelData(type: .channel, data: .byteBuffer(buffer))).whenComplete { _ in
+                channel.triggerUserOutboundEvent(SSHChannelRequestEvent.ExitStatus(exitStatus: status), promise: nil)
+                channel.close(promise: nil)
+            }
+        }
+
         private func answer(_ command: String, context: ChannelHandlerContext) {
             switch reply(command) {
             case .exit(let stdout, let status):
                 context.triggerUserOutboundEvent(ChannelSuccessEvent(), promise: nil)
-                var buffer = context.channel.allocator.buffer(capacity: stdout.utf8.count)
-                buffer.writeString(stdout)
-                let channel = context.channel
-                channel.writeAndFlush(SSHChannelData(type: .channel, data: .byteBuffer(buffer))).whenComplete { _ in
-                    channel.triggerUserOutboundEvent(SSHChannelRequestEvent.ExitStatus(exitStatus: status), promise: nil)
-                    channel.close(promise: nil)
-                }
+                exit(stdout, status, context.channel)
+            case .exitAfterInput(let stdout, let status):
+                afterInput = (stdout, status)
+                context.triggerUserOutboundEvent(ChannelSuccessEvent(), promise: nil)
             case .refuseExec:
                 context.triggerUserOutboundEvent(ChannelFailureEvent(), promise: nil)
             case .silent:
@@ -374,6 +399,8 @@ final class FakeKeys: KeySource {
     private(set) var forgotten = 0
 
     var publicKey: NIOSSHPublicKey { NIOSSHPrivateKey(p256Key: key).publicKey }
+
+    var publicKeyLine: String { String(openSSHPublicKey: publicKey) + " agterm-phone" }
 
     func signingKey() async throws -> NIOSSHPrivateKey {
         asked += 1

@@ -82,7 +82,7 @@ final class SSHParent: Sendable {
     /// openChild opens a session channel whose handler runs `command`; it fails when the host refuses the channel.
     /// Abandoning `gate` (or cancelling the task) settles the open at once, and a child the host confirms after that
     /// closes without sending its pty or exec request.
-    func openChild(command: String, pty: Bool, grid: PtyGrid = .standard, events: ChildEvents,
+    func openChild(command: String, pty: Bool, grid: PtyGrid = .standard, stdin: Data? = nil, events: ChildEvents,
                    gate: LateChannel) async throws -> Channel {
         guard !ended.withLockedValue({ $0 }) else { throw LinkError.closed("the connection closed") }
         let promise = channel.eventLoop.makePromise(of: Channel.self)
@@ -94,8 +94,8 @@ final class SSHParent: Sendable {
             }
             ssh.createChannel(promise, channelType: .session) { child, _ in
                 child.eventLoop.makeCompletedFuture {
-                    try child.pipeline.syncOperations.addHandler(ChildHandler(command: command, pty: pty, grid: grid, events: events,
-                                                                                   gate: gate))
+                    try child.pipeline.syncOperations.addHandler(ChildHandler(command: command, pty: pty, grid: grid, stdin: stdin,
+                                                                                   events: events, gate: gate))
                 }
             }
             return promise.futureResult
@@ -116,12 +116,12 @@ final class SSHParent: Sendable {
     }
 
     /// run runs one command to its end and returns its exit status and stdout; cancelling the task closes its channel,
-    /// or keeps a channel still opening from ever sending the command.
-    func run(_ command: RemoteCommand) async throws -> (status: Int32, stdout: String) {
+    /// or keeps a channel still opening from ever sending the command. `stdin` is the command's whole input.
+    func run(_ command: RemoteCommand, stdin: Data? = nil) async throws -> (status: Int32, stdout: String) {
         let output = OneShotOutput()
         let gate = LateChannel()
         return try await withTaskCancellationHandler {
-            _ = try await openChild(command: command.line, pty: command.pty, events: output.events, gate: gate)
+            _ = try await openChild(command: command.line, pty: command.pty, stdin: stdin, events: output.events, gate: gate)
             return try await output.result()
         } onCancel: {
             gate.abandon()

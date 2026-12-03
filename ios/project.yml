@@ -26,7 +26,10 @@ targets:
   agtermiOS:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      # the Mac's Icon Composer document; its square design is shared with iOS
+      - path: ../agterm/AppIcon.icon
     dependencies:
       - package: agtermCore
       - package: swift-nio-ssh
@@ -37,6 +40,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.umputun.agterm.ios
         PRODUCT_NAME: agterm
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: agterm
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

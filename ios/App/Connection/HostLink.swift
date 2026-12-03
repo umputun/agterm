@@ -8,6 +8,8 @@ import os
 /// KeySource gives the phone's private key for one dial, asking for Face ID first when the key needs it.
 @MainActor
 protocol KeySource: AnyObject {
+    /// publicKeyLine is the key as authorized_keys takes it, which pairing sends to the host.
+    var publicKeyLine: String { get }
     func signingKey() async throws -> NIOSSHPrivateKey
     /// forget drops a kept Face ID answer the Secure Enclave no longer takes.
     func forget()
