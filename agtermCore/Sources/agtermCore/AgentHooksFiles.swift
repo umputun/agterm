@@ -99,6 +99,9 @@ public struct AgentHooksFiles {
         public let pi: PiResult
         public let agy: AgyResult
         public let copilot: CopilotResult
+        /// interruptSkipped is a merge that left no agterm `Interrupt` entry: no readable version of 2.1.101 or later,
+        /// and none from an earlier install.
+        public let interruptSkipped: Bool
 
         public var isWarning: Bool { settingsSkipped || codex.isWarning || pi.isWarning || agy.isWarning || copilot.isWarning }
     }
@@ -129,17 +132,19 @@ public struct AgentHooksFiles {
     public static func destination(home: URL) -> URL { home.appendingPathComponent(".config/agterm/agent-status") }
 
     /// install runs every step but OpenCode's; each reports its own result, so one refused config never hides another.
-    /// `jqAvailable` false skips the Codex merge as `.noJq`.
-    public func install(jqAvailable: Bool = true) throws -> Outcome {
+    /// `jqAvailable` false skips the Codex merge as `.noJq`; `claudeVersion` is `claude --version`'s output, nil when unread.
+    public func install(jqAvailable: Bool = true, claudeVersion: String? = nil) throws -> Outcome {
         try copyScripts()
         try bakeToolPath()
-        let settingsSkipped = try mergeClaudeSettings()
+        let writesInterrupt = AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: claudeVersion)
+        let claude = try mergeClaudeSettings(writesInterrupt: writesInterrupt)
         try appendShellRC()
         let codex = try mergeCodexConfig(jqAvailable: jqAvailable)
         let pi = try installPiExtension()
         let agy = mergeAgyHooks()
         let copilot = installCopilotHooks()
-        return Outcome(settingsSkipped: settingsSkipped, codex: codex, pi: pi, agy: agy, copilot: copilot)
+        return Outcome(settingsSkipped: claude.skipped, codex: codex, pi: pi, agy: agy, copilot: copilot,
+                       interruptSkipped: !claude.skipped && !claude.holdsInterrupt)
     }
 
     private func copyScripts() throws {
@@ -186,25 +191,28 @@ public struct AgentHooksFiles {
         }
     }
 
-    /// mergeClaudeSettings returns true when the merge was skipped (unreadable or invalid JSON) and the file left alone.
-    private func mergeClaudeSettings() throws -> Bool {
+    /// mergeClaudeSettings reports a skipped merge (unreadable or invalid JSON, the file left alone) and whether the
+    /// resulting settings hold an agterm `Interrupt` entry.
+    private func mergeClaudeSettings(writesInterrupt: Bool) throws -> (skipped: Bool, holdsInterrupt: Bool) {
         let claudeDir = home.appendingPathComponent(".claude")
         let settings = claudeDir.appendingPathComponent("settings.json")
         let existing: String?
-        do { existing = try Self.readExisting(at: settings) } catch { return true }
+        do { existing = try Self.readExisting(at: settings) } catch { return (true, false) }
         let merged: (json: String, changed: Bool)
         do {
-            merged = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: destination.path)
+            merged = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: destination.path,
+                                                               writesInterrupt: writesInterrupt)
         } catch AgentHooksInstall.MergeError.malformedExistingSettings {
-            return true
+            return (true, false)
         }
-        guard merged.changed else { return false }
+        let holdsInterrupt = AgentHooksInstall.claudeSettingsHoldInterrupt(merged.json, scriptDir: destination.path)
+        guard merged.changed else { return (false, holdsInterrupt) }
         try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
         let mode = AgentHooksInstall.posixMode(ofFile: (Self.symlinkTarget(of: settings) ?? settings).path)
         // the .bak sits beside the link, never inside the dotfiles directory it resolves into
         if let existing { try AgentHooksInstall.writeFile(existing, toPath: AgentHooksInstall.backupPath(for: settings.path), posixMode: mode) }
         try writePreservingSymlink(merged.json, to: settings, posixMode: mode)
-        return false
+        return (false, holdsInterrupt)
     }
 
     private func appendShellRC() throws {
@@ -391,11 +399,14 @@ public struct AgentHooksFiles {
 extension AgentHooksFiles.Outcome {
     /// claudeText is the one-line report of the Claude Code settings merge.
     public var claudeText: String {
-        settingsSkipped
-            ? "Your ~/.claude/settings.json couldn't be safely read or merged, so the Claude Code hooks were NOT added "
-              + "(the file was left untouched). It is unreadable, not valid JSON, or has a hooks entry in a shape we "
-              + "don't recognize. Fix it and run this again, or add the hooks manually."
-            : "Claude Code hooks merged into ~/.claude/settings.json."
+        if settingsSkipped {
+            return "Your ~/.claude/settings.json couldn't be safely read or merged, so the Claude Code hooks were NOT added "
+                + "(the file was left untouched). It is unreadable, not valid JSON, or has a hooks entry in a shape we "
+                + "don't recognize. Fix it and run this again, or add the hooks manually."
+        }
+        guard interruptSkipped else { return "Claude Code hooks merged into ~/.claude/settings.json." }
+        return "Claude Code hooks merged into ~/.claude/settings.json; the interrupt hook was not added, since it needs "
+            + "Claude Code 2.1.101 or later on your PATH. Run this again after upgrading Claude Code or putting it on PATH."
     }
 }
 

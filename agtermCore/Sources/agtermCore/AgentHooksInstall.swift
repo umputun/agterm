@@ -329,15 +329,33 @@ public enum AgentHooksInstall {
     /// `PostToolUse` is the first hook afterwards. `PermissionRequest` sets `blocked` as the prompt opens.
     /// `Notification[permission_prompt]` fires only once the prompt has waited about six seconds with no
     /// keystroke, and stays for the sandboxed network prompt, which `PermissionRequest` does not cover.
+    /// `Interrupt` sets `idle` because a cancel can arrive without a key in the pane; `claudeHooks(writesInterrupt:)`
+    /// drops it for a Claude Code that would reject the whole file over it.
     /// `Notification` alone carries a matcher, and only `Stop`→`completed` passes `--auto-reset` (it clears
     /// on visit); the rest stay keep-state.
-    static let claudeHooks: [(event: String, matcher: String?, state: String)] = [
+    static let claudeHooks: [ClaudeHook] = [
         ("UserPromptSubmit", nil, "active --blink"),
         ("PostToolUse", nil, "active --blink"),
         ("Stop", nil, "completed --auto-reset"),
+        ("Interrupt", nil, "idle"),
         ("PermissionRequest", nil, "blocked"),
         ("Notification", "permission_prompt", "blocked"),
     ]
+
+    typealias ClaudeHook = (event: String, matcher: String?, state: String)
+
+    static func claudeHooks(writesInterrupt: Bool) -> [ClaudeHook] {
+        writesInterrupt ? claudeHooks : claudeHooks.filter { $0.event != "Interrupt" }
+    }
+
+    /// claudeReadsUnknownHookEvents reports whether `claude --version` output names 2.1.101 or later. Before it an
+    /// event name Claude Code does not know made it ignore the whole `settings.json`; nil or unparseable is false.
+    public static func claudeReadsUnknownHookEvents(versionOutput: String?) -> Bool {
+        guard let word = versionOutput?.split(whereSeparator: \.isWhitespace).first else { return false }
+        let parts = word.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 3, let major = parts[0], let minor = parts[1], let patch = parts[2] else { return false }
+        return (major, minor, patch) >= (2, 1, 101)
+    }
 
     /// Codex lifecycle events paired with actions the installed Codex hook understands; the adapter, not
     /// agterm's runtime, owns the event-to-status behavior and the Auto Review workaround.
@@ -393,15 +411,18 @@ public enum AgentHooksInstall {
     /// which then gets one in place. Unrelated hooks and keys are preserved; invalid JSON, and a `hooks` or
     /// written-event value of the wrong shape, throw rather than overwrite what could not be read. Entries a
     /// PRIOR install pointed straight at the generic wrapper are migrated onto the Claude adapter first, so
-    /// the ownership guard reaches an existing install rather than only a fresh one.
-    public static func mergeClaudeSettings(existing: String?, scriptDir: String) throws -> (json: String, changed: Bool) {
+    /// the ownership guard reaches an existing install rather than only a fresh one. `writesInterrupt` false neither
+    /// adds nor manages `Interrupt`, leaving any entry already there as it is.
+    public static func mergeClaudeSettings(existing: String?, scriptDir: String,
+                                           writesInterrupt: Bool = false) throws -> (json: String, changed: Bool) {
         let command = wrapperCommand(scriptDir: scriptDir)
+        let selected = claudeHooks(writesInterrupt: writesInterrupt)
         var root = try parsedObject(existing)
 
-        var hooks = try claudeHooksObject(root)
-        var didChange = migrateClaudeEntriesToAdapter(&hooks, scriptDir: scriptDir)
-        if addClaudeHookTimeouts(&hooks, scriptDir: scriptDir) { didChange = true }
-        for hook in claudeHooks {
+        var hooks = try claudeHooksObject(root, selected: selected)
+        var didChange = migrateClaudeEntriesToAdapter(&hooks, scriptDir: scriptDir, selected: selected)
+        if addClaudeHookTimeouts(&hooks, scriptDir: scriptDir, selected: selected) { didChange = true }
+        for hook in selected {
             var entries = hooks[hook.event] as? [[String: Any]] ?? [] // shape already checked above
             if entries.contains(where: { entryUsesWrapper($0, scriptDir: scriptDir) }) {
                 continue
@@ -415,6 +436,13 @@ public enum AgentHooksInstall {
         }
         root["hooks"] = hooks
         return (serialize(root), true)
+    }
+
+    /// claudeSettingsHoldInterrupt is whether `json` has an `Interrupt` entry running our hooks.
+    static func claudeSettingsHoldInterrupt(_ json: String, scriptDir: String) -> Bool {
+        guard let root = try? parsedObject(json),
+              let entries = (root["hooks"] as? [String: Any])?["Interrupt"] as? [[String: Any]] else { return false }
+        return entries.contains { entryUsesWrapper($0, scriptDir: scriptDir) }
     }
 
     /// append the marker-guarded `source` line for the shell integration to a shell rc file.
@@ -679,11 +707,11 @@ public enum AgentHooksInstall {
     // alone: deleting `--blink` from UserPromptSubmit reproduces the pre-`a9e678d9` form byte for byte, so it
     // migrates and the flag returns; the installer's `.bak` is the recovery.
     // Idempotent, because a migrated entry names the adapter and no longer matches.
-    private static func migrateClaudeEntriesToAdapter(_ hooks: inout [String: Any], scriptDir: String) -> Bool {
+    private static func migrateClaudeEntriesToAdapter(_ hooks: inout [String: Any], scriptDir: String, selected: [ClaudeHook]) -> Bool {
         let generated = shellQuote(wrapperPath(scriptDir: scriptDir)) + " "
         let replacement = wrapperCommand(scriptDir: scriptDir)
         var didChange = false
-        for hook in claudeHooks {
+        for hook in selected {
             guard var entries = hooks[hook.event] as? [[String: Any]] else { continue }
             // the states this installer EVER generated for the event, current form first. UserPromptSubmit
             // predates the --blink promotion (a9e678d9) and an install from that window — source builds only,
@@ -714,10 +742,10 @@ public enum AgentHooksInstall {
     // add `timeout` to every entry this installer generated without one, returning whether anything changed.
     // claude code otherwise waits up to 600 s on a status write the agent's turn does not need. a command is
     // ours only when it matches the generated one byte for byte, and a timeout the user set is kept.
-    private static func addClaudeHookTimeouts(_ hooks: inout [String: Any], scriptDir: String) -> Bool {
+    private static func addClaudeHookTimeouts(_ hooks: inout [String: Any], scriptDir: String, selected: [ClaudeHook]) -> Bool {
         let command = wrapperCommand(scriptDir: scriptDir)
         var didChange = false
-        for hook in claudeHooks {
+        for hook in selected {
             guard var entries = hooks[hook.event] as? [[String: Any]] else { continue }
             var eventChanged = false
             for index in entries.indices {
@@ -772,10 +800,10 @@ public enum AgentHooksInstall {
     // a wrong-TYPED value is not an absent one: `as?` plus an empty default would read it as missing and then
     // write over it, deleting the key the merge could not understand. Only the events this merge writes
     // are checked; an unrelated event of any shape is never read and round-trips.
-    private static func claudeHooksObject(_ root: [String: Any]) throws -> [String: Any] {
+    private static func claudeHooksObject(_ root: [String: Any], selected: [ClaudeHook]) throws -> [String: Any] {
         guard let value = root["hooks"] else { return [:] }
         guard let hooks = value as? [String: Any] else { throw MergeError.malformedExistingSettings }
-        for hook in claudeHooks where hooks[hook.event] != nil {
+        for hook in selected where hooks[hook.event] != nil {
             guard hooks[hook.event] is [[String: Any]] else { throw MergeError.malformedExistingSettings }
         }
         return hooks

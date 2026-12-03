@@ -7,7 +7,7 @@ public struct ServerHookInstall {
     public var resourcesDirectory: String
     public var home: URL
     public var toolPath: String
-    /// environment supplies PATH, for jq and opencode, OpenCode's config directory variables, `CODEX_HOME` and
+    /// environment supplies PATH, for jq, claude and opencode, OpenCode's config directory variables, `CODEX_HOME` and
     /// `COPILOT_HOME`.
     public var environment: [String: String]
     /// openCode is the version the caller named; nil reads `opencode --version`.
@@ -37,7 +37,7 @@ public struct ServerHookInstall {
                                                          workingDirectory: FileManager.default.currentDirectoryPath)
         let files = AgentHooksFiles(source: resources.appendingPathComponent("agent-status"), home: home, toolPath: toolPath,
                                     codexHome: codexRoot, copilotHome: copilotHome.map { URL(fileURLWithPath: $0) })
-        let outcome = try files.install(jqAvailable: executable(named: "jq") != nil)
+        let outcome = try files.install(jqAvailable: executable(named: "jq") != nil, claudeVersion: versionOutput(of: "claude"))
         let openCodeResult = try installOpenCode(files)
         let skill = try SkillInstall.install(source: resources.appendingPathComponent("skill/\(SkillInstall.skillName)"), home: home,
                                              codexHome: codexRoot)
@@ -60,7 +60,7 @@ public struct ServerHookInstall {
             let result = AgentHooksFiles.OpenCodeResult.noOpenCode(directory: legacy)
             return (result.text, result.isWarning)
         }
-        guard let version = openCode ?? detectedOpenCodeVersion() else {
+        guard let version = openCode ?? versionOutput(of: "opencode").flatMap(AgentHooksInstall.OpenCode.Version.init(versionOutput:)) else {
             return ("OpenCode's version could not be read from `opencode --version`, so its status plugin was skipped. "
                 + "Run `agterm-server install-hooks --opencode v1` or `--opencode v2`.", true)
         }
@@ -75,26 +75,12 @@ public struct ServerHookInstall {
         return (result.text, result.isWarning)
     }
 
-    private func detectedOpenCodeVersion() -> AgentHooksInstall.OpenCode.Version? {
-        guard let opencode = executable(named: "opencode") else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: opencode)
-        process.arguments = ["--version"]
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        do { try process.run() } catch { return nil }
-        guard finished.wait(timeout: .now() + 5) == .success else {
-            process.terminate()
-            return nil
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else { return nil }
-        return AgentHooksInstall.OpenCode.Version(versionOutput: text)
+    // `name --version`'s stdout from PATH, nil when missing, failing, cut short or still running after 5 s
+    private func versionOutput(of name: String) -> String? {
+        guard let tool = executable(named: name),
+              let output = try? ServerProcess.run([tool, "--version"], environment: environment, timeout: 5),
+              output.status == 0, output.stdoutComplete else { return nil }
+        return output.stdout
     }
 
     private func executable(named name: String) -> String? {

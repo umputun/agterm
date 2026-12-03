@@ -3,7 +3,7 @@ import agtermCore
 
 /// Installs the bundled agent-status hooks package into the user's home: the scripts into
 /// `~/.config/agterm/agent-status/`, the bundled `agtermctl`'s absolute path baked into the wrapper, a
-/// marker-guarded `source` line in `~/.zshrc`/`~/.bashrc`/`~/.config/fish/config.fish`, the five Claude Code
+/// marker-guarded `source` line in `~/.zshrc`/`~/.bashrc`/`~/.config/fish/config.fish`, the Claude Code
 /// hooks merged into `~/.claude/settings.json`, the six Codex lifecycle hooks into `$CODEX_HOME/config.toml`
 /// (default `~/.codex`),
 /// and — when each is configured — Pi's lifecycle extension into `~/.pi/agent/extensions/` and OpenCode's
@@ -41,8 +41,9 @@ enum AgentHooksInstaller {
     }
 
     static func run(probe: OpenCodeEnvironmentProbe.Result?) async {
+        let claudeVersion = await ClaudeVersionProbe.detect(environment: ProcessInfo.processInfo.environment)
         do {
-            let outcome = try install(probe: probe)
+            let outcome = try install(probe: probe, claudeVersion: claudeVersion)
             present(style: outcome.isWarning ? .warning : .informational,
                     title: outcome.isWarning ? "Agent Status Hooks Installed — with a warning" : "Agent Status Hooks Installed",
                     text: outcome.text,
@@ -56,13 +57,14 @@ enum AgentHooksInstaller {
 
     static func install(
         probe: OpenCodeEnvironmentProbe.Result?,
+        claudeVersion: String?,
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) throws -> (isWarning: Bool, text: String, docs: URL?) {
         guard let bundledFolder else { throw AgentHooksFiles.Failure(message: "The agent-status scripts are not bundled in this build.") }
         let files = AgentHooksFiles(source: bundledFolder, home: home, toolPath: bundledTool?.path,
                                     codexHome: probe?.codexHome.map { URL(fileURLWithPath: $0) },
                                     copilotHome: probe?.copilotHome.map { URL(fileURLWithPath: $0) })
-        let outcome = try files.install()
+        let outcome = try files.install(claudeVersion: claudeVersion)
         let opencode = try installOpenCodePlugin(home: home, scriptDirectory: files.destination, probe: probe)
         let result = InstallOutcome(codexHome: probe?.codexHome, copilotHome: probe?.copilotHome, files: outcome, opencode: opencode)
         return (result.isWarning, successText(result, destination: files.destination),

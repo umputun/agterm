@@ -30,7 +30,7 @@ struct AgentHooksFilesTests {
         let outcome = try files.install()
 
         #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi, agy: .noAgy,
-                                                    copilot: .noCopilot))
+                                                    copilot: .noCopilot, interruptSkipped: true))
         for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName] {
             #expect(try read(home, ".config/agterm/agent-status/\(wrapper)").contains(toolPath))
         }
@@ -40,6 +40,61 @@ struct AgentHooksFilesTests {
             #expect(try read(home, rc).contains(files.destination.appendingPathComponent(AgentHooksInstall.integrationRelativePath).path))
         }
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".config/fish/config.fish").path))
+    }
+
+    @Test(arguments: [("2.1.335 (Claude Code)", false), ("2.1.100 (Claude Code)", true), (nil, true)] as [(String?, Bool)])
+    func installGatesTheInterruptHookOnClaudeVersion(version: String?, skipped: Bool) throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
+
+        let outcome = try files.install(claudeVersion: version)
+
+        #expect(outcome.interruptSkipped == skipped)
+        #expect(!outcome.isWarning)
+        #expect(try read(home, ".claude/settings.json").contains("\"Interrupt\"") == !skipped)
+        #expect(outcome.claudeText.contains("interrupt hook was not added") == skipped)
+        #expect(!outcome.claudeText.contains("\n"))
+    }
+
+    @Test func unreadVersionKeepsAnInterruptHookAnEarlierInstallAdded() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
+        _ = try files.install(claudeVersion: "2.1.335 (Claude Code)")
+        let before = try read(home, ".claude/settings.json")
+
+        let outcome = try files.install(claudeVersion: nil)
+
+        #expect(!outcome.interruptSkipped)
+        #expect(outcome.claudeText == "Claude Code hooks merged into ~/.claude/settings.json.")
+        #expect(try read(home, ".claude/settings.json") == before)
+    }
+
+    @Test func unreadVersionReportsTheSkipBesideAnInterruptHookOfTheUsersOwn() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        let own = #"{"hooks":{"Interrupt":[{"hooks":[{"type":"command","command":"/usr/local/bin/notify"}]}]}}"#
+        try own.write(to: home.appendingPathComponent(".claude/settings.json"), atomically: true, encoding: .utf8)
+
+        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install(claudeVersion: nil)
+
+        #expect(outcome.interruptSkipped)
+        #expect(outcome.claudeText.contains("interrupt hook was not added"))
+    }
+
+    @Test func skippedSettingsMergeDoesNotReportTheInterruptSkip() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        try "not json".write(to: home.appendingPathComponent(".claude/settings.json"), atomically: true, encoding: .utf8)
+
+        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
+
+        #expect(outcome.settingsSkipped)
+        #expect(!outcome.interruptSkipped)
+        #expect(outcome.isWarning)
     }
 
     @Test func secondInstallChangesNothing() throws {

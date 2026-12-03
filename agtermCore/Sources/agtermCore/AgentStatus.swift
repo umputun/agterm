@@ -36,9 +36,9 @@ public enum AgentStatus: String, Codable, Sendable, CaseIterable {
     /// Whether a keystroke in the session's terminal should clear this glyph back to idle. `blocked` and
     /// `completed` clear as `reset` says: on any key (you've engaged with the prompt / the finished result),
     /// on a submit only (the reply is sent, so a half-typed one keeps the glyph), or never. Under submit-only
-    /// an interrupt (Escape or Ctrl-C) also clears `blocked`: cancelling a prompt fires no hook, so nothing
-    /// else drops it. `active` clears ONLY on an interrupt in every mode, so typing while the agent works
-    /// keeps the "working" glyph, and a prompt cancelled before any `blocked` arrived does not stay `active`.
+    /// an interrupt (Escape or Ctrl-C) also clears `blocked`, so a cancelled prompt does not stay blocked.
+    /// `active` clears ONLY on an interrupt in every mode, so typing while the agent works keeps the
+    /// "working" glyph, and a prompt cancelled before any `blocked` arrived does not stay `active`.
     func clearedBy(keystroke: StatusKeystroke, reset: StatusReset) -> Bool {
         switch self {
         case .blocked, .completed:

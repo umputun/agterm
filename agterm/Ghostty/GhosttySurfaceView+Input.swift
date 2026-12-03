@@ -65,12 +65,9 @@ extension GhosttySurfaceView {
         onUserInput?(keystroke)
         // a keystroke clears an attention glyph to idle: blocked/completed as the Status reset setting says,
         // active ONLY on an interrupt (Escape or Ctrl-C), so typing while the agent works keeps the "working"
-        // glyph but cancelling a pending prompt drops it. Claude Code treats Ctrl-C like Esc for dismissing a
-        // prompt, yet neither fires a hook and a cancelled prompt can still read active (its blocked
-        // notification lands seconds later), so this is the only signal that drops the stale glyph. fire
-        // UNCONDITIONALLY with the classified key: the pane-scoped decision belongs to AgentIndicator.clearedBy,
-        // so the scratch (no view.session) self-clears too and a background pane's block survives foreground
-        // typing.
+        // glyph but cancelling a pending prompt drops it. fire UNCONDITIONALLY with the classified key: the
+        // pane-scoped decision belongs to AgentIndicator.clearedBy, so the scratch (no view.session) self-clears
+        // too and a background pane's block survives foreground typing.
         onUserInputClearsStatus?(keystroke)
         let action: ghostty_input_action_e = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

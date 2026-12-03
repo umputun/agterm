@@ -58,7 +58,7 @@ final class AgentHooksInstallerTests: XCTestCase {
 
         for rootExists in [false, true] {
             if rootExists { try fm.createDirectory(at: custom, withIntermediateDirectories: true) }
-            let report = try AgentHooksInstaller.install(probe: probe, home: home)
+            let report = try AgentHooksInstaller.install(probe: probe, claudeVersion: "2.1.335 (Claude Code)", home: home)
 
             XCTAssertFalse(report.isWarning)
             XCTAssertNil(report.docs)
@@ -79,6 +79,20 @@ final class AgentHooksInstallerTests: XCTestCase {
         }
     }
 
+    func testUnreadClaudeVersionLeavesOutTheInterruptHookWithoutAWarning() throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("hooks-report-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: home) }
+
+        let report = try AgentHooksInstaller.install(probe: nil, claudeVersion: nil, home: home)
+
+        XCTAssertFalse(report.isWarning)
+        let line = try XCTUnwrap(report.text.split(separator: "\n").first { $0.contains("interrupt hook was not added") })
+        XCTAssertTrue(line.contains("Claude Code 2.1.101 or later"))
+        let settings = try String(contentsOf: home.appendingPathComponent(".claude/settings.json"), encoding: .utf8)
+        XCTAssertFalse(settings.contains("\"Interrupt\""))
+    }
+
     func testCapturedCopilotRootControlsBothHooksFileAndAlertText() throws {
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent("hooks-report-\(UUID().uuidString)")
@@ -92,7 +106,7 @@ final class AgentHooksInstallerTests: XCTestCase {
 
         for rootExists in [false, true] {
             if rootExists { try fm.createDirectory(at: custom, withIntermediateDirectories: true) }
-            let report = try AgentHooksInstaller.install(probe: probe, home: home)
+            let report = try AgentHooksInstaller.install(probe: probe, claudeVersion: "2.1.335 (Claude Code)", home: home)
 
             let hooks = custom.appendingPathComponent("hooks/agterm-status.json")
             if rootExists {
