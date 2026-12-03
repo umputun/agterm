@@ -301,6 +301,9 @@ a missing file fails: the path was named, so a typo must not read as a clean key
 
 `phone pair|list|remove` and the hidden `phone redeem` are another. They edit this user's `~/.ssh/authorized_keys` through
 `AuthorizedPhones` and opens no socket.
+`phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
+first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
+trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
 
 `session wait` is not an exemption but a client-side composite, like `overlay open --block`: it
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no

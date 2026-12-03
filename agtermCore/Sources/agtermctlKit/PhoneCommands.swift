@@ -13,11 +13,12 @@ struct Phone: ParsableCommand {
 
     struct Pair: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Show a code the agterm iPhone app scans to pair, and wait until it does.",
+            abstract: "Show a code the agterm iPhone app scans to pair, and confirm the phone that scans it.",
             discussion: """
-            The code holds a throwaway login that sshd accepts for five minutes, only to install the phone's own key as \
-            one restricted entry in ~/.ssh/authorized_keys; the first phone to do so uses it up. Anyone who scans it in that time can add a phone \
-            with shell access to this account. Ctrl-C cancels it. Refused when sshd runs a ForceCommand for this user; a \
+            The code holds a throwaway login that sshd accepts for five minutes, only to ask for the phone's own key as \
+            one restricted entry in ~/.ssh/authorized_keys; the first phone to do so uses it up. The phone is added only \
+            once you confirm it here, after checking that the phone shows the same six digits; any other answer, no \
+            answer within two minutes, or Ctrl-C declines it. Needs a terminal. Refused when sshd runs a ForceCommand for this user; a \
             ForceCommand matching only some client addresses cannot be seen here, so pair only through an sshd without one. \
             Only the sshd on the code's port is checked: any other sshd reading the same keys file must also honor the \
             code's command and refuse it tunnels.
@@ -49,13 +50,17 @@ struct Phone: ParsableCommand {
             var now: () -> Date = Date.init
             var wait: () -> Void = { Thread.sleep(forTimeInterval: 1) }
             var interrupted: (@escaping @Sendable () -> Void) -> Void = Pair.onInterrupt
+            var isTerminal: () -> Bool = { isatty(STDIN_FILENO) == 1 }
+            /// answer reads one typed line, nil at end of input or once `deadline` passes.
+            var answer: (_ deadline: Date) -> String? = { Pair.readAnswer(from: STDIN_FILENO, until: $0) }
         }
 
         func execute(_ context: Context, output: (String) -> Void) throws {
+            guard context.isTerminal() else { throw SocketClientError("phone pair asks you to confirm the phone, so it needs a terminal") }
             let dialed = address ?? context.identity.addresses().first ?? "localhost"
             let dialedPort = port ?? context.identity.config(address: dialed)?.ports.first ?? 22
             let invitation = context.identity.invite(address: dialed, port: dialedPort, store: context.store,
-                                                     redeemer: context.redeemer, now: context.now())
+                                                     redeemer: context.redeemer, confirm: true, now: context.now())
             guard case let .issued(code, invite) = invitation else {
                 if case .refused(let reason) = invitation { throw SocketClientError("no pairing code: \(reason)") }
                 return
@@ -64,6 +69,7 @@ struct Phone: ParsableCommand {
             context.interrupted {
                 do {
                     try store.removeInvite(invite.id)
+                    try store.decline(invite.id)
                 } catch {
                     FileHandle.standardError.write(Data((Self.stillValid(invite, error) + "\n").utf8))
                 }
@@ -79,6 +85,7 @@ struct Phone: ParsableCommand {
                         FileHandle.standardError.write(Data((Self.stillValid(invite, removal) + "\n").utf8))
                     }
                 }
+                _ = try? store.decline(invite.id)
                 if let failure = error as? AuthorizedPhones.Failure { throw SocketClientError(failure.message) }
                 throw error
             }
@@ -96,7 +103,7 @@ struct Phone: ParsableCommand {
             output("""
             Scan this with the agterm app on your iPhone: tap Add a host.
             It connects to \(code.host) port \(code.port) as \(code.user).
-            Anyone who scans it before \(Self.clock(invite.expires)) can log in as \(code.user); the first phone uses it up. \
+            The first phone to scan it before \(Self.clock(invite.expires)) uses it up and waits for you to confirm it here. \
             Ctrl-C cancels it.
             """)
         }
@@ -107,6 +114,10 @@ struct Phone: ParsableCommand {
                 let expired = context.now() >= invite.expires
                 if expired { try context.store.removeInvite(invite.id) }
                 let state = try context.store.inviteState(invite.id)
+                if case .confirming(let pending) = state {
+                    try confirm(pending, context, output: output)
+                    return
+                }
                 if case .added(let phone) = state {
                     output("added \(phone.name)")
                     return
@@ -117,6 +128,47 @@ struct Phone: ParsableCommand {
                     return
                 }
                 context.wait()
+            }
+        }
+
+        // the request stays inert until the answer: a decline, no answer and Ctrl-C all leave the phone out
+        private func confirm(_ pending: PendingPhone, _ context: Context, output: (String) -> Void) throws {
+            let digits = "\(pending.digits.prefix(3)) \(pending.digits.suffix(3))"
+            output("""
+            \(pending.name) asks to pair. Check that the phone shows \(digits).
+            Add it? Type y and Return to add it; any other answer declines (until \(Self.clock(pending.expires))):
+            """)
+            let answer = context.answer(pending.expires)
+            guard let answer, ["y", "yes"].contains(answer.trimmingCharacters(in: .whitespaces).lowercased()) else {
+                try context.store.decline(pending.id)
+                output(answer == nil ? "no answer: \(pending.name) was not added" : "declined: \(pending.name) was not added")
+                return
+            }
+            switch try context.store.confirm(pending.id, now: context.now) {
+            case .added(let phone): output("added \(phone.name)")
+            case .alreadyAdded(let phone): output("\(phone.name) was already added")
+            case .awaitingConfirmation: break
+            }
+        }
+
+        /// readAnswer reads one line from `fd` without its newline: nil at end of input, past 64 bytes, or once
+        /// `deadline` passes, so only a whole typed line can approve.
+        static func readAnswer(from fd: Int32, until deadline: Date) -> String? {
+            var line = Data()
+            while true {
+                let left = deadline.timeIntervalSinceNow
+                guard left > 0 else { return nil }
+                var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let count = poll(&ready, 1, Int32(min(left, 1) * 1000))
+                if count < 0, errno != EINTR { return nil }
+                guard count > 0 else { continue }
+                var byte: UInt8 = 0
+                let read = Foundation.read(fd, &byte, 1)
+                if read < 0, errno == EINTR { continue }
+                guard read == 1 else { return nil }
+                if byte == 0x0A { return String(decoding: line, as: UTF8.self) }
+                guard line.count < 64 else { return nil }
+                line.append(byte)
             }
         }
 
@@ -182,28 +234,64 @@ struct Phone: ParsableCommand {
             // the write that follows is not interrupted: a signal between its temporary file and the rename leaves a copy
             alarm(0)
             let store = AuthorizedPhones(file: HostIdentity.current().defaultKeysFile)
-            try execute(store: store, input: input, output: { print($0) })
+            try execute(store: store, input: input, output: {
+                print($0)
+                fflush(stdout)
+            })
         }
 
-        /// execute redeems with the request the phone sent and closed; `input` past `inputLimit` is refused unread.
-        func execute(store: AuthorizedPhones, input: Data, now: @escaping () -> Date = Date.init, output: (String) -> Void) throws {
+        /// execute redeems with the request the phone sent and closed; `input` past `inputLimit` is refused unread. A
+        /// request that needs the host's confirmation prints its digits first, then waits on this connection for the
+        /// answer, checking every `pause`, and declines it itself once its deadline passes.
+        func execute(store: AuthorizedPhones, input: Data, now: @escaping () -> Date = Date.init,
+                     pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.5) }, output: (String) -> Void) throws {
             guard let id = UUID(uuidString: invite) else { throw SocketClientError("not an invite id: \(invite)") }
             guard input.count <= Self.inputLimit else { throw SocketClientError("the request is over \(Self.inputLimit) bytes") }
             guard let request = try? JSONDecoder().decode(Request.self, from: input) else {
                 throw SocketClientError("expected {\"key\": ..., \"name\": ...} on stdin")
             }
             do {
-                let addition = try store.redeem(id, key: try PhoneKey.parse(request.key), name: request.name, now: now)
-                let object: [String: Any] = switch addition {
-                case .added(let phone): ["added": true, "phone": phoneObject(phone)]
-                case .alreadyAdded(let phone): ["added": false, "phone": phoneObject(phone)]
+                let key = try PhoneKey.parse(request.key)
+                switch try store.redeem(id, key: key, name: request.name, now: now) {
+                case .added(let phone): try output(json(["added": true, "phone": phoneObject(phone)]))
+                case .alreadyAdded(let phone): try output(json(["added": false, "phone": phoneObject(phone)]))
+                case .awaitingConfirmation(let pending):
+                    try output(json(["confirm": pending.digits, "expires": Int(pending.expires.timeIntervalSince1970)]))
+                    try waitForAnswer(pending, key: key, store: store, clock: (now, pause), output: output)
                 }
-                output(String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self))
             } catch let refusal as PhoneKey.Refusal {
                 throw SocketClientError(refusal.message)
             } catch let failure as AuthorizedPhones.Failure {
                 throw SocketClientError(failure.message)
             }
+        }
+
+        // the request's own deadline plus a margin for the host's clock; a confirm that lands before the decline counts
+        private func waitForAnswer(_ pending: PendingPhone, key: PhoneKey, store: AuthorizedPhones,
+                                   clock: (now: () -> Date, pause: () -> Void), output: (String) -> Void) throws {
+            var declined = false
+            while true {
+                switch try store.confirmation(pending.id, key: key) {
+                case .added(let phone):
+                    return try output(json(["added": true, "phone": phoneObject(phone)]))
+                case .alreadyAdded(let phone):
+                    return try output(json(["added": false, "phone": phoneObject(phone)]))
+                case .waiting where !declined:
+                    if clock.now() >= pending.expires.addingTimeInterval(2) {
+                        try store.decline(pending.id)
+                        declined = true
+                    } else {
+                        clock.pause()
+                    }
+                case .waiting, .ended:
+                    try output(json(["added": false, "confirmed": false]))
+                    throw ExitCode(1)
+                }
+            }
+        }
+
+        private func json(_ object: [String: Any]) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
         }
     }
 

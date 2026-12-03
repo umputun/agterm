@@ -59,8 +59,10 @@ extension HostIdentity {
 
     /// invite issues a one-scan pairing code for `address` and `port`: only where this host's key answers, sshd reports
     /// this user's settings there, reads `store`'s file, and neither a ForceCommand nor PermitTunnel would let the
-    /// invite's login do more than its own command. `redeemer` is the absolute agtermctl path sshd runs for it.
-    public func invite(address: String, port: Int, store: AuthorizedPhones, redeemer: String, now: Date = Date()) -> Invitation {
+    /// invite's login do more than its own command. `redeemer` is the absolute agtermctl path sshd runs for it. With
+    /// `confirm` the phone that scans it is added only once the host confirms its request.
+    public func invite(address: String, port: Int, store: AuthorizedPhones, redeemer: String, confirm: Bool = false,
+                       now: Date = Date()) -> Invitation {
         guard let config = matchedConfig(address: address, port: port) else {
             return .refused("sshd did not report \(user)'s settings for port \(port), which pairing needs to confirm the code's "
                 + "login can run only its own command")
@@ -79,13 +81,14 @@ extension HostIdentity {
         }
         guard let invite = makeInvite(now: now) else { return .refused("ssh-keygen could not make a pairing key") }
         do {
-            try store.addInvite(invite, redeemer: redeemer, now: now)
+            try store.addInvite(invite, redeemer: redeemer, confirm: confirm, now: now)
         } catch let failure as AuthorizedPhones.Failure {
             return .refused(failure.message)
         } catch {
             return .refused(error.localizedDescription)
         }
         code.inviteSeed = invite.seed
+        code.confirm = confirm
         return .issued(code, invite)
     }
 }

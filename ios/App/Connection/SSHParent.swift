@@ -117,8 +117,9 @@ final class SSHParent: Sendable {
 
     /// run runs one command to its end and returns its exit status and stdout; cancelling the task closes its channel,
     /// or keeps a channel still opening from ever sending the command. `stdin` is the command's whole input.
-    func run(_ command: RemoteCommand, stdin: Data? = nil) async throws -> (status: Int32, stdout: String) {
-        let output = OneShotOutput()
+    func run(_ command: RemoteCommand, stdin: Data? = nil,
+             onLine: (@Sendable (String) -> Void)? = nil) async throws -> (status: Int32, stdout: String) {
+        let output = OneShotOutput(onLine: onLine)
         let gate = LateChannel()
         return try await withTaskCancellationHandler {
             _ = try await openChild(command: command.line, pty: command.pty, stdin: stdin, events: output.events, gate: gate)

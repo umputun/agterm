@@ -86,6 +86,15 @@ public struct AuthorizedPhone: Equatable, Sendable, Identifiable {
     public let name: String
 }
 
+/// PendingPhone is a phone's request to pair through a code that needs the host's confirmation: a row sshd ignores until
+/// `confirm` turns it into the phone's entry. `digits` are drawn on the host and shown on both sides.
+public struct PendingPhone: Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let digits: String
+    public let expires: Date
+}
+
 /// AuthorizedPhones adds, lists and removes the phone keys agterm installs in one `authorized_keys` file, and the
 /// pairing invite rows that install them (`addInvite`). A phone line is
 /// `restrict,pty ecdsa-sha2-nistp256 <key> agterm-phone:<uuid>:<yyyy-mm-dd>:<name>`; every line agterm did not write
@@ -107,6 +116,9 @@ public struct AuthorizedPhones: Sendable {
         case io(String)
         case noInvite
         case inviteExpired
+        /// the request was declined, expired or withdrawn before this confirm
+        case confirmationEnded
+        case confirmationExpired
 
         public var message: String {
             switch self {
@@ -117,6 +129,8 @@ public struct AuthorizedPhones: Sendable {
             case .io(let text): text
             case .noInvite: "this pairing code was already used or cancelled; show a new one"
             case .inviteExpired: "this pairing code expired; show a new one"
+            case .confirmationEnded: "the phone's request is no longer waiting; show a new code"
+            case .confirmationExpired: "the phone's request expired before it was confirmed; show a new code"
             }
         }
     }
@@ -124,6 +138,7 @@ public struct AuthorizedPhones: Sendable {
     public enum Addition: Equatable, Sendable {
         case added(AuthorizedPhone)
         case alreadyAdded(AuthorizedPhone)
+        case awaitingConfirmation(PendingPhone)
     }
 
     /// Removal is the entry removed, and whether the same key stays in the file on a line agterm did not write.
@@ -156,8 +171,9 @@ public struct AuthorizedPhones: Sendable {
     }
 
     /// addInvite installs `invite`'s throwaway key, accepted by sshd only until it expires and only to run
-    /// `redeemer phone redeem <id>`, after sweeping expired invites. `redeemer` is an absolute agtermctl path.
-    func addInvite(_ invite: PairingInvite, redeemer: String, now: Date = Date()) throws {
+    /// `redeemer phone redeem <id>`, after sweeping expired invites and requests. `redeemer` is an absolute agtermctl
+    /// path. With `confirm` a redeem only records the phone's request, which `confirm` must accept.
+    func addInvite(_ invite: PairingInvite, redeemer: String, confirm: Bool = false, now: Date = Date()) throws {
         guard redeemer.hasPrefix("/"), !redeemer.contains(where: { "'\"\\\n".contains($0) }) else {
             throw Failure.io("cannot use \(redeemer) in an authorized_keys command")
         }
@@ -166,8 +182,10 @@ public struct AuthorizedPhones: Sendable {
             let current = try read(target)
             var lines = AuthorizedKeysLines(current?.bytes ?? Data())
             lines.removeInvites { $0.expires <= now }
+            lines.removePendings { $0.phone.expires <= now }
             let options = "\(Self.inviteOptions(redeemer: redeemer, id: invite.id)),expiry-time=\"\(Self.expiryText(invite.expires))\""
             let marker = "\(Self.inviteMarker):\(invite.id.uuidString.lowercased()):\(Int(invite.expires.timeIntervalSince1970))"
+                + (confirm ? ":\(Self.confirmFlag)" : "")
             lines.append(Data("\(options) ssh-ed25519 \(invite.publicKey) \(marker)".utf8))
             try write(lines.bytes, to: target, mode: current?.mode ?? 0o600)
         }
@@ -186,10 +204,12 @@ public struct AuthorizedPhones: Sendable {
         }
     }
 
-    /// InviteState is what became of an invite: still waiting, redeemed into the phone entry that took its id, or gone,
-    /// which covers a cancel, an expiry sweep and a phone that was already added.
+    /// InviteState is what became of an invite: still waiting, a phone's request awaiting confirmation, redeemed into the
+    /// phone entry that took its id, or gone, which covers a cancel, a decline, an expiry sweep and a phone that was
+    /// already added.
     public enum InviteState: Equatable, Sendable {
         case pending
+        case confirming(PendingPhone)
         case added(AuthorizedPhone)
         case gone
     }
@@ -199,16 +219,19 @@ public struct AuthorizedPhones: Sendable {
         guard let target = try resolve(creating: false), let current = try read(target) else { return .gone }
         let lines = AuthorizedKeysLines(current.bytes)
         if lines.invites.contains(where: { $0.id == id }) { return .pending }
+        if let pending = lines.pendings.first(where: { $0.phone.id == id }) { return .confirming(pending.phone) }
         if let phone = lines.phones.first(where: { $0.id == id }) { return .added(phone) }
         return .gone
     }
 
-    /// redeem replaces invite `id`'s row with the phone entry for `key` in one write, the entry taking the invite's id.
+    /// redeem replaces invite `id`'s row with the phone entry for `key` in one write, the entry taking the invite's id; an
+    /// invite that needs confirmation gets a request row instead, with fresh `digits` and `confirmWindow` to accept it.
     /// A key agterm already installed keeps its entry and only the row goes; a key on a line agterm did not write is
-    /// refused and the row goes too. A missing or expired invite adds no phone, and every redeem sweeps expired invites,
-    /// its own included.
+    /// refused and the row goes too. A missing or expired invite adds no phone, and every redeem sweeps expired invites
+    /// and requests, its own included.
     /// `now` is read once the file lock is held, so a redeem queued behind another write cannot land after the deadline.
-    public func redeem(_ id: UUID, key: PhoneKey, name: String, now: () -> Date = Date.init) throws -> Addition {
+    public func redeem(_ id: UUID, key: PhoneKey, name: String, now: () -> Date = Date.init,
+                       digits: () -> String = Self.randomDigits) throws -> Addition {
         let name = Self.cleanName(name)
         guard !name.isEmpty else { throw Failure.emptyName }
         guard let target = try resolve(creating: false) else { throw Failure.noInvite }
@@ -216,7 +239,7 @@ public struct AuthorizedPhones: Sendable {
             guard let current = try read(target) else { throw Failure.noInvite }
             var lines = AuthorizedKeysLines(current.bytes)
             let now = now()
-            let expired = lines.removeInvites { $0.expires <= now && $0.id != id }
+            let expired = lines.removeInvites { $0.expires <= now && $0.id != id } + lines.removePendings { $0.phone.expires <= now }
             guard let invite = lines.invites.first(where: { $0.id == id }) else {
                 if expired > 0 { try write(lines.bytes, to: target, mode: current.mode) }
                 throw Failure.noInvite
@@ -237,11 +260,99 @@ public struct AuthorizedPhones: Sendable {
                 try write(lines.bytes, to: target, mode: current.mode)
                 return .alreadyAdded(phone)
             }
+            if invite.confirm {
+                let pending = PendingPhone(id: id, name: name, digits: digits(), expires: now.addingTimeInterval(Self.confirmWindow))
+                lines.replace(invite.index, with: Self.requestLine(pending, blob: key.blob))
+                try write(lines.bytes, to: target, mode: current.mode)
+                return .awaitingConfirmation(pending)
+            }
             let phone = AuthorizedPhone(id: id, paired: Self.day(now), name: name)
-            lines.replace(invite.index, with: Data("\(Self.options) \(PhoneKey.type) \(key.base64) \(Self.comment(phone))".utf8))
+            lines.replace(invite.index, with: Self.entryLine(phone, blob: key.blob))
             try write(lines.bytes, to: target, mode: current.mode)
             return .added(phone)
         }
+    }
+
+    /// confirm turns request `id` into its phone entry, the entry taking the request's id. A request past its deadline is
+    /// removed and refused; a key that meanwhile reached a line agterm did not write ends it, and one agterm installed
+    /// meanwhile keeps that entry.
+    public func confirm(_ id: UUID, now: () -> Date = Date.init) throws -> Addition {
+        guard let target = try resolve(creating: false) else { throw Failure.confirmationEnded }
+        return try locked(target) {
+            guard let current = try read(target) else { throw Failure.confirmationEnded }
+            var lines = AuthorizedKeysLines(current.bytes)
+            let now = now()
+            guard let pending = lines.pendings.first(where: { $0.phone.id == id }) else { throw Failure.confirmationEnded }
+            let matches = lines.entries(with: pending.blob)
+            if pending.phone.expires <= now || !matches.isEmpty {
+                lines.removePendings { $0.phone.id == id }
+                try write(lines.bytes, to: target, mode: current.mode)
+                if pending.phone.expires <= now { throw Failure.confirmationExpired }
+                guard let phone = matches.first?.phone, !matches.contains(where: { $0.phone == nil }) else {
+                    throw Failure.keyAddedElsewhere
+                }
+                return .alreadyAdded(phone)
+            }
+            let phone = AuthorizedPhone(id: id, paired: Self.day(now), name: pending.phone.name)
+            lines.replace(pending.index, with: Self.entryLine(phone, blob: pending.blob))
+            try write(lines.bytes, to: target, mode: current.mode)
+            return .added(phone)
+        }
+    }
+
+    /// decline removes request `id`; false when it was already gone, a confirmed one included.
+    @discardableResult
+    public func decline(_ id: UUID) throws -> Bool {
+        guard let target = try resolve(creating: false) else { return false }
+        return try locked(target) {
+            guard let current = try read(target) else { return false }
+            var lines = AuthorizedKeysLines(current.bytes)
+            guard lines.removePendings(where: { $0.phone.id == id }) > 0 else { return false }
+            try write(lines.bytes, to: target, mode: current.mode)
+            return true
+        }
+    }
+
+    /// Confirmation is where request `id` for one key stands, read by the redeem that wrote it while it waits.
+    public enum Confirmation: Equatable, Sendable {
+        case waiting(PendingPhone)
+        case added(AuthorizedPhone)
+        /// alreadyAdded is the key on an entry agterm wrote under another id while the request waited.
+        case alreadyAdded(AuthorizedPhone)
+        /// ended covers a decline, an expiry and a key that reached a line agterm did not write.
+        case ended
+    }
+
+    /// confirmation reads request `id`'s state from one read of the file.
+    public func confirmation(_ id: UUID, key: PhoneKey) throws -> Confirmation {
+        guard let target = try resolve(creating: false), let current = try read(target) else { return .ended }
+        let lines = AuthorizedKeysLines(current.bytes)
+        if let pending = lines.pendings.first(where: { $0.phone.id == id }) { return .waiting(pending.phone) }
+        if let phone = lines.phones.first(where: { $0.id == id }) { return .added(phone) }
+        let matches = lines.entries(with: key.blob)
+        guard let phone = matches.first?.phone, !matches.contains(where: { $0.phone == nil }) else { return .ended }
+        return .alreadyAdded(phone)
+    }
+
+    /// confirmWindow is how long a phone's request waits for the host's answer.
+    public static let confirmWindow: TimeInterval = 120
+
+    /// randomDigits draws the six digits a request shows on the host and the phone.
+    public static func randomDigits() -> String {
+        String(format: "%06d", Int.random(in: 0..<1_000_000))
+    }
+
+    static let requestMarker = "#agterm-confirm"
+    static let confirmFlag = "confirm"
+
+    // a comment line, so sshd never reads the key on it
+    static func requestLine(_ pending: PendingPhone, blob: Data) -> Data {
+        let marker = "\(requestMarker):\(pending.id.uuidString.lowercased()):\(Int(pending.expires.timeIntervalSince1970)):\(pending.digits)"
+        return Data("\(marker) \(PhoneKey.type) \(blob.base64EncodedString()) \(pending.name)".utf8)
+    }
+
+    static func entryLine(_ phone: AuthorizedPhone, blob: Data) -> Data {
+        Data("\(options) \(PhoneKey.type) \(blob.base64EncodedString()) \(comment(phone))".utf8)
     }
 
     static let inviteMarker = "agterm-pairing"
@@ -417,11 +528,13 @@ struct AuthorizedKeysLines {
         return (phone, entry.blob)
     }
 
-    /// Invite is a pairing row agterm wrote: its id and the deadline its comment carries.
+    /// Invite is a pairing row agterm wrote: its id, the deadline its comment carries, and whether a redeem only records
+    /// a request.
     struct Invite {
         let index: Int
         let id: UUID
         let expires: Date
+        let confirm: Bool
     }
 
     var invites: [Invite] {
@@ -429,18 +542,49 @@ struct AuthorizedKeysLines {
             let fields = Self.fields(String(decoding: line, as: UTF8.self))
             guard fields.count == 4, fields[1] == "ssh-ed25519" else { return nil }
             let marker = fields[3].split(separator: ":").map(String.init)
-            guard marker.count == 3, marker[0] == AuthorizedPhones.inviteMarker, let id = UUID(uuidString: marker[1]),
+            guard marker.count == 3 || (marker.count == 4 && marker[3] == AuthorizedPhones.confirmFlag),
+                  marker[0] == AuthorizedPhones.inviteMarker, let id = UUID(uuidString: marker[1]),
                   let deadline = TimeInterval(marker[2]),
                   let shape = fields[0].wholeMatch(of: /restrict,command="'\/[^'"\\]+' phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
                   UUID(uuidString: String(shape.1)) == id else { return nil }
-            return Invite(index: index, id: id, expires: Date(timeIntervalSince1970: deadline))
+            return Invite(index: index, id: id, expires: Date(timeIntervalSince1970: deadline), confirm: marker.count == 4)
+        }
+    }
+
+    /// Pending is a request row agterm wrote: the request and its key.
+    struct Pending {
+        let index: Int
+        let phone: PendingPhone
+        let blob: Data
+    }
+
+    var pendings: [Pending] {
+        lines.enumerated().compactMap { index, line in
+            let fields = Self.fields(String(decoding: line, as: UTF8.self))
+            guard fields.count == 4, fields[1] == PhoneKey.type, let blob = Data(base64Encoded: fields[2]),
+                  PhoneKey.isValidBlob(blob) else { return nil }
+            let marker = fields[0].split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard marker.count == 4, marker[0] == AuthorizedPhones.requestMarker, let id = UUID(uuidString: marker[1]),
+                  let deadline = TimeInterval(marker[2]), marker[3].count == 6,
+                  marker[3].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+            let phone = PendingPhone(id: id, name: fields[3], digits: marker[3], expires: Date(timeIntervalSince1970: deadline))
+            return Pending(index: index, phone: phone, blob: blob)
         }
     }
 
     /// removeInvites drops the invite rows `matching` selects and returns how many went.
     @discardableResult
     mutating func removeInvites(where matching: (Invite) -> Bool) -> Int {
-        let doomed = Set(invites.filter(matching).map(\.index))
+        remove(Set(invites.filter(matching).map(\.index)))
+    }
+
+    /// removePendings drops the request rows `matching` selects and returns how many went.
+    @discardableResult
+    mutating func removePendings(where matching: (Pending) -> Bool) -> Int {
+        remove(Set(pendings.filter(matching).map(\.index)))
+    }
+
+    private mutating func remove(_ doomed: Set<Int>) -> Int {
         guard !doomed.isEmpty else { return 0 }
         let wasLast = doomed.contains(lines.count - 1)
         lines = lines.enumerated().filter { !doomed.contains($0.offset) }.map(\.element)

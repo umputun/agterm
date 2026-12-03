@@ -438,6 +438,115 @@ import Testing
         #expect(reads == 1)
         #expect(locked)
     }
+
+    private func pendingRequest(_ phones: AuthorizedPhones, _ id: UUID, blob: String = AuthorizedPhonesTests.blob1, at: Date = AuthorizedPhonesTests.day) throws -> PendingPhone {
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, confirm: true, now: Self.day)
+        let result = try phones.redeem(id, key: try key(blob), name: "Pocket", now: { at }, digits: { "482913" })
+        guard case .awaitingConfirmation(let pending) = result else {
+            Issue.record("expected a request awaiting confirmation, got \(result)")
+            throw CancellationError()
+        }
+        return pending
+    }
+
+    @Test func aConfirmInviteRedeemsIntoARequestSshdIgnores() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        let pending = try pendingRequest(phones, id, at: Self.day.addingTimeInterval(60))
+        let deadline = Self.day.addingTimeInterval(60 + AuthorizedPhones.confirmWindow)
+        #expect(pending == PendingPhone(id: id, name: "Pocket", digits: "482913", expires: deadline))
+        #expect(try contents() == "#agterm-confirm:\(id.uuidString.lowercased()):\(Int(deadline.timeIntervalSince1970)):482913 "
+            + "ecdsa-sha2-nistp256 \(Self.blob1) Pocket\n")
+        #expect(try phones.list().isEmpty)
+        #expect(try phones.inviteState(id) == .confirming(pending))
+        #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .waiting(pending))
+    }
+
+    @Test func confirmTurnsTheRequestIntoThePhoneEntry() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        _ = try pendingRequest(phones, id)
+        let phone = try added(try phones.confirm(id, now: { Self.day.addingTimeInterval(30) }))
+        #expect(phone.id == id)
+        #expect(try contents().hasPrefix("restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(id.uuidString.lowercased()):"))
+        #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .added(phone))
+        #expect(try !phones.decline(id))
+        #expect(try phones.list() == [phone])
+    }
+
+    @Test func declineEndsTheRequestAndAConfirmAfterItAddsNothing() throws {
+        try write("ssh-ed25519 AAAA mine\n")
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        _ = try pendingRequest(phones, id)
+        #expect(try phones.decline(id))
+        #expect(try contents() == "ssh-ed25519 AAAA mine\n")
+        #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .ended)
+        #expect(throws: AuthorizedPhones.Failure.confirmationEnded) { try phones.confirm(id, now: { Self.day }) }
+    }
+
+    @Test func aConfirmPastTheRequestsDeadlineAddsNothingAndRemovesIt() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        let pending = try pendingRequest(phones, id)
+        #expect(throws: AuthorizedPhones.Failure.confirmationExpired) { try phones.confirm(id, now: { pending.expires }) }
+        #expect(try contents().isEmpty)
+        #expect(try phones.list().isEmpty)
+    }
+
+    @Test func aKeyAgtermAddsWhileTheRequestWaitsIsAlreadyAdded() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        _ = try pendingRequest(phones, id)
+        let existing = try added(try phones.add(try key(Self.blob1), name: "Other", now: Self.day))
+        #expect(try phones.confirm(id, now: { Self.day }) == .alreadyAdded(existing))
+        #expect(try phones.list() == [existing])
+        #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .alreadyAdded(existing))
+    }
+
+    @Test func aKeyOnAForeignLineWhileTheRequestWaitsEndsIt() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        _ = try pendingRequest(phones, id)
+        let foreign = "ecdsa-sha2-nistp256 \(Self.blob1) mine\n"
+        try write(try contents() + foreign)
+        #expect(throws: AuthorizedPhones.Failure.keyAddedElsewhere) { try phones.confirm(id, now: { Self.day }) }
+        #expect(try contents() == foreign)
+        #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .ended)
+    }
+
+    @Test func aConfirmInviteForAKeyAgtermAlreadyInstalledAsksNothing() throws {
+        let phones = AuthorizedPhones(file: file)
+        let existing = try added(try phones.add(try key(Self.blob1), name: "Old", now: Self.day))
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, confirm: true, now: Self.day)
+        #expect(try phones.redeem(id, key: try key(Self.blob1), name: "New", now: { Self.day }) == .alreadyAdded(existing))
+        #expect(!(try contents()).contains("agterm-confirm"))
+    }
+
+    @Test func aSecondRedeemOfAConfirmInviteGetsNoRequest() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        let pending = try pendingRequest(phones, id)
+        #expect(throws: AuthorizedPhones.Failure.noInvite) {
+            try phones.redeem(id, key: try key(Self.blob2), name: "Thief", now: { Self.day }, digits: { "000000" })
+        }
+        #expect(try phones.inviteState(id) == .confirming(pending))
+    }
+
+    @Test func expiredRequestsAreSweptLikeInvites() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        let pending = try pendingRequest(phones, id)
+        try phones.addInvite(invite(), redeemer: Self.redeemer, now: pending.expires)
+        #expect(!(try contents()).contains("agterm-confirm"))
+    }
+
+    @Test func confirmationDigitsAreSixRandomDecimalDigits() {
+        let drawn = (0..<20).map { _ in AuthorizedPhones.randomDigits() }
+        #expect(drawn.allSatisfy { $0.count == 6 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) })
+        #expect(Set(drawn).count > 1)
+    }
 }
 
 extension AuthorizedPhones {

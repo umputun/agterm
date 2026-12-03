@@ -54,8 +54,9 @@ struct PhoneCommandsTests {
         }
     }
 
-    private func pair(_ arguments: [String] = [], identity: HostIdentity? = nil,
+    private func pair(_ arguments: [String] = [], identity: HostIdentity? = nil, terminal: Bool = true,
                       interrupted: @escaping (@escaping @Sendable () -> Void) -> Void = { _ in },
+                      answer: @escaping (Date) -> String? = { _ in nil },
                       duringWait: @escaping (inout Date) -> Void) throws -> [String] {
         var lines: [String] = []
         var clock = Self.start
@@ -63,6 +64,8 @@ struct PhoneCommandsTests {
         context.now = { clock }
         context.wait = { duringWait(&clock) }
         context.interrupted = interrupted
+        context.isTerminal = { terminal }
+        context.answer = answer
         try Phone.Pair.parse(arguments).execute(context, output: { lines.append($0) })
         return lines.joined(separator: "\n").components(separatedBy: "\n")
     }
@@ -72,6 +75,13 @@ struct PhoneCommandsTests {
         let match = try #require(text.firstMatch(of: /agterm-pairing:([0-9a-f-]{36}):/))
         return String(match.1)
     }
+
+    private func ask(_ id: String?, key: String = Self.p256, name: String, at: Date) {
+        guard let id, let invite = UUID(uuidString: id), let key = try? PhoneKey.parse(key) else { return }
+        _ = try? phones.redeem(invite, key: key, name: name, now: { at }, digits: { "482913" })
+    }
+
+    private var keysText: String { (try? String(contentsOf: phones.file, encoding: .utf8)) ?? "" }
 
     private func redeem(_ id: String, input: String, now: @escaping () -> Date = { Self.start }) throws -> [String] {
         var lines: [String] = []
@@ -112,32 +122,84 @@ struct PhoneCommandsTests {
         #expect(lines.last == "the code ended without adding a phone")
     }
 
-    @Test func pairShowsAQRCodeAndEndsWhenThePhoneRedeemsIt() throws {
-        var redeemed = false
-        let lines = try pair { clock in
+    @Test func pairAddsThePhoneOnlyOnceTheHostConfirmsIt() throws {
+        var deadline: Date?
+        let lines = try pair(answer: { deadline = $0; return " Y " }, duringWait: { clock in
             clock = clock.addingTimeInterval(60)
-            guard !redeemed else { return }
-            redeemed = true
-            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "Pocket"}"#)
-        }
+            ask(try? inviteID(), name: "Pocket", at: clock)
+        })
         #expect(lines.first?.hasPrefix("\u{1B}[30;47m") == true)
         #expect(lines.contains("It connects to mac.ts.net port 2222 as me."))
         #expect(!lines.contains { $0.hasPrefix("agterm://") })
+        #expect(lines.contains("Pocket asks to pair. Check that the phone shows 482 913."))
+        #expect(deadline == Self.start.addingTimeInterval(60 + AuthorizedPhones.confirmWindow))
         #expect(lines.last == "added Pocket")
         #expect(try phones.list().map(\.name) == ["Pocket"])
-        #expect(!String(decoding: try Data(contentsOf: phones.file), as: UTF8.self).contains("agterm-pairing"))
+        #expect(!keysText.contains("agterm-pairing") && !keysText.contains("agterm-confirm"))
+    }
+
+    @Test(arguments: [("n", "declined: Pocket was not added"), (nil, "no answer: Pocket was not added")])
+    func aDeclinedOrUnansweredRequestAddsNothing(_ answer: String?, _ last: String) throws {
+        let lines = try pair(answer: { _ in answer }, duringWait: { clock in
+            clock = clock.addingTimeInterval(60)
+            ask(try? inviteID(), name: "Pocket", at: clock)
+        })
+        #expect(lines.last == last)
+        #expect(try phones.list().isEmpty)
+        #expect(!keysText.contains("agterm-confirm"))
+    }
+
+    @Test func ctrlCAtThePromptRemovesTheRequest() throws {
+        var cleanup: (@Sendable () -> Void)?
+        var removed = false
+        _ = try pair(interrupted: { cleanup = $0 }, answer: { _ in
+            cleanup?()
+            removed = !keysText.contains("agterm-confirm") && !keysText.contains("agterm-pairing")
+            return nil
+        }, duringWait: { clock in
+            ask(try? inviteID(), name: "Pocket", at: clock)
+        })
+        #expect(removed)
+        #expect(try phones.list().isEmpty)
+    }
+
+    @Test(arguments: [("y\n", "y"), (" Yes \n", " Yes "), ("y", nil), ("", nil), ("y" + String(repeating: " ", count: 80) + "x\n", nil)])
+    func theAnswerIsOnlyAWholeLineWithinTheLimit(_ typed: String, _ expected: String?) throws {
+        var ends: [Int32] = [0, 0]
+        #expect(pipe(&ends) == 0)
+        defer { close(ends[0]) }
+        _ = typed.withCString { write(ends[1], $0, strlen($0)) }
+        close(ends[1])
+        #expect(Phone.Pair.readAnswer(from: ends[0], until: Date().addingTimeInterval(5)) == expected)
+    }
+
+    @Test func noAnswerByTheDeadlineIsNoAnswer() {
+        var ends: [Int32] = [0, 0]
+        #expect(pipe(&ends) == 0)
+        defer {
+            close(ends[0])
+            close(ends[1])
+        }
+        #expect(Phone.Pair.readAnswer(from: ends[0], until: Date().addingTimeInterval(0.2)) == nil)
+    }
+
+    @Test func pairNeedsATerminalToConfirmThePhone() {
+        let failure = refusal { _ = try pair(terminal: false) { _ in } }
+        #expect(failure == "phone pair asks you to confirm the phone, so it needs a terminal")
+        #expect(!FileManager.default.fileExists(atPath: phones.file.path))
     }
 
     @Test func showCodePrintsTheCodeWithItsInviteKey() throws {
         let lines = try pair(["--show-code"]) { clock in
             clock = clock.addingTimeInterval(60)
-            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "P"}"#)
+            ask(try? inviteID(), name: "P", at: clock)
         }
             .filter { $0.hasPrefix("agterm://") }
         #expect(lines.count == 1)
         let code = try #require(PairingCode(url: lines[0]))
         #expect(code.host == "mac.ts.net" && code.port == 2222 && code.user == "me")
         #expect(code.inviteSeed?.base64EncodedString() == "LQa4oAPPC14bwfu6I8L1TmTMyl1/etzP/ES++SbV1sQ=")
+        #expect(code.confirm)
     }
 
     @Test func anUnusedCodeIsRemovedWhenItExpires() throws {
@@ -180,19 +242,20 @@ struct PhoneCommandsTests {
 
     @Test func aPhoneAlreadyAddedUsesTheCodeAndPairAddsNothing() throws {
         _ = try phones.add(try PhoneKey.parse(Self.p256), name: "Pocket")
-        let lines = try pair { clock in
+        let lines = try pair(answer: { _ in "y" }, duringWait: { clock in
             clock = clock.addingTimeInterval(60)
-            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "Again"}"#)
-        }
+            ask(try? inviteID(), name: "Again", at: clock)
+        })
         #expect(lines.last == "the code ended without adding a phone")
         #expect(try phones.list().map(\.name) == ["Pocket"])
     }
 
     @Test func aRedeemJustBeforeTheDeadlineCountsWhenTheWaitWakesAfterIt() throws {
-        let lines = try pair { clock in
-            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "Late"}"#)
-            clock = clock.addingTimeInterval(PairingInvite.lifetime)
-        }
+        let lines = try pair(answer: { _ in "y" }, duringWait: { clock in
+            clock = clock.addingTimeInterval(PairingInvite.lifetime - 1)
+            ask(try? inviteID(), name: "Late", at: clock)
+            clock = clock.addingTimeInterval(1)
+        })
         #expect(lines.last == "added Late")
     }
 
@@ -206,6 +269,70 @@ struct PhoneCommandsTests {
         #expect((object["phone"] as? [String: Any])?["id"] as? String == invite.id.uuidString.lowercased())
         #expect(refusal { _ = try redeem(invite.id.uuidString, input: #"{"key": "\#(Self.p256b)", "name": "x"}"#) }
             == AuthorizedPhones.Failure.noInvite.message)
+    }
+
+    private func confirmInvite() throws -> UUID {
+        let invite = PairingInvite(id: UUID(), seed: Data(count: 32), publicKey: "AAAAC3NzaC1lZDI1NTE5AAAAIDqzJaizPyIEuWSayJWZD6LFeesKbQXDdLlMfySgsrZC",
+                                   expires: Self.start.addingTimeInterval(300))
+        try phones.addInvite(invite, redeemer: Self.redeemer, confirm: true, now: Self.start)
+        return invite.id
+    }
+
+    private func redeemWaiting(_ id: UUID, now: @escaping () -> Date = { Self.start },
+                               pause: @escaping () -> Void) -> (lines: [[String: Any]], exit: Int32?) {
+        var lines: [[String: Any]] = []
+        do {
+            try Phone.Redeem.parse([id.uuidString]).execute(
+                store: phones, input: Data(#"{"key": "\#(Self.p256)", "name": "Pocket"}"#.utf8), now: now, pause: pause,
+                output: { lines.append((try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) ?? [:]) })
+            return (lines, nil)
+        } catch {
+            return (lines, (error as? ExitCode)?.rawValue ?? -1)
+        }
+    }
+
+    @Test func redeemPrintsTheDigitsThenThePhoneTheHostConfirmed() throws {
+        let id = try confirmInvite()
+        let (lines, exit) = redeemWaiting(id) { _ = try? phones.confirm(id, now: { Self.start }) }
+        #expect(exit == nil)
+        #expect(lines.count == 2)
+        #expect((lines.first?["confirm"] as? String)?.count == 6)
+        #expect(lines.first?["expires"] as? Int == Int(Self.start.timeIntervalSince1970 + AuthorizedPhones.confirmWindow))
+        #expect(lines.last?["added"] as? Bool == true)
+        #expect((lines.last?["phone"] as? [String: Any])?["id"] as? String == id.uuidString.lowercased())
+    }
+
+    @Test func redeemReportsADeclineAndFails() throws {
+        let id = try confirmInvite()
+        let (lines, exit) = redeemWaiting(id) { _ = try? phones.decline(id) }
+        #expect(exit == 1)
+        #expect(lines.last?["confirmed"] as? Bool == false)
+        #expect(try phones.list().isEmpty)
+    }
+
+    @Test func redeemDeclinesARequestNobodyAnswersBeforeItsDeadline() throws {
+        let id = try confirmInvite()
+        var clock = Self.start
+        var pauses = 0
+        let (lines, exit) = redeemWaiting(id, now: { clock }, pause: {
+            pauses += 1
+            clock = clock.addingTimeInterval(30)
+        })
+        #expect(exit == 1)
+        #expect(pauses == 5)
+        #expect(lines.last?["confirmed"] as? Bool == false)
+        #expect(!keysText.contains("agterm-confirm"))
+    }
+
+    @Test func aKeyAgtermAddsWhileTheRequestWaitsCountsAsAdded() throws {
+        let id = try confirmInvite()
+        let (lines, exit) = redeemWaiting(id) {
+            _ = try? phones.add(try PhoneKey.parse(Self.p256), name: "Other")
+            _ = try? phones.confirm(id, now: { Self.start })
+        }
+        #expect(exit == nil)
+        #expect(lines.last?["added"] as? Bool == false)
+        #expect((lines.last?["phone"] as? [String: Any])?["name"] as? String == "Other")
     }
 
     @Test(arguments: [("not-a-uuid", #"{"key": "k", "name": "n"}"#, "not an invite id: not-a-uuid"),

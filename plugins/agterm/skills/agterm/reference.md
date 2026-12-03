@@ -3023,16 +3023,18 @@ own `~/.ssh/authorized_keys`, never opens the socket and needs no running agterm
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
 - `phone pair [--address HOST] [--port PORT] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
-  it, and prints `added NAME`. The address defaults to the Tailscale name, else the host name, and the port to the one
-  sshd reports, else 22; `--show-code` adds the code as text for a phone without a camera. The code carries a throwaway
-  ssh key, installed until it expires five minutes later and restricted to running `agtermctl phone redeem`, which
-  swaps in the phone's `ecdsa-sha2-nistp256` key as one `restrict,pty` entry: a shell with a terminal under this account,
-  no port, agent or X11 forwarding. It works once, and anyone who scans it in time can add a phone; Ctrl-C removes it.
-  No code is printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older
-  than OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
-  account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor the
-  code's command and refuse it tunnels. A phone that already lists the host leaves the code unused; one that removed
-  the host while this host kept its key pairs again with the same entry, and the code ends.
+  it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y`; any
+  other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
+  defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
+  adds the code as text for a phone without a camera. The code carries a throwaway ssh key, installed until it expires
+  five minutes later and restricted to running `agtermctl phone redeem`, which records the phone's
+  `ecdsa-sha2-nistp256` key as a commented request until the confirmation makes it one `restrict,pty` entry: a shell
+  with a terminal under this account, no port, agent or X11 forwarding. It works once; Ctrl-C removes it. No code is
+  printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
+  OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
+  account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
+  the code's command and refuse it tunnels. A phone that already lists the host leaves the code unused; one that
+  removed the host while this host kept its key pairs again with the same entry, and the code ends.
 - `phone list [--json]` lists the entries agterm wrote: name, paired date, id.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
   running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.

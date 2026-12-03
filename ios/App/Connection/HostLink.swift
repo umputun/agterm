@@ -20,6 +20,8 @@ struct LinkTiming: Sendable {
     var connect: TimeInterval = 10
     var open: TimeInterval = 10
     var run: TimeInterval = 15
+    /// confirm bounds a pairing request the host confirms: its two-minute window plus the host's own margin.
+    var confirm: TimeInterval = 150
     var sleep: RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) }
 }
 

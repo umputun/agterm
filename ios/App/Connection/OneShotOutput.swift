@@ -1,12 +1,20 @@
 import Foundation
 import NIOConcurrencyHelpers
 
-/// OneShotOutput collects a one-shot command's stdout to its end, refusing more than a command's answer needs.
+/// OneShotOutput collects a one-shot command's stdout to its end, refusing more than a command's answer needs, and hands
+/// each complete line to `onLine` as it arrives.
 final class OneShotOutput: Sendable {
     static let maxBytes = 1 << 20
 
+    private let onLine: (@Sendable (String) -> Void)?
+
+    init(onLine: (@Sendable (String) -> Void)? = nil) {
+        self.onLine = onLine
+    }
+
     private struct State {
         var stdout = Data()
+        var delivered = 0
         var result: Result<(status: Int32, stdout: String), Error>?
         var waiter: CheckedContinuation<(status: Int32, stdout: String), Error>?
     }
@@ -18,13 +26,20 @@ final class OneShotOutput: Sendable {
             started: {},
             output: { [self] data, stderr in
                 guard !stderr else { return true }
-                let fits = state.withLockedValue { value -> Bool in
-                    guard value.stdout.count + data.count <= Self.maxBytes else { return false }
+                let lines = state.withLockedValue { value -> [String]? in
+                    guard value.stdout.count + data.count <= Self.maxBytes else { return nil }
                     value.stdout.append(data)
-                    return true
+                    guard onLine != nil, let end = value.stdout.lastIndex(of: 0x0A), end >= value.delivered else { return [] }
+                    let complete = value.stdout[value.delivered..<end]
+                    value.delivered = end + 1
+                    return complete.split(separator: 0x0A, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
                 }
-                if !fits { finish(.failure(LinkError.overflow)) }
-                return fits
+                guard let lines else {
+                    finish(.failure(LinkError.overflow))
+                    return false
+                }
+                lines.forEach { onLine?($0) }
+                return true
             },
             refused: { [self] what in finish(.failure(LinkError.refused(what))) },
             closed: { [self] status in

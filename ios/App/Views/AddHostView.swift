@@ -136,6 +136,26 @@ struct PairingProgressView: View {
                 }
                 Text("Checking the host's identity and installing this iPhone's key…").foregroundStyle(.secondary)
             }
+        case .waitingForHost:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Waiting for **\(name)**")
+            }
+        case .confirming(let digits):
+            VStack(spacing: 10) {
+                Text("Confirm on \(name)").font(.headline)
+                Text("\(digits.prefix(3)) \(digits.suffix(3))")
+                    .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                    .accessibilityIdentifier("pairing-digits")
+                Text("Check that \(name) shows the same digits and confirm there.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        case .notConfirmed:
+            Text("\(name) did not confirm this iPhone. Show a new code on the host and scan it.")
+            Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
         case .codeRefused:
             Text("\(name) no longer takes this code: it was used, it expired, or it was cancelled. Show a new code on the host and scan it.")
             Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")

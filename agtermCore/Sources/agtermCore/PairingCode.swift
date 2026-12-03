@@ -2,7 +2,8 @@ import Foundation
 
 /// PairingCode is what a phone scans from its host: the address it dials, the port, the ssh user and the SHA-256
 /// fingerprints of host keys it accepts, as `agterm://host?h=&p=&u=&fp=`, plus `k=`, the seed of a throwaway login
-/// key, when it pairs in one scan. With `k` the code is a short-lived credential for this account.
+/// key, when it pairs in one scan. With `k` the code is a short-lived credential for this account. `c=1` marks a code
+/// whose host confirms each phone; the host's own invite row decides, the flag only tells the phone what to show.
 public struct PairingCode: Equatable, Sendable {
     public var host: String
     public var port: Int
@@ -11,13 +12,15 @@ public struct PairingCode: Equatable, Sendable {
     public var fingerprints: [String]
     /// inviteSeed is the 32-byte ed25519 seed of the invite key that may run only `agtermctl phone redeem`.
     public var inviteSeed: Data?
+    public var confirm: Bool
 
-    public init(host: String, port: Int = 22, user: String, fingerprints: [String], inviteSeed: Data? = nil) {
+    public init(host: String, port: Int = 22, user: String, fingerprints: [String], inviteSeed: Data? = nil, confirm: Bool = false) {
         self.host = host
         self.port = port
         self.user = user
         self.fingerprints = fingerprints
         self.inviteSeed = inviteSeed
+        self.confirm = confirm
     }
 
     /// url is the code's text; the port is left out when it is 22.
@@ -26,6 +29,7 @@ public struct PairingCode: Equatable, Sendable {
         if port != 22 { items.append(("p", String(port))) }
         items += [("u", user), ("fp", fingerprints.joined(separator: ","))]
         if let inviteSeed { items.append(("k", inviteSeed.base64EncodedString())) }
+        if confirm { items.append(("c", "1")) }
         return "agterm://host?" + items.map { "\($0)=\(Self.encode($1))" }.joined(separator: "&")
     }
 
@@ -44,7 +48,8 @@ public struct PairingCode: Equatable, Sendable {
         guard let port, (1...65535).contains(port) else { return nil }
         let seed = items["k"].map { Data(base64Encoded: $0) }
         if let seed { guard seed?.count == 32 else { return nil } }
-        self.init(host: host, port: port, user: user, fingerprints: fingerprints, inviteSeed: seed ?? nil)
+        guard items["c"] == nil || items["c"] == "1" else { return nil }
+        self.init(host: host, port: port, user: user, fingerprints: fingerprints, inviteSeed: seed ?? nil, confirm: items["c"] == "1")
     }
 
     /// isDialable says whether `address` is one IP address or one DNS name, the only things a code names and a probe

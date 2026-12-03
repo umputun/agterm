@@ -19,8 +19,129 @@ struct PairingTests {
                     fingerprints: fingerprints ?? [HostKeyFingerprint.sha256(server.hostKey.publicKey)], inviteSeed: invite.rawRepresentation)
     }
 
-    private func pairing(_ code: PairingCode) -> Pairing {
-        Pairing(code: code, store: store, keys: keys, deviceName: "Pocket", timing: LinkTiming(sleep: ManualSleep().sleep))
+    private func pairing(_ code: PairingCode, sleep: ManualSleep = ManualSleep()) -> Pairing {
+        Pairing(code: code, store: store, keys: keys, deviceName: "Pocket", timing: LinkTiming(sleep: sleep.sleep))
+    }
+
+    private func confirmCode(_ server: TestSSHServer) -> PairingCode {
+        var code = code(server)
+        code.confirm = true
+        return code
+    }
+
+    private func confirmServer(accept: [NIOSSHPublicKey]) throws -> TestSSHServer {
+        try TestSSHServer(accept: accept) {
+            $0.contains("phone redeem") ? .streamWith(#"{"confirm":"482913","expires":1}"# + "\n") : .exit(stdout: "", status: 127)
+        }
+    }
+
+    private var paired: (Pairing) -> Bool { { if case .paired = $0.state { true } else { false } } }
+
+    @Test func aConfirmCodeShowsTheHostsDigitsAndPairsOnceTheHostAddsTheKey() async throws {
+        let server = try confirmServer(accept: [invitePublicKey, keys.publicKey])
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+        #expect(await eventually { pairing.state == .confirming(digits: "482913") })
+        #expect(server.seen.authenticated == [String(openSSHPublicKey: invitePublicKey)])
+        server.emit(#"{"added":true}"# + "\n")
+        server.exitStreams(status: 0)
+
+        #expect(await eventually { paired(pairing) })
+    }
+
+    @Test func aDeclinedRequestIsFinalAndNeverTriesTheIPhonesKey() async throws {
+        let server = try confirmServer(accept: [invitePublicKey, keys.publicKey])
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+        #expect(await eventually { pairing.state == .confirming(digits: "482913") })
+        server.emit(#"{"added":false,"confirmed":false}"# + "\n")
+        server.exitStreams(status: 1)
+
+        #expect(await eventually { pairing.state == .notConfirmed })
+        #expect(server.seen.authenticated == [String(openSSHPublicKey: invitePublicKey)])
+        #expect(store.hosts.isEmpty)
+    }
+
+    @Test func aLostReplyAfterTheHostAddedTheKeyStillPairs() async throws {
+        let server = try confirmServer(accept: [invitePublicKey, keys.publicKey])
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+        #expect(await eventually { pairing.state == .confirming(digits: "482913") })
+        server.endStreams()
+
+        #expect(await eventually { paired(pairing) })
+    }
+
+    @Test func aLostReplyTheHostNeverConfirmedNeedsANewCode() async throws {
+        let server = try confirmServer(accept: [invitePublicKey])
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+        #expect(await eventually { pairing.state == .confirming(digits: "482913") })
+        server.endStreams()
+
+        #expect(await eventually { pairing.state == .notConfirmed })
+    }
+
+    @Test func aConnectionLostBeforeTheDigitsIsNotARefusedCode() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey]) { $0.contains("phone redeem") ? .stream : .exit(stdout: "", status: 127) }
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+        #expect(await eventually { server.streamsOpened == 1 })
+        server.endStreams()
+
+        #expect(await eventually { pairing.state == .notConfirmed })
+    }
+
+    @Test func theDigitsGoAwayOnceTheRequestEndsWhileTheIPhonesKeyIsTried() async throws {
+        let server = try confirmServer(accept: [invitePublicKey, keys.publicKey])
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+        #expect(await eventually { pairing.state == .confirming(digits: "482913") })
+        server.holdAuth()
+        server.endStreams()
+        #expect(await eventually { pairing.state == .connecting })
+        server.releaseAuth()
+
+        #expect(await eventually { paired(pairing) })
+    }
+
+    @Test func aHostThatSendsNoDigitsInTheCommandDeadlineEndsTheWait() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey]) { $0.contains("phone redeem") ? .stream : .exit(stdout: "", status: 127) }
+        defer { server.stop() }
+        let sleep = ManualSleep()
+        let pairing = pairing(confirmCode(server), sleep: sleep)
+        let timing = LinkTiming()
+
+        pairing.start()
+        #expect(await eventually { pairing.state == .waitingForHost && sleep.pending.contains(timing.run) })
+        #expect(sleep.pending.contains(timing.confirm))
+        sleep.fire(timing.run)
+
+        #expect(await eventually { pairing.state == .notConfirmed })
+    }
+
+    @Test func aRedeemTheHostRefusesShowsNoDigits() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey]) {
+            $0.contains("phone redeem") ? .exitAfterInput(stdout: "", status: 1) : .silent
+        }
+        defer { server.stop() }
+        let pairing = pairing(confirmCode(server))
+
+        pairing.start()
+
+        #expect(await eventually { pairing.state == .codeRefused })
     }
 
     @Test(arguments: [Host.Kind.mac, .server])
