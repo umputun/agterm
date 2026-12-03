@@ -341,8 +341,9 @@ paths:
   launch, which would overwrite a later choice made elsewhere.
   `inputSourceMode` is a raw `InputSourceMode`, nil = `lock`, set on `InputSourceLock.mode` with the id.
   `switchOnFocus` selects the id on entry and when the configured id changes (`engagedTarget`), leaves
-  manual switches alone, and restores the earlier source when agterm loses the keyboard, as `lock` does. A refused selection keeps that
-  span in switch mode, since the earlier source is still owed, and drops it in lock mode, which retries.
+  manual switches alone, and restores the earlier source when agterm loses the keyboard, as `lock` does.
+  A refused selection keeps that span in switch mode, since the earlier source is still owed,
+  and drops it in lock mode, which retries from the current source.
   Its `Mode` picker sits under the layout picker and is disabled while the layout is Off.
   Deliberate control exemption, like `newSessionPlacement`: no command sets or reads either.
 - `linkOpenMode` is raw `LinkOpenMode`, nil = `browser`, read through `effectiveLinkOpenMode` at each link

@@ -292,7 +292,7 @@ final class SettingsModel {
         persistAndApply()
     }
 
-    /// setTerminalInputSource persists the keyboard input source held while an agterm window has the
+    /// setTerminalInputSource persists the keyboard input source selected while an agterm window has the
     /// keyboard, nil for off, and applies it at once.
     func setTerminalInputSource(_ id: String?) {
         guard id != settings.terminalInputSource else { return }

@@ -33,9 +33,8 @@ public struct InputSourceLock: Equatable, Sendable {
         return held == current ? nil : held
     }
 
-    /// selectionFailed drops a lock override whose selection macOS refused, leaving nothing to restore.
-    /// Switch on focus keeps it: the earlier source may already have been replaced in this span, and it
-    /// is still owed on leave.
+    /// selectionFailed clears the baseline in lock mode, so the next eligible refresh starts from the current
+    /// source. Switch on focus keeps the original baseline for restoration.
     public mutating func selectionFailed() {
         guard mode == .lock else { return }
         baseline = nil
