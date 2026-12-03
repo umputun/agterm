@@ -48,8 +48,11 @@ struct AddHostView: View {
                 if let problem {
                     Text(problem).foregroundStyle(.red).accessibilityIdentifier("add-problem")
                 }
-                PasteButton(payloadType: String.self) { strings in
-                    Task { @MainActor in take(strings.first ?? "") }
+                // SwiftUI runs this handler off the main thread; without @Sendable it inherits the view's main-actor
+                // isolation and the runtime check aborts the app
+                PasteButton(payloadType: String.self) { @Sendable strings in
+                    let text = strings.first ?? ""
+                    Task { @MainActor in take(text) }
                 }
                 .accessibilityIdentifier("add-paste")
             } footer: {
