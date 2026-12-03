@@ -23,6 +23,10 @@ public struct HostIdentity: Sendable {
         public var ports: [Int]
         public var hostKeys: [String]
         public var authorizedKeysFiles: [String]
+        /// forceCommand is sshd's ForceCommand, which would run instead of a pairing key's own command.
+        public var forceCommand: String?
+        /// permitTunnel is true unless sshd's PermitTunnel is `no`; OpenSSH before 10.6 lets a `restrict` key open one.
+        public var permitTunnel = false
     }
 
     /// Unconfirmed is why no pairing code was made for an address.
@@ -54,21 +58,32 @@ public struct HostIdentity: Sendable {
     public let user: String
     public let home: String
     let keyDirectory: String
+    /// sshdConfig is the config file every sshd query reads instead of sshd's own; nil reads sshd's own.
+    let sshdConfig: String?
     let run: Run
 
-    public init(user: String, home: String, keyDirectory: String = "/etc/ssh", run: @escaping Run = HostIdentity.runBounded) {
+    public init(user: String, home: String, keyDirectory: String = "/etc/ssh", sshdConfig: String? = nil,
+                run: @escaping Run = HostIdentity.runBounded) {
         self.user = user
         self.home = home
         self.keyDirectory = keyDirectory
+        self.sshdConfig = sshdConfig
         self.run = run
     }
 
     /// current is this user from the password database, which is the home sshd uses whatever `HOME` says.
+    /// A debug build with `AGTERM_SSH_FIXTURE` set to a directory reads that directory as the home, the host key
+    /// directory and, from its `sshd_config`, sshd's settings, so a test or demo instance never edits the real keys file.
     public static func current() -> HostIdentity {
-        guard let entry = getpwuid(getuid()) else {
-            return HostIdentity(user: NSUserName(), home: NSHomeDirectory())
+        let user = getpwuid(getuid()).map { String(cString: $0.pointee.pw_name) } ?? NSUserName()
+        #if DEBUG
+        if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.hasPrefix("/") {
+            return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
+                                sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"))
         }
-        return HostIdentity(user: String(cString: entry.pointee.pw_name), home: String(cString: entry.pointee.pw_dir))
+        #endif
+        guard let entry = getpwuid(getuid()) else { return HostIdentity(user: user, home: NSHomeDirectory()) }
+        return HostIdentity(user: user, home: String(cString: entry.pointee.pw_dir))
     }
 
     /// defaultKeysFile is the file agterm edits, `~/.ssh/authorized_keys` under the password database's home.
@@ -80,9 +95,15 @@ public struct HostIdentity: Sendable {
     /// the global settings.
     public func config(address: String? = nil, port: Int? = nil) -> Config? {
         let global = query(["sshd", "-G"])
-        var spec = "user=\(user),lport=\(port ?? global?.ports.first ?? 22)"
+        return matchedConfig(address: address, port: port ?? global?.ports.first ?? 22) ?? global
+    }
+
+    /// matchedConfig is `config` with no fallback to the global settings: nil unless sshd evaluated this user's Match
+    /// rules, which takes `-G`, so OpenSSH 9.3 or later.
+    public func matchedConfig(address: String?, port: Int) -> Config? {
+        var spec = "user=\(user),lport=\(port)"
         if let address, Self.isNumeric(address) { spec += ",laddr=\(address)" }
-        return query(["sshd", "-G", "-T", "-C", spec]) ?? global
+        return query(["sshd", "-G", "-T", "-C", spec])
     }
 
     /// keysFileRefusal says why adding to `file` would not let a phone in: sshd reads other files for this user. Nil when
@@ -116,6 +137,7 @@ public struct HostIdentity: Sendable {
     /// addresses are what a phone could dial: the Tailscale name when Tailscale answers, the host name, then this host's
     /// interface addresses other than loopback and link-local.
     public func addresses() -> [String] {
+        if sshdConfig != nil { return ["127.0.0.1"] }
         var names: [String] = []
         if let tailscale = tailscaleName() { names.append(tailscale) }
         names.append(Self.hostName())
@@ -153,6 +175,8 @@ public struct HostIdentity: Sendable {
     }
 
     private func query(_ argv: [String]) -> Config? {
+        var argv = argv
+        if let sshdConfig { argv.insert(contentsOf: ["-f", sshdConfig], at: 1) }
         guard let output = run(argv), output.status == 0 else { return nil }
         return Self.parseConfig(output.stdout)
     }
@@ -210,6 +234,10 @@ public struct HostIdentity: Sendable {
             case "hostkey": config.hostKeys.append(fields[1])
             case "authorizedkeysfile":
                 config.authorizedKeysFiles = fields.dropFirst().filter { $0.lowercased() != "none" }
+            case "permittunnel":
+                config.permitTunnel = fields[1].lowercased() != "no"
+            case "forcecommand" where fields[1].lowercased() != "none":
+                config.forceCommand = fields.dropFirst().joined(separator: " ")
             default: break
             }
         }
@@ -262,11 +290,12 @@ public struct HostIdentity: Sendable {
     static func executable(_ name: String) -> String? {
         if name.hasPrefix("/") { return FileManager.default.isExecutableFile(atPath: name) ? name : nil }
         let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        let directories = path.split(separator: ":").map(String.init) + ["/usr/sbin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"]
+        // the system copies first: a second sshd earlier on PATH would answer from its own config, not the listener's
+        let directories = ["/usr/sbin", "/usr/bin"] + path.split(separator: ":").map(String.init) + ["/usr/local/bin", "/opt/homebrew/bin"]
         return directories.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// runBounded runs `argv`, its program found on PATH or in the system directories, with stdin and stderr closed; it
+    /// runBounded runs `argv`, its program found in the system directories or on PATH, with stdin and stderr closed; it
     /// reads stdout on its own thread so a large answer cannot stall the child, and stops the child after 5 seconds. Nil
     /// when the program is not installed or does not finish.
     public static let runBounded: Run = { argv in

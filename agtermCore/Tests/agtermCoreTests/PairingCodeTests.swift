@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import agtermCore
 
@@ -9,6 +10,7 @@ import Testing
         PairingCode(host: "mac.tail1234.ts.net", user: "umputun", fingerprints: [fp1]),
         PairingCode(host: "fd7a:115c:a1e0::1", port: 2222, user: "umputun", fingerprints: [fp1, fp2]),
         PairingCode(host: "192.168.1.20", port: 65535, user: "a.b-c_d", fingerprints: [fp2]),
+        PairingCode(host: "mac.local", port: 2422, user: "me", fingerprints: [fp1, fp2], inviteSeed: Data(repeating: 0xfb, count: 32)),
     ])
     func aCodeReadsBackAsItself(code: PairingCode) {
         #expect(PairingCode(url: code.url) == code)
@@ -38,6 +40,8 @@ import Testing
         "agterm://host?h=a&u=b&fp=\(fp1),",
         "agterm://host?h=-oProxyCommand%3Dx&u=b&fp=\(fp1)",
         "agterm://host?h=a%20b&u=b&fp=\(fp1)",
+        "agterm://host?h=a&u=b&fp=\(fp1)&k=AAAA",
+        "agterm://host?h=a&u=b&fp=\(fp1)&k=not-base64",
         "agterm://host?h=a&u=b%20c&fp=\(fp1)",
     ])
     func anIncompleteAmbiguousOrForeignCodeIsRefused(text: String) {

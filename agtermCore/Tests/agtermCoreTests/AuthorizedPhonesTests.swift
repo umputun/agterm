@@ -68,20 +68,6 @@ import Testing
         }
     }
 
-    @Test func installParsesThePastedKeyAndWordsEveryRefusal() throws {
-        let phones = AuthorizedPhones(file: file)
-        #expect(throws: AuthorizedPhones.InstallRefusal(description: PhoneKey.Refusal.notOneKey.message)) {
-            try phones.install("ecdsa-sha2-nistp256", name: "phone")
-        }
-        #expect(throws: AuthorizedPhones.InstallRefusal(description: AuthorizedPhones.Failure.emptyName.message)) {
-            try phones.install("ecdsa-sha2-nistp256 \(Self.blob1)", name: " ")
-        }
-        guard case .added(let phone) = try phones.install("ecdsa-sha2-nistp256 \(Self.blob1) c", name: "phone") else {
-            throw CancellationError()
-        }
-        #expect(try phones.list() == [phone])
-    }
-
     @Test func aKeyWithTrailingBytesInItsBlobIsRefused() throws {
         var blob = try #require(Data(base64Encoded: Self.blob1))
         blob.append(0)
@@ -278,5 +264,171 @@ import Testing
         }
         #expect(Set(try phones.list().map(\.name)) == ["p0", "p1", "p2"])
         #expect(try contents().hasPrefix("ssh-ed25519 AAAA x\n"))
+    }
+
+    private func invite(_ id: UUID = UUID(), expires: Date = Self.day.addingTimeInterval(300)) -> PairingInvite {
+        PairingInvite(id: id, seed: Data(repeating: 1, count: 32), publicKey: PairingInviteTests.publicKey, expires: expires)
+    }
+
+    private static let redeemer = "/Applications/agterm.app/Contents/MacOS/agtermctl"
+
+    @Test func anInviteRowRunsOnlyRedeemUntilItsExpiry() throws {
+        let id = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let phones = AuthorizedPhones(file: file)
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        let line = try contents()
+        #expect(line.hasPrefix("restrict,command=\"'\(Self.redeemer)' phone redeem 11111111-2222-3333-4444-555555555555\",expiry-time=\""))
+        #expect(line.hasSuffix(" ssh-ed25519 \(PairingInviteTests.publicKey) agterm-pairing:11111111-2222-3333-4444-555555555555:\(Int(Self.day.timeIntervalSince1970) + 300)\n"))
+        #expect(line.contains("expiry-time=\"\(AuthorizedPhones.expiryText(Self.day.addingTimeInterval(300)))\""))
+        #expect(try phones.list().isEmpty)
+    }
+
+    @Test func addInviteRefusesARedeemerPathItCannotQuote() {
+        let phones = AuthorizedPhones(file: file)
+        for path in ["agtermctl", "/a'b/agtermctl", "/a\"b/agtermctl", "/a\\b"] {
+            #expect(throws: AuthorizedPhones.Failure.self) { try phones.addInvite(invite(), redeemer: path, now: Self.day) }
+        }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func redeemReplacesTheInviteRowInPlaceWithThePhoneEntry() throws {
+        try write("ssh-ed25519 AAAA first\n")
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        try write(try contents() + "ssh-ed25519 BBBB last\n")
+        let phone = try added(try phones.redeem(id, key: try key(Self.blob1), name: "Pocket", now: { Self.day.addingTimeInterval(60) }))
+        #expect(phone.id == id)
+        #expect(phone.name == "Pocket")
+        let lines = try contents().split(separator: "\n")
+        #expect(lines.count == 3)
+        #expect(lines[0] == "ssh-ed25519 AAAA first")
+        #expect(lines[1].hasPrefix("restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(id.uuidString.lowercased()):"))
+        #expect(lines[2] == "ssh-ed25519 BBBB last")
+    }
+
+    @Test func anInviteRedeemsOnce() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        _ = try phones.redeem(id, key: try key(Self.blob1), name: "a", now: { Self.day })
+        let before = try contents()
+        #expect(throws: AuthorizedPhones.Failure.noInvite) { try phones.redeem(id, key: try key(Self.blob2), name: "b", now: { Self.day }) }
+        #expect(try contents() == before)
+    }
+
+    @Test func anExpiredInviteRedeemsNothingAndIsSwept() throws {
+        try write("ssh-ed25519 AAAA mine\n")
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        #expect(throws: AuthorizedPhones.Failure.inviteExpired) {
+            try phones.redeem(id, key: try key(Self.blob1), name: "a", now: { Self.day.addingTimeInterval(300) })
+        }
+        #expect(try contents() == "ssh-ed25519 AAAA mine\n")
+        #expect(try phones.list().isEmpty)
+    }
+
+    @Test func sshdReadsTheExpiryAsUTC() {
+        #expect(AuthorizedPhones.expiryText(Date(timeIntervalSince1970: 1_800_000_000)) == "20270115080000Z")
+    }
+
+    @Test func aNameIsCutToItsLimit() {
+        #expect(AuthorizedPhones.cleanName(String(repeating: "n", count: 200)).count == AuthorizedPhones.nameLimit)
+    }
+
+    @Test func redeemingAKeyAgtermAlreadyInstalledKeepsItsEntryAndUsesTheInvite() throws {
+        let phones = AuthorizedPhones(file: file)
+        let existing = try added(try phones.add(try key(Self.blob1), name: "Old", now: Self.day))
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        #expect(try phones.redeem(id, key: try key(Self.blob1), name: "New", now: { Self.day }) == .alreadyAdded(existing))
+        #expect(try phones.list() == [existing])
+        #expect(!(try contents()).contains("agterm-pairing"))
+    }
+
+    @Test func redeemRefusesAKeyOnALineAgtermDidNotWrite() throws {
+        try write("ecdsa-sha2-nistp256 \(Self.blob1) mine\n")
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        let before = try contents()
+        #expect(throws: AuthorizedPhones.Failure.keyAddedElsewhere) { try phones.redeem(id, key: try key(Self.blob1), name: "a", now: { Self.day }) }
+        #expect(try contents() == before)
+    }
+
+    @Test func addInviteSweepsExpiredInvitesAndRemoveInviteTakesOnlyItsOwn() throws {
+        let phones = AuthorizedPhones(file: file)
+        let (stale, kept, fresh) = (UUID(), UUID(), UUID())
+        try phones.addInvite(invite(stale, expires: Self.day.addingTimeInterval(10)), redeemer: Self.redeemer, now: Self.day)
+        try phones.addInvite(invite(kept, expires: Self.day.addingTimeInterval(900)), redeemer: Self.redeemer, now: Self.day)
+        try phones.addInvite(invite(fresh, expires: Self.day.addingTimeInterval(600)), redeemer: Self.redeemer, now: Self.day.addingTimeInterval(20))
+        let text = try contents()
+        #expect(!text.contains(stale.uuidString.lowercased()))
+        #expect(text.contains(kept.uuidString.lowercased()))
+        #expect(try phones.removeInvite(fresh))
+        #expect(try !phones.removeInvite(fresh))
+        #expect(try contents().contains(kept.uuidString.lowercased()))
+        #expect(!(try contents()).contains(fresh.uuidString.lowercased()))
+    }
+
+    @Test func twoRedeemsOfOneInviteAtOnceAddOnePhone() async throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        let keys = [try key(Self.blob1), try key(Self.blob2)]
+        let outcomes = await withTaskGroup(of: Bool.self) { group in
+            for key in keys {
+                group.addTask { (try? phones.redeem(id, key: key, name: "p", now: { Self.day })) != nil }
+            }
+            return await group.reduce(into: [Bool]()) { $0.append($1) }
+        }
+        #expect(outcomes.filter { $0 }.count == 1)
+        #expect(try phones.list().count == 1)
+    }
+
+    @Test func aLookalikeRowSurvivesTheSweepAndCancel() throws {
+        let id = UUID()
+        let marker = "agterm-pairing:\(id.uuidString.lowercased()):1"
+        let lookalikes = [
+            "ssh-ed25519 \(PairingInviteTests.publicKey) \(marker)",
+            "restrict,command=\"/bin/sh\" ssh-ed25519 \(PairingInviteTests.publicKey) \(marker)",
+            "restrict,command=\"'\(Self.redeemer)' phone redeem \(UUID().uuidString.lowercased())\",expiry-time=\"20000101000000\" "
+                + "ssh-ed25519 \(PairingInviteTests.publicKey) \(marker)",
+        ]
+        try write(lookalikes.joined(separator: "\n") + "\n")
+        let phones = AuthorizedPhones(file: file)
+        try phones.addInvite(invite(), redeemer: Self.redeemer, now: Self.day)
+        #expect(try !phones.removeInvite(id))
+        #expect(try phones.inviteState(id) == .gone)
+        #expect(try contents().hasPrefix(lookalikes.joined(separator: "\n") + "\n"))
+    }
+
+    @Test func inviteStateFollowsTheInviteFromPendingToItsPhone() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        #expect(try phones.inviteState(id) == .gone)
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        #expect(try phones.inviteState(id) == .pending)
+        let phone = try added(try phones.redeem(id, key: try key(Self.blob1), name: "Pocket", now: { Self.day }))
+        #expect(try phones.inviteState(id) == .added(phone))
+        let again = UUID()
+        try phones.addInvite(invite(again), redeemer: Self.redeemer, now: Self.day)
+        _ = try phones.redeem(again, key: try key(Self.blob1), name: "Pocket", now: { Self.day })
+        #expect(try phones.inviteState(again) == .gone)
+    }
+
+    @Test func redeemReadsTheClockOnlyOnceItHoldsTheLock() throws {
+        let phones = AuthorizedPhones(file: file)
+        let id = UUID()
+        try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
+        var reads = 0
+        #expect(throws: AuthorizedPhones.Failure.inviteExpired) {
+            try phones.redeem(id, key: try key(Self.blob1), name: "a") {
+                reads += 1
+                return Self.day.addingTimeInterval(301)
+            }
+        }
+        #expect(reads == 1)
     }
 }

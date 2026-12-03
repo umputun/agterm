@@ -70,6 +70,12 @@ struct SSHWireReader {
         defer { offset += 4 + length }
         return data[offset + 4..<offset + 4 + length]
     }
+
+    mutating func uint32() -> UInt32? {
+        guard data.endIndex - offset >= 4 else { return nil }
+        defer { offset += 4 }
+        return data[offset..<offset + 4].reduce(0) { $0 << 8 | UInt32($1) }
+    }
 }
 
 /// AuthorizedPhone is one phone whose key agterm installed.
@@ -97,6 +103,8 @@ public struct AuthorizedPhones: Sendable {
         /// the file resolves to one this user does not own
         case notOwned(String)
         case io(String)
+        case noInvite
+        case inviteExpired
 
         public var message: String {
             switch self {
@@ -105,6 +113,8 @@ public struct AuthorizedPhones: Sendable {
             case .danglingLink(let path): "\(path) is a symlink to a file that does not exist; nothing was changed"
             case .notOwned(let path): "\(path) belongs to another user; nothing was changed"
             case .io(let text): text
+            case .noInvite: "this pairing code was already used or cancelled; show a new one"
+            case .inviteExpired: "this pairing code expired; show a new one"
             }
         }
     }
@@ -149,22 +159,6 @@ public struct AuthorizedPhones: Sendable {
         }
     }
 
-    /// InstallRefusal is why `install` changed nothing, worded for the user.
-    public struct InstallRefusal: Error, Equatable, CustomStringConvertible {
-        public let description: String
-    }
-
-    /// install adds a pasted key under `name`, the path the CLI and Settings share; a refusal carries the reason to show.
-    public func install(_ pasted: String, name: String) throws -> Addition {
-        do {
-            return try add(try PhoneKey.parse(pasted), name: name)
-        } catch let refusal as PhoneKey.Refusal {
-            throw InstallRefusal(description: refusal.message)
-        } catch let failure as Failure {
-            throw InstallRefusal(description: failure.message)
-        }
-    }
-
     /// remove deletes the entry agterm installed for phone `id`; nil when there is none.
     public func remove(_ id: UUID) throws -> Removal? {
         guard let target = try resolve(creating: false) else { return nil }
@@ -177,12 +171,112 @@ public struct AuthorizedPhones: Sendable {
         }
     }
 
+    /// addInvite installs `invite`'s throwaway key, accepted by sshd only until it expires and only to run
+    /// `redeemer phone redeem <id>`, after sweeping expired invites. `redeemer` is an absolute agtermctl path.
+    public func addInvite(_ invite: PairingInvite, redeemer: String, now: Date = Date()) throws {
+        guard redeemer.hasPrefix("/"), !redeemer.contains(where: { "'\"\\\n".contains($0) }) else {
+            throw Failure.io("cannot use \(redeemer) in an authorized_keys command")
+        }
+        guard let target = try resolve(creating: true) else { throw Failure.io("cannot create \(file.path)") }
+        try locked(target) {
+            let current = try read(target)
+            var lines = AuthorizedKeysLines(current?.bytes ?? Data())
+            lines.removeInvites { $0.expires <= now }
+            let options = "\(Self.inviteOptions(redeemer: redeemer, id: invite.id)),expiry-time=\"\(Self.expiryText(invite.expires))\""
+            let marker = "\(Self.inviteMarker):\(invite.id.uuidString.lowercased()):\(Int(invite.expires.timeIntervalSince1970))"
+            lines.append(Data("\(options) ssh-ed25519 \(invite.publicKey) \(marker)".utf8))
+            try write(lines.bytes, to: target, mode: current?.mode ?? 0o600)
+        }
+    }
+
+    /// removeInvite deletes invite `id`'s row; false when it was already gone.
+    @discardableResult
+    public func removeInvite(_ id: UUID) throws -> Bool {
+        guard let target = try resolve(creating: false) else { return false }
+        return try locked(target) {
+            guard let current = try read(target) else { return false }
+            var lines = AuthorizedKeysLines(current.bytes)
+            guard lines.removeInvites(where: { $0.id == id }) > 0 else { return false }
+            try write(lines.bytes, to: target, mode: current.mode)
+            return true
+        }
+    }
+
+    /// InviteState is what became of an invite: still waiting, redeemed into the phone entry that took its id, or gone,
+    /// which covers a cancel, an expiry sweep and a phone that was already added.
+    public enum InviteState: Equatable, Sendable {
+        case pending
+        case added(AuthorizedPhone)
+        case gone
+    }
+
+    /// inviteState reads invite `id`'s state from one read of the file.
+    public func inviteState(_ id: UUID) throws -> InviteState {
+        guard let target = try resolve(creating: false), let current = try read(target) else { return .gone }
+        let lines = AuthorizedKeysLines(current.bytes)
+        if lines.invites.contains(where: { $0.id == id }) { return .pending }
+        if let phone = lines.phones.first(where: { $0.id == id }) { return .added(phone) }
+        return .gone
+    }
+
+    /// redeem replaces invite `id`'s row with the phone entry for `key` in one write, the entry taking the invite's id.
+    /// A key agterm already installed keeps its entry and only the row goes; a missing or expired invite changes nothing.
+    /// `now` is read once the file lock is held, so a redeem queued behind another write cannot land after the deadline.
+    public func redeem(_ id: UUID, key: PhoneKey, name: String, now: () -> Date = Date.init) throws -> Addition {
+        let name = Self.cleanName(name)
+        guard !name.isEmpty else { throw Failure.emptyName }
+        guard let target = try resolve(creating: false) else { throw Failure.noInvite }
+        return try locked(target) {
+            guard let current = try read(target) else { throw Failure.noInvite }
+            var lines = AuthorizedKeysLines(current.bytes)
+            let now = now()
+            let expired = lines.removeInvites { $0.expires <= now && $0.id != id }
+            guard let invite = lines.invites.first(where: { $0.id == id }) else {
+                if expired > 0 { try write(lines.bytes, to: target, mode: current.mode) }
+                throw Failure.noInvite
+            }
+            guard invite.expires > now else {
+                lines.removeInvites { $0.id == id }
+                try write(lines.bytes, to: target, mode: current.mode)
+                throw Failure.inviteExpired
+            }
+            let matches = lines.entries(with: key.blob)
+            if matches.contains(where: { $0.phone == nil }) { throw Failure.keyAddedElsewhere }
+            if let phone = matches.first?.phone {
+                lines.removeInvites { $0.id == id }
+                try write(lines.bytes, to: target, mode: current.mode)
+                return .alreadyAdded(phone)
+            }
+            let phone = AuthorizedPhone(id: id, paired: Self.day(now), name: name)
+            lines.replace(invite.index, with: Data("\(Self.options) \(PhoneKey.type) \(key.base64) \(Self.comment(phone))".utf8))
+            try write(lines.bytes, to: target, mode: current.mode)
+            return .added(phone)
+        }
+    }
+
+    static let inviteMarker = "agterm-pairing"
+
+    static func inviteOptions(redeemer: String, id: UUID) -> String {
+        "restrict,command=\"'\(redeemer)' phone redeem \(id.uuidString.lowercased())\""
+    }
+
+    // UTC with `Z`, which OpenSSH reads from 9.1; an invite is issued only by sshd 9.3 or later, see `matchedConfig`
+    static func expiryText(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.dateFormat = "yyyyMMddHHmmss'Z'"
+        return format.string(from: date)
+    }
+
     /// cleanName drops control characters, whitespace and quotes: the name ends agterm's marker comment, which must stay
     /// one unquoted field for the entry to read back as agterm's.
     static func cleanName(_ name: String) -> String {
         let dropped = CharacterSet.controlCharacters.union(.whitespacesAndNewlines).union(CharacterSet(charactersIn: "\"'`‘’“”"))
-        return String(String.UnicodeScalarView(name.unicodeScalars.filter { !dropped.contains($0) }))
+        return String(String(String.UnicodeScalarView(name.unicodeScalars.filter { !dropped.contains($0) })).prefix(nameLimit))
     }
+
+    static let nameLimit = 64
 
     static func comment(_ phone: AuthorizedPhone) -> String {
         "\(marker):\(phone.id.uuidString.lowercased()):\(phone.paired):\(phone.name)"
@@ -332,6 +426,39 @@ struct AuthorizedKeysLines {
         if wasLast { endsWithNewline = !lines.isEmpty }
         return (phone, entry.blob)
     }
+
+    /// Invite is a pairing row agterm wrote: its id and the deadline its comment carries.
+    struct Invite {
+        let index: Int
+        let id: UUID
+        let expires: Date
+    }
+
+    var invites: [Invite] {
+        lines.enumerated().compactMap { index, line in
+            let fields = Self.fields(String(decoding: line, as: UTF8.self))
+            guard fields.count == 4, fields[1] == "ssh-ed25519" else { return nil }
+            let marker = fields[3].split(separator: ":").map(String.init)
+            guard marker.count == 3, marker[0] == AuthorizedPhones.inviteMarker, let id = UUID(uuidString: marker[1]),
+                  let deadline = TimeInterval(marker[2]),
+                  let shape = fields[0].wholeMatch(of: /restrict,command="'\/[^'"\\]+' phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
+                  UUID(uuidString: String(shape.1)) == id else { return nil }
+            return Invite(index: index, id: id, expires: Date(timeIntervalSince1970: deadline))
+        }
+    }
+
+    /// removeInvites drops the invite rows `matching` selects and returns how many went.
+    @discardableResult
+    mutating func removeInvites(where matching: (Invite) -> Bool) -> Int {
+        let doomed = Set(invites.filter(matching).map(\.index))
+        guard !doomed.isEmpty else { return 0 }
+        let wasLast = doomed.contains(lines.count - 1)
+        lines = lines.enumerated().filter { !doomed.contains($0.offset) }.map(\.element)
+        if wasLast { endsWithNewline = !lines.isEmpty }
+        return doomed.count
+    }
+
+    mutating func replace(_ index: Int, with line: Data) { lines[index] = line }
 
     private var entries: [Entry] {
         lines.enumerated().compactMap { index, line in

@@ -73,6 +73,18 @@ import Testing
         #expect(identity().keysFileRefusal(URL(fileURLWithPath: "/x"), config: nil) == nil)
     }
 
+    @Test(arguments: [("forcecommand none\n", nil), ("forcecommand /usr/libexec/sftp-server -l INFO\n", "/usr/libexec/sftp-server -l INFO"), ("", nil)])
+    func forceCommandIsReadUnlessNone(_ line: String, _ expected: String?) throws {
+        let config = try #require(HostIdentity.parseConfig(Data("port 22\n\(line)".utf8)))
+        #expect(config.forceCommand == expected)
+    }
+
+    @Test(arguments: [("permittunnel no\n", false), ("permittunnel point-to-point\n", true), ("permittunnel yes\n", true), ("", false)])
+    func permitTunnelIsOnUnlessNo(_ line: String, _ expected: Bool) throws {
+        let config = try #require(HostIdentity.parseConfig(Data("port 22\n\(line)".utf8)))
+        #expect(config.permitTunnel == expected)
+    }
+
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
         let pairing = identity(scanned: [Self.ed25519, Self.other]).pairing(address: "100.64.1.2", port: 2222, config: nil)
         #expect(pairing == .code(PairingCode(host: "100.64.1.2", port: 2222, user: "me", fingerprints: ["SHA256:ssh_host_ed25519_key.pub"])))
@@ -126,6 +138,18 @@ import Testing
         #expect(host.addresses().first == "mac.tail1234.ts.net")
         #expect(identity().addresses().first == HostIdentity.hostName())
         #expect(!identity().addresses().contains { $0 == "127.0.0.1" || $0 == "::1" || $0.hasPrefix("fe80") || $0.hasPrefix("169.254.") })
+    }
+
+    @Test func aFixtureConfigIsReadByEverySshdQueryAndOffersOnlyLoopback() {
+        let calls = calls
+        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
+            calls.withLock { $0.append(argv) }
+            return argv[0] == "sshd" ? Self.config("port 2422\n") : nil
+        }
+        #expect(host.config()?.ports == [2422])
+        #expect(calls.withLock { $0 } == [["sshd", "-f", "/tmp/f/sshd_config", "-G"],
+                                          ["sshd", "-f", "/tmp/f/sshd_config", "-G", "-T", "-C", "user=me,lport=2422"]])
+        #expect(host.addresses() == ["127.0.0.1"])
     }
 }
 #endif

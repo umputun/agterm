@@ -1,5 +1,5 @@
 {
-  "originHash" : "359cc62b20445288def5ce4e80706f20dd4f698e972739bc6a63b0c4d1511bc5",
+  "originHash" : "772a1d612bdd88c2d78a4d86b15e5885b6c1be221b83fc740a6c755f65c0dfa4",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
         "version" : "1.8.2"
+      }
+    },
+    {
+      "identity" : "swift-qrcode-generator",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/fwcd/swift-qrcode-generator",
+      "state" : {
+        "revision" : "2b1980b825f08a81ccc762b0c4d17fcde9d5e953",
+        "version" : "2.0.2"
       }
     },
     {

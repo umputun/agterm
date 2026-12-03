@@ -7,8 +7,19 @@ import Testing
 struct PhoneCommandsTests {
     static let p256 = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI= agterm-phone"
     static let p256b = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBM5WeA4dtj5H4TbeSx+FRmhKUls9WK/PlvaiY8nGm3v48YqWoCW3ObHMW+/kQ2VYQT5aSH0epkUm2DkjKLIhEFQ= agterm-phone"
-    static let ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMHCtnLre6AZ/zDNVPpJEoGvjh0pksTSeh0RvKT546El x"
     static let hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMHCtnLre6AZ/zDNVPpJEoGvjh0pksTSeh0RvKT546El"
+    static let inviteKey = """
+    -----BEGIN OPENSSH PRIVATE KEY-----
+    b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+    QyNTUxOQAAACA6syWosz8iBLlkmsiVmQ+ixXnrCm0Fw3S5TH8koLK2QgAAAIjIhbFIyIWx
+    SAAAAAtzc2gtZWQyNTUxOQAAACA6syWosz8iBLlkmsiVmQ+ixXnrCm0Fw3S5TH8koLK2Qg
+    AAAEAtBrigA88LXhvB+7ojwvVOZMzKXX963M/8RL75JtXWxDqzJaizPyIEuWSayJWZD6LF
+    eesKbQXDdLlMfySgsrZCAAAAAAECAwQF
+    -----END OPENSSH PRIVATE KEY-----
+
+    """
+    static let redeemer = "/opt/agterm/agtermctl"
+    static let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     let home: URL
     let keys: URL
@@ -23,23 +34,47 @@ struct PhoneCommandsTests {
 
     private var phones: AuthorizedPhones { AuthorizedPhones(file: home.appendingPathComponent(".ssh/authorized_keys")) }
 
-    private func identity(keysFile: String = ".ssh/authorized_keys", listening: Bool = true) -> HostIdentity {
+    private func identity(keysFile: String = ".ssh/authorized_keys", forceCommand: String = "none", tunnel: String = "no",
+                          listening: Bool = true, matching: Bool = true) -> HostIdentity {
         HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
             switch argv[0] {
-            case "sshd": return .init(status: 0, stdout: Data("port 2222\nauthorizedkeysfile \(keysFile)\n".utf8))
+            case "sshd" where argv.contains("-C") && !matching:
+                return .init(status: 255, stdout: Data())
+            case "sshd":
+                let text = "port 2222\nauthorizedkeysfile \(keysFile)\nforcecommand \(forceCommand)\npermittunnel \(tunnel)\n"
+                return .init(status: 0, stdout: Data(text.utf8))
             case "ssh-keyscan": return .init(status: 0, stdout: Data((listening ? "host \(Self.hostKey)\n" : "").utf8))
-            case "ssh-keygen": return .init(status: 0, stdout: Data("256 SHA256:hostfp root@host (ED25519)\n".utf8))
+            case "ssh-keygen" where argv.contains("-t"):
+                try? Data(Self.inviteKey.utf8).write(to: URL(fileURLWithPath: argv[argv.count - 1]))
+                return .init(status: 0, stdout: Data())
+            case "ssh-keygen": return .init(status: 0, stdout: Data("256 SHA256:v94tXtStsbw2dnShQc8XCBdfVUmaDNoJd/P2njZQCSM root@host (ED25519)\n".utf8))
             case "tailscale": return .init(status: 0, stdout: Data(#"{"Self":{"DNSName":"mac.ts.net."}}"#.utf8))
             default: return nil
             }
         }
     }
 
-    private func add(_ arguments: [String], identity: HostIdentity? = nil, stdin: String? = nil) throws -> [String] {
+    private func pair(_ arguments: [String] = [], identity: HostIdentity? = nil, duringWait: @escaping (inout Date) -> Void) throws -> [String] {
         var lines: [String] = []
-        try Phone.Add.parse(arguments).execute(phones: phones, identity: identity ?? self.identity(), input: { stdin },
-                                               output: { lines.append($0) })
+        var clock = Self.start
+        var context = Phone.Pair.Context(identity: identity ?? self.identity(), store: phones, redeemer: Self.redeemer)
+        context.now = { clock }
+        context.wait = { duringWait(&clock) }
+        context.interrupted = { _ in }
+        try Phone.Pair.parse(arguments).execute(context, output: { lines.append($0) })
         return lines.joined(separator: "\n").components(separatedBy: "\n")
+    }
+
+    private func inviteID() throws -> String {
+        let text = String(decoding: try Data(contentsOf: phones.file), as: UTF8.self)
+        let match = try #require(text.firstMatch(of: /agterm-pairing:([0-9a-f-]{36}):/))
+        return String(match.1)
+    }
+
+    private func redeem(_ id: String, input: String, now: @escaping () -> Date = { Self.start }) throws -> [String] {
+        var lines: [String] = []
+        try Phone.Redeem.parse([id]).execute(store: phones, input: Data(input.utf8), now: now, output: { lines.append($0) })
+        return lines
     }
 
     private func list(_ arguments: [String] = []) throws -> [String] {
@@ -63,56 +98,117 @@ struct PhoneCommandsTests {
         }
     }
 
-    @Test func addInstallsTheKeyAndPrintsTheCodeForTheTailscaleNameAndSshdPort() throws {
-        let output = try add([Self.p256, "--name", "Pocket"])
-        #expect(output == ["installed Pocket", "pairing code: agterm://host?h=mac.ts.net&p=2222&u=me&fp=SHA256%3Ahostfp"])
+    @Test func pairShowsAQRCodeAndEndsWhenThePhoneRedeemsIt() throws {
+        var redeemed = false
+        let lines = try pair { clock in
+            clock = clock.addingTimeInterval(60)
+            guard !redeemed else { return }
+            redeemed = true
+            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "Pocket"}"#)
+        }
+        #expect(lines.first?.hasPrefix("\u{1B}[30;47m") == true)
+        #expect(lines.contains("It connects to mac.ts.net port 2222 as me."))
+        #expect(!lines.contains { $0.hasPrefix("agterm://") })
+        #expect(lines.last == "added Pocket")
+        #expect(try phones.list().map(\.name) == ["Pocket"])
+        #expect(!String(decoding: try Data(contentsOf: phones.file), as: UTF8.self).contains("agterm-pairing"))
+    }
+
+    @Test func showCodePrintsTheCodeWithItsInviteKey() throws {
+        let lines = try pair(["--show-code"]) { clock in
+            clock = clock.addingTimeInterval(60)
+            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "P"}"#)
+        }
+            .filter { $0.hasPrefix("agterm://") }
+        #expect(lines.count == 1)
+        let code = try #require(PairingCode(url: lines[0]))
+        #expect(code.host == "mac.ts.net" && code.port == 2222 && code.user == "me")
+        #expect(code.inviteSeed?.base64EncodedString() == "LQa4oAPPC14bwfu6I8L1TmTMyl1/etzP/ES++SbV1sQ=")
+    }
+
+    @Test func anUnusedCodeIsRemovedWhenItExpires() throws {
+        var waits = 0
+        let failure = refusal {
+            _ = try pair { clock in
+                waits += 1
+                clock = clock.addingTimeInterval(100)
+            }
+        }
+        #expect(failure == "the pairing code expired; run agtermctl phone pair again")
+        #expect(waits == 3)
+        #expect(!String(decoding: try Data(contentsOf: phones.file), as: UTF8.self).contains("agterm-pairing"))
+    }
+
+    @Test func pairRefusesAForceCommandOrAKeysFileSshdDoesNotRead() {
+        let forced = refusal { _ = try pair(identity: identity(forceCommand: "/usr/libexec/sftp-server")) { _ in } }
+        #expect(forced == "no pairing code: sshd runs ForceCommand /usr/libexec/sftp-server for me, which would replace the pairing login's own command")
+        let elsewhere = refusal { _ = try pair(identity: identity(keysFile: "/etc/ssh/keys/%u")) { _ in } }
+        #expect(elsewhere?.hasPrefix("no pairing code: sshd reads AuthorizedKeysFile /etc/ssh/keys/%u for me") == true)
+        let tunnel = refusal { _ = try pair(identity: identity(tunnel: "yes")) { _ in } }
+        #expect(tunnel == "no pairing code: sshd allows tunnel forwarding (PermitTunnel) for me, which the pairing login could use")
+        let unknown = refusal { _ = try pair(identity: identity(matching: false)) { _ in } }
+        #expect(unknown?.hasPrefix("no pairing code: sshd did not report me's settings for port 2222") == true)
+        let silent = refusal { _ = try pair(identity: identity(listening: false)) { _ in } }
+        #expect(silent?.hasPrefix("no pairing code: ") == true)
+        #expect(!FileManager.default.fileExists(atPath: phones.file.path))
+    }
+
+    @Test func terminalQRIsSquareWithAQuietBorder() throws {
+        let lines = try #require(Phone.Pair.terminalQR("agterm://host?h=a&u=b&fp=SHA256%3Ax"))
+        let rows = lines.map { $0.replacingOccurrences(of: "\u{1B}[30;47m", with: "").replacingOccurrences(of: "\u{1B}[0m", with: "") }
+        let width = try #require(rows.first?.count)
+        #expect(rows.allSatisfy { $0.count == width })
+        #expect(rows.count == (width + 1) / 2)
+        #expect(rows.prefix(2).allSatisfy { $0.allSatisfy { $0 == " " } })
+        #expect(rows.suffix(2).allSatisfy { $0.allSatisfy { $0 == " " } })
+        #expect(Phone.Pair.terminalQR(String(repeating: "x", count: 5000)) == nil)
+    }
+
+    @Test func aPhoneAlreadyAddedUsesTheCodeAndPairAddsNothing() throws {
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "Pocket")
+        let lines = try pair { clock in
+            clock = clock.addingTimeInterval(60)
+            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "Again"}"#)
+        }
+        #expect(lines.last == "the code ended without adding a phone")
         #expect(try phones.list().map(\.name) == ["Pocket"])
     }
 
-    @Test func addReadsTheKeyFromStdinAndTakesAnExplicitEndpoint() throws {
-        let output = try add(["--address", "192.168.1.20", "--port", "22"], stdin: Self.p256)
-        #expect(output == ["installed iPhone", "pairing code: agterm://host?h=192.168.1.20&u=me&fp=SHA256%3Ahostfp"])
+    @Test func aRedeemJustBeforeTheDeadlineCountsWhenTheWaitWakesAfterIt() throws {
+        let lines = try pair { clock in
+            _ = try? redeem(try inviteID(), input: #"{"key": "\#(Self.p256)", "name": "Late"}"#)
+            clock = clock.addingTimeInterval(PairingInvite.lifetime)
+        }
+        #expect(lines.last == "added Late")
     }
 
-    @Test func addingTheSameKeyAgainSaysSoAndStillPrintsTheCode() throws {
-        _ = try add([Self.p256, "--name", "Pocket"])
-        let output = try add([Self.p256, "--name", "Other"])
-        #expect(output.first?.hasPrefix("Pocket was already installed, paired ") == true)
-        #expect(output.last?.hasPrefix("pairing code: ") == true)
-        #expect(try phones.list().count == 1)
-    }
-
-    @Test func aRefusedKeyOrAKeysFileSshdDoesNotReadInstallsNothing() {
-        #expect(refusal { _ = try add([Self.ed25519]) } == PhoneKey.Refusal.unsupportedType("ssh-ed25519").message)
-        #expect(refusal { _ = try add([], stdin: nil) } == PhoneKey.Refusal.notOneKey.message)
-        let other = refusal { _ = try add([Self.p256], identity: identity(keysFile: "/etc/ssh/keys/%u")) }
-        #expect(other?.hasPrefix("sshd reads AuthorizedKeysFile /etc/ssh/keys/%u for me") == true)
-        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".ssh").path))
-    }
-
-    @Test func withNoListenerTheKeyIsInstalledAndTheFingerprintsArePrinted() throws {
-        let output = try add([Self.p256], identity: identity(listening: false))
-        #expect(output[0] == "installed iPhone")
-        #expect(output[1].hasPrefix("no pairing code: no ssh server answered at mac.ts.net port 2222"))
-        #if os(macOS)
-        #expect(output[1].hasSuffix("is Remote Login on in System Settings ▸ General ▸ Sharing?"))
-        #endif
-        #expect(Array(output.suffix(2)) == ["enter the address by hand and check the phone shows one of this host's keys:", "  SHA256:hostfp"])
-    }
-
-    @Test func addPrintsJSON() throws {
-        let output = try add([Self.p256, "--json"]).joined()
-        let object = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+    @Test func redeemPrintsThePhoneItAdded() throws {
+        let invite = PairingInvite(id: UUID(), seed: Data(count: 32), publicKey: "AAAAC3NzaC1lZDI1NTE5AAAAIDqzJaizPyIEuWSayJWZD6LFeesKbQXDdLlMfySgsrZC",
+                                   expires: Self.start.addingTimeInterval(300))
+        try phones.addInvite(invite, redeemer: Self.redeemer, now: Self.start)
+        let output = try redeem(invite.id.uuidString, input: #"{"key": "\#(Self.p256)", "name": "Pocket"}"#)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(output.joined().utf8)) as? [String: Any])
         #expect(object["added"] as? Bool == true)
-        #expect(object["code"] as? String == "agterm://host?h=mac.ts.net&p=2222&u=me&fp=SHA256%3Ahostfp")
-        #expect(object["fingerprints"] as? [String] == ["SHA256:hostfp"])
-        #expect((object["phone"] as? [String: Any])?["name"] as? String == "iPhone")
+        #expect((object["phone"] as? [String: Any])?["id"] as? String == invite.id.uuidString.lowercased())
+        #expect(refusal { _ = try redeem(invite.id.uuidString, input: #"{"key": "\#(Self.p256b)", "name": "x"}"#) }
+            == AuthorizedPhones.Failure.noInvite.message)
+    }
+
+    @Test(arguments: [("not-a-uuid", #"{"key": "k", "name": "n"}"#, "not an invite id: not-a-uuid"),
+                      ("11111111-2222-3333-4444-555555555555", "{", #"expected {"key": ..., "name": ...} on stdin"#)])
+    func redeemRefusesABadIdOrRequest(_ id: String, _ input: String, _ message: String) {
+        #expect(refusal { _ = try redeem(id, input: input) } == message)
+    }
+
+    @Test func redeemRefusesARequestOverTheLimit() {
+        let padded = #"{"key": "\#(Self.p256)", "name": "n"}"# + String(repeating: " ", count: Phone.Redeem.inputLimit)
+        #expect(refusal { _ = try redeem(UUID().uuidString, input: padded) } == "the request is over 8192 bytes")
     }
 
     @Test func listShowsNamesPairedDatesAndIds() throws {
         #expect(try list() == ["no phones"])
-        _ = try add([Self.p256, "--name", "A"])
-        _ = try add([Self.p256b, "--name", "B"])
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "A")
+        _ = try phones.add(try PhoneKey.parse(Self.p256b), name: "B")
         let phones = try phones.list()
         #expect(try list() == phones.map { "\($0.name)  paired \($0.paired)  \($0.id.uuidString.lowercased())" })
         let json = try #require(try JSONSerialization.jsonObject(with: Data(try list(["--json"]).joined().utf8)) as? [[String: String]])
@@ -120,8 +216,8 @@ struct PhoneCommandsTests {
     }
 
     @Test func removeTakesAnIdOrAUniqueNameAndRefusesAnAmbiguousOne() throws {
-        _ = try add([Self.p256, "--name", "Twin"])
-        _ = try add([Self.p256b, "--name", "Twin"])
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "Twin")
+        _ = try phones.add(try PhoneKey.parse(Self.p256b), name: "Twin")
         let ids = try phones.list().map { $0.id.uuidString.lowercased() }
         #expect(refusal { _ = try remove("Twin") } == "several phones are named Twin; remove one by id: \(ids.joined(separator: ", "))")
         #expect(refusal { _ = try remove("Nobody") } == "no phone Nobody")
@@ -131,7 +227,7 @@ struct PhoneCommandsTests {
     }
 
     @Test func removeWarnsWhenTheKeyStaysOnAForeignLine() throws {
-        _ = try add([Self.p256, "--name", "Pocket"])
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "Pocket")
         let file = home.appendingPathComponent(".ssh/authorized_keys")
         let handle = try FileHandle(forWritingTo: file)
         try handle.seekToEnd()
@@ -141,9 +237,9 @@ struct PhoneCommandsTests {
                                           "its key is still in \(file.path) on a line agterm did not write, so it can still log in"])
     }
 
-    @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a", "b"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"]])
-    func addRefusesABadPortAddressOrExtraArguments(_ arguments: [String]) {
-        #expect(throws: (any Error).self) { try Phone.Add.parse(arguments) }
+    @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"]])
+    func pairRefusesABadPortAddressOrExtraArguments(_ arguments: [String]) {
+        #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
     }
 
     @Test func phoneIsNotAControlCommand() throws {

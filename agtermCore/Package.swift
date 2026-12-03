@@ -13,6 +13,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
         .package(url: "https://github.com/dduan/TOMLDecoder", from: "0.4.5"),
+        .package(url: "https://github.com/fwcd/swift-qrcode-generator", from: "2.0.2"),
     ],
     targets: [
         .target(name: "agtermCore", dependencies: [.product(name: "TOMLDecoder", package: "TOMLDecoder")]),
@@ -23,6 +24,7 @@ let package = Package(
             dependencies: [
                 "agtermCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "QRCodeGenerator", package: "swift-qrcode-generator"),
             ]
         ),
         .executableTarget(name: "agtermctl", dependencies: ["agtermctlKit"]),
