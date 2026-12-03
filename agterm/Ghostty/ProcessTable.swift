@@ -1,5 +1,6 @@
 import agtermCore
 import Darwin
+import Foundation
 
 /// ProcessTable is the live process table as `ProcessSweep` reads it.
 enum ProcessTable {
@@ -18,7 +19,8 @@ enum ProcessTable {
                     let started = proc.kp_proc.p_starttime
                     return ProcessRecord(pid: proc.kp_proc.p_pid,
                                          started: Int64(started.tv_sec) * 1_000_000 + Int64(started.tv_usec),
-                                         group: proc.kp_eproc.e_pgid, foreground: proc.kp_eproc.e_tpgid)
+                                         group: proc.kp_eproc.e_pgid, foreground: proc.kp_eproc.e_tpgid,
+                                         stopped: Int32(proc.kp_proc.p_stat) == SSTOP)
                 }
             }
             if errno != ENOMEM { return nil }
@@ -28,17 +30,24 @@ enum ProcessTable {
 }
 
 /// ProcessSweeper hangs up the foreground job a killed daemon's shell leaves running, as closing a
-/// terminal would have. Injected into `ZmxClient`, which has none by default: a test's fake listing
-/// names pids that are real processes on the machine running it.
+/// terminal would have, and continues it if it is left stopped. Injected into `ZmxClient`, which has none
+/// by default: a test's fake listing names pids that are real processes on the machine running it.
 struct ProcessSweeper {
     /// table reads the process table, nil when it cannot be read.
     var table: () -> [ProcessRecord]? = ProcessTable.read
     var signal: (Int32, pid_t) -> Void = { _ = kill($1, $0) }
+    /// resume runs `ProcessResume` off the caller's thread, on the live process table.
+    var resume: @Sendable ([Hangup]) -> Void = { hangups in
+        DispatchQueue.global(qos: .utility).async {
+            ProcessResume(table: ProcessTable.read, cont: { _ = kill($0, SIGCONT) }).run(hangups)
+        }
+    }
 
-    /// capture returns each shell's foreground job, keyed like `shells`, omitting shells without one.
-    func capture(shells: [String: pid_t]) -> [String: [ProcessRecord]] {
+    /// capture returns each shell's foreground job with the shell's row, keyed like `shells`, omitting shells
+    /// without a job.
+    func capture(shells: [String: pid_t]) -> [String: Hangup] {
         guard let table = table() else { return [:] }
-        return shells.mapValues { ProcessSweep.foregroundJob(of: $0, in: table) }.filter { !$0.value.isEmpty }
+        return shells.mapValues { ProcessSweep.hangup(of: $0, in: table) }.filter { !$0.value.job.isEmpty }
     }
 
     /// foregroundJob returns one shell's foreground job, nil when the table cannot be read. A caller that
@@ -57,5 +66,17 @@ struct ProcessSweeper {
     func send(_ signal: Int32, to job: [ProcessRecord]) {
         guard let table = table() else { return }
         for record in ProcessSweep.survivors(of: job, in: table) { self.signal(signal, record.pid) }
+    }
+
+    /// hangUp sends each job SIGHUP, then `continueStopped` for all of them.
+    func hangUp(_ hangups: [Hangup]) {
+        for hangup in hangups { send(SIGHUP, to: hangup.job) }
+        continueStopped(hangups)
+    }
+
+    /// continueStopped hands hung-up jobs to one `resume` pass.
+    func continueStopped(_ hangups: [Hangup]) {
+        guard !hangups.isEmpty else { return }
+        resume(hangups)
     }
 }

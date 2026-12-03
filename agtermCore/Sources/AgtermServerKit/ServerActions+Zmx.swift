@@ -43,11 +43,15 @@ extension ServerActions {
             return ControlResponse(ok: true, result: ControlResult(text: "no orphan daemons left to prune", affected: 0))
         }
         var outcomes: [String: ZmxKillOutcome] = [:]
+        var killed: [Hangup] = []
         for name in names {
-            let job = detached.first { $0.name == name }?.leaderPID.flatMap(processes.foregroundJob(of:))
+            let hangup = detached.first { $0.name == name }?.leaderPID.flatMap(processes.hangup(of:))
             outcomes[name] = panes.runner.killConfirmed(name, force: false)
-            if outcomes[name] == .killed, let job { processes.send(SIGHUP, to: job) }
+            guard outcomes[name] == .killed, let hangup else { continue }
+            processes.send(SIGHUP, to: hangup.job)
+            killed.append(hangup)
         }
+        processes.continueStopped(killed)
         let report = names.sorted().map { name in
             switch outcomes[name] {
             case .killed: "killed \(name)"
@@ -91,12 +95,12 @@ extension ServerActions {
         guard let leader = shells[daemon] else {
             return ControlResponse(ok: false, error: "\(daemon) is not running")
         }
-        guard let job = processes.foregroundJob(of: leader) else {
+        guard let hangup = processes.hangup(of: leader) else {
             return ControlResponse(ok: false, error: "the process table cannot be read; nothing was changed")
         }
         switch panes.runner.killConfirmed(daemon, force: true) {
         case .killed:
-            processes.send(SIGHUP, to: job)
+            processes.hangUp([hangup])
         case .staleSocket:
             return ControlResponse(ok: false, error: "\(daemon) did not confirm the kill; zmx cleaned "
                 + "up a stale socket and the daemon may still be running")

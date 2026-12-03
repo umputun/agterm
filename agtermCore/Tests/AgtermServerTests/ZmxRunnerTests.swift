@@ -97,6 +97,18 @@ struct ZmxRunnerTests {
         #expect(runner.screen("agterm-a", all: false) == nil)
     }
 
+    @Test(arguments: [("echo 'killed session agterm-a'", ZmxKillOutcome.killed),
+                      ("echo 'cleaned up stale session agterm-a'", .staleSocket)])
+    func aKillReportsWhatZmxDid(script: String, outcome: ZmxKillOutcome) throws {
+        let scratch = try ServerScratch()
+        defer { scratch.remove() }
+        let fake = scratch.bin + "/fake-zmx"
+        try writeExecutable(fake, "#!/bin/sh\n\(script)\n")
+        let runner = ProcessZmxRunner(zmxPath: fake, socketDirectory: scratch.runtime, placement: .direct, baseEnvironment: [:])
+
+        #expect(runner.kill("agterm-a") == outcome)
+    }
+
     @Test func anEmptyListingIsNoDaemons() throws {
         let scratch = try ServerScratch()
         defer { scratch.remove() }

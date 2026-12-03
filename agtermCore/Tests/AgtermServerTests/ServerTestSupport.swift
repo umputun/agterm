@@ -83,6 +83,7 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     private var storedCursorColumns: [String: Int] = [:]
     private var storedRecords: [ZmxSessionRecord]? = []
     private var storedKillFails = false
+    private var storedKillCleansStaleSocket = false
     private var storedTypeFails = false
     private var storedListFails = false
     private var storedConfirmedKills: [(name: String, force: Bool)] = []
@@ -112,6 +113,10 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     var killFails: Bool {
         get { lock.withLock { storedKillFails } }
         set { lock.withLock { storedKillFails = newValue } }
+    }
+    var killCleansStaleSocket: Bool {
+        get { lock.withLock { storedKillCleansStaleSocket } }
+        set { lock.withLock { storedKillCleansStaleSocket = newValue } }
     }
 
     var typeFails: Bool {
@@ -157,13 +162,14 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
         return outcome
     }
 
-    func kill(_ name: String) -> Bool {
+    func kill(_ name: String) -> ZmxKillOutcome {
         // as slow as a zmx kill, so a caller that does not wait for it reads no kill yet
         Thread.sleep(forTimeInterval: 0.05)
         return lock.withLock {
             storedKills.append(name)
-            if !storedKillFails { storedRecords = storedRecords?.filter { $0.name != name } }
-            return !storedKillFails
+            if storedKillFails { return .failed("kill failed") }
+            storedRecords = storedRecords?.filter { $0.name != name }
+            return storedKillCleansStaleSocket ? .staleSocket : .killed
         }
     }
 

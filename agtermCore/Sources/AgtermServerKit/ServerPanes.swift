@@ -134,19 +134,27 @@ final class ServerPanes {
 
     /// end kills the daemons of panes the store finalized before the command that closed them replies, so a
     /// restart right after the reply cannot leave one running unbooked. A failed kill is logged; the pane stays
-    /// closed, as on the Mac. A killed pane's foreground job gets the SIGHUP a closed terminal sends: `zmx kill`
-    /// signals only the shell's own process group, and a creation command runs in another.
+    /// closed, as on the Mac. A pane zmx confirmed killed has its foreground job hung up at once, as a closed terminal
+    /// does: `zmx kill` signals only the shell's own process group, and a creation command runs in another. A
+    /// stale-socket cleanup may leave the shell running, so it signals nothing.
     func end(_ identities: [UUID]) {
         let names = identities.map(daemonName(for:))
-        let jobs = foregroundJobs(of: names)
+        let captured = hangups(of: names)
+        var killed: [Hangup] = []
         for (identity, name) in zip(identities, names) {
             scratches.remove(identity)
-            guard runner.kill(name) else {
+            switch runner.kill(name) {
+            case .killed:
+                guard let hangup = captured[name] else { continue }
+                processes.send(SIGHUP, to: hangup.job)
+                killed.append(hangup)
+            case .staleSocket:
+                break
+            case .failed:
                 FileHandle.standardError.write(Data("agterm-server: could not end daemon \(name)\n".utf8))
-                continue
             }
-            if let job = jobs[name] { processes.send(SIGHUP, to: job) }
         }
+        processes.continueStopped(killed)
     }
 
     /// daemonShells is the shell pid of every daemon this server runs, from `ProcDaemon.leaders`; nil when `/proc`
@@ -155,15 +163,15 @@ final class ServerPanes {
         daemonLeaders(configuration.zmxSocketDirectory, configuration.zmxPath)
     }
 
-    /// foregroundJobs reads each named daemon's foreground job before a kill ends its shell; empty when the daemons'
-    /// shells cannot be read.
-    private func foregroundJobs(of names: [String]) -> [String: [ProcessRecord]] {
+    /// hangups reads each named daemon's foreground job before a kill ends its shell; empty when the daemons' shells
+    /// cannot be read.
+    private func hangups(of names: [String]) -> [String: Hangup] {
         guard !names.isEmpty, let shells = daemonShells() else { return [:] }
-        var jobs: [String: [ProcessRecord]] = [:]
+        var hangups: [String: Hangup] = [:]
         for name in names {
-            if let leader = shells[name], let job = processes.foregroundJob(of: leader) { jobs[name] = job }
+            if let leader = shells[name], let hangup = processes.hangup(of: leader) { hangups[name] = hangup }
         }
-        return jobs
+        return hangups
     }
 
     /// endUnownedScratches kills every listed scratch daemon this run does not own: one a previous run left, since a
@@ -171,7 +179,8 @@ final class ServerPanes {
     func endUnownedScratches(_ records: [ZmxSessionRecord]) -> [ZmxSessionRecord] {
         let owned = Set(scratches.map(ZmxSupport.scratchDaemonName(for:)))
         let unowned = records.filter { ZmxSupport.isScratchDaemonName($0.name) && !owned.contains($0.name) }
-        for record in unowned where !runner.kill(record.name) {
+        for record in unowned {
+            guard case .failed = runner.kill(record.name) else { continue }
             FileHandle.standardError.write(Data("agterm-server: could not end daemon \(record.name)\n".utf8))
         }
         let ended = Set(unowned.map(\.name))

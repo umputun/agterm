@@ -21,9 +21,9 @@ public struct PaneLaunch: Equatable, Sendable {
 public protocol ZmxRunner: Sendable {
     /// create starts a detached daemon; the error is zmx's own message.
     func create(_ launch: PaneLaunch) throws
-    /// kill ends the daemon and its shell's process group, past an unreachable socket; a foreground job in another
-    /// group is the caller's to hang up.
-    func kill(_ name: String) -> Bool
+    /// kill ends the daemon and its shell's process group, past an unreachable socket, and reports what zmx did; a
+    /// foreground job in another group is the caller's to hang up.
+    func kill(_ name: String) -> ZmxKillOutcome
     /// killConfirmed ends the daemon and reports what zmx printed it did; without `force` an unreachable daemon's
     /// socket is left in place.
     func killConfirmed(_ name: String, force: Bool) -> ZmxKillOutcome
@@ -102,8 +102,8 @@ public struct ProcessZmxRunner: ZmxRunner {
         }
     }
 
-    public func kill(_ name: String) -> Bool {
-        (try? invoke(["kill", name, "--force"]).status) == 0
+    public func kill(_ name: String) -> ZmxKillOutcome {
+        killConfirmed(name, force: true)
     }
 
     public func killConfirmed(_ name: String, force: Bool) -> ZmxKillOutcome {

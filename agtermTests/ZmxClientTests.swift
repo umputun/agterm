@@ -321,9 +321,10 @@ final class ZmxClientTests: XCTestCase {
 
     private static let sweptDaemon = "agterm-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-    private func sweepingClient(reply: String = "killed session \(ZmxClientTests.sweptDaemon)",
+    private func sweepingClient(reply: String = "killed session \(ZmxClientTests.sweptDaemon)", resumed: ResumeLog = ResumeLog(),
                                 signals: @escaping (Int32, pid_t) -> Void) -> ZmxClient {
         var sweeper = ProcessSweeper()
+        sweeper.resume = { resumed.add($0) }
         sweeper.table = {
             [ProcessRecord(pid: 100, started: 1, group: 100, foreground: 300),
              ProcessRecord(pid: 300, started: 2, group: 300, foreground: 300),
@@ -372,10 +373,91 @@ final class ZmxClientTests: XCTestCase {
         XCTAssertEqual(sent.sorted(), Array(repeating: ["\(SIGHUP):300", "\(SIGHUP):301"], count: 3).flatMap { $0 }.sorted())
     }
 
+    func testEveryKillPathHandsTheHungUpJobWithItsShellToOneResumePass() throws {
+        let resumed = ResumeLog()
+        let client = sweepingClient(resumed: resumed) { _, _ in }
+        let pane = try XCTUnwrap(ZmxSupport.paneIdentity(fromDaemonName: Self.sweptDaemon))
+
+        _ = client.killConfirmed(name: Self.sweptDaemon)
+        _ = client.killObservedOrphan(names: [Self.sweptDaemon])
+        _ = client.killBatch(names: [Self.sweptDaemon], shells: [Self.sweptDaemon: 100], timeout: 1)
+        client.kill(paneIdentities: [pane])
+
+        XCTAssertEqual(resumed.batches.count, 4)
+        for batch in resumed.batches {
+            XCTAssertEqual(batch.map { $0.shell?.pid }, [100])
+            XCTAssertEqual(batch.map { Set($0.job.map(\.pid)) }, [[300, 301]])
+        }
+    }
+
+    func testAnOrphanPruneHangsUpEachJobRightAfterItsOwnKill() {
+        let other = "agterm-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        var kills = 0
+        var killsAtHangup: [Int] = []
+        var sweeper = ProcessSweeper()
+        sweeper.resume = { _ in }
+        sweeper.table = {
+            [ProcessRecord(pid: 100, started: 1, group: 100, foreground: 300),
+             ProcessRecord(pid: 300, started: 2, group: 300, foreground: 300),
+             ProcessRecord(pid: 110, started: 3, group: 110, foreground: 310),
+             ProcessRecord(pid: 310, started: 4, group: 310, foreground: 310)]
+        }
+        sweeper.signal = { signal, _ in if signal == SIGHUP { killsAtHangup.append(kills) } }
+        let client = ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir", sweeper: sweeper, runner: { invocation in
+            kills += 1
+            return "killed session \(invocation.arguments[1])"
+        }, leaders: { [Self.sweptDaemon: 100, other: 110] })
+
+        _ = client.killObservedOrphan(names: [Self.sweptDaemon, other])
+
+        XCTAssertEqual(killsAtHangup, [1, 2])
+    }
+
+    func testAKillZmxDidNotConfirmResumesNothing() {
+        let resumed = ResumeLog()
+        let client = sweepingClient(reply: "cleaned up stale session \(Self.sweptDaemon)", resumed: resumed) { _, _ in }
+
+        _ = client.killConfirmed(name: Self.sweptDaemon)
+        _ = client.killObservedOrphan(names: [Self.sweptDaemon])
+
+        XCTAssertTrue(resumed.batches.isEmpty)
+    }
+
+    // a stopped job that catches SIGHUP kept it pending and never exited
+    func testTheResumePassReleasesAStoppedJobWithAPendingHangup() throws {
+        let catcher = Process()
+        catcher.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        catcher.arguments = ["-e", "$| = 1; $SIG{HUP} = sub { exit 7 }; print \"ready\\n\"; sleep 60"]
+        let ready = Pipe()
+        catcher.standardOutput = ready
+        try catcher.run()
+        defer { if catcher.isRunning { Darwin.kill(catcher.processIdentifier, SIGKILL) } }
+        var readable = pollfd(fd: ready.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+        guard poll(&readable, 1, 10_000) == 1 else { return XCTFail("the process never became ready") }
+        XCTAssertEqual(String(decoding: ready.fileHandleForReading.availableData, as: UTF8.self), "ready\n")
+        let pid = catcher.processIdentifier
+        XCTAssertEqual(Darwin.kill(pid, SIGSTOP), 0)
+        let row = { ProcessTable.read()?.first { $0.pid == pid } }
+        let stoppedBy = Date().addingTimeInterval(10)
+        while row()?.stopped != true, Date() < stoppedBy { Thread.sleep(forTimeInterval: 0.02) }
+        let job = try XCTUnwrap(row())
+        XCTAssertTrue(job.stopped)
+        XCTAssertEqual(Darwin.kill(pid, SIGHUP), 0)
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertTrue(catcher.isRunning, "a stopped process keeps a caught hangup pending")
+
+        ProcessSweeper().resume([Hangup(shell: ProcessRecord(pid: Int32.max - 1, started: 1), job: [job])])
+
+        let endedBy = Date().addingTimeInterval(10)
+        while catcher.isRunning, Date() < endedBy { Thread.sleep(forTimeInterval: 0.02) }
+        guard !catcher.isRunning else { return XCTFail("the continued process kept running") }
+        XCTAssertEqual(catcher.terminationStatus, 7)
+    }
+
     func testForceEndKillsWhatIsLeftOfACapturedJob() {
         var sent: [String] = []
         let client = sweepingClient { sent.append("\($0):\($1)") }
-        let job = client.foregroundJobs(of: [Self.sweptDaemon])[Self.sweptDaemon] ?? []
+        let job = client.hangups(of: [Self.sweptDaemon])[Self.sweptDaemon]?.job ?? []
 
         XCTAssertTrue(client.isRunning(job))
         client.forceEnd(job)
@@ -395,6 +477,13 @@ final class ZmxClientTests: XCTestCase {
         sweeper.send(SIGKILL, to: job)
         XCTAssertEqual(sent, 0)
         XCTAssertEqual(sweeper.capture(shells: ["agterm-a": 100]), [:])
+    }
+
+    final class ResumeLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [[Hangup]] = []
+        var batches: [[Hangup]] { lock.withLock { stored } }
+        func add(_ batch: [Hangup]) { lock.withLock { stored.append(batch) } }
     }
 
     func testSessionLeaderPIDsReadsAnAbsentDirectoryAsNoDaemonsAndAnUnreadableOneAsFailure() throws {
