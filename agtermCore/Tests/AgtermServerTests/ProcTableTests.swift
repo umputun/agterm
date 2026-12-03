@@ -42,7 +42,7 @@ struct ProcTableTests {
 
         table.hangUp([hangup])
 
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(120)
         while table.signals.count < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(table.signals.map(\.signal) == [SIGHUP, SIGCONT])
         #expect(table.signals.map(\.pids) == [[300], [300]])

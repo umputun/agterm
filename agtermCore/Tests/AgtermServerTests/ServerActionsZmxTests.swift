@@ -212,7 +212,7 @@ struct ServerActionsZmxTests {
     }
 
     private func waitForResume(_ processes: FakeProcessTable) async throws {
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(120)
         while processes.signals.count < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
     }
 

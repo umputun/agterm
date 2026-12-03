@@ -433,12 +433,12 @@ final class ZmxClientTests: XCTestCase {
         try catcher.run()
         defer { if catcher.isRunning { Darwin.kill(catcher.processIdentifier, SIGKILL) } }
         var readable = pollfd(fd: ready.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
-        guard poll(&readable, 1, 10_000) == 1 else { return XCTFail("the process never became ready") }
+        guard poll(&readable, 1, 60_000) == 1 else { return XCTFail("the process never became ready") }
         XCTAssertEqual(String(decoding: ready.fileHandleForReading.availableData, as: UTF8.self), "ready\n")
         let pid = catcher.processIdentifier
         XCTAssertEqual(Darwin.kill(pid, SIGSTOP), 0)
         let row = { ProcessTable.read()?.first { $0.pid == pid } }
-        let stoppedBy = Date().addingTimeInterval(10)
+        let stoppedBy = Date().addingTimeInterval(60)
         while row()?.stopped != true, Date() < stoppedBy { Thread.sleep(forTimeInterval: 0.02) }
         let job = try XCTUnwrap(row())
         XCTAssertTrue(job.stopped)
@@ -448,7 +448,7 @@ final class ZmxClientTests: XCTestCase {
 
         ProcessSweeper().resume([Hangup(shell: ProcessRecord(pid: Int32.max - 1, started: 1), job: [job])])
 
-        let endedBy = Date().addingTimeInterval(10)
+        let endedBy = Date().addingTimeInterval(60)
         while catcher.isRunning, Date() < endedBy { Thread.sleep(forTimeInterval: 0.02) }
         guard !catcher.isRunning else { return XCTFail("the continued process kept running") }
         XCTAssertEqual(catcher.terminationStatus, 7)

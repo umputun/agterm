@@ -234,6 +234,19 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   `eventually` waits 120 s. Every case that expects a timeout or a window end sets its own short windows. The
   parked-session case takes a 600 s undo grace, so the 3 s default cannot finalize it mid-burst.
 
+### `ServerActionsRestartTests`: a stopped job is killed instead of resumed
+
+- **Symptom.** `aJobLeftStoppedByTheHangupIsResumedSoTheRestartNeedsNoKill` fails on the Linux core job: the reply
+  says the old program is still running, and the signals are `[SIGHUP, SIGKILL]` where `[SIGHUP, SIGCONT]` was
+  expected. The test ran 43 s.
+- **Runs.** Job 144148140599 (run 47076219703, PR #1160), on the first push.
+- **Cause, inferred from timing.** The resume pass runs on a global utility queue, and the harness gives the
+  restart's program wait 200 ms before it escalates to SIGKILL. The recorded signals show the escalation came
+  before SIGCONT; the queue delay itself was not measured. Delaying the pass 1 s gives the same failure locally.
+- **Fix.** The test sets its own 120 s program wait and lets the fake's SIGCONT and SIGKILL end the job, so a
+  missing resume still fails at that ceiling. The other resume waits added with it are 120 s ceilings on the server
+  and 60 s in the hosted Perl test.
+
 ### Linux core tests: apt cannot reach the Ubuntu archive
 
 - **Symptom.** The `Install jq, zsh, fish and tcsh` step exits 100 after `Could not connect to archive.ubuntu.com:80

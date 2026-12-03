@@ -65,7 +65,7 @@ struct ServerPanesTests {
 
         _ = harness.actions.closeSession(session.id.uuidString, window: nil)
 
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(120)
         while processes.signals.count < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(processes.signals.map(\.signal) == [SIGHUP, SIGCONT])
         #expect(processes.signals.map(\.pids) == [[1100], [1100]])

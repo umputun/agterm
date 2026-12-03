@@ -59,11 +59,11 @@ struct ServerActionsRestartTests {
     @Test func aJobLeftStoppedByTheHangupIsResumedSoTheRestartNeedsNoKill() async throws {
         let session = try newSession()
         running(session.paneIdentity)
+        harness.actions.restartWaits.program = .seconds(120)
         let processes = harness.processes
-        processes.ends = []
+        processes.ends = [SIGCONT, SIGKILL]
         processes.onSignal = { signal in
             if signal == SIGHUP { processes.table = [ProcessRecord(pid: 300, started: 2, group: 300, stopped: true)] }
-            if signal == SIGCONT { processes.table = [] }
         }
 
         let reply = await restart(session, command: "make test")
