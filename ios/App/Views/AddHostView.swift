@@ -150,6 +150,11 @@ struct PairingProgressView: View {
                  + "The connection is refused; scan the code again from the host itself.")
                 .foregroundStyle(.red)
             Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
+        case .hostKeyChanged(let presented):
+            Text("The host's identity changed during pairing: it now presents another key (\(presented)). "
+                 + "The connection is refused; scan a new code from the host itself.")
+                .foregroundStyle(.red)
+            Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
         case .unreachable(let reason):
             Text("Could not reach \(pairing.code.host): \(reason)")
             retry

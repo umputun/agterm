@@ -54,13 +54,15 @@ struct PhoneCommandsTests {
         }
     }
 
-    private func pair(_ arguments: [String] = [], identity: HostIdentity? = nil, duringWait: @escaping (inout Date) -> Void) throws -> [String] {
+    private func pair(_ arguments: [String] = [], identity: HostIdentity? = nil,
+                      interrupted: @escaping (@escaping @Sendable () -> Void) -> Void = { _ in },
+                      duringWait: @escaping (inout Date) -> Void) throws -> [String] {
         var lines: [String] = []
         var clock = Self.start
         var context = Phone.Pair.Context(identity: identity ?? self.identity(), store: phones, redeemer: Self.redeemer)
         context.now = { clock }
         context.wait = { duringWait(&clock) }
-        context.interrupted = { _ in }
+        context.interrupted = interrupted
         try Phone.Pair.parse(arguments).execute(context, output: { lines.append($0) })
         return lines.joined(separator: "\n").components(separatedBy: "\n")
     }
@@ -96,6 +98,18 @@ struct PhoneCommandsTests {
         } catch {
             return String(describing: error)
         }
+    }
+
+    @Test func ctrlCWhileWaitingRemovesTheCode() throws {
+        var cleanup: (@Sendable () -> Void)?
+        var installed = false
+        let lines = try pair(interrupted: { cleanup = $0 }, duringWait: { _ in
+            installed = (try? inviteID()) != nil
+            cleanup?()
+        })
+        #expect(installed)
+        #expect(!String(decoding: try Data(contentsOf: phones.file), as: UTF8.self).contains("agterm-pairing"))
+        #expect(lines.last == "the code ended without adding a phone")
     }
 
     @Test func pairShowsAQRCodeAndEndsWhenThePhoneRedeemsIt() throws {
@@ -244,5 +258,15 @@ struct PhoneCommandsTests {
 
     @Test func phoneIsNotAControlCommand() throws {
         #expect(!(try Agtermctl.parseAsRoot(["phone", "list"]) is any RequestCommand))
+    }
+}
+
+extension AuthorizedPhones {
+    func add(_ key: PhoneKey, name: String, now: Date = Date()) throws -> Addition {
+        let invite = PairingInvite(id: UUID(), seed: Data(repeating: 1, count: 32),
+                                   publicKey: "AAAAC3NzaC1lZDI1NTE5AAAAIMHCtnLre6AZ/zDNVPpJEoGvjh0pksTSeh0RvKT546El",
+                                   expires: now.addingTimeInterval(PairingInvite.lifetime))
+        try addInvite(invite, redeemer: PhoneCommandsTests.redeemer, now: now)
+        return try redeem(invite.id, key: key, name: name, now: { now })
     }
 }

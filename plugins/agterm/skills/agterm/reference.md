@@ -3030,7 +3030,9 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   no port, agent or X11 forwarding. It works once, and anyone who scans it in time can add a phone; Ctrl-C removes it.
   No code is printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older
   than OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
-  account. A phone already added that scans it ends the code without adding one.
+  account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor the
+  code's command and refuse it tunnels. A phone that already lists the host leaves the code unused; one that removed
+  the host while this host kept its key pairs again with the same entry, and the code ends.
 - `phone list [--json]` lists the entries agterm wrote: name, paired date, id.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
   running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.

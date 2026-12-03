@@ -59,22 +59,23 @@ final class TestSSHServer: Sendable {
         var heldPTY: [Channel]?
     }
 
-    let hostKey = NIOSSHPrivateKey(ed25519Key: .init())
+    let hostKey: NIOSSHPrivateKey
     let port: Int
     private let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
     private let listener: Channel
     private let state: NIOLockedValueBox<Shared>
     private let reply: @Sendable (String) -> Reply
 
-    init(accept: [NIOSSHPublicKey], refusesPTY: Bool = false,
-         reply: @escaping @Sendable (String) -> Reply = { _ in .exit(stdout: "", status: 0) }) throws {
+    init(port: Int = 0, hostKey: NIOSSHPrivateKey = NIOSSHPrivateKey(ed25519Key: .init()), accept: [NIOSSHPublicKey],
+         refusesPTY: Bool = false, reply: @escaping @Sendable (String) -> Reply = { _ in .exit(stdout: "", status: 0) }) throws {
         let state = NIOLockedValueBox(Shared(accepted: accept))
         self.state = state
         self.reply = reply
-        let hostKey = hostKey
+        self.hostKey = hostKey
         let auth = Auth(state: state)
         let children = Children(state: state, refusesPTY: refusesPTY, reply: reply)
         listener = try ServerBootstrap(group: group)
+            .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .childChannelInitializer { channel in
                 state.withLockedValue {
                     $0.seen.connections += 1
@@ -89,8 +90,8 @@ final class TestSSHServer: Sendable {
                         allocator: channel.allocator, inboundChildChannelInitializer: children.initialize))
                 }
             }
-            .bind(host: "127.0.0.1", port: 0).wait()
-        port = listener.localAddress?.port ?? 0
+            .bind(host: "127.0.0.1", port: port).wait()
+        self.port = listener.localAddress?.port ?? 0
     }
 
     var seen: Seen { state.withLockedValue { $0.seen } }
@@ -338,7 +339,7 @@ final class SilentListener: Sendable {
 
     init() throws {
         listener = try ServerBootstrap(group: group).bind(host: "127.0.0.1", port: 0).wait()
-        port = listener.localAddress?.port ?? 0
+        self.port = listener.localAddress?.port ?? 0
     }
 
     func stop() {

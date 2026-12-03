@@ -270,7 +270,7 @@ import Testing
         PairingInvite(id: id, seed: Data(repeating: 1, count: 32), publicKey: PairingInviteTests.publicKey, expires: expires)
     }
 
-    private static let redeemer = "/Applications/agterm.app/Contents/MacOS/agtermctl"
+    static let redeemer = "/Applications/agterm.app/Contents/MacOS/agtermctl"
 
     @Test func anInviteRowRunsOnlyRedeemUntilItsExpiry() throws {
         let id = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
@@ -347,14 +347,15 @@ import Testing
         #expect(!(try contents()).contains("agterm-pairing"))
     }
 
-    @Test func redeemRefusesAKeyOnALineAgtermDidNotWrite() throws {
-        try write("ecdsa-sha2-nistp256 \(Self.blob1) mine\n")
+    @Test func redeemRefusesAKeyOnALineAgtermDidNotWriteAndEndsTheCode() throws {
+        let foreign = "ecdsa-sha2-nistp256 \(Self.blob1) mine\n"
+        try write(foreign)
         let phones = AuthorizedPhones(file: file)
         let id = UUID()
         try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
-        let before = try contents()
         #expect(throws: AuthorizedPhones.Failure.keyAddedElsewhere) { try phones.redeem(id, key: try key(Self.blob1), name: "a", now: { Self.day }) }
-        #expect(try contents() == before)
+        #expect(try contents() == foreign)
+        #expect(try phones.inviteState(id) == .gone)
     }
 
     @Test func addInviteSweepsExpiredInvitesAndRemoveInviteTakesOnlyItsOwn() throws {
@@ -423,12 +424,27 @@ import Testing
         let id = UUID()
         try phones.addInvite(invite(id), redeemer: Self.redeemer, now: Self.day)
         var reads = 0
+        var locked = false
+        let lockPath = file.path + ".agterm-lock"
         #expect(throws: AuthorizedPhones.Failure.inviteExpired) {
             try phones.redeem(id, key: try key(Self.blob1), name: "a") {
                 reads += 1
+                let fd = open(lockPath, O_RDONLY)
+                defer { if fd >= 0 { close(fd) } }
+                locked = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK
                 return Self.day.addingTimeInterval(301)
             }
         }
         #expect(reads == 1)
+        #expect(locked)
+    }
+}
+
+extension AuthorizedPhones {
+    func add(_ key: PhoneKey, name: String, now: Date = Date()) throws -> Addition {
+        let invite = PairingInvite(id: UUID(), seed: Data(repeating: 1, count: 32), publicKey: PairingInviteTests.publicKey,
+                                   expires: now.addingTimeInterval(PairingInvite.lifetime))
+        try addInvite(invite, redeemer: AuthorizedPhonesTests.redeemer, now: now)
+        return try redeem(invite.id, key: key, name: name, now: { now })
     }
 }

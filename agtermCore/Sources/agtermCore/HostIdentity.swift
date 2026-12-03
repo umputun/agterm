@@ -25,8 +25,9 @@ public struct HostIdentity: Sendable {
         public var authorizedKeysFiles: [String]
         /// forceCommand is sshd's ForceCommand, which would run instead of a pairing key's own command.
         public var forceCommand: String?
-        /// permitTunnel is true unless sshd's PermitTunnel is `no`; OpenSSH before 10.6 lets a `restrict` key open one.
-        public var permitTunnel = false
+        /// permitTunnel is false only when sshd reports PermitTunnel `no`; OpenSSH before 10.6 lets a `restrict` key
+        /// open a tunnel.
+        public var permitTunnel = true
     }
 
     /// Unconfirmed is why no pairing code was made for an address.
@@ -100,7 +101,7 @@ public struct HostIdentity: Sendable {
 
     /// matchedConfig is `config` with no fallback to the global settings: nil unless sshd evaluated this user's Match
     /// rules, which takes `-G`, so OpenSSH 9.3 or later.
-    public func matchedConfig(address: String?, port: Int) -> Config? {
+    func matchedConfig(address: String?, port: Int) -> Config? {
         var spec = "user=\(user),lport=\(port)"
         if let address, Self.isNumeric(address) { spec += ",laddr=\(address)" }
         return query(["sshd", "-G", "-T", "-C", spec])

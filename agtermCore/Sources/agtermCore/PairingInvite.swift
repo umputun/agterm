@@ -38,7 +38,7 @@ public struct PairingInvite: Equatable, Sendable {
 extension HostIdentity {
     /// makeInvite generates a fresh ed25519 key with ssh-keygen in a private temporary directory; nil when ssh-keygen
     /// fails or the directory holding the private key cannot be removed. Nothing is installed: `addInvite` does that.
-    public func makeInvite(now: Date = Date()) -> PairingInvite? {
+    func makeInvite(now: Date = Date()) -> PairingInvite? {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-invite-\(UUID().uuidString)")
         guard (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                          attributes: [.posixPermissions: 0o700])) != nil else { return nil }

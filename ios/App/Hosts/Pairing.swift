@@ -22,6 +22,8 @@ final class Pairing {
         case presenceNeeded
         /// hostKeyNotInCode is a host presenting a key its code does not list; there is no way past it.
         case hostKeyNotInCode(presented: String)
+        /// hostKeyChanged is a host whose key changed since this pairing's first login; a retry keeps that pin.
+        case hostKeyChanged(presented: String)
         case unreachable(String)
         case duplicate(name: String)
         case paired(Host)
@@ -39,6 +41,8 @@ final class Pairing {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var pinned: Host?
     @ObservationIgnored private var suspended = false
+    // the key the code's own login verified; later attempts pin it, since the code may list several
+    @ObservationIgnored private var verifiedHostKey: NIOSSHPublicKey?
 
     init(code: PairingCode, store: HostStore, keys: KeySource, deviceName: String = "iPhone", timing: LinkTiming = LinkTiming(),
          added: @escaping () -> Void = {}) {
@@ -50,9 +54,10 @@ final class Pairing {
         self.added = added
     }
 
-    /// start makes one attempt; Retry calls it again. The code's throwaway key logs in first and hands the host this
-    /// iPhone's key; the iPhone's own key then connects, pinned to the host key the first login verified. A host that
-    /// already installed the key, from an earlier attempt whose reply was lost, takes the second login all the same.
+    /// start makes one attempt; Retry calls it again. Face ID unlocks this iPhone's key first, so a declined prompt
+    /// leaves the code unspent. The code's throwaway key then logs in and hands the host this iPhone's key, and the
+    /// iPhone's own key connects, pinned to the host key that login verified. A host that already installed the key
+    /// from an earlier attempt takes the second login even after it refuses the spent code.
     func start() {
         cancel()
         if let host = store.existing(code) {
@@ -67,13 +72,14 @@ final class Pairing {
         let current = generation
         attempt = Task { [keys, timing] in
             do {
-                let (hostKey, redeemed) = try await self.redeem(NIOSSHPrivateKey(ed25519Key: invite))
-                guard current == self.generation else { return }
                 let key = try await keys.signingKey()
                 guard current == self.generation else { return }
+                let redeemed = try await self.redeem(NIOSSHPrivateKey(ed25519Key: invite))
+                guard current == self.generation else { return }
+                let check = self.verifiedHostKey.map { HostCheck.pinned($0) } ?? .fingerprints(self.code.fingerprints)
                 let parent: SSHParent
                 do {
-                    parent = try await SSHParent.connect(to: self.target, key: key, check: .pinned(hostKey),
+                    parent = try await SSHParent.connect(to: self.target, key: key, check: check,
                                                          deadline: timing.connect, sleep: timing.sleep)
                 } catch LinkError.keyRefused where !redeemed {
                     throw PairingRefusal()
@@ -99,11 +105,17 @@ final class Pairing {
 
     private var target: SSHTarget { SSHTarget(host: code.host, port: code.port, user: code.user) }
 
-    // redeemed is false only when the host answered and refused the code; a lost answer may follow a redeem that
-    // landed, so it counts as redeemed and the iPhone's own key decides
-    private func redeem(_ invite: NIOSSHPrivateKey) async throws -> (hostKey: NIOSSHPublicKey, redeemed: Bool) {
-        let parent = try await SSHParent.connect(to: target, key: invite, check: .fingerprints(code.fingerprints),
-                                                 deadline: timing.connect, sleep: timing.sleep)
+    // redeemed is false only when the host refused the code, at login or in its answer; a lost answer may follow a
+    // redeem that landed, so it counts as redeemed and the iPhone's own key decides
+    private func redeem(_ invite: NIOSSHPrivateKey) async throws -> Bool {
+        let check = verifiedHostKey.map { HostCheck.pinned($0) } ?? .fingerprints(code.fingerprints)
+        let parent: SSHParent
+        do {
+            parent = try await SSHParent.connect(to: target, key: invite, check: check, deadline: timing.connect, sleep: timing.sleep)
+        } catch LinkError.keyRefused {
+            return false
+        }
+        verifiedHostKey = parent.hostKey
         guard let command = RemoteCommand(argv: ["ssh", "-T", code.host, "agtermctl phone redeem"]) else {
             parent.close()
             throw LinkError.closed("no redeem command")
@@ -114,7 +126,7 @@ final class Pairing {
             try await parent.run(command, stdin: request)
         }
         await parent.shutdown()
-        return (parent.hostKey, result.map { $0.status == 0 } ?? true)
+        return result.map { $0.status == 0 } ?? true
     }
 
     /// cancel drops the attempt; a host that accepts the key after this saves nothing, and a kind probe still
@@ -183,6 +195,8 @@ final class Pairing {
             state = .presenceNeeded
         case LinkError.hostKeyNotInCode(let presented):
             state = .hostKeyNotInCode(presented: presented)
+        case LinkError.hostKeyChanged(let presented):
+            state = .hostKeyChanged(presented: presented)
         default:
             state = .unreachable(String(describing: error))
         }

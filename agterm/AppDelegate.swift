@@ -493,6 +493,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // resolve in-memory pickers and asks before closing the socket: a client already polling may observe
         // cancellation, but a later poll can still race socket teardown at process exit.
         actions?.cancelAllPendingModals()
+        // an Add Phone sheet's code would otherwise stay a working login until it expires
+        LiveInvites.shared.revokeAll()
         controlServer?.stop()
         customCommandRunner?.stop()
         TerminalInputSource.shared.stop()

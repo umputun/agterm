@@ -17,11 +17,13 @@ final class PhonesSettings {
     let identity: HostIdentity
     /// redeemer is the bundled agtermctl a pairing login runs; nil in a build without it.
     let redeemer: String?
+    let invites: LiveInvites
 
-    init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?) {
+    init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared) {
         self.store = store
         self.identity = identity
         self.redeemer = redeemer
+        self.invites = invites
     }
 
     static func live() -> PhonesSettings {
@@ -65,7 +67,9 @@ final class PhonesSettings {
     func invite(address: String, port: Int) async -> HostIdentity.Invitation {
         guard let redeemer else { return .refused("\(CLIInstall.toolName) is not bundled in this build") }
         let (store, identity) = (store, identity)
-        return await Self.offMain { identity.invite(address: address, port: port, store: store, redeemer: redeemer) }
+        let invitation = await Self.offMain { identity.invite(address: address, port: port, store: store, redeemer: redeemer) }
+        if case .issued(_, let invite) = invitation { invites.hold(invite.id, in: store) }
+        return invitation
     }
 
     /// cancelInvite removes `invite`'s login. When that fails it returns why and how long the code stays valid, and
@@ -73,7 +77,10 @@ final class PhonesSettings {
     func cancelInvite(_ invite: PairingInvite) async -> String? {
         let store = store
         let result = await Self.offMain { Result { try store.removeInvite(invite.id) } }
-        guard case .failure(let error) = result else { return nil }
+        guard case .failure(let error) = result else {
+            invites.release(invite.id)
+            return nil
+        }
         let until = invite.expires.formatted(date: .omitted, time: .shortened)
         let failure = "a pairing code could not be removed (\(Self.message(error))), so it stays valid until \(until)"
         note = "A" + failure.dropFirst() + "."
@@ -84,6 +91,7 @@ final class PhonesSettings {
     func dropInvite(_ id: UUID) async {
         let store = store
         await Self.offMain { _ = try? store.removeInvite(id) }
+        invites.release(id)
     }
 
     /// inviteState is what became of invite `id`; nil when the keys file cannot be read.
@@ -180,6 +188,28 @@ struct PhonesSettingsView: View {
     }
 }
 
+/// LiveInvites holds the pairing invites the app issued until it sees them used, ended or removed, so quitting can
+/// revoke a code still on screen or one whose removal is still running or failed.
+@MainActor
+final class LiveInvites {
+    static let shared = LiveInvites()
+
+    private var held: [UUID: AuthorizedPhones] = [:]
+
+    var ids: Set<UUID> { Set(held.keys) }
+
+    func hold(_ id: UUID, in store: AuthorizedPhones) { held[id] = store }
+
+    func release(_ id: UUID) { held[id] = nil }
+
+    /// revokeAll removes every held invite's line before it returns; one that cannot be removed stays held.
+    func revokeAll() {
+        for (id, store) in held where (try? store.removeInvite(id)) != nil {
+            held[id] = nil
+        }
+    }
+}
+
 /// AddPhoneModel runs the Add Phone sheet's code: one live invite at a time, replaced when the address changes and
 /// removed when the sheet closes. Each show or close starts a new attempt; a result an older attempt receives is
 /// dropped, and an invite it was issued is removed.
@@ -244,24 +274,26 @@ final class AddPhoneModel {
         _ = await settings.cancelInvite(invite)
     }
 
-    // the state read after the deadline is final: redeem checks the deadline under the file lock, so a phone that
-    // redeemed just before it shows as added and no later redeem lands
+    // past the deadline the invite is removed under the file lock before its state is read, so a redeem that committed
+    // first shows as added and none lands after
     private func watch(_ invite: PairingInvite, _ mine: Int) async {
         while mine == attempt, !Task.isCancelled {
             let expired = now() >= invite.expires
+            if expired { await settings.dropInvite(invite.id) }
             let state = await settings.inviteState(invite.id)
             guard mine == attempt else { return }
             if case .added(let phone)? = state {
+                settings.invites.release(invite.id)
                 finish(.added(phone.name))
                 await settings.refresh()
                 return
             }
             if expired {
                 finish(.expired)
-                await settings.dropInvite(invite.id)
                 return
             }
             if state == .gone {
+                settings.invites.release(invite.id)
                 finish(.closed)
                 return
             }

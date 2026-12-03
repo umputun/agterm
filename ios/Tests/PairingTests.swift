@@ -99,6 +99,61 @@ struct PairingTests {
         #expect(await eventually { if case .paired = pairing.state { true } else { false } })
     }
 
+    @Test func aSpentCodeStillPairsWhenTheHostTakesTheIPhonesKey() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { $0.contains("version") ? .exit(stdout: "", status: 127) : .silent }
+        defer { server.stop() }
+        let pairing = pairing(code(server))
+
+        pairing.start()
+
+        #expect(await eventually { if case .paired = pairing.state { true } else { false } })
+        #expect(store.hosts.map(\.hostKey) == [String(openSSHPublicKey: server.hostKey.publicKey)])
+        #expect(server.seen.stdin.isEmpty)
+    }
+
+    @Test func aHostThatTakesNeitherKeyRefusesTheCode() async throws {
+        let server = try TestSSHServer(accept: [])
+        defer { server.stop() }
+        let pairing = pairing(code(server))
+
+        pairing.start()
+
+        #expect(await eventually { pairing.state == .codeRefused })
+        #expect(store.hosts.isEmpty)
+    }
+
+    @Test func retryAfterTheCodeIsSpentKeepsTheHostKeyTheFirstLoginVerified() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey]) { TestSSHServer.Reply.redeemed($0) ?? .exit(stdout: "", status: 127) }
+        defer { server.stop() }
+        let other = try TestSSHServer(accept: [keys.publicKey])
+        defer { other.stop() }
+        let fingerprints = [HostKeyFingerprint.sha256(server.hostKey.publicKey), HostKeyFingerprint.sha256(other.hostKey.publicKey)]
+        let pairing = pairing(code(server, fingerprints: fingerprints))
+        pairing.start()
+        #expect(await eventually { pairing.state == .keyRefused })
+
+        server.stop()
+        let swapped = try TestSSHServer(port: server.port, hostKey: other.hostKey, accept: [keys.publicKey])
+        defer { swapped.stop() }
+        pairing.start()
+
+        let presented = HostKeyFingerprint.sha256(other.hostKey.publicKey)
+        #expect(await eventually { pairing.state == .hostKeyChanged(presented: presented) })
+        #expect(store.hosts.isEmpty)
+    }
+
+    @Test func aDeclinedFaceIDSendsNoRedeem() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey, keys.publicKey]) { TestSSHServer.Reply.redeemed($0) ?? .exit(stdout: "", status: 127) }
+        defer { server.stop() }
+        keys.declines = true
+        let pairing = pairing(code(server))
+
+        pairing.start()
+
+        #expect(await eventually { pairing.state == .presenceNeeded })
+        #expect(server.seen.connections == 0)
+    }
+
     @Test func aCodeForAHostAlreadyAddedIsRefusedWithoutDialing() async throws {
         let server = try TestSSHServer(accept: [invitePublicKey, keys.publicKey])
         defer { server.stop() }

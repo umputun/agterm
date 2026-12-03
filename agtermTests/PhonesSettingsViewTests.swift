@@ -70,7 +70,7 @@ struct PhonesSettingsViewTests {
             default: return nil
             }
         }
-        return PhonesSettings(store: AuthorizedPhones(file: file), identity: identity, redeemer: redeemer)
+        return PhonesSettings(store: AuthorizedPhones(file: file), identity: identity, redeemer: redeemer, invites: LiveInvites())
     }
 
     private func issued(_ settings: PhonesSettings) async throws -> PairingInvite {
@@ -268,5 +268,56 @@ struct PhonesSettingsViewTests {
         }
         #expect(reason.hasPrefix("a pairing code could not be removed"))
         #expect(inviteRows == 1)
+    }
+
+    @Test func quittingWithTheSheetOpenRevokesItsCode() async throws {
+        let settings = settings()
+        let model = AddPhoneModel(settings: settings, poll: .milliseconds(10))
+        let showing = Task { await model.show(address: "mac.local", port: 22) }
+        #expect(await eventually { if case .issued = model.step { true } else { false } })
+        guard case .issued(_, let invite) = model.step else { return }
+        #expect(settings.invites.ids == [invite.id])
+
+        settings.invites.revokeAll()
+
+        #expect(inviteRows == 0)
+        #expect(settings.invites.ids.isEmpty)
+        #expect(await eventually { model.step == .closed })
+        await showing.value
+    }
+
+    @Test func aCodeWhoseRemovalFailedIsRevokedAtQuit() async throws {
+        let settings = settings()
+        let model = AddPhoneModel(settings: settings, poll: .milliseconds(10))
+        let showing = Task { await model.show(address: "mac.local", port: 22) }
+        #expect(await eventually { if case .issued = model.step { true } else { false } })
+        let directory = file.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+        await model.close()
+        await showing.value
+        #expect(inviteRows == 1)
+        #expect(settings.invites.ids.count == 1)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
+
+        settings.invites.revokeAll()
+
+        #expect(inviteRows == 0)
+        #expect(settings.invites.ids.isEmpty)
+    }
+
+    @Test func aCodeThatEndsLeavesNothingToRevoke() async throws {
+        let settings = settings()
+        let model = AddPhoneModel(settings: settings, poll: .milliseconds(10))
+        let showing = Task { await model.show(address: "mac.local", port: 22) }
+        #expect(await eventually { if case .issued = model.step { true } else { false } })
+        guard case .issued(_, let invite) = model.step else { return }
+
+        _ = try settings.store.redeem(invite.id, key: try PhoneKey.parse(Self.p256), name: "Pocket")
+
+        #expect(await eventually { model.step == .added("Pocket") })
+        await showing.value
+        #expect(settings.invites.ids.isEmpty)
+        await model.close()
+        #expect(settings.invites.ids.isEmpty)
     }
 }

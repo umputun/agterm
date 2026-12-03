@@ -1,13 +1,13 @@
 import Foundation
 
-/// PhoneKey is an iPhone's public key as pasted by the user: a P-256 ECDSA key and nothing else.
+/// PhoneKey is the public key an iPhone sends `phone redeem`: a P-256 ECDSA key and nothing else.
 public struct PhoneKey: Equatable, Sendable {
     public static let type = "ecdsa-sha2-nistp256"
 
     /// blob is the decoded key: its type, curve and 65-byte uncompressed point.
     public let blob: Data
 
-    /// Refusal is why a pasted key is not installed.
+    /// Refusal is why a key is not installed.
     public enum Refusal: Error, Equatable {
         case notOneLine
         case notOneKey
@@ -17,7 +17,7 @@ public struct PhoneKey: Equatable, Sendable {
         public var message: String {
             switch self {
             case .notOneLine: "the key must be one line"
-            case .notOneKey: "paste one key: ecdsa-sha2-nistp256, the key, and at most a comment"
+            case .notOneKey: "the key must be ecdsa-sha2-nistp256, the key, and at most a comment"
             case .unsupportedType(let type): "\(type) keys are not installed; an agterm phone key is ecdsa-sha2-nistp256"
             case .malformed: "the key is not a valid ecdsa-sha2-nistp256 public key"
             }
@@ -26,8 +26,8 @@ public struct PhoneKey: Equatable, Sendable {
 
     /// parse reads `ecdsa-sha2-nistp256 BASE64 [comment]` from one line; options, other key types and extra fields
     /// are refused.
-    public static func parse(_ pasted: String) throws -> PhoneKey {
-        let line = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+    public static func parse(_ text: String) throws -> PhoneKey {
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) && $0 != "\t" }) else {
             throw Refusal.notOneLine
         }
@@ -86,14 +86,16 @@ public struct AuthorizedPhone: Equatable, Sendable, Identifiable {
     public let name: String
 }
 
-/// AuthorizedPhones adds, lists and removes the phone keys agterm installs in one `authorized_keys` file. Its own lines
-/// are `restrict,pty ecdsa-sha2-nistp256 <key> agterm-phone:<uuid>:<yyyy-mm-dd>:<name>`; every other byte of the file
-/// is kept. The file path is always the caller's, so a test never reaches the user's own.
+/// AuthorizedPhones adds, lists and removes the phone keys agterm installs in one `authorized_keys` file, and the
+/// pairing invite rows that install them (`addInvite`). A phone line is
+/// `restrict,pty ecdsa-sha2-nistp256 <key> agterm-phone:<uuid>:<yyyy-mm-dd>:<name>`; every line agterm did not write
+/// is kept byte for byte. The file path is always the caller's, so a test never reaches the user's own.
 public struct AuthorizedPhones: Sendable {
     static let marker = "agterm-phone"
     static let options = "restrict,pty"
 
-    /// Failure is why a change was not made; the file is then as it was.
+    /// Failure is why a change was not made. Nothing else changed, except that a refused redeem may have swept expired
+    /// invites.
     public enum Failure: Error, Equatable {
         /// the key is in the file on a line agterm did not write
         case keyAddedElsewhere
@@ -108,7 +110,7 @@ public struct AuthorizedPhones: Sendable {
 
         public var message: String {
             switch self {
-            case .keyAddedElsewhere: "this key is already in authorized_keys on a line agterm did not write; nothing was changed"
+            case .keyAddedElsewhere: "this key is already in authorized_keys on a line agterm did not write, so it was not added again"
             case .emptyName: "the phone needs a name"
             case .danglingLink(let path): "\(path) is a symlink to a file that does not exist; nothing was changed"
             case .notOwned(let path): "\(path) belongs to another user; nothing was changed"
@@ -141,24 +143,6 @@ public struct AuthorizedPhones: Sendable {
         return AuthorizedKeysLines(try read(target)?.bytes ?? Data()).phones
     }
 
-    /// add installs `key` under `name`, creating `~/.ssh` and the file when missing.
-    func add(_ key: PhoneKey, name: String, now: Date = Date()) throws -> Addition {
-        let name = Self.cleanName(name)
-        guard !name.isEmpty else { throw Failure.emptyName }
-        guard let target = try resolve(creating: true) else { throw Failure.io("cannot create \(file.path)") }
-        return try locked(target) {
-            let current = try read(target)
-            var lines = AuthorizedKeysLines(current?.bytes ?? Data())
-            let matches = lines.entries(with: key.blob)
-            if matches.contains(where: { $0.phone == nil }) { throw Failure.keyAddedElsewhere }
-            if let phone = matches.first?.phone { return .alreadyAdded(phone) }
-            let phone = AuthorizedPhone(id: UUID(), paired: Self.day(now), name: name)
-            lines.append(Data("\(Self.options) \(PhoneKey.type) \(key.base64) \(Self.comment(phone))".utf8))
-            try write(lines.bytes, to: target, mode: current?.mode ?? 0o600)
-            return .added(phone)
-        }
-    }
-
     /// remove deletes the entry agterm installed for phone `id`; nil when there is none.
     public func remove(_ id: UUID) throws -> Removal? {
         guard let target = try resolve(creating: false) else { return nil }
@@ -173,7 +157,7 @@ public struct AuthorizedPhones: Sendable {
 
     /// addInvite installs `invite`'s throwaway key, accepted by sshd only until it expires and only to run
     /// `redeemer phone redeem <id>`, after sweeping expired invites. `redeemer` is an absolute agtermctl path.
-    public func addInvite(_ invite: PairingInvite, redeemer: String, now: Date = Date()) throws {
+    func addInvite(_ invite: PairingInvite, redeemer: String, now: Date = Date()) throws {
         guard redeemer.hasPrefix("/"), !redeemer.contains(where: { "'\"\\\n".contains($0) }) else {
             throw Failure.io("cannot use \(redeemer) in an authorized_keys command")
         }
@@ -220,7 +204,9 @@ public struct AuthorizedPhones: Sendable {
     }
 
     /// redeem replaces invite `id`'s row with the phone entry for `key` in one write, the entry taking the invite's id.
-    /// A key agterm already installed keeps its entry and only the row goes; a missing or expired invite changes nothing.
+    /// A key agterm already installed keeps its entry and only the row goes; a key on a line agterm did not write is
+    /// refused and the row goes too. A missing or expired invite adds no phone, and every redeem sweeps expired invites,
+    /// its own included.
     /// `now` is read once the file lock is held, so a redeem queued behind another write cannot land after the deadline.
     public func redeem(_ id: UUID, key: PhoneKey, name: String, now: () -> Date = Date.init) throws -> Addition {
         let name = Self.cleanName(name)
@@ -241,7 +227,11 @@ public struct AuthorizedPhones: Sendable {
                 throw Failure.inviteExpired
             }
             let matches = lines.entries(with: key.blob)
-            if matches.contains(where: { $0.phone == nil }) { throw Failure.keyAddedElsewhere }
+            if matches.contains(where: { $0.phone == nil }) {
+                lines.removeInvites { $0.id == id }
+                try write(lines.bytes, to: target, mode: current.mode)
+                throw Failure.keyAddedElsewhere
+            }
             if let phone = matches.first?.phone {
                 lines.removeInvites { $0.id == id }
                 try write(lines.bytes, to: target, mode: current.mode)

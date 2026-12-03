@@ -18,7 +18,9 @@ struct Phone: ParsableCommand {
             The code holds a throwaway login that sshd accepts for five minutes, only to install the phone's own key as \
             one restricted entry in ~/.ssh/authorized_keys; the first phone to do so uses it up. Anyone who scans it in that time can add a phone \
             with shell access to this account. Ctrl-C cancels it. Refused when sshd runs a ForceCommand for this user; a \
-            ForceCommand matching only some client addresses cannot be seen here, so pair only through an sshd without one.
+            ForceCommand matching only some client addresses cannot be seen here, so pair only through an sshd without one. \
+            Only the sshd on the code's port is checked: any other sshd reading the same keys file must also honor the \
+            code's command and refuse it tunnels.
             """)
         @Option(help: "Address the phone dials. Default: the Tailscale name, else this host's name.") var address: String?
         @Option(help: "ssh port the phone dials. Default: the port sshd reports, else 22.") var port: Int?
@@ -63,16 +65,28 @@ struct Phone: ParsableCommand {
                 do {
                     try store.removeInvite(invite.id)
                 } catch {
-                    FileHandle.standardError.write(Data("could not remove the pairing code's login: \(error)\n".utf8))
+                    FileHandle.standardError.write(Data((Self.stillValid(invite, error) + "\n").utf8))
                 }
             }
             do {
                 try show(code, invite, output: output)
                 try waitForPhone(invite, context, output: output)
             } catch {
-                _ = try? store.removeInvite(invite.id)
+                if context.now() < invite.expires {
+                    do {
+                        try store.removeInvite(invite.id)
+                    } catch let removal {
+                        FileHandle.standardError.write(Data((Self.stillValid(invite, removal) + "\n").utf8))
+                    }
+                }
+                if let failure = error as? AuthorizedPhones.Failure { throw SocketClientError(failure.message) }
                 throw error
             }
+        }
+
+        static func stillValid(_ invite: PairingInvite, _ error: Error) -> String {
+            let reason = (error as? AuthorizedPhones.Failure)?.message ?? error.localizedDescription
+            return "could not remove the pairing code (\(reason)), so it stays valid until \(clock(invite.expires))"
         }
 
         private func show(_ code: PairingCode, _ invite: PairingInvite, output: (String) -> Void) throws {

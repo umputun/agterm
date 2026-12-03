@@ -79,7 +79,7 @@ import Testing
         #expect(config.forceCommand == expected)
     }
 
-    @Test(arguments: [("permittunnel no\n", false), ("permittunnel point-to-point\n", true), ("permittunnel yes\n", true), ("", false)])
+    @Test(arguments: [("permittunnel no\n", false), ("permittunnel point-to-point\n", true), ("permittunnel yes\n", true), ("", true)])
     func permitTunnelIsOnUnlessNo(_ line: String, _ expected: Bool) throws {
         let config = try #require(HostIdentity.parseConfig(Data("port 22\n\(line)".utf8)))
         #expect(config.permitTunnel == expected)
