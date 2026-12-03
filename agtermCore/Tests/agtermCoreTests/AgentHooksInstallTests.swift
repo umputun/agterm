@@ -24,7 +24,7 @@ struct AgentHooksInstallTests {
     }
 
     @Test func mergeWhenAbsentAddsAllSixHooks() throws {
-        let result = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir)
+        let result = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir, writesInterrupt: true)
         #expect(result.changed)
         let evts = events(result.json)
         #expect(evts.count == 6)
@@ -173,7 +173,7 @@ struct AgentHooksInstallTests {
           }
         }
         """
-        let first = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: scriptDir)
+        let first = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: scriptDir, writesInterrupt: true)
         #expect(first.changed)
         let evts = events(first.json)
         #expect(evts.count == 6)
@@ -182,7 +182,7 @@ struct AgentHooksInstallTests {
         }
         #expect(command(evts["PermissionRequest"]?.first ?? [:]) == "'\(adapter)' blocked")
         #expect(evts["Notification"]?.first?["matcher"] as? String == "permission_prompt")
-        let second = try AgentHooksInstall.mergeClaudeSettings(existing: first.json, scriptDir: scriptDir)
+        let second = try AgentHooksInstall.mergeClaudeSettings(existing: first.json, scriptDir: scriptDir, writesInterrupt: true)
         #expect(!second.changed)
         #expect(second.json == first.json)
     }
@@ -203,7 +203,7 @@ struct AgentHooksInstallTests {
           }
         }
         """
-        let first = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: scriptDir)
+        let first = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: scriptDir, writesInterrupt: true)
         #expect(first.changed)
         let evts = events(first.json)
         #expect(evts.count == 6)
@@ -212,9 +212,37 @@ struct AgentHooksInstallTests {
         }
         #expect(command(evts["Interrupt"]?.first ?? [:]) == "'\(adapter)' idle")
         #expect(timeout(evts["Interrupt"]?.first ?? [:]) == limit)
-        let second = try AgentHooksInstall.mergeClaudeSettings(existing: first.json, scriptDir: scriptDir)
+        let second = try AgentHooksInstall.mergeClaudeSettings(existing: first.json, scriptDir: scriptDir, writesInterrupt: true)
         #expect(!second.changed)
         #expect(second.json == first.json)
+    }
+
+    @Test func mergeWithoutInterruptNeitherAddsNorManagesIt() throws {
+        let adapter = AgentHooksInstall.claudeWrapperPath(scriptDir: scriptDir)
+        let fresh = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir)
+        #expect(events(fresh.json).count == 5)
+        #expect(events(fresh.json)["Interrupt"] == nil)
+
+        let untimed = #"{"hooks": {"Interrupt": [{"hooks": [{"type": "command", "command": "'\#(adapter)' idle"}]}]}}"#
+        let merged = try AgentHooksInstall.mergeClaudeSettings(existing: untimed, scriptDir: scriptDir)
+        #expect(events(merged.json).count == 6)
+        #expect(timeout(events(merged.json)["Interrupt"]?.first ?? [:]) == nil)
+        #expect(try !AgentHooksInstall.mergeClaudeSettings(existing: merged.json, scriptDir: scriptDir).changed)
+
+        let wrongShape = try AgentHooksInstall.mergeClaudeSettings(existing: #"{"hooks": {"Interrupt": "nope"}}"#, scriptDir: scriptDir)
+        let hooks = (try JSONSerialization.jsonObject(with: Data(wrongShape.json.utf8)) as? [String: Any])?["hooks"] as? [String: Any]
+        #expect(hooks?["Interrupt"] as? String == "nope")
+    }
+
+    @Test(arguments: [("2.1.335 (Claude Code)", true), ("2.1.101 (Claude Code)", true), ("2.1.101\n", true), ("3.0.0", true),
+                      ("2.1.100 (Claude Code)", false), ("1.9.999", false), ("v2.1.335", false), ("2.1", false), ("", false),
+                      ("warning\n2.1.335", false)])
+    func claudeVersionGate(output: String, reads: Bool) {
+        #expect(AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: output) == reads)
+    }
+
+    @Test func claudeVersionGateRefusesAMissingVersion() {
+        #expect(!AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: nil))
     }
 
     @Test func mergeMigratesPreBlinkPromptEntry() throws {
@@ -319,14 +347,14 @@ struct AgentHooksInstallTests {
                           #"{"hooks": {"Stop": [1, 2]}}"#,
                           #"{"hooks": {"Stop": {"command": "x"}}}"#] {
             #expect(throws: AgentHooksInstall.MergeError.self) {
-                try AgentHooksInstall.mergeClaudeSettings(existing: malformed, scriptDir: scriptDir)
+                try AgentHooksInstall.mergeClaudeSettings(existing: malformed, scriptDir: scriptDir, writesInterrupt: true)
             }
         }
     }
 
     @Test func mergeWhitespaceOnlyStartsFresh() throws {
         // a whitespace-only file has no content to lose, so it starts fresh like an empty file
-        let result = try AgentHooksInstall.mergeClaudeSettings(existing: "   \n\t\n", scriptDir: scriptDir)
+        let result = try AgentHooksInstall.mergeClaudeSettings(existing: "   \n\t\n", scriptDir: scriptDir, writesInterrupt: true)
         #expect(result.changed)
         #expect(events(result.json).count == 6)
     }
@@ -351,7 +379,7 @@ struct AgentHooksInstallTests {
     }
 
     @Test func mergeGivesEveryGeneratedEntryTheStatusHookTimeout() throws {
-        let result = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir)
+        let result = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir, writesInterrupt: true)
         let evts = events(result.json)
         #expect(evts.count == 6)
         for (event, entries) in evts {
@@ -392,7 +420,7 @@ struct AgentHooksInstallTests {
     }
 
     @Test func mergeHandlesEmptyExisting() throws {
-        let result = try AgentHooksInstall.mergeClaudeSettings(existing: "", scriptDir: scriptDir)
+        let result = try AgentHooksInstall.mergeClaudeSettings(existing: "", scriptDir: scriptDir, writesInterrupt: true)
         #expect(result.changed)
         #expect(events(result.json).count == 6)
     }

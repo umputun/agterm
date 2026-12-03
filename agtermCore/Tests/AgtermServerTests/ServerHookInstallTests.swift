@@ -65,6 +65,28 @@ struct ServerHookInstallTests {
         #expect(report.lines.contains { $0.hasPrefix("agterm skill installed for Codex") })
     }
 
+    @Test(arguments: [("2.1.335 (Claude Code)", true), ("2.1.100 (Claude Code)", false), (nil, false)] as [(String?, Bool)])
+    func interruptHookFollowsTheClaudeOnPath(version: String?, written: Bool) throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        if let version { try fixture.tool("claude", printing: version) }
+
+        let report = try install(fixture)
+
+        #expect(try fixture.read(".claude/settings.json").contains("\"Interrupt\"") == written)
+        #expect(report.lines.contains { $0.contains("interrupt hook was not added") } == !written)
+    }
+
+    @Test func failingClaudeVersionSkipsTheInterruptHook() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        try writeExecutable(fixture.bin.appendingPathComponent("claude").path, "#!/bin/sh\necho '2.1.335 (Claude Code)'\nexit 1\n")
+
+        _ = try install(fixture)
+
+        #expect(try !fixture.read(".claude/settings.json").contains("\"Interrupt\""))
+    }
+
     @Test func installedWrapperCallsTheBakedServerTool() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

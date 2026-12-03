@@ -160,10 +160,10 @@ paths:
   `InterruptKeystrokeTests`.
 - On pane teardown, `closeSplit`, `closePrimaryPane`, and `closeScratch` clear status and activity owned by the
   removed `.right`, `.left`/nil, or `.scratch` pane, respectively, as they do search state.
-- Input clearing covers the hookless Esc/Ctrl-C decline and completed re-engagement. It must also clear
-  active on quick interrupt: Esc/manual decline emits neither `Stop` nor `PostToolUse`, and a prompt
-  `PermissionRequest` does not cover turns blocked only through `Notification[permission_prompt]`,
-  about six seconds after the last keystroke.
+- Input clearing covers an Esc/Ctrl-C decline and completed re-engagement, and clears active on an
+  interrupt, so a cancel no status hook reports still clears. A prompt `PermissionRequest` does not
+  cover turns blocked only through `Notification[permission_prompt]`, about six seconds after the last
+  keystroke.
   The main thread's `PostToolUse` reasserts `active --blink` after an answered prompt; a subagent's is
   `--if-idle` and cannot. cmux can observe its
   own permission UI and herdr scrapes PTY state; agterm does neither.

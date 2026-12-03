@@ -99,6 +99,8 @@ public struct AgentHooksFiles {
         public let pi: PiResult
         public let agy: AgyResult
         public let copilot: CopilotResult
+        /// interruptSkipped is a merge that skipped adding Claude Code's `Interrupt`: no readable version of 2.1.101 or later.
+        public let interruptSkipped: Bool
 
         public var isWarning: Bool { settingsSkipped || codex.isWarning || pi.isWarning || agy.isWarning || copilot.isWarning }
     }
@@ -129,17 +131,19 @@ public struct AgentHooksFiles {
     public static func destination(home: URL) -> URL { home.appendingPathComponent(".config/agterm/agent-status") }
 
     /// install runs every step but OpenCode's; each reports its own result, so one refused config never hides another.
-    /// `jqAvailable` false skips the Codex merge as `.noJq`.
-    public func install(jqAvailable: Bool = true) throws -> Outcome {
+    /// `jqAvailable` false skips the Codex merge as `.noJq`; `claudeVersion` is `claude --version`'s output, nil when unread.
+    public func install(jqAvailable: Bool = true, claudeVersion: String? = nil) throws -> Outcome {
         try copyScripts()
         try bakeToolPath()
-        let settingsSkipped = try mergeClaudeSettings()
+        let writesInterrupt = AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: claudeVersion)
+        let settingsSkipped = try mergeClaudeSettings(writesInterrupt: writesInterrupt)
         try appendShellRC()
         let codex = try mergeCodexConfig(jqAvailable: jqAvailable)
         let pi = try installPiExtension()
         let agy = mergeAgyHooks()
         let copilot = installCopilotHooks()
-        return Outcome(settingsSkipped: settingsSkipped, codex: codex, pi: pi, agy: agy, copilot: copilot)
+        return Outcome(settingsSkipped: settingsSkipped, codex: codex, pi: pi, agy: agy, copilot: copilot,
+                       interruptSkipped: !settingsSkipped && !writesInterrupt)
     }
 
     private func copyScripts() throws {
@@ -187,14 +191,15 @@ public struct AgentHooksFiles {
     }
 
     /// mergeClaudeSettings returns true when the merge was skipped (unreadable or invalid JSON) and the file left alone.
-    private func mergeClaudeSettings() throws -> Bool {
+    private func mergeClaudeSettings(writesInterrupt: Bool) throws -> Bool {
         let claudeDir = home.appendingPathComponent(".claude")
         let settings = claudeDir.appendingPathComponent("settings.json")
         let existing: String?
         do { existing = try Self.readExisting(at: settings) } catch { return true }
         let merged: (json: String, changed: Bool)
         do {
-            merged = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: destination.path)
+            merged = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: destination.path,
+                                                               writesInterrupt: writesInterrupt)
         } catch AgentHooksInstall.MergeError.malformedExistingSettings {
             return true
         }
@@ -391,11 +396,14 @@ public struct AgentHooksFiles {
 extension AgentHooksFiles.Outcome {
     /// claudeText is the one-line report of the Claude Code settings merge.
     public var claudeText: String {
-        settingsSkipped
-            ? "Your ~/.claude/settings.json couldn't be safely read or merged, so the Claude Code hooks were NOT added "
-              + "(the file was left untouched). It is unreadable, not valid JSON, or has a hooks entry in a shape we "
-              + "don't recognize. Fix it and run this again, or add the hooks manually."
-            : "Claude Code hooks merged into ~/.claude/settings.json."
+        if settingsSkipped {
+            return "Your ~/.claude/settings.json couldn't be safely read or merged, so the Claude Code hooks were NOT added "
+                + "(the file was left untouched). It is unreadable, not valid JSON, or has a hooks entry in a shape we "
+                + "don't recognize. Fix it and run this again, or add the hooks manually."
+        }
+        guard interruptSkipped else { return "Claude Code hooks merged into ~/.claude/settings.json." }
+        return "Claude Code hooks merged into ~/.claude/settings.json; the interrupt hook was not added, since it needs "
+            + "Claude Code 2.1.101 or later on your PATH. Run this again after upgrading Claude Code or putting it on PATH."
     }
 }
 

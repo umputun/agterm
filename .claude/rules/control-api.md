@@ -50,10 +50,14 @@ paths:
   `Interrupt` (2.1.335) covers a cancel with no key in the pane; an Esc sent with `session type` was measured.
   A remote client's cancel and a permission stop also fire it, read from the binary, which also skips it while the
   remote flag `tengu_jolly_tulip` (default on) is off.
-  An automatic notification turn can start right after it, so the row may read idle until that turn's next status
-  write.
-  Claude Code 2.1.334 skips the unknown event and runs the other hooks, but warns on stderr at every start. There is
-  no version gate: it would leave every install made before Claude Code updated itself without the entry.
+  A queued prompt or an automatic notification turn can start right after it, so its idle can land after that
+  turn's active; the row then reads idle until the turn's next status write.
+  Claude Code 2.1.100 and older ignore a whole `settings.json` that names an unknown event, so the merge writes
+  `Interrupt` only when `claude --version` read at install time says 2.1.101 or later
+  (`AgentHooksInstall.claudeReadsUnknownHookEvents`); an unread version skips that entry alone, reported in the one
+  Claude line, not as a warning. The Mac reads it through its own login-shell probe (`ClaudeVersionProbe`), apart
+  from the OpenCode one so a stalled `claude` costs no other agent's paths; agterm-server runs it from PATH.
+  2.1.101 to 2.1.334 skip the event and run the other hooks; 2.1.334 also warns on stderr at every start.
   `Notification[permission_prompt]` waits about six idle seconds and stays for the sandboxed network
   prompt, which `PermissionRequest` skips. The main thread's PostToolUse clears a prior block because there is
   no answer event; a subagent's cannot, being `--if-idle`.
