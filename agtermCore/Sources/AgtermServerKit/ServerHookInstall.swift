@@ -75,27 +75,12 @@ public struct ServerHookInstall {
         return (result.text, result.isWarning)
     }
 
-    // `name --version`'s stdout from PATH, nil when missing, failing or still running after 5 s
+    // `name --version`'s stdout from PATH, nil when missing, failing, cut short or still running after 5 s
     private func versionOutput(of name: String) -> String? {
-        guard let tool = executable(named: name) else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = ["--version"]
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        do { try process.run() } catch { return nil }
-        guard finished.wait(timeout: .now() + 5) == .success else {
-            process.terminate()
-            return nil
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard let tool = executable(named: name),
+              let output = try? ServerProcess.run([tool, "--version"], environment: environment, timeout: 5),
+              output.status == 0, output.stdoutComplete else { return nil }
+        return output.stdout
     }
 
     private func executable(named name: String) -> String? {

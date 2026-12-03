@@ -87,6 +87,25 @@ struct ServerHookInstallTests {
         #expect(try !fixture.read(".claude/settings.json").contains("\"Interrupt\""))
     }
 
+    @Test func claudeVersionOutputAChildStillHoldsSkipsTheInterruptHook() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let hold = fixture.root.appendingPathComponent("hold").path
+        FileManager.default.createFile(atPath: hold, contents: Data())
+        try writeExecutable(fixture.bin.appendingPathComponent("claude").path,
+                            "#!/bin/sh\necho '2.1.335 (Claude Code)'\n(while [ -e '\(hold)' ]; do /bin/sleep 0.05; done) &\n")
+        let release = Thread { Thread.sleep(forTimeInterval: 15); try? FileManager.default.removeItem(atPath: hold) }
+        release.start()
+        defer { try? FileManager.default.removeItem(atPath: hold) }
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        _ = try install(fixture)
+
+        #expect(clock.now - start < .seconds(4))
+        #expect(try !fixture.read(".claude/settings.json").contains("\"Interrupt\""))
+    }
+
     @Test func installedWrapperCallsTheBakedServerTool() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

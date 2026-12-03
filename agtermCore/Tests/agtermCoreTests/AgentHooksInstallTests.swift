@@ -245,6 +245,22 @@ struct AgentHooksInstallTests {
         #expect(!AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: nil))
     }
 
+    @Test(arguments: [("adapter", true), ("wrapper", true), ("/usr/local/bin/notify", false), ("none", false), ("wrong shape", false),
+                      ("not json", false)])
+    func settingsHoldInterruptOnlyForAnEntryRunningOurHooks(entry: String, holds: Bool) {
+        let scriptDir = "/home/u/.config/agterm/agent-status"
+        let command: (String) -> String = { #"{"hooks": {"Interrupt": [{"hooks": [{"type": "command", "command": "\#($0) idle"}]}]}}"# }
+        let json = switch entry {
+        case "adapter": command(AgentHooksInstall.claudeWrapperPath(scriptDir: scriptDir))
+        case "wrapper": command(AgentHooksInstall.wrapperPath(scriptDir: scriptDir))
+        case "none": #"{"hooks": {"Stop": []}}"#
+        case "wrong shape": #"{"hooks": {"Interrupt": "nope"}}"#
+        case "not json": "not json"
+        default: command(entry)
+        }
+        #expect(AgentHooksInstall.claudeSettingsHoldInterrupt(json, scriptDir: scriptDir) == holds)
+    }
+
     @Test func mergeMigratesPreBlinkPromptEntry() throws {
         // installs between 17c8a914 and a9e678d9 wrote `active` for UserPromptSubmit — source builds only,
         // no tag carries the bare form. A byte-exact match against only the current `active --blink` left

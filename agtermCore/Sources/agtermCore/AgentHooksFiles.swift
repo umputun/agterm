@@ -99,7 +99,8 @@ public struct AgentHooksFiles {
         public let pi: PiResult
         public let agy: AgyResult
         public let copilot: CopilotResult
-        /// interruptSkipped is a merge that skipped adding Claude Code's `Interrupt`: no readable version of 2.1.101 or later.
+        /// interruptSkipped is a merge that left no agterm `Interrupt` entry: no readable version of 2.1.101 or later,
+        /// and none from an earlier install.
         public let interruptSkipped: Bool
 
         public var isWarning: Bool { settingsSkipped || codex.isWarning || pi.isWarning || agy.isWarning || copilot.isWarning }
@@ -136,14 +137,14 @@ public struct AgentHooksFiles {
         try copyScripts()
         try bakeToolPath()
         let writesInterrupt = AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: claudeVersion)
-        let settingsSkipped = try mergeClaudeSettings(writesInterrupt: writesInterrupt)
+        let claude = try mergeClaudeSettings(writesInterrupt: writesInterrupt)
         try appendShellRC()
         let codex = try mergeCodexConfig(jqAvailable: jqAvailable)
         let pi = try installPiExtension()
         let agy = mergeAgyHooks()
         let copilot = installCopilotHooks()
-        return Outcome(settingsSkipped: settingsSkipped, codex: codex, pi: pi, agy: agy, copilot: copilot,
-                       interruptSkipped: !settingsSkipped && !writesInterrupt)
+        return Outcome(settingsSkipped: claude.skipped, codex: codex, pi: pi, agy: agy, copilot: copilot,
+                       interruptSkipped: !claude.skipped && !claude.holdsInterrupt)
     }
 
     private func copyScripts() throws {
@@ -190,26 +191,28 @@ public struct AgentHooksFiles {
         }
     }
 
-    /// mergeClaudeSettings returns true when the merge was skipped (unreadable or invalid JSON) and the file left alone.
-    private func mergeClaudeSettings(writesInterrupt: Bool) throws -> Bool {
+    /// mergeClaudeSettings reports a skipped merge (unreadable or invalid JSON, the file left alone) and whether the
+    /// resulting settings hold an agterm `Interrupt` entry.
+    private func mergeClaudeSettings(writesInterrupt: Bool) throws -> (skipped: Bool, holdsInterrupt: Bool) {
         let claudeDir = home.appendingPathComponent(".claude")
         let settings = claudeDir.appendingPathComponent("settings.json")
         let existing: String?
-        do { existing = try Self.readExisting(at: settings) } catch { return true }
+        do { existing = try Self.readExisting(at: settings) } catch { return (true, false) }
         let merged: (json: String, changed: Bool)
         do {
             merged = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: destination.path,
                                                                writesInterrupt: writesInterrupt)
         } catch AgentHooksInstall.MergeError.malformedExistingSettings {
-            return true
+            return (true, false)
         }
-        guard merged.changed else { return false }
+        let holdsInterrupt = AgentHooksInstall.claudeSettingsHoldInterrupt(merged.json, scriptDir: destination.path)
+        guard merged.changed else { return (false, holdsInterrupt) }
         try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
         let mode = AgentHooksInstall.posixMode(ofFile: (Self.symlinkTarget(of: settings) ?? settings).path)
         // the .bak sits beside the link, never inside the dotfiles directory it resolves into
         if let existing { try AgentHooksInstall.writeFile(existing, toPath: AgentHooksInstall.backupPath(for: settings.path), posixMode: mode) }
         try writePreservingSymlink(merged.json, to: settings, posixMode: mode)
-        return false
+        return (false, holdsInterrupt)
     }
 
     private func appendShellRC() throws {

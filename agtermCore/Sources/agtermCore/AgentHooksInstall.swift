@@ -438,6 +438,13 @@ public enum AgentHooksInstall {
         return (serialize(root), true)
     }
 
+    /// claudeSettingsHoldInterrupt is whether `json` has an `Interrupt` entry running our hooks.
+    static func claudeSettingsHoldInterrupt(_ json: String, scriptDir: String) -> Bool {
+        guard let root = try? parsedObject(json),
+              let entries = (root["hooks"] as? [String: Any])?["Interrupt"] as? [[String: Any]] else { return false }
+        return entries.contains { entryUsesWrapper($0, scriptDir: scriptDir) }
+    }
+
     /// append the marker-guarded `source` line for the shell integration to a shell rc file.
     ///
     /// Returns the new contents and whether anything was appended; idempotent — a begin marker already present

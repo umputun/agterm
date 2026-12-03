@@ -438,6 +438,18 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   wait.
 - **Fix.** The test waits up to 5 s for `renamePending` to clear; with the same block it passed.
 
+### `OpenCodeEnvironmentProbeTests.testTimeoutBoundsInteractiveShellStartup`
+
+- **Symptom.** `XCTAssertLessThan failed: ("4.208599925041199") is not less than ("2.0")`.
+- **Runs.** Local only, one full `make test-app` on 2026-12-03; the rerun passed, and the probe stages took under
+  0.4 s in 65 timed runs: 30 alone, 30 under load and 5 after the WebKit classes that precede it.
+- **Cause, demonstrated in part.** The test read `Date()` on the main actor around the probe, so any main-thread
+  pause counted against the probe's bound. The failing run's log has no main-thread line for about 4 s, then a burst
+  of `Could not signal service com.apple.WebKit.WebContent` lines; that a pause there caused the 4.2 s is an
+  inference, and what paused the hosted app is unknown.
+- **Fix.** The three probe timeout tests (both in this class and `ClaudeVersionProbeTests.testTimeoutKillsAHungCommand`)
+  measure inside a detached task with `ContinuousClock`, keeping the 2 s bound.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
