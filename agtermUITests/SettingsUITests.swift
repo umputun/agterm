@@ -13,6 +13,7 @@ final class SettingsUITests: XCTestCase {
             .appendingPathComponent("agterm-uitest-\(UUID().uuidString)", isDirectory: true)
         app = XCUIApplication()
         app.launchEnvironment["AGTERM_STATE_DIR"] = stateDir.path
+        app.launchEnvironment["AGTERM_SSH_FIXTURE"] = stateDir.appendingPathComponent("ssh").path
         app.launchForUITest()
         XCTAssertTrue(app.staticTexts["session-row"].firstMatch.waitForHittable(timeout: 20), "seeded session should be hittable")
     }
@@ -205,7 +206,7 @@ final class SettingsUITests: XCTestCase {
                       "the default 'Browser' should remove linkOpenMode from settings.json")
     }
 
-    func testPhonesTabFitsAndAddPhoneOpensTheKeySheetWithoutInstalling() throws {
+    func testPhonesTabFitsAndAddPhoneRefusesACodeSshdCannotConfirm() throws {
         let add = settingsControl(tab: "Phones", control: "settings-phones-add")
         let window = app.windows.containing(.any, identifier: "settings-phones-add").firstMatch
         let note = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "Remove stops new logins")).firstMatch
@@ -218,12 +219,16 @@ final class SettingsUITests: XCTestCase {
         try window.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "settings-phones.png"))
 
         add.click()
-        let key = app.descendants(matching: .any).matching(identifier: "settings-phones-key").firstMatch
-        XCTAssertTrue(key.waitForExistence(timeout: 5), "Add Phone… should open the key sheet")
-        XCTAssertTrue(app.buttons["settings-phones-install"].exists, "the sheet should offer Install")
+        let refusal = app.staticTexts["settings-phones-unconfirmed"].firstMatch
+        XCTAssertTrue(refusal.waitForExistence(timeout: 15), "Add Phone… should open the sheet and refuse without sshd's settings")
+        XCTAssertTrue((refusal.value as? String)?.hasPrefix("No pairing code: sshd did not report") == true,
+                      "the refusal should name what is missing, got \(String(describing: refusal.value))")
+        XCTAssertFalse(app.buttons["settings-phones-copy"].isEnabled, "a refused sheet has no code to copy")
         try window.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "settings-phones-add.png"))
         app.buttons["Cancel"].firstMatch.click()
-        XCTAssertTrue(key.waitForNonExistence(timeout: 5), "Cancel should close the sheet")
+        XCTAssertTrue(refusal.waitForNonExistence(timeout: 5), "Cancel should close the sheet")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stateDir.appendingPathComponent("ssh/.ssh").path),
+                       "a refused code should write no keys file")
     }
 
     func testDockBouncePickerPersists() throws {

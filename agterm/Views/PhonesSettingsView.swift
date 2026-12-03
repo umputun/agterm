@@ -4,35 +4,30 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// PhonesSettings is the Phones tab's state: the phones installed in `authorized_keys`, whether anything answers ssh
-/// here, and the add and remove steps. Every file edit and ssh probe runs off the main actor.
+/// here, pairing codes and removal. Every file edit and ssh probe runs off the main actor.
 @MainActor @Observable
 final class PhonesSettings {
     private(set) var phones: [AuthorizedPhone] = []
     /// unansweredPort is sshd's port when no ssh server answered on it at 127.0.0.1, nil when one did.
     private(set) var unansweredPort: Int?
-    /// installing is true while an install runs; the sheet cannot be dismissed then, since the write would still land.
-    private(set) var installing = false
     /// note is the last failure or warning the tab shows, nil when there is none.
     var note: String?
 
-    /// Endpoint is what the phone would meet at one address and port: the pairing code or why there is none, and why
-    /// sshd would not use the installed entry there.
-    struct Endpoint: Equatable {
-        let pairing: HostIdentity.Pairing
-        let keysFileRefusal: String?
-    }
-
     let store: AuthorizedPhones
     let identity: HostIdentity
+    /// redeemer is the bundled agtermctl a pairing login runs; nil in a build without it.
+    let redeemer: String?
 
-    init(store: AuthorizedPhones, identity: HostIdentity) {
+    init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?) {
         self.store = store
         self.identity = identity
+        self.redeemer = redeemer
     }
 
     static func live() -> PhonesSettings {
         let identity = HostIdentity.current()
-        return PhonesSettings(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity)
+        return PhonesSettings(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity,
+                              redeemer: CLIInstaller.bundledTool?.resolvingSymlinksInPath().path)
     }
 
     func refresh() async {
@@ -46,24 +41,6 @@ final class PhonesSettings {
         switch listed {
         case .success(let list): phones = list
         case .failure(let error): note = Self.message(error)
-        }
-    }
-
-    /// install adds the pasted key; nil with `note` set when it was refused. Whether sshd reads the file is checked per
-    /// endpoint when the code is shown, since the port is picked after this.
-    func install(_ pasted: String, name: String) async -> AuthorizedPhones.Addition? {
-        let store = store
-        installing = true
-        defer { installing = false }
-        let result = await Self.offMain { Result { try store.install(pasted, name: name) } }
-        await refresh()
-        switch result {
-        case .success(let addition):
-            note = nil
-            return addition
-        case .failure(let error):
-            note = Self.message(error)
-            return nil
         }
     }
 
@@ -85,13 +62,34 @@ final class PhonesSettings {
         return await Self.offMain { (identity.addresses(), identity.config()?.ports.first ?? 22) }
     }
 
-    func endpoint(address: String, port: Int) async -> Endpoint {
+    func invite(address: String, port: Int) async -> HostIdentity.Invitation {
+        guard let redeemer else { return .refused("\(CLIInstall.toolName) is not bundled in this build") }
         let (store, identity) = (store, identity)
-        return await Self.offMain {
-            let config = identity.config(address: address, port: port)
-            return Endpoint(pairing: identity.pairing(address: address, port: port, config: config),
-                            keysFileRefusal: identity.keysFileRefusal(store.file, config: config))
-        }
+        return await Self.offMain { identity.invite(address: address, port: port, store: store, redeemer: redeemer) }
+    }
+
+    /// cancelInvite removes `invite`'s login. When that fails it returns why and how long the code stays valid, and
+    /// leaves the same as the tab's note, which outlives the sheet.
+    func cancelInvite(_ invite: PairingInvite) async -> String? {
+        let store = store
+        let result = await Self.offMain { Result { try store.removeInvite(invite.id) } }
+        guard case .failure(let error) = result else { return nil }
+        let until = invite.expires.formatted(date: .omitted, time: .shortened)
+        let failure = "a pairing code could not be removed (\(Self.message(error))), so it stays valid until \(until)"
+        note = "A" + failure.dropFirst() + "."
+        return failure
+    }
+
+    /// dropInvite removes an expired invite's line; sshd and redeem already refuse it, so a failure leaves only a dead line.
+    func dropInvite(_ id: UUID) async {
+        let store = store
+        await Self.offMain { _ = try? store.removeInvite(id) }
+    }
+
+    /// inviteState is what became of invite `id`; nil when the keys file cannot be read.
+    func inviteState(_ id: UUID) async -> AuthorizedPhones.InviteState? {
+        let store = store
+        return await Self.offMain { try? store.inviteState(id) }
     }
 
     // blocking file and process work gets its own thread: a probe holds it for seconds, too long for the shared pool
@@ -104,7 +102,6 @@ final class PhonesSettings {
 
     private static func message(_ error: any Error) -> String {
         switch error {
-        case let refusal as AuthorizedPhones.InstallRefusal: refusal.description
         case let failure as AuthorizedPhones.Failure: failure.message
         default: error.localizedDescription
         }
@@ -183,144 +180,255 @@ struct PhonesSettingsView: View {
     }
 }
 
-/// AddPhoneSheet takes the phone's public key and a name, installs it, then shows the pairing code for the address and
-/// port picked here.
+/// AddPhoneModel runs the Add Phone sheet's code: one live invite at a time, replaced when the address changes and
+/// removed when the sheet closes. Each show or close starts a new attempt; a result an older attempt receives is
+/// dropped, and an invite it was issued is removed.
+@MainActor @Observable
+final class AddPhoneModel {
+    enum Step: Equatable {
+        case preparing
+        case issued(PairingCode, PairingInvite)
+        case refused(String)
+        case expired
+        /// closed is a code that ended without adding a phone: used by a phone already added, or removed elsewhere.
+        case closed
+        case added(String)
+    }
+
+    private(set) var step = Step.preparing
+    @ObservationIgnored private var live: PairingInvite?
+    @ObservationIgnored private var attempt = 0
+    @ObservationIgnored private let settings: PhonesSettings
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let poll: Duration
+
+    init(settings: PhonesSettings, now: @escaping () -> Date = Date.init, poll: Duration = .seconds(1)) {
+        self.settings = settings
+        self.now = now
+        self.poll = poll
+    }
+
+    /// show replaces the code on screen with a new one for `address` and follows it until a phone uses it or it expires.
+    /// A previous code that cannot be removed stops it, since two codes would then be valid.
+    func show(address: String, port: Int) async {
+        attempt += 1
+        let mine = attempt
+        step = .preparing
+        if let previous = live {
+            if let failure = await settings.cancelInvite(previous) {
+                if mine == attempt { step = .refused(failure) }
+                return
+            }
+            if live?.id == previous.id { live = nil }
+        }
+        guard mine == attempt else { return }
+        switch await settings.invite(address: address, port: port) {
+        case let .issued(code, invite):
+            guard mine == attempt else {
+                _ = await settings.cancelInvite(invite)
+                return
+            }
+            live = invite
+            step = .issued(code, invite)
+            await watch(invite, mine)
+        case .refused(let reason):
+            if mine == attempt { step = .refused(reason) }
+        }
+    }
+
+    /// close voids every attempt in flight and removes the live invite.
+    func close() async {
+        attempt += 1
+        guard let invite = live else { return }
+        live = nil
+        _ = await settings.cancelInvite(invite)
+    }
+
+    // the state read after the deadline is final: redeem checks the deadline under the file lock, so a phone that
+    // redeemed just before it shows as added and no later redeem lands
+    private func watch(_ invite: PairingInvite, _ mine: Int) async {
+        while mine == attempt, !Task.isCancelled {
+            let expired = now() >= invite.expires
+            let state = await settings.inviteState(invite.id)
+            guard mine == attempt else { return }
+            if case .added(let phone)? = state {
+                finish(.added(phone.name))
+                await settings.refresh()
+                return
+            }
+            if expired {
+                finish(.expired)
+                await settings.dropInvite(invite.id)
+                return
+            }
+            if state == .gone {
+                finish(.closed)
+                return
+            }
+            try? await Task.sleep(for: poll)
+        }
+    }
+
+    private func finish(_ step: Step) {
+        live = nil
+        self.step = step
+    }
+}
+
+/// AddPhoneSheet shows a one-scan pairing code as soon as it opens and switches to the phone's name once the phone has
+/// used it. Closing it before then removes the code's login.
 private struct AddPhoneSheet: View {
     let settings: PhonesSettings
     @Environment(\.dismiss) private var dismiss
-    @State private var key = AddPhoneSheet.pastedKey()
-    @State private var name = "iPhone"
-    @State private var installed: AuthorizedPhones.Addition?
+    @State private var model: AddPhoneModel
+    @State private var addresses: [String] = []
+    @State private var address = ""
+    @State private var port = 22
+    @State private var attempt = 0
+
+    init(settings: PhonesSettings) {
+        self.settings = settings
+        _model = State(wrappedValue: AddPhoneModel(settings: settings))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let installed {
-                PairingCodeView(settings: settings, installed: installed)
-                HStack {
-                    Spacer()
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-                }
+        VStack(spacing: 14) {
+            Text("Add Phone").font(.headline)
+            if case .added(let name) = model.step {
+                doneView("**\(name)** was added. It can now open your sessions.")
             } else {
-                Text("The phone's public key").font(.headline)
-                TextEditor(text: $key)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(height: 72)
-                    .accessibilityIdentifier("settings-phones-key")
-                TextField("Name", text: $name).accessibilityIdentifier("settings-phones-name")
-                Text("Installs one restricted entry in ~/.ssh/authorized_keys: no port forwarding, no agent forwarding.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let note = settings.note {
-                    Text(note).font(.caption).foregroundStyle(.red)
-                }
-                HStack {
-                    Spacer()
-                    Button("Cancel") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                        .disabled(settings.installing)
-                    Button("Install") { Task { installed = await settings.install(key, name: name) } }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(settings.installing || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("settings-phones-install")
+                codeView
+            }
+            HStack {
+                Spacer()
+                if case .added = model.step {
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("settings-phones-done")
+                } else {
+                    Button("Copy Code") { copy() }
+                        .disabled(issuedCode == nil)
+                        .accessibilityIdentifier("settings-phones-copy")
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
             }
         }
         .padding(20)
-        .frame(width: 460)
-        .interactiveDismissDisabled(settings.installing)
-        .onAppear { settings.note = nil }
+        .frame(width: 400)
+        .task {
+            let choices = await settings.endpointChoices()
+            addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
+            port = choices.port
+            address = addresses[0]
+        }
+        .task(id: "\(address)#\(attempt)") {
+            guard !address.isEmpty else { return }
+            await model.show(address: address, port: port)
+        }
+        .onDisappear { Task { await model.close() } }
     }
 
-    // the clipboard prefills only a key that would install
-    private static func pastedKey() -> String {
-        guard let text = NSPasteboard.general.string(forType: .string), (try? PhoneKey.parse(text)) != nil else { return "" }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-/// PairingCodeView shows the code a phone scans for the chosen address and port, or why there is none.
-private struct PairingCodeView: View {
-    let settings: PhonesSettings
-    let installed: AuthorizedPhones.Addition
-    @State private var addresses: [String] = []
-    @State private var address = ""
-    @State private var port = 22
-    @State private var endpoint: PhonesSettings.Endpoint?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(installedText).font(.headline)
-            HStack {
+    private var codeView: some View {
+        VStack(spacing: 12) {
+            Text("Open agterm on your iPhone, tap **+**, and point the camera at this code.")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            qrSquare
+            HStack(spacing: 6) {
+                Text("Connects to")
                 Picker("Address", selection: $address) {
                     ForEach(addresses, id: \.self) { Text($0).tag($0) }
                 }
-                TextField("Port", value: $port, format: .number.grouping(.never)).frame(width: 64)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("settings-phones-address")
+                Text("port \(String(port)) as \(settings.identity.user)")
             }
-            if !(1...65535).contains(port) {
-                Text("The port must be 1 to 65535.").foregroundStyle(.red)
-            } else if let refusal = endpoint?.keysFileRefusal {
-                Text("No pairing code: \(refusal), so the phone's key would not be used there.").foregroundStyle(.red)
-                    .accessibilityIdentifier("settings-phones-unconfirmed")
-            } else if let pairing = endpoint?.pairing {
-                pairingView(pairing)
-            } else {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .task {
-            let choices = await settings.endpointChoices()
-            addresses = choices.addresses
-            address = addresses.first ?? "localhost"
-            port = choices.port
-        }
-        .task(id: "\(address):\(port)") {
-            endpoint = nil
-            guard !address.isEmpty, (1...65535).contains(port) else { return }
-            let probed = await settings.endpoint(address: address, port: port)
-            // the detached probe outlives this task's cancellation, so an older endpoint's answer arrives late
-            guard !Task.isCancelled else { return }
-            endpoint = probed
+            statusLine.font(.callout).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder
-    private func pairingView(_ pairing: HostIdentity.Pairing) -> some View {
-        switch pairing {
-        case .code(let code):
-            HStack(alignment: .top, spacing: 12) {
-                if let image = Self.qrImage(code.url) {
-                    Image(nsImage: image).interpolation(.none).resizable().frame(width: 160, height: 160)
+    private var qrSquare: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8).fill(.white)
+            switch model.step {
+            case .issued(let code, _):
+                if let image = PairingQR.image(code.url) {
+                    Image(nsImage: image).interpolation(.none).resizable().padding(10)
                         .accessibilityLabel("Pairing code")
+                        .accessibilityIdentifier("settings-phones-qr")
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Scan this on the phone.")
-                    Text(code.url).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                        .accessibilityIdentifier("settings-phones-code")
-                    Button("Copy Code") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(code.url, forType: .string)
-                    }
-                }
+            case .preparing:
+                ProgressView().controlSize(.small)
+            default:
+                Image(systemName: "qrcode").font(.system(size: 64)).foregroundStyle(.quaternary)
             }
-        case let .unconfirmed(reason, fingerprints):
-            Text("No pairing code: \(reason.message).").foregroundStyle(.secondary)
+        }
+        .frame(width: 200, height: 200)
+    }
+
+    @ViewBuilder
+    private var statusLine: some View {
+        switch model.step {
+        case .issued(_, let invite):
+            VStack(spacing: 4) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text("Code expires in \(Self.remaining(until: invite.expires, now: context.date)) and works once.")
+                }
+                Text("Anyone who scans it before then can add a phone to your account.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        case .preparing:
+            Text("Preparing the code…").foregroundStyle(.secondary)
+        case .refused(let reason):
+            Text("No pairing code: \(reason).").foregroundStyle(.red)
                 .accessibilityIdentifier("settings-phones-unconfirmed")
-            if !fingerprints.isEmpty {
-                Text("Enter the address by hand and check the phone shows one of this Mac's keys:").font(.caption)
-                ForEach(fingerprints, id: \.self) {
-                    Text($0).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                }
-            }
+        case .expired:
+            renew("This code expired.")
+        case .closed:
+            renew("This code can no longer be used, and no phone was added with it.")
+        case .added:
+            EmptyView()
         }
     }
 
-    private var installedText: String {
-        switch installed {
-        case .added(let phone): "Installed \(phone.name)"
-        case .alreadyAdded(let phone): "\(phone.name) was already installed"
+    private func renew(_ text: String) -> some View {
+        VStack(spacing: 6) {
+            Text(text).foregroundStyle(.secondary).accessibilityIdentifier("settings-phones-ended")
+            Button("Show New Code") { attempt += 1 }.accessibilityIdentifier("settings-phones-renew")
         }
     }
 
-    static func qrImage(_ text: String) -> NSImage? {
+    private func doneView(_ text: LocalizedStringKey) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+            Text(text)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("settings-phones-added")
+        }
+        .padding(.vertical, 24)
+    }
+
+    private var issuedCode: PairingCode? {
+        guard case .issued(let code, _) = model.step else { return nil }
+        return code
+    }
+
+    private func copy() {
+        guard let code = issuedCode else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code.url, forType: .string)
+    }
+
+    static func remaining(until deadline: Date, now: Date) -> String {
+        let seconds = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// PairingQR draws a pairing code as a QR image.
+enum PairingQR {
+    static func image(_ text: String) -> NSImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"
