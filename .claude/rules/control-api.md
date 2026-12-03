@@ -404,12 +404,16 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - Every daemon kill in `ZmxClient` hangs up the shell's FOREGROUND JOB, and nothing else. `zmx kill`
   signals the shell's own process group; a pane's creation command (`session.new --command`, a restart line)
   runs in a group of its own and was measured surviving `session.close` and `zmx.kill` as an orphan, while
-  a program typed at the prompt died. Before a kill `foregroundJobs` reads the terminal's foreground group
+  a program typed at the prompt died. Before a kill `hangups` reads the terminal's foreground group
   from the process table, and a kill zmx CONFIRMED sends that group SIGHUP at once, with no timer, so it
   also lands during app termination and before panes mount. A stale-socket or failed kill sends nothing.
   This is what a closed terminal does: `nohup`, `disown`ed and other background jobs are never signalled,
   and a foreground program that ignores hangups survives a close. Do not widen it to the shell's process
   tree. `ProcessSweeper` is nil by default because a test's fake leaders name real pids.
+  A stopped job that catches SIGHUP keeps it pending until continued, so `ProcessResume` waits, off the main
+  thread and bounded, for the captured shell (pid and start time) to exit, then sends SIGCONT to the job
+  members still stopped. A quit can end the process before that pass runs. agterm-server's close, prune,
+  `zmx.kill` and restart do the same.
 - Runtime leader reads never run `zmx list`, which probes daemons one at a time, so a few stalled ones time out
   every pane's answer. The tree, companion duplicate, restart's old and new shell, and the foreground job of a pane
   or session kill read `ZmxClient.sessionLeaderPIDs` on the Mac (each daemon socket's peer pid,

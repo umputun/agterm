@@ -45,11 +45,11 @@ final class ZmxClient {
         leaderScan = leaders ?? { ZmxDaemonForeground.leaders(directory: socketDirectory) }
     }
 
-    /// foregroundJobs reads the foreground job of each named daemon's shell, before a kill. A confirmed
-    /// kill then sends those jobs the SIGHUP a closed terminal would have: zmx signals only the shell's own
-    /// process group, and a pane's creation command runs in another. `shells` saves the leader scan when the
-    /// caller already holds the leader pids. Empty without a sweeper or when the scan fails.
-    func foregroundJobs(of names: [String], shells: [String: pid_t]? = nil) -> [String: [ProcessRecord]] {
+    /// hangups reads the foreground job of each named daemon's shell, before a kill. A confirmed kill then
+    /// hangs those jobs up as a closed terminal would have (`ProcessSweeper.hangUp`): zmx signals only the
+    /// shell's own process group, and a pane's creation command runs in another. `shells` saves the leader
+    /// scan when the caller already holds the leader pids. Empty without a sweeper or when the scan fails.
+    func hangups(of names: [String], shells: [String: pid_t]? = nil) -> [String: Hangup] {
         guard let sweeper, let known = shells ?? leaderScan() else { return [:] }
         return sweeper.capture(shells: known.filter { names.contains($0.key) })
     }
@@ -182,16 +182,20 @@ final class ZmxClient {
     /// stale-socket unlink above, which is exactly the outcome that cannot be distinguished from success.
     func killObservedOrphan(names: [String]) -> [String: ZmxKillOutcome] {
         var outcomes: [String: ZmxKillOutcome] = [:]
-        let jobs = foregroundJobs(of: names)
+        let captured = hangups(of: names)
+        var killed: [Hangup] = []
         for name in Set(names) {
             do {
                 outcomes[name] = ZmxKillOutcome.parse(try invoke(["kill", name], mergesStderr: true), name: name)
-                if outcomes[name] == .killed, let job = jobs[name] { sweeper?.send(SIGHUP, to: job) }
             } catch {
                 Self.logger.error("zmx kill failed for \(name, privacy: .public): \(String(describing: error), privacy: .public)")
                 outcomes[name] = .failed(String(describing: error))
             }
+            guard outcomes[name] == .killed, let hangup = captured[name] else { continue }
+            sweeper?.send(SIGHUP, to: hangup.job)
+            killed.append(hangup)
         }
+        sweeper?.continueStopped(killed)
         return outcomes
     }
 
@@ -202,10 +206,10 @@ final class ZmxClient {
     /// or promotes a LIVE pane on the strength of this answer, so an exit status is not enough: zmx exits
     /// zero after merely unlinking a socket it could not reach, and that daemon may still be running.
     func killConfirmed(name: String) -> ZmxKillOutcome {
-        let job = foregroundJobs(of: [name])[name]
+        let hangup = hangups(of: [name])[name]
         do {
             let outcome = ZmxKillOutcome.parse(try invoke(["kill", name, "--force"], mergesStderr: true), name: name)
-            if outcome == .killed, let job { sweeper?.send(SIGHUP, to: job) }
+            if outcome == .killed, let hangup { sweeper?.hangUp([hangup]) }
             return outcome
         } catch {
             Self.logger.error("zmx kill failed for \(name, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -217,13 +221,11 @@ final class ZmxClient {
         var seen: Set<String> = []
         let unique = names.filter { seen.insert($0).inserted }
         guard !unique.isEmpty else { return true }
-        let jobs = foregroundJobs(of: unique, shells: shells)
+        let captured = hangups(of: unique, shells: shells)
         do {
             let output = try invoke(["kill"] + unique + ["--force"], timeout: timeout, mergesStderr: true)
             // only a name zmx confirmed: a stale-socket cleanup leaves the shell, and its job, running
-            for (name, job) in jobs where ZmxKillOutcome.parse(output, name: name) == .killed {
-                sweeper?.send(SIGHUP, to: job)
-            }
+            sweeper?.hangUp(captured.filter { ZmxKillOutcome.parse(output, name: $0.key) == .killed }.map(\.value))
             return true
         } catch {
             Self.logger.error("zmx kill failed for \(unique.joined(separator: ","), privacy: .public): \(String(describing: error), privacy: .public)")

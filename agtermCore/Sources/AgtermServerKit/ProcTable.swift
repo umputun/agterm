@@ -10,9 +10,9 @@ public protocol ProcessTable: Sendable {
 }
 
 extension ProcessTable {
-    /// foregroundJob is the job holding `shell`'s terminal, nil when the table cannot be read.
-    func foregroundJob(of shell: Int32) -> [ProcessRecord]? {
-        snapshot().map { ProcessSweep.foregroundJob(of: shell, in: $0) }
+    /// hangup is the job holding `shell`'s terminal with the shell's row, nil when the table cannot be read.
+    func hangup(of shell: Int32) -> Hangup? {
+        snapshot().map { ProcessSweep.hangup(of: shell, in: $0) }
     }
 
     /// isRunning is whether any process of `job` still runs; an unreadable table counts as running.
@@ -26,6 +26,20 @@ extension ProcessTable {
         guard !job.isEmpty, let table = snapshot() else { return }
         let pids = ProcessSweep.survivors(of: job, in: table).map(\.pid)
         if !pids.isEmpty { self.signal(signal, pids: pids) }
+    }
+
+    /// hangUp sends each job SIGHUP, then `continueStopped` for all of them.
+    func hangUp(_ hangups: [Hangup]) {
+        for hangup in hangups { send(SIGHUP, to: hangup.job) }
+        continueStopped(hangups)
+    }
+
+    /// continueStopped runs one `ProcessResume` pass over hung-up jobs, off this thread.
+    func continueStopped(_ hangups: [Hangup]) {
+        let jobs = hangups.filter { !$0.job.isEmpty }
+        guard !jobs.isEmpty else { return }
+        let resume = ProcessResume(table: { snapshot() }, cont: { signal(SIGCONT, pids: [$0]) })
+        DispatchQueue.global(qos: .utility).async { resume.run(jobs) }
     }
 }
 
@@ -63,14 +77,15 @@ public struct ProcProcessTable: ProcessTable {
     }
 
     /// record parses one `/proc/<pid>/stat`, counting fields after the command name's closing parenthesis since the
-    /// name may hold spaces: pgrp is field 5, tpgid field 8, and the start time field 22, in clock ticks since boot.
+    /// name may hold spaces: the state is field 3 (`T` for a job-control stop), pgrp field 5, tpgid field 8, and the
+    /// start time field 22, in clock ticks since boot.
     static func record(pid: Int32, stat: String, bootTime: Int64, ticksPerSecond: Int64) -> ProcessRecord? {
         guard ticksPerSecond > 0, let close = stat.lastIndex(of: ")") else { return nil }
         let fields = stat[stat.index(after: close)...].split(separator: " ")
         guard fields.count > 19, let group = Int32(fields[2]), let foreground = Int32(fields[5]),
               let started = Int64(fields[19]) else { return nil }
         let micros = bootTime * 1_000_000 + started * 1_000_000 / ticksPerSecond
-        return ProcessRecord(pid: pid, started: micros, group: group, foreground: max(foreground, 0))
+        return ProcessRecord(pid: pid, started: micros, group: group, foreground: max(foreground, 0), stopped: fields[0] == "T")
     }
 
     /// bootTime is the `btime` line of `/proc/stat`, seconds since the epoch.

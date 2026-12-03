@@ -27,6 +27,27 @@ struct ProcTableTests {
         #expect(ProcFile.text(atPath: path + "-missing") == nil)
     }
 
+    @Test func aStatLineInStateTIsAStoppedProcess() throws {
+        let stat = "4242 (claude) T 1 4240 4240 0 -1 4194304 120 0 0 0 1 2 0 0 20 0 1 0 250 1000 200"
+
+        #expect(try #require(ProcProcessTable.record(pid: 4242, stat: stat, bootTime: 0, ticksPerSecond: 100)).stopped)
+    }
+
+    @Test func hangUpContinuesAStoppedJobOnceItsShellIsGone() async throws {
+        let table = FakeProcessTable()
+        table.ends = []
+        table.shell(100, job: 300)
+        let hangup = try #require(table.hangup(of: 100))
+        table.table = [ProcessRecord(pid: 300, started: 2, group: 300, stopped: true)]
+
+        table.hangUp([hangup])
+
+        let deadline = ContinuousClock.now + .seconds(120)
+        while table.signals.count < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(table.signals.map(\.signal) == [SIGHUP, SIGCONT])
+        #expect(table.signals.map(\.pids) == [[300], [300]])
+    }
+
     @Test func aTruncatedStatLineIsNoRecord() {
         #expect(ProcProcessTable.record(pid: 1, stat: "1 (init) S 0 1", bootTime: 0, ticksPerSecond: 100) == nil)
     }
@@ -63,7 +84,7 @@ struct ProcTableTests {
         table.table = nil
 
         #expect(table.isRunning([ProcessRecord(pid: 300, started: 2)]))
-        #expect(table.foregroundJob(of: 100) == nil)
+        #expect(table.hangup(of: 100) == nil)
     }
 
     private let target = ProcDaemon.Target(name: "agterm-a", directory: "/run/zmx", executable: "/opt/zmx", launchedAt: 500)
