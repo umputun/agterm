@@ -857,9 +857,9 @@ through; other connection settings belong in `~/.ssh/config` under a host alias,
 settings (no pty, stdin kept, plain session, no fork, no `RemoteCommand`) are the installer's and win
 over the config. The remote needs `tic` (ncurses) and says so when it is missing.
 
-**phone** — `phone add [KEY] [--name N]`, `phone list`, `phone remove PHONE` — install, list and remove the
-iPhone keys allowed to reach this host over ssh, in this user's `~/.ssh/authorized_keys`; `add` prints a text pairing code
-with the fingerprints the phone checks. Local-only like `terminfo`, on a Mac or an agterm-server host (reference.md "phone").
+**phone** — `phone pair`, `phone list`, `phone remove PHONE` — pair, list and remove the
+iPhones allowed to reach this host over ssh, in this user's `~/.ssh/authorized_keys`; `pair` prints a one-time QR code the
+iPhone app scans, and waits for it. Local-only like `terminfo`, on a Mac or an agterm-server host (reference.md "phone").
 
 **update** — `agtermctl update check` — asks the app serving the socket's feed for a newer version with no alert,
 waits, and answers `agterm X is available on HOST; opening the update window`, `no update offered on HOST`, or
@@ -1175,7 +1175,7 @@ the read-back and what the server refuses. `session overlay open --page|--compan
 from a file on the host or a URL, which a Mac's remote window shows as a page row.
 `agtermctl server install HOST`, run on the Mac, installs or upgrades the server release matching that app's own
 bundle (reference.md "server").
-The agterm iPhone app is one more viewer of the same streams: paired with `phone add`, it lists a host's sessions
+The agterm iPhone app is one more viewer of the same streams: paired with `phone pair`, it lists a host's sessions
 and leads one pane at a time, and Claude's own questions in that pane go to it as cards (`ask open --agent-question`).
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.

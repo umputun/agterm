@@ -3018,21 +3018,19 @@ same four ssh options, the same installer-owned execution settings and the same 
 
 ## phone
 
-`agtermctl phone add|list|remove` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
+`agtermctl phone pair|list|remove` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
 own `~/.ssh/authorized_keys`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
-- `phone add [KEY] [--name NAME] [--address HOST] [--port PORT] [--json]` installs the phone's `ecdsa-sha2-nistp256`
-  public key (stdin when `KEY` is omitted) as one entry with `restrict,pty`: a shell with a terminal under this
-  account, no port, agent or X11 forwarding. An installed key is left as it is. It prints a text pairing code: the address (`--address`,
-  default the Tailscale name, else the host name), the port (`--port`, default the port sshd reports, else 22) and the
-  fingerprints of this host's ed25519 or ECDSA keys that answered there. The phone scans a code only from a Mac's
-  Settings ▸ Phones; for agterm-server it takes the address, port, account and one fingerprint by hand. With no server
-  answering, none answering with this host's keys, or the public key files unreadable, it prints no code, only the reason
-  and the fingerprints it could read; on a Mac with no server answering, check that
-  Remote Login is on. When sshd's
-  `AuthorizedKeysFile` leaves out this file, nothing is installed. `--json`: `added`, `phone` (`id`, `name`, `paired`), `fingerprints`, and
-  `code` or `unconfirmed`.
+- `phone pair [--address HOST] [--port PORT] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
+  it, and prints `added NAME`. The address defaults to the Tailscale name, else the host name, and the port to the one
+  sshd reports, else 22; `--show-code` adds the code as text for a phone without a camera. The code carries a throwaway
+  ssh key, installed until it expires five minutes later and restricted to running `agtermctl phone redeem`, which
+  swaps in the phone's `ecdsa-sha2-nistp256` key as one `restrict,pty` entry: a shell with a terminal under this account,
+  no port, agent or X11 forwarding. It works once, and anyone who scans it in time can add a phone; Ctrl-C removes it.
+  No code is printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older
+  than OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
+  account. A phone already added that scans it ends the code without adding one.
 - `phone list [--json]` lists the entries agterm wrote: name, paired date, id.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
   running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.
