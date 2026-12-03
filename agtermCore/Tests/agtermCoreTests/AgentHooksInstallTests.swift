@@ -23,14 +23,15 @@ struct AgentHooksInstallTests {
         (entry["hooks"] as? [[String: Any]])?.first?["command"] as? String
     }
 
-    @Test func mergeWhenAbsentAddsAllFiveHooks() throws {
+    @Test func mergeWhenAbsentAddsAllSixHooks() throws {
         let result = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir)
         #expect(result.changed)
         let evts = events(result.json)
-        #expect(evts.count == 5)
+        #expect(evts.count == 6)
         #expect(evts["UserPromptSubmit"]?.count == 1)
         #expect(evts["PostToolUse"]?.count == 1)
         #expect(evts["Stop"]?.count == 1)
+        #expect(evts["Interrupt"]?.count == 1)
         #expect(evts["Notification"]?.count == 1)
         #expect(evts["PermissionRequest"]?.count == 1)
         // the entries invoke the Claude adapter, which guards on ownership and forwards to the wrapper
@@ -40,6 +41,7 @@ struct AgentHooksInstallTests {
         #expect(command(evts["PostToolUse"]![0]) == "'\(adapter)' active --blink")
         // only the Stop hook passes --auto-reset (clear-on-visit); active/blocked stay keep-state
         #expect(command(evts["Stop"]![0]) == "'\(adapter)' completed --auto-reset")
+        #expect(command(evts["Interrupt"]?.first ?? [:]) == "'\(adapter)' idle")
         #expect(command(evts["Notification"]![0]) == "'\(adapter)' blocked")
         #expect(command(evts["PermissionRequest"]?.first ?? [:]) == "'\(adapter)' blocked")
         #expect(command(evts["UserPromptSubmit"]![0])?.contains("--auto-reset") == false)
@@ -47,6 +49,7 @@ struct AgentHooksInstallTests {
         #expect(evts["Notification"]![0]["matcher"] as? String == "permission_prompt")
         // unmatched, so it covers every tool that asks, where a tool-name matcher would narrow it
         #expect(evts["PermissionRequest"]?.first?["matcher"] == nil)
+        #expect(evts["Interrupt"]?.first?["matcher"] == nil)
         #expect(evts["UserPromptSubmit"]![0]["matcher"] == nil)
         #expect(evts["PostToolUse"]![0]["matcher"] == nil)
     }
@@ -173,12 +176,42 @@ struct AgentHooksInstallTests {
         let first = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: scriptDir)
         #expect(first.changed)
         let evts = events(first.json)
-        #expect(evts.count == 5)
-        for event in ["UserPromptSubmit", "PostToolUse", "Stop", "Notification", "PermissionRequest"] {
+        #expect(evts.count == 6)
+        for event in ["UserPromptSubmit", "PostToolUse", "Stop", "Interrupt", "Notification", "PermissionRequest"] {
             #expect(evts[event]?.count == 1)
         }
         #expect(command(evts["PermissionRequest"]?.first ?? [:]) == "'\(adapter)' blocked")
         #expect(evts["Notification"]?.first?["matcher"] as? String == "permission_prompt")
+        let second = try AgentHooksInstall.mergeClaudeSettings(existing: first.json, scriptDir: scriptDir)
+        #expect(!second.changed)
+        #expect(second.json == first.json)
+    }
+
+    @Test func mergeAddsInterruptToFiveEventInstall() throws {
+        let adapter = AgentHooksInstall.claudeWrapperPath(scriptDir: scriptDir)
+        let limit = AgentHooksInstall.statusHookTimeout
+        let existing = """
+        {
+          "hooks": {
+            "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "'\(adapter)' active --blink", "timeout": \(limit)}]}],
+            "PostToolUse": [{"hooks": [{"type": "command", "command": "'\(adapter)' active --blink", "timeout": \(limit)}]}],
+            "Stop": [{"hooks": [{"type": "command", "command": "'\(adapter)' completed --auto-reset", "timeout": \(limit)}]}],
+            "PermissionRequest": [{"hooks": [{"type": "command", "command": "'\(adapter)' blocked", "timeout": \(limit)}]}],
+            "Notification": [
+              {"matcher": "permission_prompt", "hooks": [{"type": "command", "command": "'\(adapter)' blocked", "timeout": \(limit)}]}
+            ]
+          }
+        }
+        """
+        let first = try AgentHooksInstall.mergeClaudeSettings(existing: existing, scriptDir: scriptDir)
+        #expect(first.changed)
+        let evts = events(first.json)
+        #expect(evts.count == 6)
+        for event in ["UserPromptSubmit", "PostToolUse", "Stop", "Interrupt", "Notification", "PermissionRequest"] {
+            #expect(evts[event]?.count == 1, "\(event)")
+        }
+        #expect(command(evts["Interrupt"]?.first ?? [:]) == "'\(adapter)' idle")
+        #expect(timeout(evts["Interrupt"]?.first ?? [:]) == limit)
         let second = try AgentHooksInstall.mergeClaudeSettings(existing: first.json, scriptDir: scriptDir)
         #expect(!second.changed)
         #expect(second.json == first.json)
@@ -282,6 +315,7 @@ struct AgentHooksInstallTests {
 
     @Test func mergeRefusesWrongShapedEventValue() {
         for malformed in [#"{"hooks": {"Stop": "nope"}}"#,
+                          #"{"hooks": {"Interrupt": "nope"}}"#,
                           #"{"hooks": {"Stop": [1, 2]}}"#,
                           #"{"hooks": {"Stop": {"command": "x"}}}"#] {
             #expect(throws: AgentHooksInstall.MergeError.self) {
@@ -294,7 +328,7 @@ struct AgentHooksInstallTests {
         // a whitespace-only file has no content to lose, so it starts fresh like an empty file
         let result = try AgentHooksInstall.mergeClaudeSettings(existing: "   \n\t\n", scriptDir: scriptDir)
         #expect(result.changed)
-        #expect(events(result.json).count == 5)
+        #expect(events(result.json).count == 6)
     }
 
     private func timeout(_ entry: [String: Any]) -> Int? {
@@ -319,7 +353,7 @@ struct AgentHooksInstallTests {
     @Test func mergeGivesEveryGeneratedEntryTheStatusHookTimeout() throws {
         let result = try AgentHooksInstall.mergeClaudeSettings(existing: nil, scriptDir: scriptDir)
         let evts = events(result.json)
-        #expect(evts.count == 5)
+        #expect(evts.count == 6)
         for (event, entries) in evts {
             #expect(entries.map(timeout) == [AgentHooksInstall.statusHookTimeout], "\(event)")
         }
@@ -360,7 +394,7 @@ struct AgentHooksInstallTests {
     @Test func mergeHandlesEmptyExisting() throws {
         let result = try AgentHooksInstall.mergeClaudeSettings(existing: "", scriptDir: scriptDir)
         #expect(result.changed)
-        #expect(events(result.json).count == 5)
+        #expect(events(result.json).count == 6)
     }
 
     @Test func codexHooksBlockContainsAllSixEvents() {

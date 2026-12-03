@@ -45,8 +45,15 @@ paths:
   otherwise wait 600 s, holding the agent's step on a stalled socket. A re-run adds it to a Claude entry
   that matches the generated command byte for byte and has no `timeout`; a re-run regenerates the
   Codex managed block whole.
-- Claude maps prompt/tool work to `active --blink`, Stop to `completed --auto-reset`, and a permission
-  request to blocked. `PermissionRequest` fires as the prompt opens.
+- Claude maps prompt/tool work to `active --blink`, Stop to `completed --auto-reset`, Interrupt to idle, and a
+  permission request to blocked. `PermissionRequest` fires as the prompt opens.
+  `Interrupt` (2.1.335) covers a cancel with no key in the pane; an Esc sent with `session type` was measured.
+  A remote client's cancel and a permission stop also fire it, read from the binary, which also skips it while the
+  remote flag `tengu_jolly_tulip` (default on) is off.
+  An automatic notification turn can start right after it, so the row may read idle until that turn's next status
+  write.
+  Claude Code 2.1.334 skips the unknown event and runs the other hooks, but warns on stderr at every start. There is
+  no version gate: it would leave every install made before Claude Code updated itself without the entry.
   `Notification[permission_prompt]` waits about six idle seconds and stays for the sandboxed network
   prompt, which `PermissionRequest` skips. The main thread's PostToolUse clears a prior block because there is
   no answer event; a subagent's cannot, being `--if-idle`.

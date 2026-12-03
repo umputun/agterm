@@ -329,12 +329,14 @@ public enum AgentHooksInstall {
     /// `PostToolUse` is the first hook afterwards. `PermissionRequest` sets `blocked` as the prompt opens.
     /// `Notification[permission_prompt]` fires only once the prompt has waited about six seconds with no
     /// keystroke, and stays for the sandboxed network prompt, which `PermissionRequest` does not cover.
+    /// `Interrupt` sets `idle` because a cancel can arrive without a key in the pane.
     /// `Notification` alone carries a matcher, and only `Stop`→`completed` passes `--auto-reset` (it clears
     /// on visit); the rest stay keep-state.
     static let claudeHooks: [(event: String, matcher: String?, state: String)] = [
         ("UserPromptSubmit", nil, "active --blink"),
         ("PostToolUse", nil, "active --blink"),
         ("Stop", nil, "completed --auto-reset"),
+        ("Interrupt", nil, "idle"),
         ("PermissionRequest", nil, "blocked"),
         ("Notification", "permission_prompt", "blocked"),
     ]

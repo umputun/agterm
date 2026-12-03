@@ -132,7 +132,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     /// `blocked`/`completed` as the Status reset setting says, `active` only on an interrupt — so foreground
     /// typing cannot wipe a background pane's block. Passing the pane rather than
     /// reading `view.session` lets the scratch, which has none, self-clear. Status is otherwise
-    /// control-driven; this is the one input-driven clear, for the decline case Claude Code fires no hook for.
+    /// control-driven; this is the one input-driven clear.
     var onUserInputClearsStatus: ((StatusKeystroke) -> Void)?
 
     /// onUserInput carries the key kind for Badge reset; every key counts as activity to hold off
