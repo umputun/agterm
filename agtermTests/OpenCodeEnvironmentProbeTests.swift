@@ -56,18 +56,16 @@ final class OpenCodeEnvironmentProbeTests: XCTestCase {
     }
 
     func testTimeoutKillsAProbeThatIgnoresTermination() async throws {
-        let start = Date()
-        let version = try await probe(script: "trap '' TERM\nwhile :; do :; done", timeout: 0.05)
-        XCTAssertNil(version)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        let probe = try await timedProbeResult(script: "trap '' TERM\nwhile :; do :; done", timeout: 0.05)
+        XCTAssertNil(probe.result?.version)
+        XCTAssertLessThan(probe.elapsed, .seconds(2))
     }
 
     func testTimeoutBoundsInteractiveShellStartup() async throws {
-        let start = Date()
-        let result = try await probeResult(script: "printf '2.0.12\\n'",
-                                           startup: "export CODEX_HOME='/custom/codex'; trap '' TERM\nwhile :; do :; done", timeout: 0.1)
-        XCTAssertNil(result)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        let probe = try await timedProbeResult(script: "printf '2.0.12\\n'",
+                                               startup: "export CODEX_HOME='/custom/codex'; trap '' TERM\nwhile :; do :; done", timeout: 0.1)
+        XCTAssertNil(probe.result)
+        XCTAssertLessThan(probe.elapsed, .seconds(2))
     }
 
     func testMissingExecutableNeedsManualSelection() async {
@@ -177,6 +175,11 @@ final class OpenCodeEnvironmentProbeTests: XCTestCase {
     }
 
     private func probeResult(script: String?, startup: String = "", shell: String = "/bin/zsh", timeout: TimeInterval = 3) async throws -> OpenCodeEnvironmentProbe.Result? {
+        try await timedProbeResult(script: script, startup: startup, shell: shell, timeout: timeout).result
+    }
+
+    private func timedProbeResult(script: String?, startup: String = "", shell: String = "/bin/zsh",
+                                  timeout: TimeInterval = 3) async throws -> (result: OpenCodeEnvironmentProbe.Result?, elapsed: Duration) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opencode-probe-\(UUID().uuidString)")
         let inheritedBin = directory.appendingPathComponent("inherited-bin")
         let fm = FileManager.default
@@ -199,9 +202,15 @@ final class OpenCodeEnvironmentProbeTests: XCTestCase {
         try fm.createDirectory(at: fishConfig, withIntermediateDirectories: true)
         try ("set -gx PATH \(CommandRestore.shellQuotedLine([directory.path]))\n" + startup + "\n")
             .write(to: fishConfig.appendingPathComponent("config.fish"), atomically: true, encoding: .utf8)
-        return await OpenCodeEnvironmentProbe.detect(environment: [
+        let environment = [
             "PATH": inheritedBin.path, "HOME": directory.path, "ZDOTDIR": directory.path,
             "XDG_CONFIG_HOME": directory.path, "SHELL": shell, "AGTERM_SESSION_ID": "not-a-live-session",
-        ], timeout: timeout)
+        ]
+        return await Task.detached {
+            let clock = ContinuousClock()
+            let start = clock.now
+            let result = await OpenCodeEnvironmentProbe.detect(environment: environment, timeout: timeout)
+            return (result, clock.now - start)
+        }.value
     }
 }

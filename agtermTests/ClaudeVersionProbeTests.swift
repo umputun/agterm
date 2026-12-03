@@ -22,13 +22,17 @@ final class ClaudeVersionProbeTests: XCTestCase {
     }
 
     func testTimeoutKillsAHungCommand() async throws {
-        let start = Date()
-        let output = try await probe(claude: "trap '' TERM\nwhile :; do :; done", timeout: 0.1)
-        XCTAssertNil(output)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        let probe = try await timedProbe(claude: "trap '' TERM\nwhile :; do :; done", timeout: 0.1)
+        XCTAssertNil(probe.output)
+        XCTAssertLessThan(probe.elapsed, .seconds(2))
     }
 
     private func probe(claude script: String?, startup: String = "", timeout: TimeInterval = 3) async throws -> String? {
+        try await timedProbe(claude: script, startup: startup, timeout: timeout).output
+    }
+
+    private func timedProbe(claude script: String?, startup: String = "",
+                            timeout: TimeInterval = 3) async throws -> (output: String?, elapsed: Duration) {
         let fm = FileManager.default
         let directory = fm.temporaryDirectory.appendingPathComponent("claude-probe-\(UUID().uuidString)")
         let inheritedBin = directory.appendingPathComponent("inherited-bin")
@@ -41,8 +45,12 @@ final class ClaudeVersionProbeTests: XCTestCase {
         }
         let rc = "export PATH=\(CommandRestore.shellQuotedLine([directory.path]))\n" + startup + "\n"
         try rc.write(to: directory.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-        return await ClaudeVersionProbe.detect(environment: [
-            "PATH": inheritedBin.path, "HOME": directory.path, "ZDOTDIR": directory.path, "SHELL": "/bin/zsh",
-        ], timeout: timeout)
+        let environment = ["PATH": inheritedBin.path, "HOME": directory.path, "ZDOTDIR": directory.path, "SHELL": "/bin/zsh"]
+        return await Task.detached {
+            let clock = ContinuousClock()
+            let start = clock.now
+            let output = await ClaudeVersionProbe.detect(environment: environment, timeout: timeout)
+            return (output, clock.now - start)
+        }.value
     }
 }
