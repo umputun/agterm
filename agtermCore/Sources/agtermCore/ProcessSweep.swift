@@ -40,11 +40,11 @@ public struct Hangup: Equatable, Sendable {
 /// stops: a job still running then cannot be stopped by its terminal, and one already stopped needs this
 /// SIGCONT.
 public struct ProcessResume: Sendable {
-    public var table: @Sendable () -> [ProcessRecord]?
-    public var cont: @Sendable (Int32) -> Void
+    let table: @Sendable () -> [ProcessRecord]?
+    let cont: @Sendable (Int32) -> Void
     /// limit bounds the wait for the shells; zmx kills a shell that ignores its hangup within half a second.
-    public var limit: Duration = .seconds(3)
-    public var every: Duration = .milliseconds(50)
+    var limit: Duration = .seconds(3)
+    var every: Duration = .milliseconds(50)
 
     public init(table: @escaping @Sendable () -> [ProcessRecord]?, cont: @escaping @Sendable (Int32) -> Void) {
         self.table = table
@@ -88,7 +88,7 @@ public enum ProcessSweep {
     }
 
     /// stoppedSurvivors returns the job's members `table` shows stopped, nil while the hangup's shell still runs.
-    public static func stoppedSurvivors(of hangup: Hangup, in table: [ProcessRecord]) -> [ProcessRecord]? {
+    static func stoppedSurvivors(of hangup: Hangup, in table: [ProcessRecord]) -> [ProcessRecord]? {
         if let shell = hangup.shell, !survivors(of: [shell], in: table).isEmpty { return nil }
         let job = Set(hangup.job.map { Identity(pid: $0.pid, started: $0.started) })
         return table.filter { $0.pid > 1 && $0.stopped && job.contains(Identity(pid: $0.pid, started: $0.started)) }

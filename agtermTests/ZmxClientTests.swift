@@ -423,11 +423,11 @@ final class ZmxClientTests: XCTestCase {
         XCTAssertTrue(resumed.batches.isEmpty)
     }
 
-    // a stopped job that catches SIGHUP kept it pending and never exited
     func testTheResumePassReleasesAStoppedJobWithAPendingHangup() throws {
         let catcher = Process()
         catcher.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        catcher.arguments = ["-e", "$| = 1; $SIG{HUP} = sub { exit 7 }; print \"ready\\n\"; sleep 60"]
+        // perl runs a caught handler only at a safe point, so a long sleep would hold the hangup behind it
+        catcher.arguments = ["-e", "$| = 1; $SIG{HUP} = sub { exit 7 }; print \"ready\\n\"; select(undef, undef, undef, 0.05) while 1"]
         let ready = Pipe()
         catcher.standardOutput = ready
         try catcher.run()

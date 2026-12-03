@@ -72,6 +72,18 @@ struct ServerActionsZmxTests {
         #expect(harness.store.session(withID: session.id) == nil)
     }
 
+    @Test func aConfirmedKillResumesAJobLeftStoppedOnceTheShellIsGone() async throws {
+        let session = try newSession()
+        running(session.paneIdentity, pid: 100)
+        let processes = stoppedOnHangup(job: 1100)
+
+        _ = harness.actions.killZmxDaemon(target: session.id.uuidString, window: nil, pane: .left)
+
+        try await waitForResume(processes)
+        #expect(processes.signals.map(\.signal) == [SIGHUP, SIGCONT])
+        #expect(processes.signals.map(\.pids) == [[1100], [1100]])
+    }
+
     @Test func leaderReadsAnswerFromTheScanWhileTheListingFails() throws {
         let killed = try newSession(), closed = try newSession()
         running(killed.paneIdentity, pid: 100)
@@ -177,6 +189,31 @@ struct ServerActionsZmxTests {
         #expect(harness.runner.confirmedKills.map(\.force) == [false])
         #expect(harness.processes.signals.first?.pids == [1200])
         #expect(harness.store.session(withID: session.id) === session)
+    }
+
+    @Test func pruneResumesAJobLeftStoppedOnceTheShellIsGone() async throws {
+        running(UUID(), pid: 200, clients: 0)
+        let processes = stoppedOnHangup(job: 1200)
+
+        #expect(harness.actions.pruneZmxDaemons().result?.affected == 1)
+
+        try await waitForResume(processes)
+        #expect(processes.signals.map(\.signal) == [SIGHUP, SIGCONT])
+        #expect(processes.signals.map(\.pids) == [[1200], [1200]])
+    }
+
+    private func stoppedOnHangup(job: Int32) -> FakeProcessTable {
+        let processes = harness.processes
+        processes.ends = []
+        processes.onSignal = { signal in
+            if signal == SIGHUP { processes.table = [ProcessRecord(pid: job, started: 2, group: job, stopped: true)] }
+        }
+        return processes
+    }
+
+    private func waitForResume(_ processes: FakeProcessTable) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while processes.signals.count < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
     }
 
     @Test func pruneReportsAStaleSocketAsNotAKill() throws {

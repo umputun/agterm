@@ -61,6 +61,7 @@ struct ProcessSweepTests {
                      ProcessRecord(pid: 301, started: 12, group: 300),
                      ProcessRecord(pid: 400, started: 13, group: 400, stopped: true)]
         #expect(ProcessSweep.stoppedSurvivors(of: hangup, in: later)?.map(\.pid) == [300])
+        #expect(ProcessSweep.stoppedSurvivors(of: hangup, in: [ProcessRecord(pid: 300, started: 99, group: 300, stopped: true)]) == [])
     }
 
     @Test func theResumePassContinuesAStoppedJobOnceItsShellExits() {
@@ -90,7 +91,6 @@ struct ProcessSweepTests {
 
         outlived.run([hangup])
         unreadable.run([hangup])
-        ProcessResume(table: { [stopped] }, cont: { continued.add($0) }).run([Hangup(shell: nil, job: [])])
 
         #expect(continued.pids.isEmpty)
     }

@@ -56,6 +56,23 @@ struct ServerActionsRestartTests {
                                    + "/shell-integration/zsh", inheritedZdotdir: nil, shell: "/bin/zsh")
     }
 
+    @Test func aJobLeftStoppedByTheHangupIsResumedSoTheRestartNeedsNoKill() async throws {
+        let session = try newSession()
+        running(session.paneIdentity)
+        let processes = harness.processes
+        processes.ends = []
+        processes.onSignal = { signal in
+            if signal == SIGHUP { processes.table = [ProcessRecord(pid: 300, started: 2, group: 300, stopped: true)] }
+            if signal == SIGCONT { processes.table = [] }
+        }
+
+        let reply = await restart(session, command: "make test")
+
+        #expect(reply.ok, "\(reply.error ?? "")")
+        #expect(processes.signals.map(\.signal) == [SIGHUP, SIGCONT])
+        #expect(processes.signals.map(\.pids) == [[300], [300]])
+    }
+
     @Test func aCommandReplacesTheShellAfterTheOldJobIsHungUp() async throws {
         let session = try newSession()
         running(session.paneIdentity)
