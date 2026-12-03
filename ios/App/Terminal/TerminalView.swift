@@ -2,15 +2,16 @@ import SwiftUI
 import UIKit
 
 /// TerminalView shows a pane's terminal with local scroll and selection, and holds the keyboard while `keyboard` is set.
-/// `grid` is told the grid that fits the laid-out pane. The view ignores the keyboard's safe area, so the keyboard covers
+/// A tap on it calls `showKeyboard`. `grid` is told the grid that fits the laid-out pane. The view ignores the keyboard's safe area, so the keyboard covers
 /// the pane instead of resizing it; the host moves the drawing so the cursor row stays above the keyboard.
 struct TerminalView: View {
     let screen: TerminalScreen
     let keyboard: Bool
+    var showKeyboard: () -> Void = {}
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     var body: some View {
-        TerminalHostView(screen: screen, keyboard: keyboard, grid: grid)
+        TerminalHostView(screen: screen, keyboard: keyboard, showKeyboard: showKeyboard, grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
@@ -18,6 +19,7 @@ struct TerminalView: View {
 private struct TerminalHostView: UIViewRepresentable {
     let screen: TerminalScreen
     let keyboard: Bool
+    let showKeyboard: () -> Void
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     func makeUIView(context: Context) -> TerminalHost {
@@ -27,6 +29,7 @@ private struct TerminalHostView: UIViewRepresentable {
     func updateUIView(_ host: TerminalHost, context: Context) {
         host.attach(screen)
         host.grid = grid
+        host.tapped = showKeyboard
         host.canvas.terminal = screen.terminal
         DispatchQueue.main.async {
             if keyboard, !host.keys.isFirstResponder { host.keys.becomeFirstResponder() }
@@ -35,13 +38,15 @@ private struct TerminalHostView: UIViewRepresentable {
     }
 }
 
-/// TerminalHost lays out the canvas, scrolls it by drag, selects by long press with Copy, and tracks the keyboard so the
-/// canvas knows how much of it stays visible.
+/// TerminalHost lays out the canvas, scrolls it by drag, selects by long press with Copy, asks for the keyboard on a tap,
+/// and tracks the keyboard so the canvas knows how much of it stays visible.
 @MainActor
 final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate {
     let canvas = TerminalCanvas()
     let keys = KeyInputView()
     var grid: (Int, Int) -> Void = { _, _ in }
+    /// tapped runs on a tap that has no selection to clear.
+    var tapped: () -> Void = {}
     private weak var screen: TerminalScreen?
     private var fitted: (cols: Int, rows: Int)?
     private var dragged: CGFloat = 0
@@ -57,7 +62,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         addInteraction(menu)
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:))))
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(selected(_:))))
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification,
                                                object: nil)
         accessibilityIdentifier = "pane-terminal"
@@ -114,8 +119,12 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         }
     }
 
-    @objc private func tapped() {
-        canvas.selection = nil
+    @objc func tap() {
+        guard canvas.selection == nil else {
+            canvas.selection = nil
+            return
+        }
+        tapped()
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
@@ -186,35 +195,40 @@ final class KeyInputView: UIView, UIKeyInput {
     }
 }
 
-/// KeyRow is the row of keys the software keyboard lacks, scrolled sideways: the keyboard toggle, esc, tab, shift-tab,
-/// ^C and the arrows, then return, ctrl and paste.
+/// KeyRow is one row of the keys the software keyboard lacks, sized to fit with no scrolling: the keyboard toggle, esc,
+/// tab, ^C, the arrow key (drag on it, `ArrowPad`), return, and a menu with shift-tab, ctrl and paste.
 struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
+    @State private var arrows: ArrowPad?
+    @GestureState private var holding = false
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
-                button("esc") { screen.input.key(.escape) }
-                button("tab") { screen.input.key(.tab) }
-                button("⇧tab") { screen.input.key(.shiftTab) }
-                button("^C") { screen.input.key(.ctrl("c")) }
-                button("left", system: "arrow.left") { screen.input.key(.left) }
-                button("up", system: "arrow.up") { screen.input.key(.up) }
-                button("down", system: "arrow.down") { screen.input.key(.down) }
-                button("right", system: "arrow.right") { screen.input.key(.right) }
-                button("return", system: "return") { screen.input.key(.enter) }
-                button("ctrl") { screen.input.ctrlLatched.toggle() }
-                    .background(screen.input.ctrlLatched ? Color.accentColor.opacity(0.4) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                button("paste", system: "doc.on.clipboard") {
+        HStack(spacing: 6) {
+            button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
+            button("esc") { screen.input.key(.escape) }
+            button("tab") { screen.input.key(.tab) }
+            button("^C") { screen.input.key(.ctrl("c")) }
+            arrowKey
+            button("return", system: "return") { screen.input.key(.enter) }
+            Menu {
+                Button("⇧tab") { screen.input.key(.shiftTab) }
+                Toggle("ctrl", isOn: Binding(get: { screen.input.ctrlLatched }, set: { screen.input.ctrlLatched = $0 }))
+                Button("Paste", systemImage: "doc.on.clipboard") {
                     if let text = UIPasteboard.general.string { screen.input.paste(text) }
                 }
+            } label: {
+                KeyFace(pressed: screen.input.ctrlLatched) { Image(systemName: "ellipsis") }
             }
-            .padding(.horizontal, 8)
+            .accessibilityLabel("more keys")
+            .accessibilityIdentifier("key-more")
         }
+        .padding(.horizontal, 8)
         .frame(height: 40)
         .disabled(!screen.open)
+        .onAppear { arrows = arrows ?? ArrowPad(send: { [screen] in screen.input.key($0) }, isOpen: { [screen] in screen.open }) }
+        .onDisappear { arrows?.end() }
+        .onChange(of: screen.open) { if !screen.open { arrows?.end() } }
         .alert("Not pasted", isPresented: Binding(get: { screen.pasteRefused }, set: { screen.pasteRefused = $0 })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -222,16 +236,66 @@ struct KeyRow: View {
         }
     }
 
+    private var arrowKey: some View {
+        KeyFace(pressed: arrows?.direction != nil) { Image(systemName: Self.arrowSymbol(arrows?.direction)) }
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($holding) { _, held, _ in held = true }
+                .onChanged { arrows?.drag($0.translation) }
+                .onEnded { _ in arrows?.end() })
+            // GestureState resets on cancellation as well as on the end, which onEnded alone misses
+            .onChange(of: holding) { if !holding { arrows?.end() } }
+            .accessibilityElement()
+            .accessibilityLabel("arrows")
+            .accessibilityHint("drag toward an arrow")
+            .accessibilityAction(named: "up") { screen.input.key(.up) }
+            .accessibilityAction(named: "down") { screen.input.key(.down) }
+            .accessibilityAction(named: "left") { screen.input.key(.left) }
+            .accessibilityAction(named: "right") { screen.input.key(.right) }
+            .accessibilityIdentifier("key-arrows")
+    }
+
+    static func arrowSymbol(_ direction: PaneKey?) -> String {
+        switch direction {
+        case .up: "arrow.up"
+        case .down: "arrow.down"
+        case .left: "arrow.left"
+        case .right: "arrow.right"
+        default: "arrow.up.and.down.and.arrow.left.and.right"
+        }
+    }
+
     private func button(_ title: String, system: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
+            KeyFace(pressed: false) {
                 if let system { Image(systemName: system) } else { Text(title).font(.system(.callout, design: .monospaced)) }
             }
-            .frame(minWidth: 36, minHeight: 32)
-            .padding(.horizontal, 4)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(KeyPress())
         .accessibilityLabel(title)
         .accessibilityIdentifier("key-\(title)")
+    }
+}
+
+/// KeyFace is the look every key in the row shares: an equal share of the row's width, the tint on a filled rounded key.
+private struct KeyFace<Content: View>: View {
+    let pressed: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .foregroundStyle(.tint)
+            .background(pressed ? AnyShapeStyle(Color.accentColor.opacity(0.4)) : AnyShapeStyle(.fill.tertiary),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+    }
+}
+
+/// KeyPress dims a key while it is held.
+private struct KeyPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.5 : 1)
     }
 }

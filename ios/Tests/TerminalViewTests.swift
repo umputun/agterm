@@ -20,6 +20,20 @@ struct TerminalViewTests {
         #expect(grids == ["\(fit.cols)x\(fit.rows)"])
     }
 
+    @Test func aTapAsksForTheKeyboardUnlessItClearsASelection() {
+        let host = TerminalHost()
+        var asked = 0
+        host.tapped = { asked += 1 }
+
+        host.canvas.selection = TerminalSelection(anchor: .init(x: 0, y: 0), end: .init(x: 2, y: 0))
+        host.tap()
+        #expect(asked == 0)
+        #expect(host.canvas.selection == nil)
+
+        host.tap()
+        #expect(asked == 1)
+    }
+
     @Test func copyTakesTheSelectionAsTheMenuOpenedWhenOutputScrollsItAway() {
         let host = TerminalHost()
         let terminal = VTerminal(cols: 20, rows: 3)

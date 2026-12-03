@@ -23,8 +23,9 @@ struct PaneView: View {
                     .accessibilityIdentifier("pane-reconnecting")
             }
             ZStack {
-                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen) { pane.grid(cols: $0, rows: $1) }
-                    .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
+                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen, showKeyboard: { if pane.inputOpen { keyboard = true } },
+                             grid: { pane.grid(cols: $0, rows: $1) })
+                .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                 if pane.phase == .opening { ProgressView().controlSize(.large) }
                 if let card { card.padding() }
                 if let ask = pane.ask {
