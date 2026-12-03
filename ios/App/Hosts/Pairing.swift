@@ -114,6 +114,9 @@ final class Pairing {
             parent = try await SSHParent.connect(to: target, key: invite, check: check, deadline: timing.connect, sleep: timing.sleep)
         } catch LinkError.keyRefused {
             return false
+        } catch LinkError.closed where verifiedHostKey != nil {
+            // a host at MaxAuthTries 1 drops a refused login; the iPhone's own key decides, pinned as before
+            return false
         }
         verifiedHostKey = parent.hostKey
         guard let command = RemoteCommand(argv: ["ssh", "-T", code.host, "agtermctl phone redeem"]) else {

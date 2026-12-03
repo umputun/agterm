@@ -94,7 +94,7 @@ struct Phone: ParsableCommand {
             output(qr.joined(separator: "\n"))
             if showCode { output(code.url) }
             output("""
-            Scan this with the agterm app on your iPhone: Hosts, then +.
+            Scan this with the agterm app on your iPhone: tap Add a host.
             It connects to \(code.host) port \(code.port) as \(code.user).
             Anyone who scans it before \(Self.clock(invite.expires)) can log in as \(code.user); the first phone uses it up. \
             Ctrl-C cancels it.

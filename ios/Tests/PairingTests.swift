@@ -142,6 +142,26 @@ struct PairingTests {
         #expect(store.hosts.isEmpty)
     }
 
+    // sshd at MaxAuthTries 1 drops the connection where it would refuse the spent code
+    @Test func retryTriesTheIPhonesKeyWhenTheHostDropsTheSpentCodesLogin() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey]) { TestSSHServer.Reply.redeemed($0) ?? .exit(stdout: "", status: 127) }
+        defer { server.stop() }
+        let pairing = pairing(code(server))
+        pairing.start()
+        #expect(await eventually { pairing.state == .keyRefused })
+        let asked = server.seen.authRequests
+        server.accept([invitePublicKey, keys.publicKey])
+        server.holdAuth()
+
+        pairing.start()
+        #expect(await eventually { server.seen.authRequests > asked })
+        server.dropConnections()
+        server.releaseAuth()
+
+        #expect(await eventually { if case .paired = pairing.state { true } else { false } })
+        #expect(server.seen.authenticated.last == String(openSSHPublicKey: keys.publicKey))
+    }
+
     @Test func aDeclinedFaceIDSendsNoRedeem() async throws {
         let server = try TestSSHServer(accept: [invitePublicKey, keys.publicKey]) { TestSSHServer.Reply.redeemed($0) ?? .exit(stdout: "", status: 127) }
         defer { server.stop() }
