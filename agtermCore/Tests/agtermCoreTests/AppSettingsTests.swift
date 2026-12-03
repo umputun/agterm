@@ -602,6 +602,18 @@ struct AppSettingsTests {
         #expect(legacy.terminalInputSource == nil)
     }
 
+    @Test func inputSourceModeDefaultsToLockResolvesTolerantlyAndIsNotAGhosttyKey() throws {
+        #expect(AppSettings().effectiveInputSourceMode == .lock)
+        let settings = AppSettings(inputSourceMode: InputSourceMode.switchOnFocus.rawValue)
+        #expect(settings.ghosttyConfigLines() == AppSettings().ghosttyConfigLines())
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.effectiveInputSourceMode == .switchOnFocus)
+        #expect(AppSettings(inputSourceMode: "bogus").effectiveInputSourceMode == .lock)
+        let legacy = try JSONDecoder().decode(AppSettings.self, from: Data(#"{ "terminalInputSource": "com.apple.keylayout.US" }"#.utf8))
+        #expect(legacy.effectiveInputSourceMode == .lock)
+        #expect(InputSourceMode.allCases.map(\.displayName) == ["Lock", "Switch on focus"])
+    }
+
     @Test func linkOpenModeDefaultsToBrowserResolvesTolerantlyAndIsNotAGhosttyKey() throws {
         #expect(AppSettings().effectiveLinkOpenMode == .browser)
         #expect(AppSettings(linkOpenMode: "overlay").ghosttyConfigLines() == AppSettings().ghosttyConfigLines())

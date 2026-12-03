@@ -682,7 +682,7 @@ private struct KeyMappingSettingsView: View {
     var body: some View {
         Form {
             Section("Keyboard Layout") {
-                Picker("Lock in agterm", selection: terminalInputSource) {
+                Picker("Layout in agterm", selection: terminalInputSource) {
                     Text("Off").tag(String?.none)
                     ForEach(inputSources, id: \.id) { source in
                         Text(source.name).tag(String?.some(source.id))
@@ -694,6 +694,13 @@ private struct KeyMappingSettingsView: View {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     enabledInputSources = TerminalInputSource.enabledSources()
                 }
+                Picker("Mode", selection: inputSourceMode) {
+                    ForEach(InputSourceMode.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .disabled(model.settings.terminalInputSource == nil)
+                .accessibilityIdentifier("settings-input-source-mode")
             }
 
             Section("Config Directory") {
@@ -782,6 +789,11 @@ private struct KeyMappingSettingsView: View {
     private var terminalInputSource: Binding<String?> {
         Binding(get: { model.settings.terminalInputSource },
                 set: { model.setTerminalInputSource($0) })
+    }
+
+    private var inputSourceMode: Binding<InputSourceMode> {
+        Binding(get: { model.settings.effectiveInputSourceMode },
+                set: { model.setInputSourceMode($0) })
     }
 
     private var hooksDiagnosticsSummary: String {

@@ -94,6 +94,22 @@ public enum SessionInfoDisplay: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// How the keyboard layout lock treats a layout switch made while agterm has the keyboard: `lock` switches
+/// straight back, `switchOnFocus` leaves it until agterm loses the keyboard. Raw-stored, resolved by
+/// `effectiveInputSourceMode`.
+public enum InputSourceMode: String, Codable, Sendable, CaseIterable {
+    case lock
+    case switchOnFocus
+
+    /// displayName is the Settings picker's label for the value.
+    public var displayName: String {
+        switch self {
+        case .lock: "Lock"
+        case .switchOnFocus: "Switch on focus"
+        }
+    }
+}
+
 /// Where a clicked web link from terminal output opens: the system `browser`, or a session web overlay at
 /// full size (`overlay`), 95%, 75% or 50%. App-wide. Raw-stored, resolved by `effectiveLinkOpenMode`.
 public enum LinkOpenMode: String, Codable, Sendable, CaseIterable {
@@ -489,10 +505,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var sidebarDensity: String?
     /// Raw `LinkOpenMode`; nil = browser. Resolved by `effectiveLinkOpenMode`.
     public var linkOpenMode: String?
-    /// terminalInputSource is the keyboard input source id held while an agterm window has the keyboard;
+    /// terminalInputSource is the keyboard input source id selected while an agterm window has the keyboard;
     /// nil = off.
     /// `InputSourceLock` owns when it is selected and restored.
     public var terminalInputSource: String?
+    /// Raw `InputSourceMode`; nil = lock. Resolved by `effectiveInputSourceMode`.
+    public var inputSourceMode: String?
     /// htmlOverlayZoom is the page zoom every HTML overlay shows at, nil for actual size; read it through
     /// `effectiveHtmlOverlayZoom`.
     public var htmlOverlayZoom: Double?
@@ -529,7 +547,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 autoHideSidebarInactiveWindows: Bool? = nil, flaggedViewLayout: String? = nil,
                 linkOpenMode: String? = nil, terminalInputSource: String? = nil,
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
-                sidebarDensity: String? = nil) {
+                sidebarDensity: String? = nil, inputSourceMode: String? = nil) {
+        self.inputSourceMode = inputSourceMode
         self.sessionInfoDisplay = sessionInfoDisplay
         self.sidebarDensity = sidebarDensity
         self.fontFamily = fontFamily
@@ -632,6 +651,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// The resolved flagged-view layout: the explicit `flaggedViewLayout` when a KNOWN raw value, else `flat`.
     public var effectiveFlaggedViewLayout: FlaggedViewLayout {
         flaggedViewLayout.flatMap(FlaggedViewLayout.init(rawValue:)) ?? .flat
+    }
+
+    /// The resolved keyboard layout lock mode: the explicit `inputSourceMode` when a KNOWN raw value, else `lock`.
+    public var effectiveInputSourceMode: InputSourceMode {
+        inputSourceMode.flatMap(InputSourceMode.init(rawValue:)) ?? .lock
     }
 
     /// The resolved link-open mode: the explicit `linkOpenMode` when a KNOWN raw value, else `browser`.

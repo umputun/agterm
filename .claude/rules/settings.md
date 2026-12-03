@@ -113,7 +113,7 @@ paths:
   Notifications holds banner/badge/badge reset/attention/bounce/sound. Agent Status holds colors/shapes, sound,
   status reset, Navigation (attention-includes-active, attention-across-windows, auto-follow), and Reset,
   and must not scroll:
-  `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout lock,
+  `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout and its mode,
   config directory, diagnostics, and Reload.
 - Every change that adds or moves a Settings control checks that its tab does not scroll: scroll the
   tab's last control and require it not to move, as `assertGeneralTabFits` does, and look at the tab.
@@ -328,7 +328,7 @@ paths:
 - `terminalInputSource` is a macOS input source id, nil = off. `InputSourceLock` in `agtermCore` decides and
   `TerminalInputSource` is the only caller of Text Input Source selection: it selects the id while agterm
   is active and any of its windows is key, whatever holds first responder there (terminals, pages, palettes,
-  ask dialogs, rename fields, Settings, alerts), reselects on every source-change notification, and
+  ask dialogs, rename fields, Settings, alerts), in `lock` reselects on every source-change notification, and
   restores the earlier source otherwise and in `applicationWillTerminate`.
   One app-wide rule, because a responder-scoped lock released in some text fields and not others.
   Key window alone is not enough: a long-running instance was measured enforcing over other apps with
@@ -337,9 +337,14 @@ paths:
   alongside key-window ones. The source-change notification reaches agterm while it is inactive and another
   app is frontmost (measured), so the observer needs no suspension override.
   Selection is system-wide and macOS restores nothing itself (measured with the per-document input source
-  option off), so a crash leaves the id selected; never persist the baseline to restore at the next
+  option off), so a crash leaves the current source selected; never persist the baseline to restore at the next
   launch, which would overwrite a later choice made elsewhere.
-  Deliberate control exemption, like `newSessionPlacement`: no command sets or reads it.
+  `inputSourceMode` is a raw `InputSourceMode`, nil = `lock`, set on `InputSourceLock.mode` with the id.
+  `switchOnFocus` selects the id on entry and when the configured id changes (`engagedTarget`), leaves
+  manual switches alone, and restores the earlier source when agterm loses the keyboard, as `lock` does. A refused selection keeps that
+  span in switch mode, since the earlier source is still owed, and drops it in lock mode, which retries.
+  Its `Mode` picker sits under the layout picker and is disabled while the layout is Off.
+  Deliberate control exemption, like `newSessionPlacement`: no command sets or reads either.
 - `linkOpenMode` is raw `LinkOpenMode`, nil = `browser`, read through `effectiveLinkOpenMode` at each link
   click; nothing renders from it. Its picker sits in the General tab's Mouse section, and
   `testLinkOpenModePickerPersists` runs the same fit check. The control catalog carries it as
