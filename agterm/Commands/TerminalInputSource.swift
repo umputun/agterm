@@ -8,12 +8,12 @@ struct KeyboardInputSource: Equatable {
     let name: String
 }
 
-/// TerminalInputSource holds the configured keyboard input source while any agterm window has the keyboard
+/// TerminalInputSource selects the configured keyboard input source while any agterm window has the keyboard
 /// and puts the earlier one back when none does. The only owner of Text Input Source selection in the app;
-/// `InputSourceLock` decides, this performs.
+/// `InputSourceLock` decides, including whether a switch made in agterm is reverted, and this performs.
 ///
 /// Selection is system-wide, so the restore is what keeps other applications on the user's own source.
-/// A crash or a force quit runs no restore and leaves the configured source selected.
+/// A crash or a force quit runs no restore and leaves the current source selected.
 @MainActor
 final class TerminalInputSource {
     static let shared = TerminalInputSource()
@@ -35,9 +35,11 @@ final class TerminalInputSource {
                  NSNotification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String)])
     }
 
-    /// setTarget takes the configured source id, nil for off, and applies it to the current focus at once.
-    func setTarget(_ id: String?) {
+    /// setTarget takes the configured source id, nil for off, and the lock mode, and applies both to the
+    /// current focus at once.
+    func setTarget(_ id: String?, mode: InputSourceMode) {
         target = id
+        lock.mode = mode
         refresh()
     }
 

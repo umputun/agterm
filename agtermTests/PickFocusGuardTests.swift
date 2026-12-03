@@ -32,8 +32,7 @@ final class PickFocusGuardTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         fixture.actions.renameActiveSession()
         XCTAssertTrue(fixture.actions.renamePending)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.7))
-        XCTAssertFalse(fixture.actions.renamePending)
+        XCTAssertTrue(waitUntil { !fixture.actions.renamePending }, "the rename-pending window should time out")
         let editor = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
         let field = try XCTUnwrap(editor.delegate as? NSTextField)
         let rename = try XCTUnwrap(field.delegate as? SidebarRenameController)
@@ -359,5 +358,14 @@ final class PickFocusGuardTests: XCTestCase {
         WindowRegistry.shared.register(windowID, window: window)
         registeredWindows[windowID] = window
         return window
+    }
+
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while !condition() {
+            guard Date() < deadline else { return false }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        return true
     }
 }

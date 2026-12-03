@@ -429,6 +429,15 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   request, and the request can reach the held dispatcher before WebKit publishes the page title.
 - **Fix.** The test waits for `W` before releasing the reply; it then passed 80 of 80 alone.
 
+### `PickFocusGuardTests.testSearchClosePreservesLiveSidebarRenameAfterPendingTimeout`
+
+- **Symptom.** `XCTAssertFalse failed` on `renamePending` right after the rename starts.
+- **Runs.** Local only, one full `make test-app` on 2026-12-03; it passed alone.
+- **Cause, demonstrated.** The test spun the run loop 0.7 s for the 0.6 s rename-pending timer, so a main thread held
+  more than 100 ms left the flag set. A main-queue block sleeping 0.3 s from 0.5 s after the rename failed the old
+  wait.
+- **Fix.** The test waits up to 5 s for `renamePending` to clear; with the same block it passed.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.

@@ -100,6 +100,42 @@ final class SettingsUITests: XCTestCase {
                       "the default 'On first key' should remove statusReset from settings.json")
     }
 
+    func testInputSourceModePickerPersistsAndTheKeyMappingTabFits() throws {
+        let mode = settingsControl(tab: "Key Mapping", control: "settings-input-source-mode")
+        XCTAssertFalse(mode.isEnabled, "the mode picker should be disabled while no layout is chosen")
+
+        app.terminate()
+        let seeded = #"{ "terminalInputSource": "com.umputun.agterm.uitest.unavailable" }"#
+        try Data(seeded.utf8).write(to: stateDir.appendingPathComponent("settings.json"))
+        app.launchForUITest()
+        XCTAssertTrue(app.staticTexts["session-row"].firstMatch.waitForHittable(timeout: 20), "seeded session should be hittable")
+
+        let picker = settingsControl(tab: "Key Mapping", control: "settings-input-source-mode")
+        XCTAssertTrue(picker.isEnabled, "the mode picker should be enabled once a layout is chosen")
+
+        let last = app.descendants(matching: .any)["settings-hooks-reload"].firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "the Key Mapping tab's last control should exist")
+        let window = app.windows.containing(.any, identifier: "settings-input-source-mode").firstMatch
+        XCTAssertLessThanOrEqual(last.frame.maxY, window.frame.maxY, "the Key Mapping tab's last control should be on screen")
+        let before = last.frame.minY
+        last.scroll(byDeltaX: 0, deltaY: -80)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(last.frame.minY, before, accuracy: 0.5, "the Key Mapping tab should not scroll")
+        picker.click()
+        let switchOnFocus = app.menuItems["Switch on focus"]
+        XCTAssertTrue(switchOnFocus.waitForExistence(timeout: 5), "the mode picker should offer 'Switch on focus'")
+        switchOnFocus.click()
+        XCTAssertTrue(poll { self.settingsValue("inputSourceMode") == "switchOnFocus" },
+                      "selecting 'Switch on focus' should persist inputSourceMode=switchOnFocus to settings.json")
+
+        picker.click()
+        let lock = app.menuItems["Lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout: 5), "the mode picker should offer 'Lock'")
+        lock.click()
+        XCTAssertTrue(poll { self.settingsObject()?["inputSourceMode"] == nil },
+                      "the default 'Lock' should remove inputSourceMode from settings.json")
+    }
+
     // a grouped Form scrolls, so an overflowing tab still reports every control as hittable, and its last
     // text can sit inside the window while the section's bottom inset does not. Scrolling is the only
     // direct measure: content that fits does not move.

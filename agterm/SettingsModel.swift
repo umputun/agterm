@@ -75,7 +75,7 @@ final class SettingsModel {
         applyFlaggedViewLayout()
         GhosttyApp.shared.setSessionInfoDisplay(settings.effectiveSessionInfoDisplay)
         applyHtmlOverlayZoom()
-        TerminalInputSource.shared.setTarget(settings.terminalInputSource)
+        TerminalInputSource.shared.setTarget(settings.terminalInputSource, mode: settings.effectiveInputSourceMode)
         ensureStarterKeymap()
         loadKeymap()
         ensureStarterHooks()
@@ -292,13 +292,20 @@ final class SettingsModel {
         persistAndApply()
     }
 
-    /// setTerminalInputSource persists the keyboard input source held while an agterm window has the
+    /// setTerminalInputSource persists the keyboard input source selected while an agterm window has the
     /// keyboard, nil for off, and applies it at once.
     func setTerminalInputSource(_ id: String?) {
         guard id != settings.terminalInputSource else { return }
         settings.terminalInputSource = id
         try? save()
-        TerminalInputSource.shared.setTarget(id)
+        TerminalInputSource.shared.setTarget(id, mode: settings.effectiveInputSourceMode)
+    }
+
+    func setInputSourceMode(_ mode: InputSourceMode) {
+        guard mode != settings.effectiveInputSourceMode else { return }
+        settings.inputSourceMode = mode == .lock ? nil : mode.rawValue
+        try? save()
+        TerminalInputSource.shared.setTarget(settings.terminalInputSource, mode: mode)
     }
 
     /// Show or hide one title-bar / sidebar-footer chrome element (an empty result maps back to nil so
