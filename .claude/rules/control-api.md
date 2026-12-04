@@ -262,7 +262,7 @@ renumbering. Do not reintroduce a count anywhere.
   stream's hello or the op's `--window` names (`ControlServer+MacCatalog`); an `opID` request never reaches a Mac's
   remote route
 
-`terminfo install` is a CLI-only command with no protocol counterpart, one of the four exemptions from the
+`terminfo install` is a CLI-only command with no protocol counterpart, one of the local-only exemptions from the
 protocol/dispatcher contract: it runs `infocmp` and `ssh` locally and never opens the socket, so there is
 nothing for the app to dispatch or read back. `TerminfoInstall` in `agtermCore` owns the argv and the
 pipeline; the CLI owns the typed option surface, deliberately narrower than ssh's so `-G`, `-N`, `-n` and
@@ -289,7 +289,11 @@ over injectable effects, and no archive bytes are sent to the host until the tar
 run by the viewing Mac over ssh (`RemoteSession.pasteReceiveCommand`); [[libghostty]] owns the bundle and
 staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a remote pane waits on that copy.
 
-`session wait` is not a fifth exemption but a client-side composite, like `overlay open --block`: it
+`keymap check FILE` is another. It runs `parseKeymap`, the app's only source of keymap diagnostics, on the named
+file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
+a missing file fails: the path was named, so a typo must not read as a clean keymap.
+
+`session wait` is not an exemption but a client-side composite, like `overlay open --block`: it
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
 `session.wait` command and nothing new to read back. It cannot be a server command: the inline accept loop
 would hold the very status writes it waits for. It anchors the cursor BEFORE reading the tree, so a status

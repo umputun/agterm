@@ -2207,6 +2207,12 @@ HTML page the page's own session. `result.id` is that session. Ok means the proc
 command is detached, so its exit status and output are not reported, though a command with `--error-hud`
 still shows its panel. An unknown name answers `no custom command named NAME`.
 
+`agtermctl keymap check FILE` — validate a keymap file with the parser agterm uses, without loading it.
+It never opens the socket and needs no running app, so a change can be checked before it replaces
+`keymap.conf`. Prints each diagnostic as `line N: message` (a whole-file one without the number), or `ok`;
+exits 1 on any diagnostic and when FILE is missing, unreadable or not UTF-8. `ok` means this CLI's parser
+accepts the file: a chord the menu bar does not carry still shows only in `keymap list`.
+
 `agtermctl keymap list` — the read side of `keymap.reload`. App-global, no target and no args. Returns
 `result.keymap`:
 

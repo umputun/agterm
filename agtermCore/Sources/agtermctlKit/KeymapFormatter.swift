@@ -43,11 +43,7 @@ extension SocketClient {
         }
         if !keymap.diagnostics.isEmpty {
             lines.append(contentsOf: ["", "diagnostics:"])
-            // line 0 is the whole-file / cross-section sentinel, not a real line — drop the number
-            // rather than sending the reader looking for it, matching SettingsView.diagnosticLine.
-            lines.append(contentsOf: keymap.diagnostics.map {
-                $0.line > 0 ? "    line \($0.line): \($0.message)" : "    \($0.message)"
-            })
+            lines.append(contentsOf: keymap.diagnostics.map { "    " + diagnosticLine(line: $0.line, message: $0.message) })
         }
         if let menu = keymap.menu {
             lines.append(contentsOf: ["", "menu:"])
@@ -59,5 +55,10 @@ extension SocketClient {
             })
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// diagnosticLine drops the number of line 0, the whole-file sentinel, as SettingsView.diagnosticLine does.
+    static func diagnosticLine(line: Int, message: String) -> String {
+        line > 0 ? "line \(line): \(message)" : message
     }
 }

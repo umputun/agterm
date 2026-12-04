@@ -1275,7 +1275,7 @@ command &quot;Deploy&quot;               ./deploy.sh
 global-hotkey ctrl+opt+space
 # your own viewer for ⌘-clicked files
 open *.md  glow-page.sh &quot;$AGT_PATH&quot;</code></pre>
-<p><strong>Editing.</strong> File ▸ Edit Keymap… (also in the action palette) opens the file in a 95% overlay running <code>$VISUAL</code> or <code>$EDITOR</code> (vi if neither is set) and reloads it when the editor quits. Apply edits made elsewhere with File ▸ Reload Keymap or <code>agtermctl keymap reload</code>. A bad line never discards the rest: it shows in the diagnostics list in Settings ▸ Key Mapping while the good lines apply.</p>
+<p><strong>Editing.</strong> File ▸ Edit Keymap… (also in the action palette) opens the file in a 95% overlay running <code>$VISUAL</code> or <code>$EDITOR</code> (vi if neither is set) and reloads it when the editor quits. Apply edits made elsewhere with File ▸ Reload Keymap or <code>agtermctl keymap reload</code>. A bad line never discards the rest: it shows in the diagnostics list in Settings ▸ Key Mapping while the good lines apply. To catch it before that, <code>agtermctl keymap check FILE</code> checks a file without loading it, even with agterm not running: it prints each diagnostic, or <code>ok</code>, and exits 1 on any.</p>
 <h3 id="keymap-chords">Chords</h3>
 <ul>
 <li>A chord is modifier words (<code>ctrl</code>, <code>cmd</code>, <code>opt</code>, <code>shift</code>) joined by <code>+</code>, then a base key: a single character, <code>tab</code>, <code>space</code>, <code>return</code>, <code>delete</code>, <code>left</code>, <code>right</code>, <code>up</code>, <code>down</code>, or <code>f1</code> through <code>f20</code>.</li>

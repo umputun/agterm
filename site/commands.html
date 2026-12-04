@@ -4243,6 +4243,23 @@
                 for the <span style="font-family: &quot;JetBrains Mono&quot;, monospace">keymap.conf</span> syntax that sets them.
               </p>
             </div>
+
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl keymap check FILE
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                Check a keymap file for errors without loading it, with the same parser agterm uses. Prints each diagnostic as
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">line N: message</span> (a whole-file one without the number), or
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">ok</span>, and exits 1 on any diagnostic and when
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">FILE</span> is missing, unreadable or not UTF-8.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                It never opens the control socket and needs no running agterm, so a change can be checked before it replaces
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">keymap.conf</span>. A chord the menu bar does not carry still shows only in
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">keymap list</span>.
+              </p>
+            </div>
           </section>
 
           <!-- CONFIG -->
