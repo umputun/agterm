@@ -214,6 +214,18 @@ extension AppStore {
         }
     }
 
+    /// applyRemoteJobProgress applies the origin's write for `job` to the replica showing it, in whichever slot it
+    /// moved to; a job not shown here, a surface not yet realized and a program held at its exit drop it.
+    public func applyRemoteJobProgress(_ progress: PresentationJobProgress, forSession id: UUID, now: Date = Date()) {
+        guard let session = session(withID: id), let slot = session.overlayReplicas.first(where: { $0.replica.job == progress.job }),
+              let surface = slot.pane.map({ session.paneOverlaySurface($0) }) ?? session.overlaySurface,
+              surface.isRealized, !surface.progressToken.isEmpty else { return }
+        guard let state = progress.state else { return clearProgress(token: surface.progressToken, reason: .remove) }
+        let lifetime = min(progress.remaining, ProgressBook.lifetime)
+        guard lifetime > 0, !surface.childExitHeld, let report = PaneProgress(mirroredState: state, percent: progress.percent) else { return }
+        recordProgress(report, token: surface.progressToken, session: session, now: now, lifetime: lifetime)
+    }
+
     public func resizeReplicaOverlay(_ change: PresentationOverlayChange, forSession id: UUID) {
         guard session(withID: id)?.overlayReplica?.job == change.job else { return }
         resizeOverlay(id, sizePercent: change.sizePercent, points: change.points)

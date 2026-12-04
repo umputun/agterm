@@ -53,6 +53,17 @@ struct AppStoreRemotePageTests {
         #expect(AppStore.presentationSource(.replica(path: "/a.png", content: .image(width: 1, height: 1))) == nil)
     }
 
+    @Test func aProgressWriteToAPresentedPageIsRefused() throws {
+        let (session, _) = try origin()
+        #expect(open(session, try url("https://example.com/review/42"), size: 70) == .opened)
+
+        let response = store.writeProgress(ControlProgressWrite(report: .update(PaneProgress(state: .set, percent: 42)), pane: .overlay),
+                                           session: session)
+
+        #expect(response == .failure(ProgressWriteRefusal(message: "no running terminal in overlay")))
+        #expect(presenter.bodies.allSatisfy { if case .jobProgress = $0 { false } else { true } })
+    }
+
     @Test func anImageWithoutItsProbedSizeDoesNotTravel() {
         #expect(AppStore.presentationSource(.image(path: "/a.png")) == nil)
     }

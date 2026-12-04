@@ -61,6 +61,8 @@ public struct RemotePresentationEffects {
     public var companions: @MainActor (PresentationCompanions?) -> Void
     /// progress reports one of the origin's panes as a `session.progress` write left it; a snapshot sends each pane.
     public var progress: @MainActor (PresentationProgress) -> Void
+    /// jobProgress is a `session.progress` write to an overlay job this Mac presents.
+    public var jobProgress: @MainActor (PresentationJobProgress) -> Void
     /// leads is the set of the origin's panes this Mac leads, read whenever the client checks for a change.
     public var leads: @MainActor () -> Set<UUID>
     /// ended reports the origin removed the session for good, or, for an observer, that the origin's hello left out the
@@ -98,6 +100,7 @@ public struct RemotePresentationEffects {
                 mail: @escaping @MainActor (PresentationMail?) -> Void = { _ in },
                 companions: @escaping @MainActor (PresentationCompanions?) -> Void = { _ in },
                 progress: @escaping @MainActor (PresentationProgress) -> Void = { _ in },
+                jobProgress: @escaping @MainActor (PresentationJobProgress) -> Void = { _ in },
                 leads: @escaping @MainActor () -> Set<UUID> = { [] },
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
@@ -130,6 +133,7 @@ public struct RemotePresentationEffects {
         self.mail = mail
         self.companions = companions
         self.progress = progress
+        self.jobProgress = jobProgress
         self.leads = leads
         self.ended = ended
         self.acked = acked
@@ -331,6 +335,7 @@ public final class RemotePresentationClient {
         case .mail(let mail): effects.mail(mail)
         case .companions(let companions): effects.companions(companions)
         case .progress(let progress): effects.progress(progress)
+        case .jobProgress(let progress): effects.jobProgress(progress)
         case .sound(let sound): effects.sound(sound)
         case .ping: send(.ack, on: link)
         // an origin that predates the role answers mirror, and nothing is asked of it

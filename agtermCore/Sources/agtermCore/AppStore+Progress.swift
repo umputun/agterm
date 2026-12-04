@@ -31,8 +31,9 @@ extension AppStore {
             }
             slot = resolved
         }
+        if let reserved = remoteOverlaySlot(slot, in: session) { return sendJobProgress(write.report, to: reserved, slot: slot) }
         guard let token = progressWriteToken(of: session, slot: slot) else {
-            return .failure(ProgressWriteRefusal(message: "no running terminal in \(slot.rawValue)"))
+            return .failure(.noTerminal(slot))
         }
         reportProgress(write.report, token: token, session: session, now: now)
         publishProgressWrite(token: token, slot: slot, session: session, now: now)
@@ -195,4 +196,6 @@ extension Session {
 /// ProgressWriteRefusal is why a `session.progress` write changed nothing.
 public struct ProgressWriteRefusal: Error, Equatable, Sendable {
     public let message: String
+
+    static func noTerminal(_ slot: TerminalZoomSurface) -> Self { Self(message: "no running terminal in \(slot.rawValue)") }
 }

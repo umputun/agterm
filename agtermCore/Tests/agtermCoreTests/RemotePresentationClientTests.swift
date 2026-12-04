@@ -43,6 +43,7 @@ struct RemotePresentationClientTests {
         var companions: [PresentationCompanions?] = []
         var progress: [PresentationProgress] = []
         var order: [String] = []
+        var jobProgress: [PresentationJobProgress] = []
         var sounds: [PresentationSound] = []
         var connections: [RemotePresentationConnection] = []
         var modes: [PresentationMode] = []
@@ -114,6 +115,7 @@ struct RemotePresentationClientTests {
             mail: { recorder.mails.append($0) },
             companions: { recorder.companions.append($0) },
             progress: { recorder.progress.append($0); recorder.order.append("progress") },
+            jobProgress: { recorder.jobProgress.append($0) },
             leads: { recorder.leads },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
@@ -751,6 +753,17 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
 
         #expect(recorder.progress == [left, right, clear])
+    }
+
+    @Test func aJobProgressFrameReachesItsEffect() {
+        let client = makeClient()
+        client.start()
+        let progress = PresentationJobProgress(job: "j", state: "error", percent: nil, remaining: 15)
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil), kinds: [PresentationHub.jobProgressKind])
+
+        transport.deliver(line(.jobProgress(progress), rev: 2))
+
+        #expect(recorder.jobProgress == [progress])
     }
 
     // a pane held at its exit drops the new shell's report until the respawn effect replaces it

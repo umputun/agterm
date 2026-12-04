@@ -854,6 +854,70 @@ struct AppStoreRemoteOverlayTests {
         #expect(!session.overlayActive)
     }
 
+    private func writeProgress(_ session: Session, _ report: ProgressReport, pane: TerminalZoomSurface = .overlay)
+        -> Result<TerminalZoomSurface, ProgressWriteRefusal> {
+        store.writeProgress(ControlProgressWrite(report: report, pane: pane), session: session)
+    }
+
+    private var jobProgress: [PresentationJobProgress] {
+        presenter.bodies.compactMap { if case .jobProgress(let progress) = $0 { progress } else { nil } }
+    }
+
+    @Test(arguments: [(nil, .overlay), (.left, .overlayLeft), (.right, .overlayRight)] as [(OverlayPane?, TerminalZoomSurface)])
+    func aWriteToAPresentedJobIsQueuedToItsPresenterAndRecordedNowhereHere(pane: OverlayPane?, slot: TerminalZoomSurface) throws {
+        let (session, _) = try origin(split: true, kinds: [PresentationHub.jobProgressKind])
+        realizeSplit(session)
+        let job = try job(of: open(session, pane: pane))
+
+        #expect(writeProgress(session, .update(PaneProgress(state: .set, percent: 42)), pane: slot) == .success(slot))
+        #expect(writeProgress(session, .remove, pane: slot) == .success(slot))
+
+        #expect(jobProgress == [PresentationJobProgress(job: job, state: "set", percent: 42, remaining: ProgressBook.lifetime),
+                                PresentationJobProgress(job: job, state: nil, percent: nil, remaining: 0)])
+        #expect(store.controlTree().workspaces.flatMap(\.sessions).allSatisfy { $0.progress == nil })
+        jobs.finish(job, .canceled)
+    }
+
+    @Test func aPresenterThatPredatesTheKindIsToldSo() throws {
+        let (session, _) = try origin()
+        let job = try job(of: open(session))
+
+        #expect(writeProgress(session, .update(PaneProgress(state: .pause, percent: nil)))
+            == .failure(ProgressWriteRefusal(message: "the Mac showing this overlay is too old for this")))
+        #expect(jobProgress.isEmpty)
+        jobs.finish(job, .canceled)
+    }
+
+    @Test func aPresenterWhoseStreamDropsTheFrameIsGone() throws {
+        let (session, _) = try origin(kinds: [PresentationHub.jobProgressKind])
+        let job = try job(of: open(session))
+        presenter.stalls = true
+
+        #expect(writeProgress(session, .update(PaneProgress(state: .pause, percent: nil)))
+            == .failure(ProgressWriteRefusal(message: OverlayResultError.viewerGone)))
+        jobs.finish(job, .canceled)
+    }
+
+    @Test func aJobHeldForAViewerToComeHasNoPresenter() throws {
+        let (headless, session) = headlessOrigin()
+        let job = try job(of: headlessOpen(headless, session, pane: .left))
+
+        #expect(headless.writeProgress(ControlProgressWrite(report: .remove, pane: .overlayLeft), session: session)
+            == .failure(ProgressWriteRefusal(message: OverlayResultError.viewerGone)))
+        jobs.finish(job, .canceled)
+    }
+
+    @Test func aJobThatEndedUnderItsHeldSurfaceIsRefusedThoughItsPresenterStays() throws {
+        let (session, _) = try origin(kinds: [PresentationHub.jobProgressKind])
+        let job = try job(of: open(session, wait: true))
+        jobs.finish(job, .exited(0))
+        #expect(session.remoteOverlays.slot(nil)?.ended == true)
+
+        #expect(writeProgress(session, .update(PaneProgress(state: .set, percent: 42)))
+            == .failure(ProgressWriteRefusal(message: "no running terminal in overlay")))
+        #expect(jobProgress.isEmpty)
+    }
+
     private func realizeSplit(_ session: Session) {
         session.surface = SpySurface(paneToken: "primary")
         session.splitSurface = SpySurface(paneToken: "split")

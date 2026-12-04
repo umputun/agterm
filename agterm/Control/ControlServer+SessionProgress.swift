@@ -24,4 +24,9 @@ extension ControlServer {
         guard progressBarsOn() else { return }
         library.store(forSession: id)?.applyRemoteProgress(progress, forSession: id)
     }
+
+    func applyRemoteJobProgress(_ progress: PresentationJobProgress, forSession id: UUID) {
+        guard progressBarsOn() else { return }
+        library.store(forSession: id)?.applyRemoteJobProgress(progress, forSession: id)
+    }
 }

@@ -472,6 +472,15 @@ struct PresentationFramesTests {
         #expect(PresentationHub.supportedKinds.contains(PresentationHub.progressKind))
     }
 
+    @Test @MainActor func aJobProgressFrameRoundTripsUnderItsOwnKind() throws {
+        let progress = PresentationJobProgress(job: "j-1", state: "set", percent: 42, remaining: 15)
+        let line = try PresentationCodec.encode(PresentationFrame(gen: 1, rev: 2, body: .jobProgress(progress)))
+
+        #expect(String(decoding: line, as: UTF8.self).contains(#""kind":"job.progress""#))
+        #expect(try PresentationCodec.decode(line.dropLast()).body == .jobProgress(progress))
+        #expect(PresentationHub.supportedKinds.contains(PresentationHub.jobProgressKind))
+    }
+
     @Test func aProgressFrameWithAStateThisBuildDoesNotKnowStillDecodes() throws {
         let pane = UUID()
         let line = Data(#"{"kind":"progress","gen":1,"rev":2,"progress":{"pane":"\#(pane.uuidString)","state":"warning","remaining":9}}"#.utf8)

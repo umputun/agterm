@@ -83,10 +83,13 @@ public final class PresentationHub {
                                         overlayPointsKind, pageContentKind, pageDocumentKind, pagePdfKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
-                                        leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind]
+                                        leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
+                                        jobProgressKind]
                                         + pageKinds + pickKinds
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
+    /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
+    public static let jobProgressKind = "job.progress"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
     /// endedKind is a viewer's capability of taking `ended`, the origin's word that the session is gone for good.

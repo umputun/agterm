@@ -26,6 +26,7 @@ extension PresentationFrame: Codable {
         case "mail": body = .mail(try container.decode(PresentationMail.self, forKey: .mail))
         case "companions": body = .companions(try container.decode(PresentationCompanions.self, forKey: .companions))
         case "progress": body = .progress(try container.decode(PresentationProgress.self, forKey: .progress))
+        case "job.progress": body = .jobProgress(try container.decode(PresentationJobProgress.self, forKey: .progress))
         case "sound": body = .sound(try container.decode(PresentationSound.self, forKey: .sound))
         case "presenter.acquire": body = .presenterAcquire
         case "presenter.granted": body = .presenterGranted
@@ -84,6 +85,7 @@ extension PresentationFrame: Codable {
         case .mail(let mail): try container.encode(mail, forKey: .mail)
         case .companions(let companions): try container.encode(companions, forKey: .companions)
         case .progress(let progress): try container.encode(progress, forKey: .progress)
+        case .jobProgress(let progress): try container.encode(progress, forKey: .progress)
         case .sound(let sound): try container.encode(sound, forKey: .sound)
         case .askRequest(let ask): try container.encode(ask, forKey: .ask)
         case .askResolve(let answer): try container.encode(answer, forKey: .ask)

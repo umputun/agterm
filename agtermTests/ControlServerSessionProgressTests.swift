@@ -1,6 +1,6 @@
 import XCTest
 @testable import agterm
-import agtermCore
+@testable import agtermCore
 
 @MainActor
 final class ControlServerSessionProgressTests: XCTestCase {
@@ -106,6 +106,23 @@ final class ControlServerSessionProgressTests: XCTestCase {
         fix.server.progressBarsOn = { true }
         fix.server.applyRemoteProgress(report, forSession: row.id)
         XCTAssertEqual(rowBar(), [ControlPaneProgress(pane: "left", state: "set", percent: 42)])
+    }
+
+    func testAJobWriteReachesThePresentedOverlayOnlyWhileProgressBarsAreOn() throws {
+        let fix = try fixture()
+        let overlay = UUID()
+        XCTAssertTrue(fix.store.openOverlay(fix.session.id, command: "ssh buildbox run-job j"))
+        fix.session.overlaySurface = RealizedSurface(overlay)
+        fix.session.setOverlayReplica(OverlayReplica(job: "j"), pane: nil)
+        let write = PresentationJobProgress(job: "j", state: "set", percent: 42, remaining: 15)
+
+        fix.server.progressBarsOn = { false }
+        fix.server.applyRemoteJobProgress(write, forSession: fix.session.id)
+        XCTAssertNil(fix.store.progressBook.current(overlay.uuidString))
+
+        fix.server.progressBarsOn = { true }
+        fix.server.applyRemoteJobProgress(write, forSession: fix.session.id)
+        XCTAssertEqual(fix.store.progressBook.current(overlay.uuidString)?.progress, PaneProgress(state: .set, percent: 42))
     }
 
     private struct Fixture {

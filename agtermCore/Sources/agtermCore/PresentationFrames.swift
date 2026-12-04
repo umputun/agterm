@@ -667,6 +667,22 @@ public struct PresentationInfo: Codable, Equatable, Sendable {
     }
 }
 
+/// PresentationJobProgress is a `session.progress` write to an overlay slot whose job a presenter shows, with the
+/// same fields as `PresentationProgress` but addressed by job.
+public struct PresentationJobProgress: Codable, Equatable, Sendable {
+    public var job: String
+    public var state: String?
+    public var percent: Int?
+    public var remaining: Double
+
+    public init(job: String, state: String?, percent: Int?, remaining: Double) {
+        self.job = job
+        self.state = state
+        self.percent = percent
+        self.remaining = remaining
+    }
+}
+
 /// PresentationProgress is one origin pane's progress as a `session.progress` write left it, or as a snapshot holds it.
 /// `state` stays raw so a value this build does not know drops one report rather than the stream; nil is a clear.
 public struct PresentationProgress: Codable, Equatable, Sendable {
@@ -797,6 +813,8 @@ public struct PresentationFrame: Equatable, Sendable {
         case companions(PresentationCompanions)
         /// progress mirrors one `session.progress` write to a pane; sent only to a viewer listing the kind.
         case progress(PresentationProgress)
+        /// jobProgress goes to the job's presenter alone, which lists the kind.
+        case jobProgress(PresentationJobProgress)
         case sound(PresentationSound)
         /// A viewer asking to be the session's sole presenter. Sent only after the origin's hello offered it.
         case presenterAcquire
@@ -872,6 +890,7 @@ public struct PresentationFrame: Equatable, Sendable {
             case .mail: return "mail"
             case .companions: return "companions"
             case .progress: return "progress"
+            case .jobProgress: return "job.progress"
             case .sound: return "sound"
             case .presenterAcquire: return "presenter.acquire"
             case .presenterGranted: return "presenter.granted"
