@@ -19,10 +19,10 @@ extension ControlServer {
     /// origin's layout still lists it: its screen and shown state stay, and the next answered probe attaches it again.
     /// False for a view that is not such a scratch, so a local scratch keeps its own close.
     @discardableResult
-    func remoteScratchStopped(_ view: GhosttySurfaceView) -> Bool {
+    func remoteScratchStopped(_ view: GhosttySurfaceView, reason: ProgressClearReason) -> Bool {
         guard let session = view.watermarkSession, session.originScratch != nil, session.scratchSurface === view else { return false }
         let store = library.store(forSession: session.id)
-        store?.clearProgress(token: view.paneToken, reason: .linkLost)
+        store?.clearProgress(token: view.paneToken, reason: reason)
         let stopped = session.catalogScratch != nil
             ? store?.remoteActions?.mirror.scratchAttachmentStopped(of: session.id)
             : store?.originScratchStopped(session.id)

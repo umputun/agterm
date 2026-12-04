@@ -32,7 +32,7 @@ extension AppStore {
     }
 
     /// tickProgress publishes queued percents that are due and expires reports past their deadline.
-    public func tickProgress(now: Date = Date()) {
+    func tickProgress(now: Date = Date()) {
         for (token, entry) in progressBook.tick(now: now) {
             guard let session = session(withID: entry.session) else { continue }
             emitProgress(.cleared, session: session, pane: session.paneRole(forToken: token) ?? entry.pane, progress: nil,
@@ -42,7 +42,7 @@ extension AppStore {
     }
 
     /// nextProgressWake is when `tickProgress` next has work, nil with no report held.
-    public var nextProgressWake: Date? { progressBook.nextWake }
+    var nextProgressWake: Date? { progressBook.nextWake }
 
     // an earlier armed tick is kept rather than rescheduled on every report; it re-arms for what is left when it fires
     private func armProgressTick() {
@@ -58,7 +58,10 @@ extension AppStore {
     /// shownProgress is what `session`'s row shows: the report of the terminal on screen, scratch while it is shown,
     /// else the focused pane, and nothing when that terminal reports nothing.
     public func shownProgress(of session: Session) -> ShownProgress? {
-        guard let surface = session.onScreenSurface, let progress = progressBook.published[surface.paneToken] else { return nil }
+        // read before the surface: its slots are not observed, so a read that stopped at a missing surface
+        // would never re-run when that surface arrived and reported
+        let published = progressBook.published
+        guard let surface = session.onScreenSurface, let progress = published[surface.paneToken] else { return nil }
         let pane: StatusPane = surface === session.scratchSurface ? .scratch : surface === session.splitSurface ? .right : .left
         return ShownProgress(pane: pane, progress: progress)
     }

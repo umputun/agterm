@@ -410,7 +410,7 @@ final class SidebarNode {
 
 /// SidebarProgressBar is a session row's 2-point OSC 9;4 bar under the name: an accent fill for a running percent,
 /// red for an error, amber for a pause, the whole track when either has no percent, and a sliding segment while
-/// indeterminate.
+/// indeterminate, held still in the middle under Reduce Motion.
 final class SidebarProgressBar: NSView {
     static let height: CGFloat = 2
     private static let trackColor = NSColor(agtermHex: "#3b3d47") ?? .tertiaryLabelColor
@@ -428,7 +428,11 @@ final class SidebarProgressBar: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
         setAccessibilityIdentifier("session-progress")
+        NotificationCenter.default.addObserver(self, selector: #selector(motionPreferenceChanged),
+                                               name: .agtermAccessibilityDisplayOptionsChanged, object: nil)
     }
+
+    @objc private func motionPreferenceChanged() { needsLayout = true }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -462,6 +466,10 @@ final class SidebarProgressBar: NSView {
             return
         }
         let width = bounds.width * Self.segmentShare
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            fill.frame = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: bounds.height)
+            return
+        }
         fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
         let slide = CABasicAnimation(keyPath: "position.x")
         slide.fromValue = -width / 2

@@ -44,7 +44,7 @@ extension agtermApp {
         view.watermarkSession = session
         let sessionID = session.id
         view.onExit = { [weak view] in
-            if let view, PaneLead.scratchStopped?(view) == true { return }
+            if let view, PaneLead.scratchStopped?(view, .exited) == true { return }
             store.closeScratch(sessionID)
         }
         Self.wireStatusClear(view, store: store, sessionID: sessionID, fixedPane: .scratch)

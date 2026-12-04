@@ -1175,7 +1175,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <h3 id="notifications-progress">Progress bars</h3>
 <p>A program that reports its progress with OSC 9;4, as <code>zig build</code> does, gets a thin bar under its session's name in the sidebar. Hovering the name shows which pane reports and what, such as <code>left: 42%</code>.</p>
 <ul>
-<li>The bar fills to the percent in the accent color while the program runs, in red for an error and in orange for a pause. An error or pause without a percent fills the whole bar, and a report of unknown length gets a sliding segment.</li>
+<li>The bar fills to the percent in the accent color while the program runs, in red for an error and in orange for a pause. An error or pause without a percent fills the whole bar, and a report of unknown length gets a sliding segment, held still in the middle while Reduce Motion is on.</li>
 <li>The bar shows the report of the scratch while it is shown, otherwise of the session's selected pane, and nothing when that terminal has no report.</li>
 <li>The bar goes away when the program removes it or resets the terminal, 15 seconds after its last report, or when its pane exits, closes or restarts. Its going away says nothing about whether the program succeeded: cargo removes it after a failed build too.</li>
 <li>Cargo reports progress only to terminals it recognizes. Turn it on with <code>term.progress.term-integration = true</code> in <code>~/.cargo/config.toml</code>, or with <code>CARGO_TERM_PROGRESS_TERM_INTEGRATION=true</code>.</li>
@@ -1514,6 +1514,10 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <tr>
 <td><code>opener.run</code></td>
 <td>an <code>open</code> rule ran on a clicked file; carries <code>path</code>, the rule's <code>selector</code> list and the clicked <code>pane</code>, plus <code>host</code> for a file copied from another host</td>
+</tr>
+<tr>
+<td><code>progress</code></td>
+<td>a pane's <a href="#notifications-progress">progress report</a> starts, pauses, shows an error, resumes or clears; a change of percent alone fires nothing</td>
 </tr>
 <tr>
 <td><code>tree.changed</code></td>

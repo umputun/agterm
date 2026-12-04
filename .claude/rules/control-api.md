@@ -1697,10 +1697,10 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   100 ms per pane, leading and trailing; a state change, a clear and a focus change publish at once.
 - Every path that drops a surface clears its token with one `ProgressClearReason`, or the bar outlives its
   pane: `remove` (`9;4;0`, and a full reset, which libghostty sends as the same remove), `expired`
-  (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld` and `respawnPrimaryPane`; `handlePaneExit`
+  (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, `respawnPrimaryPane` and a remote scratch's own exit; `handlePaneExit`
   otherwise reaches a close, promotion or reattach),
   `closed` (`AppStore+Panes` split close and promotion), `replaced` (`replacePane`, a scratch reattach, a
-  restart, a catalog replacement), `link-lost` (`ControlServer+RemoteReconnect`) and `disabled`
+  restart, a catalog replacement), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch through `PaneLead.linkLost`) and `disabled`
   (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
 - Read back `progress` on `ControlSessionNode`, the published value per pane. The row shows only
   `AppStore.shownProgress(of:)`, the `onScreenSurface` pane's report, with no fallback to another pane.

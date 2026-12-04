@@ -527,8 +527,13 @@ final class ControlServerRemoteReconnectTests: XCTestCase {
         localView.watermarkSession = local
         local.scratchSurface = localView
 
-        XCTAssertFalse(server.remoteScratchStopped(localView))
-        XCTAssertTrue(server.remoteScratchStopped(view))
+        var reasons: [String?] = []
+        library.onControlEvent = { if $0.kind == .progress { reasons.append($0.payload.reason) } }
+        store.reportProgress(.update(PaneProgress(state: .set, percent: 42)), token: view.paneToken, session: session)
+
+        XCTAssertFalse(server.remoteScratchStopped(localView, reason: .exited))
+        XCTAssertTrue(server.remoteScratchStopped(view, reason: .exited))
+        XCTAssertEqual(reasons, [nil, "exited"])
         XCTAssertTrue(RemoteReconnectBook.shared.waiting(pane: client))
         server.tickReconnects()
         for _ in 0..<200 where session.scratchGeneration == generation {
@@ -563,8 +568,12 @@ final class ControlServerRemoteReconnectTests: XCTestCase {
         session.scratchSurface = view
         session.scratchCommand = nil
         let generation = session.scratchGeneration
+        var reasons: [String?] = []
+        library.onControlEvent = { if $0.kind == .progress { reasons.append($0.payload.reason) } }
+        store.reportProgress(.update(PaneProgress(state: .set, percent: 42)), token: view.paneToken, session: session)
 
-        XCTAssertTrue(server.remoteScratchStopped(view))
+        XCTAssertTrue(server.remoteScratchStopped(view, reason: .linkLost))
+        XCTAssertEqual(reasons, [nil, "link-lost"])
         server.tickReconnects()
         for _ in 0..<200 where session.scratchGeneration == generation {
             try await Task.sleep(for: .milliseconds(10))
@@ -591,7 +600,7 @@ final class ControlServerRemoteReconnectTests: XCTestCase {
                                           backedByZmx: false)
             view.watermarkSession = session
             session.scratchSurface = view
-            if parked { XCTAssertTrue(server.remoteScratchStopped(view)) }
+            if parked { XCTAssertTrue(server.remoteScratchStopped(view, reason: .linkLost)) }
 
             _ = store.remoteSessionEnded(forSession: session.id)
 

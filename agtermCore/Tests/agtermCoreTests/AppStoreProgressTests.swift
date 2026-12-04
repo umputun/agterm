@@ -2,6 +2,11 @@ import Foundation
 import Testing
 @testable import agtermCore
 
+private final class Flag: @unchecked Sendable {
+    private(set) var isSet = false
+    func set() { isSet = true }
+}
+
 private final class DraftCollector {
     var items: [ControlEventDraft] = []
     var progress: [ControlEventPayload] { items.filter { $0.kind == .progress }.map(\.payload) }
@@ -134,6 +139,21 @@ struct AppStoreProgressTests {
         #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
         f.session.scratchActive = false
         #expect(f.store.shownProgress(of: f.session)?.progress.state == .set)
+    }
+
+    // a row read before the shown scratch's surface existed stopped observing progress, so its first bar never drew
+    @Test func aRowReadWithNoSurfaceOnScreenStillObservesProgress() throws {
+        let f = try fixture()
+        f.session.scratchActive = true
+        let fired = Flag()
+        withObservationTracking { _ = f.store.shownProgress(of: f.session) } onChange: { fired.set() }
+        let scratch = SpySurface(paneToken: UUID().uuidString)
+        f.session.scratchSurface = scratch
+
+        f.store.reportProgress(running, token: scratch.paneToken, session: f.session, now: at(0))
+
+        #expect(fired.isSet)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
     }
 
     @Test func treeListsEachReportingPane() throws {

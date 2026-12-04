@@ -41,7 +41,7 @@ public enum ProgressReport: Equatable, Sendable {
 }
 
 /// ProgressTransition is what a `progress` event reports: the change a report or a clear made to its pane.
-public enum ProgressTransition: String, Codable, Sendable {
+enum ProgressTransition: String, Codable, Sendable {
     case started, resumed, paused, error, cleared
 
     /// between is the transition from `old` to `new`, nil when the pane stays in the same kind of state.

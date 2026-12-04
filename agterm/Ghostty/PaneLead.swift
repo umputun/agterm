@@ -21,9 +21,10 @@ enum PaneLead {
     /// Attaches a parked pane again without the claim, covered until its first report when `cover`, taking back
     /// the lead `reclaim` names while nobody used it since. False when nothing was attached.
     static var reconnect: ((_ old: GhosttySurfaceView, _ cover: Bool, _ reclaim: String?) -> Bool)?
-    /// scratchStopped parks a remote window's scratch whose attach lost its link or ended; false for any other view.
+    /// scratchStopped parks a remote window's scratch whose attach lost its link or ended, clearing its progress with
+    /// `reason`; false for any other view.
     /// Installed by the app.
-    static var scratchStopped: ((_ view: GhosttySurfaceView) -> Bool)?
+    static var scratchStopped: ((_ view: GhosttySurfaceView, _ reason: ProgressClearReason) -> Bool)?
     /// catalogChannel leases a pane of a remote window's row its ssh channel; nil for every other row. Installed by
     /// the app.
     static var catalogChannel: ((_ session: UUID, _ user: String) -> String?)?
@@ -56,7 +57,7 @@ enum PaneLead {
     /// only an origin that reported a role before will report one after the attach, so only it is covered.
     /// A reconnect that lost the link before its first report inherits that from the attach it replaced.
     static func linkLost(_ notice: RemoteLinkNotice, from view: GhosttySurfaceView) {
-        if !view.isDestroyed, scratchStopped?(view) == true { return }
+        if !view.isDestroyed, scratchStopped?(view, .linkLost) == true { return }
         guard !view.isDestroyed, let pane = UUID(uuidString: view.paneToken),
               let state = ZmxLeadBook.shared.states[pane], state.attachment.nonce == notice.nonce else { return }
         waitToReconnect?(view, state.role != nil || state.reattaching, state.reclaimAfterDrop)
