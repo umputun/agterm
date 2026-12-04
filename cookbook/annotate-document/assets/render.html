@@ -57,6 +57,11 @@ html, body { overflow: hidden; }
 /* the terminal look draws a note with no fill; floating over the author's page it needs webrev's own page color behind it */
 [data-style="terminal"] #float :is(.note, .agent-note) { background: var(--page); }
 [data-style="terminal"] .slot-head { font-size: inherit; }
+/* full cards of nearby elements are too tall to stack in the view, so an element's box shows one line per card
+   until it is raised by a click, focus or jump; an open editor keeps its card whole */
+#slots .slot:not(.front) :is(.agent-note, .note):not(:has(.editor)) { padding-top: 2px; padding-bottom: 2px; }
+#slots .slot:not(.front) :is(.agent-note, .note):not(:has(.editor)) :is(.an-text, .text) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#slots .slot:not(.front) .agent-note:not(:has(.editor)) :is(.an-at, .an-opts, .an-reply) { display: none; }
 </style>
 </head>
 <body>
@@ -221,6 +226,8 @@ html, body { overflow: hidden; }
     const s = node.closest('.slot');
     if (!s) return;
     s.classList.remove('off');
+    // a box opens only when raised, and a choice it hides cannot take the focus a jump gives it
+    raise(s);
     const el = s.dataset.key && keyEl(s.dataset.key);
     if (!el) {
       // paging resets the note n and p step from, which this jump keeps
@@ -235,7 +242,6 @@ html, body { overflow: hidden; }
     }
     // instant, since the rects below and in revealEditor are read right after it, even on a smooth-scrolling page
     dom.scrollIntoView(el, {block, behavior: 'instant'});
-    raise(s);
     place();
     const v = floatEl.getBoundingClientRect();
     const b = s.getBoundingClientRect();
@@ -644,7 +650,17 @@ html, body { overflow: hidden; }
     s.classList.add('front');
   };
   const raiseAt = (ev) => raise(ev.target.closest && ev.target.closest('#float .slot'));
-  floatEl.addEventListener('pointerdown', raiseAt);
+  // the click that opens a collapsed box only opens it; the card's own click would start a reply
+  let opening = false;
+  floatEl.addEventListener('pointerdown', (ev) => {
+    const s = ev.target.closest && ev.target.closest('#slots .slot');
+    opening =!!s && !s.classList.contains('front') && !ev.target.closest(':is(.agent-note, .note):has(.editor)');
+    raiseAt(ev);
+  });
+  floatEl.addEventListener('click', (ev) => {
+    if (opening) ev.stopPropagation();
+    opening = false;
+  }, true);
   floatEl.addEventListener('focusin', raiseAt);
   // a Tab can land on the file note after it scrolled away with the page
   fileSlot.addEventListener('focusin', (ev) => {
