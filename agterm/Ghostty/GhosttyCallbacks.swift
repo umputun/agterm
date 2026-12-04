@@ -75,6 +75,12 @@ final class GhosttyCallbacks: @unchecked Sendable {
             let body = note.body.flatMap { String(cString: $0) } ?? ""
             DispatchQueue.main.async { NotificationManager.shared.notify(surface: view, title: title, body: body) }
             return true
+        case GHOSTTY_ACTION_PROGRESS_REPORT:
+            guard let view = surfaceView(from: target) else { return true }
+            let raw = action.action.progress_report
+            guard let report = ProgressReport(state: Int(raw.state.rawValue), progress: Int(raw.progress)) else { return true }
+            DispatchQueue.main.async { view.onProgress?(report) }
+            return true
         case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
             // ghostty prints its "Process exited. Press any key to close" fallback unless the host consumes
             // this action: an overlay that should vanish returns true to suppress the prompt; a held surface

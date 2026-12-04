@@ -166,3 +166,26 @@ public struct ControlPaneProgress: Codable, Sendable, Equatable {
         self.percent = percent
     }
 }
+
+/// ShownProgress is the report a session row shows and the pane that sent it.
+public struct ShownProgress: Equatable, Sendable {
+    public let pane: StatusPane
+    public let progress: PaneProgress
+
+    public init(pane: StatusPane, progress: PaneProgress) {
+        self.pane = pane
+        self.progress = progress
+    }
+
+    /// label is the row's tooltip and accessibility value, such as "left: 42%" or "scratch: in progress".
+    public var label: String {
+        let percent = progress.percent.map { " \($0)%" } ?? ""
+        let state = switch progress.state {
+        case .set: (progress.percent ?? 0).description + "%"
+        case .indeterminate: "in progress"
+        case .error: "error" + percent
+        case .pause: "paused" + percent
+        }
+        return "\(pane.rawValue): \(state)"
+    }
+}

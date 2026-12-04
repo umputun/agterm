@@ -10,6 +10,7 @@ extension ControlServer {
         guard let session = view.session, let host = session.remoteHost, heldSession(session.id) === session,
               let pane = session.surface === view ? session.paneIdentity
                   : session.splitSurface === view ? session.splitPaneIdentity : nil else { return }
+        library.store(forSession: session.id)?.clearProgress(token: view.paneToken, reason: .linkLost)
         RemoteReconnectBook.shared.wait(pane: pane, session: session.id, host: host, cover: cover, reclaim: reclaim, now: hudClock())
         startRemoteTick()
     }
@@ -21,6 +22,7 @@ extension ControlServer {
     func remoteScratchStopped(_ view: GhosttySurfaceView) -> Bool {
         guard let session = view.watermarkSession, session.originScratch != nil, session.scratchSurface === view else { return false }
         let store = library.store(forSession: session.id)
+        store?.clearProgress(token: view.paneToken, reason: .linkLost)
         let stopped = session.catalogScratch != nil
             ? store?.remoteActions?.mirror.scratchAttachmentStopped(of: session.id)
             : store?.originScratchStopped(session.id)

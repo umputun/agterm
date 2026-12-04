@@ -1595,4 +1595,46 @@ final class RemoteCatalogMirrorTests {
         #expect(!local.hasSplit)
         #expect(effects.needsAttach.isEmpty)
     }
+
+    private var progressEvents: [ControlEventPayload] { events.drafts.filter { $0.kind == .progress }.map(\.payload) }
+
+    @Test func aPrimaryTheOriginReplacedClearsItsProgressAsTheLeftPane() throws {
+        let old = pane(), next = pane()
+        let entry = session(panes: [old])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.fields.id))
+        let surface = Surface()
+        surface.paneToken = old.identity.uuidString
+        row.surface = surface
+        store.reportProgress(.update(PaneProgress(state: .set, percent: 10)), token: surface.paneToken, session: row)
+
+        delta(1, .paneRemoved(old.identity, session: entry.fields.id))
+        delta(2, .paneAdded(next, session: entry.fields.id))
+
+        #expect(surface.tornDown)
+        #expect(progressEvents.last?.transition == "cleared")
+        #expect(progressEvents.last?.reason == "replaced")
+        #expect(progressEvents.last?.pane == "left")
+        #expect(store.progressNodes(of: row) == nil)
+    }
+
+    @Test func aStoppedScratchAttachReplacedClearsItsProgress() throws {
+        let scratch = scratchPane()
+        let entry = session(panes: [pane()])
+        _ = open([entry])
+        delta(1, .sessionChanged(withScratch(entry, scratch)))
+        let row = try #require(store.session(withID: entry.fields.id))
+        let stopped = Surface()
+        stopped.paneToken = scratch.identity.uuidString
+        row.scratchSurface = stopped
+        row.scratchCommand = nil
+        store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: stopped.paneToken, session: row)
+
+        #expect(mirror.scratchAttachmentStopped(of: entry.fields.id) == scratch.identity)
+        #expect(mirror.replaceScratchAttachment(of: entry.fields.id, identity: scratch.identity))
+
+        #expect(progressEvents.last?.reason == "replaced")
+        #expect(progressEvents.last?.pane == "scratch")
+        #expect(store.progressNodes(of: row) == nil)
+    }
 }

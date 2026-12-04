@@ -146,6 +146,8 @@ public final class AppStore {
 
     /// progressBook holds each pane's OSC 9;4 report; ephemeral, see `AppStore+Progress`.
     let progressBook = ProgressBook()
+    @ObservationIgnored let progressTicker = Debouncer()
+    @ObservationIgnored var progressTickAt: Date?
 
     @ObservationIgnored var pendingCloseRecords: [UUID: PendingCloseRecord] = [:]
     @ObservationIgnored var pendingCloseOrder: [UUID] = []

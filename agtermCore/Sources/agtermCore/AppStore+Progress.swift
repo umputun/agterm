@@ -9,7 +9,9 @@ extension AppStore {
             return
         }
         let pane = session.paneRole(forToken: token)
-        guard let transition = progressBook.report(progress, token: token, session: session.id, pane: pane, now: now) else { return }
+        let transition = progressBook.report(progress, token: token, session: session.id, pane: pane, now: now)
+        armProgressTick()
+        guard let transition else { return }
         emitProgress(transition, session: session, pane: pane, progress: progress, reason: nil)
     }
 
@@ -36,15 +38,29 @@ extension AppStore {
             emitProgress(.cleared, session: session, pane: session.paneRole(forToken: token) ?? entry.pane, progress: nil,
                          reason: .expired)
         }
+        armProgressTick()
     }
 
     /// nextProgressWake is when `tickProgress` next has work, nil with no report held.
     public var nextProgressWake: Date? { progressBook.nextWake }
 
-    /// progress is what `session`'s row shows: the report of the terminal on screen, scratch while it is shown,
+    // an earlier armed tick is kept rather than rescheduled on every report; it re-arms for what is left when it fires
+    private func armProgressTick() {
+        guard let wake = progressBook.nextWake else { return }
+        if let armed = progressTickAt, armed <= wake { return }
+        progressTickAt = wake
+        progressTicker.schedule(after: max(0, wake.timeIntervalSinceNow)) { [weak self] in
+            self?.progressTickAt = nil
+            self?.tickProgress()
+        }
+    }
+
+    /// shownProgress is what `session`'s row shows: the report of the terminal on screen, scratch while it is shown,
     /// else the focused pane, and nothing when that terminal reports nothing.
-    public func progress(of session: Session) -> PaneProgress? {
-        session.onScreenSurface.flatMap { progressBook.published[$0.paneToken] }
+    public func shownProgress(of session: Session) -> ShownProgress? {
+        guard let surface = session.onScreenSurface, let progress = progressBook.published[surface.paneToken] else { return nil }
+        let pane: StatusPane = surface === session.scratchSurface ? .scratch : surface === session.splitSurface ? .right : .left
+        return ShownProgress(pane: pane, progress: progress)
     }
 
     /// progressNodes is the `progress` read-back: each reporting pane's published report, left to scratch.

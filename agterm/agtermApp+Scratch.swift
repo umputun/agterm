@@ -53,6 +53,7 @@ extension agtermApp {
         // the scratch is searchable (⌘F), pinned to the same session as the panes: unlike the overlay/quick
         // terminal it stays alive across hides, so a bar over it is safe.
         Self.wireSearchCallbacks(view, store: store, sessionID: sessionID, actions: actions)
+        Self.wireProgress(view, sessionID: sessionID, library: actions.library)
     }
 
     /// liveScratch is a local scratch's attach to its daemon in Live sessions mode, which `command` creates when the

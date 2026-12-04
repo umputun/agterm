@@ -663,7 +663,15 @@ final class SettingsModel {
         // open windows reset live, closed ones by rewriting their snapshot file (the shared config reset
         // every surface to the default size, so a closed window mustn't reopen later overriding the new default).
         library.resetSessionFontSizesAllWindows()
-        return GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        let count = GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        clearProgressIfDisabled()
+        return count
+    }
+
+    // reports already shown stay until expiry otherwise, since only new ones are dropped while it is off
+    private func clearProgressIfDisabled() {
+        guard !GhosttyApp.shared.progressStyle else { return }
+        for id in library.openIDs() { library.store(for: id)?.clearAllProgress(reason: .disabled) }
     }
 
     /// The appearance-flip variant: re-feeds the config so libghostty re-resolves the dual theme but KEEPS
@@ -673,6 +681,7 @@ final class SettingsModel {
     /// actually applied.
     private func reloadConfigPreservingSessionZoom(isDark: Bool) {
         GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        clearProgressIfDisabled()
         lastAppliedIsDark = isDark
     }
 

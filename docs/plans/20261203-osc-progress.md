@@ -150,19 +150,19 @@
 - Modify: the Settings > Interface view
 - Modify: hosted tests in `agtermTests/` and a control UI test for the tree read-back
 
-- [ ] add the `GHOSTTY_ACTION_PROGRESS_REPORT` case with the current-surface guard, gated on
+- [x] add the `GHOSTTY_ACTION_PROGRESS_REPORT` case with the current-surface guard, gated on
       `progress-style`; disabling clears every pane with `disabled`; the 100 ms coalescer sits before the
       observed write
-- [ ] run the 15 s expiry per pane, guarded against a replaced surface; clear on replacement or restart,
+- [x] run the 15 s expiry per pane, guarded against a replaced surface; clear on replacement or restart,
       held child exit, close and link loss, each with its reason, and emit the events
       ➕ also clear the paths that bypass app `replacePane` and `closeScratch`: the remote scratch reconnect
       through core `replaceScratchSurface` (or at `remoteScratchStopped`), and catalog primary
       reconciliation retiring a surface directly, before the slot changes so the event names the pane;
       resolve the callback's store through the visible-store lookup so a soft-closed session's surface
       cannot refill the book
-- [ ] draw the 2 pt bar under the name per the approved look, with indeterminate animation, the full red
+- [x] draw the 2 pt bar under the name per the approved look, with indeterminate animation, the full red
       or amber track for error and pause without a percent, tooltip and an accessibility value; add progress to the row's diff key without driving reloads per report
-- [ ] wire the `sessionProgress` toggle into Settings > Interface
+- [x] wire the `sessionProgress` toggle into Settings > Interface
 - [ ] hosted tests: a report sets the bar and the tree field, `remove` and expiry clear it, a swap keeps
       it with its pane, a replaced surface's late report is dropped, the toggle hides only the bar
 - [ ] targeted `-only-testing` runs pass; revert `agtermCore/Package.resolved`

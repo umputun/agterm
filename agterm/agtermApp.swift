@@ -587,6 +587,7 @@ struct agtermApp: App {
             Self.persistFontSize(size, from: view, store: store, sessionID: sessionID)
         }
         Self.wireSearchCallbacks(view, store: store, sessionID: sessionID, actions: services.actions)
+        Self.wireProgress(view, sessionID: sessionID, library: services.library)
         // a remote pane draws its own notice over the kept screen, so Ghostty's prompt text stays off it
         view.consumesHeldExit = session.remoteHost != nil
         // a fresh attach owes nothing to an earlier one's end; a reopened catalog pane keeps its identity
@@ -599,6 +600,7 @@ struct agtermApp: App {
             if let pane = UUID(uuidString: view.paneToken),
                view.session?.surface === view || view.session?.splitSurface === view {
                 RemoteReconnectBook.shared.cancel(pane: pane)
+                store.clearProgress(token: view.paneToken, reason: .exited)
             }
             Self.remotePaneStopped(view, store: store, sessionID: sessionID, library: services.library,
                                    attach: services.actions.remoteAttacher as? RemoteAttachLines)
@@ -637,6 +639,7 @@ struct agtermApp: App {
             session.searchSelected = nil
             session.searchSurface = nil
         }
+        store.clearProgress(token: old.paneToken, reason: .replaced)
         if old.isSplitPane { session.splitSurface = view } else { session.surface = view }
         if spawnFirst {
             view.frame = old.frame.isEmpty ? NSRect(x: 0, y: 0, width: 800, height: 600) : old.frame

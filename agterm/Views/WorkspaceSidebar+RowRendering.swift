@@ -81,6 +81,7 @@ extension WorkspaceSidebar.Coordinator {
             let workspace = store.workspaces.first(where: { $0.id == node.id })
             // workspaces carry no agent status; the idle apply collapses the glyph slot
             cell.statusIcon.apply(AgentIndicator())
+            cell.setProgress(nil)
             field.stringValue = workspace?.name ?? ""
             field.font = .systemFont(ofSize: GhosttyApp.shared.sidebarFontSize, weight: .medium)
             field.setAccessibilityIdentifier("workspace-row")
@@ -105,6 +106,7 @@ extension WorkspaceSidebar.Coordinator {
             cell.setCompanionMarker(foldedAttention(forSession: node.id))
             applyBadge(toCell: cell, count: effectiveUnseen(session?.unseenCount ?? 0))
             cell.statusIcon.apply(effectiveIndicator(forSession: node.id))
+            cell.setProgress(rowProgress(for: session))
             // the split-rectangle icon (matching the toolbar split button) shows in BOTH modes so a split
             // stays distinguishable at a glance, and `hasSplit` keeps it while merely hidden. Only the
             // filled `flagged` variant is tree-mode only — every row in the flat flagged view is flagged,
@@ -143,6 +145,22 @@ extension WorkspaceSidebar.Coordinator {
             guard let node = outline.item(atRow: row) as? SidebarNode,
                   let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { continue }
             cell.setIconVisible(!hidden.contains(node.kind.iconElement))
+        }
+    }
+
+    /// rowProgress is the bar a session row draws, nil while Settings hides it.
+    func rowProgress(for session: Session?) -> ShownProgress? {
+        guard let session, !GhosttyApp.shared.hiddenInterfaceElements.contains(.sessionProgress) else { return nil }
+        return store.shownProgress(of: session)
+    }
+
+    /// applyRowProgress redraws every realized session row's bar in place, so a report never reloads its row.
+    func applyRowProgress() {
+        guard let outline = outlineView else { return }
+        for row in 0 ..< outline.numberOfRows {
+            guard let node = outline.item(atRow: row) as? SidebarNode, node.kind == .session,
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { continue }
+            cell.setProgress(rowProgress(for: store.session(withID: node.id)))
         }
     }
 
@@ -286,7 +304,15 @@ extension WorkspaceSidebar.Coordinator {
             cell.companionMarker = marker
             let width = marker.widthAnchor.constraint(equalToConstant: 0)
             cell.companionMarkerWidthConstraint = width
+            let bar = cell.progressBar
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(bar)
             constraints += [
+                bar.leadingAnchor.constraint(equalTo: field.leadingAnchor),
+                bar.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+                // an info line lifts into the name's band, so the bar goes under whichever line is last
+                bar.topAnchor.constraint(equalTo: (infoCell?.infoField ?? field).bottomAnchor, constant: 1),
+                bar.heightAnchor.constraint(equalToConstant: SidebarProgressBar.height),
                 field.trailingAnchor.constraint(equalTo: marker.leadingAnchor, constant: -6),
                 marker.trailingAnchor.constraint(equalTo: statusIcon.leadingAnchor),
                 marker.centerYAnchor.constraint(equalTo: center),

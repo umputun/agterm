@@ -200,6 +200,7 @@ extension AppStore {
                     if session.surface == nil, Self.attachable(primary, in: fields) { needsAttach.append(primary.identity) }
                 }
             } else {
+                if let token = session.surface?.paneToken { clearProgress(token: token, reason: .replaced) }
                 session.surface?.teardown()
                 session.surface = nil
                 session.paneIdentity = primary.identity
@@ -307,6 +308,7 @@ extension AppStore {
     func replaceScratchSurface(_ session: Session, command: String) {
         if let old = session.scratchSurface {
             if session.searchSurface === old { session.clearSearch() }
+            clearProgress(token: old.paneToken, reason: .replaced)
             old.teardown()
         }
         session.scratchSurface = nil

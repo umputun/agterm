@@ -102,7 +102,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         _ = store.workspaces.map {
             ($0.id, $0.name, $0.unseenCount, $0.tint, $0.sessions.map {
                 ($0.id, $0.displayName, $0.hasSplit, $0.splitAxis, $0.unseenCount, $0.agentIndicator, $0.flagged,
-                 $0.remoteConnection, $0.tint, $0.effectiveInfo, $0.ended)
+                 $0.remoteConnection, $0.tint, $0.effectiveInfo, $0.ended, store.shownProgress(of: $0))
             })
         }
         _ = store.selectedSessionID
@@ -493,10 +493,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
             }
         }
 
-        /// Updates only the rows whose visible content changed — the session row and, for a badge roll-up,
-        /// its workspace row. A session row whose label alone changed is relabeled in place; every other
-        /// delta takes a per-row `reloadItem`, which re-renders at the row's stable frame, so a name/cwd
-        /// update never re-lays-out the tree. Skipped mid-rename so it can't drop an in-progress edit.
+        /// Updates only the rows whose visible content changed, a badge roll-up's workspace row included. A label alone
+        /// is relabeled and progress bars are redrawn in place; any other delta takes a per-row `reloadItem` at the
+        /// row's stable frame, so the tree never re-lays-out. Skipped mid-rename so it can't drop an in-progress edit.
         private func reloadChangedContentRows() {
             guard let outline = outlineView, !renameController.isRenameInFlight else { return }
             func reloadIfChanged(_ id: UUID, _ content: RowContent) {
@@ -515,6 +514,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                     reloadIfChanged(session.id, rowContent(forSession: session, workspaceName: workspace.name))
                 }
             }
+            applyRowProgress()
         }
 
         /// Puts a new label on a session row's live cell; false when the row has no cell (collapsed or

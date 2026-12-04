@@ -86,6 +86,8 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     var onExit: (() -> Void)?
     /// Called on the main actor when the command exits and `waitAfterCommand` holds the surface open.
     var onExitHeld: (() -> Void)?
+    /// Called on the main actor with each OSC 9;4 progress report the program sends.
+    var onProgress: ((ProgressReport) -> Void)?
 
     /// For a capturing overlay surface: the temp file the command wrapper writes its exit status to
     /// (`echo $? > file`), nil otherwise — libghostty's child-exited status reflects the login-shell wrapper
@@ -899,6 +901,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         // silently drop. a detached or retired surface's reports are dropped by the callbacks.
         onExit = nil
         onExitHeld = nil
+        onProgress = nil
         onExitCodeCaptured = nil
         onFocusChange = nil
         onClearUnseen = nil

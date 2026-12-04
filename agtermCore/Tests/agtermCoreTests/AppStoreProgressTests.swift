@@ -59,7 +59,17 @@ struct AppStoreProgressTests {
         f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
         f.store.reportProgress(.update(PaneProgress(state: .set, percent: 60)), token: f.left, session: f.session, now: at(1))
         #expect(f.events.progress.count == 1)
-        #expect(f.store.progress(of: f.session)?.percent == 60)
+        #expect(f.store.shownProgress(of: f.session)?.progress.percent == 60)
+    }
+
+    @Test func aQueuedPercentPublishesWithoutAnotherReport() async throws {
+        let f = try fixture()
+        f.store.reportProgress(running, token: f.left, session: f.session)
+        f.store.reportProgress(.update(PaneProgress(state: .set, percent: 60)), token: f.left, session: f.session)
+        #expect(f.store.shownProgress(of: f.session)?.progress.percent == 42)
+
+        for _ in 0..<250 where f.store.shownProgress(of: f.session)?.progress.percent != 60 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(f.store.shownProgress(of: f.session)?.progress.percent == 60)
     }
 
     @Test func removeClearsWithReason() throws {
@@ -71,7 +81,7 @@ struct AppStoreProgressTests {
         #expect(cleared.transition == "cleared")
         #expect(cleared.reason == "remove")
         #expect(cleared.state == nil)
-        #expect(f.store.progress(of: f.session) == nil)
+        #expect(f.store.shownProgress(of: f.session) == nil)
     }
 
     @Test func removeWithoutAReportEmitsNothing() throws {
@@ -87,7 +97,7 @@ struct AppStoreProgressTests {
 
         f.store.tickProgress(now: at(15))
         #expect(f.events.progress.last?.reason == "expired")
-        #expect(f.store.progress(of: f.session) == nil)
+        #expect(f.store.shownProgress(of: f.session) == nil)
         #expect(f.store.nextProgressWake == nil)
     }
 
@@ -95,10 +105,23 @@ struct AppStoreProgressTests {
         let f = try fixture(split: true)
         f.store.reportProgress(running, token: f.right, session: f.session, now: at(0))
         f.session.splitFocused = false
-        #expect(f.store.progress(of: f.session) == nil)
+        #expect(f.store.shownProgress(of: f.session) == nil)
 
         f.session.splitFocused = true
-        #expect(f.store.progress(of: f.session)?.percent == 42)
+        #expect(f.store.shownProgress(of: f.session)?.progress.percent == 42)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .right)
+    }
+
+    @Test(arguments: [
+        (StatusPane.left, PaneProgress(state: .set, percent: 42), "left: 42%"),
+        (.right, PaneProgress(state: .error, percent: nil), "right: error"),
+        (.right, PaneProgress(state: .error, percent: 30), "right: error 30%"),
+        (.left, PaneProgress(state: .pause, percent: nil), "left: paused"),
+        (.left, PaneProgress(state: .pause, percent: 70), "left: paused 70%"),
+        (.scratch, PaneProgress(state: .indeterminate, percent: nil), "scratch: in progress"),
+    ] as [(StatusPane, PaneProgress, String)])
+    func shownProgressLabelNamesPaneAndState(pane: StatusPane, progress: PaneProgress, label: String) {
+        #expect(ShownProgress(pane: pane, progress: progress).label == label)
     }
 
     @Test func rowShowsTheScratchWhileItIsShown() throws {
@@ -107,9 +130,10 @@ struct AppStoreProgressTests {
         f.store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: f.scratch, session: f.session, now: at(0))
 
         f.session.scratchActive = true
-        #expect(f.store.progress(of: f.session)?.state == .error)
+        #expect(f.store.shownProgress(of: f.session)?.progress.state == .error)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
         f.session.scratchActive = false
-        #expect(f.store.progress(of: f.session)?.state == .set)
+        #expect(f.store.shownProgress(of: f.session)?.progress.state == .set)
     }
 
     @Test func treeListsEachReportingPane() throws {
@@ -177,7 +201,7 @@ struct AppStoreProgressTests {
         f.store.clearPaneOwnedState(f.session.id, pane: .left)
 
         #expect(f.events.progress.last?.reason == "replaced")
-        #expect(f.store.progress(of: f.session) == nil)
+        #expect(f.store.shownProgress(of: f.session) == nil)
     }
 
     // the respawned shell reuses the pane identity as its token, so a kept entry reappeared on it
@@ -193,7 +217,7 @@ struct AppStoreProgressTests {
 
         #expect(f.events.progress.last?.reason == "exited")
         #expect(f.events.progress.last?.pane == "left")
-        #expect(f.store.progress(of: f.session) == nil)
+        #expect(f.store.shownProgress(of: f.session) == nil)
         #expect(node(f)?.progress == [ControlPaneProgress(pane: "scratch", state: "set", percent: 42)])
     }
 
