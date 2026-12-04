@@ -2,9 +2,9 @@
 name: agterm
 description: >
   Drive agterm via agtermctl:
-  manage and move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
+  manage/move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML pages (taking dropped files), URLs or dev servers in an overlay/page row;
-  post a HUD/caption/notification/sidebar activity line or progress bar; message panes; show a picker, question or input dialog; show images/markdown/code/JSONL/PDF; type
+  post a HUD/caption/notification/sidebar activity line/progress bar; message panes; show a picker/question/input dialog; show images/markdown/code/JSONL/PDF; type
   into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
   theme; reload or edit the keymap, event hooks and agterm-scoped ghostty config; run a custom command or file renderer; read
   a closed window's screen; subscribe to status, notify, progress, lifecycle, selection,
