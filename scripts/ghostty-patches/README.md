@@ -72,6 +72,17 @@ Its Zig test is `agterm session link regex`, run with the `url regex` test it ex
 
 Remove the patch when `GHOSTTY_REV` lets the embedder add a link pattern, and add the pattern there.
 
+## 0005: minimum contrast against the opaque background
+
+`0005` makes `minimum-contrast` judge text against the theme background as if opaque. A translucent window
+sets `background-opacity = 0`, and `cell_text_vertex` premultiplied the global background to black, so dark
+text on a light theme turned white. Painted colors and the linear-correction input are unchanged.
+The `cell_text.v.glsl` hunk is the OpenGL twin for upstream; macOS never compiles it.
+No Zig test reaches a shader: check by eye with a light theme, a translucent window,
+`minimum-contrast = 1.5` and `printf '\e[38;5;232m232 \e[38;5;234m234\e[0m\n'`, which must stay dark.
+
+Remove the patch when `GHOSTTY_REV` judges minimum contrast against the opaque background upstream.
+
 ## Removing the last patch
 
 Remove `GHOSTTY_PATCH_DIR`, the digest calculation and apply loop in `setup.sh`, and either set
