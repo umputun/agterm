@@ -39,7 +39,7 @@ struct SettingsView: View {
                 .tabItem { Label("Key Mapping", systemImage: "keyboard") }
                 .tag(Tab.keyMapping)
         }
-        .frame(width: 540, height: 745)
+        .frame(width: 540, height: 750)
         // without this a process-launch reopen (see agtermApp's FB11763863 workaround) resurrects a stale
         // Settings window on its last tab, stealing key focus from the real launch window.
         .background(NonRestorableWindow())
@@ -273,7 +273,7 @@ private struct GeneralSettingsView: View {
 }
 
 /// Interface tab: per-element title-bar and sidebar chrome visibility, grouped by surface, two toggles per
-/// row so the tab keeps fitting the fixed 540×745 window as the element set grows, plus the quick terminal's
+/// row so the tab keeps fitting the fixed 540×750 window as the element set grows, plus the quick terminal's
 /// panel size — that panel belongs to no window, so it is not a Window setting. A toggle off adds the
 /// element to `AppSettings.hiddenInterfaceElements`, a `hiddenByDefault` one toggled on to
 /// `shownInterfaceElements`, and both live-apply — title-bar and footer elements re-gate in open windows on
@@ -286,7 +286,7 @@ private struct InterfaceSettingsView: View {
             twoColumnSection("Title Bar", elements: InterfaceElement.settingsOrder(in: .titleBar), fill: { Spacer() },
                              trailing: { EmptyView() })
             // the multi-window toggle takes the half-cell the odd sidebar element count leaves, so no row is
-            // half empty; the tab is full at 540x745, and another row would push the quick-terminal Size off.
+            // half empty; the tab is full at 540x750, and another row would push the quick-terminal Size off.
             twoColumnSection("Sidebar", elements: InterfaceElement.settingsOrder(in: .sidebar),
                              fill: {
                 Toggle(isOn: autoHideSidebarInactiveWindows) {

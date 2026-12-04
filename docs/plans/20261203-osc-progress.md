@@ -163,9 +163,11 @@
 - [x] draw the 2 pt bar under the name per the approved look, with indeterminate animation, the full red
       or amber track for error and pause without a percent, tooltip and an accessibility value; add progress to the row's diff key without driving reloads per report
 - [x] wire the `sessionProgress` toggle into Settings > Interface
-- [ ] hosted tests: a report sets the bar and the tree field, `remove` and expiry clear it, a swap keeps
+- [x] hosted tests: a report sets the bar and the tree field, `remove` and expiry clear it, a swap keeps
       it with its pane, a replaced surface's late report is dropped, the toggle hides only the bar
-- [ ] targeted `-only-testing` runs pass; revert `agtermCore/Package.resolved`
+      (expiry and the swap are pinned host-free in `AppStoreProgressTests`; a real `/bin/sh` surface
+      pins the libghostty callback in `GhosttyCallbacksTests`)
+- [x] targeted `-only-testing` runs pass; revert `agtermCore/Package.resolved`
 
 ### Task 3: Docs, skill, and the gates
 
