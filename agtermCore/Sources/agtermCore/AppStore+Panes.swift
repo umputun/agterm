@@ -236,7 +236,7 @@ extension AppStore {
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job
         closeRemoteOverlay(sessionID, pane: slot)
         clearPaneStatus(pane, of: session)
-        if let token = (pane == .left ? session.surface : session.splitSurface)?.paneToken {
+        if let token = session.progressToken(of: pane == .left ? .primary : .split) {
             clearProgress(token: token, reason: .replaced)
         }
     }
@@ -278,7 +278,7 @@ extension AppStore {
         session.hasSplit = false
         session.splitFocused = false
         session.splitAxis = .leftRight
-        if let token = session.splitSurface?.paneToken { clearProgress(token: token, reason: .closed) }
+        if let token = session.progressToken(of: .split) { clearProgress(token: token, reason: .closed) }
         session.splitSurface?.teardown()
         session.splitSurface = nil
         session.splitCwd = nil
@@ -344,7 +344,7 @@ extension AppStore {
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
         let priorPrimary = session.surface // the exiting pane, torn down below; scopes the search reset
-        if let token = priorPrimary?.paneToken { clearProgress(token: token, reason: .closed) }
+        if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .closed) }
         priorPrimary?.teardown()
         survivor?.promoteToPrimaryPane()
         session.surface = survivor
@@ -447,6 +447,7 @@ extension AppStore {
     public func markSessionEnded(_ sessionID: UUID) {
         guard let session = session(withID: sessionID), !session.ended else { return }
         session.ended = true
+        clearPaneProgress(of: session, reason: .exited)
         disposeMailboxes([session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 })
         session.daemonBackedPanes.removeAll()
         scheduleTreeChanged()

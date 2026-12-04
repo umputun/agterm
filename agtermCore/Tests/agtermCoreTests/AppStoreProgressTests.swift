@@ -174,6 +174,33 @@ struct AppStoreProgressTests {
         #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
     }
 
+    // a focused split whose surface was not realized yet fell back to the left surface and showed its bar
+    @Test func aFocusedSplitShowsItsOwnBarBeforeAndAfterMount() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+        f.session.splitFocused = true
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: 5)), token: f.left, session: f.session, now: at(5))
+        let shown = ShownProgress(pane: .split, progress: PaneProgress(state: .set, percent: 42))
+        #expect(f.store.shownProgress(of: f.session) == shown)
+
+        f.session.splitSurface = SpySurface(paneToken: identity)
+
+        #expect(f.store.shownProgress(of: f.session) == shown)
+        #expect(f.store.nextProgressWake == at(15))
+    }
+
+    @Test func treeListsAPaneWithoutASurface() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "right", state: "set", percent: 42)])
+    }
+
     @Test func treeListsEachReportingPane() throws {
         let f = try fixture(split: true, scratch: true)
         #expect(node(f)?.progress == nil)
@@ -240,6 +267,72 @@ struct AppStoreProgressTests {
 
         #expect(f.events.progress.last?.reason == "replaced")
         #expect(f.store.shownProgress(of: f.session) == nil)
+    }
+
+    @Test func closingASplitWithoutASurfaceClearsItsProgress() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        f.store.closeSplit(f.session.id)
+
+        #expect(f.events.progress.last?.reason == "closed")
+        #expect(f.events.progress.last?.pane == "right")
+        #expect(f.store.nextProgressWake == nil)
+    }
+
+    // agterm-server restarts a surfaceless pane under the same identity, so a kept entry reached the new shell
+    @Test func restartingAPaneWithoutASurfaceClearsItAsReplaced() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        f.store.clearPaneOwnedState(f.session.id, pane: .right)
+
+        #expect(f.events.progress.last?.reason == "replaced")
+        #expect(f.store.nextProgressWake == nil)
+    }
+
+    // agterm-server respawns a surfaceless parent under the same identity, so a kept entry reached the new shell
+    @Test func aRespawnedParentWithoutASurfaceDropsItsReportAndKeepsTheScratch() throws {
+        let f = try fixture(scratch: true)
+        _ = try f.store.addCompanion(to: f.session.id).get()
+        f.session.surface = nil
+        f.store.reportProgress(running, token: f.session.paneIdentity.uuidString, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: f.scratch, session: f.session, now: at(0))
+
+        #expect(f.store.closePrimaryPane(f.session.id) == .respawned)
+
+        #expect(f.events.progress.last?.reason == "exited")
+        #expect(f.events.progress.last?.pane == "left")
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "scratch", state: "set", percent: 42)])
+    }
+
+    @Test func anEndedSessionDropsItsPanesReportsAndKeepsTheScratch() throws {
+        let f = try fixture(split: true, scratch: true)
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: f.right, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: f.scratch, session: f.session, now: at(0))
+
+        f.store.markSessionEnded(f.session.id)
+
+        #expect(f.events.progress.filter { $0.reason == "exited" }.compactMap(\.pane).sorted() == ["left", "right"])
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "scratch", state: "set", percent: 42)])
+    }
+
+    @Test func promotionClearsAnExitedPrimaryWithoutASurface() throws {
+        let f = try fixture(split: true)
+        let identity = f.session.paneIdentity.uuidString
+        f.session.surface = nil
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        #expect(f.store.closePrimaryPane(f.session.id) == .promoted)
+
+        #expect(f.events.progress.last?.reason == "closed")
+        #expect(f.events.progress.last?.pane == "left")
+        #expect(f.store.nextProgressWake == nil)
     }
 
     // the respawned shell reuses the pane identity as its token, so a kept entry reappeared on it

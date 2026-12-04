@@ -87,10 +87,12 @@ final class ProgressBook {
 
     /// report records `progress` for `token` and returns the transition it made. A state change publishes at
     /// once and drops a queued percent; a percent-only change publishes at most once per `publishInterval`,
-    /// the latest one queued for `tick`. Every report extends the deadline, an unchanged one included.
-    func report(_ progress: PaneProgress, token: String, session: UUID, pane: TerminalZoomSurface?, now: Date) -> ProgressTransition? {
+    /// the latest one queued for `tick`. Every report sets the deadline `lifetime` from `now`, an unchanged one
+    /// included; a shorter `lifetime` carries a mirrored report's remaining time.
+    func report(_ progress: PaneProgress, token: String, session: UUID, pane: TerminalZoomSurface?, now: Date,
+                lifetime: TimeInterval = ProgressBook.lifetime) -> ProgressTransition? {
         var entry = entries[token] ?? Entry(session: session, pane: pane, pending: nil, publishedAt: .distantPast, deadline: now)
-        entry.deadline = now.addingTimeInterval(Self.lifetime)
+        entry.deadline = now.addingTimeInterval(lifetime)
         entry.pane = pane ?? entry.pane
         defer { entries[token] = entry }
         let old = published[token]

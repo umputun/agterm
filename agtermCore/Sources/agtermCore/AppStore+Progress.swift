@@ -33,6 +33,12 @@ extension AppStore {
         progressBook.tokens(of: session.id).forEach { clearProgress(token: $0, reason: reason) }
     }
 
+    /// clearPaneProgress drops the primary's and the split's reports, surface or not, and leaves the scratch's,
+    /// which runs on its own.
+    func clearPaneProgress(of session: Session, reason: ProgressClearReason) {
+        [TerminalZoomSurface.primary, .split].compactMap(session.progressToken(of:)).forEach { clearProgress(token: $0, reason: reason) }
+    }
+
     /// clearAllProgress drops every report, as turning `progress-style` off does.
     public func clearAllProgress(reason: ProgressClearReason) {
         progressBook.allTokens.forEach { clearProgress(token: $0, reason: reason) }
@@ -67,27 +73,18 @@ extension AppStore {
     /// the scratch, the focused pane's overlay, then the pane), and nothing when that terminal reports nothing.
     /// Under a shown page the row keeps the scratch while it stays visible beneath the page, else the focused pane.
     public func shownProgress(of session: Session) -> ShownProgress? {
-        // read before the surface: its slots are not observed, so a read that stopped at a missing surface
-        // would never re-run when that surface arrived and reported
+        // read before the slot: an overlay's surface is not observed, so a read that stopped at a missing one
+        // would never re-run when it arrived and reported
         let published = progressBook.published
-        let onTop: (any TerminalSurface)?
-        if session.topmostHtmlOverlay == nil {
-            onTop = session.topmostSurface
-        } else {
-            // a full session page hides the scratch along with the panes
-            onTop = session.scratchActive && !session.fullOverlayVisible ? session.scratchSurface : session.activeSurface
-        }
-        guard let surface = onTop, let progress = published[surface.progressToken],
-              let pane = session.progressSlot(of: surface) else { return nil }
-        return ShownProgress(pane: pane, progress: progress)
+        guard let slot = session.progressSlotOnTop, let token = session.progressToken(of: slot),
+              let progress = published[token] else { return nil }
+        return ShownProgress(pane: slot, progress: progress)
     }
 
     /// progressNodes is the `progress` read-back: each reporting terminal's published report, panes then overlays.
     func progressNodes(of session: Session) -> [ControlPaneProgress]? {
         let nodes = TerminalZoomSurface.allCases.compactMap { slot -> ControlPaneProgress? in
-            guard let surface = slot.surface(in: session), let progress = progressBook.published[surface.progressToken] else {
-                return nil
-            }
+            guard let token = session.progressToken(of: slot), let progress = progressBook.published[token] else { return nil }
             return ControlPaneProgress(pane: slot.rawValue, state: progress.state.rawValue, percent: progress.percent)
         }
         return nodes.isEmpty ? nil : nodes
@@ -103,6 +100,33 @@ extension AppStore {
 }
 
 extension Session {
+    /// progressSlotOnTop is the slot whose report the row shows, chosen from observed state rather than from the
+    /// surfaces: a focused pane whose surface is not realized yet still names its own slot.
+    var progressSlotOnTop: TerminalZoomSurface? {
+        let pane: TerminalZoomSurface = focusedPane == .right ? .split : .primary
+        if topmostHtmlOverlay != nil {
+            // a full session page hides the scratch along with the panes
+            return scratchActive && !fullOverlayVisible ? .scratch : pane
+        }
+        if programOverlayVisible { return .overlay }
+        if scratchActive { return .scratch }
+        if let overlay = focusedOverlayPane { return overlay == .right ? .overlayRight : .overlayLeft }
+        return pane
+    }
+
+    /// progressToken is `slot`'s progress book key: its surface's token when the slot has a surface, else the pane
+    /// identity that surface will carry, so a report written before mount stays its report after. An overlay has no
+    /// identity of its own, and an ordinary scratch's token exists only on its surface.
+    func progressToken(of slot: TerminalZoomSurface) -> String? {
+        if let surface = slot.surface(in: self) { return surface.progressToken }
+        switch slot {
+        case .primary: return paneIdentity.uuidString
+        case .split: return splitPaneIdentity?.uuidString
+        case .scratch: return scratchClientIdentity?.uuidString
+        case .overlay, .overlayLeft, .overlayRight: return nil
+        }
+    }
+
     /// progressSlot is the slot `surface` holds now, among the six terminals that report progress.
     public func progressSlot(of surface: any TerminalSurface) -> TerminalZoomSurface? {
         TerminalZoomSurface.allCases.first { $0.surface(in: self) === surface }

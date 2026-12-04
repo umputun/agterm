@@ -143,20 +143,20 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - Modify: `agtermCore/Sources/AgtermServerKit/ServerActions+Restart.swift`
 - Modify: `agtermCore/Tests/agtermCoreTests/AppStoreProgressTests.swift`, `PaneProgressTests.swift`
 
-- [ ] `shownProgress` picks the on-top slot first from observed state (program overlay, merged page/scratch
+- [x] `shownProgress` picks the on-top slot first from observed state (program overlay, merged page/scratch
       precedence, then `focusedPane`), then reads that slot's token; pane slots read by identity
-- [ ] `progressNodes` reads pane slots by identity, so a surfaceless pane with an entry is listed
-- [ ] replace, split close, primary promotion and the server restart clear by the retiring pane identity before it
+- [x] `progressNodes` reads pane slots by identity, so a surfaceless pane with an entry is listed
+- [x] replace, split close, primary promotion and the server restart clear by the retiring pane identity before it
       leaves the slot
-- [ ] `ProgressBook.report` takes an optional lifetime
-- [ ] reads use the slot's book token with no probe (pane identity, mapped identity before mount, ordinary scratch
+- [x] `ProgressBook.report` takes an optional lifetime
+- [x] reads use the slot's book token with no probe (pane identity, mapped identity before mount, ordinary scratch
       by realized token); the restart path is covered by fixing `clearPaneOwnedState`, which
       `ServerActions+Restart.swift` already calls
-- [ ] tests (seed book entries directly): focused shown right pane with an entry and no surface while the left
+- [x] tests (seed book entries directly): focused shown right pane with an entry and no surface while the left
       surface exists shows the right bar before and after mount with the same expiry; a hidden Live split listed in
       `progressNodes`; each disposal site clears a surfaceless entry; ordinary scratch read by its realized token;
       lifetime parameter; existing progress tests still pass
-- [ ] run `swift test --filter Progress` - must pass before task 2
+- [x] run `swift test --filter Progress` - must pass before task 2
 
 ### Task 2: session.progress command, local path
 
@@ -202,6 +202,9 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
       surface exists, cap `remaining` at the lifetime, drop unmapped panes; the app effect applies the progress-style
       gate to live frames and snapshots
 - [ ] a command on a viewing Mac against an attached row writes locally (B1); no forward
+- [ ] added: closing or replacing an attached row's hidden scratch with no local surface clears its local client
+      token before dropping the mapping (`AppStore+RemoteLayout.swift` clears only the origin daemon id), so a
+      pre-mount scratch report cannot expire late onto the replacement's slot
 - [ ] tests: codec round trip; an old snapshot fixture without the `progress` key decodes; a same-value API refresh
       sends a live frame though `published` stays put; negotiated publish skips a viewer without the kind; snapshot with
       remaining lifetime; viewer apply before mount; cap; unmapped pane dropped; gate off drops; stale snapshot

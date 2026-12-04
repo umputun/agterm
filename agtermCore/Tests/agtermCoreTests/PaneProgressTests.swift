@@ -112,6 +112,15 @@ struct PaneProgressTests {
         #expect(book.nextWake == nil)
     }
 
+    @Test func aGivenLifetimeSetsTheDeadline() {
+        let book = ProgressBook()
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0), lifetime: 4)
+
+        #expect(book.nextWake == at(4))
+        #expect(book.tick(now: at(3)).isEmpty)
+        #expect(book.tick(now: at(4)).map(\.token) == ["a"])
+    }
+
     @Test func removeDropsPublishedAndQueued() {
         let book = ProgressBook()
         _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .split, now: at(0))
