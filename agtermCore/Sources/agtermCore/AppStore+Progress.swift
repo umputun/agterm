@@ -65,12 +65,18 @@ extension AppStore {
 
     /// shownProgress is what `session`'s row shows: the report of the terminal on top (a shown program overlay,
     /// the scratch, the focused pane's overlay, then the pane), and nothing when that terminal reports nothing.
-    /// Under a shown page the row keeps the pane or scratch beneath it.
+    /// Under a shown page the row keeps the scratch while it stays visible beneath the page, else the focused pane.
     public func shownProgress(of session: Session) -> ShownProgress? {
         // read before the surface: its slots are not observed, so a read that stopped at a missing surface
         // would never re-run when that surface arrived and reported
         let published = progressBook.published
-        let onTop = session.topmostHtmlOverlay != nil ? session.onScreenSurface : session.topmostSurface
+        let onTop: (any TerminalSurface)?
+        if session.topmostHtmlOverlay == nil {
+            onTop = session.topmostSurface
+        } else {
+            // a full session page hides the scratch along with the panes
+            onTop = session.scratchActive && !session.fullOverlayVisible ? session.scratchSurface : session.activeSurface
+        }
         guard let surface = onTop, let progress = published[surface.progressToken],
               let pane = session.progressSlot(of: surface) else { return nil }
         return ShownProgress(pane: pane, progress: progress)

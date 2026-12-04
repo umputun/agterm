@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// ProgressState is the state of a pane's OSC 9;4 report; `set` and `indeterminate` both mean running.
+/// ProgressState is the state of a terminal's OSC 9;4 report; `set` and `indeterminate` both mean running.
 public enum ProgressState: String, Codable, Sendable {
     case set, error, indeterminate, pause
 
@@ -56,7 +56,7 @@ enum ProgressTransition: String, Codable, Sendable {
     }
 }
 
-/// ProgressClearReason says why a pane's report went away. A terminal full reset arrives from libghostty as
+/// ProgressClearReason says why a terminal's report went away. A terminal full reset arrives from libghostty as
 /// the same remove an explicit `OSC 9;4;0` sends, so both are `remove`.
 public enum ProgressClearReason: String, Codable, Sendable {
     case remove, expired, exited, closed, replaced, disabled

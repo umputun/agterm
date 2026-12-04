@@ -71,6 +71,27 @@ final class AgtermAppProgressTests: XCTestCase {
         XCTAssertEqual(store.shownProgress(of: session)?.pane, .overlayLeft)
     }
 
+    func testOverlaysReportUnderTokensOfTheirOwn() throws {
+        let (store, session) = try activeSession()
+        session.surface = surfaceView(token: session.paneIdentity.uuidString)
+        XCTAssertNil(store.openPaneOverlay(session.id, pane: .left, command: "build"))
+        let pane = agtermApp.makeOverlaySurface(for: session, store: store, pane: .left, env: [:], library: library)
+        session.setPaneOverlaySurface(pane, pane: .left)
+        XCTAssertTrue(store.openOverlay(session.id, command: "quiet", wait: false))
+        let silent = agtermApp.makeOverlaySurface(for: session, store: store, pane: nil, env: [:], library: library)
+        session.overlaySurface = silent
+
+        pane.onProgress?(.update(PaneProgress(state: .set, percent: 42)))
+
+        XCTAssertFalse(pane.progressToken.isEmpty)
+        XCTAssertFalse(silent.progressToken.isEmpty)
+        XCTAssertNotEqual(pane.progressToken, silent.progressToken)
+        XCTAssertTrue(session.programOverlayVisible)
+        let node = store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }
+        XCTAssertEqual(node?.progress?.map(\.pane), ["overlay-left"])
+        XCTAssertNil(store.shownProgress(of: session))
+    }
+
     func testAHudIsNotWiredForProgress() throws {
         let (store, session) = try activeSession()
         store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: "building"),

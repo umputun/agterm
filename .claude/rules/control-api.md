@@ -1711,7 +1711,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   A `cleared` event whose surface already left its slot names the slot it last reported from.
 - Read back `progress` on `ControlSessionNode`, the published value per slot. The row shows only
   `AppStore.shownProgress(of:)`, the report of the terminal on top with no fallback to another one: `topmostSurface`,
-  or `onScreenSurface` under a shown page. A shown program overlay that never reported therefore hides the covered
+  or under a shown page the scratch while it stays visible (a floating page; a full one hides it), else the focused
+  pane. A shown program overlay that never reported therefore hides the covered
   pane's bar (Eugene's pick), and a hidden one leaves it.
   `InterfaceElement.sessionProgress` hides the row bar alone; the tree and the event keep reporting.
 - The `progress` event's transition treats set and indeterminate as one running state, so a switch between

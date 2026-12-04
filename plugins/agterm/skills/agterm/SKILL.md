@@ -331,7 +331,8 @@ selection moved; carries the session that lost it as `previous`), `tree.changed`
 pane and its `paneID`), `remote.opened`, `remote.closed`, `app.launched` (once per app run, when hooks and
 the socket are ready), `message` (mail queued for a pane; carries `paneID`, `from` and `messageID`, never the body) and
 `opener.run` (an `open` rule ran on a clicked file; carries `path`, `selector`, `pane`, and `host` for a copied file) and
-`progress` (a pane's OSC 9;4 progress report started, paused, errored, resumed or cleared; carries `pane`, `transition`,
+`progress` (a pane's or program overlay's OSC 9;4 progress report started, paused, errored, resumed or cleared; carries
+`pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
 `state`, an optional `percent` and a clear's `reason`; a percent-only change and a set/indeterminate switch emit nothing,
 so read `progress` on the tree for those; a clear carries no exit status); resume with paired `--run RUN --after SEQ`; and set
 page size with `--limit 1...1000`. The app retains 4,096 events for one process run. Cursor run changes,

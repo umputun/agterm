@@ -346,6 +346,20 @@ struct AppStoreProgressTests {
         #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
     }
 
+    @Test func aFloatingPageKeepsAShownScratchOnTheRowAndAFullOneDoesNot() throws {
+        let f = try fixture(scratch: true)
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: f.scratch, session: f.session, now: at(0))
+        f.session.scratchActive = true
+
+        let page = HtmlOverlay(source: .file(path: "/tmp/a/page.html", grantRoot: nil))
+        #expect(f.store.openHtmlOverlay(f.session.id, pane: nil, overlay: page, sizePercent: 60) == nil)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
+
+        #expect(f.store.resizeOverlay(f.session.id, sizePercent: nil))
+        #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
+    }
+
     @Test func closingOverlaysClearsTheirProgress() throws {
         let f = try fixture()
         let session = overlay(f), pane = overlay(f, pane: .left)
