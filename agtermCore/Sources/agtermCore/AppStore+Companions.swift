@@ -297,6 +297,7 @@ extension AppStore {
         session.foregroundCommand = nil
         session.clearPendingRestoreOverrides()
         session.oscTitle = nil
+        clearProgress(of: session.leftOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.left)
         session.paneActivity[.left] = nil
         session.paneActivity[.right] = nil

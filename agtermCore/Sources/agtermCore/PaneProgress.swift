@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// ProgressState is the state of a pane's OSC 9;4 report; `set` and `indeterminate` both mean running.
+/// ProgressState is the state of a terminal's OSC 9;4 report; `set` and `indeterminate` both mean running.
 public enum ProgressState: String, Codable, Sendable {
     case set, error, indeterminate, pause
 
@@ -56,14 +56,14 @@ enum ProgressTransition: String, Codable, Sendable {
     }
 }
 
-/// ProgressClearReason says why a pane's report went away. A terminal full reset arrives from libghostty as
+/// ProgressClearReason says why a terminal's report went away. A terminal full reset arrives from libghostty as
 /// the same remove an explicit `OSC 9;4;0` sends, so both are `remove`.
 public enum ProgressClearReason: String, Codable, Sendable {
     case remove, expired, exited, closed, replaced, disabled
     case linkLost = "link-lost"
 }
 
-/// ProgressBook holds every pane's report, keyed by the reporting surface's pane token, which follows the
+/// ProgressBook holds every terminal's report, keyed by the reporting surface's `progressToken`, which follows the
 /// surface through a swap or promotion. Only `published` is observed: deadlines and queued percents change
 /// on every report and must not drive the sidebar at the producer's rate.
 @Observable
@@ -76,7 +76,7 @@ final class ProgressBook {
 
     struct Entry: Equatable {
         let session: UUID
-        var pane: StatusPane?
+        var pane: TerminalZoomSurface?
         var pending: PaneProgress?
         var publishedAt: Date
         var deadline: Date
@@ -88,7 +88,7 @@ final class ProgressBook {
     /// report records `progress` for `token` and returns the transition it made. A state change publishes at
     /// once and drops a queued percent; a percent-only change publishes at most once per `publishInterval`,
     /// the latest one queued for `tick`. Every report extends the deadline, an unchanged one included.
-    func report(_ progress: PaneProgress, token: String, session: UUID, pane: StatusPane?, now: Date) -> ProgressTransition? {
+    func report(_ progress: PaneProgress, token: String, session: UUID, pane: TerminalZoomSurface?, now: Date) -> ProgressTransition? {
         var entry = entries[token] ?? Entry(session: session, pane: pane, pending: nil, publishedAt: .distantPast, deadline: now)
         entry.deadline = now.addingTimeInterval(Self.lifetime)
         entry.pane = pane ?? entry.pane
@@ -155,7 +155,8 @@ final class ProgressBook {
 
 /// ControlPaneProgress is one pane's entry in a session node's `progress` read-back.
 public struct ControlPaneProgress: Codable, Sendable, Equatable {
-    /// pane is `left`, `right` or `scratch`, the pane's current slot.
+    /// pane is the reporting terminal's current slot: `left`, `right`, `scratch`, `overlay`, `overlay-left` or
+    /// `overlay-right`.
     public let pane: String
     public let state: String
     public let percent: Int?
@@ -167,17 +168,17 @@ public struct ControlPaneProgress: Codable, Sendable, Equatable {
     }
 }
 
-/// ShownProgress is the report a session row shows and the pane that sent it.
+/// ShownProgress is the report a session row shows and the terminal that sent it.
 public struct ShownProgress: Equatable, Sendable {
-    public let pane: StatusPane
+    public let pane: TerminalZoomSurface
     public let progress: PaneProgress
 
-    public init(pane: StatusPane, progress: PaneProgress) {
+    public init(pane: TerminalZoomSurface, progress: PaneProgress) {
         self.pane = pane
         self.progress = progress
     }
 
-    /// label is the row's tooltip and accessibility value, such as "left: 42%" or "scratch: in progress".
+    /// label is the row's tooltip and accessibility value, such as "left: 42%" or "overlay: in progress".
     public var label: String {
         let percent = progress.percent.map { " \($0)%" } ?? ""
         let state = switch progress.state {

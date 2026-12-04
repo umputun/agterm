@@ -47,6 +47,18 @@ struct AppStoreProgressTests {
         f.store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == f.session.id.uuidString }
     }
 
+    @discardableResult private func overlay(_ f: Fixture, pane: OverlayPane? = nil, sizePercent: Int? = nil) -> SpySurface {
+        let surface = SpySurface()
+        if let pane {
+            #expect(f.store.openPaneOverlay(f.session.id, pane: pane, command: "build") == nil)
+            f.session.setPaneOverlaySurface(surface, pane: pane)
+        } else {
+            #expect(f.store.openOverlay(f.session.id, command: "build", sizePercent: sizePercent))
+            f.session.overlaySurface = surface
+        }
+        return surface
+    }
+
     @Test func reportEmitsStartedWithPaneAndState() throws {
         let f = try fixture()
         f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
@@ -119,18 +131,19 @@ struct AppStoreProgressTests {
 
         f.session.splitFocused = true
         #expect(f.store.shownProgress(of: f.session)?.progress.percent == 42)
-        #expect(f.store.shownProgress(of: f.session)?.pane == .right)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .split)
     }
 
     @Test(arguments: [
-        (StatusPane.left, PaneProgress(state: .set, percent: 42), "left: 42%"),
-        (.right, PaneProgress(state: .error, percent: nil), "right: error"),
-        (.right, PaneProgress(state: .error, percent: 30), "right: error 30%"),
-        (.left, PaneProgress(state: .pause, percent: nil), "left: paused"),
-        (.left, PaneProgress(state: .pause, percent: 70), "left: paused 70%"),
+        (TerminalZoomSurface.primary, PaneProgress(state: .set, percent: 42), "left: 42%"),
+        (.split, PaneProgress(state: .error, percent: nil), "right: error"),
+        (.split, PaneProgress(state: .error, percent: 30), "right: error 30%"),
+        (.primary, PaneProgress(state: .pause, percent: nil), "left: paused"),
+        (.primary, PaneProgress(state: .pause, percent: 70), "left: paused 70%"),
         (.scratch, PaneProgress(state: .indeterminate, percent: nil), "scratch: in progress"),
-    ] as [(StatusPane, PaneProgress, String)])
-    func shownProgressLabelNamesPaneAndState(pane: StatusPane, progress: PaneProgress, label: String) {
+        (.overlayLeft, PaneProgress(state: .set, percent: 5), "overlay-left: 5%"),
+    ] as [(TerminalZoomSurface, PaneProgress, String)])
+    func shownProgressLabelNamesPaneAndState(pane: TerminalZoomSurface, progress: PaneProgress, label: String) {
         #expect(ShownProgress(pane: pane, progress: progress).label == label)
     }
 
@@ -254,6 +267,151 @@ struct AppStoreProgressTests {
         f.store.clearAllProgress(reason: .disabled)
 
         #expect(f.events.progress.filter { $0.reason == "disabled" }.count == 2)
+        #expect(node(f)?.progress == nil)
+    }
+
+    @Test func overlaysReportApartFromTheirPanesAndEachOther() throws {
+        let f = try fixture(split: true)
+        let session = overlay(f), left = overlay(f, pane: .left), right = overlay(f, pane: .right)
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: nil)), token: session.progressToken, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: left.progressToken, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .set, percent: 7)), token: right.progressToken, session: f.session, now: at(0))
+
+        #expect(node(f)?.progress == [
+            ControlPaneProgress(pane: "left", state: "set", percent: 42),
+            ControlPaneProgress(pane: "overlay", state: "pause", percent: nil),
+            ControlPaneProgress(pane: "overlay-left", state: "error", percent: nil),
+            ControlPaneProgress(pane: "overlay-right", state: "set", percent: 7),
+        ])
+        #expect(f.events.progress.map(\.pane) == ["left", "overlay", "overlay-left", "overlay-right"])
+    }
+
+    @Test func aShownOverlayOwnsTheRowEvenWithoutAReport() throws {
+        let f = try fixture()
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        let surface = overlay(f, sizePercent: 50)
+        #expect(f.store.shownProgress(of: f.session) == nil)
+
+        f.store.reportProgress(.update(PaneProgress(state: .indeterminate, percent: nil)), token: surface.progressToken,
+                               session: f.session, now: at(0))
+        #expect(f.store.shownProgress(of: f.session)?.pane == .overlay)
+
+        f.store.toggleOverlaysHidden(f.session.id, pane: nil)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
+        f.store.toggleOverlaysHidden(f.session.id, pane: nil)
+        #expect(f.store.shownProgress(of: f.session)?.progress.state == .indeterminate)
+    }
+
+    @Test func aFocusedPaneOverlayOwnsTheRowAndTheOtherPaneOverlayDoesNot() throws {
+        let f = try fixture(split: true)
+        let right = overlay(f, pane: .right)
+        f.store.reportProgress(running, token: right.progressToken, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: nil)), token: f.left, session: f.session, now: at(0))
+
+        f.session.splitFocused = true
+        #expect(f.store.shownProgress(of: f.session)?.pane == .overlayRight)
+        f.session.splitFocused = false
+        #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
+    }
+
+    @Test func theScratchCoversAPaneOverlayButNotASessionOverlay() throws {
+        let f = try fixture(scratch: true)
+        let pane = overlay(f, pane: .left)
+        f.store.reportProgress(running, token: pane.progressToken, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: nil)), token: f.scratch, session: f.session, now: at(0))
+        f.session.scratchActive = true
+        #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
+
+        let session = overlay(f)
+        f.store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: session.progressToken, session: f.session, now: at(0))
+        #expect(f.store.shownProgress(of: f.session)?.pane == .overlay)
+    }
+
+    @Test func aShownPageOrHudLeavesThePaneOnTheRow() throws {
+        let f = try fixture()
+        let pane = overlay(f, pane: .left)
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: nil)), token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: pane.progressToken, session: f.session, now: at(0))
+        #expect(f.store.shownProgress(of: f.session)?.pane == .overlayLeft)
+
+        let page = HtmlOverlay(source: .file(path: "/tmp/a/page.html", grantRoot: nil))
+        #expect(f.store.openHtmlOverlay(f.session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
+
+        f.store.closeOverlay(f.session.id)
+        f.store.closePaneOverlay(f.session.id, pane: .left)
+        f.store.openHud(f.session.id, command: "hud.sh", spec: HudSpec(message: "building"), file: "/tmp/agterm-x",
+                        size: HudPanelSize(widthPercent: 30, heightPercent: 8))
+        #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
+    }
+
+    @Test func aFloatingPageKeepsAShownScratchOnTheRowAndAFullOneDoesNot() throws {
+        let f = try fixture(scratch: true)
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: f.scratch, session: f.session, now: at(0))
+        f.session.scratchActive = true
+
+        let page = HtmlOverlay(source: .file(path: "/tmp/a/page.html", grantRoot: nil))
+        #expect(f.store.openHtmlOverlay(f.session.id, pane: nil, overlay: page, sizePercent: 60) == nil)
+        #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
+
+        #expect(f.store.resizeOverlay(f.session.id, sizePercent: nil))
+        #expect(f.store.shownProgress(of: f.session)?.pane == .primary)
+    }
+
+    @Test func closingOverlaysClearsTheirProgress() throws {
+        let f = try fixture()
+        let session = overlay(f), pane = overlay(f, pane: .left)
+        f.store.reportProgress(running, token: session.progressToken, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: pane.progressToken, session: f.session, now: at(0))
+
+        f.store.closeOverlay(f.session.id)
+        f.store.closePaneOverlay(f.session.id, pane: .left)
+
+        #expect(f.events.progress.suffix(2).map(\.pane) == ["overlay", "overlay-left"])
+        #expect(f.events.progress.suffix(2).allSatisfy { $0.reason == "closed" })
+        #expect(node(f)?.progress == nil)
+        #expect(f.store.nextProgressWake == nil)
+    }
+
+    @Test func closingTheSplitClearsItsOverlaysProgress() throws {
+        let f = try fixture(split: true)
+        let right = overlay(f, pane: .right)
+        f.store.reportProgress(running, token: right.progressToken, session: f.session, now: at(0))
+
+        f.store.closeSplit(f.session.id)
+
+        #expect(f.events.progress.last?.reason == "closed")
+        #expect(f.events.progress.last?.pane == "overlay-right")
+        #expect(node(f)?.progress == nil)
+    }
+
+    @Test func promotionClearsTheExitedPanesOverlayAndKeepsTheSurvivorsAsLeft() throws {
+        let f = try fixture(split: true)
+        let left = overlay(f, pane: .left), right = overlay(f, pane: .right)
+        f.store.reportProgress(running, token: left.progressToken, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: nil)), token: right.progressToken, session: f.session, now: at(0))
+
+        _ = f.store.closePrimaryPane(f.session.id)
+
+        let cleared = try #require(f.events.progress.last)
+        #expect(cleared.reason == "closed")
+        #expect(cleared.pane == "overlay-left")
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "overlay-left", state: "pause", percent: nil)])
+        #expect(f.store.shownProgress(of: f.session)?.pane == .overlayLeft)
+    }
+
+    @Test func aRespawnedParentClearsItsPaneOverlaysProgress() throws {
+        let f = try fixture()
+        _ = try f.store.addCompanion(to: f.session.id).get()
+        let pane = overlay(f, pane: .left)
+        f.store.reportProgress(running, token: pane.progressToken, session: f.session, now: at(0))
+
+        #expect(f.store.closePrimaryPane(f.session.id) == .respawned)
+
+        #expect(f.events.progress.last?.reason == "closed")
+        #expect(f.events.progress.last?.pane == "overlay-left")
         #expect(node(f)?.progress == nil)
     }
 }

@@ -259,8 +259,8 @@ been recorded, so find sessions nobody has looked at in a while by age, not by a
 spec — image/text watermark or solid color — set via `session background`, omitted when none — the read side of set/clear),
 `paneBackgrounds` (per-pane overrides from `session background --pane`; an absent pane inherits `background`),
 `unseen` (the unseen-notification badge count — raised by `notify`/OSC 9/777, cleared by `session
-seen`; omitted when zero), `progress` (each pane's OSC 9;4 report as `{pane, state, percent?}`, the bar under the
-row's name; omitted when no pane reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
+seen`; omitted when zero), `progress` (each terminal's OSC 9;4 report as `{pane, state, percent?}`, `pane` also `overlay`,
+`overlay-left` or `overlay-right` for a program overlay, the bar under the row's name; omitted when none reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
 created with `--wait` to hold open after exit, the read side of `session new --wait`; each omitted for a
 plain or non-holding pane), `overlaySizePercent` (an open overlay's floating-panel percent 1-100,
 omitted for a full-pane overlay or no overlay so gate on `overlay` first; the read side of `session
@@ -331,7 +331,8 @@ selection moved; carries the session that lost it as `previous`), `tree.changed`
 pane and its `paneID`), `remote.opened`, `remote.closed`, `app.launched` (once per app run, when hooks and
 the socket are ready), `message` (mail queued for a pane; carries `paneID`, `from` and `messageID`, never the body) and
 `opener.run` (an `open` rule ran on a clicked file; carries `path`, `selector`, `pane`, and `host` for a copied file) and
-`progress` (a pane's OSC 9;4 progress report started, paused, errored, resumed or cleared; carries `pane`, `transition`,
+`progress` (a pane's or program overlay's OSC 9;4 progress report started, paused, errored, resumed or cleared; carries
+`pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
 `state`, an optional `percent` and a clear's `reason`; a percent-only change and a set/indeterminate switch emit nothing,
 so read `progress` on the tree for those; a clear carries no exit status); resume with paired `--run RUN --after SEQ`; and set
 page size with `--limit 1...1000`. The app retains 4,096 events for one process run. Cursor run changes,

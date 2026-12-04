@@ -241,7 +241,7 @@ struct agtermApp: App {
                                               env: surfaceEnv(for: $0, pane: .right), services: surfaceServices)
                     },
                     makeOverlaySurface: {
-                        Self.makeOverlaySurface(for: $0, store: $1, pane: $2, env: surfaceEnv(for: $0))
+                        Self.makeOverlaySurface(for: $0, store: $1, pane: $2, env: surfaceEnv(for: $0), library: library)
                     },
                     makeScratchSurface: { session, store in
                         // suppress the scratch's creation autoFocus when a caller's program overlay or the
@@ -833,7 +833,7 @@ struct agtermApp: App {
     /// ran. Its body file is the helper's only input, deleted with the surface like the exit-code file.
     @MainActor
     static func makeOverlaySurface(for session: Session, store: AppStore, pane: OverlayPane?,
-                                   env: [String: String]) -> GhosttySurfaceView {
+                                   env: [String: String], library: WindowLibrary) -> GhosttySurfaceView {
         let sessionID = session.id
         let spec = Self.overlaySpec(for: session, pane: pane)
         // the session-wide slot's occupant decides passivity; the body file is what that occupant needs
@@ -874,7 +874,10 @@ struct agtermApp: App {
             }
             view.onExitCodeCaptured = { store.recordPaneOverlayExit(sessionID, pane: livePane(), code: $0) }
             view.onExit = { store.closePaneOverlay(sessionID, pane: livePane()) }
-            view.onExitHeld = { store.replicaOverlayHeld(forSession: sessionID, pane: livePane()) }
+            view.onExitHeld = { [weak view] in
+                if let view { store.clearProgress(token: view.progressToken, reason: .exited) }
+                store.replicaOverlayHeld(forSession: sessionID, pane: livePane())
+            }
             // a PANE overlay tracks its pane's focus like the pane itself does: clicking it moves
             // `splitFocused`, so the deck's per-pane focus gate keeps it active instead of resigning first
             // responder on the next update, and `focusedOverlayPane` (⌘W rung, search, `topmostSurface`)
@@ -890,8 +893,13 @@ struct agtermApp: App {
                 view.onExitCodeCaptured = { store.recordOverlayExit(sessionID, code: $0) }
             }
             view.onExit = { store.closeOverlay(sessionID) }
-            view.onExitHeld = { store.replicaOverlayHeld(forSession: sessionID, pane: nil) }
+            view.onExitHeld = { [weak view] in
+                if let view { store.clearProgress(token: view.progressToken, reason: .exited) }
+                store.replicaOverlayHeld(forSession: sessionID, pane: nil)
+            }
         }
+        // the HUD's helper is the app's own painter and never reports
+        if !isHud { Self.wireProgress(view, sessionID: sessionID, library: library) }
         // typing is user activity: resets the auto-follow idle timer so an idle fire can't change the selection
         // (vanishing the overlay) mid-typing. destroySurface nils this, breaking the store->surface->closure cycle.
         view.onUserInput = { _ in store.noteUserActivity() }

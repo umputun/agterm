@@ -266,7 +266,7 @@ final class SurfaceFactorySeedTests: XCTestCase {
     }
 
     private func overlaySurface(for session: Session) -> GhosttySurfaceView {
-        agtermApp.makeOverlaySurface(for: session, store: store, pane: nil, env: [:])
+        agtermApp.makeOverlaySurface(for: session, store: store, pane: nil, env: [:], library: library)
     }
 
     func testAHudSurfaceIsCreatedAtTheHudsOwnFontSize() throws {

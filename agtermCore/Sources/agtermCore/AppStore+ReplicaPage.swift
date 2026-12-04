@@ -117,7 +117,9 @@ extension AppStore {
         guard let row = catalogPageRow(rowID), row.overlayActive else { return }
         row.overlayActive = false
         row.overlayHidden = false
+        clearProgress(of: row.overlaySurface, reason: .replaced)
         row.teardownOverlaySlot()
+        row.overlaySurface = nil
         row.overlayBackgroundColor = nil
         scheduleTreeChanged()
     }
