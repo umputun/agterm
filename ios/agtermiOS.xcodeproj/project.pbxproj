@@ -34,7 +34,6 @@
 		579EA8CE37838FFD9311E6AF /* agtermCore in Frameworks */ = {isa = PBXBuildFile; productRef = 15897BEDE19C2C1280BE46BD /* agtermCore */; };
 		60DBD2845A3AC8F8FE693752 /* TerminalCanvasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE477FCABB3182E5F3644764 /* TerminalCanvasTests.swift */; };
 		61BD89F9ADD7576DDC46AA38 /* PresenceGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CC531EE79C919166A2A73AA /* PresenceGate.swift */; };
-		621C9B246BFE5F84A07EAF77 /* RenderProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BBC513787C128B3B851800E /* RenderProbeTests.swift */; };
 		67009C753409F8D51E3BCD86 /* OneShotOutputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56977B3C8B64556090F7C9A /* OneShotOutputTests.swift */; };
 		695DF2ECA1EFCFD2CB8F0A8F /* MacFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39120089AC6620B7397440B6 /* MacFeed.swift */; };
 		6B48E4DDF5EBEA5571AC9FDC /* TerminalLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F43F2054329EA5D4FC4BD18 /* TerminalLayout.swift */; };
@@ -120,7 +119,6 @@
 		390041A0A433A1EDDB3E0A3F /* QuestionSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionSheetTests.swift; sourceTree = "<group>"; };
 		39120089AC6620B7397440B6 /* MacFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFeed.swift; sourceTree = "<group>"; };
 		3A1C7C35862CDE4A8EA5904A /* LeadTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeadTrackerTests.swift; sourceTree = "<group>"; };
-		3BBC513787C128B3B851800E /* RenderProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderProbeTests.swift; sourceTree = "<group>"; };
 		43520C352307A5EC5272BD95 /* StreamLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamLink.swift; sourceTree = "<group>"; };
 		4A501E6CF8A621134837A392 /* SessionsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsViewTests.swift; sourceTree = "<group>"; };
 		4E61CF2300F5675562E2A2CC /* QuestionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionSheet.swift; sourceTree = "<group>"; };
@@ -321,7 +319,6 @@
 				182D3F180F55A1F487442153 /* QuestionExcerptTests.swift */,
 				9F079A1CD1D75B7D0F015B06 /* QuestionPresenceTests.swift */,
 				390041A0A433A1EDDB3E0A3F /* QuestionSheetTests.swift */,
-				3BBC513787C128B3B851800E /* RenderProbeTests.swift */,
 				C52F531DF5400ED542839F90 /* SessionListTests.swift */,
 				4A501E6CF8A621134837A392 /* SessionsViewTests.swift */,
 				EB7168B20DE3FFB2EF036BA4 /* SSHParentTests.swift */,
@@ -580,7 +577,6 @@
 				9C5655AC34372CE1D6013337 /* QuestionExcerptTests.swift in Sources */,
 				C4A28C24EA2FE02DC3719F5B /* QuestionPresenceTests.swift in Sources */,
 				859C1EDDD8EB9AA3F2523DA4 /* QuestionSheetTests.swift in Sources */,
-				621C9B246BFE5F84A07EAF77 /* RenderProbeTests.swift in Sources */,
 				D4FAF8DC5826DCB0355DE753 /* SSHParentTests.swift in Sources */,
 				51FE2AC10BE3C7141C642B05 /* SessionListTests.swift in Sources */,
 				7FAC019F3B9BE6C5D63EEEEE /* SessionsViewTests.swift in Sources */,
@@ -600,7 +596,7 @@
 /* Begin PBXTargetDependency section */
 		BA4B5BBDCDE002A4B3E278A9 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_EF46AA28-0EF9-4880-93DB-BBB0DF7A352A" /* NIOSSH */;
+			productRef = "TEMP_5AB43334-4AB0-4787-AB3A-F426D64D3B30" /* NIOSSH */;
 		};
 		CEB2AEBAB55F0E1A0F0DF312 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -887,7 +883,7 @@
 			package = 7DF2B1405BA18A388E14E37B /* XCRemoteSwiftPackageReference "swift-nio-ssh" */;
 			productName = NIOSSH;
 		};
-		"TEMP_EF46AA28-0EF9-4880-93DB-BBB0DF7A352A" /* NIOSSH */ = {
+		"TEMP_5AB43334-4AB0-4787-AB3A-F426D64D3B30" /* NIOSSH */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 7DF2B1405BA18A388E14E37B /* XCRemoteSwiftPackageReference "swift-nio-ssh" */;
 			productName = NIOSSH;

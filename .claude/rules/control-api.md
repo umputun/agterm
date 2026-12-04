@@ -299,7 +299,7 @@ staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a r
 file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
 a missing file fails: the path was named, so a typo must not read as a clean keymap.
 
-`phone pair|list|remove` and the hidden `phone redeem` are another. They edit this user's `~/.ssh/authorized_keys` through
+`phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
 `AuthorizedPhones` and open no socket.
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins

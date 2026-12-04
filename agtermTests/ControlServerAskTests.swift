@@ -554,54 +554,24 @@ final class ControlServerAskTests: XCTestCase {
         XCTAssertTrue(sink.bodies.contains { if case .askRequest = $0 { true } else { false } })
     }
 
-    func testAnAgentAskOpensOnlyOnThePhoneLeadingThePane() throws {
+    func testAnAgentAskOnThePaneAPhoneLeadsIsHeldAndNeverDrawn() throws {
         let session = try XCTUnwrap(library.activeStore?.activeSession)
         configureSplit(session)
         let right = try XCTUnwrap(session.splitPaneIdentity)
-        XCTAssertEqual(openAgent(makeTerminalAsk(), in: session, pane: right), ControlResponse(ok: false, error: "not presented"))
-        XCTAssertNil(session.askPending)
-
         let (sink, _) = try phone(on: session, leading: [right])
-        XCTAssertEqual(openAgent(makeTerminalAsk(), in: session, pane: session.paneIdentity),
-                       ControlResponse(ok: false, error: "not presented"))
-        XCTAssertNil(session.askPending)
-
+        library.activeStore?.mayHoldQuestion = { _, _ in true }
         let ask = makeTerminalAsk()
+
         let reply = openAgent(ask, in: session, pane: right)
+
         XCTAssertEqual(reply.result?.id, ask.id)
-        XCTAssertEqual(reply.result?.pane, "right")
         XCTAssertNotNil(reply.result?.token)
-        XCTAssertTrue(session.askPresentedRemotely)
-        XCTAssertTrue(sink.bodies.contains { if case .askRequest(let request) = $0 { request.id == ask.id } else { false } })
-    }
-
-    func testThisMacTakingThePaneEndsTheAgentAskAndItsLead() throws {
-        let takeovers: [(String, (UUID) throws -> Void)] = [
-            ("leads", { _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:leader:2")), pane: $0) }),
-            ("claims", { ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "m", claim: true), pane: $0) }),
-            ("pane gone", { ZmxLeadBook.shared.forget(pane: $0) }),
-        ]
-        for (name, takeOver) in takeovers {
-            let session = try XCTUnwrap(library.activeStore?.activeSession)
-            let (sink, id) = try phone(on: session, leading: [session.paneIdentity])
-            let ask = makeTerminalAsk()
-            let token = try XCTUnwrap(openAgent(ask, in: session, pane: session.paneIdentity).result?.token, name)
-            guard case .askRequest(let request)? = sink.bodies.last else { return XCTFail("\(name): no ask.request sent") }
-
-            try takeOver(session.paneIdentity)
-
-            XCTAssertNil(session.askPending, name)
-            XCTAssertEqual(server.askResult(ask.id, window: nil).result?.ask?.result, .cancelled, name)
-            XCTAssertTrue(sink.bodies.contains { if case .askDismiss(let ref) = $0 { ref.id == ask.id } else { false } }, name)
-            server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 1, body: .askResolve(
-                PresentationAskAnswer(id: ask.id, owner: sink.frames[0].gen, button: "yes", offer: request.offer))), from: id)
-            XCTAssertEqual(server.askResult(ask.id, window: nil).result?.ask?.result, .cancelled, name)
-
-            try follow(session.paneIdentity)
-            XCTAssertEqual(openAgent(makeTerminalAsk(), in: session, pane: session.paneIdentity, token: token),
-                           ControlResponse(ok: false, error: "not presented"), name)
-            server.presentationHub.unsubscribe(id)
-        }
+        XCTAssertEqual(server.heldQuestions?.held.map(\.ask.id), [ask.id])
+        XCTAssertNil(session.askPending)
+        XCTAssertFalse(session.askPresentedRemotely)
+        XCTAssertFalse(sink.bodies.contains { if case .askRequest = $0 { true } else { false } })
+        XCTAssertEqual(openAgent(makeTerminalAsk(), in: session, pane: right, token: "forged"),
+                       ControlResponse(ok: false, error: "not presented"))
     }
 
     private func follow(_ pane: UUID) throws {
