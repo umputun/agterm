@@ -259,8 +259,8 @@ been recorded, so find sessions nobody has looked at in a while by age, not by a
 spec — image/text watermark or solid color — set via `session background`, omitted when none — the read side of set/clear),
 `paneBackgrounds` (per-pane overrides from `session background --pane`; an absent pane inherits `background`),
 `unseen` (the unseen-notification badge count — raised by `notify`/OSC 9/777, cleared by `session
-seen`; omitted when zero), `progress` (each pane's OSC 9;4 report as `{pane, state, percent?}`, the bar under the
-row's name; omitted when no pane reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
+seen`; omitted when zero), `progress` (each terminal's OSC 9;4 report as `{pane, state, percent?}`, `pane` also `overlay`,
+`overlay-left` or `overlay-right` for a program overlay, the bar under the row's name; omitted when none reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
 created with `--wait` to hold open after exit, the read side of `session new --wait`; each omitted for a
 plain or non-holding pane), `overlaySizePercent` (an open overlay's floating-panel percent 1-100,
 omitted for a full-pane overlay or no overlay so gate on `overlay` first; the read side of `session

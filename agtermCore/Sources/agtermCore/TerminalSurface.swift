@@ -34,6 +34,10 @@ public protocol TerminalSurface: AnyObject {
     /// `paneRole(forToken:)` never matches.
     var paneToken: String { get }
 
+    /// The key of this surface's OSC 9;4 report in `ProgressBook`: `paneToken`, or for a surface spawned without
+    /// a pane identity (an overlay) a per-surface token of its own, so two overlays never share one report.
+    var progressToken: String { get }
+
     /// Whether this primary/split surface is attached through zmx. Ephemeral surfaces keep the default false.
     var backedByZmx: Bool { get }
 
@@ -42,6 +46,7 @@ public protocol TerminalSurface: AnyObject {
 }
 
 public extension TerminalSurface {
+    var progressToken: String { paneToken }
     var backedByZmx: Bool { false }
     var childExitHeld: Bool { false }
 }

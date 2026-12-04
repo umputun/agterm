@@ -49,16 +49,16 @@ struct PaneProgressTests {
 
     @Test func firstReportPublishesAtOnce() {
         let book = ProgressBook()
-        let transition = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0))
+        let transition = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0))
         #expect(transition == .started)
         #expect(book.published["a"] == PaneProgress(state: .set, percent: 10))
     }
 
     @Test func percentWithinIntervalQueuesAndFlushesLatest() {
         let book = ProgressBook()
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .left, now: at(0.02))
-        _ = book.report(PaneProgress(state: .set, percent: 30), token: "a", session: session, pane: .left, now: at(0.05))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .primary, now: at(0.02))
+        _ = book.report(PaneProgress(state: .set, percent: 30), token: "a", session: session, pane: .primary, now: at(0.05))
         #expect(book.published["a"]?.percent == 10)
         #expect(book.nextWake == at(0.1))
 
@@ -68,8 +68,8 @@ struct PaneProgressTests {
 
     @Test func percentAfterIntervalPublishesAtOnce() {
         let book = ProgressBook()
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0))
-        let transition = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .left, now: at(1))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0))
+        let transition = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .primary, now: at(1))
         #expect(transition == nil)
         #expect(book.published["a"]?.percent == 20)
         #expect(book.nextWake == at(16))
@@ -81,9 +81,9 @@ struct PaneProgressTests {
     ])
     func stateChangeDropsTheQueuedPercent(newer: PaneProgress) {
         let book = ProgressBook()
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .left, now: at(0.02))
-        _ = book.report(newer, token: "a", session: session, pane: .left, now: at(0.05))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .primary, now: at(0.02))
+        _ = book.report(newer, token: "a", session: session, pane: .primary, now: at(0.05))
         #expect(book.published["a"] == newer)
 
         _ = book.tick(now: at(0.2))
@@ -92,9 +92,9 @@ struct PaneProgressTests {
 
     @Test func percentEqualToPublishedDropsTheQueuedValue() {
         let book = ProgressBook()
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .left, now: at(0.02))
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0.05))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .primary, now: at(0.02))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0.05))
 
         _ = book.tick(now: at(0.2))
         #expect(book.published["a"]?.percent == 10)
@@ -102,8 +102,8 @@ struct PaneProgressTests {
 
     @Test func repeatedReportExtendsTheDeadline() {
         let book = ProgressBook()
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .left, now: at(10))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .primary, now: at(10))
 
         #expect(book.tick(now: at(15)).isEmpty)
         #expect(book.published["a"] != nil)
@@ -114,11 +114,11 @@ struct PaneProgressTests {
 
     @Test func removeDropsPublishedAndQueued() {
         let book = ProgressBook()
-        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .right, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .right, now: at(0.02))
+        _ = book.report(PaneProgress(state: .set, percent: 10), token: "a", session: session, pane: .split, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 20), token: "a", session: session, pane: .split, now: at(0.02))
 
         let removed = book.remove("a")
-        #expect(removed?.pane == .right)
+        #expect(removed?.pane == .split)
         #expect(book.published["a"] == nil)
         #expect(book.nextWake == nil)
         #expect(book.remove("a") == nil)
@@ -127,9 +127,9 @@ struct PaneProgressTests {
     @Test func tokensListOnlyTheSessionsOwn() {
         let book = ProgressBook()
         let other = UUID()
-        _ = book.report(PaneProgress(state: .set, percent: 1), token: "a", session: session, pane: .left, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 1), token: "b", session: session, pane: .right, now: at(0))
-        _ = book.report(PaneProgress(state: .set, percent: 1), token: "c", session: other, pane: .left, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 1), token: "a", session: session, pane: .primary, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 1), token: "b", session: session, pane: .split, now: at(0))
+        _ = book.report(PaneProgress(state: .set, percent: 1), token: "c", session: other, pane: .primary, now: at(0))
         #expect(book.tokens(of: session).sorted() == ["a", "b"])
     }
 }

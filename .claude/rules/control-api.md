@@ -1690,27 +1690,38 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - OSC 9;4 arrives as `GHOSTTY_ACTION_PROGRESS_REPORT`; the C callback copies it into a `ProgressReport` and
   queues main, which calls the view's `onProgress`. `agtermApp.wireProgress` drops a report whose session no
   open store shows or whose surface no longer holds one of its slots, so neither a replaced surface's late
-  report nor a soft-closed session's brings back a cleared one.
-- `ProgressBook` keys reports by the reporting surface's pane token, which follows the surface through a swap
-  or promotion. Only `published` is observed; deadlines and queued percents are not, so a producer reporting
+  report nor a soft-closed session's brings back a cleared one. The slots are `TerminalZoomSurface`'s six
+  (panes, scratch, the session and pane overlays); a HUD is never wired.
+- `ProgressBook` keys reports by `TerminalSurface.progressToken`, which follows the surface through a swap
+  or promotion: the pane token, or for an overlay a per-surface token of its own. An overlay never gets an
+  `AGTERM_PANE_ID`, which would make it a mail and status recipient.
+  Only `published` is observed; deadlines and queued percents are not, so a producer reporting
   hundreds of times a second cannot drive the outline. A percent-only change publishes at most once per
   100 ms per pane, leading and trailing; a state change, a clear and a focus change publish at once.
 - Every path that drops a surface clears its token with one `ProgressClearReason`, or the bar outlives its
   pane: `remove` (`9;4;0`, and a full reset, which libghostty sends as the same remove), `expired`
-  (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, `respawnPrimaryPane` and a remote scratch's own exit; `handlePaneExit`
+  (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, an overlay's
+  held exit included, `respawnPrimaryPane` and a remote scratch's own exit; `handlePaneExit`
   otherwise reaches a close, promotion or reattach),
-  `closed` (`AppStore+Panes` split close and promotion), `replaced` (`replacePane`, a scratch reattach, a
-  restart, a catalog replacement), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch through `PaneLead.linkLost`) and `disabled`
+  `closed` (`AppStore+Panes` split close and promotion, `closeOverlay`, `closePaneOverlay`, a pane overlay torn
+  down with its pane), `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
+  catalog page replacing a program in its row), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch
+  through `PaneLead.linkLost`) and `disabled`
   (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
-- Read back `progress` on `ControlSessionNode`, the published value per pane. The row shows only
-  `AppStore.shownProgress(of:)`, the `onScreenSurface` pane's report, with no fallback to another pane.
+  A `cleared` event whose surface already left its slot names the slot it last reported from.
+- Read back `progress` on `ControlSessionNode`, the published value per slot. The row shows only
+  `AppStore.shownProgress(of:)`, the report of the terminal on top with no fallback to another one: `topmostSurface`,
+  or `onScreenSurface` under a shown page. A shown program overlay that never reported therefore hides the covered
+  pane's bar (Eugene's pick), and a hidden one leaves it.
   `InterfaceElement.sessionProgress` hides the row bar alone; the tree and the event keep reporting.
 - The `progress` event's transition treats set and indeterminate as one running state, so a switch between
   them or a percent-only change emits nothing; `EventFormatter.human`'s line is owned by `site/commands.html`.
 - Remote panes need no transport: the sequence reaches a viewer in the pane's bytes and its own libghostty
   raises it, as OSC 9/777 do. agterm-server is an approved exception: no libghostty reads the PTY there, so
   its socket has no `progress` field or event, and a fresh attach shows nothing until the next report.
-  Parity would need a zmx patch at the PTY owner.
+  Parity would need a zmx patch at the PTY owner. An overlay handed to another Mac as a job reports on the
+  viewer only: the origin has no surface for it, so its tree and events never list that overlay (approved by
+  Eugene), and its row keeps the uncovered pane's report.
 
 ## Message bus
 

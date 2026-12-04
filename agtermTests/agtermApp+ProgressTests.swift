@@ -44,6 +44,41 @@ final class AgtermAppProgressTests: XCTestCase {
         XCTAssertNil(store.shownProgress(of: session))
     }
 
+    func testAProgramOverlaysReportReachesTheRowAndItsHeldExitClearsIt() throws {
+        let (store, session) = try activeSession()
+        XCTAssertTrue(store.openOverlay(session.id, command: "build", wait: true))
+        let view = agtermApp.makeOverlaySurface(for: session, store: store, pane: nil, env: [:], library: library)
+        session.overlaySurface = view
+
+        view.onProgress?(.update(PaneProgress(state: .set, percent: 42)))
+        XCTAssertEqual(store.shownProgress(of: session), ShownProgress(pane: .overlay, progress: PaneProgress(state: .set, percent: 42)))
+
+        view.onExitHeld?()
+        XCTAssertNil(store.shownProgress(of: session))
+        XCTAssertTrue(session.overlayActive, "a held exit keeps the overlay up")
+    }
+
+    func testAPaneOverlaysReportIsKeptApartFromItsPane() throws {
+        let (store, session) = try activeSession()
+        session.surface = surfaceView(token: session.paneIdentity.uuidString)
+        XCTAssertNil(store.openPaneOverlay(session.id, pane: .left, command: "build"))
+        let view = agtermApp.makeOverlaySurface(for: session, store: store, pane: .left, env: [:], library: library)
+        session.setPaneOverlaySurface(view, pane: .left)
+
+        view.onProgress?(.update(PaneProgress(state: .pause, percent: nil)))
+
+        XCTAssertNotEqual(view.progressToken, session.surface?.progressToken)
+        XCTAssertEqual(store.shownProgress(of: session)?.pane, .overlayLeft)
+    }
+
+    func testAHudIsNotWiredForProgress() throws {
+        let (store, session) = try activeSession()
+        store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: "building"),
+                      file: stateDir.appendingPathComponent("body").path, size: HudPanelSize(widthPercent: 30, heightPercent: 8))
+
+        XCTAssertNil(agtermApp.makeOverlaySurface(for: session, store: store, pane: nil, env: [:], library: library).onProgress)
+    }
+
     private func activeSession() throws -> (AppStore, Session) {
         let store = try XCTUnwrap(library.activeStore)
         return (store, try XCTUnwrap(store.activeSession))

@@ -297,6 +297,7 @@ extension AppStore {
         session.splitRatio = nil // tearing down the split clears its geometry too, so a fresh split opens even
         // the right pane is gone, so its overlay has nothing left to cover and nobody left to read its status.
         if session.paneOverlay(.right) != nil { scheduleTreeChanged() }
+        clearProgress(of: session.rightOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.right)
         dropRemoteOverlay(.right, of: session)
         // a search bar pinned to the torn-down split surface would stay stuck (the weak `searchSurface`
@@ -395,6 +396,7 @@ extension AppStore {
         // a torn-down left overlay and a right one changing role both move the tree's pane slots
         if holdsPaneOverlay(session) { scheduleTreeChanged() }
         if let page = session.paneOverlay(.left)?.html { dropPageCandidate(page.id.uuidString, in: session) }
+        clearProgress(of: session.leftOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.left)
         session.promotePaneOverlay()
         dropRemoteOverlay(.left, of: session)
@@ -593,6 +595,7 @@ extension AppStore {
         session.overlayActive = false
         session.overlayHidden = false
         session.forgetSessionCoverHolds()
+        clearProgress(of: session.overlaySurface, reason: .closed)
         session.overlaySurface?.teardown()
         session.overlaySurface = nil
         HtmlOverlayReleases.shared.release(session.htmlOverlay)
@@ -708,6 +711,7 @@ extension AppStore {
         if let page = overlay.html { dropPageCandidate(page.id.uuidString, in: session) }
         HtmlOverlayReleases.shared.release(overlay.html)
         session.setPaneOverlay(nil, pane: pane)
+        clearProgress(of: session.paneOverlaySurface(pane), reason: .closed)
         session.paneOverlaySurface(pane)?.teardown()
         session.setPaneOverlaySurface(nil, pane: pane)
         if let replica = overlay.replica { session.onReplicaOverlayClosed?(replica.job) }

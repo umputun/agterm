@@ -355,6 +355,24 @@ final class RemoteCatalogMirrorTests {
         #expect(row.htmlOverlay?.id == shown)
     }
 
+    @Test func aPageReplacingAProgramInItsRowDropsTheProgramAndItsProgress() throws {
+        let page = pageRow()
+        _ = open([page])
+        let row = try #require(store.session(withID: page.id))
+        #expect(store.openOverlay(page.id, command: "build"))
+        let program = SpySurface()
+        row.overlaySurface = program
+        store.reportProgress(.update(PaneProgress(state: .set, percent: 10)), token: program.progressToken, session: row)
+
+        store.showCatalogPageRefusal("waiting for box", inRow: page.id)
+
+        let cleared = try #require(events.drafts.last { $0.kind == .progress }?.payload)
+        #expect(cleared.reason == "replaced")
+        #expect(cleared.pane == "overlay")
+        #expect(row.overlaySurface == nil)
+        #expect(program.teardownCount == 1)
+    }
+
     @Test func aPageRowsFailedPageIsReplacedOnlyByAnotherReason() throws {
         let page = pageRow()
         _ = open([page])
