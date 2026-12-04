@@ -8,6 +8,11 @@ private final class Flag: @unchecked Sendable {
     func set() { isSet = true }
 }
 
+private final class RunningDaemons: @unchecked Sendable {
+    var ids: Set<UUID> = []
+    func probe(_ id: UUID) -> DaemonProbe { ids.contains(id) ? .running(leader: 7) : .absent }
+}
+
 private final class DraftCollector {
     var items: [ControlEventDraft] = []
     var progress: [ControlEventPayload] { items.filter { $0.kind == .progress }.map(\.payload) }
@@ -27,10 +32,12 @@ struct AppStoreProgressTests {
     private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: 1000 + seconds) }
     private let running = ProgressReport.update(PaneProgress(state: .set, percent: 42))
 
-    private func fixture(split: Bool = false, scratch: Bool = false) throws -> Fixture {
+    private func fixture(split: Bool = false, scratch: Bool = false, daemons: RunningDaemons? = nil,
+                         headless: Bool = false) throws -> Fixture {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
         let events = DraftCollector()
-        let store = AppStore(persistence: PersistenceStore(directory: dir), controlEventSink: { events.items.append($0) })
+        let store = AppStore(persistence: PersistenceStore(directory: dir), controlEventSink: { events.items.append($0) },
+                             paneFinalizer: nil, daemonProbe: daemons.map { daemons in { daemons.probe($0) } }, headless: headless)
         let work = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: work.id, cwd: "/w"))
         session.surface = SpySurface(paneToken: session.paneIdentity.uuidString)
@@ -174,6 +181,33 @@ struct AppStoreProgressTests {
         #expect(f.store.shownProgress(of: f.session)?.pane == .scratch)
     }
 
+    // a focused split whose surface was not realized yet fell back to the left surface and showed its bar
+    @Test func aFocusedSplitShowsItsOwnBarBeforeAndAfterMount() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+        f.session.splitFocused = true
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .pause, percent: 5)), token: f.left, session: f.session, now: at(5))
+        let shown = ShownProgress(pane: .split, progress: PaneProgress(state: .set, percent: 42))
+        #expect(f.store.shownProgress(of: f.session) == shown)
+
+        f.session.splitSurface = SpySurface(paneToken: identity)
+
+        #expect(f.store.shownProgress(of: f.session) == shown)
+        #expect(f.store.nextProgressWake == at(15))
+    }
+
+    @Test func treeListsAPaneWithoutASurface() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "right", state: "set", percent: 42)])
+    }
+
     @Test func treeListsEachReportingPane() throws {
         let f = try fixture(split: true, scratch: true)
         #expect(node(f)?.progress == nil)
@@ -240,6 +274,234 @@ struct AppStoreProgressTests {
 
         #expect(f.events.progress.last?.reason == "replaced")
         #expect(f.store.shownProgress(of: f.session) == nil)
+    }
+
+    @Test func closingASplitWithoutASurfaceClearsItsProgress() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        f.store.closeSplit(f.session.id)
+
+        #expect(f.events.progress.last?.reason == "closed")
+        #expect(f.events.progress.last?.pane == "right")
+        #expect(f.store.nextProgressWake == nil)
+    }
+
+    // agterm-server restarts a surfaceless pane under the same identity, so a kept entry reached the new shell
+    @Test func restartingAPaneWithoutASurfaceClearsItAsReplaced() throws {
+        let f = try fixture(split: true)
+        let identity = try #require(f.session.splitPaneIdentity).uuidString
+        f.session.splitSurface = nil
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        f.store.clearPaneOwnedState(f.session.id, pane: .right)
+
+        #expect(f.events.progress.last?.reason == "replaced")
+        #expect(f.store.nextProgressWake == nil)
+    }
+
+    // agterm-server respawns a surfaceless parent under the same identity, so a kept entry reached the new shell
+    @Test func aRespawnedParentWithoutASurfaceDropsItsReportAndKeepsTheScratch() throws {
+        let f = try fixture(scratch: true)
+        _ = try f.store.addCompanion(to: f.session.id).get()
+        f.session.surface = nil
+        f.store.reportProgress(running, token: f.session.paneIdentity.uuidString, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: f.scratch, session: f.session, now: at(0))
+
+        #expect(f.store.closePrimaryPane(f.session.id) == .respawned)
+
+        #expect(f.events.progress.last?.reason == "exited")
+        #expect(f.events.progress.last?.pane == "left")
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "scratch", state: "set", percent: 42)])
+    }
+
+    @Test func anEndedSessionDropsItsPanesReportsAndKeepsTheScratch() throws {
+        let f = try fixture(split: true, scratch: true)
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: f.right, session: f.session, now: at(0))
+        f.store.reportProgress(running, token: f.scratch, session: f.session, now: at(0))
+
+        f.store.markSessionEnded(f.session.id)
+
+        #expect(f.events.progress.filter { $0.reason == "exited" }.compactMap(\.pane).sorted() == ["left", "right"])
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "scratch", state: "set", percent: 42)])
+    }
+
+    @Test func aCommandWritesARealizedPaneAndAnswersItsSlot() throws {
+        let f = try fixture(split: true)
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running, pane: .split), session: f.session, now: at(0)) == .success(.split))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "right", state: "set", percent: 42)])
+        #expect(f.events.progress.last?.transition == "started")
+        #expect(f.events.progress.last?.pane == "right")
+        #expect(f.store.nextProgressWake == at(15))
+    }
+
+    @Test func aCommandAndTheProgramShareOneEntry() throws {
+        let f = try fixture()
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        let paused = ProgressReport.update(PaneProgress(state: .pause, percent: 42))
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: paused), session: f.session, now: at(5)) == .success(.primary))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "left", state: "pause", percent: 42)])
+        #expect(f.store.nextProgressWake == at(20))
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: .remove), session: f.session, now: at(6)) == .success(.primary))
+        #expect(node(f)?.progress == nil)
+        #expect(f.events.progress.last?.reason == "remove")
+    }
+
+    @Test func aHiddenLiveSplitWithARunningDaemonTakesTheWrite() throws {
+        let daemons = RunningDaemons()
+        let f = try fixture(split: true, daemons: daemons)
+        let split = try #require(f.session.splitPaneIdentity)
+        f.session.splitSurface = nil
+        daemons.ids = [split]
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running, pane: .split), session: f.session, now: at(0)) == .success(.split))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "right", state: "set", percent: 42)])
+    }
+
+    @Test func aPaneWhoseShellIsGoneIsRefused() throws {
+        let f = try fixture(split: true, daemons: RunningDaemons())
+        f.session.splitSurface = nil
+
+        let refused = f.store.writeProgress(ControlProgressWrite(report: running, pane: .split), session: f.session, now: at(0))
+
+        #expect(refused == .failure(ProgressWriteRefusal(message: "no running terminal in right")))
+        #expect(node(f)?.progress == nil)
+    }
+
+    @Test func anUnrealizedSurfaceNeedsARunningDaemon() throws {
+        let daemons = RunningDaemons()
+        let f = try fixture(daemons: daemons)
+        let surface = try #require(f.session.surface as? SpySurface)
+        surface.isRealized = false
+        let write = ControlProgressWrite(report: running)
+
+        #expect(f.store.writeProgress(write, session: f.session, now: at(0)) == .failure(ProgressWriteRefusal(message: "no running terminal in left")))
+        daemons.ids = [f.session.paneIdentity]
+        #expect(f.store.writeProgress(write, session: f.session, now: at(0)) == .success(.primary))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "left", state: "set", percent: 42)])
+    }
+
+    @Test(arguments: [TerminalZoomSurface.primary, .scratch])
+    func anUnknownPaneIDIsRefusedWhateverThePane(pane: TerminalZoomSurface) throws {
+        let f = try fixture(scratch: true)
+
+        let refused = f.store.writeProgress(ControlProgressWrite(report: running, pane: pane, paneID: "stale"), session: f.session, now: at(0))
+
+        #expect(refused == .failure(ProgressWriteRefusal(message: "unknown pane id: stale")))
+        #expect(node(f)?.progress == nil)
+    }
+
+    @Test func aPaneIDWritesTheSlotItHoldsNow() throws {
+        let f = try fixture(split: true)
+
+        let written = f.store.writeProgress(ControlProgressWrite(report: running, paneID: f.right), session: f.session, now: at(0))
+
+        #expect(written == .success(.split))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "right", state: "set", percent: 42)])
+    }
+
+    @Test func anOverlaySlotNeedsARealizedProgram() throws {
+        let f = try fixture()
+        let write = ControlProgressWrite(report: running, pane: .overlay)
+
+        #expect(f.store.writeProgress(write, session: f.session, now: at(0)) == .failure(ProgressWriteRefusal(message: "no running terminal in overlay")))
+        let surface = overlay(f)
+        surface.isRealized = false
+        #expect(f.store.writeProgress(write, session: f.session, now: at(0)) == .failure(ProgressWriteRefusal(message: "no running terminal in overlay")))
+        surface.isRealized = true
+        #expect(f.store.writeProgress(write, session: f.session, now: at(0)) == .success(.overlay))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "overlay", state: "set", percent: 42)])
+        #expect(f.store.shownProgress(of: f.session)?.pane == .overlay)
+    }
+
+    @Test func aHudInTheOverlaySlotIsRefused() throws {
+        let f = try fixture()
+        f.store.openHud(f.session.id, command: "hud.sh", spec: HudSpec(message: "building"), file: "/tmp/agterm-x",
+                        size: HudPanelSize(widthPercent: 30, heightPercent: 8))
+        f.session.overlaySurface = SpySurface()
+
+        let written = f.store.writeProgress(ControlProgressWrite(report: running, pane: .overlay), session: f.session, now: at(0))
+
+        #expect(written == .failure(ProgressWriteRefusal(message: "no running terminal in overlay")))
+        #expect(node(f)?.progress == nil)
+        #expect(f.events.progress.isEmpty)
+    }
+
+    @Test(arguments: [nil, OverlayPane.left] as [OverlayPane?])
+    func aProgramHeldAtItsExitPromptIsRefused(pane: OverlayPane?) throws {
+        let f = try fixture()
+        overlay(f, pane: pane).childExitHeld = true
+        let slot: TerminalZoomSurface = pane == nil ? .overlay : .overlayLeft
+
+        let written = f.store.writeProgress(ControlProgressWrite(report: running, pane: slot), session: f.session, now: at(0))
+
+        #expect(written == .failure(ProgressWriteRefusal(message: "no running terminal in \(slot.rawValue)")))
+        #expect(node(f)?.progress == nil)
+    }
+
+    @Test func anOverlaysOwnTokenIsNoPaneID() throws {
+        let f = try fixture()
+        let surface = overlay(f)
+
+        let written = f.store.writeProgress(ControlProgressWrite(report: running, paneID: surface.progressToken), session: f.session,
+                                            now: at(0))
+
+        #expect(written == .failure(ProgressWriteRefusal(message: "unknown pane id: \(surface.progressToken)")))
+        #expect(node(f)?.progress == nil)
+    }
+
+    @Test func aScratchWritesUnderItsRealizedSurface() throws {
+        let f = try fixture(scratch: true)
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running, pane: .scratch), session: f.session, now: at(0)) == .success(.scratch))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "scratch", state: "set", percent: 42)])
+    }
+
+    @Test func anAttachedRowsPaneNeedsItsRealizedSurface() throws {
+        let daemons = RunningDaemons()
+        let f = try fixture(daemons: daemons)
+        let work = try #require(f.store.workspaces.first)
+        let row = try #require(f.store.addSession(toWorkspace: work.id, cwd: "/r", remoteHost: "mac2"))
+        let surface = SpySurface(paneToken: row.paneIdentity.uuidString)
+        surface.isRealized = false
+        row.surface = surface
+        daemons.ids = [row.paneIdentity]
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running), session: row, now: at(0))
+            == .failure(ProgressWriteRefusal(message: "no running terminal in left")))
+        surface.isRealized = true
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running), session: row, now: at(0)) == .success(.primary))
+    }
+
+    @Test func aHeadlessStoreWritesOnlyADaemonBackedPane() throws {
+        let f = try fixture(split: true, headless: true)
+        f.session.surface = nil
+        f.session.splitSurface = nil
+        f.session.daemonBackedPanes = [f.session.paneIdentity]
+
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running), session: f.session, now: at(0)) == .success(.primary))
+        #expect(f.store.writeProgress(ControlProgressWrite(report: running, pane: .split), session: f.session, now: at(0))
+            == .failure(ProgressWriteRefusal(message: "no running terminal in right")))
+        #expect(node(f)?.progress == [ControlPaneProgress(pane: "left", state: "set", percent: 42)])
+    }
+
+    @Test func promotionClearsAnExitedPrimaryWithoutASurface() throws {
+        let f = try fixture(split: true)
+        let identity = f.session.paneIdentity.uuidString
+        f.session.surface = nil
+        f.store.reportProgress(running, token: identity, session: f.session, now: at(0))
+
+        #expect(f.store.closePrimaryPane(f.session.id) == .promoted)
+
+        #expect(f.events.progress.last?.reason == "closed")
+        #expect(f.events.progress.last?.pane == "left")
+        #expect(f.store.nextProgressWake == nil)
     }
 
     // the respawned shell reuses the pane identity as its token, so a kept entry reappeared on it

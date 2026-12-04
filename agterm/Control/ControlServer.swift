@@ -263,6 +263,8 @@ final class ControlServer {
     var remoteCompanionPause: () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
     /// The last launch's reset outcome for the read-back; injectable so a hosted test stages one.
     var liveResetOutcome: () -> LiveReset.Outcome? = { GhosttyApp.shared.liveResetOutcome }
+    /// progressBarsOn is the config's `progress-style`, read per call; injectable so a hosted test turns it off.
+    var progressBarsOn: () -> Bool = { GhosttyApp.shared.progressStyle }
 
     init(library: WindowLibrary, actions: AppActions, settingsModel: SettingsModel, identity: AppIdentity,
          bundleURL: URL = Bundle.main.bundleURL,
@@ -802,7 +804,8 @@ final class ControlServer {
                 .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionRestart, .sessionScratch, .sessionFocus,
                 .sessionResize, .surfaceZoom,
                 .surfaceCursor,
-                .sessionStatus, .sessionFlag, .sessionContext, .sessionInfo, .sessionTint, .workspaceTint, .sessionSeen, .sessionRestore, .notify,
+                .sessionStatus, .sessionFlag, .sessionContext, .sessionInfo, .sessionProgress, .sessionTint, .workspaceTint, .sessionSeen,
+                .sessionRestore, .notify,
                 .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .hooksReload, .hooksList, .browserClear,
                 .browserLinks,
                 .configReload, .themeSet, .themeList,

@@ -93,4 +93,22 @@ struct SessionMetadataCommandsTests {
         #expect(parsed == ControlRequest(cmd: .sessionRestore, target: "s1", args: ControlArgs(mode: mode, command: command, paneID: "tok")))
         #expect(parsed.cmd == forward.command)
     }
+
+    @Test func progressCarriesStatePercentAndAddress() throws {
+        var args = ControlArgs(mode: "set", window: "w1", pane: "scratch", paneID: "tok")
+        args.percent = 42
+        #expect(try request(["session", "progress", "set", "42", "--pane", "scratch", "--pane-id", "tok", "--target", "s1",
+                             "--window", "w1"])
+            == ControlRequest(cmd: .sessionProgress, target: "s1", args: args))
+    }
+
+    @Test func progressClearsTheActiveSessionsLeftPaneByDefault() throws {
+        let req = try request(["session", "progress", "clear"])
+        #expect(req == ControlRequest(cmd: .sessionProgress, target: "active", args: ControlArgs(mode: "clear")))
+        #expect(req.args?.percent == nil)
+    }
+
+    @Test func progressRefusesANonNumericPercent() {
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["session", "progress", "set", "half"]) }
+    }
 }

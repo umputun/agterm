@@ -18,6 +18,18 @@ public struct PaneProgress: Equatable, Sendable {
         self.state = state
         self.percent = percent
     }
+
+    /// init(mirroredState:percent:) reads an origin's mirrored report, nil for a state this build does not know or a
+    /// percent a `session.progress` write would refuse.
+    init?(mirroredState state: String, percent: Int?) {
+        guard let state = ProgressState(rawValue: state), percent.map((0...100).contains) ?? true else { return nil }
+        switch state {
+        case .set: guard percent != nil else { return nil }
+        case .indeterminate: guard percent == nil else { return nil }
+        case .pause, .error: break
+        }
+        self.init(state: state, percent: percent)
+    }
 }
 
 /// ProgressReport is libghostty's progress action: a report to apply, or the pane's removal.
@@ -87,10 +99,12 @@ final class ProgressBook {
 
     /// report records `progress` for `token` and returns the transition it made. A state change publishes at
     /// once and drops a queued percent; a percent-only change publishes at most once per `publishInterval`,
-    /// the latest one queued for `tick`. Every report extends the deadline, an unchanged one included.
-    func report(_ progress: PaneProgress, token: String, session: UUID, pane: TerminalZoomSurface?, now: Date) -> ProgressTransition? {
+    /// the latest one queued for `tick`. Every report sets the deadline `lifetime` from `now`, an unchanged one
+    /// included; a shorter `lifetime` carries a mirrored report's remaining time.
+    func report(_ progress: PaneProgress, token: String, session: UUID, pane: TerminalZoomSurface?, now: Date,
+                lifetime: TimeInterval = ProgressBook.lifetime) -> ProgressTransition? {
         var entry = entries[token] ?? Entry(session: session, pane: pane, pending: nil, publishedAt: .distantPast, deadline: now)
-        entry.deadline = now.addingTimeInterval(Self.lifetime)
+        entry.deadline = now.addingTimeInterval(lifetime)
         entry.pane = pane ?? entry.pane
         defer { entries[token] = entry }
         let old = published[token]
@@ -142,6 +156,12 @@ final class ProgressBook {
         entries.values.flatMap { entry in
             [entry.deadline] + (entry.pending == nil ? [] : [entry.publishedAt.addingTimeInterval(Self.publishInterval)])
         }.min()
+    }
+
+    /// current is `token`'s newest report, a queued percent included, with its deadline; nil when it holds none.
+    func current(_ token: String) -> (progress: PaneProgress, deadline: Date)? {
+        guard let entry = entries[token], let progress = entry.pending ?? published[token] else { return nil }
+        return (progress, entry.deadline)
     }
 
     /// tokens are the pane tokens holding a report for `session`.

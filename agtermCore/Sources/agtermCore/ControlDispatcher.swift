@@ -23,8 +23,8 @@ public struct ControlDispatcher {
         case .eventsRead:
             return dispatchEventsRead(request)
         case .sessionNew, .sessionDuplicate, .sessionSelect, .sessionGo, .sessionClose, .sessionTerminate, .sessionRename,
-                .sessionReveal, .sessionMove, .sessionFlag, .sessionContext, .sessionInfo, .sessionSeen, .sessionStatus,
-                .sessionRestore:
+                .sessionReveal, .sessionMove, .sessionFlag, .sessionContext, .sessionInfo, .sessionProgress, .sessionSeen,
+                .sessionStatus, .sessionRestore:
             return await dispatchSessionCommand(request)
         case .sessionTint, .workspaceTint:
             return dispatchTint(request)
@@ -263,6 +263,8 @@ public struct ControlDispatcher {
             return dispatchSessionContext(request)
         case .sessionInfo:
             return dispatchSessionInfo(request)
+        case .sessionProgress:
+            return dispatchSessionProgress(request)
         case .sessionSeen:
             return actions.markSessionSeen(request.target, window: request.args?.window)
         case .sessionStatus:

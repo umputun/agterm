@@ -191,9 +191,13 @@ struct ServerActionsRestartTests {
         let session = try newSession(split: true)
         let split = try #require(session.splitPaneIdentity)
         running(split, pid: 200, job: nil)
+        session.daemonBackedPanes.insert(split)
+        let write = ControlProgressWrite(report: .update(PaneProgress(state: .set, percent: 42)), pane: .split)
+        #expect(harness.store.writeProgress(write, session: session) == .success(.split))
 
         let reply = await restart(session, command: "htop", pane: .right)
 
+        #expect(harness.store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }?.progress == nil)
         #expect(reply.result?.pane == "right")
         #expect(reply.result?.restart?.paneID == split.uuidString)
         #expect(harness.runner.launches.last?.name == ZmxSupport.daemonName(for: split))

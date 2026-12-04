@@ -598,6 +598,35 @@ struct PresentationHubTests {
     }
 
     static let companionsHello = PresentationHello(version: 1, kinds: ["status", PresentationHub.companionsKind], mode: .mirror)
+    static let progressHello = PresentationHello(version: 1, kinds: ["status", PresentationHub.progressKind], mode: .mirror)
+    static let progress = PresentationProgress(pane: UUID(), state: "set", percent: 42, remaining: 15)
+
+    @Test func aProgressFrameReachesOnlyAViewerListingTheKind() throws {
+        let hub = makeHub()
+        let current = Sink(), older = Sink()
+        try hub.subscribe(session: Self.session, hello: Self.progressHello, sink: current) { Self.empty }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: older) { Self.empty }
+
+        hub.publish(.progress(Self.progress), session: Self.session)
+        hub.publish(.status(nil), session: Self.session)
+
+        #expect(current.bodies.suffix(2) == [.progress(Self.progress), .status(nil)])
+        #expect(older.bodies.suffix(1) == [.status(nil)])
+        #expect(!older.bodies.contains(.progress(Self.progress)))
+    }
+
+    @Test(arguments: [true, false])
+    func aProgressFrameHeldWhileTheSnapshotIsTakenFollowsTheKind(listed: Bool) throws {
+        let hub = makeHub()
+        let sink = Sink()
+
+        try hub.subscribe(session: Self.session, hello: listed ? Self.progressHello : Self.hello, sink: sink) {
+            hub.publish(.progress(Self.progress), session: Self.session)
+            return Self.empty
+        }
+
+        #expect(sink.bodies.contains(.progress(Self.progress)) == listed)
+    }
 
     static func companions(_ ids: [UUID]) -> PresentationCompanions {
         PresentationCompanions(members: ids.map { PresentationCompanions.Member(id: $0, kind: .terminal) })

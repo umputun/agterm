@@ -360,6 +360,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.info"))
     }
 
+    func setSessionProgress(_: String?, window _: String?, write _: ControlProgressWrite) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.progress"))
+    }
+
     func setSessionTint(_: String?, window _: String?, update _: ControlTintUpdate) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.tint"))
     }

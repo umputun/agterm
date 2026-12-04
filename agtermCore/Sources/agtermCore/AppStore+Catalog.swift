@@ -200,7 +200,7 @@ extension AppStore {
                     if session.surface == nil, Self.attachable(primary, in: fields) { needsAttach.append(primary.identity) }
                 }
             } else {
-                if let token = session.surface?.paneToken { clearProgress(token: token, reason: .replaced) }
+                if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .replaced) }
                 session.surface?.teardown()
                 session.surface = nil
                 session.paneIdentity = primary.identity

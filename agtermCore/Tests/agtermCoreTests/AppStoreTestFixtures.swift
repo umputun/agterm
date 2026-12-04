@@ -102,6 +102,7 @@ final class SpySurface: PaneRoleMutableSurface {
     /// Defaults to a live terminal, the state a surface parked in a session slot reaches a beat later; the
     /// stranded-slot cases set it false.
     var isRealized = true
+    var childExitHeld = false
     init(paneToken: String = "", backedByZmx: Bool = false) {
         self.paneToken = paneToken
         self.backedByZmx = backedByZmx

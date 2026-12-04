@@ -667,6 +667,40 @@ public struct PresentationInfo: Codable, Equatable, Sendable {
     }
 }
 
+/// PresentationJobProgress is a `session.progress` write to an overlay slot whose job a presenter shows, with the
+/// same fields as `PresentationProgress` but addressed by job.
+public struct PresentationJobProgress: Codable, Equatable, Sendable {
+    public var job: String
+    public var state: String?
+    public var percent: Int?
+    public var remaining: Double
+
+    public init(job: String, state: String?, percent: Int?, remaining: Double) {
+        self.job = job
+        self.state = state
+        self.percent = percent
+        self.remaining = remaining
+    }
+}
+
+/// PresentationProgress is one origin pane's progress as a `session.progress` write left it, or as a snapshot holds it.
+/// `state` stays raw so a value this build does not know drops one report rather than the stream; nil is a clear.
+public struct PresentationProgress: Codable, Equatable, Sendable {
+    /// pane is the origin's pane identity, its scratch daemon's for a scratch.
+    public var pane: UUID
+    public var state: String?
+    public var percent: Int?
+    /// remaining is the report's lifetime left when the origin sent it, in seconds; 0 for a clear.
+    public var remaining: Double
+
+    public init(pane: UUID, state: String?, percent: Int?, remaining: Double) {
+        self.pane = pane
+        self.state = state
+        self.percent = percent
+        self.remaining = remaining
+    }
+}
+
 /// PresentationSnapshot is the replaceable state a subscriber starts from.
 public struct PresentationSnapshot: Codable, Equatable, Sendable {
     public var status: PresentationStatus?
@@ -683,10 +717,12 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     /// a parent in its undo grace. An empty list means no companions the origin owns, though it may still show a
     /// companion from another host.
     public var companions: PresentationCompanions?
+    /// progress is nil from an origin that predates mirrored progress; it lists every pane holding a report.
+    public var progress: [PresentationProgress]?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
-                companions: PresentationCompanions? = nil) {
+                companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -695,6 +731,7 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
         self.info = info
         self.mail = mail
         self.companions = companions
+        self.progress = progress
     }
 }
 
@@ -774,6 +811,10 @@ public struct PresentationFrame: Equatable, Sendable {
         case mail(PresentationMail)
         /// companions replaces the session's companion membership; sent only to a viewer listing the kind, when it changed.
         case companions(PresentationCompanions)
+        /// progress mirrors one `session.progress` write to a pane; sent only to a viewer listing the kind.
+        case progress(PresentationProgress)
+        /// jobProgress goes to the job's presenter alone, which lists the kind.
+        case jobProgress(PresentationJobProgress)
         case sound(PresentationSound)
         /// A viewer asking to be the session's sole presenter. Sent only after the origin's hello offered it.
         case presenterAcquire
@@ -848,6 +889,8 @@ public struct PresentationFrame: Equatable, Sendable {
             case .message: return "message"
             case .mail: return "mail"
             case .companions: return "companions"
+            case .progress: return "progress"
+            case .jobProgress: return "job.progress"
             case .sound: return "sound"
             case .presenterAcquire: return "presenter.acquire"
             case .presenterGranted: return "presenter.granted"

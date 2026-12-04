@@ -224,4 +224,36 @@ extension Session {
             return ControlRequest(cmd: .sessionInfo, target: target.target, args: options.withWindow(args))
         }
     }
+
+    // named `ProgressCommand` (not `Progress`) so it doesn't shadow Foundation's `Progress`
+    struct ProgressCommand: RequestCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "progress",
+            abstract: "Set or clear a terminal's progress bar on its session's sidebar row.",
+            discussion: """
+                Writes the bar a program would set with OSC 9;4, for a caller without the pane's output: an \
+                agent's tool shell, an event hook, a background job. The program's own reports and these share \
+                one bar, and the latest of either shows. A bar expires 15 seconds after its last write, so a \
+                long job repeats its write. Refused while progress-style = false.
+                From inside a pane, address it with --target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID": \
+                --target defaults to the selected session, which may change while the job runs.
+                """)
+        @Argument(help: "set (needs PERCENT), pause, error, indeterminate, or clear.") var state: String
+        @Argument(help: "0...100; required by set, optional for pause and error.") var percent: Int?
+        @Option(name: .long, help: "The terminal: left, right, scratch, overlay, overlay-left or overlay-right. Defaults to left.")
+        var pane: String?
+        @Option(name: .customLong("pane-id"), help: """
+            A pane's stable token (the shell's $AGTERM_PANE_ID); replaces --pane. A token that does not resolve \
+            is an error even with --pane.
+            """)
+        var paneID: String?
+        @OptionGroup var target: TargetOptions
+        @OptionGroup var options: ClientOptions
+
+        func makeRequest() throws -> ControlRequest {
+            var args = ControlArgs(mode: state, pane: pane, paneID: paneID)
+            args.percent = percent
+            return ControlRequest(cmd: .sessionProgress, target: target.target, args: options.withWindow(args))
+        }
+    }
 }

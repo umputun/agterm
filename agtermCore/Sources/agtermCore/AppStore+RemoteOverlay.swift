@@ -188,6 +188,39 @@ extension AppStore {
         return delivered ? .sent : .viewerGone
     }
 
+    /// sendJobProgress queues a progress write for the presenter of the job `reserved` holds; nothing is recorded here.
+    /// A page, a job already ended and a presenter that is gone or predates the kind are refused.
+    func sendJobProgress(_ report: ProgressReport, to reserved: RemoteOverlaySlot, slot: TerminalZoomSurface)
+        -> Result<TerminalZoomSurface, ProgressWriteRefusal> {
+        guard reserved.page == nil, !reserved.ended else { return .failure(.noTerminal(slot)) }
+        let gone = ProgressWriteRefusal(message: OverlayResultError.viewerGone)
+        guard let hub = presentationHub, let owner = reserved.owner, hub.isConnected(owner: owner) else { return .failure(gone) }
+        guard hub.supports(PresentationHub.jobProgressKind, owner: owner) else {
+            return .failure(ProgressWriteRefusal(message: "the Mac showing this overlay is too old for this"))
+        }
+        // a helper's claim is the origin's first evidence that the presenter has a terminal for the job
+        switch overlayJobs?.job(reserved.job)?.state {
+        case .claimed?, .running?: break
+        default: return .failure(.noTerminal(slot))
+        }
+        let progress = switch report {
+        case .update(let update):
+            PresentationJobProgress(job: reserved.job, state: update.state.rawValue, percent: update.percent, remaining: ProgressBook.lifetime)
+        case .remove: PresentationJobProgress(job: reserved.job, state: nil, percent: nil, remaining: 0)
+        }
+        // a connected presenter whose stream is backed up drops the frame
+        return hub.send(.jobProgress(progress), toOwner: owner) ? .success(slot) : .failure(gone)
+    }
+
+    func remoteOverlaySlot(_ slot: TerminalZoomSurface, in session: Session) -> RemoteOverlaySlot? {
+        switch slot {
+        case .overlay: session.remoteOverlays.slot(nil)
+        case .overlayLeft: session.remoteOverlays.slot(.left)
+        case .overlayRight: session.remoteOverlays.slot(.right)
+        case .primary, .split, .scratch: nil
+        }
+    }
+
     func presentablePoints(_ points: OverlayPointSize, owner: Int) -> OverlayPointSize {
         presentationHub?.supports(PresentationHub.overlayPointsKind, owner: owner) == true ? points : OverlayPointSize()
     }

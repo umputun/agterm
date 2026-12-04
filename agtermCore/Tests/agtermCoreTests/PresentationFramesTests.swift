@@ -455,6 +455,50 @@ struct PresentationFramesTests {
         #expect(snapshot.companions == nil)
     }
 
+    @Test @MainActor func aProgressFrameAndSnapshotCarryThePaneStateAndRemainingLifetime() throws {
+        let pane = UUID()
+        let set = PresentationProgress(pane: pane, state: "set", percent: 42, remaining: 15)
+        let line = try PresentationCodec.encode(PresentationFrame(gen: 1, rev: 2, body: .progress(set)))
+        let snapshot = PresentationSnapshot(status: nil, hud: nil,
+                                            progress: [set, PresentationProgress(pane: UUID(), state: "pause", percent: nil, remaining: 3)])
+        let snapshotLine = try PresentationCodec.encode(PresentationFrame(gen: 1, rev: 1, body: .snapshot(snapshot)))
+        let clear = PresentationProgress(pane: pane, state: nil, percent: nil, remaining: 0)
+        let clearLine = try PresentationCodec.encode(PresentationFrame(gen: 1, rev: 3, body: .progress(clear)))
+
+        #expect(String(decoding: line, as: UTF8.self).contains(#""kind":"progress""#))
+        #expect(try PresentationCodec.decode(line.dropLast()).body == .progress(set))
+        #expect(try PresentationCodec.decode(snapshotLine.dropLast()).body == .snapshot(snapshot))
+        #expect(try PresentationCodec.decode(clearLine.dropLast()).body == .progress(clear))
+        #expect(PresentationHub.supportedKinds.contains(PresentationHub.progressKind))
+    }
+
+    @Test @MainActor func aJobProgressFrameRoundTripsUnderItsOwnKind() throws {
+        let progress = PresentationJobProgress(job: "j-1", state: "set", percent: 42, remaining: 15)
+        let line = try PresentationCodec.encode(PresentationFrame(gen: 1, rev: 2, body: .jobProgress(progress)))
+
+        #expect(String(decoding: line, as: UTF8.self).contains(#""kind":"job.progress""#))
+        #expect(try PresentationCodec.decode(line.dropLast()).body == .jobProgress(progress))
+        #expect(PresentationHub.supportedKinds.contains(PresentationHub.jobProgressKind))
+    }
+
+    @Test func aProgressFrameWithAStateThisBuildDoesNotKnowStillDecodes() throws {
+        let pane = UUID()
+        let line = Data(#"{"kind":"progress","gen":1,"rev":2,"progress":{"pane":"\#(pane.uuidString)","state":"warning","remaining":9}}"#.utf8)
+
+        let frame = try PresentationCodec.decode(line)
+
+        #expect(frame.body == .progress(PresentationProgress(pane: pane, state: "warning", percent: nil, remaining: 9)))
+    }
+
+    @Test func aSnapshotFromAnOriginWithoutProgressDecodesWithNone() throws {
+        let line = Data(#"{"kind":"snapshot","gen":1,"rev":1,"snapshot":{"context":"PR #517"}}"#.utf8)
+
+        let frame = try PresentationCodec.decode(line)
+
+        guard case .snapshot(let snapshot) = frame.body else { Issue.record("not a snapshot"); return }
+        #expect(snapshot.progress == nil)
+    }
+
     @Test func anUnknownKindDecodesToUnknownAndKeepsItsOrdering() throws {
         let line = Data(#"{"kind":"future.kind","gen":3,"rev":12,"job":"abc"}"#.utf8)
 
