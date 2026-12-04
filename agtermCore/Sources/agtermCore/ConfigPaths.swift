@@ -32,6 +32,31 @@ public enum ConfigPaths {
         configDirectory.appendingPathComponent("remotes.conf")
     }
 
+    /// starterRemotesConf is the commented `remotes.conf` Edit Remotes writes when the file is missing.
+    /// Every line is a comment, so the remote menu items stay disabled until a host is added.
+    public static func starterRemotesConf() -> String {
+        """
+        # agterm remotes — the hosts File ▸ Attach Remote…, Attach Remote Attention…, New Remote Session…
+        # and Open Remote Window… offer. Those items stay disabled until this file lists one. A host is
+        # another Mac running agterm, or a Linux host with agterm-server (`agtermctl server install HOST`).
+        #
+        #   destination [label]
+        #
+        # The destination is what ssh takes: a host, user@host, or a Host alias from ~/.ssh/config. agterm
+        # connects without a terminal, so `ssh -o BatchMode=yes <destination> true` must succeed with no
+        # prompt. The rest of the line is the label the picker shows, the destination when omitted.
+        # Blank lines and lines starting with `#` are ignored. Saving the file updates the menu; there is
+        # nothing to reload.
+        #
+        # Examples:
+        #
+        #   studio.local          Studio
+        #   me@mini.lan           Mac mini
+        #   dev.example.com       Dev server
+
+        """
+    }
+
     /// The commented starter `hooks.conf`: the one-verb syntax, every event kind, the delivery contract and
     /// example lines. Every line is a comment so a fresh file runs nothing.
     public static func starterHooksConf() -> String {

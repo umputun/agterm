@@ -119,6 +119,17 @@ extension AppActions {
         }
     }
 
+    /// editRemotes opens `remotes.conf` in the editor overlay, as `editHooks` does, writing the starter first when the
+    /// file is missing. No reload follows the editor: `RemotesWatcher` picks the save up.
+    func editRemotes() {
+        guard uiActionsEnabled else { return }
+        guard let store, let id = store.selectedSessionID, let settingsModel else { return }
+        settingsModel.ensureStarterRemotes()
+        if !store.openOverlay(id, command: ConfigPaths.editorCommand(forPath: settingsModel.remotesURL.path), sizePercent: 95) {
+            answerHiddenOverlayRefusal(id)
+        }
+    }
+
     /// newRemoteSession asks which configured host to create a session on and attaches it into the workspace that was
     /// current when the action ran, whatever is selected by the time the picks and ssh waits end.
     func newRemoteSession() {

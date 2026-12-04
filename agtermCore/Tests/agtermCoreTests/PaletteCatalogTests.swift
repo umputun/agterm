@@ -58,6 +58,7 @@ struct PaletteCatalogTests {
             "Reload Hooks",
             "Edit ghostty.conf",
             "Reload Config",
+            "Edit Remotes",
             "Delete Workspace",
             "Show Flagged Sessions",
             "Clear Flagged",
@@ -75,7 +76,7 @@ struct PaletteCatalogTests {
     }
 
     @Test func catalogHasTheExpectedStaticCommandCount() {
-        #expect(PaletteCommand.allCases.count == 67)
+        #expect(PaletteCommand.allCases.count == 68)
     }
 
     @Test func idsRoundTripThroughRawValue() {
@@ -261,8 +262,11 @@ struct PaletteCatalogTests {
         #expect(PaletteCommand.reloadHooks.title(in: Self.live) == "Reload Hooks")
         #expect(PaletteCommand.editHooks.builtinAction == nil)
         #expect(PaletteCommand.reloadHooks.builtinAction == nil)
+        #expect(PaletteCommand.editRemotes.title(in: Self.live) == "Edit Remotes")
+        #expect(PaletteCommand.editRemotes.builtinAction == nil)
         for context in [Self.live, PaletteContext()] {
             #expect(PaletteCommand.editHooks.isEnabled(in: context) == PaletteCommand.editKeymap.isEnabled(in: context))
+            #expect(PaletteCommand.editRemotes.isEnabled(in: context) == PaletteCommand.editKeymap.isEnabled(in: context))
             #expect(PaletteCommand.reloadHooks.isEnabled(in: context) == PaletteCommand.reloadKeymap.isEnabled(in: context))
         }
     }
@@ -272,6 +276,7 @@ struct PaletteCatalogTests {
         .swapPanes, .toggleScratch, .toggleOverlay, .find,
         .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
         .firstSession, .lastSession,
+        .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes,
     ]
 
     /// needRemoteWindow act on a remote window's detached rows, which no local context has.

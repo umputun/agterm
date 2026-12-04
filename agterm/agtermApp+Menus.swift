@@ -286,6 +286,9 @@ extension agtermApp {
                 // re-read ghostty.conf and rebroadcast to every surface; banner-warns on a malformed file.
                 Button { actions.reloadGhosttyConfig() } label: { Label("Reload Config", systemImage: "arrow.clockwise") }
                     .disabled(!PaletteCommand.reloadConfig.isEnabled(in: context))
+                // remotes.conf is watched, so it has no Reload item.
+                Button { actions.editRemotes() } label: { Label("Edit Remotes…", systemImage: "network") }
+                    .disabled(!PaletteCommand.editRemotes.isEnabled(in: context))
             }
             // View: font zoom (on the focused terminal), the status-bar toggle, split / quick terminal /
             // palettes. Every item needs an SF Symbol: one iconless item renders as a blank, indented slot

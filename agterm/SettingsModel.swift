@@ -510,6 +510,20 @@ final class SettingsModel {
     /// remotesURL is the resolved `remotes.conf`, beside `keymap.conf`.
     var remotesURL: URL { ConfigPaths.remotesPath(configDirectory: configDirectoryURL()) }
 
+    /// Write the commented starter `remotes.conf` (and its directory) when none exists. Only Edit Remotes
+    /// calls it: a launch leaves the file absent, as it was before the item existed.
+    func ensureStarterRemotes() {
+        let url = remotesURL
+        if FileManager.default.fileExists(atPath: url.path) { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try ConfigPaths.starterRemotesConf().write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            logger.notice("could not write starter remotes at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// remotes follows `remotes.conf` on disk; File ▸ Attach Remote lists its entries.
     @ObservationIgnored private(set) lazy var remotes = RemotesWatcher(url: remotesURL) {
         NotificationManager.shared.notifyRemotesDiagnostics(count: $0)
