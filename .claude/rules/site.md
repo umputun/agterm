@@ -33,3 +33,7 @@ paths:
   keyboard. Retake a shot by rerunning its scene.
   A WKWebView's AX frame can span the whole document, so a scene positions its target relative to
   `app.windows.firstMatch.frame`; a scroll loop bounded by the web view's own frame can scroll past it.
+  On a laptop display the launch window can open far enough right that a hero-size frame runs off screen
+  and the capture clips, so a scene runs `window move` before `sizeWindow`.
+  A Graphite system accent draws accent-colored UI gray; a scene that shows an accent color seeds
+  `AppleAccentColor` through `seededDefaults`, as `testProgressBars` does.

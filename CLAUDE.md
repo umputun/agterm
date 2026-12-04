@@ -187,6 +187,8 @@ C-boundary concurrency before changing the bridge.
 - `agtermCore` imports no GhosttyKit, AppKit, Metal, or CoreGraphics. Use Double-backed geometry and
   convert in the app target. Darwin Foundation can expose CG types that pass Debug/tests but crash Xcode
   26.5 Release WMO deserialization with an unresolved CoreFoundation cross-reference.
+  Darwin Foundation also re-exports Observation: a file calling `withObservationTracking` without
+  `import Observation` passes on macOS and fails only the Linux core tests build.
 - Put model, persistence, parsing, validation, routing, response shaping, and static catalogs in
   `agtermCore`; keep the app target a side-effect adapter, continuing the #78 hoist series. Control uses `ControlDispatcher` plus
   `ControlActions`, with unmigrated commands returning nil to the app switch. Installers, status sound,
