@@ -113,7 +113,9 @@ extension AppStore {
         indicator.statusPane = indicator.normalizedPane(hasSplit: session.hasSplit)
         session.agentIndicator = indicator
         if indicator.status == .idle { session.paneActivity.removeAll() }
-        session.statusChangedAt = Date()
+        let now = Date()
+        session.statusChangedAt = now
+        if previous.status != indicator.status { session.statusSince = now }
         // a re-asserted blocked-over-blocked is not a new episode and stays muted (Session.autoFollowConsumed).
         if !wasBlocked, indicator.status == .blocked { session.autoFollowConsumed = false }
         // ahead of the unchanged guard: a repeated write restamps `statusChangedAt`, which a viewer orders by

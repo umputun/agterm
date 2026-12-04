@@ -6,7 +6,8 @@ extension ServerActions {
 
     /// catalogVersions is what this server advertises on `version` and in every catalog snapshot.
     var catalogVersions: CatalogVersions {
-        CatalogVersions(server: identity.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version)
+        CatalogVersions(server: identity.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
+                        statusSince: true)
     }
 
     /// catalogWorkspaces is the headless store as the catalog: workspaces and sessions in order, each live session
@@ -19,6 +20,7 @@ extension ServerActions {
             return count > 0 ? count : nil
         }
         projection.activity = activity
+        projection.question = { [store] session in store.heldQuestions?.catalogQuestion(forSession: session) }
         return store.workspaces.map { workspace in
             projection.workspace(workspace, sessions: workspace.sessions.map { projection.session($0, scratch: $0.scratchDaemon) })
         }

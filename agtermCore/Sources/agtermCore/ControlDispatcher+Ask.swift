@@ -58,6 +58,17 @@ extension ControlDispatcher {
         static func reject(_ error: String) -> AskParse { .rejected(ControlResponse(ok: false, error: error)) }
     }
 
+    private func contextRefusal(_ context: String, cmd: Command) -> String? {
+        guard cmd == .askAgent else { return "only ask.agent takes a context" }
+        guard context.utf8.count <= PendingAsk.maxContextBytes else {
+            return "ask context must be at most \(PendingAsk.maxContextBytes) bytes"
+        }
+        guard context.unicodeScalars.allSatisfy(PendingAsk.isContextScalar) else {
+            return "ask context must not contain control characters"
+        }
+        return nil
+    }
+
     /// parseAsk validates what `ask.open` and `ask.agent` share.
     private func parseAsk(_ request: ControlRequest) -> AskParse {
         guard let args = request.args, let title = args.title,
@@ -95,6 +106,7 @@ extension ControlDispatcher {
         guard (args.message ?? "").split(separator: "\n", omittingEmptySubsequences: false).count <= PendingAsk.maxMessageLines else {
             return .reject("ask message must be at most \(PendingAsk.maxMessageLines) lines")
         }
+        if let context = args.context, let refusal = contextRefusal(context, cmd: request.cmd) { return .reject(refusal) }
         for (role, id) in [("default", defaultButton),
                            ("destructive", args.destructiveButton),
                            ("cancel", cancelButton)] {
@@ -149,6 +161,7 @@ extension ControlDispatcher {
             form: form, cancelID: cancelButton
         )
         ask.deadline = args.timeout.map { Date().addingTimeInterval($0) }
+        ask.context = args.context
         return .ask(ask, ControlAskPlacement(pane: pane, paneID: args.paneID))
     }
 

@@ -321,6 +321,9 @@ public protocol ControlActions {
     func reattachWorkspace(_ target: String, window: String?) -> ControlResponse
     /// dismissRemoteUnknown drops window `window`'s marks for actions with an unknown outcome.
     func dismissRemoteUnknown(window: String?) -> ControlResponse
+    /// heldQuestions is the book of agent questions this host holds for the phone list; nil holds none.
+    var heldQuestions: HeldQuestions? { get }
+
     /// catalogOperation answers `catalog.op`: what became of `opID`, sent to window `window`'s catalog when it
     /// stood at `sent`, fencing an id the host has not seen.
     func catalogOperation(_ opID: String, sent: CatalogPosition?, window: String?) -> ControlResponse

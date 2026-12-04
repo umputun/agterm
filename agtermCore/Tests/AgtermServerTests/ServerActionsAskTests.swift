@@ -60,37 +60,14 @@ struct ServerActionsAskTests {
         #expect(openAgent(ask(), in: session, paneID: unknown).error == "unknown pane id: \(unknown)")
     }
 
-    @Test func anAgentAskReachesThePhoneAndEndsWhenItIsGone() throws {
+    @Test func aPhoneLeadingThePaneIsHandedNoAgentAsk() throws {
         let session = try newSession()
         let sink = try phone(on: session, leading: [session.paneIdentity])
-        let pending = ask()
 
-        let reply = openAgent(pending, in: session)
+        _ = openAgent(ask(), in: session)
 
-        #expect(reply.result?.id == pending.id)
-        #expect(reply.result?.token?.isEmpty == false)
-        #expect(sink.frames.contains { if case .askRequest(let request) = $0.body { request.id == pending.id } else { false } })
-        var ended: ControlAskOutcome?
-        let earlier = session.onRemoteAskEnded
-        session.onRemoteAskEnded = { [harness] id in
-            ended = harness.actions.askResult(id, window: nil).result?.ask?.result
-            earlier?(id)
-        }
-        sink.lost()
-        #expect(ended == .cancelled)
+        #expect(!sink.frames.contains { if case .askRequest = $0.body { true } else { false } })
         #expect(session.askPending == nil)
-    }
-
-    @Test func anAgentAskEndsAtItsDeadline() async throws {
-        let session = try newSession()
-        _ = try phone(on: session, leading: [session.paneIdentity])
-        var timed = ask()
-        timed.deadline = Date().addingTimeInterval(0.1)
-        try #require(openAgent(timed, in: session).ok)
-
-        let ended = await eventually { session.askPending == nil }
-
-        #expect(ended)
     }
 
     @Test func anAskNoFrameCanCarryIsRefusedBeforeBooking() throws {

@@ -70,8 +70,8 @@ paths:
   hook-local knob because the hook decides before the status reaches the app, and agterm-server has no settings to read.
 - `agterm-claude-question.sh` is Claude's `PreToolUse` hook for `AskUserQuestion` and execs `agtermctl agent-question`
   (hidden), whose stdout is the hook's decision; empty output leaves the question to Claude. It opens each question and a
-  review with `ask.agent` under one 180 s deadline (hook timeout `questionHookTimeout`, 200 s), so it answers at once with
-  no phone leading the pane. It posts `blocked` itself after the first admission, since no status hook runs while it
+  review with `ask.agent` under one 3500 s deadline (hook timeout `questionHookTimeout`, 3600 s), so it answers at once
+  when the question cannot be held. It posts `blocked` itself after the first admission, since no status hook runs while it
   holds. It is the one generated Claude entry outside `claudeHooks`: the merge finds it by its script path and leaves
   every other `PreToolUse` entry alone. Esc in Claude's terminal SIGTERMs it, and Claude records the question declined.
 - `agent-owner.sh` holds the worker walk the Claude, Codex, agy and Copilot adapters source
@@ -265,8 +265,8 @@ renumbering. Do not reintroduce a count anywhere.
 - `recent.list`, `recent.open`, `recent.clear`, `session.undo`
 - `zmx.list`, `zmx.screen`, `zmx.prune`, `zmx.kill`, `zmx.kill.pane`, `zmx.reset`, `zmx.tree`, `zmx.attach`, `zmx.attach.group`, `zmx.present`
 - `catalog.subscribe`, `catalog.op`: served by agterm-server, and by a Mac in Live sessions mode for the window the
-  stream's hello or the op's `--window` names (`ControlServer+MacCatalog`); an `opID` request never reaches a Mac's
-  remote route
+  stream's hello or the op's `--window` names, or for every window to a hello with `windows` (`ControlServer+MacCatalog`);
+  an `opID` request never reaches a Mac's remote route
 
 `terminfo install` is a CLI-only command with no protocol counterpart, one of the local-only exemptions from the
 protocol/dispatcher contract: it runs `infocmp` and `ssh` locally and never opens the socket, so there is
@@ -300,7 +300,7 @@ file and never opens the socket, so a candidate file can be checked with no app 
 a missing file fails: the path was named, so a typo must not read as a clean keymap.
 
 `phone pair|list|remove` and the hidden `phone redeem` are another. They edit this user's `~/.ssh/authorized_keys` through
-`AuthorizedPhones` and opens no socket.
+`AuthorizedPhones` and open no socket.
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
@@ -1560,16 +1560,15 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   return `cancelled`. Result/cancel use the exact global ask id; an explicit window must match its owner,
   including for retained results. Cancelling a retained finished result is a successful no-op.
 - `ask.agent` (CLI `ask open --agent-question`) is `ask.open`'s arguments for an agent's own question, its own command so
-  an older host refuses it and opens nothing. Terminal style with a pane only. `AppStore.openAgentAsk` admits it while a
-  stream listing `ask.agent` is the pane's live lead claimant (`PresentationHub.agentClaimant`, never `route`'s presenter
-  fallback) and, on a Mac, the pane reports `follower`; otherwise `not presented`, with nothing reserved. The reply's
-  `token` is that tenure's lease: one per pane and stream, reused by every admission until it breaks, and a later step
-  passing it is refused once it broke, whoever leads now. A lease breaks on the claimant's lead report leaving the pane,
-  its stream ending, another claimant, a local role other than `follower` or a claiming re-attach not yet
-  reporting one (a passive re-attach keeps the lease, `ZmxLeadBook.breaksLead`), or the pane's restart
-  (`settleAgentLeases`, `revokeAgentLeases`), and its ask ends cancelled before any other work is placed. An agent ask
-  never moves, comes home or parks, and an answer is checked against the lease and the local role again. Breaks are what
-  this host observes: a dead link under a live TCP stream is bounded by the heartbeat and the deadline.
+  an older host refuses it and opens nothing. Terminal style with a pane only. `AppStore.openAgentAsk` holds it in
+  `HeldQuestions` for the phone list (`CatalogQuestion` on the row) while a phone is paired and nobody views the pane:
+  on a Mac its surface is not on screen of a Mac in use (`ControlServer.paneViewed`), on agterm-server no client is
+  attached to its daemon, and no phone has it open (`question.presence`). Otherwise `not presented`, nothing held.
+  The reply's `token` keeps the call's next question on the list; a token the book never issued is refused. A phone
+  answers with `question.answer`. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
+  the pane comes into view, on the Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone
+  opens the pane, the session closes, the last phone is removed, the deadline passes, or the hook stops polling for
+  `HeldQuestions.pollGrace`. The view checks run on each host's 2 s sweep.
 - `AskRegistry` indexes both live owner types. Open the owner's slot before registering the id, and retain
   the result before clearing the slot. Pending requests are never evicted. Finished results keep their
   owning window in one 32-entry cache across both styles, ordered by resolution. `PickRegistry` retains
@@ -2584,6 +2583,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   title and the tree's `surfaces[].device`.
 - A catalog hello with `activity` asks for status changes as they happen. They come from a separate
   `.activity` epoch hub (`OriginCatalog`), so they move no plain-catalog revision.
+  Each session there carries `statusSince`, stamped by `setAgentIndicator` only when the status value changes, idle
+  included, unlike `statusChangedAt`, which every write restamps. Both origins advertise it as `versions.statusSince`;
+  a nil field from such an origin means unchanged since it started.
 - A `session.status` sound follows the same routing on the status pane, scratch staying local: the origin sends
   a one-shot `sound` frame to that pane's recipient and does not play it. A nil name is the blocked-default marker,
   sent on a transition into `blocked` even when the origin's own blocked sound is off, and the presenter
@@ -2818,6 +2820,15 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   - Op scope: an `opID` request runs in the window `--window` names (`originOperation`), before the remote route;
     `OriginCatalogScope` refuses targets, anchors and undo ids outside it, rows attached from a third Mac, and a
     workspace delete while it holds them. Creation, conversion, undo and Recent Closed never select on the origin.
+  - All windows: a hello with `windows` (advertised as `macCatalog.windows`) gets one stream carrying every open local
+    window, the iPhone's list. The Mac answers a hello and a `catalog.windows` list, resent as windows open, close or
+    rename (`trackOriginWindows`); the viewer asks for each window with a `catalog.window`-wrapped hello, one at a time,
+    and every frame of that window's catalog travels wrapped, ping and ack included. A wrapped hello for a window
+    already served subscribes it afresh, which is how one window is refreshed. The stream pings itself so a viewer
+    with no window asked is still reaped, and any window it cannot send to closes the whole stream.
+    `CatalogProjection.fitting` measures a row holding a question in its wrapped addition; when that is too large, it
+    omits the question's context and, if needed, the question.
+    agterm-server refuses `windows`; receipts stay on the window-scoped `catalog.op`.
   - Lead (`site/docs.html#remote-sessions-lead`): claimed on a user's open (`WindowLibrary.takeOpenClaim`), for rows
     the viewer creates, reopens or undoes (`RemoteOperation.claimedRows`) and for the new pane of a split it adds
     (`claimSplitWhenShown`), never on reconnect or relaunch; a pane reported before its claim is reattached with it

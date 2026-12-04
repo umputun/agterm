@@ -1,0 +1,52 @@
+import Foundation
+import agtermCore
+
+/// agterm-server holds an agent question for the phone list while a phone is paired and no terminal is attached to the
+/// pane; an attach that arrives while it is held hands it back to the terminal.
+extension ServerActions {
+    static let heldSweepInterval: Duration = .seconds(2)
+
+    public var heldQuestions: HeldQuestions? { store.heldQuestions }
+
+    func wireHeldQuestions() {
+        let book = HeldQuestions()
+        store.heldQuestions = book
+        store.mayHoldQuestion = { [weak self] _, pane in self?.mayHoldQuestion(pane: pane) ?? false }
+        book.onChange = { [weak self] in self?.streams.activityPublisher.markDirty() }
+        heldSweep = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.heldSweepInterval)
+                await self?.sweepHeldQuestions()
+            }
+        }
+    }
+
+    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back those whose session closed, whose phone was
+    /// removed, or whose pane a terminal attached to. It lists the daemons once, off the main actor, since that waits on
+    /// zmx while hook polls and phone answers need the main actor.
+    func sweepHeldQuestions() async {
+        guard let book = store.heldQuestions else { return }
+        book.sweep()
+        guard !book.held.isEmpty else { return }
+        let runner = panes.runner
+        let listed = await Task.detached { try? runner.list() }.value
+        for hold in book.held where store.session(withID: hold.session) == nil || !mayHold(pane: hold.pane, listed: listed) {
+            book.cancel(hold.ask.id)
+        }
+    }
+
+    /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on a fresh listing.
+    func mayHoldQuestion(pane: UUID) -> Bool {
+        mayHold(pane: pane, listed: try? panes.runner.list())
+    }
+
+    /// mayHold judges `pane` on `listed`; an unreadable listing counts as attached.
+    private func mayHold(pane: UUID, listed: [ZmxSessionRecord]?) -> Bool {
+        guard phonePaired(), let listed else { return false }
+        return listed.first { $0.name == panes.daemonName(for: pane) }?.clients == 0
+    }
+
+    nonisolated static func anyPhonePaired() -> Bool {
+        !((try? AuthorizedPhones(file: HostIdentity.current().defaultKeysFile).list()) ?? []).isEmpty
+    }
+}

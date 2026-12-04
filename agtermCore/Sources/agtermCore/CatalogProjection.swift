@@ -8,8 +8,10 @@ public struct CatalogProjection {
     public let endpoint: ControlZmxEndpoint
     /// mail is a pane's unacked message count, nil at none.
     public let mail: (UUID) -> Int?
-    /// activity adds each session's context and status.
+    /// activity adds each session's context and status, and the question it holds for the phone list.
     public var activity = false
+    /// question is a session's held question.
+    public var question: @MainActor (UUID) -> CatalogQuestion? = { _ in nil }
 
     public init(endpoint: ControlZmxEndpoint, mail: @escaping (UUID) -> Int?) {
         self.endpoint = endpoint
@@ -40,9 +42,29 @@ public struct CatalogProjection {
                                           scratch: scratch.map { CatalogScratch(pane: scratchPane($0.identity), shown: $0.shown) },
                                           page: page, customName: session.customName ?? "", flagged: session.flagged,
                                           tint: session.tint?.color.rawValue ?? "", tintOn: session.tint?.parts.map(\.rawValue),
-                                          context: activity ? session.context : nil, status: activity ? status(session) : nil)
+                                          context: activity ? session.context : nil, status: activity ? status(session) : nil,
+                                          statusSince: activity ? session.statusSince?.timeIntervalSince1970 : nil,
+                                          question: activity ? question(session.id) : nil)
         let panes = session.ended || page != nil ? [] : Self.identities(of: session).map(pane)
-        return CatalogSession(fields: fields, panes: panes)
+        return Self.fitting(CatalogSession(fields: fields, panes: panes))
+    }
+
+    /// fitting keeps a row with a question inside one catalog frame, the largest it travels in being its addition
+    /// wrapped for an all-windows stream: without the question's context when the row is too big with it, and without
+    /// the question when even that is.
+    static func fitting(_ session: CatalogSession) -> CatalogSession {
+        guard session.fields.question != nil, !fits(session) else { return session }
+        var trimmed = session
+        trimmed.fields.question?.context = nil
+        if fits(trimmed) { return trimmed }
+        trimmed.fields.question = nil
+        return trimmed
+    }
+
+    private static func fits(_ session: CatalogSession) -> Bool {
+        let added = CatalogFrame.delta(epoch: UUID().uuidString, rev: .max,
+                                       change: .sessionAdded(session, workspace: UUID(), index: .max))
+        return (try? CatalogCodec.encode(.window(UUID(), added))) != nil
     }
 
     private func status(_ session: Session) -> CatalogStatus? {

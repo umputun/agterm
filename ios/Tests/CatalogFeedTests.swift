@@ -150,7 +150,7 @@ struct CatalogFeedTests {
         #expect(await eventually { feed.refusal == "not served" })
         feed.open()
         #expect(server.seen.commands.count == 1)
-        #expect(feed.idle)
+        #expect(!sleep.pending.contains(RemoteRetryBackoff.delay(afterFailures: 1)))
 
         feed.connected()
 

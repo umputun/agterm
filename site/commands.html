@@ -3737,12 +3737,13 @@
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">{"id":"…"}</span> immediately.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--agent-question</span> asks as an agent's own question: it opens only on the iPhone
-                leading the pane (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane-id</span>, terminal style, no
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--follow</span>), and otherwise fails with <span style="font-family: &quot;JetBrains Mono&quot;, monospace">not presented</span> and opens nothing.
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--agent-question</span> asks as an agent's own question (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane</span> or
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane-id</span>, terminal style, no <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--follow</span>): it is held for a paired iPhone's
+                NEEDS YOU list while nobody views the pane on the Mac or on a phone, and otherwise fails with
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">not presented</span> and opens nothing.
                 With <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--no-block</span> it prints <span style="font-family: &quot;JetBrains Mono&quot;, monospace">{"id":"…","token":"…"}</span>. Pass that token
-                to the next question with <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--agent-token</span>: it fails with <span style="font-family: &quot;JetBrains Mono&quot;, monospace">not presented</span> once
-                the phone lost the pane in between, even if it took it back. An agterm too old for it opens nothing and fails, printing
+                with <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--agent-token</span> to keep the next question of the same call on the list; a token this
+                host never issued fails with <span style="font-family: &quot;JetBrains Mono&quot;, monospace">not presented</span>. An agterm too old for it opens nothing and fails, printing
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">the running app is too old for agent questions</span> without <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--json</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">

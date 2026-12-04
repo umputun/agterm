@@ -376,7 +376,7 @@ public enum AgentHooksInstall {
     static let statusHookTimeout = 5
 
     /// questionHookTimeout is the seconds Claude gives the question hook, past the hook's own deadline.
-    static let questionHookTimeout = 200
+    static let questionHookTimeout = 3600
 
     /// The destination directory for Pi's auto-discovered global extensions.
     static func piExtensionDirectory(home: String) -> String {

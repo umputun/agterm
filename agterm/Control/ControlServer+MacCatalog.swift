@@ -12,6 +12,25 @@ extension ControlServer: CatalogStreamHost {
         refreshWindowCache()
     }
 
+    func catalogWindows(for hello: CatalogHello) -> CatalogWindowsSubscription {
+        guard originLiveActive() else { return .refuse(reason: OriginCatalogRefusal.notLive.message(host: originHostName), final: true) }
+        if originWindows == nil { trackOriginWindows() }
+        return .serve(macCatalogVersions, originWindows ?? [])
+    }
+
+    /// trackOriginWindows keeps `originWindows` on this Mac's open windows, their order and names, and sends every
+    /// all-windows viewer each change.
+    func trackOriginWindows() {
+        let entries = withObservationTracking { library.originWindowEntries() } onChange: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.trackOriginWindows() } }
+        }
+        guard entries != originWindows else { return }
+        let first = originWindows == nil
+        originWindows = entries
+        guard !first else { return }
+        for stream in catalogStreams { stream.windowsChanged(entries) }
+    }
+
     func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
         switch originStore(hello.window) {
         case .failure(let refusal): return .refuse(reason: refusal.message(host: originHostName), final: refusal.final)
@@ -29,7 +48,7 @@ extension ControlServer {
 
     var macCatalogVersions: CatalogVersions {
         CatalogVersions(server: identity.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
-                        live: originLiveActive())
+                        live: originLiveActive(), statusSince: true, windows: true)
     }
 
     var originHostName: String { Host.current().localizedName ?? "this Mac" }
@@ -176,10 +195,11 @@ extension ControlServer {
 
     private func originCatalog(_ id: UUID, store: AppStore) -> OriginCatalog {
         let catalog = originCatalogs[id] ?? {
-            let shape = CatalogProjection(endpoint: zmxClient?.endpoint ?? ControlZmxEndpoint(executable: "", socketDirectory: "")) { pane in
+            var shape = CatalogProjection(endpoint: zmxClient?.endpoint ?? ControlZmxEndpoint(executable: "", socketDirectory: "")) { pane in
                 let count = MessageBus.shared.pending(for: pane)
                 return count > 0 ? count : nil
             }
+            shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
             let options = OriginCatalog.Options(epoch: originEpoch, staleTimeout: 30, shape: shape,
                                                 versions: macCatalogVersions) { [weak self] window in
                 (self?.library.recentClosedItems(inWindow: window) ?? []).map(ControlRecentItem.init)

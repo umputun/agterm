@@ -65,6 +65,17 @@ final class WindowLibraryOriginCatalogTests {
         #expect(refused.message(host: "box") == "window \(remote.name) on box is a remote window itself")
     }
 
+    @Test func everyWindowListsTheOpenLocalWindowsInOrder() throws {
+        let first = try #require(library.windows.first)
+        let second = library.newWindow(name: "second")
+        let closed = library.newWindow(name: "closed")
+        library.closeWindow(closed.id)
+        _ = library.newRemoteWindow(host: "buildbox")
+
+        #expect(library.originWindowEntries() == [CatalogWindowEntry(id: first.id, name: first.name),
+                                                  CatalogWindowEntry(id: second.id, name: "second")])
+    }
+
     @Test func aClosedWindowIsRefusedUntilItReopens() throws {
         let second = library.newWindow(name: "second")
         library.closeWindow(second.id)

@@ -82,6 +82,31 @@ struct ControlDispatcherAskTests {
         #expect(actions.calls.isEmpty)
     }
 
+    @Test func anAgentAskCarriesItsContextWithinTheByteCapAndWithoutControls() async throws {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        func reply(_ context: String, command: Command = .askAgent) async -> ControlResponse? {
+            var args = agentArgs()
+            args.context = context
+            return await dispatcher.dispatch(ControlRequest(cmd: command, target: "session", args: args))
+        }
+        let full = String(repeating: "é", count: PendingAsk.maxContextBytes / 2)
+
+        #expect(await reply("Two ways:\n\t- ship\n\t- wait")?.ok == true)
+        #expect(await reply(full)?.ok == true)
+        guard case let .askAgent(ask, _, _, _, _) = try #require(actions.calls.first) else {
+            Issue.record("expected ask.agent")
+            return
+        }
+        #expect(ask.context == "Two ways:\n\t- ship\n\t- wait")
+        #expect(await reply(full + "e")?.error == "ask context must be at most \(PendingAsk.maxContextBytes) bytes")
+        for control in ["\u{1b}[31m", "\r", "\u{85}", "\u{7f}"] {
+            #expect(await reply("a\(control)b")?.error == "ask context must not contain control characters")
+        }
+        #expect(await reply("text", command: .askOpen)?.error == "only ask.agent takes a context")
+        #expect(actions.calls.count == 2)
+    }
+
     @Test func anAskMessageMaySpanEightLines() async {
         for command in [Command.askOpen, .askAgent] {
             let actions = MockControlActions()

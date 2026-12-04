@@ -26,6 +26,16 @@ enum CatalogFixture {
         return CatalogSession(fields: fields, panes: [])
     }
 
+    static func fullFrame() throws -> CatalogSnapshot {
+        let sessions = (0..<1500).map { session(name: "session \($0) " + String(repeating: "x", count: 100)) }
+        let perSession = try JSONEncoder().encode(snapshot([CatalogWorkspace(id: UUID(), name: "w", sessions: sessions)])).count / 1500
+        var full = snapshot([CatalogWorkspace(id: UUID(), name: "w", sessions: Array(sessions.prefix(CatalogCodec.maxFrameBytes / perSession)))])
+        while (try? CatalogCodec.encode(.snapshot(full))) == nil { full.workspaces[0].sessions.removeLast() }
+        let slack = try CatalogCodec.maxFrameBytes - CatalogCodec.encode(.snapshot(full)).count
+        full.workspaces[0].sessions[0].fields.name += String(repeating: "y", count: slack)
+        return full
+    }
+
     static func snapshot(_ workspaces: [CatalogWorkspace]) -> CatalogSnapshot {
         CatalogSnapshot(epoch: "e1", rev: 0, catalogID: catalog, versions: versions, workspaces: workspaces)
     }

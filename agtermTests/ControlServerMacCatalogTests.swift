@@ -169,6 +169,46 @@ final class ControlServerMacCatalogTests: XCTestCase {
         XCTAssertEqual(added.id, session.id)
     }
 
+    func testAnAllWindowsStreamFollowsWindowsOpeningRenamingClosingAndReopening() throws {
+        let first = try window()
+        let client = try XCTUnwrap(Client(path: socketPath))
+        clients.append(client)
+        let hello = String(decoding: try CatalogCodec.encode(.hello(CatalogHello(version: 1, pageRows: true, windows: true))), as: UTF8.self)
+            .trimmingCharacters(in: .newlines)
+        let opening = offMain { () -> (String?, CatalogFrame?) in
+            client.send(#"{"cmd":"catalog.subscribe"}"#)
+            let reply = client.readLine()
+            client.send(hello)
+            return (reply, client.frame())
+        }
+        let (reply, greeting) = try XCTUnwrap(opening)
+        XCTAssertTrue(try XCTUnwrap(reply).contains(#""ok":true"#), reply ?? "")
+        guard case .hello? = greeting else { return XCTFail("expected a hello, got \(String(describing: greeting))") }
+        XCTAssertEqual(windows(on: client) { _ in true }?.map(\.id), [first])
+
+        let second = library.newWindow(name: "second")
+        XCTAssertEqual(windows(on: client) { $0.count == 2 }?.map(\.id), [first, second.id])
+
+        library.renameWindow(second.id, to: "renamed")
+        XCTAssertEqual(windows(on: client) { $0.last?.name == "renamed" }?.map(\.name).last, "renamed")
+
+        library.closeWindow(first)
+        library.closeWindow(second.id)
+        XCTAssertEqual(windows(on: client) { $0.isEmpty }?.count, 0)
+
+        XCTAssertNotNil(library.loadStore(for: first))
+        XCTAssertEqual(windows(on: client) { !$0.isEmpty }?.map(\.id), [first])
+    }
+
+    private func windows(on client: Client, until done: @escaping @Sendable ([CatalogWindowEntry]) -> Bool) -> [CatalogWindowEntry]? {
+        offMain { () -> [CatalogWindowEntry]? in
+            while let frame = client.frame() {
+                if case .windows(let entries) = frame, done(entries) { return entries }
+            }
+            return nil
+        } ?? nil
+    }
+
     func testWithoutLiveSessionsAHelloIsRefusedForGood() throws {
         server.originLiveActive = { false }
 

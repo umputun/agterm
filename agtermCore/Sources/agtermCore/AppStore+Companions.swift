@@ -285,6 +285,7 @@ extension AppStore {
         session.lastRespawnAt = now
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
+        for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) { heldQuestions?.handBack(pane: pane) }
         let exited = [session.surface, session.splitSurface].compactMap { $0 }
         clearPaneProgress(of: session, reason: .exited)
         exited.forEach { $0.teardown() }

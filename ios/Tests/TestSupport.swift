@@ -57,6 +57,8 @@ final class TestSSHServer: Sendable {
         var heldOpens: [EventLoopPromise<Void>]?
         /// heldPTY keeps pty replies while `holdPTY` is in effect.
         var heldPTY: [Channel]?
+        /// inputs is what each channel received, so a stream can be picked by what its client sent.
+        var inputs: [ObjectIdentifier: Data] = [:]
     }
 
     let hostKey: NIOSSHPrivateKey
@@ -143,22 +145,34 @@ final class TestSSHServer: Sendable {
 
     var streamsOpened: Int { state.withLockedValue { $0.streams.count } }
 
-    /// endStreams closes every open stream from the host's side.
-    func endStreams() {
-        for channel in state.withLockedValue({ $0.streams }) { channel.close(promise: nil) }
+    /// streamsOpened counts the streams, ended ones included, whose client sent `marker`.
+    func streamsOpened(sent marker: String) -> Int { streams(sent: marker).count }
+
+    /// endStreams closes every open stream from the host's side, or only those whose client sent `marker`.
+    func endStreams(sent marker: String? = nil) {
+        for channel in streams(sent: marker) { channel.close(promise: nil) }
     }
 
-    /// emit writes `text` to every open stream.
-    func emit(_ text: String) {
-        emit(Data(text.utf8))
+    /// emit writes `text` to every open stream, or only to those whose client sent `marker`.
+    func emit(_ text: String, sent marker: String? = nil) {
+        emit(Data(text.utf8), sent: marker)
     }
 
-    /// emit writes `data` to every open stream.
-    func emit(_ data: Data) {
-        for channel in state.withLockedValue({ $0.streams }) {
+    /// emit writes `data` to every open stream, or only to those whose client sent `marker`.
+    func emit(_ data: Data, sent marker: String? = nil) {
+        for channel in streams(sent: marker) {
             var buffer = channel.allocator.buffer(capacity: data.count)
             buffer.writeBytes(data)
             channel.writeAndFlush(SSHChannelData(type: .channel, data: .byteBuffer(buffer)), promise: nil)
+        }
+    }
+
+    private func streams(sent marker: String?) -> [Channel] {
+        state.withLockedValue { value in
+            guard let marker else { return value.streams }
+            return value.streams.filter { channel in
+                value.inputs[ObjectIdentifier(channel)].map { String(decoding: $0, as: UTF8.self).contains(marker) } == true
+            }
         }
     }
 
@@ -288,7 +302,10 @@ final class TestSSHServer: Sendable {
         func channelRead(context: ChannelHandlerContext, data: NIOAny) {
             let message = unwrapInboundIn(data)
             guard case .byteBuffer(let buffer) = message.data else { return }
-            state.withLockedValue { $0.seen.stdin.append(contentsOf: buffer.readableBytesView) }
+            state.withLockedValue {
+                $0.seen.stdin.append(contentsOf: buffer.readableBytesView)
+                $0.inputs[ObjectIdentifier(context.channel), default: Data()].append(contentsOf: buffer.readableBytesView)
+            }
         }
 
         func channelInactive(context: ChannelHandlerContext) {

@@ -46,9 +46,6 @@ final class CatalogFeed {
         self.events = events
     }
 
-    /// idle is a feed with no stream and no retry pending, a refused one included: nothing will open it unless asked.
-    var idle: Bool { link == nil && retry == nil }
-
     /// open subscribes afresh, replacing any stream or retry in progress.
     func open() {
         guard refusal == nil, let argv = try? RemoteSession.catalogCommand(host: host) else { return }

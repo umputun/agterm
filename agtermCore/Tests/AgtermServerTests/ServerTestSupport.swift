@@ -267,6 +267,7 @@ final class ServerHarness {
         actions.streams.presentationHelloDeadline = 60
         actions.recentClosed = recentClosed
         actions.processes = processes
+        actions.phonePaired = { false }
         // ceilings, not latencies: the start-of-run burst on CI holds the main actor about a minute
         actions.restartWaits = (program: .milliseconds(200), shell: .seconds(120), follow: .seconds(180), poll: .milliseconds(10))
         let runner = runner

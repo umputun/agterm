@@ -90,6 +90,10 @@ struct PaneSessionTests {
         var pendingRun: Once<Bool>?
         var runDeadlines: [TimeInterval] = []
         var cancelledRuns = 0
+        var shown: [UUID?] = []
+        /// holdPresence keeps the host's acknowledgement of the shown pane back until `acknowledge` runs.
+        var holdPresence = false
+        var acknowledge: ((Bool) -> Void)?
         var lookup = CatalogLookup.unknown
         var heldLookup: Once<CatalogLookup>?
         var holdLookups = false
@@ -98,7 +102,7 @@ struct PaneSessionTests {
         let session: CatalogSession
         let pane: PaneSession
 
-        init(kind: agterm.Host.Kind = .mac, panes: Int = 1, asking: Int? = nil, held: Set<Int> = []) {
+        init(kind: agterm.Host.Kind = .mac, panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil) {
             let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
             let items = (0..<panes).map { index in
                 CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint,
@@ -113,16 +117,18 @@ struct PaneSessionTests {
                           _ end: @escaping @MainActor (AttachEnd) -> Void) -> PaneAttach)?
             var lookupNow: (() async -> CatalogLookup)?
             var isConnected: (() -> Bool)?
+            var shows: ((UUID?, @escaping @MainActor (Bool) -> Void) -> Void)?
             let clock = clock
-            let environment = PaneEnvironment(
+            var environment = PaneEnvironment(
                 attach: { attach!($0, $1, $2, $3) },
                 transport: transport,
                 run: { await run!($0, $1) },
                 lookup: { _ in await lookupNow!() },
                 connected: { isConnected!() },
                 sleep: { await clock.wait($0) })
+            environment.shows = { shows?($0, $1) }
             pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio", kind: kind),
-                               environment: environment)
+                               environment: environment, showing: showing.map { items[$0].identity })
             attach = { [unowned self] argv, grid, output, end in
                 let made = Attach(argv: argv, grid: grid, output: output, end: end)
                 attaches.append(made)
@@ -147,6 +153,10 @@ struct PaneSessionTests {
                 return await once.wait() ?? .unknown
             }
             isConnected = { [unowned self] in connected }
+            shows = { [unowned self] pane, acknowledged in
+                shown.append(pane)
+                if holdPresence { acknowledge = acknowledged } else { acknowledged(true) }
+            }
         }
 
         var link: Link { transport.links.last! }
@@ -910,6 +920,11 @@ struct PaneSessionTests {
         #expect(harness.attaches.count == 2)
     }
 
+    @Test func aPaneNamedByTheCallerWinsOverThePaneTheStatusCameFrom() {
+        let harness = Harness(panes: 2, asking: 0, showing: 1)
+        #expect(harness.pane.pane.identity == harness.session.panes[1].identity)
+    }
+
     @Test func aBlockedSplitSessionOpensOnThePaneThatAsks() {
         let harness = Harness(panes: 2, asking: 1)
         #expect(harness.pane.pane.identity == harness.session.panes[1].identity)
@@ -934,6 +949,60 @@ struct PaneSessionTests {
         #expect(harness.pane.pane.identity == other)
         harness.connect()
         #expect(harness.attaches.count == 2)
+    }
+
+    @Test func theHostIsToldWhichPaneIsShownThroughASwitchAndClose() async {
+        let harness = Harness(panes: 2)
+        await harness.live()
+        let first = harness.session.panes[0].identity
+        let other = harness.session.panes[1].identity
+        #expect(harness.shown == [first])
+
+        let switching = Task { await harness.pane.switchPane(to: other) }
+        await settle()
+        harness.attach.role("follower", 2)
+        await switching.value
+        #expect(harness.shown == [first, nil, other])
+
+        harness.connect()
+        harness.attach.role("leader", 3)
+        let closing = Task { await harness.pane.close() }
+        await settle()
+        harness.attach.role("follower", 4)
+        await closing.value
+        #expect(harness.shown == [first, nil, other, nil])
+    }
+
+    @Test func typingWaitsForTheHostToKnowThePaneIsShown() async {
+        let harness = Harness()
+        harness.holdPresence = true
+        await harness.live()
+        #expect(harness.pane.phase == .live)
+        #expect(!harness.pane.inputOpen)
+
+        harness.acknowledge?(true)
+        #expect(harness.pane.inputOpen)
+
+        harness.acknowledge?(false)
+        #expect(!harness.pane.inputOpen)
+    }
+
+    @Test func leavingStopsPresenceAndResumingAsksForItAgainBeforeTyping() async {
+        let harness = Harness(kind: .server)
+        harness.holdPresence = true
+        await harness.live()
+        harness.acknowledge?(true)
+        #expect(harness.pane.inputOpen)
+
+        let stale = harness.acknowledge
+        await harness.pane.leave()
+        #expect(harness.shown.last == .some(nil))
+        #expect(!harness.pane.inputOpen)
+
+        await harness.pane.resume()
+        #expect(harness.shown.last == harness.pane.pane.identity)
+        stale?(true)
+        #expect(!harness.pane.inputOpen)
     }
 
     @Test func aSwitchTargetThatStopsDuringTheHandBackKeepsTheShownPaneWithoutClaimingIt() async {

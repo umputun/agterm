@@ -231,7 +231,7 @@ extension AppStore {
         let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity
         if let identity, session.hudPaneIdentity == identity { closeHud(sessionID) }
         if let identity, session.askPaneIdentity == identity { session.cancelPendingAsk() }
-        if let identity { presentationHub?.revokeAgentLeases { $0 == identity } }
+        if let identity { heldQuestions?.handBack(pane: identity) }
         let slot: OverlayPane = pane == .left ? .left : .right
         closePaneOverlay(sessionID, pane: slot)
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job
@@ -258,6 +258,7 @@ extension AppStore {
            session.hudPaneIdentity == splitIdentity { closeHud(sessionID) }
         if let splitIdentity = session.splitPaneIdentity,
            session.askPaneIdentity == splitIdentity { session.cancelPendingAsk() }
+        if let splitIdentity = session.splitPaneIdentity { heldQuestions?.handBack(pane: splitIdentity) }
         // through the ownership projection, not the raw identity: a remote split's daemon is on another
         // machine and this finalizer only ever kills local ones
         let splitHeldElsewhere = session.splitPaneIdentity.map { heldElsewhere?().panes.contains($0) ?? false } ?? false
@@ -344,6 +345,7 @@ extension AppStore {
         defer { savePaneLayout(session) }
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
+        heldQuestions?.handBack(pane: session.paneIdentity)
         let priorPrimary = session.surface // the exiting pane, torn down below; scopes the search reset
         if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .closed) }
         priorPrimary?.teardown()

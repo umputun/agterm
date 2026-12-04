@@ -130,8 +130,7 @@ extension AppStore {
     /// returnAskToPending takes `id`'s ask back as unpresented after the viewer `owner` it was handed to was lost or
     /// refused it; an answer from that viewer is then stale.
     public func returnAskToPending(forSession id: UUID, owner: Int) {
-        guard let session = session(withID: id), session.askPresentedRemotely, session.askRemoteOwner == owner,
-              !endAgentAsk(session) else { return }
+        guard let session = session(withID: id), session.askPresentedRemotely, session.askRemoteOwner == owner else { return }
         session.askPending.map { RemoteAskOffers.shared.forget(ask: $0.id) }
         session.askPending.map { noteGivenUp($0.id, by: owner) }
         session.takeAskBack()
@@ -165,10 +164,6 @@ extension AppStore {
     public func resolveRemoteAsk(_ answer: PresentationAskAnswer, forSession id: UUID) -> Bool {
         guard let session = session(withID: id), let ask = session.askPending, ask.id == answer.id,
               session.askRemoteOwner == answer.owner, RemoteAskOffers.shared.matches(answer.offer, ask: ask.id) else { return false }
-        guard agentAskStands(ask, in: session) else {
-            endAgentAsk(session)
-            return false
-        }
         guard let buttonID = answer.button else {
             guard answer.text == nil, answer.selected == nil else { return false }
             return session.resolveAsk(id: ask.id, ControlAskResult(result: .escaped))
@@ -192,7 +187,7 @@ extension AppStore {
     /// marked remote; the host moves it or completes it with `failHandback`.
     public func takeBackRemoteAsk(forSession id: UUID, owner: Int) -> PendingAsk? {
         guard let session = session(withID: id), let ask = session.askPending, session.askPresentedRemotely,
-              session.askRemoteOwner == owner, !endAgentAsk(session) else { return nil }
+              session.askRemoteOwner == owner else { return nil }
         RemoteAskOffers.shared.forget(ask: ask.id)
         noteGivenUp(ask.id, by: owner)
         guard ask.style == .gui else {

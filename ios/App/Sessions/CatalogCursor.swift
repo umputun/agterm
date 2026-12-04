@@ -43,6 +43,11 @@ struct CatalogCursor {
 
     mutating func take(_ line: Data, host: String) -> Outcome {
         guard let frame = try? CatalogCodec.decode(line) else { return .resubscribe }
+        return take(frame, host: host)
+    }
+
+    /// take follows one decoded frame, for a frame an all-windows stream unwrapped.
+    mutating func take(_ frame: CatalogFrame, host: String) -> Outcome {
         switch frame {
         case .hello(let hello):
             if let refusal = Self.refusal(hello.versions, host: host) { return .refused(refusal, final: true) }
@@ -74,7 +79,7 @@ struct CatalogCursor {
             guard step == .next else { return step == .gap ? .resubscribe : .none }
             snapshot?.rev = rev
             return .none
-        case .unknown, .ack:
+        case .unknown, .ack, .windows, .window:
             return .none
         case .ping:
             return .reply(.ack)

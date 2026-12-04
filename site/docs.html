@@ -1180,23 +1180,25 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li><strong>Settings ▸ Phones</strong> and <code>agtermctl phone list</code> show each phone's name and paired date. <strong>Remove</strong> deletes the entry agterm wrote; a connection already open keeps running until the phone closes it. When the same key is also on a line agterm did not write, it can still log in, and Remove says so.</li>
 </ul>
 <h3 id="phone-sessions">Sessions on the phone</h3>
-<p>The host list shows how each host's connection stands and, once connected, its window count and the most urgent <a href="#status">agent status</a> among the sessions it watches, so a blocked agent shows on the first screen. On a Mac, at most five of its own open windows are watched; with more, the host reads <strong>not all watched</strong>, and a blocked agent in another window may not show. Tap a host to see its sessions: a Mac's own open windows, with a switch between them, or the server's sessions. Sessions that need you come first under <strong>NEEDS YOU</strong>, then each workspace with its sessions, their status and their context line. Pull down to reload.</p>
+<p>The host list shows how each host's connection stands and, once connected, its window count and the most urgent <a href="#status">agent status</a> among the sessions the phone has reached, on a Mac those of its own open windows, so a blocked agent shows on the first screen; <strong>incomplete</strong> beside it means some sessions are still loading or could not be read. Tap a host to see its sessions. Sessions waiting on you, blocked or holding a question, come first under <strong>NEEDS YOU</strong>, from all of a Mac's own open windows; a completed session shows only in its workspace. Then each workspace with its sessions, their context line, and their status as a circle at the end of the row. A tint colors the row's icon, its name, or both, as set on the Mac; the icon by default. A Mac with more than one open window groups its workspaces under each window's name, with that window's most urgent status; tap a window or workspace name to fold it. A Mac needs an agterm that serves every window on one stream; an older one asks to be updated.</p>
+<p>The filter button narrows the workspaces to sessions whose status changed in the last 5 minutes, 15 minutes or hour, each with how long ago; pull down for a search over session names and context lines. Both open every folded group while they apply, and neither narrows NEEDS YOU. Pull further down to reload.</p>
 <h3 id="phone-pane">Open a pane</h3>
 <p>Tap a session to open its pane. The phone takes the pane the way another Mac does (<a href="#remote-sessions-lead">Who leads a pane</a>): the program is sized for the phone, and the Mac shows the pane covered. Closing the pane on the phone hands it back: while the phone still leads, it asks the Mac to take the pane and waits up to three seconds for it; on agterm-server it detaches.</p>
 <ul>
 <li>A split session shows one pane at a time, with a Left / Right (or Top / Bottom) switch. A ◆ marks the side the session's agent status comes from.</li>
 <li>The keyboard button shows the on-screen keyboard. The key row above it sends Esc, Tab, ^C, the arrows and Return; ctrl applies to the next letter typed; paste sends the clipboard. A multi-line paste is refused unless the program asked for pastes, since each line would otherwise run as typed. Opening the keyboard moves the view and leaves the program's size alone; rotating the phone resizes it.</li>
-<li>While the phone leads the pane, a question a program there opens (<code>agtermctl ask</code>, or Claude's below) comes to the phone as a card. A picker, program overlay or page for that pane stays on the Mac; on agterm-server it goes to an attached Mac that can show it, and waits while none can.</li>
+<li>While the phone leads the pane, a question a program there opens with <code>agtermctl ask</code> comes to the phone as a card. A picker, program overlay or page for that pane stays on the Mac; on agterm-server it goes to an attached Mac that can show it, and waits while none can.</li>
 <li>When the Mac takes the pane back, the phone dims it and shows <strong>in use on the Mac</strong>, with <strong>Take back</strong> and <strong>Close</strong>.</li>
 <li>When the connection drops, the phone keeps the last screen, pauses input and reconnects. Nothing typed while it was away is sent later.</li>
 </ul>
 <h3 id="phone-claude">Claude's questions on the phone</h3>
-<p>A question Claude Code's main agent asks with its question tool, in the pane the phone leads, comes to the phone as a card over the dimmed terminal instead of Claude's own picker. It needs the <a href="#status-hooks">agent hooks</a> installed on the host. A subagent's question, or one too large for the cards to carry whole, stays in Claude.</p>
+<p>A question Claude Code's main agent asks with its question tool waits on the phone's list when nobody is looking at its pane: the row shows the question under <strong>NEEDS YOU</strong>, and tapping it opens a card. It needs a paired phone and the <a href="#status-hooks">agent hooks</a> installed on the host. A subagent's question, or one too large for the cards to carry whole, stays in Claude.</p>
 <ul>
-<li>The card shows the question, Claude's options with their descriptions, a field for an answer of your own under <strong>Other</strong>, and how long it stays open. Typing in the terminal stops while it is up.</li>
+<li>The card shows the question, Claude's options with their descriptions, a field for an answer of your own under <strong>Other</strong>, and how long it stays open.</li>
 <li><strong>Send</strong> answers. Several questions come one card at a time with <strong>Next</strong>, then a card that lists the answers before they go. A checkbox question sent with nothing picked or typed comes back asking for at least one.</li>
-<li><strong>In Claude</strong> hands the question back, and Claude asks it in the terminal as usual. So does every other way the card ends before the last <strong>Send</strong> is accepted: three minutes passing, the phone leaving the pane, the Mac taking it back, or the connection dropping. Answers given on earlier cards are then discarded; once the final answer is accepted, it is kept.</li>
-<li>With no phone on that pane, Claude asks as usual and nothing waits.</li>
+<li><strong>Open Session</strong> opens the pane on the phone, and Claude asks there in its own terminal.</li>
+<li><strong>In Claude</strong> hands the question back, and Claude asks it in the terminal as usual. So does every other way it leaves the list before the last <strong>Send</strong> is accepted: the pane showing on a Mac in use, the first key pressed in it on the Mac that runs it (that key goes to no program), the phone opening the pane, or nearly an hour passing. Answers given on earlier cards are then discarded; once the final answer is accepted, it is kept.</li>
+<li>When the pane is in view on the Mac or open on a phone, or no phone is paired, Claude asks as usual and nothing waits.</li>
 </ul>
 </section>
 
@@ -2548,7 +2550,7 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 </tr>
 <tr>
 <td>Claude Code</td>
-<td>six hooks: prompt and tool run → active, Stop → completed, interrupt → idle, permission request and permission prompt → blocked; and a question hook that hands the main agent's questions to a <a href="#phone-claude">phone</a> leading the pane</td>
+<td>six hooks: prompt and tool run → active, Stop → completed, interrupt → idle, permission request and permission prompt → blocked; and a question hook that holds the main agent's questions for a paired <a href="#phone-claude">phone</a> while nobody views the pane</td>
 </tr>
 <tr>
 <td>Codex</td>

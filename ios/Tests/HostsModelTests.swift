@@ -83,7 +83,10 @@ struct HostsModelTests {
 
     private func shown(_ model: HostsModel) async throws -> (TestSSHServer, HostLink, PaneSession) {
         let version = #"{"ok":true,"result":{"versions":{"server":"1","protocol":1,"catalog":1}}}"#
-        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) { $0.contains("version") ? .exit(stdout: version, status: 0) : .stream }
+        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) { command in
+            if command.contains("version") { return .exit(stdout: version, status: 0) }
+            return command.contains("presence") ? .exit(stdout: #"{"ok":true}"#, status: 0) : .stream
+        }
         try store.add(Host(name: "studio", address: "127.0.0.1", port: server.port, user: "me",
                            hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: .server))
         model.sync()
@@ -91,13 +94,13 @@ struct HostsModelTests {
         let id = store.hosts[0].id
         let sessions = try #require(model.sessions[id])
         let link = try #require(model.links[id])
-        #expect(await eventually { sessions.feeds.count == 1 && server.streamsOpened == 1 })
+        #expect(await eventually { sessions.catalogs.count == 1 && server.streamsOpened == 1 })
         let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
         let pane = CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)
         let row = CatalogSession(fields: CatalogFixture.session("a").fields, panes: [pane])
         server.emit(CatalogFixture.text([CatalogFixture.hello(), .snapshot(CatalogFixture.snapshot([CatalogFixture.workspace("w", [row])]))]))
-        #expect(await eventually { sessions.feed?.snapshot != nil })
-        let shown = try #require(sessions.openPane(row.id))
+        #expect(await eventually { sessions.catalogs.first?.snapshot != nil })
+        let shown = try #require(sessions.openPane(row.id, window: nil))
         return (server, link, shown)
     }
 
@@ -135,7 +138,7 @@ struct HostsModelTests {
         try await Task.sleep(for: .milliseconds(200))
 
         #expect(link.state == .connected)
-        #expect(sessions.feeds.allSatisfy { !$0.idle })
+        #expect(sessions.catalogs.first?.fresh == true)
         #expect(server.streamsOpened == 2)
         link.suspend()
     }
@@ -155,7 +158,7 @@ struct HostsModelTests {
         held[0].1()
 
         #expect(link.state == .connected)
-        #expect(sessions.feeds.allSatisfy { !$0.idle })
+        #expect(sessions.catalogs.first?.snapshot != nil)
         #expect(await eventually { server.streamsOpened == 3 })
         link.suspend()
     }

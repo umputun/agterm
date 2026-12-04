@@ -35,6 +35,42 @@ struct CatalogProjectionTests {
         func promoteToPrimaryPane() {}
     }
 
+    @Test func aQuestionTooBigForOneFrameLosesItsContextThenItself() throws {
+        let session = projection.session(try terminal(in: workspace()), scratch: nil)
+        func asked(filler: Int, context: String?) -> CatalogSession {
+            var ask = PendingAsk(id: "q", title: "Pick", message: String(repeating: "m", count: filler),
+                                 buttons: [ControlAskButton(id: "send", label: "Send")])
+            ask.context = context
+            var row = session
+            row.fields.question = CatalogQuestion(ask, pane: UUID())
+            return row
+        }
+        func frameBytes(_ row: CatalogSession) throws -> Int {
+            try CatalogCodec.encode(.delta(epoch: UUID().uuidString, rev: .max, change: .sessionAdded(row, workspace: UUID(), index: .max))).count
+        }
+        let context = String(repeating: "c", count: PendingAsk.maxContextBytes)
+        let room = CatalogCodec.maxFrameBytes - (try frameBytes(asked(filler: 0, context: nil)))
+
+        let small = asked(filler: 0, context: context)
+        #expect(CatalogProjection.fitting(small) == small)
+        let tight = CatalogProjection.fitting(asked(filler: room - 1000, context: context))
+        #expect(tight.fields.question != nil)
+        #expect(tight.fields.question?.context == nil)
+        #expect(CatalogProjection.fitting(asked(filler: room + 10, context: nil)).fields.question == nil)
+        #expect(try frameBytes(asked(filler: room - 20, context: nil)) < CatalogCodec.maxFrameBytes)
+        #expect(CatalogProjection.fitting(asked(filler: room - 20, context: nil)).fields.question == nil)
+    }
+
+    @Test func aQuestionIsHeldOnlyWhenItsRowFitsOneFrameWithTheSessionsOwnStrings() throws {
+        let session = try terminal(in: workspace())
+        let ask = PendingAsk(id: "q", title: "Pick", message: String(repeating: "m", count: 100 * 1024),
+                             buttons: [ControlAskButton(id: "send", label: "Send")])
+        session.customName = String(repeating: "n", count: 60 * 1024)
+        #expect(CatalogQuestion.fits(ask, pane: UUID(), in: session))
+        session.customName = String(repeating: "n", count: 80 * 1024)
+        #expect(!CatalogQuestion.fits(ask, pane: UUID(), in: session))
+    }
+
     @Test func aSessionCarriesEveryPaneInOrderWithItsScratch() throws {
         let session = try terminal(in: workspace(), split: true)
         let scratch = UUID()
@@ -323,6 +359,19 @@ struct CatalogProjectionTests {
         #expect(plain.context == nil && plain.status == nil)
         #expect(fields.context == "build")
         #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(try #require(session.splitPaneIdentity)), color: "#ff0000"))
+    }
+
+    @Test func onlyAnActivityProjectionCarriesWhenTheStatusTookItsValueIdleIncluded() throws {
+        let session = try terminal(in: workspace())
+        var activity = projection
+        activity.activity = true
+        #expect(activity.session(session, scratch: nil).fields.statusSince == nil)
+
+        session.statusSince = Date(timeIntervalSince1970: 1_700_000_000)
+
+        #expect(activity.session(session, scratch: nil).fields.status == nil)
+        #expect(activity.session(session, scratch: nil).fields.statusSince == 1_700_000_000)
+        #expect(projection.session(session, scratch: nil).fields.statusSince == nil)
     }
 
     @Test func anIdleSessionCarriesNoStatusAndAScratchOwnerTravelsAsTheScratch() throws {

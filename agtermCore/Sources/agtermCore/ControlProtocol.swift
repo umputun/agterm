@@ -168,6 +168,10 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case catalogSubscribe = "catalog.subscribe"
     /// catalogOp answers what became of an operation id, fencing one agterm-server has not seen.
     case catalogOp = "catalog.op"
+    /// questionAnswer is a phone's answer to an agent question held for its list.
+    case questionAnswer = "question.answer"
+    /// questionPresence is a phone opening or leaving a pane, which keeps that pane's agent questions in its terminal.
+    case questionPresence = "question.presence"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
     case recentClear = "recent.clear"
@@ -539,6 +543,16 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var parent: String?
     /// index is the companion's slot among the new parent's companions for `session.companion.move`; nil appends.
     public var index: Int?
+    /// question is the held question `question.answer` answers.
+    public var question: String?
+    /// button is the button a `question.answer` goes out with.
+    public var button: String?
+    /// selected are the choice ids a `question.answer` picks, in the question's order.
+    public var selected: [String]?
+    /// viewer is the token of one phone's open pane for `question.presence`, fresh for each open.
+    public var viewer: String?
+    /// context is an excerpt of the agent's text leading to an `ask.agent` question, shown with it in the phone list.
+    public var context: String?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,

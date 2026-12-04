@@ -1,0 +1,74 @@
+import AppKit
+import CoreGraphics
+import agtermCore
+
+extension ControlServer {
+    /// macIdleLimit is how long without keyboard or mouse input the Mac stops counting as watched.
+    static let macIdleLimit: TimeInterval = 120
+    static let heldSweepInterval: UInt64 = 2_000_000_000
+
+    var heldQuestions: HeldQuestions? { heldBook }
+
+    func attachHeldQuestions(to store: AppStore) {
+        store.heldQuestions = heldBook
+        store.mayHoldQuestion = { [weak self] session, pane in self?.mayHoldQuestion(session, pane: pane) ?? false }
+        guard heldQuestionSweep == nil else { return }
+        heldBook.onChange = { [weak self] in self?.originCatalogs.values.forEach { $0.activityPublisher.markDirty() } }
+        HeldQuestionKey.handBack = { [weak self] pane in
+            guard let book = self?.heldBook, book.held.contains(where: { $0.pane == pane }) else { return false }
+            book.handBack(pane: pane)
+            return true
+        }
+        heldQuestionSweep = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: Self.heldSweepInterval)
+                self?.sweepHeldQuestions()
+            }
+        }
+    }
+
+    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back any whose pane came into view, so waking,
+    /// unlocking or touching the Mac with the pane on screen returns the question to Claude.
+    func sweepHeldQuestions() {
+        heldBook.sweep()
+        guard !heldBook.held.isEmpty else { return }
+        let phones = phonePaired()
+        for hold in heldBook.held {
+            let session = library.store(forSession: hold.session)?.session(withID: hold.session)
+            if phones, let session, servesWindow(of: session), !paneViewed(session, pane: hold.pane) { continue }
+            heldBook.cancel(hold.ask.id)
+        }
+    }
+
+    func mayHoldQuestion(_ session: Session, pane: UUID) -> Bool {
+        phonePaired() && servesWindow(of: session) && !paneViewed(session, pane: pane)
+    }
+
+    /// servesWindow is whether the phone list can reach `session`: the same check a catalog subscription makes.
+    func servesWindow(of session: Session) -> Bool {
+        guard let window = library.windowID(forSession: session.id) else { return false }
+        return (try? library.originCatalogStore(window: window.uuidString, liveActive: originLiveActive()).get()) != nil
+    }
+
+    /// paneViewed is the pane drawn in a visible window while the Mac is in use: display awake, screen unlocked and
+    /// input within `macIdleLimit`.
+    func paneViewed(_ session: Session, pane: UUID) -> Bool {
+        let surface = session.paneIdentity == pane ? session.surface
+            : session.splitPaneIdentity == pane ? session.splitSurface : nil
+        guard let view = surface as? GhosttySurfaceView, view.showsOnScreen else { return false }
+        return Self.macInUse()
+    }
+
+    static func macInUse() -> Bool {
+        guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return false }
+        let state = CGSessionCopyCurrentDictionary() as? [String: Any]
+        guard state?["CGSSessionScreenIsLocked"] as? Bool != true else { return false }
+        guard let anyInput = CGEventType(rawValue: ~0) else { return true }
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < macIdleLimit
+    }
+
+    private func phonePaired() -> Bool {
+        let phones = (try? AuthorizedPhones(file: HostIdentity.current().defaultKeysFile).list()) ?? []
+        return !phones.isEmpty
+    }
+}

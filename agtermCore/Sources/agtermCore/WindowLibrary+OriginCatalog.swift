@@ -26,6 +26,11 @@ public enum OriginCatalogRefusal: Error, Equatable {
 }
 
 extension WindowLibrary {
+    /// originWindowEntries is what an all-windows viewer is served: this Mac's own open windows, in window order.
+    public func originWindowEntries() -> [CatalogWindowEntry] {
+        windows.filter { !$0.isRemote && store(for: $0.id) != nil }.map { CatalogWindowEntry(id: $0.id, name: $0.name) }
+    }
+
     /// originCatalogStore resolves the window a viewer's hello names, by id, to the store its catalog is built from.
     public func originCatalogStore(window: String?, liveActive: Bool) -> Result<(id: UUID, store: AppStore), OriginCatalogRefusal> {
         guard liveActive else { return .failure(.notLive) }

@@ -47,9 +47,9 @@ struct Ask: ParsableCommand {
         @Flag(name: .long, help: "Raise the owning window.") var follow = false
         @Option(name: .long, help: "Cancel the dialog unanswered after this many seconds (at most 86400).") var timeout: Double?
         @Flag(name: .long, help: "Print the dialog id and return without waiting.") var noBlock = false
-        @Flag(name: .long, help: "Open only on the phone showing the pane, as an agent's own question; needs --pane or --pane-id.")
+        @Flag(name: .long, help: "Hold as an agent's own question for a paired phone's list while nobody views the pane; needs --pane or --pane-id.")
         var agentQuestion = false
-        @Option(name: .long, help: "Token of an earlier --agent-question, refused once that phone lost the pane since.")
+        @Option(name: .long, help: "Token of an earlier --agent-question, so the next question of the same call stays on the list.")
         var agentToken: String?
         @OptionGroup var options: ClientOptions
 

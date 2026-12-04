@@ -46,6 +46,8 @@ public final class Session: Identifiable {
     /// Last time the status was set, idle and repeated values included; nil before any set, never persisted.
     /// Wall-clock: `controlTree` ships it as epoch seconds against `ControlEvent.ts`, where a monotonic instant means nothing.
     @ObservationIgnored public var statusChangedAt: Date?
+    /// When the status took its current value, idle included; nil while unchanged since launch, never persisted.
+    @ObservationIgnored public var statusSince: Date?
     /// When the session last became or stopped being its window's selection, on the same clock; persisted.
     @ObservationIgnored public var lastSelectedAt: Date?
 
@@ -407,8 +409,7 @@ public final class Session: Identifiable {
     }
 
     /// Reserves the slot for a replica of an origin's ask, whose outcome goes to `resolved` instead of here.
-    func openReplicaAsk(_ ask: PendingAsk, paneIdentity: UUID?,
-                        resolved: @escaping @MainActor (ControlAskResult) -> Void) -> Bool {
+    func openReplicaAsk(_ ask: PendingAsk, paneIdentity: UUID?, resolved: @escaping @MainActor (ControlAskResult) -> Void) -> Bool {
         guard openAsk(ask, paneIdentity: paneIdentity) else { return false }
         askReplica = true
         onReplicaResolved = resolved

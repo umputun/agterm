@@ -20,9 +20,9 @@ struct HostsViewTests {
 
     @Test(arguments: [(HostSessions.Summary(windows: 3, worst: .blocked, partial: false), "3 windows"),
                       (.init(windows: 1, worst: nil, partial: false), "1 window"),
-                      (.init(windows: 7, worst: .completed, partial: true), "7 windows · not all watched"),
+                      (.init(windows: 7, worst: .completed, partial: true), "7 windows · incomplete"),
                       (.init(windows: nil, worst: .active, partial: false), nil),
-                      (.init(windows: nil, worst: nil, partial: true), "not all watched")] as [(HostSessions.Summary, String?)])
+                      (.init(windows: nil, worst: nil, partial: true), "incomplete")] as [(HostSessions.Summary, String?)])
     func aSummarySaysWhenItCannotSeeEveryCatalog(summary: HostSessions.Summary, text: String?) {
         #expect(HostSummary.text(summary) == text)
     }

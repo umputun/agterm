@@ -32,6 +32,11 @@ struct PaneEnvironment {
     var connected: @MainActor () -> Bool
     var sleep: RemoteCatalogClient.Sleep
     var now: @MainActor () -> Date = { Date() }
+    /// shows tells the host which pane the phone shows, nil once it leaves, so the host keeps agent questions there;
+    /// `acknowledged` reports whether the host's last answer for that pane did.
+    var shows: @MainActor (_ pane: UUID?, _ acknowledged: @escaping @MainActor (Bool) -> Void) -> Void = { _, acknowledged in
+        acknowledged(true)
+    }
 }
 
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
@@ -120,15 +125,21 @@ final class PaneSession {
     @ObservationIgnored private var sent: Set<PresentationClearReason> = []
     /// askCount fences an ask's expiry against the ask that replaced it.
     @ObservationIgnored private var askCount = 0
+    /// acknowledged is the pane the host confirmed the phone shows; typing waits for it, or a key such as Esc could
+    /// reach an agent whose question the host still holds for the list.
+    @ObservationIgnored private var acknowledged: UUID?
+    /// presences counts shows and leaves, so an answer for a presence the pane has since left changes nothing.
+    @ObservationIgnored private var presences = 0
 
-    init(session: CatalogSession, window: UUID?, host: Host, environment: PaneEnvironment) {
+    /// init shows `showing` when it names a running pane, else the pane the session's status came from.
+    init(session: CatalogSession, window: UUID?, host: Host, environment: PaneEnvironment, showing: UUID? = nil) {
         sessionID = session.id
         self.window = window
         self.host = host
         env = environment
         name = session.fields.name
         panes = session.panes
-        let asking = session.fields.status?.pane.identity
+        let asking = showing ?? session.fields.status?.pane.identity
         let running = session.panes.filter { $0.held != true }
         pane = running.first { $0.identity == asking } ?? running.first ?? session.panes[0]
         axis = session.fields.axis
@@ -157,6 +168,7 @@ final class PaneSession {
 
     /// start runs the presentation stream; the attach follows the host's agreement.
     private func start() {
+        show(pane.identity)
         judging = false
         repaired = false
         failures = 0
@@ -294,6 +306,9 @@ final class PaneSession {
     /// for that within `handBack`, and ends the attach and the stream. agterm-server has no Mac to hand back to.
     func leave() async {
         if let leaving { return await leaving.value }
+        acknowledged = nil
+        presences += 1
+        env.shows(nil) { _ in }
         let task = Task { await self.runLeave() }
         leaving = task
         await task.value
@@ -409,9 +424,21 @@ final class PaneSession {
         if refuse, !ask.sent { client?.answer(.askRejected(ask.ref)) }
     }
 
-    /// typable is the leading attach ready and live, with no card over it and no hand-back under way.
+    /// typable is the leading attach ready and live on a pane the host knows is shown, with no card over it and no
+    /// hand-back under way.
     private var typable: Bool {
         ready && ask == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
+            && acknowledged == pane.identity
+    }
+
+    private func show(_ identity: UUID) {
+        presences += 1
+        let mine = presences
+        env.shows(identity) { [weak self] kept in
+            guard let self, mine == presences, pane.identity == identity else { return }
+            acknowledged = kept ? identity : nil
+            syncInput()
+        }
     }
 
     /// syncInput opens typing exactly while the pane is typable.
@@ -659,6 +686,7 @@ final class PaneSession {
             return
         }
         pane = sibling
+        show(sibling.identity)
         claiming = false
         reclaim = nil
         phase = .reconnecting

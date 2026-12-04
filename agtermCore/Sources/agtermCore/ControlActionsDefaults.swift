@@ -227,6 +227,8 @@ public extension ControlActions {
         ControlResponse(ok: false, error: "\(command) acts only on a remote window")
     }
 
+    var heldQuestions: HeldQuestions? { nil }
+
     func catalogOperation(_: String, sent _: CatalogPosition?, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: "catalog.op is not served by this agterm")
     }

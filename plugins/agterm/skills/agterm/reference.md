@@ -1998,10 +1998,11 @@ terminal area, excluding the sidebar. An explicit GUI target must be selected in
 GUI pane selectors require it. Terminal asks can coexist with GUI asks and picks.
 `--window W` selects the window; `--follow` raises it without changing session selection.
 `--timeout SECONDS` (at most 86400) cancels the dialog unanswered after that long.
-`--agent-question` (`ask.agent`) asks as an agent's own question: it opens only on the iPhone leading the pane (`--pane` or
-`--pane-id`, terminal style, no `--follow`), and otherwise fails `not presented` with nothing opened. With
-`--no-block` it prints `{"id":"…","token":"…"}`; `--agent-token TOKEN` on the next question fails `not presented` once
-that phone lost the pane in between, even if it took it back. An agterm too old for it opens nothing and fails, printing
+`--agent-question` (`ask.agent`) asks as an agent's own question (`--pane` or `--pane-id`, terminal style, no
+`--follow`): it is held for a paired iPhone's NEEDS YOU list while nobody views the pane on the Mac or on a phone, and
+otherwise fails `not presented` with nothing opened. With `--no-block` it prints `{"id":"…","token":"…"}`;
+`--agent-token TOKEN` keeps the next question of the same call on the list, and fails `not presented` for a token this
+host never issued. An agterm too old for it opens nothing and fails, printing
 `the running app is too old for agent questions` without `--json`.
 
 Supply one to six buttons with unique ids and nonempty labels; a question with a field or a list may omit

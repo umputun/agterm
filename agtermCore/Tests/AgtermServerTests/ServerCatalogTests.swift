@@ -141,7 +141,7 @@ struct ServerCatalogTests {
         let reply = await serve(.version)
 
         #expect(reply.result?.versions == CatalogVersions(server: "1.2.3", protocolVersion: PresentationCodec.version,
-                                                          catalog: CatalogCodec.version))
+                                                          catalog: CatalogCodec.version, statusSince: true))
     }
 
     @Test func theSnapshotCarriesTheCatalogItsVersionsAndEveryPane() async throws {
@@ -375,6 +375,38 @@ struct ServerCatalogTests {
         #expect(plain.changes.isEmpty)
         #expect(hub.rev == rev)
         #expect(served.epoch != hub.epoch)
+    }
+
+    @Test func theActivityCatalogCarriesWhenAStatusChangedAndARepeatPublishesNothing() async throws {
+        let session = try await newSession()
+        let streams = harness.actions.streams
+        let plain = try subscribe()
+        let activity = Sink()
+        guard case .serve(let served, let versions) = streams.catalogSubscription(for: CatalogHello(version: 1, activity: true)) else {
+            Issue.record("refused")
+            return
+        }
+        try served.subscribe(hello: CatalogHello(version: 1, activity: true), sink: activity, versions: versions)
+        streams.catalogViewersChanged()
+        let before = Date().timeIntervalSince1970
+
+        harness.store.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
+        #expect(await eventually { activity.changes.count == 1 })
+        harness.store.setAgentIndicator(AgentIndicator(status: .idle), forSession: session.id)
+        #expect(await eventually { activity.changes.count == 2 })
+        let rev = served.rev
+        harness.store.setAgentIndicator(AgentIndicator(status: .idle), forSession: session.id)
+        streams.activityPublisher.publish()
+
+        let changed = activity.changes.compactMap { change -> CatalogSessionFields? in
+            if case .sessionChanged(let fields) = change { fields } else { nil }
+        }
+        #expect(changed.map { $0.status?.state } == [.active, nil])
+        #expect(changed.allSatisfy { ($0.statusSince ?? 0) >= before })
+        #expect(changed.last?.statusSince == session.statusSince?.timeIntervalSince1970)
+        #expect(activity.changes.count == 2)
+        #expect(served.rev == rev)
+        #expect(plain.changes.isEmpty)
     }
 
     private func eventually(_ condition: () -> Bool) async -> Bool {

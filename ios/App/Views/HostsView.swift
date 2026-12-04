@@ -135,8 +135,8 @@ struct HostRow: View {
     }
 }
 
-/// HostSummary is a host's window count and the worst status over the catalogs watched; a summary that cannot see
-/// every catalog says so, since a blocked session may be in one it does not watch.
+/// HostSummary is a host's window count and the worst status over its current catalogs; while some catalog is not
+/// current (loading, reached again, or refused) it says so, since a blocked session may be in that one.
 struct HostSummary: View {
     let summary: HostSessions.Summary
 
@@ -153,6 +153,6 @@ struct HostSummary: View {
     static func text(_ summary: HostSessions.Summary) -> String? {
         let count = summary.windows.map { $0 == 1 ? "1 window" : "\($0) windows" }
         guard summary.partial else { return count }
-        return [count, "not all watched"].compactMap { $0 }.joined(separator: " · ")
+        return [count, "incomplete"].compactMap { $0 }.joined(separator: " · ")
     }
 }

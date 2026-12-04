@@ -19,6 +19,10 @@ struct AgentQuestionCall {
     static let maxQuestions = 4
 
     let questions: [Question]
+    /// transcript is where the call's turn is recorded, nil when the payload does not name the file, call and prompt.
+    let transcript: AgentTranscript.Anchor?
+    /// context is an excerpt of the text Claude wrote in the call's turn, sent with each question.
+    var context: String?
     private let input: [String: Any]
 
     /// Nil for another tool, a subagent's call, and a call the asks cannot carry whole.
@@ -32,6 +36,12 @@ struct AgentQuestionCall {
         guard parsed.count == raw.count, Set(parsed.map(\.text)).count == parsed.count else { return nil }
         questions = parsed
         self.input = input
+        if let path = object["transcript_path"] as? String, let call = object["tool_use_id"] as? String,
+           let prompt = object["prompt_id"] as? String {
+            transcript = AgentTranscript.Anchor(path: path, toolUseID: call, promptID: prompt)
+        } else {
+            transcript = nil
+        }
     }
 
     private static func question(_ raw: [String: Any]) -> Question? {
@@ -77,7 +87,7 @@ final class AgentQuestionRunner: @unchecked Sendable {
     }
 
     /// deadlineSeconds bounds the whole exchange, the review included; the hook's own timeout is longer.
-    static let deadlineSeconds: TimeInterval = 180
+    static let deadlineSeconds: TimeInterval = 3500
     static let nextID = "next", sendID = "send", declineID = "agent"
 
     struct Environment {
@@ -158,6 +168,7 @@ final class AgentQuestionRunner: @unchecked Sendable {
                                defaultButton: button.id, title: title)
         args.paneID = place.paneID
         args.cancelButton = Self.declineID
+        args.context = call.context
         return args
     }
 
@@ -272,7 +283,8 @@ struct AgentQuestion: ParsableCommand {
 
     func run() throws {
         guard isatty(STDIN_FILENO) == 0, let place = Self.place(environment: ProcessInfo.processInfo.environment),
-              let call = AgentQuestionCall(payload: FileHandle.standardInput.readDataToEndOfFile()) else { return }
+              var call = AgentQuestionCall(payload: FileHandle.standardInput.readDataToEndOfFile()) else { return }
+        call.context = call.transcript.flatMap { AgentTranscript.excerpt($0) }
         let client = SocketClient(path: options.socketPath(), callTimeout: Self.callSeconds)
         let runner = AgentQuestionRunner(call: call, place: place, environment: .init(send: client.send))
         var sources: [DispatchSourceSignal] = []

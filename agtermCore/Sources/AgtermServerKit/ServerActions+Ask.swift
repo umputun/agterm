@@ -45,16 +45,16 @@ extension ServerActions {
             case .rejected(let response):
                 return response
             case let .resolved(identity, pane):
-                let response = store.openAgentAsk(ask, in: session, pane: identity ?? session.paneIdentity, token: token,
-                                                  window: catalog.id).response(ask, pane: pane)
-                if response.ok { armDeadline(ask.id, ask.deadline) }
-                return response
+                // a held question ends at its deadline on the held-question sweep
+                return store.openAgentAsk(ask, in: session, pane: identity ?? session.paneIdentity, token: token,
+                                          window: catalog.id).response(ask, pane: pane)
             }
         }
     }
 
     public func askResult(_ target: String, window: String?) -> ControlResponse {
         if let refusal = windowRefusal(window) { return refusal }
+        if let held = store.heldQuestions?.result(target) { return ControlResponse(ok: true, result: ControlResult(ask: held.result)) }
         guard let retained = store.askRegistry.result(for: target), retained.windowID == catalog.id else {
             return ControlResponse(ok: false, error: "unknown ask: \(target)")
         }
@@ -63,6 +63,7 @@ extension ServerActions {
 
     public func cancelAsk(_ target: String, window: String?) -> ControlResponse {
         if let refusal = windowRefusal(window) { return refusal }
+        if store.heldQuestions?.cancel(target) == true { return ControlResponse(ok: true) }
         guard let retained = store.askRegistry.result(for: target), retained.windowID == catalog.id else {
             return ControlResponse(ok: false, error: "unknown ask: \(target)")
         }

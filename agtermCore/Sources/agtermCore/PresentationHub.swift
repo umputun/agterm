@@ -95,14 +95,12 @@ public final class PresentationHub {
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
     public static let jobProgressKind = "job.progress"
     /// hostKinds are what this origin agrees with a viewer: the desktop's kinds and those only a phone lists.
-    static let hostKinds = supportedKinds + [asksOnlyKind, askAgentKind]
+    static let hostKinds = supportedKinds + [asksOnlyKind]
     /// phoneKinds are what a phone lists in its hello.
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
-                                    leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, askAgentKind]
+                                    leadReportKind, offerIdentityKind, endedKind, asksOnlyKind]
     /// asksOnlyKind is a viewer's word that it takes asks and no other work, so no overlay, page or pick goes to it.
     public static let asksOnlyKind = "asks.only"
-    /// askAgentKind is a viewer's word that it takes an agent's own question, so one is opened only while it leads the pane.
-    public static let askAgentKind = "ask.agent"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
     /// leadDeviceKind is a viewer's capability of taking the devices leading the session's panes.
@@ -188,10 +186,6 @@ public final class PresentationHub {
     private var lastOffer = 0
     private var layouts: [UUID: PresentationLayout] = [:]
     private var grant = PresenterGrant()
-    /// agentLeases are the leads agent asks were opened under, by pane.
-    var agentLeases: [UUID: AgentLease] = [:]
-    /// onAgentLeaseLost runs with the session and token of a lease that ended, before anything else is placed.
-    public var onAgentLeaseLost: (@MainActor (UUID, String) -> Void)?
 
     /// onOwnerLost runs with a session and the token of a viewer of it whose stream ended, after any role it held is
     /// released: the work that viewer owned has nobody left to answer it.
@@ -412,7 +406,6 @@ public final class PresentationHub {
             subscriber.leads = Set(report.leaders)
             subscriber.leadsAt = lastLeadReport
             sessionLeadReports[subscriber.session, default: 0] += 1
-            settleAgentLeases(session: subscriber.session)
             onLeadReport?(subscriber.session)
             scheduleOpenWork(subscriber.session)
             publishLeadDevices(session: subscriber.session)
@@ -535,7 +528,6 @@ public final class PresentationHub {
 
     private func release(_ id: SubscriberID, session: UUID) {
         let vacated = grant.release(id)
-        settleAgentLeases(session: session)
         onOwnerLost?(session, id.generation)
         scheduleOpenWork(session)
         for session in vacated { announceVacancy(session: session) }

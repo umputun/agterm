@@ -199,6 +199,15 @@ public struct AskDraft: Equatable, Sendable {
 public struct PendingAsk: Equatable, Sendable {
     /// maxMessageLines caps the lines a message's line feeds make.
     public static let maxMessageLines = 8
+    /// maxContextBytes caps an agent ask's context, in UTF-8 bytes.
+    public static let maxContextBytes = 4096
+
+    /// isContextScalar is whether `scalar` may appear in an agent ask's context: anything but a control character,
+    /// line feed and tab excepted.
+    public static func isContextScalar(_ scalar: Unicode.Scalar) -> Bool {
+        let control = scalar.value < 0x20 || (0x7f...0x9f).contains(scalar.value)
+        return !control || scalar == "\n" || scalar == "\t"
+    }
     /// id is the globally unique dialog request id.
     public let id: String
     /// title is the dialog headline.
@@ -225,8 +234,8 @@ public struct PendingAsk: Equatable, Sendable {
     public let cancelID: String?
     /// deadline is when the origin cancels the ask unanswered (`--timeout`); nil waits for an answer.
     public var deadline: Date?
-    /// agentToken names the lead an agent ask was opened under; nil for an ordinary ask.
-    var agentToken: String?
+    /// context is the agent's own text leading to an agent ask, shown with the question the phone list holds.
+    public var context: String?
 
     /// expired reports whether the deadline passed by `now`; an answer then resolves cancelled.
     public func expired(at now: Date) -> Bool { deadline.map { $0 <= now } ?? false }
@@ -304,7 +313,6 @@ public struct PendingAsk: Equatable, Sendable {
                               destructiveID: destructiveID, style: style, align: align, width: width, anchor: anchor,
                               form: form, cancelID: cancelID)
         copy.deadline = deadline
-        copy.agentToken = agentToken
         return copy
     }
 }

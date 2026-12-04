@@ -13,40 +13,13 @@ struct HostSessionsTests {
     let store = HostStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("sessions-\(UUID().uuidString).json"))
     let folds = UserDefaults(suiteName: "sessions-\(UUID().uuidString)") ?? .standard
 
-    struct Listed {
-        var id = UUID()
-        let name: String
-        var open = true
-        var remote = false
-    }
-
-    final class Mac: Sendable {
-        let version: String
-        private let listed = NIOLockedValueBox<String>("")
-
-        init(version: String) { self.version = version }
-
-        func list(_ windows: [Listed]) {
-            let nodes = windows.map { window in
-                #"{"id":"\#(window.id.uuidString)","name":"\#(window.name)","open":\#(window.open),"active":false"#
-                    + (window.remote ? #","remote":{"host":"other"}}"# : "}")
-            }
-            listed.withLockedValue { $0 = #"{"ok":true,"result":{"windows":["# + nodes.joined(separator: ",") + "]}}" }
-        }
-
-        func failList() {
-            listed.withLockedValue { $0 = "" }
-        }
-
-        func reply(_ command: String) -> TestSSHServer.Reply {
-            if command.contains("version") { return .exit(stdout: version, status: 0) }
-            if command.contains("window") { return .exit(stdout: listed.withLockedValue { $0 }, status: 0) }
-            return .stream
-        }
-    }
-
-    nonisolated static let macVersion = #"{"ok":true,"result":{"macCatalog":{"server":"1","protocol":1,"catalog":1}}}"#
+    nonisolated static let macVersion = #"{"ok":true,"result":{"macCatalog":{"server":"1","protocol":1,"catalog":1,"windows":true}}}"#
+    nonisolated static let olderMacVersion = #"{"ok":true,"result":{"macCatalog":{"server":"1","protocol":1,"catalog":1}}}"#
     nonisolated static let serverVersion = #"{"ok":true,"result":{"versions":{"server":"1","protocol":1,"catalog":1}}}"#
+
+    private nonisolated static func reply(_ version: String) -> @Sendable (String) -> TestSSHServer.Reply {
+        { command in command.contains("version") ? .exit(stdout: version, status: 0) : .stream }
+    }
 
     private func served(_ server: TestSSHServer, kind: Host.Kind?) throws -> (HostSessions, HostLink) {
         let host = Host(name: "studio", address: "127.0.0.1", port: server.port, user: "me",
@@ -58,126 +31,101 @@ struct HostSessionsTests {
         return (sessions, link)
     }
 
-    private static func windows(_ count: Int) -> [Listed] {
-        (1...count).map { Listed(name: "w\($0)") }
+    private static func windows(_ count: Int) -> [CatalogWindowEntry] {
+        (1...count).map { CatalogWindowEntry(id: UUID(), name: "w\($0)") }
+    }
+
+    private func asks(_ server: TestSSHServer, _ window: CatalogWindowEntry) -> Int {
+        String(decoding: server.seen.stdin, as: UTF8.self).split(separator: "\n").filter { line in
+            guard case .window(let id, .hello)? = try? CatalogCodec.decode(Data(line.utf8)) else { return false }
+            return id == window.id
+        }.count
+    }
+
+    private func list(_ server: TestSSHServer, _ windows: [CatalogWindowEntry]) async {
+        #expect(await eventually { server.streamsOpened >= 1 })
+        server.emit(Make.text([.hello(CatalogHello(version: CatalogCodec.version, versions: Make.versions)), .windows(windows)]))
+    }
+
+    private func answer(_ server: TestSSHServer, _ window: CatalogWindowEntry, ask: Int = 1, _ workspaces: [CatalogWorkspace]) async {
+        #expect(await eventually { asks(server, window) == ask })
+        server.emit(Make.text([.window(window.id, Make.hello()), .window(window.id, .snapshot(Make.snapshot(workspaces)))]))
     }
 
     @Test func agtermServerServesOneCatalogWhoseWorstStatusIsTheSummary() async throws {
-        let mac = Mac(version: Self.serverVersion)
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.serverVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .server)
 
         link.start()
-        #expect(await eventually { sessions.feeds.count == 1 && server.streamsOpened == 1 })
+        #expect(await eventually { sessions.catalogs.count == 1 && server.streamsOpened == 1 })
         server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", [Make.session("a", status: .blocked)])]))]))
 
         #expect(await eventually { sessions.summary == HostSessions.Summary(windows: nil, worst: .blocked, partial: false) })
-        #expect(sessions.feeds[0].window == nil)
+        #expect(sessions.catalogs[0].window == nil)
         link.suspend()
     }
 
-    @Test func aMacWithMoreThanFiveWindowsWatchesFiveAndASixthTakesTheLeastRecentSlot() async throws {
-        let mac = Mac(version: Self.macVersion)
-        let open = Self.windows(7)
-        mac.list(open + [Listed(name: "closed", open: false), Listed(name: "mirror", remote: true)])
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+    @Test func aMacServesEveryWindowOnOneStreamInItsWindowOrder() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(7)
 
         link.start()
-        #expect(await eventually { sessions.feeds.count == 5 })
-        #expect(sessions.windows.map(\.name) == open.map(\.name))
-        #expect(sessions.selected == open[0].id)
-        #expect(sessions.feeds.map(\.window) == open.prefix(5).map(\.id))
-        #expect(sessions.summary.partial)
+        await list(server, open)
+        #expect(await eventually { sessions.availability == .serving && sessions.summary.partial })
+        for (index, window) in open.enumerated() {
+            await answer(server, window, [Make.workspace(window.name, [Make.session("s", status: index == 6 ? .blocked : .active)])])
+        }
 
-        sessions.select(open[6].id)
-        #expect(sessions.feeds.map(\.window) == [open[6].id, open[0].id, open[1].id, open[2].id, open[3].id])
-        sessions.select(open[5].id)
-        #expect(sessions.feeds.map(\.window) == [open[5].id, open[6].id, open[0].id, open[1].id, open[2].id])
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
+        #expect(sessions.catalogs.map(\.name) == open.map(\.name))
+        #expect(sessions.summary == HostSessions.Summary(windows: 7, worst: .blocked, partial: false))
+        #expect(server.streamsOpened == 1)
+        link.suspend()
+    }
+
+    @Test(arguments: [true, false])
+    func changeTimesAreReportedOnlyOnceACatalogSaysItCarriesThem(carries: Bool) async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.serverVersion))
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .server)
+        link.start()
+        #expect(await eventually { server.streamsOpened == 1 })
+        #expect(sessions.reportsChangeTimes == nil)
+        var snapshot = Make.snapshot([Make.workspace("w", [])])
+        snapshot.versions.statusSince = carries
+
+        server.emit(Make.text([Make.hello(), .snapshot(snapshot)]))
+
+        #expect(await eventually { sessions.reportsChangeTimes == carries })
         link.suspend()
     }
 
     @Test func aMacWithNoOpenWindowsOfItsOwnSaysSo() async throws {
-        let mac = Mac(version: Self.macVersion)
-        mac.list([Listed(name: "closed", open: false), Listed(name: "mirror", remote: true)])
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .mac)
 
         link.start()
+        await list(server, [])
 
         #expect(await eventually { sessions.availability == .noOpenWindows })
-        #expect(sessions.feeds.isEmpty)
-        #expect(sessions.selected == nil)
+        #expect(sessions.catalogs.isEmpty)
         #expect(sessions.summary == HostSessions.Summary(windows: 0, worst: nil, partial: false))
         link.suspend()
     }
 
-    @Test func aWindowRefusedAsClosedListsTheWindowsAgainAndMovesTheSelection() async throws {
-        let mac = Mac(version: Self.macVersion)
-        let open = Self.windows(2)
-        mac.list(open)
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+    @Test func aMacWithoutTheAllWindowsStreamIsAskedToUpdate() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.olderMacVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .mac)
+
         link.start()
-        #expect(await eventually { sessions.feeds.count == 2 && sessions.selected == open[0].id && server.streamsOpened == 2 })
 
-        mac.list([open[1]])
-        server.emit(Make.text([.refused(reason: "the window closed", final: false)]))
-
-        #expect(await eventually { sessions.windows.map(\.id) == [open[1].id] })
-        #expect(sessions.selected == open[1].id)
-        #expect(sessions.feeds.map(\.window) == [open[1].id])
-        link.suspend()
-    }
-
-    @Test func aWindowRefusedAsClosedButOpenAgainWhenListedIsSubscribedAgain() async throws {
-        let mac = Mac(version: Self.macVersion)
-        mac.list(Self.windows(2))
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
-        defer { server.stop() }
-        let (sessions, link) = try served(server, kind: .mac)
-        link.start()
-        #expect(await eventually { sessions.feeds.count == 2 && server.streamsOpened == 2 })
-
-        server.emit(Make.text([.refused(reason: "the window closed", final: false)]))
-
-        #expect(await eventually { server.streamsOpened == 4 })
-        #expect(sessions.feeds.allSatisfy { !$0.idle })
-        link.suspend()
-    }
-
-    @Test func aFailedRelistKeepsTheOldWindowsAndReopensTheirFeedsOnAReconnect() async throws {
-        let mac = Mac(version: Self.macVersion)
-        let open = Self.windows(2)
-        mac.list(open)
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
-        defer { server.stop() }
-        let (sessions, link) = try served(server, kind: .mac)
-        link.start()
-        #expect(await eventually { sessions.feeds.count == 2 && server.streamsOpened == 2 })
-
-        sessions.pause()
-        #expect(sessions.feeds.filter { !$0.idle }.isEmpty)
-        mac.failList()
-        sessions.connected()
-        #expect(await eventually { sessions.listFailed && sessions.feeds.allSatisfy { !$0.idle } && server.streamsOpened == 4 })
-        #expect(sessions.windows.map(\.id) == open.map(\.id))
-        #expect(sessions.availability == .serving)
-        server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([]))]))
-        #expect(await eventually { sessions.feeds.allSatisfy { $0.fresh } })
-        #expect(sessions.summary == HostSessions.Summary(windows: nil, worst: nil, partial: true))
-
-        server.emit(Make.text([.refused(reason: "the window closed", final: false)]))
-        #expect(await eventually { sessions.feeds.allSatisfy { $0.idle } })
-        #expect(sessions.listFailed)
-
-        mac.list(open)
-        sessions.reload()
-        #expect(await eventually { !sessions.listFailed && sessions.feeds.allSatisfy { !$0.idle } })
+        #expect(await eventually { sessions.availability == .cannotServe("Update agterm on studio to see its sessions here") })
+        #expect(server.streamsOpened == 0)
         link.suspend()
     }
 
@@ -191,88 +139,209 @@ struct HostSessionsTests {
         link.start()
 
         #expect(await eventually { sessions.availability == .unanswered })
-        #expect(sessions.feeds.isEmpty)
+        #expect(sessions.catalogs.isEmpty)
         #expect(sessions.summary == HostSessions.Summary(windows: nil, worst: nil, partial: false))
         link.suspend()
     }
 
     @Test(arguments: [(Self.serverVersion, Host.Kind?.some(.server)), (#"{"ok":true,"result":{}}"#, nil)])
     func aHostOfUnknownKindIsAskedAndOneThatCannotServeSaysSo(version: String, kind: Host.Kind?) async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: Mac(version: version).reply)
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(version))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: nil)
 
         link.start()
 
         if let kind {
-            #expect(await eventually { sessions.feeds.count == 1 })
+            #expect(await eventually { sessions.catalogs.count == 1 })
             #expect(store.hosts.first?.kind == kind)
         } else {
             #expect(await eventually { sessions.availability == .cannotServe("studio cannot serve its sessions; update agterm there or run agterm-server") })
-            #expect(sessions.feeds.isEmpty)
+            #expect(sessions.catalogs.isEmpty)
         }
         link.suspend()
     }
 
     @Test func aSplitSessionWithOneHeldPaneOpensItsRunningPane() async throws {
-        let mac = Mac(version: Self.serverVersion)
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.serverVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .server)
         link.start()
-        #expect(await eventually { sessions.feeds.count == 1 && server.streamsOpened == 1 })
+        #expect(await eventually { sessions.catalogs.count == 1 && server.streamsOpened == 1 })
         let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
         var session = Make.session("split")
         session.panes = [CatalogPane(identity: UUID(), daemon: "agterm-a", endpoint: endpoint, held: true),
                          CatalogPane(identity: UUID(), daemon: "agterm-b", endpoint: endpoint)]
         server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", [session])]))]))
-        #expect(await eventually { sessions.feeds[0].snapshot != nil })
+        #expect(await eventually { sessions.catalogs[0].snapshot != nil })
 
-        let pane = sessions.openPane(session.id)
+        let pane = sessions.openPane(session.id, window: nil)
 
         #expect(pane?.pane.identity == session.panes[1].identity)
         link.suspend()
     }
 
-    @Test func foldingBelongsToItsWindowAndAFreshSnapshotDropsWorkspacesItNoLongerHas() async throws {
-        let mac = Mac(version: Self.macVersion)
-        let open = Self.windows(6)
-        mac.list(open)
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+    @Test func needsYouListsEveryWindowsWaitingRowsInWindowOrderAndEachOpensInItsWindow() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(3)
+        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
+        var two = Make.session("two", status: .blocked)
+        var three = Make.session("three", status: .blocked)
+        two.panes = [CatalogPane(identity: UUID(), daemon: "agterm-a", endpoint: endpoint)]
+        three.panes = [CatalogPane(identity: UUID(), daemon: "agterm-b", endpoint: endpoint)]
         link.start()
-        #expect(await eventually { sessions.feeds.count == 5 && server.streamsOpened == 5 })
-        let (kept, dropped) = (UUID(), UUID())
-        sessions.toggleFold(kept)
-        sessions.toggleFold(dropped)
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [Make.session("calm")])])
+        await answer(server, open[1], [Make.workspace("w", [two])])
+        await answer(server, open[2], [Make.workspace("w", [three])])
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
 
-        sessions.select(open[5].id)
-        #expect(sessions.folded.isEmpty)
-        sessions.select(open[0].id)
-        #expect(sessions.folded == [kept, dropped])
-        #expect(await eventually { server.streamsOpened == 6 })
+        #expect(sessions.waiting.map(\.name) == ["two", "three"])
+        #expect(sessions.waiting.map(\.window) == [open[1].id, open[2].id])
+        #expect(sessions.waiting.map(\.windowName) == ["w2", "w3"])
+        #expect(sessions.openPane(three.id, window: open[0].id) == nil)
+        let pane = sessions.openPane(three.id, window: open[2].id)
+        #expect(pane?.sessionID == three.id)
+        #expect(pane?.window == open[2].id)
+        link.suspend()
+    }
 
-        server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", id: kept, [])]))]))
-        #expect(await eventually { sessions.folded == [kept] })
+    @Test func aQuestionFollowsItsWindowsCatalogThroughAReconnectAndItsClosing() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(2)
+        let book = HeldQuestions()
+        var session = Make.session("asking")
+        book.hold(PendingAsk(id: "q1", title: "Pick", buttons: [ControlAskButton(id: "send", label: "Send")]),
+                  session: session.id, pane: UUID(), window: open[1].id)
+        session.fields.question = book.catalogQuestion(forSession: session.id)
+        link.start()
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [])])
+        await answer(server, open[1], [Make.workspace("w", [session])])
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
+        #expect(sessions.question(for: session.id, window: open[1].id) == .current(session.fields.question))
+        #expect(sessions.question(for: session.id, window: open[0].id) == .current(nil))
+
+        server.endStreams()
+        #expect(await eventually { sessions.question(for: session.id, window: open[1].id) == .reconnecting })
+        #expect(await eventually { sleep.pending.contains(RemoteRetryBackoff.delay(afterFailures: 1)) })
+        sleep.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        #expect(await eventually { server.streamsOpened == 2 })
+        await list(server, open)
+        await answer(server, open[0], ask: 2, [Make.workspace("w", [])])
+        await answer(server, open[1], ask: 2, [Make.workspace("w", [session])])
+        #expect(await eventually { sessions.question(for: session.id, window: open[1].id) == .current(session.fields.question) })
+
+        server.emit(Make.text([.windows([open[0]])]))
+        #expect(await eventually { sessions.question(for: session.id, window: open[1].id) == .windowClosed })
+        server.emit(Make.text([.window(open[0].id, .refused(reason: "window w1 cannot be served", final: true))]))
+        #expect(await eventually { sessions.question(for: session.id, window: open[0].id) == .unavailable("window w1 cannot be served") })
+        link.suspend()
+    }
+
+    @Test func aMacThatServedBeforeKeepsItsStreamWhenTheVersionProbeGoesUnanswered() async throws {
+        let answers = NIOLockedValueBox(true)
+        let server = try TestSSHServer(accept: [keys.publicKey]) { command in
+            guard command.contains("version") else { return .stream }
+            return answers.withLockedValue { $0 } ? .exit(stdout: Self.macVersion, status: 0) : .exit(stdout: "", status: 255)
+        }
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(1)
+        link.start()
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [])])
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
+
+        sessions.pause()
+        answers.withLockedValue { $0 = false }
+        sessions.connected()
+
+        #expect(await eventually { server.streamsOpened == 2 })
+        #expect(sessions.availability == .serving)
+        link.suspend()
+    }
+
+    @Test func aFreshLookupWaitsForItsWindowsNewSnapshotOrTheWindowLeavingTheList() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(2)
+        let kept = Make.session("kept")
+        let closing = Make.session("closing")
+        link.start()
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [kept])])
+        await answer(server, open[1], [Make.workspace("w", [closing])])
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
+
+        async let found = sessions.lookup(kept.id, window: open[0].id, fresh: true)
+        await answer(server, open[0], ask: 2, [Make.workspace("w", [kept])])
+        guard case .found(let session) = await found else { Issue.record("kept was not found"); return }
+        #expect(session.id == kept.id)
+
+        async let missing = sessions.lookup(closing.id, window: open[1].id, fresh: true)
+        #expect(await eventually { asks(server, open[1]) == 2 })
+        server.emit(Make.text([.windows([open[0]])]))
+        guard case .missing = await missing else { Issue.record("closing was not reported missing"); return }
+        guard case .missing = await sessions.lookup(closing.id, window: open[1].id, fresh: true) else {
+            Issue.record("a lookup after the window closed was not reported missing")
+            return
+        }
+        link.suspend()
+    }
+
+    @Test func foldsAreKeptPerWindowAndAWholeSnapshotDropsWorkspacesItNoLongerHas() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(2)
+        let (kept, dropped, other) = (UUID(), UUID(), UUID())
+        link.start()
+        await list(server, open)
+        sessions.toggleFold(kept, window: open[0].id)
+        sessions.toggleFold(dropped, window: open[0].id)
+        sessions.toggleFold(other, window: open[1].id)
+        sessions.toggleWindowFold(open[1].id)
+        #expect(sessions.folded == [kept, dropped, other])
+
+        await answer(server, open[0], [Make.workspace("w", id: kept, [])])
+
+        #expect(await eventually { sessions.folded == [kept, other] })
+        let reopened = HostSessions(hostID: sessions.hostID, link: link, store: store, folds: folds, sleep: sleep.sleep)
+        #expect(reopened.foldedWindows == [open[1].id])
         link.suspend()
     }
 
     @Test func pauseEndsEveryStreamAndKeepsTheLastCatalog() async throws {
-        let mac = Mac(version: Self.serverVersion)
-        let server = try TestSSHServer(accept: [keys.publicKey], reply: mac.reply)
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.serverVersion))
         defer { server.stop() }
         let (sessions, link) = try served(server, kind: .server)
         link.start()
         #expect(await eventually { server.streamsOpened == 1 })
         server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", [])]))]))
-        #expect(await eventually { sessions.feed?.fresh == true })
+        #expect(await eventually { sessions.catalogs.first?.fresh == true })
 
         sessions.pause()
 
         #expect(await eventually { server.seen.channelCloses == 1 })
-        #expect(sessions.feed?.fresh == false)
-        #expect(sessions.feed?.snapshot != nil)
+        #expect(sessions.catalogs.first?.fresh == false)
+        #expect(sessions.catalogs.first?.snapshot != nil)
         link.suspend()
+    }
+
+    @Test(arguments: [
+        (Int32(0), #"{"ok":true}"#, HostSessions.QuestionReply.accepted),
+        (Int32(1), #"{"ok":false,"error":"question ended"}"#, .ended),
+        (Int32(1), #"{"ok":false,"error":"answer does not fit the question"}"#, .failed("answer does not fit the question")),
+        (Int32(-1), "", .unanswered),
+        (Int32(127), "", .failed("The host refused the answer.")),
+    ])
+    func anAnswersReplyIsReadFromTheHostsJSON(status: Int32, stdout: String, reply: HostSessions.QuestionReply) {
+        #expect(HostSessions.questionReply(status: status, stdout: stdout) == reply)
     }
 }

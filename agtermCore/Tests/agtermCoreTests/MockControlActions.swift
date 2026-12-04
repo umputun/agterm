@@ -157,6 +157,7 @@ final class MockControlActions: ControlActions {
     }
 
     var calls: [Call] = []
+    var heldQuestions: HeldQuestions?
     var nextTreeResponse = ControlResponse(ok: false, error: "tree not stubbed")
     var nextEventsReadResponse = ControlResponse(ok: false, error: "events.read not stubbed")
     var nextSessionNewResponse = ControlResponse(ok: true)

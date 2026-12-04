@@ -218,7 +218,13 @@ extension ControlServer {
     }
 
     func cancelAsk(_ target: String, window: String?) -> ControlResponse {
-        withAskResult(target, window: window) { result in
+        if let owner = heldBook.question(target)?.window {
+            return inWindow(owner, window, id: target) {
+                heldBook.cancel(target)
+                return ControlResponse(ok: true)
+            }
+        }
+        return withAskResult(target, window: window) { result in
             guard result.result == .pending else { return ControlResponse(ok: true) }
             switch AskRegistry.shared.owner(for: target) {
             case .window(let windowID):
@@ -233,11 +239,20 @@ extension ControlServer {
     }
 
     private func withAskResult(_ id: String, window: String?, _ body: (ControlAskResult) -> ControlResponse) -> ControlResponse {
+        if let owner = heldBook.window(of: id) {
+            return inWindow(owner, window, id: id) {
+                heldBook.result(id).map { body($0.result) } ?? ControlResponse(ok: false, error: "unknown ask: \(id)")
+            }
+        }
         guard let retained = AskRegistry.shared.result(for: id) else { return ControlResponse(ok: false, error: "unknown ask: \(id)") }
-        guard let window else { return body(retained.result) }
+        return inWindow(retained.windowID, window, id: id) { body(retained.result) }
+    }
+
+    /// inWindow runs `body` when `window` is absent or names `owner`; any other window does not know the ask.
+    private func inWindow(_ owner: WindowInfo.ID, _ window: String?, id: String, _ body: () -> ControlResponse) -> ControlResponse {
+        guard let window else { return body() }
         return resolver.resolveWindowID(window) { windowID in
-            guard windowID == retained.windowID else { return ControlResponse(ok: false, error: "unknown ask: \(id)") }
-            return body(retained.result)
+            windowID == owner ? body() : ControlResponse(ok: false, error: "unknown ask: \(id)")
         }
     }
 }

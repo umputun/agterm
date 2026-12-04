@@ -101,4 +101,10 @@ extension Host.Kind {
         if response.result?.macCatalog != nil { return .serves(.mac) }
         return .cannotServe
     }
+
+    /// servesEveryWindow reads whether a Mac's `version` offers every window's catalog on one stream.
+    static func servesEveryWindow(stdout: String) -> Bool {
+        let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(stdout.utf8))
+        return response?.result?.macCatalog?.windows == true
+    }
 }

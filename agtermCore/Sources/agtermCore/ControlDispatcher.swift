@@ -98,6 +98,8 @@ public struct ControlDispatcher {
             return dispatchPickCommand(request)
         case .askOpen, .askAgent, .askResult, .askCancel:
             return dispatchAskCommand(request)
+        case .questionAnswer, .questionPresence:
+            return dispatchQuestionCommand(request)
         case .msgSend, .msgRead, .msgAck:
             return dispatchMessageCommand(request)
         case .sessionHudOpen, .sessionHudUpdate, .sessionHudClose:

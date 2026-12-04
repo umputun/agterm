@@ -8,8 +8,68 @@ struct SessionsView: View {
     let link: HostLink
     let sessions: HostSessions
     @State private var shown: PaneSession?
+    @State private var asked: SessionList.Row?
+    /// within is the recent filter's span in minutes, nil while the list shows every session.
+    @State private var within: Int?
+    @State private var query = ""
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            list(narrowing: narrowing(at: timeline.date))
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Name or context")
+        .navigationTitle(host.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(host.name).font(.headline)
+                    if link.state == .connected {
+                        Text("connected over ssh").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Show", selection: $within) {
+                        Text("All sessions").tag(Int?.none)
+                        ForEach(Self.spans, id: \.self) { Text("Changed in the last \(Self.span($0))").tag(Int?.some($0)) }
+                    }
+                } label: {
+                    Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityIdentifier("sessions-filter")
+            }
+        }
+        .refreshable { sessions.reload() }
+        .navigationDestination(item: $shown) { PaneView(pane: $0, sessions: sessions) }
+        .sheet(item: $asked) { row in
+            if let question = row.question {
+                QuestionSheet(name: row.name, question: question, source: sessions.question(for: row.id, window: row.window),
+                              answer: { await sessions.answerQuestion($0, pane: $1) },
+                              openSession: { shown = sessions.openPane(row.id, window: row.window, pane: question.pane) })
+            }
+        }
+    }
+
+    static let spans = [5, 15, 60]
+
+    static func span(_ minutes: Int) -> String {
+        minutes == 60 ? "hour" : "\(minutes) minutes"
+    }
+
+    /// filtering is a picked span on a host whose catalogs say when each status changed; any other host lists everything.
+    private var filtering: Bool { within != nil && sessions.reportsChangeTimes == true }
+
+    /// narrowing is what the workspace lists are narrowed to at `now`, nil while they show everything.
+    private func narrowing(at now: Date) -> SessionList.Narrowing? {
+        let cutoff = filtering ? now.addingTimeInterval(-Double(within ?? 0) * 60) : nil
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cutoff != nil || !query.isEmpty else { return nil }
+        return SessionList.Narrowing(cutoff: cutoff, query: query)
+    }
+
+    private func list(narrowing: SessionList.Narrowing?) -> some View {
         List {
             if let notice = sessions.notice {
                 Section { Text(notice).foregroundStyle(.secondary) }
@@ -23,8 +83,8 @@ struct SessionsView: View {
                         .accessibilityIdentifier("sessions-reconnecting")
                 }
             }
-            if sessions.windows.count > 1 {
-                Section { WindowChips(sessions: sessions) }
+            if sessions.availability == .serving, !sessions.waiting.isEmpty {
+                NeedsYou(rows: sessions.waiting, open: open, ask: { asked = $0 })
                     .disabled(link.state != .connected)
             }
             if case .stopped(let reason) = link.state {
@@ -36,28 +96,35 @@ struct SessionsView: View {
                 }
                 .accessibilityIdentifier("sessions-stopped")
             }
-            content
-        }
-        .navigationTitle(host.name)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text(host.name).font(.headline)
-                    if link.state == .connected {
-                        Text("connected over ssh").font(.caption2).foregroundStyle(.secondary)
+            if let within, sessions.availability == .serving {
+                Section {
+                    if sessions.reportsChangeTimes != false {
+                        HStack {
+                            Label("Changed in the last \(Self.span(within))", systemImage: "clock")
+                            Spacer()
+                            Button("Show all") { self.within = nil }
+                        }
+                    } else {
+                        Text("\(host.name) does not say when its sessions changed. Update agterm there to filter.")
+                            .foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityIdentifier("sessions-filter-line")
             }
+            content(narrowing: narrowing)
         }
-        .refreshable { sessions.reload() }
-        .navigationDestination(item: $shown) { PaneView(pane: $0, sessions: sessions) }
+        .listSectionSpacing(.compact)
+    }
+
+    private func open(_ row: SessionList.Row) {
+        shown = sessions.openPane(row.id, window: row.window, pane: row.question?.pane)
     }
 
     /// banner says why a list on screen is dimmed while it is being reached again; a refusal or a stopped link is not that.
     private var banner: String? {
         if case .stopped = link.state { return nil }
-        if link.state == .connected, sessions.listFailed { return "Could not list \(host.name)'s windows. Pull to try again." }
-        guard let feed = sessions.feed, feed.snapshot != nil, feed.refusal == nil, !feed.fresh else { return nil }
+        let catching = sessions.catalogs.contains { $0.snapshot != nil && $0.refusal == nil && !$0.fresh }
+        guard catching || (!sessions.current && !sessions.catalogs.isEmpty) else { return nil }
         return link.state == .connected ? "Catching up with \(host.name)…" : "Reconnecting… sessions keep running on \(host.name)."
     }
 
@@ -81,7 +148,7 @@ struct SessionsView: View {
         return false
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(narrowing: SessionList.Narrowing?) -> some View {
         switch sessions.availability {
         case .cannotServe(let reason):
             Section { Text(reason).foregroundStyle(.secondary) }
@@ -91,104 +158,265 @@ struct SessionsView: View {
             ContentUnavailableView("No open windows", systemImage: "macwindow",
                                    description: Text("Open a window on \(host.name) to see its sessions here."))
         case .waiting, .serving:
-            if let refusal = sessions.feed?.refusal {
-                Section { Text(refusal).foregroundStyle(.secondary) }
-                    .accessibilityIdentifier("sessions-refusal")
-            }
-            if let feed = sessions.feed, let snapshot = feed.snapshot {
-                SessionTree(list: SessionList.build(snapshot), sessions: sessions) { shown = sessions.openPane($0) }
-                    .opacity(feed.fresh && link.state == .connected ? 1 : 0.5)
-                    .disabled(!feed.fresh || link.state != .connected)
-            } else if sessions.feed?.refusal == nil, !stopped {
+            let catalogs = sessions.catalogs
+            if catalogs.isEmpty, !stopped {
                 Section { ProgressView("Loading sessions…") }
             }
+            let shown = narrowing.map { narrowing in catalogs.filter { shows($0, narrowing) } } ?? catalogs
+            if let narrowing, shown.isEmpty, !catalogs.isEmpty {
+                if narrowing.query.isEmpty {
+                    Section { Text("Nothing changed in the last \(Self.span(within ?? 0)).").foregroundStyle(.secondary) }
+                        .accessibilityIdentifier("sessions-filter-empty")
+                } else {
+                    ContentUnavailableView.search(text: narrowing.query)
+                }
+            }
+            ForEach(shown, id: \.window) { catalog in
+                if catalogs.count > 1, let window = catalog.window {
+                    let folded = narrowing == nil && sessions.foldedWindows.contains(window)
+                    let heading = WindowHeader(catalog: catalog, folded: folded, foldable: narrowing == nil) {
+                        sessions.toggleWindowFold(window)
+                    }
+                    if folded || catalog.refusal != nil || catalog.snapshot == nil {
+                        Section {} header: { heading }
+                        if !folded { block(catalog, narrowing: narrowing, heading: nil) }
+                    } else {
+                        block(catalog, narrowing: narrowing, heading: heading)
+                    }
+                } else {
+                    block(catalog, narrowing: narrowing, heading: nil)
+                }
+            }
+        }
+    }
+
+    /// shows is a catalog holding a session `narrowing` keeps; one not current shows anyway, since it cannot tell.
+    private func shows(_ catalog: HostSessions.Catalog, _ narrowing: SessionList.Narrowing) -> Bool {
+        guard catalog.fresh, catalog.refusal == nil, let snapshot = catalog.snapshot else { return true }
+        return !SessionList.build(snapshot).keeping(narrowing.keeps).workspaces.isEmpty
+    }
+
+    /// block is one catalog's sessions, those `narrowing` keeps when set, or why it has none to show; `heading` is the
+    /// window's, set to sit on the catalog's first section.
+    @ViewBuilder private func block(_ catalog: HostSessions.Catalog, narrowing: SessionList.Narrowing?,
+                                    heading: WindowHeader?) -> some View {
+        if let refusal = catalog.refusal {
+            Section { Text(refusal).foregroundStyle(.secondary) }
+                .accessibilityIdentifier("sessions-refusal")
+        }
+        if let snapshot = catalog.snapshot {
+            let built = SessionList.build(snapshot, window: catalog.window)
+            SessionTree(list: narrowing.map { built.keeping($0.keeps) } ?? built, window: catalog.window, narrowing: narrowing,
+                        heading: heading, live: catalog.fresh && link.state == .connected,
+                        sessions: sessions, open: open, ask: { asked = $0 })
+        } else if catalog.refusal == nil, !stopped {
+            Section { ProgressView("Loading \(catalog.name ?? "sessions")…") }
         }
     }
 }
 
-/// SessionTree lists the sessions that need the user, then each workspace with its sessions.
-private struct SessionTree: View {
-    let list: SessionList
-    let sessions: HostSessions
-    let open: (UUID) -> Void
+/// WindowHeader heads one Mac window's workspaces when the Mac has more than one, with the worst status they hold.
+private struct WindowHeader: View {
+    let catalog: HostSessions.Catalog
+    let folded: Bool
+    let foldable: Bool
+    let toggle: () -> Void
 
     var body: some View {
-        if !list.needsYou.isEmpty {
-            Section {
-                ForEach(list.needsYou) { SessionRow(row: $0, open: open) }
-            } header: {
-                Text("NEEDS YOU").foregroundStyle(.orange)
+        Group {
+            if foldable {
+                Button(action: toggle) { label }.buttonStyle(.plain)
+            } else {
+                label
             }
-            .listRowBackground(Color.orange.opacity(0.15))
+        }
+        .textCase(nil)
+        .padding(.top, 20)
+        .accessibilityIdentifier("sessions-window-\(catalog.name ?? "")")
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            Text(catalog.name ?? "").font(.title3.bold()).foregroundStyle(Color(uiColor: .label)).lineLimit(1)
+            if catalog.fresh, let worst = catalog.snapshot.flatMap(SessionList.worst) { StatusMark(state: worst) }
+            Spacer(minLength: 0)
+            if foldable { FoldChevron(folded: folded) }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// FoldChevron is a header's fold mark, at the trailing end as iOS draws a collapsible section.
+private struct FoldChevron: View {
+    let folded: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(folded ? -90 : 0))
+    }
+}
+
+/// NeedsYou lists the sessions waiting on the user across every window, each acting on its own window.
+private struct NeedsYou: View {
+    let rows: [SessionList.Row]
+    let open: (SessionList.Row) -> Void
+    let ask: (SessionList.Row) -> Void
+
+    var body: some View {
+        Section {
+            ForEach(rows) { SessionRow(row: $0, open: open, ask: ask) }
+        } header: {
+            Text("NEEDS YOU").foregroundStyle(.orange)
+        }
+        .listRowBackground(Color.orange.opacity(0.15))
+    }
+}
+
+/// SessionTree lists one catalog's workspaces with their sessions; a narrowed tree shows every workspace open, each
+/// recently changed row with when its status changed, and folds nothing. A window `heading` sits on the first section
+/// shown and stays usable while a stale tree is dimmed.
+private struct SessionTree: View {
+    let list: SessionList
+    let window: UUID?
+    let narrowing: SessionList.Narrowing?
+    let heading: WindowHeader?
+    let live: Bool
+    let sessions: HostSessions
+    let open: (SessionList.Row) -> Void
+    let ask: (SessionList.Row) -> Void
+
+    /// shownSince is the cutoff for a row the narrowing kept itself; a parent kept only for its companion shows no time.
+    private func shownSince(_ row: SessionList.Row) -> Date? {
+        guard let narrowing, narrowing.keeps(row) else { return nil }
+        return narrowing.cutoff
+    }
+
+    var body: some View {
+        let lead = list.workspaces.first { !$0.root || !$0.rows.isEmpty }?.id
+        if let heading, lead == nil {
+            Section {} header: { heading }
         }
         ForEach(list.workspaces) { workspace in
-            if workspace.root {
-                Section { ForEach(workspace.rows) { SessionRow(row: $0, open: open) } }
+            let folded = narrowing == nil && sessions.folded.contains(workspace.id)
+            let top = workspace.id == lead ? heading : nil
+            if workspace.root, let top {
+                Section { rows(workspace) } header: { top }
+            } else if workspace.root {
+                Section { rows(workspace) }
             } else {
                 Section {
-                    if !sessions.folded.contains(workspace.id) {
-                        ForEach(workspace.rows) { SessionRow(row: $0, open: open) }
-                    }
+                    if !folded { rows(workspace) }
                 } header: {
-                    WorkspaceHeader(workspace: workspace, folded: sessions.folded.contains(workspace.id)) {
-                        sessions.toggleFold(workspace.id)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let top { top }
+                        WorkspaceHeader(workspace: workspace, folded: folded, foldable: narrowing == nil) {
+                            sessions.toggleFold(workspace.id, window: window)
+                        }
+                        .opacity(live ? 1 : 0.5)
+                        .disabled(!live)
                     }
                 }
             }
         }
+    }
+
+    private func rows(_ workspace: SessionList.Workspace) -> some View {
+        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), open: open, ask: ask) }
+            .opacity(live ? 1 : 0.5)
+            .disabled(!live)
     }
 }
 
 private struct WorkspaceHeader: View {
     let workspace: SessionList.Workspace
     let folded: Bool
+    let foldable: Bool
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
-                    .rotationEffect(.degrees(folded ? 0 : 90))
-                if let tint = workspace.tint.flatMap(CatalogColor.color) {
-                    Circle().fill(tint).frame(width: 8, height: 8)
-                }
-                Text(workspace.name)
+        Group {
+            if foldable {
+                Button(action: toggle) { label }.buttonStyle(.plain)
+            } else {
+                label
             }
         }
-        .foregroundStyle(.secondary)
         .accessibilityIdentifier("sessions-workspace-\(workspace.name)")
+    }
+
+    private var label: some View {
+        HStack(spacing: 6) {
+            TintedIcon(symbol: "square.grid.2x2", tint: workspace.tint)
+            Text(workspace.name).foregroundStyle(TintedIcon.color(workspace.tint, part: .name) ?? .secondary)
+            Spacer(minLength: 0)
+            if foldable { FoldChevron(folded: folded) }
+        }
+        .font(.footnote)
+        .contentShape(Rectangle())
     }
 }
 
+/// SessionRow opens its session on tap; a row holding an agent question opens the question instead, with Open on a
+/// swipe and both in the long-press menu, each opening the pane the question was held for.
 private struct SessionRow: View {
     let row: SessionList.Row
-    let open: (UUID) -> Void
+    /// cutoff is the recent filter's; a row changed since it shows when its status took its value.
+    var cutoff: Date?
+    let open: (SessionList.Row) -> Void
+    let ask: (SessionList.Row) -> Void
 
     var body: some View {
-        Button { open(row.id) } label: { label }
-            .disabled(row.ended)
+        if row.question != nil, !row.stale {
+            button
+                .swipeActions(edge: .trailing) {
+                    Button("Open", systemImage: "terminal") { open(row) }
+                        .tint(.blue)
+                        .accessibilityIdentifier("sessions-row-open-\(row.name)")
+                }
+                .contextMenu {
+                    Button("Answer", systemImage: "questionmark.bubble") { ask(row) }
+                    Button("Open Session", systemImage: "terminal") { open(row) }
+                }
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button { row.question == nil ? open(row) : ask(row) } label: { label }
+            .disabled(row.ended || row.stale)
+            .opacity(row.stale ? 0.5 : 1)
             .accessibilityIdentifier("sessions-row-\(row.name)")
     }
 
     private var label: some View {
         HStack(spacing: 8) {
-            Group {
-                if let status = row.status, status.state != .idle {
-                    StatusMark(state: status.state, color: status.color)
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(width: 12)
-            if let tint = row.tint.flatMap(CatalogColor.color) {
-                Circle().fill(tint).frame(width: 8, height: 8)
-            }
+            TintedIcon(symbol: row.flagged ? "terminal.fill" : "terminal", tint: row.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
-                    .foregroundStyle(row.ended ? .secondary : .primary)
-                if let context = row.context {
-                    Text(context).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(row.name)
+                        .foregroundStyle(row.ended ? Color(uiColor: .secondaryLabel) : TintedIcon.color(row.tint, part: .name) ?? Color(uiColor: .label))
+                    if let window = row.windowName {
+                        Text(window).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
+                    }
                 }
+                if let question = row.question {
+                    Label(question.ask.title, systemImage: "questionmark.bubble")
+                        .font(.caption).foregroundStyle(.orange).lineLimit(2)
+                        .accessibilityIdentifier("sessions-row-question-\(row.name)")
+                } else if let context = row.context {
+                    Text(context).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            if let cutoff, row.changed(since: cutoff), let changed = row.statusSince {
+                Text(changed, format: .relative(presentation: .named))
+                    .font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
+            }
+            if let status = row.status, status.state != .idle {
+                StatusMark(state: status.state, color: status.color)
             }
         }
         .padding(.leading, CGFloat(row.depth) * 20)
@@ -196,35 +424,20 @@ private struct SessionRow: View {
     }
 }
 
-/// WindowChips switches between a Mac's open windows, each with the worst status of its catalog when watched.
-private struct WindowChips: View {
-    let sessions: HostSessions
+/// TintedIcon is a sidebar row's icon as the Mac draws it, in the row's tint when the tint colors the icon.
+private struct TintedIcon: View {
+    let symbol: String
+    let tint: SidebarTint?
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(sessions.windows) { window in
-                    let selected = window.id == sessions.selected
-                    Button {
-                        sessions.select(window.id)
-                    } label: {
-                        HStack(spacing: 4) {
-                            if let worst = worst(window.id) { StatusMark(state: worst) }
-                            Text(window.name).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(selected ? Color.accentColor.opacity(0.3) : Color.secondary.opacity(0.15), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("sessions-window-\(window.name)")
-                }
-            }
-        }
+        Image(systemName: symbol)
+            .font(.caption)
+            .foregroundStyle(Self.color(tint, part: .icon) ?? .secondary)
+            .frame(width: 18)
     }
 
-    private func worst(_ window: UUID) -> AgentStatus? {
-        guard let feed = sessions.feeds.first(where: { $0.window == window }), feed.fresh, let snapshot = feed.snapshot else { return nil }
-        return SessionList.worst(snapshot)
+    static func color(_ tint: SidebarTint?, part: TintPart) -> Color? {
+        guard let tint, tint.shows(part) else { return nil }
+        return CatalogColor.color(tint.color.rawValue)
     }
 }
