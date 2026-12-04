@@ -237,7 +237,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
   `.split.close`, `.swap`, `.lead`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
-  `.flag`, `.tint`, `.info`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
+  `.flag`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
   `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
   `.overlay.show`, `.overlay.toggle`, `.overlay.follow`, `.overlay.search`, `.overlay.changes`, `.overlay.files`, `.overlay.wrap`, `.overlay.expand`,
@@ -1710,19 +1710,38 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
   A `cleared` event whose surface already left its slot names the slot it last reported from.
 - Read back `progress` on `ControlSessionNode`, the published value per slot. The row shows only
-  `AppStore.shownProgress(of:)`, the report of the terminal on top with no fallback to another one: `topmostSurface`,
-  or under a shown page the scratch while it stays visible (a floating page; a full one hides it), else the focused
-  pane. A shown program overlay that never reported therefore hides the covered
+  `AppStore.shownProgress(of:)`, the report of the terminal on top with no fallback to another one:
+  `Session.progressSlotOnTop`, `topmostSurface`'s order read from observed slot state, since an overlay surface is not
+  observed, or under a shown page the scratch while it stays visible (a floating page; a full one hides it), else the
+  focused pane. A shown program overlay that never reported therefore hides the covered
   pane's bar (Eugene's pick), and a hidden one leaves it.
   `InterfaceElement.sessionProgress` hides the row bar alone; the tree and the event keep reporting.
 - The `progress` event's transition treats set and indeterminate as one running state, so a switch between
   them or a percent-only change emits nothing; `EventFormatter.human`'s line is owned by `site/commands.html`.
-- Remote panes need no transport: the sequence reaches a viewer in the pane's bytes and its own libghostty
-  raises it, as OSC 9/777 do. agterm-server is an approved exception: no libghostty reads the PTY there, so
-  its socket has no `progress` field or event, and a fresh attach shows nothing until the next report.
+- OSC from remote panes needs no transport: the sequence reaches a viewer in the pane's bytes and its own libghostty
+  raises it, as OSC 9/777 do. agterm-server is an approved exception for OSC: no libghostty reads the PTY there, so
+  its tree and events carry only API writes, and a fresh attach shows a program's bar only at its next report.
   Parity would need a zmx patch at the PTY owner. An overlay handed to another Mac as a job reports on the
   viewer only: the origin has no surface for it, so its tree and events never list that overlay (approved by
   Eugene), and its row keeps the uncovered pane's report.
+- `session.progress` (`AppStore.writeProgress`, shared by the Mac and agterm-server) writes the same book under the
+  slot's `progressToken`, so a program's report and a write replace each other. A pane id resolves strictly through
+  `Session.paneRole(forToken:)`; overlay tokens are not pane ids. `progressWriteToken` is the liveness rule: a
+  realized surface not held at its exit, else a pane whose daemon runs (`locallyManagedPaneIdentities` plus the daemon
+  probe on a Mac, the pane token headless); a HUD, a page and an empty overlay slot have none. The Mac refuses while
+  `progress-style = false`, since a caller, unlike OSC, can be told; the server has no such setting.
+- A write to a pane publishes one `progress` frame (`PresentationProgress`, pane identity, scratch daemon identity,
+  raw state, `remaining`) only when the token equals the layout identity, so an ordinary scratch beside a saved
+  daemon stays local. OSC gets no live frame, its bytes reaching the viewer, but the snapshot lists every
+  mirrored pane's entry (primary, split, a daemon scratch), whoever wrote it. The viewer applies by
+  the mapped identity before mount, only while the mapping still names a current slot, capped at its own lifetime,
+  last received wins, and after the snapshot's respawn effect, which replaces a pane held at its exit. The app effect
+  drops it while `progress-style = false`. A write on a viewing Mac stays local.
+- A write to an overlay slot holding a remote PROGRAM reservation goes to the job's owner alone as `job.progress`
+  (`sendJobProgress`): a page or an ended job answers `no running terminal`, a missing or disconnected owner and a
+  dropped send the viewer-gone error, an owner without the kind `too old for this`. Nothing is recorded on the origin,
+  which is this route's read-back exemption beside the job overlay's. The presenter matches the job across
+  `overlayReplicas` and writes its realized, non-held surface.
 
 ## Message bus
 

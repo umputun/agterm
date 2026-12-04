@@ -4,7 +4,7 @@ description: >
   Drive agterm via agtermctl:
   manage and move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML pages (taking dropped files), URLs or dev servers in an overlay/page row;
-  post a HUD/caption/notification/sidebar activity line; message panes; show a picker, question or input dialog; show images/markdown/code/JSONL/PDF; type
+  post a HUD/caption/notification/sidebar activity line or progress bar; message panes; show a picker, question or input dialog; show images/markdown/code/JSONL/PDF; type
   into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
   theme; reload or edit the keymap, event hooks and agterm-scoped ghostty config; run a custom command or file renderer; read
   a closed window's screen; subscribe to status, notify, progress, lifecycle, selection,
@@ -17,7 +17,7 @@ when_to_use: >
   split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask,
   ask the user to type a value or a message, let the user pick one or several items from a list,
   show an image inline, show this markdown file rendered, show this PDF, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
-  it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, search the scrollback, flag every session in a workspace, tint a session or workspace row a color, show status or activity under a session in the sidebar, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, wait for a message, tell me when the selected session changes, wait until that worker session finishes, watch a build's progress, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, check my keymap.conf for errors before reload, what recipes are there,
+  it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, search the scrollback, flag every session in a workspace, tint a session or workspace row a color, show status or activity under a session in the sidebar, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, wait for a message, tell me when the selected session changes, wait until that worker session finishes, watch a build's progress, show a progress bar for my job or hook in the sidebar, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, check my keymap.conf for errors before reload, what recipes are there,
   the keymap editor will not open.
 allowed-tools: Bash(agtermctl *)
 ---
@@ -259,7 +259,7 @@ been recorded, so find sessions nobody has looked at in a while by age, not by a
 spec — image/text watermark or solid color — set via `session background`, omitted when none — the read side of set/clear),
 `paneBackgrounds` (per-pane overrides from `session background --pane`; an absent pane inherits `background`),
 `unseen` (the unseen-notification badge count — raised by `notify`/OSC 9/777, cleared by `session
-seen`; omitted when zero), `progress` (each terminal's OSC 9;4 report as `{pane, state, percent?}`, `pane` also `overlay`,
+seen`; omitted when zero), `progress` (each terminal's OSC 9;4 report or `session progress` write as `{pane, state, percent?}`, `pane` also `overlay`,
 `overlay-left` or `overlay-right` for a program overlay, the bar under the row's name; omitted when none reports), `commandWait`/`splitCommandWait` (whether either pane's `--command` was
 created with `--wait` to hold open after exit, the read side of `session new --wait`; each omitted for a
 plain or non-holding pane), `overlaySizePercent` (an open overlay's floating-panel percent 1-100,
@@ -331,7 +331,7 @@ selection moved; carries the session that lost it as `previous`), `tree.changed`
 pane and its `paneID`), `remote.opened`, `remote.closed`, `app.launched` (once per app run, when hooks and
 the socket are ready), `message` (mail queued for a pane; carries `paneID`, `from` and `messageID`, never the body) and
 `opener.run` (an `open` rule ran on a clicked file; carries `path`, `selector`, `pane`, and `host` for a copied file) and
-`progress` (a pane's or program overlay's OSC 9;4 progress report started, paused, errored, resumed or cleared; carries
+`progress` (a pane's or program overlay's OSC 9;4 progress report or `session progress` write started, paused, errored, resumed or cleared; carries
 `pane` (`left`, `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`), `transition`,
 `state`, an optional `percent` and a clear's `reason`; a percent-only change and a set/indeterminate switch emit nothing,
 so read `progress` on the tree for those; a clear carries no exit status); resume with paired `--run RUN --after SEQ`; and set
@@ -513,6 +513,11 @@ omitted when expanded).
   whole line, so pass every flag every time. A process reporting activity must pass a positive `--hide-after`
   and set the line again before it runs out, so the line goes away if the process dies. Not kept across a
   relaunch. Read back as the tree's `info`; details in reference.md.
+- `session progress <set|pause|error|indeterminate|clear> [PERCENT] [--pane P] [--pane-id ID] [--target]` - set
+  the sidebar progress bar a program would set with OSC 9;4, from a shell without the pane's output (a tool shell, a
+  hook, a background job). `set` needs PERCENT (0...100). It expires 15 s after the last write, so repeat it while the
+  job runs. From a pane: `--target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID"`. Refused while
+  `progress-style = false`. Read back as the tree's `progress`; details in reference.md.
 - `session tint <COLOR|#rrggbb|clear> [--on icon|name|icon,name]` (COLOR: red, orange, yellow, green, blue,
   purple, gray, teal, pink, brown, indigo, mint) and `workspace tint`
   (same arguments) - color a sidebar row so it stands out, e.g. red for production; a workspace tint colors only

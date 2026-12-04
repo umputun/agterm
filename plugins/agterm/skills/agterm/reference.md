@@ -85,17 +85,18 @@ The event kinds and payloads are:
   command received in `$AGT_PATH`, the rule's `selector` list as `keymap.conf` wrote it, and `host` when the
   file was copied from another host. Emitted once the command started. The human line reads
   `HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]`.
-- `progress`: a pane's or program overlay's OSC 9;4 progress report changed state.
+- `progress`: a pane's or program overlay's OSC 9;4 progress report or `session progress` write changed state.
   `pane` (`left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`),
   `transition` (`started`, `resumed` after a pause or error, `paused`, `error`, `cleared`), the resulting
   `state` (`set`|`error`|`indeterminate`|`pause`, absent on `cleared`), `percent` when the report carried one,
-  and on `cleared` the `reason`: `remove` (the program asked to remove the bar, or reset the terminal),
+  and on `cleared` the `reason`: `remove` (the program asked to remove the bar or reset the terminal, or `session progress clear` ran),
   `expired` (15 s with no report), `exited`, `closed`, `replaced` (a restart or reattach gave the pane a new
   terminal, or a page took over from a program overlay), `link-lost` (a remote pane's connection dropped) or `disabled` (`progress-style = false`).
   A percent-only change emits nothing in any state, nor does a switch between `set` and `indeterminate`;
   read the tree's `progress` for those. A clear carries no exit status: cargo clears a failed build the same
   way as a successful one. The human line reads
-  `HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]`. agterm-server never emits it.
+  `HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]`. agterm-server emits it only for
+  bars set with `session progress`, their expiry and restart included.
 
 Every event has `seq` (app-wide sequence), `ts` (Unix timestamp), `kind`, optional
 `window`/`workspace`/`session` ids, and `payload`. Human mode prints one compact line. `--json` emits
@@ -1027,6 +1028,29 @@ error keeps those names for compatibility.
   agtermctl session info --markdown --hide-after 30 --target "$AGTERM_SESSION_ID" \
     '**3** agents ^[running](color: "green") ^[1 idle](dim: true)'
   agtermctl session info --clear --target "$AGTERM_SESSION_ID"
+  ```
+- `session progress <set|pause|error|indeterminate|clear> [PERCENT] [--pane P] [--pane-id ID] [--target] [--window W]` -
+  set or clear a terminal's progress bar under its session's sidebar name, the bar a program sets with OSC 9;4, for a
+  caller that cannot write to the pane: an agent's tool shell, an event hook, a background job.
+  - PERCENT is 0 to 100: required by `set`, optional for `pause` and `error`, refused for `indeterminate` and `clear`.
+  - `--pane` is `left` (default), `right`, `scratch`, `overlay`, `overlay-left` or `overlay-right`. `--pane-id`
+    takes `$AGTERM_PANE_ID` and replaces `--pane`; a token that does not resolve is an error. `--target` defaults to
+    the selected session, so a job started in a pane passes its own ids. The reply's `pane` names the terminal written.
+  - The program's reports and these writes share one bar; the latest of either shows. A bar expires 15 s after its
+    last write, so a long job repeats it, a few seconds apart.
+  - Refused while `progress-style = false`, and for a terminal with no running program: a pane whose shell is gone,
+    an empty overlay slot, a page, a HUD, a program held at its exit prompt.
+  - Remote: a write on the Mac or agterm-server host a session runs on reaches the Macs viewing it, unless one sets
+    `progress-style = false`, and a Mac attaching later gets it with the time it has left. A write on a viewing Mac
+    stays there, and a later report from the session's own machine can replace it.
+  - Read back as the tree's `progress` and the `progress` event, the same as a program's report. The exception is a
+    write to an overlay shown on another Mac: it is queued to that Mac, which alone records it, so this Mac's tree and
+    events show nothing; it answers `the viewer showing this overlay is gone` or
+    `the Mac showing this overlay is too old for this` when it cannot be queued.
+
+  ```bash
+  agtermctl session progress set 40 --target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID"
+  agtermctl session progress clear --target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID"
   ```
 - `session tint <COLOR|clear> [--on PARTS] [--target] [--window W]` - color the session's sidebar row so it
   stands out at a glance (red for production, green for dev). COLOR is

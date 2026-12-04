@@ -599,7 +599,7 @@
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">followsCompanions</span> (on an attached top-level row: true while it holds its origin's companion list and attaches new companions under itself; omitted for an origin too old to send one and while the stream is down),
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">remoteOverlays</span> (on an origin session: the overlay slots a presenting Mac holds, each
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">{pane?, sizePercent?, pageID?}</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pageID</span> for a page, while the session stays uncovered here; omitted when none is held),
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress</span> (each terminal's OSC 9;4 report as
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress</span> (each terminal's OSC 9;4 report or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">session progress</span> write as
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">{pane, state, percent?}</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pane</span> one of
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">left</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">right</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">scratch</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">overlay</span>,
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">overlay-left</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">overlay-right</span> and
@@ -748,7 +748,7 @@
                 window or session, after hooks are loaded and the control socket accepts connections), and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">message</span> (a message was queued for a pane: <span style="font-family: &quot;JetBrains Mono&quot;, monospace">session</span> is the recipient's, the payload carries its <span style="font-family: &quot;JetBrains Mono&quot;, monospace">paneID</span>, the sender as <span style="font-family: &quot;JetBrains Mono&quot;, monospace">from</span> (absent for a sender outside agterm) and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">messageID</span>, never the body), and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">opener.run</span> (an <span style="font-family: &quot;JetBrains Mono&quot;, monospace">open</span> rule ran on a clicked file, carrying
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">path</span>, the rule's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">selector</span> list and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pane</span>, plus
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">host</span> for a file copied from another host; the human line reads
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]</span>), and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress</span> (a pane's or overlay's OSC 9;4 report changed state, carrying
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]</span>), and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress</span> (a pane's or overlay's OSC 9;4 report or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">session progress</span> write changed state, carrying
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pane</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">transition</span>, the resulting
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">state</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">percent</span> when the report carried one and, on a clear,
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">reason</span>. The transition is <span style="font-family: &quot;JetBrains Mono&quot;, monospace">started</span>,
@@ -756,10 +756,10 @@
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">error</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">cleared</span>, which has no state. A percent-only change emits nothing in any state, nor does a switch between
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">set</span> and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">indeterminate</span>; read
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">tree</span> for those. A clear carries no exit status. The reason is
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">remove</span> (the program asked to remove the bar, or reset the terminal), <span style="font-family: &quot;JetBrains Mono&quot;, monospace">expired</span> (15 seconds without a report),
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">remove</span> (the program asked to remove the bar or reset the terminal, or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">session progress clear</span> ran), <span style="font-family: &quot;JetBrains Mono&quot;, monospace">expired</span> (15 seconds without a report),
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">exited</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">closed</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">replaced</span> (a restart or reattach gave the pane a new terminal, or a page took over from a program overlay),
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">link-lost</span> (a remote pane's connection dropped) or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">disabled</span> (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress-style = false</span>).
-                The human line reads <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]</span>; agterm-server never emits it). <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--kind</span> may be repeated or
+                The human line reads <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]</span>; agterm-server emits it only for bars set with <span style="font-family: &quot;JetBrains Mono&quot;, monospace">session progress</span>, their expiry and restart included). <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--kind</span> may be repeated or
                 comma-separated; an unknown kind errors. Every event carries
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">seq</span>,
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">ts</span>,
@@ -2103,6 +2103,35 @@
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">tree.changed</span>. A session attached from another Mac
                 also shows that Mac's line, and a line set here wins over it. Origin expiry clears the mirrored line; a line set
                 here remains until cleared or its own expiry.
+              </p>
+            </div>
+
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl session progress &lt;set|pause|error|indeterminate|clear&gt; [PERCENT] [--pane P] [--pane-id ID] [--target T] [--window W]
+              </div>
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11.5px; color: #6b727a; margin-top: 6px">session.progress</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                Set or clear a terminal's progress bar under its session's name, as a program would with OSC 9;4, for a caller
+                without the pane's output: an agent's tool shell, an event hook, a background job. PERCENT is 0 to 100,
+                required by <span style="font-family: &quot;JetBrains Mono&quot;, monospace">set</span>, optional for <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pause</span> and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">error</span>, refused for <span style="font-family: &quot;JetBrains Mono&quot;, monospace">indeterminate</span> and
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">clear</span>. <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane</span> takes <span style="font-family: &quot;JetBrains Mono&quot;, monospace">left</span> (the default), <span style="font-family: &quot;JetBrains Mono&quot;, monospace">right</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">scratch</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">overlay</span>,
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">overlay-left</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">overlay-right</span>; <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--pane-id</span> takes a pane's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">$AGTERM_PANE_ID</span> and replaces it,
+                and a token that does not resolve is an error. The reply's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">pane</span> names the terminal written. Read back via the
+                node's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress</span> and the <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress</span> event, which a write reports the same as a program's report.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                The program's own reports and these writes share one bar, and the latest of either shows. A bar expires 15 seconds
+                after its last write, so a long job repeats it. From inside a pane, address it with
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID"</span>: <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--target</span> defaults to the selected session.
+                Refused while <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress-style = false</span>, and for a terminal with no running program: a pane whose shell is
+                gone, an empty overlay slot, a page, a HUD, or a program held at its exit prompt. A write on the Mac or agterm-server
+                host a session runs on reaches the Macs viewing it, unless one sets <span style="font-family: &quot;JetBrains Mono&quot;, monospace">progress-style = false</span>, and a Mac
+                attaching later gets it with the time it has left. A write on a viewing Mac stays there, and a later report from
+                the session's own machine can replace it. A write to an
+                overlay shown on another Mac is queued to that Mac, which alone records it, and answers
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">the viewer showing this overlay is gone</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">the Mac showing this overlay is too old for this</span> when it
+                cannot be; this Mac's tree and events list nothing for it.
               </p>
             </div>
 

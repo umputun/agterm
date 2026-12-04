@@ -257,15 +257,15 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
   `plugins/agterm/skills/agterm/reference.md`, `.claude/rules/control-api.md` (Progress, Public catalog, Remote
   sessions, agterm-server exception rewritten for API writes)
 
-- [ ] user docs: command, verbs, percent rules, 15 s refresh requirement, `--target`/`--pane-id` examples for hooks
+- [x] user docs: command, verbs, percent rules, 15 s refresh requirement, `--target`/`--pane-id` examples for hooks
       and agent shells, remote behavior (viewer-local writes, job overlays)
-- [ ] skill: SKILL.md description trigger and section pointer; reference.md entry
-- [ ] control-api.md: write path, identity keying, frame contract, ordering, job route and its read-back exemption,
+- [x] skill: SKILL.md description trigger and section pointer; reference.md entry
+- [x] control-api.md: write path, identity keying, frame contract, ordering, job route and its read-back exemption,
       server support; catalog list (no count anywhere)
 - [x] `EventFormatter.human` unchanged (confirm the existing line covers API writes)
-- [ ] gates once: `cd agtermCore && swift test`, `make test-app`, `make lint`; revert `agtermCore/Package.resolved`
-- [ ] probe on an isolated Debug socket: set, refresh, clear, expiry, refusal with progress-style off
-- [ ] move this plan to `docs/plans/completed/`
+- [x] gates once: `cd agtermCore && swift test`, `make test-app`, `make lint`; revert `agtermCore/Package.resolved`
+- [x] probe on an isolated Debug socket: set, refresh, clear, expiry, refusal with progress-style off
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 
