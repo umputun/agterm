@@ -220,14 +220,17 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - Modify: `agtermCore/Sources/agtermCore/AppStore+RemotePresentation.swift`, `RemotePresentationClient.swift`
 - Modify: the job/overlay hosted and core test suites beside them
 
-- [ ] origin: an overlay slot holding a PROGRAM reservation (`page == nil`) resolves to its current job id and owner;
+- [x] origin: an overlay slot holding a PROGRAM reservation (`page == nil`) resolves to its current job id and owner;
       a page reservation is refused; `isConnected`, then
       `supports`, then `send` the job-addressed frame; answers ok (queued), `the viewer showing this overlay is gone`,
       or `the Mac showing this overlay is too old for this`
-- [ ] presenter: match the job in `overlayReplicas` across slots before touching its surface; no match, no-op
-- [ ] tests: each answer; page reservation refused; presenter matches session-wide and pane overlays; wrong job
+- [x] presenter: match the job in `overlayReplicas` across slots before touching its surface; no match, no-op
+- [x] tests: each answer; page reservation refused; presenter matches session-wide and pane overlays; wrong job
       ignored; origin tree lists nothing for the reservation
-- [ ] run the touched tests - must pass before task 5
+- [x] added: a job already ended under its held surface is refused as a local held overlay is, and a frame the
+      presenter's stream drops answers the viewer-gone refusal; the route sits in `writeProgress`, so
+      `ControlServer+OverlayJobs.swift` needed no change
+- [x] run the touched tests - must pass before task 5
 
 ### Task 5: agterm-server support
 
@@ -238,12 +241,14 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - [x] list `session.progress` in `served`; server action resolves panes by identity (no surfaces), no gate
       (done in Task 2: `ServerCommandPolicyTests` requires every command classified, so the listing and the plain
       pane write could not wait; `ServerActions+Progress.swift`, `ServerActionsProgressTests.swift`)
-- [ ] the server's overlay slot calls Task 4's shared program-job route before the no-surface refusal (the server starts these
+- [x] the server's overlay slot calls Task 4's shared program-job route before the no-surface refusal (the server starts these
       jobs in `ServerActions+Overlay.swift`)
-- [ ] server publishes the same `progress` frame to Mac viewers of its rows, and its tree/events report the entry
-- [ ] tests: served command writes, reads back, expires; restart clears through `clearPaneOwnedState`; frame
+- [x] server publishes the same `progress` frame to Mac viewers of its rows, and its tree/events report the entry
+- [x] tests: served command writes, reads back, expires; restart clears through `clearPaneOwnedState`; frame
       reaches a subscriber; server-side overlay progress dispatch reaches the job's owner
-- [ ] run the touched tests - must pass before task 6
+- [x] added: no server code beyond Task 2 was needed; `ServerActions.setSessionProgress` calls `store.writeProgress`,
+      which carries Task 3's publish and Task 4's job route, so this task is the server-side tests
+- [x] run the touched tests - must pass before task 6
 
 ### Task 6: Docs, verification, wrap-up
 
@@ -257,7 +262,7 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - [ ] skill: SKILL.md description trigger and section pointer; reference.md entry
 - [ ] control-api.md: write path, identity keying, frame contract, ordering, job route and its read-back exemption,
       server support; catalog list (no count anywhere)
-- [ ] `EventFormatter.human` unchanged (confirm the existing line covers API writes)
+- [x] `EventFormatter.human` unchanged (confirm the existing line covers API writes)
 - [ ] gates once: `cd agtermCore && swift test`, `make test-app`, `make lint`; revert `agtermCore/Package.resolved`
 - [ ] probe on an isolated Debug socket: set, refresh, clear, expiry, refusal with progress-style off
 - [ ] move this plan to `docs/plans/completed/`
