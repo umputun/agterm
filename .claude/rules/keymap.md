@@ -42,7 +42,9 @@ paths:
   or placement without `--error-hud` diagnose and skip the command. Defaults: false, center, no pane.
   `CustomCommand` Codable and `ControlKeymapCommand` read-back carry all four fields.
   Empty shell text is invalid. Both verbs split on spaces/tabs. Blank lines and comments are skipped;
-  inline `#` starts a comment only after whitespace and outside double quotes. Each bad line yields
+  inline `#` starts a comment only after unescaped whitespace and outside single and double quotes;
+  outside single quotes a backslash escapes the next character, except in a `command` line's quoted name,
+  which stays literal as `parseCommandLine` reads it. Each bad line yields
   `KeymapDiagnostic{line,message}` without stopping later lines. `{AGT_X}` text remains verbatim.
 - `open <selectors> [failure options] <shell...>` is the fourth verb (`FileOpener.swift`): `*.ext` and exact
   basenames, comma-separated, last-wins per selector with the earlier line diagnosed; a basename beats an

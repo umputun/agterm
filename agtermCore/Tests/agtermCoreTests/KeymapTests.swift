@@ -440,6 +440,35 @@ struct KeymapTests {
         #expect(keymap.commands[0].command == "echo 'a\"b'")
     }
 
+    @Test func hashAfterEscapedQuoteInsideDoubleQuotesIsKept() {
+        let (keymap, diagnostics) = parseKeymap(#"command "Commit" cmd+shift+c git commit -m "Fix \"Open #42\"""#)
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.commands.count == 1)
+        #expect(keymap.commands[0].command == #"git commit -m "Fix \"Open #42\"""#)
+    }
+
+    @Test func backslashInsideACommandNameStaysLiteral() {
+        let (keymap, diagnostics) = parseKeymap(#"command "Insert \" echo "Fix #42""#)
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.commands.first?.name == #"Insert \"#)
+        #expect(keymap.commands.first?.command == #"echo "Fix #42""#)
+    }
+
+    @Test func backslashEscapesFollowTheShellRules() {
+        let cases: [(line: String, command: String)] = [
+            (#"command "X" cmd+shift+x echo "a\"b" # c"#, #"echo "a\"b""#),
+            (#"command "X" cmd+shift+x echo "a\\" # c"#, #"echo "a\\""#),
+            (#"command "X" cmd+shift+x echo 'a\' # c"#, #"echo 'a\'"#),
+            (#"command "X" cmd+shift+x echo don\'t # c"#, #"echo don\'t"#),
+            (#"command "X" cmd+shift+x echo ticket\ #42 # note"#, #"echo ticket\ #42"#),
+        ]
+        for item in cases {
+            let (keymap, diagnostics) = parseKeymap(item.line)
+            #expect(diagnostics.isEmpty, "\(item.line)")
+            #expect(keymap.commands.first?.command == item.command, "\(item.line)")
+        }
+    }
+
     @Test func parseUnknownVerbDiagnostic() {
         let (keymap, diagnostics) = parseKeymap("bind cmd+d toggle_split")
         #expect(keymap.builtinOverrides.isEmpty)
