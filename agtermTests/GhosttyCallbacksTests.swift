@@ -69,6 +69,28 @@ final class GhosttyCallbacksTests: XCTestCase {
         XCTAssertEqual(selection.string(forType: .string), "from a live pane")
     }
 
+    func testAProgramsOSC94ReportReachesItsSurface() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),
+                                      command: #"/bin/sh -c "printf '\033]9;4;1;42\007'; exec cat""#)
+        view.frame = window.contentLayoutRect
+        window.contentView?.addSubview(view)
+        var reports: [ProgressReport] = []
+        view.onProgress = { reports.append($0) }
+        view.createSurface()
+        defer {
+            view.destroySurface()
+            window.orderOut(nil)
+        }
+
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while reports.isEmpty, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+
+        XCTAssertEqual(reports, [.update(PaneProgress(state: .set, percent: 42))])
+    }
+
     func testSelectionPasteboardIsNamedForThisBundle() {
         XCTAssertNotEqual(selection.name, NSPasteboard.general.name)
         XCTAssertEqual(selection.name.rawValue, (Bundle.main.bundleIdentifier ?? "") + ".selection")

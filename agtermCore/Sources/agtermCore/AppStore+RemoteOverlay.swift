@@ -245,6 +245,7 @@ extension AppStore {
         session.cancelPendingAsk()
         SessionPickBook.shared.sessionEnded(session.id)
         disposeMailboxes(of: session)
+        clearProgress(of: session, reason: .closed)
         for job in session.remoteOverlays.candidates.keys { dropPageCandidate(job, in: session) }
         for slot in session.remoteOverlays.slots { closeRemoteOverlay(session.id, pane: slot.pane) }
         session.remoteOverlays = RemoteOverlays()

@@ -103,18 +103,22 @@ paths:
   contract, so freeing it risks a crash and the rare leak is accepted.
 - `.agtermAppearanceChanged` is required because terminal color is not observable; it updates
   `terminalColor`, quick-terminal backing, title/window appearance, and non-observable chrome mirrors.
-- Settings is a 540x710 six-tab SwiftUI scene with explicit selection defaulting General, preventing
+- Settings is a 540x750 six-tab SwiftUI scene with explicit selection defaulting General, preventing
   `com_apple_SwiftUI_Settings_selectedTabIndex` persistence. General holds Mouse and Sessions; the
   global-Ghostty-config toggle and its hint close Sessions, since a third section made the tab scroll.
-  Appearance holds Terminal and Window. Interface groups `InterfaceElement`s two per row, with the
-  Session info picker (`sessionInfoDisplay`, owned by [[sidebar]]) and the Multiple Windows toggle sharing the
-  Sidebar section's last row, since the grid's eight toggles leave no half-cell, plus the quick terminal's panel size,
-  which sits there rather than under Appearance's Window because the panel belongs to no window.
+  Appearance holds Terminal and Window. Interface groups `InterfaceElement`s two per row, the Multiple Windows
+  toggle filling the half-cell the Sidebar section's odd element count leaves, so an even count needs a new home
+  for it; the Session info picker (`sessionInfoDisplay`, owned by [[sidebar]]) takes the section's last row, plus the
+  quick terminal's panel size, which sits there rather than under Appearance's Window because the panel belongs
+  to no window.
   Notifications holds banner/badge/badge reset/attention/bounce/sound. Agent Status holds colors/shapes, sound,
   status reset, Navigation (attention-includes-active, attention-across-windows, auto-follow), and Reset,
   and must not scroll:
   `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout and its mode,
   config directory, diagnostics, and Reload.
+- Every Settings label carries a one-line `.help` on its label `Text`, never on the control: a Toggle or
+  Picker takes the trailing-label form, a slider or stepper row its own `Text`, an `InterfaceElement` its
+  `help`. A button whose caption is the action gets none. A new control adds its label's help.
 - Every change that adds or moves a Settings control checks that its tab does not scroll: scroll the
   tab's last control and require it not to move, as `assertGeneralTabFits` does, and look at the tab.
   To capture it, have the XCUITest write `window.screenshot().pngRepresentation` to
@@ -279,7 +283,8 @@ paths:
   `sessionContext`, `recentSessions`, `scratch`, `split`, `dashboard`, `quickTerminal`, `customCommands`,
   `overlayToggle`, `updates`;
   sidebar cases are `newWorkspace`, `newSession`, `flaggedView`, `focusFilter`, and row-level
-  `workspaceAddSession`, `workspaceIcons`, `sessionIcons` and `workspaceChevrons` ([[sidebar]] owns its layout).
+  `workspaceAddSession`, `workspaceIcons`, `sessionIcons`, `workspaceChevrons` ([[sidebar]] owns its layout) and
+  `sessionProgress`, which hides only the row's progress bar ([[control-api]] Progress).
   The two icon toggles show the glyph their rows
   draw, so they share it with `focusFilter` and `quickTerminal`.
   A `hiddenByDefault` case (`workspaceName`, `customCommands` and `overlayToggle`) is governed by
@@ -315,7 +320,7 @@ paths:
   `effectiveFlaggedViewLayout` and mirrored to `GhosttyApp.flaggedViewLayout`. App-wide, never per window.
   Every sidebar Coordinator picks it up on `.agtermAppearanceChanged`, and only one showing the flagged view
   rebuilds. The picker sits at the bottom of the General tab's Sessions section: the Interface tab is full at
-  540x710, and one more row pushes the quick-terminal Size off the bottom. A grouped Form scrolls, so an
+  540x750, and one more row pushes the quick-terminal Size off the bottom. A grouped Form scrolls, so an
   overflowing tab still reports every control hittable, and its last text can sit inside the window while
   the section's bottom inset does not; `assertGeneralTabFits` in `SettingsUITests` scrolls the tab and
   requires the closing hint not to move.

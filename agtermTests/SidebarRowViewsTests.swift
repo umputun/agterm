@@ -524,6 +524,81 @@ final class SidebarRowViewsTests: XCTestCase {
         await drainRenameCallback()
     }
 
+    func testAReportDrawsTheBarInPlaceWithItsPaneLabel() throws {
+        let (store, session) = try reportingSession()
+        buildSidebar(for: store)
+        let cell = try renderedCell(forSession: session.id)
+        XCTAssertTrue(cell.progressBar.isHidden)
+
+        store.reportProgress(.update(PaneProgress(state: .set, percent: 42)), token: session.paneIdentity.uuidString, session: session)
+        coordinator.reconcile()
+
+        XCTAssertTrue(try renderedCell(forSession: session.id) === cell, "a report redraws the live cell, never reloads the row")
+        XCTAssertFalse(cell.progressBar.isHidden)
+        XCTAssertEqual(cell.progressBar.toolTip, "left: 42%")
+        XCTAssertEqual(cell.progressBar.accessibilityValue() as? String, "left: 42%")
+        XCTAssertTrue(try renderedNameField(forSession: session.id).toolTip?.contains("left: 42%") == true)
+    }
+
+    func testRemoveClearsTheBar() throws {
+        let (store, session) = try reportingSession()
+        buildSidebar(for: store)
+        store.reportProgress(.update(PaneProgress(state: .error, percent: nil)), token: session.paneIdentity.uuidString, session: session)
+        coordinator.reconcile()
+        XCTAssertFalse(try renderedCell(forSession: session.id).progressBar.isHidden)
+
+        store.reportProgress(.remove, token: session.paneIdentity.uuidString, session: session)
+        coordinator.reconcile()
+
+        let cell = try renderedCell(forSession: session.id)
+        XCTAssertTrue(cell.progressBar.isHidden)
+        XCTAssertNil(cell.progressBar.toolTip)
+    }
+
+    func testHidingSessionProgressHidesOnlyTheBar() throws {
+        let (store, session) = try reportingSession()
+        buildSidebar(for: store)
+        store.reportProgress(.update(PaneProgress(state: .pause, percent: 70)), token: session.paneIdentity.uuidString, session: session)
+        coordinator.reconcile()
+
+        GhosttyApp.shared.setHiddenInterfaceElements([.sessionProgress])
+        NotificationCenter.default.post(name: .agtermAppearanceChanged, object: nil)
+
+        XCTAssertTrue(try renderedCell(forSession: session.id).progressBar.isHidden)
+        XCTAssertEqual(store.shownProgress(of: session)?.progress, PaneProgress(state: .pause, percent: 70))
+        XCTAssertNotNil(store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }?.progress)
+
+        GhosttyApp.shared.setHiddenInterfaceElements([])
+        NotificationCenter.default.post(name: .agtermAppearanceChanged, object: nil)
+        XCTAssertFalse(try renderedCell(forSession: session.id).progressBar.isHidden)
+    }
+
+    func testABarClearsDuringARenameWithoutDetachingTheEditor() throws {
+        let (store, session) = try reportingSession()
+        buildSidebar(for: store)
+        store.reportProgress(.update(PaneProgress(state: .set, percent: 42)), token: session.paneIdentity.uuidString, session: session)
+        coordinator.reconcile()
+        let field = try beginRename(sessionNode(session.id))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.string = "unfinished"
+        _ = try XCTUnwrap(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/new"))
+
+        store.reportProgress(.remove, token: session.paneIdentity.uuidString, session: session)
+        coordinator.reconcile()
+
+        XCTAssertTrue(try renderedCell(forSession: session.id).progressBar.isHidden)
+        XCTAssertTrue(field.currentEditor() === editor)
+        XCTAssertEqual(editor.string, "unfinished")
+        try endRename(field, cancelled: true)
+    }
+
+    private func reportingSession() throws -> (AppStore, Session) {
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.activeSession)
+        session.surface = ProgressSurface(paneToken: session.paneIdentity.uuidString)
+        return (store, session)
+    }
+
     private func checkFlaggedRename(customName: String?, edited: String, expected: String, cancelled: Bool = false) async throws {
         let store = try XCTUnwrap(library.activeStore)
         let session = try XCTUnwrap(store.activeSession)
@@ -674,4 +749,16 @@ final class SidebarRowViewsTests: XCTestCase {
                                                 blue: Double(text.blueComponent))
         return textIsDark ? .aqua : .darkAqua
     }
+}
+
+private final class ProgressSurface: TerminalSurface {
+    let paneToken: String
+    let isRealized = true
+
+    init(paneToken: String) {
+        self.paneToken = paneToken
+    }
+
+    func teardown() {}
+    func promoteToPrimaryPane() {}
 }

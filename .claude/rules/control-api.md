@@ -1685,6 +1685,33 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   source), `infoMarkdown` and `infoHideAfter` (configured seconds, never a countdown), all omitted
   when there is no line, and populated from `effectiveInfo`.
 
+### Progress
+
+- OSC 9;4 arrives as `GHOSTTY_ACTION_PROGRESS_REPORT`; the C callback copies it into a `ProgressReport` and
+  queues main, which calls the view's `onProgress`. `agtermApp.wireProgress` drops a report whose session no
+  open store shows or whose surface no longer holds one of its slots, so neither a replaced surface's late
+  report nor a soft-closed session's brings back a cleared one.
+- `ProgressBook` keys reports by the reporting surface's pane token, which follows the surface through a swap
+  or promotion. Only `published` is observed; deadlines and queued percents are not, so a producer reporting
+  hundreds of times a second cannot drive the outline. A percent-only change publishes at most once per
+  100 ms per pane, leading and trailing; a state change, a clear and a focus change publish at once.
+- Every path that drops a surface clears its token with one `ProgressClearReason`, or the bar outlives its
+  pane: `remove` (`9;4;0`, and a full reset, which libghostty sends as the same remove), `expired`
+  (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, `respawnPrimaryPane` and a remote scratch's own exit; `handlePaneExit`
+  otherwise reaches a close, promotion or reattach),
+  `closed` (`AppStore+Panes` split close and promotion), `replaced` (`replacePane`, a scratch reattach, a
+  restart, a catalog replacement), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch through `PaneLead.linkLost`) and `disabled`
+  (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
+- Read back `progress` on `ControlSessionNode`, the published value per pane. The row shows only
+  `AppStore.shownProgress(of:)`, the `onScreenSurface` pane's report, with no fallback to another pane.
+  `InterfaceElement.sessionProgress` hides the row bar alone; the tree and the event keep reporting.
+- The `progress` event's transition treats set and indeterminate as one running state, so a switch between
+  them or a percent-only change emits nothing; `EventFormatter.human`'s line is owned by `site/commands.html`.
+- Remote panes need no transport: the sequence reaches a viewer in the pane's bytes and its own libghostty
+  raises it, as OSC 9/777 do. agterm-server is an approved exception: no libghostty reads the PTY there, so
+  its socket has no `progress` field or event, and a fresh attach shows nothing until the next report.
+  Parity would need a zmx patch at the PTY owner.
+
 ## Message bus
 
 - `msg.*` is dispatcher-only: `ControlDispatcher+Messages` validates, runs the `MessageBus.shared` operation and

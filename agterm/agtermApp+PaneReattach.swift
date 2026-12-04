@@ -49,6 +49,7 @@ extension agtermApp {
         _ = old.claimProcessExit()
         let hadFocus = old.window?.firstResponder === old
         if session.searchSurface === old { session.clearSearch() }
+        store.clearProgress(token: old.paneToken, reason: .replaced)
         session.scratchSurface = view
         session.scratchGeneration += 1
         old.retireSurface()

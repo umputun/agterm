@@ -30,6 +30,14 @@ class SidebarCellView: NSTableCellView {
     var companionMarker: NSImageView?
     var companionMarkerWidthConstraint: NSLayoutConstraint?
 
+    /// progressBar shows the session's OSC 9;4 report under the name; a workspace cell never adds it.
+    let progressBar = SidebarProgressBar()
+
+    func setProgress(_ shown: ShownProgress?) {
+        progressBar.apply(shown)
+        updateNameTooltip()
+    }
+
     /// titleCenter centers the name on the row; its constant carries the density's `titleLift`, reset on every
     /// configure since a reused cell keeps the density it was built with.
     var titleCenter: NSLayoutConstraint?
@@ -105,13 +113,13 @@ class SidebarCellView: NSTableCellView {
     /// tail and nothing else exposes what was cut. A tooltip repeating already-visible text would be noise, so
     /// the width decides. Runs from `layout`, so dragging the sidebar divider re-evaluates it. Skipped mid-rename
     /// — the field editor holds the text then, and `stringValue` is whatever has been typed so far.
-    /// A hidden icon's `notice` also appears when the name fits.
+    /// A hidden icon's `notice` and a shown progress report also appear when the name fits.
     private func updateNameTooltip() {
         guard let field = textField, field.currentEditor() == nil else { return }
         let available = field.cell?.titleRect(forBounds: field.bounds).width ?? field.bounds.width
         let name = field.attributedStringValue.size().width > available ? field.stringValue : nil
         let hiddenNotice = imageView?.isHidden == true ? notice : nil
-        let parts = [name, hiddenNotice].compactMap(\.self)
+        let parts = [name, hiddenNotice, progressBar.shown?.label].compactMap(\.self)
         field.toolTip = parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
@@ -397,5 +405,77 @@ final class SidebarNode {
     init(kind: Kind, id: UUID) {
         self.kind = kind
         self.id = id
+    }
+}
+
+/// SidebarProgressBar is a session row's 2-point OSC 9;4 bar under the name: an accent fill for a running percent,
+/// red for an error, amber for a pause, the whole track when either has no percent, and a sliding segment while
+/// indeterminate, held still in the middle under Reduce Motion.
+final class SidebarProgressBar: NSView {
+    static let height: CGFloat = 2
+    private static let trackColor = NSColor(agtermHex: "#3b3d47") ?? .tertiaryLabelColor
+    private static let segmentShare: CGFloat = 0.3
+    private let fill = CALayer()
+    private(set) var shown: ShownProgress?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        layer?.cornerRadius = Self.height / 2
+        layer?.addSublayer(fill)
+        isHidden = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.progressIndicator)
+        setAccessibilityIdentifier("session-progress")
+        NotificationCenter.default.addObserver(self, selector: #selector(motionPreferenceChanged),
+                                               name: .agtermAccessibilityDisplayOptionsChanged, object: nil)
+    }
+
+    @objc private func motionPreferenceChanged() { needsLayout = true }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // reconfiguring a reused cell with the same report must not restart the indeterminate slide
+    func apply(_ next: ShownProgress?) {
+        guard next != shown else { return }
+        shown = next
+        isHidden = next == nil
+        toolTip = next?.label
+        setAccessibilityValue(next?.label)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.backgroundColor = Self.trackColor.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fill.removeAnimation(forKey: "slide")
+        defer { CATransaction.commit() }
+        guard let progress = shown?.progress else { return }
+        fill.backgroundColor = switch progress.state {
+        case .set, .indeterminate: NSColor.controlAccentColor.cgColor
+        case .error: NSColor.systemRed.cgColor
+        case .pause: NSColor.systemOrange.cgColor
+        }
+        guard progress.state == .indeterminate else {
+            let share = progress.percent.map { CGFloat($0) / 100 } ?? 1
+            fill.frame = CGRect(x: 0, y: 0, width: bounds.width * share, height: bounds.height)
+            return
+        }
+        let width = bounds.width * Self.segmentShare
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            fill.frame = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: bounds.height)
+            return
+        }
+        fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+        let slide = CABasicAnimation(keyPath: "position.x")
+        slide.fromValue = -width / 2
+        slide.toValue = bounds.width + width / 2
+        slide.duration = 1.4
+        slide.repeatCount = .infinity
+        fill.add(slide, forKey: "slide")
     }
 }

@@ -300,6 +300,22 @@ struct EventCommandsTests {
             #expect(try JSONDecoder().decode(ControlEvent.self, from: Data(line.utf8)) == event)
         }
     }
+
+    @Test(arguments: [
+        (ControlEventPayload(name: "build", pane: "left", state: "set", transition: "started", percent: 42),
+         "00:00:00 progress build left started set 42%"),
+        (ControlEventPayload(name: "build", pane: "right", state: "indeterminate", transition: "resumed"),
+         "00:00:00 progress build right resumed indeterminate"),
+        (ControlEventPayload(name: "build", pane: "scratch", transition: "cleared", reason: "link-lost"),
+         "00:00:00 progress build scratch cleared reason=link-lost"),
+        (ControlEventPayload(name: "build", transition: "cleared", reason: "closed"),
+         "00:00:00 progress build - cleared reason=closed"),
+    ])
+    func progressHumanLineNamesPaneTransitionStateAndReason(payload: ControlEventPayload, expected: String) throws {
+        let event = ControlEvent(seq: 1, ts: 0, kind: .progress, payload: payload)
+        #expect(EventFormatter.human(event, timeZone: TimeZone(secondsFromGMT: 0)!) == expected)
+        #expect(try JSONDecoder().decode(ControlEvent.self, from: Data(EventFormatter.json(event).utf8)) == event)
+    }
 }
 
 private func refused() -> SocketClientError {

@@ -859,6 +859,14 @@ struct AppSettingsTests {
         #expect(InterfaceElement.workspaceIcons.symbolName == InterfaceElement.focusFilter.symbolName)
     }
 
+    @Test func everyElementHasDistinctHelpBeyondItsName() {
+        let help = InterfaceElement.allCases.map(\.help)
+        #expect(Set(help).count == help.count)
+        for element in InterfaceElement.allCases {
+            #expect(!element.help.isEmpty && element.help != element.displayName, "\(element)")
+        }
+    }
+
     @Test func settingsOrderListsTextOnlyElementsFirst() {
         let titleBar = InterfaceElement.settingsOrder(in: .titleBar)
         #expect(Array(titleBar.prefix(4)) == [.workspaceName, .sessionName, .windowName, .sessionContext])
@@ -891,7 +899,8 @@ struct AppSettingsTests {
 
     @Test(arguments: [(InterfaceElement.sessionIcons, "Session icons", InterfaceElement.workspaceIcons),
                       (.workspaceIcons, "Workspace icons", .sessionIcons),
-                      (.workspaceChevrons, "Workspace chevrons", .workspaceIcons)])
+                      (.workspaceChevrons, "Workspace chevrons", .workspaceIcons),
+                      (.sessionProgress, "Session progress", .sessionIcons)])
     func rowElementsAreShownByDefaultAndHideIndependently(element: InterfaceElement, name: String,
                                                           other: InterfaceElement) {
         #expect(element.section == .sidebar)
@@ -981,7 +990,7 @@ struct AppSettingsTests {
         let sidebar = InterfaceElement.allCases.filter { $0.section == .sidebar }
         #expect(titleBar.count + sidebar.count == InterfaceElement.allCases.count)
         #expect(sidebar == [.newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceAddSession, .workspaceIcons, .sessionIcons,
-                            .workspaceChevrons])
+                            .workspaceChevrons, .sessionProgress])
         #expect(!titleBar.isEmpty)
     }
 

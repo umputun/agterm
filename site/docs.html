@@ -1172,6 +1172,22 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>a notification sound, a system sound played with each banner: None by default, silenced by Do Not Disturb.</li>
 </ul>
 <p>For a coding agent that only needs to say it is waiting, <a href="#status">agent status</a> usually fits better.</p>
+<h3 id="notifications-progress">Progress bars</h3>
+<p>A program that reports its progress with OSC 9;4, as <code>zig build</code> does, gets a thin bar under its session's name in the sidebar. Hovering the name shows which pane reports and what, such as <code>left: 42%</code>.</p>
+<ul>
+<li>The bar fills to the percent in the accent color while the program runs, in red for an error and in orange for a pause. An error or pause without a percent fills the whole bar, and a report of unknown length gets a sliding segment, held still in the middle while Reduce Motion is on.</li>
+<li>The bar shows the report of the scratch while it is shown, otherwise of the session's selected pane, and nothing when that terminal has no report.</li>
+<li>The bar goes away when the program removes it or resets the terminal, 15 seconds after its last report, or when its pane exits, closes or restarts. Its going away says nothing about whether the program succeeded: cargo removes it after a failed build too.</li>
+<li>Cargo reports progress only to terminals it recognizes. Turn it on with <code>term.progress.term-integration = true</code> in <code>~/.cargo/config.toml</code>, or with <code>CARGO_TERM_PROGRESS_TERM_INTEGRATION=true</code>.</li>
+<li><strong>Settings ▸ Interface ▸ Session progress</strong> hides the bar, while <code>agtermctl tree --json</code> and the <code>progress</code> event keep reporting. <code>progress-style = false</code> in <a href="#ghostty-conf">ghostty.conf</a> ignores reports altogether and clears the ones shown.</li>
+<li>A remote session shows its bar too, since the report arrives in the pane's output. An agterm-server host's own <code>tree</code> and <code>events</code> carry no progress, and a Mac that attaches while a program is mid-build shows nothing until its next report.</li>
+</ul>
+<figure>
+<img src="/assets/docs-progress-bars.webp" alt="Sidebar with a blue bar at 62 percent under release build, a red bar at 30 percent under ui tests and an orange bar at 70 percent under asset sync" width="220" height="145" loading="lazy">
+<figcaption>
+A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
+</figcaption>
+</figure>
 </section>
 
           <!-- ACCESSIBILITY -->
@@ -1194,7 +1210,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
           <section id="settings" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
 <h2>Customization &amp; settings</h2>
 <p><strong>Themes.</strong> View ▸ Select Theme… (also in the action palette) previews each of the 512 bundled themes on the open terminals as you move through the list. Enter keeps the theme and saves it to Settings; Esc goes back to the one you started on.</p>
-<p><strong>Settings (⌘,)</strong> has six tabs. Most changes apply at once; a change of restore mode applies at the next launch.</p>
+<p><strong>Settings (⌘,)</strong> has six tabs. Most changes apply at once; a change of restore mode applies at the next launch. Hovering a setting's label explains what it does.</p>
 <h3 id="settings-general">General</h3>
 <ul>
 <li>Mouse scroll speed and right-click to paste.</li>
@@ -1226,7 +1242,7 @@ The Appearance tab.
 <p><strong>Reduce Transparency and Reduce Motion.</strong> With macOS Reduce Transparency on, translucent windows, palettes and switchers show opaque and unblurred; your saved opacity and blur are kept and come back when it is off. <strong>Ignore Reduce Transparency</strong> (off by default) keeps the window's opacity and blur anyway; palettes and switchers stay opaque. Reduce Motion keeps status colors and glyphs but stops their pulsing in the sidebar and the dashboard.</p>
 <h3 id="settings-interface">Interface</h3>
 <figure>
-<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles" width="360" height="532" loading="lazy">
+<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles, including Session progress" width="360" height="559" loading="lazy">
 <figcaption>
 The Interface tab: title-bar and sidebar controls, plus the quick terminal's size. A toggle for a button shows that button's icon.
 </figcaption>
@@ -1239,6 +1255,7 @@ The Interface tab: title-bar and sidebar controls, plus the quick terminal's siz
 <li><strong>Workspace add-session</strong> is the + shown on a workspace row on hover.</li>
 <li>Hiding <strong>Workspace icons</strong> or <strong>Session icons</strong> gives names more room, and takes what the icon shows with it: a session's split, flag fill, remote cloud, page glyph and icon-only tint, and a workspace's focus mark. A remote session's connection notice then shows when you hover its name.</li>
 <li>Hiding <strong>Workspace chevrons</strong> moves every row left into their space; a workspace row then gives no sign of being folded.</li>
+<li><strong>Session progress</strong> is the <a href="#notifications-progress">progress bar</a> under a session's name.</li>
 <li><strong>Session info</strong>: where a session's <a href="#status-info">info line</a> shows: Always, Flagged (the flagged view only) or Off.</li>
 <li><strong>Active window only</strong> (off by default) shows the sidebar only in the frontmost window and hides it in the others, so the sidebar moves with focus.</li>
 <li><strong>Quick Terminal ▸ Size</strong>: the quick terminal's share of the screen (<a href="#terminals-quick">Quick terminal</a>).</li>
@@ -1503,6 +1520,10 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <tr>
 <td><code>opener.run</code></td>
 <td>an <code>open</code> rule ran on a clicked file; carries <code>path</code>, the rule's <code>selector</code> list and the clicked <code>pane</code>, plus <code>host</code> for a file copied from another host</td>
+</tr>
+<tr>
+<td><code>progress</code></td>
+<td>a pane's <a href="#notifications-progress">progress report</a> starts, pauses, shows an error, resumes or clears; a change of percent alone fires nothing</td>
 </tr>
 <tr>
 <td><code>tree.changed</code></td>

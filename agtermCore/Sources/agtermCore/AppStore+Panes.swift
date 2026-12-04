@@ -220,6 +220,7 @@ extension AppStore {
         clearPaneStatus(.scratch, of: session)
         dropPaneBackground(.scratch, of: session)
         disposeMailbox(token: token)
+        clearProgress(token: token, reason: .closed)
         session.scratchCwd = nil
     }
 
@@ -235,6 +236,9 @@ extension AppStore {
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job
         closeRemoteOverlay(sessionID, pane: slot)
         clearPaneStatus(pane, of: session)
+        if let token = (pane == .left ? session.surface : session.splitSurface)?.paneToken {
+            clearProgress(token: token, reason: .replaced)
+        }
     }
 
     // drops a departing pane's override and its text file; call it before the identity naming the file goes.
@@ -274,6 +278,7 @@ extension AppStore {
         session.hasSplit = false
         session.splitFocused = false
         session.splitAxis = .leftRight
+        if let token = session.splitSurface?.paneToken { clearProgress(token: token, reason: .closed) }
         session.splitSurface?.teardown()
         session.splitSurface = nil
         session.splitCwd = nil
@@ -338,6 +343,7 @@ extension AppStore {
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
         let priorPrimary = session.surface // the exiting pane, torn down below; scopes the search reset
+        if let token = priorPrimary?.paneToken { clearProgress(token: token, reason: .closed) }
         priorPrimary?.teardown()
         survivor?.promoteToPrimaryPane()
         session.surface = survivor

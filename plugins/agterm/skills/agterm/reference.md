@@ -85,6 +85,16 @@ The event kinds and payloads are:
   command received in `$AGT_PATH`, the rule's `selector` list as `keymap.conf` wrote it, and `host` when the
   file was copied from another host. Emitted once the command started. The human line reads
   `HH:MM:SS opener.run NAME PANE selector=SELECTORS path=PATH [host=HOST]`.
+- `progress`: a pane's OSC 9;4 progress report changed state. `pane` (`left`|`right`|`scratch`),
+  `transition` (`started`, `resumed` after a pause or error, `paused`, `error`, `cleared`), the resulting
+  `state` (`set`|`error`|`indeterminate`|`pause`, absent on `cleared`), `percent` when the report carried one,
+  and on `cleared` the `reason`: `remove` (the program asked to remove the bar, or reset the terminal),
+  `expired` (15 s with no report), `exited`, `closed`, `replaced` (a restart or reattach gave the pane a new
+  terminal), `link-lost` (a remote pane's connection dropped) or `disabled` (`progress-style = false`).
+  A percent-only change emits nothing in any state, nor does a switch between `set` and `indeterminate`;
+  read the tree's `progress` for those. A clear carries no exit status: cargo clears a failed build the same
+  way as a successful one. The human line reads
+  `HH:MM:SS progress NAME PANE TRANSITION [STATE] [PERCENT%] [reason=REASON]`. agterm-server never emits it.
 
 Every event has `seq` (app-wide sequence), `ts` (Unix timestamp), `kind`, optional
 `window`/`workspace`/`session` ids, and `payload`. Human mode prints one compact line. `--json` emits
@@ -287,7 +297,10 @@ background spec set via `session background` — a `{kind, text?, imagePath?, co
 position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set),
 `paneBackgrounds` (the per-pane overrides set via `session background --pane`, a `{left?, right?,
 scratch?}` object of the same specs; an absent pane inherits `background`; never the effective value;
-omitted when no pane has one), `unseen`
+omitted when no pane has one), `progress` (each pane's OSC 9;4 progress report, a list of
+`{pane, state, percent?}` with `pane` `left`|`right`|`scratch` and `state` `set`|`error`|`indeterminate`|`pause`;
+kept while Settings hides the sidebar bar; omitted when no pane reports, and never present on agterm-server),
+`unseen`
 (the unseen-notification badge count — raised by `notify`/OSC 9/777, cleared by `session seen` — omitted
 when zero), `fontSize`/`splitFontSize`/`scratchFontSize` (the LIVE font size in points of each pane —
 the read side of `font --pane`; each omitted when that pane isn't realized. `fontSize` tracks the

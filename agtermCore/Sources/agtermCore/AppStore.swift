@@ -144,6 +144,11 @@ public final class AppStore {
     /// observed summary is the host-free state the app target presents.
     public var pendingCloseSummary: PendingCloseSummary?
 
+    /// progressBook holds each pane's OSC 9;4 report; ephemeral, see `AppStore+Progress`.
+    let progressBook = ProgressBook()
+    @ObservationIgnored let progressTicker = Debouncer()
+    @ObservationIgnored var progressTickAt: Date?
+
     @ObservationIgnored var pendingCloseRecords: [UUID: PendingCloseRecord] = [:]
     @ObservationIgnored var pendingCloseOrder: [UUID] = []
     @ObservationIgnored var pendingCloseTasks: [UUID: Task<Void, Never>] = [:]

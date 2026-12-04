@@ -10,6 +10,7 @@ paths:
 - OSC 9/777 reaches `GHOSTTY_ACTION_DESKTOP_NOTIFICATION`; copy its call-scoped C strings immediately,
   recover the `GhosttySurfaceView`, and call `NotificationManager.notify`. `GHOSTTY_ACTION_RING_BELL`
   is not a notification source.
+- OSC 9;4 progress is not a notification: it raises no badge, banner or sound. [[control-api]] Progress owns it.
 - `NotificationManager` is an `@MainActor` singleton and `@preconcurrency`
   `UNUserNotificationCenterDelegate`. It resolves `Session` and `PaneRole` by surface identity, applies
   suppression, always increments `unseenCount`, and posts only when `bannersEnabled`. Authorization is
