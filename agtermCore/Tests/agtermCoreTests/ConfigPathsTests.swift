@@ -45,6 +45,29 @@ struct ConfigPathsTests {
         #expect(ConfigPaths.remotesPath(configDirectory: dir).path == expected)
     }
 
+    @Test func starterRemotesConfIsCommentedAndParsesToNothing() {
+        let starter = ConfigPaths.starterRemotesConf()
+        #expect(starter.contains("destination [label]"))
+        #expect(starter.contains("ssh -o BatchMode=yes"))
+        for line in starter.split(separator: "\n") {
+            #expect(line.trimmingCharacters(in: .whitespaces).hasPrefix("#") || line.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        let (remotes, diagnostics) = parseRemotesConf(starter)
+        #expect(remotes.entries.isEmpty)
+        #expect(diagnostics.isEmpty)
+    }
+
+    @Test func starterRemotesExamplesParseWhenUncommented() {
+        let examples = ConfigPaths.starterRemotesConf().split(separator: "\n")
+            .drop { !$0.hasPrefix("# Examples:") }.dropFirst()
+            .map { $0.dropFirst().trimmingCharacters(in: .whitespaces) }
+            .joined(separator: "\n")
+        let (remotes, diagnostics) = parseRemotesConf(examples)
+        #expect(diagnostics.isEmpty)
+        #expect(remotes.entries.map(\.destination) == ["studio.local", "me@mini.lan", "dev.example.com"])
+        #expect(remotes.entries.map(\.label) == ["Studio", "Mac mini", "Dev server"])
+    }
+
     @Test func starterHooksConfIsCommentedListsKindsAndParsesToNothing() {
         let starter = ConfigPaths.starterHooksConf()
         #expect(starter.contains("on <kind> <shell...>"))

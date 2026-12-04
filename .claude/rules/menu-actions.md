@@ -67,6 +67,12 @@ paths:
   row already gone falls back to `notifyCommandFailure`. `RemoteAttachHud` opens only into an empty slot, its own
   panel, or an error panel an earlier one left: another operation's progress or a script's HUD stays, and the
   failure goes to the notification. Paste reuses it for its copy panel.
+- File ▸ Edit Remotes… (keyless, palette row, no `BuiltinAction`) follows Reload Config and opens `remotes.conf` in the
+  editor overlay through `AppActions.editRemotes`, writing `ConfigPaths.starterRemotesConf` only then: a launch never
+  creates the file. It has no Reload twin, since `RemotesWatcher` follows the file, and no control command, by the
+  Edit Keymap exemption in [[keymap]]. The overlay is local, so it edits this Mac's file over a remote row too.
+  It and the other three Edit items need `hasActiveSession` and are `terminalOnly`: a page holds the overlay slot
+  their editor opens in.
 - File ▸ Attach Remote Attention… (`attach_remote_attention`, default Command-Option-Shift-R) is the same flow under
   `RemoteAttachScope.attention`: only sessions reporting a status, in `attentionRank` order with the origin's order
   inside a rank, companion labels named from the full listing. It shares Attach Remote's enablement and `localOnly`.

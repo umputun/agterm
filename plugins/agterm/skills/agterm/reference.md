@@ -2725,6 +2725,8 @@ when there are several, then lists that machine's sessions and attaches the pick
 companions when it is a top-level session. It is the
 `attach_remote` keymap action, on Cmd-Shift-R unless `keymap.conf` maps another chord. A script composes
 `zmx tree`, `pick` and `zmx attach --companions` instead.
+File ▸ Edit Remotes… opens `remotes.conf` in the editor overlay, writing a commented starter when it is
+missing; agents edit the file directly, and a save updates the menu without a reload.
 File ▸ Attach Remote Attention… (`attach_remote_attention`, Cmd-Opt-Shift-R) runs the same flow over only the
 sessions reporting a status, blocked, active, then completed; a script filters `zmx tree --json` on `.status`
 and sorts the same way before `pick`, passing `--companions` to `zmx attach` only for a top-level pick.

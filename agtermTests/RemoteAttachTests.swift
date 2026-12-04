@@ -64,6 +64,40 @@ final class RemoteAttachTests: XCTestCase {
         XCTAssertEqual(actions.configuredRemotes.map(\.destination), expected, what)
     }
 
+    func testEditRemotesWritesTheStarterAndOpensTheEditorOverlay() throws {
+        XCTAssertFalse(FileManager.default.fileExists(atPath: remotesFile.path))
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+
+        actions.editRemotes()
+
+        XCTAssertEqual(try String(contentsOf: remotesFile, encoding: .utf8), ConfigPaths.starterRemotesConf())
+        XCTAssertTrue(session.overlayActive)
+        XCTAssertEqual(session.overlayCommand, ConfigPaths.editorCommand(forPath: remotesFile.path))
+        XCTAssertEqual(session.overlaySizePercent, 95)
+    }
+
+    func testEditRemotesKeepsAnExistingFile() throws {
+        try "studio Mac Studio\n".write(to: remotesFile, atomically: true, encoding: .utf8)
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+
+        actions.editRemotes()
+
+        XCTAssertEqual(try String(contentsOf: remotesFile, encoding: .utf8), "studio Mac Studio\n")
+        XCTAssertEqual(session.overlayCommand, ConfigPaths.editorCommand(forPath: remotesFile.path))
+    }
+
+    func testEditRemotesKeepsASymlinkWhoseTargetIsMissing() throws {
+        let target = remotesFile.deletingLastPathComponent().appendingPathComponent("dotfiles-remotes.conf")
+        try FileManager.default.createSymbolicLink(at: remotesFile, withDestinationURL: target)
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+
+        actions.editRemotes()
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: remotesFile.path), target.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        XCTAssertEqual(session.overlayCommand, ConfigPaths.editorCommand(forPath: remotesFile.path))
+    }
+
     func testConfiguredRemotesFollowEveryKindOfEditWithoutAReload() async throws {
         XCTAssertTrue(actions.configuredRemotes.isEmpty, "no file lists nothing")
 

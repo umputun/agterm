@@ -136,6 +136,7 @@ extension AppActions {
         case .reloadHooks: reloadHooks()
         case .editGhosttyConfig: editGhosttyConfig()
         case .reloadConfig: reloadGhosttyConfig()
+        case .editRemotes: editRemotes()
         case .deleteWorkspace: deleteActiveWorkspace()
         case .toggleFlaggedView: toggleFlaggedView()
         case .clearFlagged: clearFlags()
