@@ -640,16 +640,26 @@ private func unboundAfterRestoringStrandedDefaults(_ unbound: Set<BuiltinAction>
     })
 }
 
-/// Strip a trailing inline comment: a `#` counts only when preceded by whitespace AND outside a quoted
-/// span, single OR double. A whole-line `#` comment falls out here too, leaving an empty line for the
-/// caller. Single quotes matter so a shell line like `git commit -m 'fix #42'` keeps its `#`; the two
-/// quote states are mutually exclusive (a `"` inside `'...'` is literal, and vice versa).
+/// Strip a trailing inline comment: a `#` counts only when preceded by unescaped whitespace AND outside a
+/// quoted span, single OR double (mutually exclusive, so a `"` inside `'...'` is literal). Outside single
+/// quotes a backslash escapes the next character, so `"Fix \"#42\""` and `ticket\ #42` keep their `#`.
+/// A `command` line's quoted name stays literal, as `parseCommandLine` reads it.
 private func stripComment(_ line: String) -> String {
+    let literalEnd = rawCommandNameEnd(line)
     var inSingleQuotes = false
     var inDoubleQuotes = false
+    var escaped = false
     var previousWasSpace = true // start-of-line counts as preceded-by-whitespace, so a leading `#` cuts
     var result = ""
-    for ch in line {
+    for index in line.indices {
+        let ch = line[index]
+        let escapes = literalEnd.map { index >= $0 } ?? true
+        if escaped || (ch == "\\" && escapes && !inSingleQuotes) {
+            escaped.toggle()
+            result.append(ch)
+            previousWasSpace = false
+            continue
+        }
         if ch == "\"" && !inSingleQuotes {
             inDoubleQuotes.toggle()
             result.append(ch)
@@ -750,18 +760,32 @@ private func splitMapAlternatives(_ parsed: Alternatives, line: Int,
     return (menuChord, alternatives)
 }
 
+/// commandNameEnd is the index past a `command` name: its opening quote through the first next one, no escapes.
+private func commandNameEnd(_ text: Substring) -> Substring.Index? {
+    guard text.first == "\"", let close = text.dropFirst().firstIndex(of: "\"") else { return nil }
+    return text.index(after: close)
+}
+
+/// rawCommandNameEnd is `commandNameEnd` for an unparsed line, nil unless the line's verb is `command`.
+private func rawCommandNameEnd(_ line: String) -> String.Index? {
+    let body = line.drop(while: \.isWhitespace)
+    let verb = "command"
+    guard body.prefix(while: { !$0.isWhitespace }) == verb else { return nil }
+    return commandNameEnd(body.dropFirst(verb.count).drop(while: \.isWhitespace))
+}
+
 /// Parse the remainder of a `command` line (after the verb): `"<name>" [chord] [options] <shell...>`. On any failure,
 /// a name already taken included, it appends a diagnostic and leaves `commandLines` untouched. The kept
 /// alternatives ride alongside the command; `applySurvivingShortcuts` is what turns them back into
 /// `CustomCommand.shortcut`.
 private func parseCommandLine(_ rest: String, line: Int, commandLines: inout [ParsedCommandLine],
                               diagnostics: inout [KeymapDiagnostic]) {
-    guard rest.first == "\"", let closeQuote = rest.dropFirst().firstIndex(of: "\"") else {
+    guard let nameEnd = commandNameEnd(rest[...]) else {
         diagnostics.append(KeymapDiagnostic(line: line, message: "command requires a quoted name"))
         return
     }
-    let name = String(rest[rest.index(after: rest.startIndex)..<closeQuote])
-    let afterName = String(rest[rest.index(after: closeQuote)...]).trimmingCharacters(in: .whitespaces)
+    let name = String(rest[rest.index(after: rest.startIndex)..<rest.index(before: nameEnd)])
+    let afterName = String(rest[nameEnd...]).trimmingCharacters(in: .whitespaces)
 
     // a first chord needs a modifier or a function key. Otherwise a shell line starting with a
     // single-char token (`[`, `:`, a one-letter alias) would be swallowed as a binding.

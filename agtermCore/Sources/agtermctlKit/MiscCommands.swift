@@ -7,8 +7,39 @@ import agtermCore
 struct Keymap: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Keymap commands.",
-        subcommands: [Reload.self, List.self, Run.self]
+        subcommands: [Reload.self, List.self, Run.self, Check.self]
     )
+
+    struct Check: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Check a keymap file for errors without loading it.",
+            discussion: """
+            Parses FILE with the parser agterm itself uses and prints each diagnostic `keymap list` would \
+            show for it, or `ok` when there are none. Exits 1 on any diagnostic, and when FILE is missing, \
+            unreadable or not UTF-8. The running app is neither needed nor touched, so a change can be \
+            checked before it replaces the live keymap.conf.
+            """
+        )
+        @Argument(help: "The keymap file to check.") var file: String
+
+        func run() throws {
+            let text: String
+            do {
+                text = try String(contentsOfFile: file, encoding: .utf8)
+            } catch {
+                throw SocketClientError("could not read \(file): \(error.localizedDescription)")
+            }
+            let report = Self.report(parseKeymap(text).diagnostics)
+            print(report.text)
+            if !report.clean { throw ExitCode(1) }
+        }
+
+        static func report(_ diagnostics: [KeymapDiagnostic]) -> (text: String, clean: Bool) {
+            guard !diagnostics.isEmpty else { return ("ok", true) }
+            let lines = diagnostics.map { SocketClient.diagnosticLine(line: $0.line, message: $0.message) }
+            return (lines.joined(separator: "\n"), false)
+        }
+    }
 
     struct Run: RequestCommand {
         static let configuration = CommandConfiguration(

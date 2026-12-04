@@ -16,6 +16,46 @@ struct MiscCommandsTests {
         #expect(throws: (any Error).self) { try Keymap.Run.parse([]) }
     }
 
+    @Test func keymapCheckIsNotAControlCommandAndNeedsAFile() throws {
+        #expect(!(try Agtermctl.parseAsRoot(["keymap", "check", "/tmp/keymap.conf"]) is any RequestCommand))
+        #expect(throws: (any Error).self) { try Keymap.Check.parse([]) }
+        #expect(throws: (any Error).self) { try Keymap.Check.parse(["a.conf", "--socket", "/tmp/s"]) }
+    }
+
+    @Test func keymapCheckReportsOkForACleanFile() throws {
+        let file = try keymapFile("map cmd+shift+e toggle_sidebar\ncommand \"lazy git\" ctrl+a>g lazygit\n")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(Keymap.Check.report(parseKeymap(try String(contentsOf: file, encoding: .utf8)).diagnostics) == ("ok", true))
+        try Keymap.Check.parse([file.path]).run()
+    }
+
+    @Test func keymapCheckPrintsEachDiagnosticAndFails() throws {
+        let report = Keymap.Check.report([KeymapDiagnostic(line: 3, message: "unknown verb 'mapp'"),
+                                          KeymapDiagnostic(line: 0, message: "two actions share cmd+d")])
+        #expect(report == ("line 3: unknown verb 'mapp'\ntwo actions share cmd+d", false))
+
+        let file = try keymapFile("map cmd+shift+e toggle_sidebar\nmapp cmd+k clear\n")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(throws: ExitCode(1)) { try Keymap.Check.parse([file.path]).run() }
+    }
+
+    @Test func keymapCheckRefusesAMissingOrNonUTF8File() throws {
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-\(UUID().uuidString).conf")
+        #expect(throws: SocketClientError.self) { try Keymap.Check.parse([missing.path]).run() }
+
+        let binary = try keymapFile(Data([0x6d, 0x61, 0x70, 0xff, 0xfe]))
+        defer { try? FileManager.default.removeItem(at: binary) }
+        #expect(throws: SocketClientError.self) { try Keymap.Check.parse([binary.path]).run() }
+    }
+
+    private func keymapFile(_ text: String) throws -> URL { try keymapFile(Data(text.utf8)) }
+
+    private func keymapFile(_ data: Data) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("keymap-check-\(UUID().uuidString).conf")
+        try data.write(to: url)
+        return url
+    }
+
     @Test func browserLinksSendsItsModeOrNoneAndTakesNoWindow() throws {
         #expect(try Browser.Links.parse([]).makeRequest() == ControlRequest(cmd: .browserLinks))
         for mode in ["browser", "overlay", "overlay95", "overlay75", "overlay50"] {
