@@ -41,6 +41,8 @@ struct RemotePresentationClientTests {
         var messages: [PresentationMessage] = []
         var mails: [PresentationMail?] = []
         var companions: [PresentationCompanions?] = []
+        var progress: [PresentationProgress] = []
+        var order: [String] = []
         var sounds: [PresentationSound] = []
         var connections: [RemotePresentationConnection] = []
         var modes: [PresentationMode] = []
@@ -104,13 +106,14 @@ struct RemotePresentationClientTests {
             overlayClose: { recorder.overlayCloses.append($0) },
             overlayResize: { recorder.overlayResizes.append($0) },
             sound: { recorder.sounds.append($0) },
-            respawns: { recorder.respawns.append(($0, $1)) },
+            respawns: { recorder.respawns.append(($0, $1)); recorder.order.append("respawns") },
             linkRefused: { recorder.linkRefusals.append($0) },
             linkClickRefused: { recorder.refusedClicks.append($0) },
             linkSnapshot: { recorder.snapshots.append($0) },
             message: { recorder.messages.append($0) },
             mail: { recorder.mails.append($0) },
             companions: { recorder.companions.append($0) },
+            progress: { recorder.progress.append($0); recorder.order.append("progress") },
             leads: { recorder.leads },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
@@ -734,6 +737,33 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
 
         #expect(recorder.companions == [first, PresentationCompanions(members: []), nil])
+    }
+
+    @Test func eachSnapshotEntryAndEachProgressFrameReachTheEffectInOrder() {
+        let client = makeClient()
+        client.start()
+        let left = PresentationProgress(pane: UUID(), state: "set", percent: 42, remaining: 12)
+        let right = PresentationProgress(pane: UUID(), state: "pause", percent: nil, remaining: 3)
+        let clear = PresentationProgress(pane: left.pane, state: nil, percent: nil, remaining: 0)
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, progress: [left, right]), kinds: [PresentationHub.progressKind])
+
+        transport.deliver(line(.progress(clear), rev: 2))
+        transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
+
+        #expect(recorder.progress == [left, right, clear])
+    }
+
+    // a pane held at its exit drops the new shell's report until the respawn effect replaces it
+    @Test func aSnapshotAppliesProgressAfterItsRespawns() {
+        let client = makeClient()
+        client.start()
+        let progress = PresentationProgress(pane: UUID(), state: "set", percent: 42, remaining: 12)
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, respawns: PresentationRespawns(epoch: "e", generations: ["agterm-a": 1]),
+                                                       progress: [progress]),
+                kinds: [PresentationHub.progressKind])
+
+        #expect(recorder.order == ["respawns", "progress"])
     }
 
     @Test func aFrameFromAnotherGenerationOrAnOldRevisionIsIgnored() {

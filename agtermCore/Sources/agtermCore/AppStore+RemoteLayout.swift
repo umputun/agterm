@@ -103,6 +103,8 @@ extension AppStore {
         // between two attaches there is no surface to close, and what the old scratch owned still goes
         if !closeScratch(session.id), session.scratchActive { toggleScratch(session.id) }
         if let current = session.scratchDaemon { releaseScratchOwnedState(of: session, token: current.identity.uuidString) }
+        // a mirrored report can be held under this row's key before any surface took it, and would outlive the scratch
+        if let client = session.originScratchClient { clearProgress(token: client.uuidString, reason: .closed) }
         session.scratchCommand = nil
         session.scratchDaemon = nil
         session.originScratchClient = nil

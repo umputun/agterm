@@ -8,8 +8,12 @@ extension AppStore {
             clearProgress(token: token, reason: .remove)
             return
         }
+        recordProgress(progress, token: token, session: session, now: now, lifetime: ProgressBook.lifetime)
+    }
+
+    func recordProgress(_ progress: PaneProgress, token: String, session: Session, now: Date, lifetime: TimeInterval) {
         let pane = session.progressSlot(forToken: token)
-        let transition = progressBook.report(progress, token: token, session: session.id, pane: pane, now: now)
+        let transition = progressBook.report(progress, token: token, session: session.id, pane: pane, now: now, lifetime: lifetime)
         armProgressTick()
         guard let transition else { return }
         emitProgress(transition, session: session, pane: pane, progress: progress, reason: nil)
@@ -31,6 +35,7 @@ extension AppStore {
             return .failure(ProgressWriteRefusal(message: "no running terminal in \(slot.rawValue)"))
         }
         reportProgress(write.report, token: token, session: session, now: now)
+        publishProgressWrite(token: token, slot: slot, session: session, now: now)
         return .success(slot)
     }
 

@@ -88,6 +88,26 @@ final class ControlServerSessionProgressTests: XCTestCase {
         XCTAssertEqual(response, ControlResponse(ok: false, error: "unknown pane id: stale"))
     }
 
+    func testAMirroredReportReachesAnAttachedRowOnlyWhileProgressBarsAreOn() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        let row = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox"))
+        let originPane = UUID()
+        fix.store.bindRemote(RemoteBinding(remoteSessionID: "s1", daemonsByLocalPane: [row.paneIdentity: ZmxSupport.daemonName(for: originPane)],
+                                           presentationVersion: 1),
+                             forSession: row.id)
+        let report = PresentationProgress(pane: originPane, state: "set", percent: 42, remaining: 15)
+        let rowBar = { fix.store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == row.id.uuidString }?.progress }
+
+        fix.server.progressBarsOn = { false }
+        fix.server.applyRemoteProgress(report, forSession: row.id)
+        XCTAssertNil(rowBar())
+
+        fix.server.progressBarsOn = { true }
+        fix.server.applyRemoteProgress(report, forSession: row.id)
+        XCTAssertEqual(rowBar(), [ControlPaneProgress(pane: "left", state: "set", percent: 42)])
+    }
+
     private struct Fixture {
         let server: ControlServer
         let store: AppStore

@@ -195,21 +195,21 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - Modify: `agtermCore/Tests/agtermCoreTests/PresentationFramesTests.swift`, `AppStoreProgressTests.swift`
 - Modify: `agtermTests/ControlServerRemotePresentationTests.swift` (or the nearest existing remote presentation suite)
 
-- [ ] `progress` body and optional snapshot field; kind added to `supportedKinds`
-- [ ] origin: each accepted API write to a pane slot publishes one frame (identity, scratch daemon identity,
+- [x] `progress` body and optional snapshot field; kind added to `supportedKinds`
+- [x] origin: each accepted API write to a pane slot publishes one frame (identity, scratch daemon identity,
       `remaining` at send), only to viewers whose hello lists the kind, held deltas included
-- [ ] viewer: map through `RemoteBinding`/`originScratch`, write under the mapped local identity even before the
+- [x] viewer: map through `RemoteBinding`/`originScratch`, write under the mapped local identity even before the
       surface exists, cap `remaining` at the lifetime, drop unmapped panes; the app effect applies the progress-style
       gate to live frames and snapshots
-- [ ] a command on a viewing Mac against an attached row writes locally (B1); no forward
-- [ ] added: closing or replacing an attached row's hidden scratch with no local surface clears its local client
+- [x] a command on a viewing Mac against an attached row writes locally (B1); no forward
+- [x] added: closing or replacing an attached row's hidden scratch with no local surface clears its local client
       token before dropping the mapping (`AppStore+RemoteLayout.swift` clears only the origin daemon id), so a
       pre-mount scratch report cannot expire late onto the replacement's slot
-- [ ] tests: codec round trip; an old snapshot fixture without the `progress` key decodes; a same-value API refresh
+- [x] tests: codec round trip; an old snapshot fixture without the `progress` key decodes; a same-value API refresh
       sends a live frame though `published` stays put; negotiated publish skips a viewer without the kind; snapshot with
       remaining lifetime; viewer apply before mount; cap; unmapped pane dropped; gate off drops; stale snapshot
       applies last-received-wins
-- [ ] run the touched tests - must pass before task 4
+- [x] run the touched tests - must pass before task 4
 
 ### Task 4: Route a handed-over overlay job's write to its presenter
 

@@ -17,4 +17,11 @@ extension ControlServer {
             }
         }
     }
+
+    /// applyRemoteProgress takes an origin's mirrored write or snapshot entry for row `id`. Off drops it as it drops
+    /// OSC, so a frame cannot bring back a bar the setting cleared.
+    func applyRemoteProgress(_ progress: PresentationProgress, forSession id: UUID) {
+        guard progressBarsOn() else { return }
+        library.store(forSession: id)?.applyRemoteProgress(progress, forSession: id)
+    }
 }

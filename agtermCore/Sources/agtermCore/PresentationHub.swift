@@ -83,8 +83,10 @@ public final class PresentationHub {
                                         overlayPointsKind, pageContentKind, pageDocumentKind, pagePdfKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
-                                        leadReportKind, offerIdentityKind, endedKind, companionsKind]
+                                        leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind]
                                         + pageKinds + pickKinds
+    /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
+    public static let progressKind = "progress"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
     /// endedKind is a viewer's capability of taking `ended`, the origin's word that the session is gone for good.
@@ -322,10 +324,13 @@ public final class PresentationHub {
         }
     }
 
-    // a held companions frame is judged at replay, once the hello settled the kinds and the snapshot the last list
+    // a held frame is judged at replay, once the hello settled the kinds and the snapshot the last companions list
     private func takes(_ body: PresentationFrame.Body, _ subscriber: Subscriber) -> Bool {
-        guard case .companions(let companions) = body else { return true }
-        return subscriber.kinds.contains(Self.companionsKind) && subscriber.companions != companions
+        switch body {
+        case .companions(let companions): subscriber.kinds.contains(Self.companionsKind) && subscriber.companions != companions
+        case .progress: subscriber.kinds.contains(Self.progressKind)
+        default: true
+        }
     }
 
     /// subscribedSessions are the sessions at least one viewer follows.
@@ -344,7 +349,7 @@ public final class PresentationHub {
                 subscriber.held?.append(body)
                 continue
             }
-            send(body, to: id)
+            if takes(body, subscriber) { send(body, to: id) }
         }
     }
 
