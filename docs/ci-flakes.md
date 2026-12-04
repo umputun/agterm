@@ -499,6 +499,19 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   tests do not cover what failed here: most stalls hit `session new` or `tree` before any close.
   The stall stays open in `docs/backlog/control-calls-stall-under-title-flood-on-ci.md`.
 
+## Cloudflare Pages preview
+
+### `Cloudflare Pages` check: "Build failed" at 0 seconds
+
+- **Symptom.** The `Cloudflare Pages` check on a PR goes red with `Build failed`, its start and end time the same
+  second, while the GitHub Actions jobs are unaffected.
+- **Runs.** Preview deployment 31d3cf8d (PR #1166, head 0479f3af).
+- **Cause, reported by Cloudflare.** The preview build timed out during initialization. The build log, read with
+  `cf pages deployments history logs get <deployment-id> --project-name agterm`, holds the one line
+  `Failed: build failed to initialize in time`. The deployment id is the last segment of the check's dashboard URL.
+- **Fix.** None in the repository. `cf pages deployments retry <deployment-id> --project-name agterm` passed
+  (deployment 68fdcb69) and turned the check green.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:
