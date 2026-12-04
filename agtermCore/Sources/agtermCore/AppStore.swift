@@ -148,6 +148,7 @@ public final class AppStore {
     let progressBook = ProgressBook()
     @ObservationIgnored let progressTicker = Debouncer()
     @ObservationIgnored var progressTickAt: Date?
+    @ObservationIgnored var progressNow: () -> Date = Date.init
 
     @ObservationIgnored var pendingCloseRecords: [UUID: PendingCloseRecord] = [:]
     @ObservationIgnored var pendingCloseOrder: [UUID] = []

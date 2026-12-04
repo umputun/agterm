@@ -166,6 +166,17 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The poll is bounded by 3000 attempts of 10 ms instead of a deadline, so a long stall spends wall time
   but not attempts; `noteUndo` keeps no task handle to await.
 
+### `AppStoreProgressTests.aQueuedPercentPublishesWithoutAnotherReport`
+
+- **Symptom.** `(f.store.shownProgress(of: f.session)?.progress.percent → nil) == 60` at line 78 after 124.6 s,
+  macOS only; suites in the same run took over 100 s. Nil rather than 42 means the report was gone, not unpublished.
+- **Runs.** Job 144909996049, the master push of PR #1164's merge, the test's first macOS CI run.
+- **Cause, inferred from CI timing, not reproduced locally.** The test reported through the real clock, and a report
+  expires 15 s after it arrives. A main actor stalled past that let the 0.1 s tick run after the deadline, and
+  `ProgressBook.tick` expires a report before it publishes a queued percent.
+- **Fix.** `AppStore.progressNow` is the clock the progress tick reads; the test freezes it and advances it to
+  0.2 s, so the real ticker still fires but the deadline is never reached.
+
 ### `SshConnectionPoolTests` cases waiting in `held()` on Linux
 
 - **Symptom.** `Expectation failed: await held()` in `callersArrivingDuringAStartShareIt`,

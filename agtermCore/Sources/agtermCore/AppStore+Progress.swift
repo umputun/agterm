@@ -32,7 +32,7 @@ extension AppStore {
     }
 
     /// tickProgress publishes queued percents that are due and expires reports past their deadline.
-    func tickProgress(now: Date = Date()) {
+    func tickProgress(now: Date) {
         for (token, entry) in progressBook.tick(now: now) {
             guard let session = session(withID: entry.session) else { continue }
             emitProgress(.cleared, session: session, pane: session.paneRole(forToken: token) ?? entry.pane, progress: nil,
@@ -49,9 +49,10 @@ extension AppStore {
         guard let wake = progressBook.nextWake else { return }
         if let armed = progressTickAt, armed <= wake { return }
         progressTickAt = wake
-        progressTicker.schedule(after: max(0, wake.timeIntervalSinceNow)) { [weak self] in
-            self?.progressTickAt = nil
-            self?.tickProgress()
+        progressTicker.schedule(after: max(0, wake.timeIntervalSince(progressNow()))) { [weak self] in
+            guard let self else { return }
+            progressTickAt = nil
+            tickProgress(now: progressNow())
         }
     }
 
