@@ -216,6 +216,35 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// The hover help on the element's Settings label: what the element is and where it shows.
+    public var help: String {
+        switch self {
+        case .sidebarToggle: return "Title-bar button that shows and hides the sidebar"
+        case .workspaceName: return "The workspace's name before the session name in the title bar, cut to 24 characters"
+        case .sessionName: return "The active session's name in the title bar"
+        case .windowName: return "The window's own name in the title bar, once the window is renamed"
+        case .remoteHost: return "Cloud and host name in the title bar for a session served by another Mac or host"
+        case .sessionContext: return "The line a program sets with agtermctl session context, saying what the session is about"
+        case .recentSessions: return "Title-bar button listing the window's recently used sessions"
+        case .scratch: return "Title-bar button that shows and hides the session's scratch terminal"
+        case .split: return "Title-bar button that splits the session, and hides or shows its split"
+        case .overlayToggle: return "Title-bar button that hides and shows the session's overlays, dimmed while it has none"
+        case .dashboard: return "Title-bar button that opens the dashboard of recently used sessions"
+        case .quickTerminal: return "Title-bar button that opens the quick terminal"
+        case .customCommands: return "Title-bar button listing the custom commands from keymap.conf"
+        case .updates: return "Title-bar arrow that appears while a new version is waiting to install"
+        case .newWorkspace: return "Sidebar footer button that adds a workspace"
+        case .newSession: return "Sidebar footer button that adds a session"
+        case .flaggedView: return "Sidebar footer button that switches between all sessions and the flagged ones"
+        case .focusFilter: return "Sidebar footer button that limits the sidebar to the focused workspaces"
+        case .workspaceAddSession: return "The + on a workspace row on hover, which adds a session to that workspace"
+        case .workspaceIcons: return "The icon before a workspace's name. Hiding it also hides the focus mark"
+        case .sessionIcons: return "The icon before a session's name. Hiding it also hides the split, flag, remote and tint marks"
+        case .workspaceChevrons: return "The fold triangle on workspace rows. Hiding it moves every row left"
+        case .sessionProgress: return "A thin bar under a session's name while its program reports progress"
+        }
+    }
+
     /// The section's elements as Settings lists them: the text-only ones first, so the glyph rows stay together.
     public static func settingsOrder(in section: Section) -> [InterfaceElement] {
         let all = allCases.filter { $0.section == section }

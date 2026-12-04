@@ -116,6 +116,9 @@ paths:
   and must not scroll:
   `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout and its mode,
   config directory, diagnostics, and Reload.
+- Every Settings label carries a one-line `.help` on its label `Text`, never on the control: a Toggle or
+  Picker takes the trailing-label form, a slider or stepper row its own `Text`, an `InterfaceElement` its
+  `help`. A button whose caption is the action gets none. A new control adds its label's help.
 - Every change that adds or moves a Settings control checks that its tab does not scroll: scroll the
   tab's last control and require it not to move, as `assertGeneralTabFits` does, and look at the tab.
   To capture it, have the XCUITest write `window.screenshot().pngRepresentation` to

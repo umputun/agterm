@@ -859,6 +859,14 @@ struct AppSettingsTests {
         #expect(InterfaceElement.workspaceIcons.symbolName == InterfaceElement.focusFilter.symbolName)
     }
 
+    @Test func everyElementHasDistinctHelpBeyondItsName() {
+        let help = InterfaceElement.allCases.map(\.help)
+        #expect(Set(help).count == help.count)
+        for element in InterfaceElement.allCases {
+            #expect(!element.help.isEmpty && element.help != element.displayName, "\(element)")
+        }
+    }
+
     @Test func settingsOrderListsTextOnlyElementsFirst() {
         let titleBar = InterfaceElement.settingsOrder(in: .titleBar)
         #expect(Array(titleBar.prefix(4)) == [.workspaceName, .sessionName, .windowName, .sessionContext])
