@@ -70,9 +70,13 @@ struct AppStoreProgressTests {
 
     @Test func aQueuedPercentPublishesWithoutAnotherReport() async throws {
         let f = try fixture()
-        f.store.reportProgress(running, token: f.left, session: f.session)
-        f.store.reportProgress(.update(PaneProgress(state: .set, percent: 60)), token: f.left, session: f.session)
+        var now = at(0)
+        f.store.progressNow = { now }
+        f.store.reportProgress(running, token: f.left, session: f.session, now: at(0))
+        f.store.reportProgress(.update(PaneProgress(state: .set, percent: 60)), token: f.left, session: f.session, now: at(0.05))
         #expect(f.store.shownProgress(of: f.session)?.progress.percent == 42)
+
+        now = at(0.2)
 
         for _ in 0..<250 where f.store.shownProgress(of: f.session)?.progress.percent != 60 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(f.store.shownProgress(of: f.session)?.progress.percent == 60)
