@@ -868,6 +868,7 @@ struct AppStoreRemoteOverlayTests {
         let (session, _) = try origin(split: true, kinds: [PresentationHub.jobProgressKind])
         realizeSplit(session)
         let job = try job(of: open(session, pane: pane))
+        _ = jobs.claim(job) {}
 
         #expect(writeProgress(session, .update(PaneProgress(state: .set, percent: 42)), pane: slot) == .success(slot))
         #expect(writeProgress(session, .remove, pane: slot) == .success(slot))
@@ -891,10 +892,22 @@ struct AppStoreRemoteOverlayTests {
     @Test func aPresenterWhoseStreamDropsTheFrameIsGone() throws {
         let (session, _) = try origin(kinds: [PresentationHub.jobProgressKind])
         let job = try job(of: open(session))
+        _ = jobs.claim(job) {}
+        jobs.started(job)
         presenter.stalls = true
 
         #expect(writeProgress(session, .update(PaneProgress(state: .pause, percent: nil)))
             == .failure(ProgressWriteRefusal(message: OverlayResultError.viewerGone)))
+        jobs.finish(job, .canceled)
+    }
+
+    @Test func aJobNoHelperClaimedHasNoTerminalYet() throws {
+        let (session, _) = try origin(kinds: [PresentationHub.jobProgressKind])
+        let job = try job(of: open(session))
+
+        #expect(writeProgress(session, .update(PaneProgress(state: .set, percent: 42)))
+            == .failure(ProgressWriteRefusal(message: "no running terminal in overlay")))
+        #expect(jobProgress.isEmpty)
         jobs.finish(job, .canceled)
     }
 

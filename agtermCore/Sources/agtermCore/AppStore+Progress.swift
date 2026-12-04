@@ -1,8 +1,8 @@
 import Foundation
 
 extension AppStore {
-    /// reportProgress applies a terminal's OSC 9;4 report. `token` is the reporting surface's `progressToken`; the caller
-    /// drops a report from a surface that no longer holds its slot. Emits `progress` on a transition only.
+    /// reportProgress applies an OSC 9;4 report or a `session.progress` write under `token`, the slot's `progressToken`;
+    /// the OSC caller drops a report from a surface that no longer holds its slot. Emits `progress` on a transition only.
     public func reportProgress(_ report: ProgressReport, token: String, session: Session, now: Date = Date()) {
         guard case .update(let progress) = report else {
             clearProgress(token: token, reason: .remove)

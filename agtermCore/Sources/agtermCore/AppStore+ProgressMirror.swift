@@ -1,6 +1,6 @@
 import Foundation
 
-// osc 9;4 is never mirrored: the pane's bytes already carry it to a viewer's own terminal
+// osc 9;4 gets no live frame, the pane's bytes already carrying it to a viewer's own terminal; the snapshot lists it
 extension AppStore {
     /// publishProgressWrite sends `slot`'s entry as the write left it, a clear included, under the identity the layout
     /// names. A write that landed under another token, as an ordinary scratch beside a saved daemon does, stays local.

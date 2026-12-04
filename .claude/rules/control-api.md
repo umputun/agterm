@@ -1693,7 +1693,10 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   report nor a soft-closed session's brings back a cleared one. The slots are `TerminalZoomSurface`'s six
   (panes, scratch, the session and pane overlays); a HUD is never wired.
 - `ProgressBook` keys reports by `TerminalSurface.progressToken`, which follows the surface through a swap
-  or promotion: the pane token, or for an overlay a per-surface token of its own. An overlay never gets an
+  or promotion: the pane token, or for an overlay a per-surface token of its own. A pane with no surface (a hidden
+  daemon pane written to, a mirrored report applied before mount) is keyed by the identity its surface will carry,
+  through `Session.progressToken(of:)`, so pane teardown resolves the slot's token through it or
+  `clearPaneProgress`, surface or not. An overlay never gets an
   `AGTERM_PANE_ID`, which would make it a mail and status recipient.
   Only `published` is observed; deadlines and queued percents are not, so a producer reporting
   hundreds of times a second cannot drive the outline. A percent-only change publishes at most once per
@@ -1701,10 +1704,10 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - Every path that drops a surface clears its token with one `ProgressClearReason`, or the bar outlives its
   pane: `remove` (`9;4;0`, and a full reset, which libghostty sends as the same remove), `expired`
   (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, an overlay's
-  held exit included, `respawnPrimaryPane` and a remote scratch's own exit; `handlePaneExit`
+  held exit included, `respawnPrimaryPane`, `markSessionEnded` and a remote scratch's own exit; `handlePaneExit`
   otherwise reaches a close, promotion or reattach),
   `closed` (`AppStore+Panes` split close and promotion, `closeOverlay`, `closePaneOverlay`, a pane overlay torn
-  down with its pane), `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
+  down with its pane, `dropOriginScratch`), `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
   catalog page replacing a program in its row), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch
   through `PaneLead.linkLost`) and `disabled`
   (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
@@ -1724,6 +1727,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   Parity would need a zmx patch at the PTY owner. An overlay handed to another Mac as a job reports on the
   viewer only: the origin has no surface for it, so its tree and events never list that overlay (approved by
   Eugene), and its row keeps the uncovered pane's report.
+- agterm-server holds a `--wait` pane inside the daemon's shell (`ZmxReplayScript.renderHolding`), which no exit event
+  marks, so the server accepts writes to a held pane and its bar lasts until expiry; a Mac's held surface refuses
+  through `childExitHeld`. Parity would need a hold marker in the three wrappers that the server observes.
 - `session.progress` (`AppStore.writeProgress`, shared by the Mac and agterm-server) writes the same book under the
   slot's `progressToken`, so a program's report and a write replace each other. A pane id resolves strictly through
   `Session.paneRole(forToken:)`; overlay tokens are not pane ids. `progressWriteToken` is the liveness rule: a
@@ -1738,7 +1744,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   last received wins, and after the snapshot's respawn effect, which replaces a pane held at its exit. The app effect
   drops it while `progress-style = false`. A write on a viewing Mac stays local.
 - A write to an overlay slot holding a remote PROGRAM reservation goes to the job's owner alone as `job.progress`
-  (`sendJobProgress`): a page or an ended job answers `no running terminal`, a missing or disconnected owner and a
+  (`sendJobProgress`): a page, an ended job or one no helper has claimed answers `no running terminal`, a missing or disconnected owner and a
   dropped send the viewer-gone error, an owner without the kind `too old for this`. Nothing is recorded on the origin,
   which is this route's read-back exemption beside the job overlay's. The presenter matches the job across
   `overlayReplicas` and writes its realized, non-held surface.

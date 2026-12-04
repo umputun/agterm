@@ -198,6 +198,11 @@ extension AppStore {
         guard hub.supports(PresentationHub.jobProgressKind, owner: owner) else {
             return .failure(ProgressWriteRefusal(message: "the Mac showing this overlay is too old for this"))
         }
+        // a helper's claim is the origin's first evidence that the presenter has a terminal for the job
+        switch overlayJobs?.job(reserved.job)?.state {
+        case .claimed?, .running?: break
+        default: return .failure(.noTerminal(slot))
+        }
         let progress = switch report {
         case .update(let update):
             PresentationJobProgress(job: reserved.job, state: update.state.rawValue, percent: update.percent, remaining: ProgressBook.lifetime)

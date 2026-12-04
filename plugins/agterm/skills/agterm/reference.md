@@ -1039,7 +1039,9 @@ error keeps those names for compatibility.
   - The program's reports and these writes share one bar; the latest of either shows. A bar expires 15 s after its
     last write, so a long job repeats it, a few seconds apart.
   - Refused while `progress-style = false`, and for a terminal with no running program: a pane whose shell is gone,
-    an empty overlay slot, a page, a HUD, a program held at its exit prompt.
+    an empty overlay slot, a page, a HUD, an overlay still opening on another Mac, a program
+    held at its exit prompt. On agterm-server a pane held at its exit prompt by `--wait` still accepts writes, which
+    expire 15 s after the last one.
   - Remote: a write on the Mac or agterm-server host a session runs on reaches the Macs viewing it, unless one sets
     `progress-style = false`, and a Mac attaching later gets it with the time it has left. A write on a viewing Mac
     stays there, and a later report from the session's own machine can replace it.

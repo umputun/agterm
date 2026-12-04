@@ -88,6 +88,7 @@ extension ServerStreamsTests {
             command: "make test", cwd: "/tmp", wait: false, sizePercent: nil, backgroundColor: nil)).ok)
         let request = await offPool { viewer.first { if case .overlayRequest = $0 { true } else { false } } }
         guard case .overlayRequest(let overlay)? = request else { Issue.record("no overlay request"); return }
+        _ = harness.actions.streams.overlayJobs.claim(overlay.job, token: overlay.token) {}
 
         let response = await serveProgress(session, "set", 42, pane: "overlay")
 
