@@ -169,6 +169,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     case workspaceIcons
     case sessionIcons
     case workspaceChevrons
+    case sessionProgress
 
     /// Which chrome surface the element belongs to — the Settings tab groups the toggles by this.
     public enum Section: Sendable { case titleBar, sidebar }
@@ -177,7 +178,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     public var section: Section {
         switch self {
         case .newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceAddSession, .workspaceIcons, .sessionIcons,
-             .workspaceChevrons:
+             .workspaceChevrons, .sessionProgress:
             return .sidebar
         default: return .titleBar
         }
@@ -211,6 +212,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .sessionIcons: return "Session icons"
         case .workspaceIcons: return "Workspace icons"
         case .workspaceChevrons: return "Workspace chevrons"
+        case .sessionProgress: return "Session progress"
         }
     }
 
@@ -243,6 +245,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .sessionIcons: return "terminal"
         case .workspaceIcons: return "square.grid.2x2"
         case .workspaceChevrons: return "chevron.right"
+        case .sessionProgress: return "rectangle.bottomthird.inset.filled"
         }
     }
 

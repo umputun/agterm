@@ -420,6 +420,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// hidden local slot still counts in `overlay` and `paneOverlays`, which report occupancy; a remote page
     /// is listed when the presenting Mac reports it hidden.
     public let hiddenOverlays: [String]?
+    /// progress lists each pane's published OSC 9;4 report, left to scratch; omitted when no pane reports.
+    public let progress: [ControlPaneProgress]?
 
     public init(id: String, name: String, cwd: String, title: String? = nil, active: Bool, split: Bool,
                 hasSplit: Bool? = nil, backedByZmx: Bool?, splitAxis: String? = nil,
@@ -445,7 +447,9 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 remoteOverlays: [ControlRemoteOverlayNode]? = nil, htmlOverlays: [ControlHtmlOverlayNode]? = nil,
                 hiddenOverlays: [String]? = nil, lastSelectedAt: Double? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, parent: String? = nil, collapsed: Bool? = nil,
-                content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil) {
+                content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil,
+                progress: [ControlPaneProgress]? = nil) {
+        self.progress = progress
         self.remoteSessionID = remoteSessionID
         self.followsCompanions = followsCompanions
         self.content = content

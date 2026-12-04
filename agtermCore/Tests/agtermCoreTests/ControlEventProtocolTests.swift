@@ -37,6 +37,9 @@ struct ControlEventProtocolTests {
             ControlEvent(seq: 15, ts: 15.5, kind: .openerRun, window: "win", workspace: "work", session: "sess",
                          payload: ControlEventPayload(name: "api", pane: "left", host: "box",
                                                       path: "/a.md", selector: "*.md")),
+            ControlEvent(seq: 16, ts: 16.5, kind: .progress, window: "win", workspace: "work", session: "sess",
+                         payload: ControlEventPayload(name: "api", pane: "left", state: "set", transition: "started",
+                                                      percent: 42)),
         ]
 
         let data = try JSONEncoder().encode(events)
@@ -81,6 +84,11 @@ struct ControlEventProtocolTests {
             ControlEvent(seq: 15, ts: 15.5, kind: .openerRun, window: "win", workspace: "work", session: "sess",
                          payload: ControlEventPayload(name: "api", pane: "left", host: "box",
                                                       path: "/a.md", selector: "*.md")),
+            ControlEvent(seq: 16, ts: 16.5, kind: .progress, window: "win", workspace: "work", session: "sess",
+                         payload: ControlEventPayload(name: "api", pane: "left", state: "set", transition: "started",
+                                                      percent: 42)),
+            ControlEvent(seq: 17, ts: 17.5, kind: .progress, window: "win", workspace: "work", session: "sess",
+                         payload: ControlEventPayload(name: "api", pane: "right", transition: "cleared", reason: "expired")),
         ]
         let expected = [
             ##"{"kind":"status","payload":{"blink":true,"color":"#aabbcc","name":"api","pane":"right","##
@@ -99,6 +107,10 @@ struct ControlEventProtocolTests {
             ##"{"kind":"pane.focused","payload":{"name":"api","pane":"right","paneID":"tok"},"seq":13,"session":"sess","ts":13.5,"window":"win","workspace":"work"}"##,
             ##"{"kind":"message","payload":{"from":"S:Q","messageID":"m1","name":"api","paneID":"tok"},"seq":14,"session":"sess","ts":14.5,"window":"win","workspace":"work"}"##,
             ##"{"kind":"opener.run","payload":{"host":"box","name":"api","pane":"left","path":"\/a.md","selector":"*.md"},"seq":15,"session":"sess","ts":15.5,"window":"win","workspace":"work"}"##,
+            ##"{"kind":"progress","payload":{"name":"api","pane":"left","percent":42,"state":"set","transition":"started"},"##
+                + ##""seq":16,"session":"sess","ts":16.5,"window":"win","workspace":"work"}"##,
+            ##"{"kind":"progress","payload":{"name":"api","pane":"right","reason":"expired","transition":"cleared"},"##
+                + ##""seq":17,"session":"sess","ts":17.5,"window":"win","workspace":"work"}"##,
         ]
 
         #expect(try events.map(canonicalJSON) == expected)

@@ -278,6 +278,7 @@ extension AppStore {
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
         let exited = [session.surface, session.splitSurface].compactMap { $0 }
+        exited.forEach { clearProgress(token: $0.paneToken, reason: .exited) }
         exited.forEach { $0.teardown() }
         session.surface = nil
         session.splitSurface = nil

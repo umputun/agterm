@@ -111,27 +111,33 @@
 **Files:**
 - Create: `agtermCore/Sources/agtermCore/PaneProgress.swift`
 - Create: `agtermCore/Tests/agtermCoreTests/PaneProgressTests.swift`
-- Modify: `agtermCore/Sources/agtermCore/Session.swift`
+- Create: `agtermCore/Sources/agtermCore/AppStore+Progress.swift`
+- Create: `agtermCore/Tests/agtermCoreTests/AppStoreProgressTests.swift`
+- Modify: `agtermCore/Sources/agtermCore/AppStore.swift`, `AppStore+ControlTree.swift`, `AppStore+Panes.swift`,
+  `AppStore+RemoteOverlay.swift`
 - Modify: `agtermCore/Sources/agtermCore/ControlProjection.swift`
 - Modify: `agtermCore/Sources/agtermCore/ControlEvents.swift`
 - Modify: `agtermCore/Sources/agtermCore/AppSettings.swift`
 - Modify: `agtermCore/Sources/agtermctlKit/EventCommands.swift`
 - Modify: matching test files in `agtermCore/Tests/`
 
-- [ ] write failing tests: C-state mapping (percent -1 and out-of-range clamp), apply/clear per pane
+- [x] write failing tests: C-state mapping (percent -1 and out-of-range clamp), apply/clear per pane
       identity, the transition each apply or clear yields, equality gate, deadline refresh without an
       observed write, row value for the focused terminal (scratch shown, split, inactive session, idle
       focused pane hides the bar), 100 ms leading and trailing coalescing with drop on clear; set 10% published, set 20% queued, then
       pause 60% leaves pause 60% after the trailing flush; the same for set to indeterminate; a newer
       percent equal to the published one drops the queued value
-- [ ] implement `PaneProgress`, `ProgressState`, `ProgressClearReason` and the Session storage and
+- [x] implement `PaneProgress`, `ProgressState`, `ProgressClearReason` and the Session storage and
       transitions to pass them
-- [ ] write failing tests for the `progress` tree field (absent, one pane, split with scratch) and make
+      ➕ storage is a token-keyed `ProgressBook` on `AppStore` (Session.swift is at the file-length limit);
+      the core teardown sites (split close, primary promotion, scratch close, pane restart, session leave)
+      clear it as `closed`/`replaced`
+- [x] write failing tests for the `progress` tree field (absent, one pane, split with scratch) and make
       them pass in `ControlProjection`
-- [ ] add `ControlEventKind.progress`, the payload fields and the human line, test-first, including every
+- [x] add `ControlEventKind.progress`, the payload fields and the human line, test-first, including every
       clear reason
-- [ ] add `InterfaceElement.sessionProgress` in the sidebar section, visible by default, with its test
-- [ ] `cd agtermCore && swift test` passes
+- [x] add `InterfaceElement.sessionProgress` in the sidebar section, visible by default, with its test
+- [x] `cd agtermCore && swift test` passes
 
 ### Task 2: App wiring, row bar and Settings toggle
 
@@ -149,6 +155,11 @@
       observed write
 - [ ] run the 15 s expiry per pane, guarded against a replaced surface; clear on replacement or restart,
       held child exit, close and link loss, each with its reason, and emit the events
+      ➕ also clear the paths that bypass app `replacePane` and `closeScratch`: the remote scratch reconnect
+      through core `replaceScratchSurface` (or at `remoteScratchStopped`), and catalog primary
+      reconciliation retiring a surface directly, before the slot changes so the event names the pane;
+      resolve the callback's store through the visible-store lookup so a soft-closed session's surface
+      cannot refill the book
 - [ ] draw the 2 pt bar under the name per the approved look, with indeterminate animation, the full red
       or amber track for error and pause without a percent, tooltip and an accessibility value; add progress to the row's diff key without driving reloads per report
 - [ ] wire the `sessionProgress` toggle into Settings > Interface
