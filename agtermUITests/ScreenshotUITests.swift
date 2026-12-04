@@ -44,6 +44,8 @@ final class ScreenshotUITests: ControlAPITestCase {
         guard ProcessInfo.processInfo.environment["AGTERM_SCREENSHOTS"] == "1" else {
             throw XCTSkip("set TEST_RUNNER_AGTERM_SCREENSHOTS=1 to stage and capture the screenshots")
         }
+        // the guide calls a running bar the accent color, which a Graphite system accent draws gray
+        if name.contains("testProgressBars") { seededDefaults["AppleAccentColor"] = "4" }
         try await super.setUp()
         try recordNamespace()
     }
@@ -1054,6 +1056,55 @@ final class ScreenshotUITests: ControlAPITestCase {
         XCTAssertEqual(peer, "agy", "agy should be the peer in the right pane")
         try readyFrame()
         try capture("pair-agy", size: wideSize)
+    }
+
+    /// The Settings Interface tab on its own, for the guide's Settings section.
+    func testSettingsInterface() throws {
+        let toggle = app.descendants(matching: .any).matching(identifier: "settings-interface-sessionProgress").firstMatch
+        let shown = poll(until: {
+            if toggle.exists, toggle.isHittable { return true }
+            let tab = self.app.buttons["Interface"].firstMatch
+            if tab.exists, tab.isHittable { tab.click() } else { self.app.typeKey(",", modifierFlags: .command) }
+            return false
+        }(), timeout: 12)
+        guard shown else { return XCTFail("the Interface tab never showed the Session progress toggle") }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let shot = app.windows.containing(.any, identifier: "settings-interface-sessionProgress").firstMatch.screenshot()
+        try FileManager.default.createDirectory(at: shotsDir, withIntermediateDirectories: true)
+        try shot.pngRepresentation.write(to: shotsDir.appendingPathComponent("settings-interface.png"))
+    }
+
+    /// Progress bars under session names: a build at 62%, a test run stopped on an error at 30% and a paused sync.
+    func testProgressBars() throws {
+        let seeded = try activeSessionID()
+        // the launch window's origin leaves a hero-width frame past the right edge of a laptop display
+        try ctl("window", "move", "active", "--x", "40", "--y", "40")
+        try sizeWindow(heroSize)
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let build = try row("release build", in: "agterm", command: progressLoop("1;62"), select: true)
+        try ctl("session", "close", "--target", seeded)
+        let tests = try row("ui tests", in: "agterm", command: progressLoop("2;30"))
+        let sync = try row("asset sync", in: "agterm", command: progressLoop("4;70"))
+        try row("release notes", in: "agterm")
+
+        let staged = [(build, "set", 62), (tests, "error", 30), (sync, "pause", 70)]
+        let reporting = {
+            staged.allSatisfy { id, state, percent in
+                let nodes = (try? self.sessionNode(id: id))?["progress"] as? [[String: Any]]
+                let left = nodes?.first { $0["pane"] as? String == "left" }
+                return left?["state"] as? String == state && left?["percent"] as? Int == percent
+            }
+        }
+        guard poll(until: reporting(), timeout: 30) else { return XCTFail("a staged session never reported its progress") }
+        try readyFrame()
+        guard reporting() else { return XCTFail("a staged report was gone before the capture") }
+        try capture("progress-bars", size: heroSize)
+    }
+
+    /// A shell loop repeating one OSC 9;4 report inside the 15 s lifetime, so the bar outlives staging.
+    private func progressLoop(_ report: String) -> String {
+        #"/bin/zsh -c "while :; do printf '\033]9;4;\#(report)\007'; sleep 5; done""#
     }
 
     /// A keymap.conf as a user writes one: a few built-in rebinds and the custom commands the shots use.

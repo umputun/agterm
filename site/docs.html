@@ -1182,6 +1182,12 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li><strong>Settings ▸ Interface ▸ Session progress</strong> hides the bar, while <code>agtermctl tree --json</code> and the <code>progress</code> event keep reporting. <code>progress-style = false</code> in <a href="#ghostty-conf">ghostty.conf</a> ignores reports altogether and clears the ones shown.</li>
 <li>A remote session shows its bar too, since the report arrives in the pane's output. An agterm-server host's own <code>tree</code> and <code>events</code> carry no progress, and a Mac that attaches while a program is mid-build shows nothing until its next report.</li>
 </ul>
+<figure>
+<img src="/assets/docs-progress-bars.webp" alt="Sidebar with a blue bar at 62 percent under release build, a red bar at 30 percent under ui tests and an orange bar at 70 percent under asset sync" width="220" height="145" loading="lazy">
+<figcaption>
+A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
+</figcaption>
+</figure>
 </section>
 
           <!-- ACCESSIBILITY -->
@@ -1236,7 +1242,7 @@ The Appearance tab.
 <p><strong>Reduce Transparency and Reduce Motion.</strong> With macOS Reduce Transparency on, translucent windows, palettes and switchers show opaque and unblurred; your saved opacity and blur are kept and come back when it is off. <strong>Ignore Reduce Transparency</strong> (off by default) keeps the window's opacity and blur anyway; palettes and switchers stay opaque. Reduce Motion keeps status colors and glyphs but stops their pulsing in the sidebar and the dashboard.</p>
 <h3 id="settings-interface">Interface</h3>
 <figure>
-<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles" width="360" height="532" loading="lazy">
+<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles, including Session progress" width="360" height="559" loading="lazy">
 <figcaption>
 The Interface tab: title-bar and sidebar controls, plus the quick terminal's size. A toggle for a button shows that button's icon.
 </figcaption>
