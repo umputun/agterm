@@ -176,14 +176,14 @@
 - Modify: `plugins/agterm/skills/agterm/SKILL.md`, `plugins/agterm/skills/agterm/reference.md`
 - Modify: `.claude/rules/control-api.md`, `.claude/rules/notifications.md`, `.claude/rules/sidebar.md`
 
-- [ ] docs.html: the row bar, `progress-style`, the Interface toggle, the server exception and the
+- [x] docs.html: the row bar, `progress-style`, the Interface toggle, the server exception and the
       fresh-attach gap; commands.html: the tree field and the `progress` event with its reasons
-- [ ] skill: a `when_to_use` trigger ("watch a build's progress") and the event and field in reference.md
-- [ ] rules: the progress ownership and clear-reason contract once in control-api.md, cross-referenced from
+- [x] skill: a `when_to_use` trigger ("watch a build's progress") and the event and field in reference.md
+- [x] rules: the progress ownership and clear-reason contract once in control-api.md, cross-referenced from
       notifications.md and sidebar.md
-- [ ] verify every Overview and Decisions item is implemented
-- [ ] run `swift test`, `make test-app`, `make lint` once; revert `agtermCore/Package.resolved`
-- [ ] move this plan to `docs/plans/completed/`
+- [x] verify every Overview and Decisions item is implemented
+- [x] run `swift test`, `make test-app`, `make lint` once; revert `agtermCore/Package.resolved`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 - Manual: in a Debug instance, `printf '\e]9;4;1;42\e\\'`, then states 2, 3, 4 and 0, a split with both
