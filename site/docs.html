@@ -830,7 +830,7 @@ me@mini.lan           Mac mini</code></pre>
 <li>The destination is what ssh takes; the rest of the line is an optional picker label. Lines starting with <code>#</code> are comments.</li>
 <li>With more than one host listed, the picker asks which, then shows that host's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
 <li>A panel over the session reports the connection while it is made. A failure stays up for five seconds, over the new session when part of a group could not be attached.</li>
-<li>The item is greyed out while the file is missing or empty. An unusable line or an unreadable file is reported in a notification.</li>
+<li>The item is greyed out while the file lists no host. An unusable line or an unreadable file is reported in a notification.</li>
 <li><strong>File ▸ Attach Remote Attention…</strong> (the <code>attach_remote_attention</code> action, ⌥⇧⌘R by default) asks the same question, then lists only that host's blocked, active and completed sessions, blocked first and in the host's order within each status. A companion keeps its parent's name when the parent is idle. If no attachable session reports a status, agterm says so and skips the picker. Some older hosts omit session status.</li>
 </ul>
 <p>From a script:</p>
@@ -1008,7 +1008,6 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Ends with <code>agterm-server install-hooks</code>, which installs the agent status hooks and the agterm skill for the host's user. Run it again on the host after installing an agent there.</li>
 </ul>
 <p>An upgrade is the same command; the service restarts and every shell keeps running.</p>
-<p>The File menu reaches the host once it is listed in <code>remotes.conf</code> on this Mac: open it with <strong>File ▸ Edit Remotes…</strong> and add the host on a line of its own (<a href="#remote-sessions-attach">Attach a session</a> gives the format). Until then the remote items in the File menu stay greyed out; <code>agtermctl window remote open HOST</code> needs no entry.</p>
 <table>
 <thead>
 <tr>
@@ -1031,6 +1030,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 </tr>
 </tbody>
 </table>
+<p>The File menu offers the host once it is listed in <code>remotes.conf</code> on this Mac: open it with <strong>File ▸ Edit Remotes…</strong> and add the host on a line of its own (<a href="#remote-sessions-attach">Attach a session</a> gives the format). The remote items in the File menu stay greyed out while the file lists no host; <code>agtermctl window remote open HOST</code> needs no entry.</p>
 <p><strong>Agent hooks on the host.</strong></p>
 <ul>
 <li>The Codex hooks need jq on the host; without it they are skipped and the install reports the hooks incomplete.</li>

@@ -511,9 +511,11 @@ final class SettingsModel {
     var remotesURL: URL { ConfigPaths.remotesPath(configDirectory: configDirectoryURL()) }
 
     /// Write the commented starter `remotes.conf` (and its directory) when none exists. Only Edit Remotes
-    /// calls it: a launch leaves the file absent, as it was before the item existed.
+    /// calls it; a launch never creates the file.
     func ensureStarterRemotes() {
         let url = remotesURL
+        // a symlink whose target is missing counts as present: the atomic write would replace the link
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil { return }
         if FileManager.default.fileExists(atPath: url.path) { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),

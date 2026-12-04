@@ -229,6 +229,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     private static let terminalOnly: Set<PaletteCommand> = [
         .toggleSplit, .toggleHorizontalSplit, .closeSplit, .swapPanes, .toggleScratch, .find,
         .focusLeftPane, .focusRightPane, .duplicateCompanion,
+        .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes,
     ]
 
     /// Whether a cover blocks the command. Most menu items mirror the whole cover; the font sizes, both

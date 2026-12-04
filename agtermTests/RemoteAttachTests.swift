@@ -86,6 +86,18 @@ final class RemoteAttachTests: XCTestCase {
         XCTAssertEqual(session.overlayCommand, ConfigPaths.editorCommand(forPath: remotesFile.path))
     }
 
+    func testEditRemotesKeepsASymlinkWhoseTargetIsMissing() throws {
+        let target = remotesFile.deletingLastPathComponent().appendingPathComponent("dotfiles-remotes.conf")
+        try FileManager.default.createSymbolicLink(at: remotesFile, withDestinationURL: target)
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+
+        actions.editRemotes()
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: remotesFile.path), target.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        XCTAssertEqual(session.overlayCommand, ConfigPaths.editorCommand(forPath: remotesFile.path))
+    }
+
     func testConfiguredRemotesFollowEveryKindOfEditWithoutAReload() async throws {
         XCTAssertTrue(actions.configuredRemotes.isEmpty, "no file lists nothing")
 

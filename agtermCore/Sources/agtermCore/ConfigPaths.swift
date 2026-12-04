@@ -226,7 +226,7 @@ public enum ConfigPaths {
     }
 
     /// The shell command that opens `path` in the user's editor (`$VISUAL` else `$EDITOR` else `vi`), under
-    /// POSIX login shells (zsh/bash/dash) AND fish. Shared by the keymap and ghostty-config editor overlays.
+    /// POSIX login shells (zsh/bash/dash) AND fish. Shared by the config-file editor overlays.
     ///
     /// The user's INTERACTIVE login shell (`$SHELL -ilc`) runs first so it sources its rc and EXPORTS
     /// `$EDITOR`/`$VISUAL`: the overlay's own process is a bare non-interactive `/bin/sh` sourcing none of

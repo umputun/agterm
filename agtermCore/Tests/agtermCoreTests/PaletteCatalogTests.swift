@@ -315,6 +315,9 @@ struct PaletteCatalogTests {
         #expect(!PaletteCommand.toggleSplit.isEnabled(in: page))
         #expect(!PaletteCommand.find.isEnabled(in: page))
         #expect(!PaletteCommand.toggleScratch.isEnabled(in: page))
+        for edit: PaletteCommand in [.editKeymap, .editHooks, .editGhosttyConfig, .editRemotes] {
+            #expect(!edit.isEnabled(in: page), "\(edit)")
+        }
         #expect(PaletteCommand.renameSession.isEnabled(in: page))
         #expect(PaletteCommand.closeSession.isEnabled(in: page))
     }
