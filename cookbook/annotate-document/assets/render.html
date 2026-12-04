@@ -58,10 +58,10 @@ html, body { overflow: hidden; }
 [data-style="terminal"] #float :is(.note, .agent-note) { background: var(--page); }
 [data-style="terminal"] .slot-head { font-size: inherit; }
 /* full cards of nearby elements are too tall to stack in the view, so an element's box shows one line per card
-   until it is raised by a click, focus or jump; an open editor keeps its card whole */
-#slots .slot:not(.front) :is(.agent-note, .note):not(:has(.editor)) { padding-top: 2px; padding-bottom: 2px; }
-#slots .slot:not(.front) :is(.agent-note, .note):not(:has(.editor)) :is(.an-text, .text) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#slots .slot:not(.front) .agent-note:not(:has(.editor)) :is(.an-at, .an-opts, .an-reply) { display: none; }
+   until it is raised by a click, focus or jump; a box with an open editor stays whole, so raising it moves no control */
+#slots .slot:not(.front):not(:has(.editor)) :is(.agent-note, .note) { padding-top: 2px; padding-bottom: 2px; }
+#slots .slot:not(.front):not(:has(.editor)) :is(.an-text, .text) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#slots .slot:not(.front):not(:has(.editor)) .agent-note :is(.an-at, .an-opts, .an-reply) { display: none; }
 </style>
 </head>
 <body>
@@ -650,15 +650,19 @@ html, body { overflow: hidden; }
     s.classList.add('front');
   };
   const raiseAt = (ev) => raise(ev.target.closest && ev.target.closest('#float .slot'));
-  // the click that opens a collapsed box only opens it; the card's own click would start a reply
+  // the click that opens a collapsed box only opens it, the card's own click would start a reply; a box whose
+  // collapsed form hides nothing opens with no visible change, so its click goes through
+  const hides = (s) => !!s.querySelector('.agent-note :is(.an-at, .an-opts, .an-reply)')
+    || Array.from(s.querySelectorAll(':is(.an-text, .text)')).some((t) => t.scrollWidth > t.clientWidth);
   let opening = false;
   floatEl.addEventListener('pointerdown', (ev) => {
     const s = ev.target.closest && ev.target.closest('#slots .slot');
-    opening =!!s && !s.classList.contains('front') && !ev.target.closest(':is(.agent-note, .note):has(.editor)');
+    opening = ev.button === 0 && !!s && !s.classList.contains('front') && !s.querySelector('.editor') && hides(s);
     raiseAt(ev);
   });
+  // a press can end without a click, so the flag may be stale; a keyboard click (detail 0) is never the opening one
   floatEl.addEventListener('click', (ev) => {
-    if (opening) ev.stopPropagation();
+    if (opening && ev.detail) ev.stopPropagation();
     opening = false;
   }, true);
   floatEl.addEventListener('focusin', raiseAt);
