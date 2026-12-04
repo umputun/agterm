@@ -171,17 +171,17 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - Create: `agtermCore/Tests/agtermctlKitTests/SessionProgressCommandsTests.swift` (if a new CLI file)
 - Create: `agtermTests/ControlServerSessionProgressTests.swift`
 
-- [ ] protocol command, args and dispatcher validation (verbs, percent rules, slot names, strict `--pane-id`)
-- [ ] `ControlActions` requirement with a refusing default; core write through the resolved token
-- [ ] app action: target resolution, write liveness rule, `progress-style` refusal read from
+- [x] protocol command, args and dispatcher validation (verbs, percent rules, slot names, strict `--pane-id`)
+- [x] `ControlActions` requirement with a refusing default; core write through the resolved token
+- [x] app action: target resolution, write liveness rule, `progress-style` refusal read from
       `GhosttyApp.progressStyle`, `result.pane`
-- [ ] CLI subcommand with help text naming `$AGTERM_SESSION_ID` and `$AGTERM_PANE_ID`
-- [ ] tests: dispatcher table for wire arguments only (each verb with and without percent, out of range, unknown
+- [x] CLI subcommand with help text naming `$AGTERM_SESSION_ID` and `$AGTERM_PANE_ID`
+- [x] tests: dispatcher table for wire arguments only (each verb with and without percent, out of range, unknown
       slot name) and that dispatch calls the action; store or hosted action suite for target-dependent rules
       (unknown pane id with and without `--pane`, overlay slot without surface, hidden Live split with a running
       daemon accepted, structural UUID refused); CLI parsing; hosted e2e set/refresh/clear read back through `tree`
       and the `progress` event, OSC and API sharing one entry, refusal while progress-style is off
-- [ ] run the touched core, CLI and hosted tests - must pass before task 3
+- [x] run the touched core, CLI and hosted tests - must pass before task 3
 
 ### Task 3: Mirror API writes from a Mac origin to its viewers
 
@@ -235,8 +235,10 @@ Decisions are settled (design reviewed with codex over three rounds, picked by E
 - Modify: `agtermCore/Sources/AgtermServerKit/ServerCommandPolicy.swift`, `ServerActions*.swift`
 - Modify: `agtermCore/Tests/AgtermServerTests/` (the suite covering served commands and `ServerStreamsTests.swift`)
 
-- [ ] list `session.progress` in `served`; server action resolves panes by identity (no surfaces), no gate; an
-      overlay slot calls Task 4's shared program-job route before the no-surface refusal (the server starts these
+- [x] list `session.progress` in `served`; server action resolves panes by identity (no surfaces), no gate
+      (done in Task 2: `ServerCommandPolicyTests` requires every command classified, so the listing and the plain
+      pane write could not wait; `ServerActions+Progress.swift`, `ServerActionsProgressTests.swift`)
+- [ ] the server's overlay slot calls Task 4's shared program-job route before the no-surface refusal (the server starts these
       jobs in `ServerActions+Overlay.swift`)
 - [ ] server publishes the same `progress` frame to Mac viewers of its rows, and its tree/events report the entry
 - [ ] tests: served command writes, reads back, expires; restart clears through `clearPaneOwnedState`; frame

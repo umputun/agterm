@@ -15,6 +15,52 @@ extension AppStore {
         emitProgress(transition, session: session, pane: pane, progress: progress, reason: nil)
     }
 
+    /// writeProgress applies a `session.progress` write to the terminal it addresses and returns that terminal's
+    /// slot. The write shares the terminal's entry with its own OSC 9;4 reports, so the latest of either shows.
+    public func writeProgress(_ write: ControlProgressWrite, session: Session, now: Date = Date())
+        -> Result<TerminalZoomSurface, ProgressWriteRefusal> {
+        var slot = write.pane
+        if let paneID = write.paneID {
+            // strict: a stale id falling back to `pane` would draw on a pane that never reported
+            guard let resolved = session.paneRole(forToken: paneID).flatMap({ TerminalZoomSurface(rawValue: $0.rawValue) }) else {
+                return .failure(ProgressWriteRefusal(message: "unknown pane id: \(paneID)"))
+            }
+            slot = resolved
+        }
+        guard let token = progressWriteToken(of: session, slot: slot) else {
+            return .failure(ProgressWriteRefusal(message: "no running terminal in \(slot.rawValue)"))
+        }
+        reportProgress(write.report, token: token, session: session, now: now)
+        return .success(slot)
+    }
+
+    /// progressWriteToken is the key a command writes `slot` under: a realized surface's token, else a pane whose
+    /// daemon runs, which this Mac owns or a headless store backs. An attached row's pane, an overlay without a
+    /// realized program, a HUD and a terminal held at its exit prompt have none, nor does a structural identity
+    /// whose shell is gone.
+    func progressWriteToken(of session: Session, slot: TerminalZoomSurface) -> String? {
+        if slot == .overlay, !session.programOverlayActive { return nil }
+        if let surface = slot.surface(in: session), surface.isRealized, !surface.progressToken.isEmpty {
+            // a held exit already cleared its report, and a later write would put the bar back over a dead program
+            return surface.childExitHeld ? nil : surface.progressToken
+        }
+        let pane: CommandContext.Pane
+        let identity: UUID?
+        switch slot {
+        case .primary: (pane, identity) = (.left, session.paneIdentity)
+        case .split: (pane, identity) = (.right, session.splitPaneIdentity)
+        case .scratch: (pane, identity) = (.scratch, session.localScratchIdentity)
+        case .overlay, .overlayLeft, .overlayRight: return nil
+        }
+        if headless {
+            let token = session.paneToken(for: pane)
+            return token.isEmpty ? nil : token
+        }
+        guard let identity, session.locallyManagedPaneIdentities.contains(identity),
+              case .running = daemonProbe?(identity) else { return nil }
+        return identity.uuidString
+    }
+
     /// clearProgress drops `token`'s report and emits `cleared` with `reason`; a no-op when it holds none.
     public func clearProgress(token: String, reason: ProgressClearReason) {
         guard let entry = progressBook.remove(token), let session = session(withID: entry.session) else { return }
@@ -139,4 +185,9 @@ extension Session {
         if let slot = TerminalZoomSurface.allCases.first(where: { $0.surface(in: self)?.progressToken == token }) { return slot }
         return paneRole(forToken: token).flatMap { TerminalZoomSurface(rawValue: $0.rawValue) }
     }
+}
+
+/// ProgressWriteRefusal is why a `session.progress` write changed nothing.
+public struct ProgressWriteRefusal: Error, Equatable, Sendable {
+    public let message: String
 }

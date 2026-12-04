@@ -303,3 +303,17 @@ public enum ControlTintUpdate: Equatable, Sendable {
         }
     }
 }
+
+/// ControlProgressWrite is a parsed `session.progress` request: the report to write and the slot it addresses.
+public struct ControlProgressWrite: Equatable, Sendable {
+    public let report: ProgressReport
+    public let pane: TerminalZoomSurface
+    /// paneID is a nonempty `AGTERM_PANE_ID`; it resolves strictly and replaces `pane`.
+    public let paneID: String?
+
+    public init(report: ProgressReport, pane: TerminalZoomSurface = .primary, paneID: String? = nil) {
+        self.report = report
+        self.pane = pane
+        self.paneID = paneID
+    }
+}

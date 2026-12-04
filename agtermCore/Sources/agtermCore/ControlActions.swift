@@ -79,6 +79,9 @@ public protocol ControlActions {
     /// setSessionInfo sets or clears the session's sidebar info line; `info` is already validated and parsed, and nil
     /// means clear.
     func setSessionInfo(_ target: String?, window: String?, info: SessionInfo?) -> ControlResponse
+    /// setSessionProgress writes or clears one terminal's sidebar progress bar; the dispatcher has checked the verb,
+    /// percent and slot name.
+    func setSessionProgress(_ target: String?, window: String?, write: ControlProgressWrite) -> ControlResponse
     /// Sets or clears a session's sidebar tint; the dispatcher has parsed the color and parts.
     func setSessionTint(_ target: String?, window: String?, update: ControlTintUpdate) -> ControlResponse
     /// Sets or clears a workspace row's own tint.

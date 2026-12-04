@@ -30,6 +30,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionFlag = "session.flag"
     case sessionContext = "session.context"
     case sessionInfo = "session.info"
+    case sessionProgress = "session.progress"
     case sessionTint = "session.tint"
     case sessionSeen = "session.seen"
     case sessionRestore = "session.restore"
@@ -359,6 +360,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// app-measured WIDTH for `session.hud.open`/`.update` — a HUD is always floating, so omitting it sizes the
     /// panel from the message rather than covering its session or pane bounds, and its height is measured either way.
     public var sizePercent: Int?
+    /// percent is the `session.progress` bar value, 0...100: required by `set`, optional for `pause` and `error`,
+    /// refused by `indeterminate` and `clear`.
+    public var percent: Int?
     /// For `session.overlay.resize`, requests the full-pane (translucent, session-hidden) overlay — the way
     /// to switch a floating overlay back to full. Mutually exclusive with `sizePercent`.
     public var full: Bool?
