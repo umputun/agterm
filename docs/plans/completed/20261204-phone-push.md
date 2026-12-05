@@ -259,13 +259,13 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 - [x] run `make test-ios` - must pass before task 5
 
 ### Task 5: Docs, verification and close
-- [ ] `site/docs.html` phone section: notifications, what they say, what leaves the network, how to turn them off
-- [ ] `site/commands.html` and the bundled skill reference: `phone push`, the `push` read-back flag
-- [ ] `.claude/rules/control-api.md`: the push book and episode contract, owned once; `ARCHITECTURE.md`: the relay
-- [ ] repo `CLAUDE.md`: agtermCore and the app stay agent-agnostic, features hang off agterm's own events,
+- [x] `site/docs.html` phone section: notifications, what they say, what leaves the network, how to turn them off
+- [x] `site/commands.html` and the bundled skill reference: `phone push`, the `push` read-back flag
+- [x] `.claude/rules/control-api.md`: the push book and episode contract, owned once; `ARCHITECTURE.md`: the relay
+- [x] repo `CLAUDE.md`: agtermCore and the app stay agent-agnostic, features hang off agterm's own events,
       never an agent's name (approved 2026-12-04)
-- [ ] run all gates: `swift test`, `make test-app`, `make test-ios`, `make lint`, `node --test` in `push-relay/`
-- [ ] move this plan to `docs/plans/completed/`
+- [x] run all gates: `swift test`, `make test-app`, `make test-ios`, `make lint`, `node --test` in `push-relay/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*

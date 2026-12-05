@@ -1162,7 +1162,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
           <!-- PHONE -->
           <section id="phone" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
 <h2>iPhone</h2>
-<p>The agterm iPhone app lists the sessions of a Mac or an agterm-server host and opens one pane at a time to read and type into. A question Claude Code's main agent asks in a pane nobody is looking at waits on the phone's list as a card. The phone reaches the host over ssh with a key of its own: nothing new listens on the host, and agterm runs no relay.</p>
+<p>The agterm iPhone app lists the sessions of a Mac or an agterm-server host and opens one pane at a time to read and type into. A question Claude Code's main agent asks in a pane nobody is looking at waits on the phone's list as a card. The phone reaches the host over ssh with a key of its own, so nothing new listens on the host; only <a href="#phone-alerts">alerts</a> pass through agterm's push relay.</p>
 <p>The app is not on the App Store yet. To try it, run <code>scripts/setup-ios.sh</code> in a checkout, generate the project with <code>xcodegen</code> in <code>ios/</code>, and build it in Xcode signed with your own team.</p>
 <h3 id="phone-pair">Pair the phone with a host</h3>
 <p>Pairing takes one scan of a code the host shows:</p>
@@ -1200,6 +1200,18 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li><strong>In Claude</strong> hands the question back, and Claude asks it in the terminal as usual. So does every other way it leaves the list before the last <strong>Send</strong> is accepted: the pane showing on a Mac in use, the first key pressed in it on the Mac that runs it (that key goes to no program), the phone opening the pane, or nearly an hour passing. Answers given on earlier cards are then discarded; once the final answer is accepted, it is kept.</li>
 <li>When the pane is in view on the Mac or open on a phone, or no phone is paired, Claude asks as usual and nothing waits.</li>
 </ul>
+
+<h3 id="phone-alerts">Alerts on the phone</h3>
+<p>When a session on a paired host starts waiting on you, the phone shows an alert reading <code>HOST: SESSION needs you</code>. A session waits when its <a href="#status">agent status</a> turns <strong>blocked</strong> or when it holds a question for the phone. One alert covers the whole wait: the next comes only after the session stopped waiting and starts again. Nothing is sent while the pane is in view on a Mac or open on a phone.</p>
+<ul>
+<li>The phone asks to allow notifications after the first host is added. To stop alerts, turn them off in the iPhone's <strong>Settings ▸ Notifications ▸ agterm</strong>: the phone removes its registration from each host the next time it connects. Turning them back on registers again.</li>
+<li>Tapping an alert opens its host and waits up to 15 seconds for the session list: a held question opens its card, a blocked session opens its pane, and a session that ended or a question that already closed leaves you on the list.</li>
+<li>While the app is open, an alert for the session whose pane is on screen shows no banner. Alerts for sessions that no longer wait leave Notification Center when the phone next loads their host.</li>
+<li>An alert for a blocked session that Apple cannot deliver within ten minutes is dropped; one for a question, when the question expires.</li>
+<li>Each registration lasts 30 days, and the phone renews it on connect once it is a day old, so alerts stop only after a month without opening that host on the phone. Removing the phone on the host stops its alerts at once. <code>agtermctl phone list --json</code> reports <code>"push": true</code> for each phone with a registration.</li>
+<li>Alerts need the App Store or TestFlight build and a host with an agterm that sends them. Without them everything else works.</li>
+</ul>
+<p>Alerts are the one thing that leaves your network: the host sends each one to agterm's push relay at <code>push.agterm.com</code>, which passes it to Apple. It carries the host and session names that make up the text, and ids for the window, session, pane and held question; never terminal content, a question's text or a command. The relay stores nothing. The registration a host holds is sealed by the relay, and only the relay can read the phone's push address in it.</p>
 </section>
 
           <!-- NOTIFICATIONS -->

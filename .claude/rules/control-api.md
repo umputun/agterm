@@ -305,6 +305,17 @@ a missing file fails: the path was named, so a typo must not read as a clean key
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
 
+`phone push --key KEY [--clear]` belongs to the same group; only the iPhone app runs it, over its own connection.
+`PhonePushBook` owns `phone-push.json` in the state directory (`standard` resolves it as the CLI and both hosts do):
+relay registrations keyed by the phone key's base64, 0600, replaced by rename under a shared lock file. A key that is
+not a managed phone is refused, and `reconciled` drops keys no longer in `authorized_keys` at each send, so
+`phone remove` ends alerts with no second write. `phone list --json` reads `push` from the book.
+`PhonePush` owns the episode rule: an episode runs from a session's first held question or first turn into `blocked`
+until it has no hold and is not blocked, and only its first event alerts, when the store builds a `Target` (live
+session, no phone has the pane open) both before and after the host's `paneQuiet`, for the same pane. A blocked alert
+lives `blockedLife` at APNs, a question's until its deadline. An `unregistered` answer clears that registration only
+while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own status and holds, never an agent's name.
+
 `session wait` is not an exemption but a client-side composite, like `overlay open --block`: it
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
 `session.wait` command and nothing new to read back. It cannot be a server command: the inline accept loop

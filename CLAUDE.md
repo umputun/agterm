@@ -25,6 +25,8 @@ C-boundary concurrency before changing the bridge.
 - For every new capability, propose useful control API/CLI coverage: protocol command and arguments,
   dispatch, `agtermctl`, read-back, and tests. Control-native features count; skip only chrome with nothing
   meaningful to drive.
+- agtermCore and the app stay agent-agnostic: features hang off agterm's own events (status, holds, notifications),
+  never an agent's name. Agent-specific knowledge lives in the hook adapters the installers write.
 - A remote session, attached from another Mac or served by an agterm-server Linux host, is a normal view,
   not an extra.
   Every new or changed capability that works locally works there too: design the remote path (presentation,

@@ -5112,7 +5112,7 @@
             </h2>
 
             <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 0 0 12px">
-              Local-only: this group edits this user's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">~/.ssh/authorized_keys</span> directly, never opens the control socket, and needs no running agterm. It runs on a Mac and on an agterm-server host; on a Mac, <strong>Settings ▸ Phones</strong> does the same. See <a href="/docs#phone" style="color: #6d82f3">iPhone</a> in the guide.
+              Local-only: this group edits this user's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">~/.ssh/authorized_keys</span> and agterm's state directory directly, never opens the control socket, and needs no running agterm. It runs on a Mac and on an agterm-server host; on a Mac, <strong>Settings ▸ Phones</strong> does the same. See <a href="/docs#phone" style="color: #6d82f3">iPhone</a> in the guide.
             </p>
 
             <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
@@ -5137,7 +5137,18 @@
                 List the phones whose keys agterm installed: name, paired date and id, or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">no phones</span>. Entries written by hand or by another tool are not listed.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--json</span> prints an array of <span style="font-family: &quot;JetBrains Mono&quot;, monospace">id</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">name</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">paired</span>.
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--json</span> prints an array of <span style="font-family: &quot;JetBrains Mono&quot;, monospace">id</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">name</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">paired</span>, and <span style="font-family: &quot;JetBrains Mono&quot;, monospace">push</span>, true when the phone gave this host a registration for alerts.
+              </p>
+            </div>
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl phone push --key KEY [--clear]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                File the registration a paired phone sends on standard input, so this host can alert that phone when a session waits on you (<a href="/docs#phone-alerts" style="color: #6d82f3">Alerts on the phone</a>). The iPhone app runs it over its own connection; <span style="font-family: &quot;JetBrains Mono&quot;, monospace">KEY</span> is the phone's public key line. <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--clear</span> drops the phone's registration. Prints <span style="font-family: &quot;JetBrains Mono&quot;, monospace">{"push":true}</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">{"push":false}</span>.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                Refused for a key that is not a paired phone's, and for input that is not a relay registration. Removing the phone stops its alerts at once.
               </p>
             </div>
             <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">

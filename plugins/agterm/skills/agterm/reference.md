@@ -3019,8 +3019,8 @@ same four ssh options, the same installer-owned execution settings and the same 
 
 ## phone
 
-`agtermctl phone pair|list|remove` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
-own `~/.ssh/authorized_keys`, never opens the socket and needs no running agterm; it works on a Mac and on an
+`agtermctl phone pair|list|remove|push` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
+own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
 - `phone pair [--address HOST] [--port PORT] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
@@ -3036,7 +3036,13 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
   the code's command and refuse it tunnels. A phone that already lists the host leaves the code unused; one that
   removed the host while this host kept its key pairs again with the same entry, and the code ends.
-- `phone list [--json]` lists the entries agterm wrote: name, paired date, id.
+- `phone list [--json]` lists the entries agterm wrote: name, paired date, id; `--json` adds `push`, true while the
+  phone has given this host a registration for alerts.
+- `phone push --key KEY [--clear]` is run by the iPhone app over its own ssh connection: it files the relay registration
+  on stdin for the paired phone whose key line is `KEY`, or drops it with `--clear`, and prints `{"push":true|false}`.
+  An unknown key or a malformed registration is refused. With a registration filed, a session that turns `blocked` or
+  holds a question for the phone, while no Mac views its pane and no phone has it open, sends one alert per wait,
+  `HOST: SESSION needs you`, through the relay at `push.agterm.com`; removing the phone stops its alerts.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
   running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.
 
