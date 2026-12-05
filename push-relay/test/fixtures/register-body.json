@@ -1,0 +1,4 @@
+{
+	"body": "{\"credential\":\"Y3JlZGVudGlhbA\",\"clientData\":\"{\\\"v\\\":1,\\\"op\\\":\\\"register\\\",\\\"challenge\\\":\\\"1764849600.AAECAwQFBgcICQoLDA0ODw.c2lnbmF0dXJlLWZpeHR1cmU\\\",\\\"token\\\":\\\"abababababababababababababababababababababababababababababababab\\\",\\\"host\\\":\\\"0b8f8a4e-6d0e-4c43-9a59-6c2f5f1d2e11\\\"}\",\"assertion\":\"YXNzZXJ0aW9u\"}",
+	"clientDataSha256": "cIdvO_zDA4Tk5EWkhQfy70yRoxUy1yGU5zoNENFceXc"
+}

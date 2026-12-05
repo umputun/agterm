@@ -49,14 +49,38 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 
 ## Solution Overview
 - **Relay** (`push-relay/`, a Cloudflare Worker on `push.agterm.com`, workers.dev and preview URLs off):
-  - `POST /register {token, host}` takes the phone's APNs token and its phone-local host id and returns a registration
-    for that one phone-host pair: token, host id and expiry sealed with AES-GCM under a relay-only key.
+  - Only a genuine agterm app gets a registration, through Apple's App Attest (decided 2026-12-04): app-attested
+    enrollment with bounded replay, since Apple's one-time challenge and increasing-counter checks need relay state.
+    - `GET /challenge` returns a stateless challenge: a timestamp and random bytes with an HMAC under a relay-only key,
+      valid 5 minutes.
+    - `POST /attest {keyId, attestation, challenge}` checks, by Apple's published steps: the certificate chain to
+      Apple's App Attest root CA (bundled); the nonce from the challenge hash; the SHA-256 of the leaf certificate's
+      X9.62 public point equal to `keyId`; the RP ID hash of `H7K73622CK.com.umputun.agterm.iphone` (read from the
+      TestFlight archive's entitlements); the production `aaguid`; counter 0; the credential id equal to `keyId`. It
+      returns an app credential: the attested public key sealed under the relay key, with no expiry. It stays valid
+      while the key works on the phone and the relay's seal key is unchanged, so it is made once per install.
+    - `POST /register {credential, clientData, assertion}` carries `clientData` as a JSON string: its UTF-8 bytes are
+      exactly what the phone hashed, and its text is JSON with `v` 1, `op` "register", `challenge`, `token` and `host`.
+      The relay hashes those bytes, checks Apple's DER ECDSA signature over the nonce with the sealed public key, the
+      RP ID hash, a counter above 0 and a valid challenge, then parses that same text and takes challenge, token and
+      host only from it. A caller needs an app-signed assertion to mint a registration; the same assertion replays only
+      inside its challenge's 5 minutes. It returns a registration for that one phone-host pair: token, host id and
+      expiry sealed under the relay key.
+    - Authenticator data is parsed in both layouts, without and with the iOS 27 extensions. The signed launch category
+      and bundle version, when present, must be TestFlight (2) or App Store (4) and any version; phones before iOS 27
+      carry neither and pass on the other checks.
+    - A replayed assertion inside the challenge's 5 minutes mints the same scope and the same expiry: 30 days from the
+      challenge's issue time, never from the time of minting. App Attest proves who signed the token, not that APNs
+      issued it to that installation.
+    - Challenges, app credentials and registrations are distinct sealed purposes; every public request is size-capped
+      before any CBOR or certificate parsing.
   - `POST /push {registration, hostName, sessionName, window, session, pane, question?, expiresIn}` validates names
     (length caps, no control characters) and ids (UUIDs) separately, caps `expiresIn`, builds the alert
     `<host>: <session> needs you` itself and sends it with `apns-collapse-id` = session id; the payload carries the
     sealed host id and the routing ids. Senders never supply free text.
   - Nothing token-bearing appears in a public request URL; the upstream `/3/device/<token>` URL is never logged.
-  - Production APNs only, one production-scoped key; Debug builds are checked with `xcrun simctl push`.
+  - Production APNs and production App Attest only, so TestFlight and App Store builds; Debug builds are checked with
+    `xcrun simctl push` (the simulator supports neither).
 - **Phone**: iOS's notification prompt right after the first host is added. It keeps one wanted state per host (set
   with a registration, or clear) and delivers it on the next connected ssh link to that host, one update at a time;
   the host's confirmation acknowledges only the exact update sent, so a newer wanted state stays pending; the wanted state changes on a host add, a token change, a permission change seen at launch or foreground,
@@ -99,7 +123,8 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 - On each fresh catalog the app removes delivered alerts whose item no longer applies.
 
 ## Security
-- **Untrusted input**: anyone can call the relay. The Free plan's one rate limiting rule on `/register` and `/push`
+- **Untrusted input**: anyone can call the relay, but only a genuine agterm app on real Apple hardware passes App
+  Attest, so a script cannot mint registrations. The Free plan's one rate limiting rule on all relay routes
   runs before the Worker and cuts a single-source flood; a distributed flood can still use up the account's 100,000
   daily Worker requests, which stops pushes for the rest of the UTC day and bills nothing. The Worker also caps sends
   per APNs token (taken from the opened seal, so a fresh registration does not reset it); that limiter is approximate
@@ -107,8 +132,9 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 - **Bearer**: a registration lets its holder push to one phone, as one pair, until it expires or the sealing key
   rotates. A paired host and the phone hold it; a copy outlives the host's removal until expiry. Faster revocation
   needs relay state, declined (Revocation and lifetime below).
-- **Registration from a token**: `/register` turns a raw APNs token into a send grant; tokens are known only to the
-  device, Apple and the relay, and the per-recipient cap bounds misuse.
+- **Registration from a token**: `/register` turns a raw APNs token into a send grant only for an attested app, and
+  Apple delivers only to devices with agterm installed, since the topic is ours. App Attest does not limit request
+  volume: a flood still costs the daily quota.
 - **What leaves the network**: the relay and Apple see the device token, host and session names, routing ids and when
   events happen. No question text, answers or terminal content.
 - **Logging**: outcomes and status codes only; no bodies, tokens or registrations. No token in a public request URL;
@@ -123,7 +149,9 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 ## Technical Details
 - APNs: team `H7K73622CK`, topic `com.umputun.agterm.iphone`, production endpoint, token auth with a production-scoped
   `.p8` held as a Worker secret, JWT cached per isolate and renewed inside Apple's window.
-- App: `aps-environment = production` in Release, `development` in Debug (simulator pushes only) in `ios/project.yml`.
+- App: `aps-environment = production` in Release, `development` in Debug (simulator pushes only), and the App Attest
+  capability, in `ios/project.yml`; the attested key id and the app credential live in the keychain, and a refused or
+  invalid key is replaced by a new one.
 - Host book: `phone-push.json` in the agterm state directory, keyed by the phone's public key, written by rename.
 - Control: `phone.push` (key, registration or clear); read-back is a `push` flag on each phone in
   `agtermctl phone list --json`.
@@ -138,22 +166,34 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 ### Task 1: Push relay Worker
 
 **Files:**
-- Create: `push-relay/src/index.js`, `push-relay/src/apns.js`, `push-relay/src/seal.js`
+- Create: `push-relay/src/index.js`, `push-relay/src/apns.js`, `push-relay/src/seal.js`, `push-relay/src/attest.js`
 - Create: `push-relay/test/*.test.js`, `push-relay/cloudflare.config.ts`, `push-relay/README.md`
 
-- [ ] transport preflight before any relay code: a throwaway Worker on Eugene's account POSTs to
+- [x] transport preflight before any relay code: a throwaway Worker on Eugene's account POSTs to
       `api.push.apple.com/3/device/<bogus>` with a bogus JWT; an APNs JSON `reason` back proves the Worker reaches
       APNs over HTTP/2. Anything else stops the task and the Go fallback goes to Eugene. The throwaway is deleted after.
-- [ ] `/register` seals `{token, host id, expiry}` with AES-GCM under the `SEAL_KEY` secret, base64url out
-- [ ] `/push` opens a registration, refuses a forged, expired or malformed one, validates the wire fields named in
+- [x] `/challenge`, `/attest` and the assertion check in `/register` with the contracts in Solution Overview, the App
+      Attest root CA bundled, request size capped before parsing
+- [x] the attestation and assertion fixtures also pass in local workerd (`cf dev`), which checks the runtime's
+      certificate-chain and DER ECDSA handling apart from Node
+- [x] `/register` seals `{token, host id, expiry}` with AES-GCM under the `SEAL_KEY` secret, base64url out; `open`
+      requires an expiry for registrations and none for app credentials
+- [x] `/push` opens a registration, refuses a forged, expired or malformed one, validates the wire fields named in
       Solution Overview, builds the alert text and payload itself, caps `apns-expiration`
-- [ ] APNs client: ES256 JWT from the `.p8` secret, cached per isolate, POST to `/3/device/<token>` with `apns-topic`,
+- [x] APNs client: ES256 JWT from the `.p8` secret, cached per isolate, POST to `/3/device/<token>` with `apns-topic`,
       `apns-push-type: alert`, `apns-collapse-id`; per-token send cap through the Workers rate limiting binding
-- [ ] logging: outcome and status only; terminal APNs answers (`410`, `BadDeviceToken`) returned to the host as one
+- [x] logging: outcome and status only; terminal APNs answers (`410`, `BadDeviceToken`) returned to the host as one
       distinct status
-- [ ] tests: seal round trip, tamper and expiry refusal, field validation, alert built from names only, JWT shape and
-      reuse, APNs request shape through a stub `fetch`, terminal-answer mapping, per-recipient cap
-- [ ] run `node --test` - must pass before task 2
+- [x] tests: attestation refused for a wrong chain, RP ID, `aaguid`, nonce or counter, using Apple's sample
+      attestation where one is published and generated fixtures otherwise; keyId not matching the leaf key refused;
+      both authenticator layouts; a category other than 2 or 4 refused; assertion refused for a wrong key, challenge,
+      payload, RP ID or zero counter; a shared fixture of the whole `/register` body, its `clientData` string field
+      included, with that field's hash, the same one the phone tests use; an app credential mints a fresh registration
+      after its first registration expired; the same register request at two times in the window gets the same
+      expiry; expired challenge refused; seal round trip, tamper and expiry refusal, field validation, alert built from
+      names only, JWT shape and reuse, APNs request shape through a stub `fetch`, terminal-answer mapping,
+      per-recipient cap
+- [x] run `node --test` - must pass before task 2
 
 ### Task 2: Host push book, enrollment and push decision (agtermCore)
 
@@ -195,6 +235,12 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 - Create: `ios/App/Hosts/PushRegistration.swift`, `ios/Tests/PushRegistrationTests.swift`
 
 - [ ] ask for notification permission right after the first host is added
+- [ ] App Attest: generate and attest a key once per install, keep the key id and credential in the keychain, sign
+      each `/register` with an assertion over the exact `clientData` bytes it sends. One enrollment in flight, shared by all hosts. A timeout, 429 or 5xx is
+      retried with the same key; Apple's `serverUnavailable` is retried with the same key and client-data hash; an
+      attestation already obtained is re-sent after a lost relay reply while its challenge is valid. Only a refused
+      key (`invalidKey`, or the relay rejecting the attestation) is replaced. An unsupported device has no push and
+      everything else works.
 - [ ] a wanted state per host (registration or clear), changed on host add, token change, permission change seen at
       launch or foreground, and nearing expiry; delivered with `phone push` on the next connected link to that host and
       sent serially per host, a confirmation acknowledging only the exact update sent
@@ -202,7 +248,8 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
       pane, stay on the list when the target ended or the host was removed
 - [ ] on each fresh catalog remove delivered alerts whose item no longer applies
 - [ ] show the notification and the tap result on the simulator (`xcrun simctl push`) to Eugene before writing tests
-- [ ] tests: enrollment with a stub relay and host, each trigger, a host offline at the change gets it on next connect, a clear recorded while a set is in flight stays pending, tap routing for each target state (a question-less alert on a session that now holds a question included), alert cleanup
+- [ ] tests: the shared `clientData` byte fixture hashes to the relay's expected value; enrollment with a stub relay
+      and host, each trigger, a host offline at the change gets it on next connect, a clear recorded while a set is in flight stays pending, tap routing for each target state (a question-less alert on a session that now holds a question included), alert cleanup
 - [ ] run `make test-ios` - must pass before task 5
 
 ### Task 5: Docs, verification and close
@@ -225,6 +272,8 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 - upload a TestFlight build with the push entitlement
 
 **Manual verification, before merge**:
+- enrollment gate, before relying on it: a production TestFlight build attests and registers against the deployed
+  Free Worker, and the attestation's RP ID, `aaguid` and extensions are logged once as outcomes for the record
 - on the real phone with the TestFlight build: pair, allow notifications, lock the phone, trigger a held question and a
   standalone blocked status on the demo Mac and on an agterm-server host, tap each, check it opens the right place and
   the alert clears once answered
