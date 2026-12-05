@@ -1,0 +1,24 @@
+diff --git a/src/renderer/shaders/shaders.metal b/src/renderer/shaders/shaders.metal
+--- a/src/renderer/shaders/shaders.metal
++++ b/src/renderer/shaders/shaders.metal
+@@ -651,8 +651,18 @@
+   // change the color of the text to ensure it has enough contrast
+   // with the background.
+   if (uniforms.min_contrast > 1.0f && (in.bools & NO_MIN_CONTRAST) == 0) {
+-    // Ensure our minimum contrast
+-    out.color = contrasted_color(uniforms.min_contrast, out.color, out.bg_color);
++    // A fully transparent global bg means the host paints the window
++    // background with it, so judge contrast against it as opaque rather
++    // than against the black its premultiplied value gives.
++    float4 bg = out.bg_color;
++    if (uniforms.bg_color.a == 0) {
++      bg += load_color(
++        uchar4(uniforms.bg_color.rgb, 255),
++        uniforms.use_display_p3,
++        true
++      ) * (1.0 - bg.a);
++    }
++    out.color = contrasted_color(uniforms.min_contrast, out.color, bg);
+   }
+ 
+   // Check if current position is under cursor (including wide cursor)
