@@ -48,7 +48,7 @@ public final class ServerActions: ControlActions {
     var heldSweep: Task<Void, Never>?
 
     init(store: AppStore, catalog: CatalogRoot, identity: AppIdentity, panes: ServerPanes, events: ServerEvents,
-         overlayJobs: OverlayJobs = OverlayJobs()) {
+         overlayJobs: OverlayJobs = OverlayJobs(), phonePush: PhonePush? = nil) {
         self.store = store
         self.events = events
         self.catalog = catalog
@@ -59,7 +59,7 @@ public final class ServerActions: ControlActions {
             await self?.serve(request) ?? ControlResponse(ok: false, error: "agterm-server is stopping")
         }
         wireAskOwners()
-        wireHeldQuestions()
+        wireHeldQuestions(phonePush)
         streams.catalogVersions = catalogVersions
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }

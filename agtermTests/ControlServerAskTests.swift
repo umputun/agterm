@@ -574,6 +574,35 @@ final class ControlServerAskTests: XCTestCase {
                        ControlResponse(ok: false, error: "not presented"))
     }
 
+    func testTheQuestionHooksSequenceAlertsAPaneNobodyViewsOnceAndAViewedPaneNever() throws {
+        server.attachPresentationHub()
+        let store = try XCTUnwrap(library.activeStore)
+        let viewed = try XCTUnwrap(store.activeSession)
+        let hidden = try XCTUnwrap(store.addSession(toWorkspace: store.addWorkspace(name: "push").id, cwd: "/tmp"))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mac-push-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
+        let phones = AuthorizedPhones(file: dir.appendingPathComponent("authorized_keys"))
+        try Data("restrict,pty \(key) agterm-phone:\(UUID().uuidString.lowercased()):2026-12-05:Pocket\n".utf8).write(to: phones.file)
+        let book = PhonePushBook(stateDirectory: dir.path)
+        try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
+        let sent = SentAlerts()
+        store.phonePush = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
+        store.mayHoldQuestion = { session, _ in session.id == hidden.id }
+
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: viewed.id)
+        let ask = makeTerminalAsk()
+        XCTAssertNotNil(openAgent(ask, in: hidden, pane: hidden.paneIdentity).result?.token)
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: hidden.id)
+
+        waitUntil("one alert sent") { !sent.alerts.isEmpty }
+        drainMainQueue()
+        let alerts = sent.alerts
+        XCTAssertEqual(alerts.map(\.session), [hidden.id.uuidString.lowercased()])
+        XCTAssertEqual(alerts.first?.question, ask.id)
+        XCTAssertEqual(alerts.first?.window, library.windowID(forSession: hidden.id)?.uuidString.lowercased())
+    }
+
     private func follow(_ pane: UUID) throws {
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: false), pane: pane)
         _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: pane)
@@ -943,4 +972,16 @@ private final class AskTestSurface: TerminalSurface {
     init(token: String) { paneToken = token }
     func teardown() {}
     func promoteToPrimaryPane() {}
+}
+
+private final class SentAlerts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [PhonePush.Alert] = []
+
+    func add(_ alert: PhonePush.Alert) -> PhonePush.Answer {
+        lock.withLock { stored.append(alert) }
+        return .sent
+    }
+
+    var alerts: [PhonePush.Alert] { lock.withLock { stored } }
 }

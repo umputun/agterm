@@ -12,6 +12,7 @@ extension ControlServer {
     func attachHeldQuestions(to store: AppStore) {
         store.heldQuestions = heldBook
         store.mayHoldQuestion = { [weak self] session, pane in self?.mayHoldQuestion(session, pane: pane) ?? false }
+        store.phonePush = phonePush
         guard heldQuestionSweep == nil else { return }
         heldBook.onChange = { [weak self] in self?.originCatalogs.values.forEach { $0.activityPublisher.markDirty() } }
         HeldQuestionKey.handBack = { [weak self] pane in
@@ -38,6 +39,23 @@ extension ControlServer {
             if phones, let session, servesWindow(of: session), !paneViewed(session, pane: hold.pane) { continue }
             heldBook.cancel(hold.ask.id)
         }
+    }
+
+    func makePhonePush() -> PhonePush {
+        wired(PhonePush(book: .standard(), phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile),
+                        hostName: UpdateCheck.hostName, send: PhonePushRelay.sender()))
+    }
+
+    /// wired has `push` alert the paired phones for a pane the phone list could take over: the check a held question
+    /// passes, read from the session's store.
+    func wired(_ push: PhonePush) -> PhonePush {
+        push.held = heldBook
+        push.windowOf = { [weak self] id in self?.library.windowID(forSession: id) }
+        push.paneQuiet = { [weak self] id, pane in
+            guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return false }
+            return store.mayHoldQuestion?(session, pane) == true
+        }
+        return push
     }
 
     func mayHoldQuestion(_ session: Session, pane: UUID) -> Bool {

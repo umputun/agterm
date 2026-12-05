@@ -89,6 +89,7 @@ final class ControlServer {
     /// Agents' questions held for the phone list; `ControlServer+HeldQuestions` owns the logic.
     let heldBook = HeldQuestions()
     var heldQuestionSweep: Task<Void, Never>?
+    lazy var phonePush = makePhonePush()
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in
         publishPresentationMail()

@@ -243,7 +243,7 @@ final class ServerHarness {
     let processes = FakeProcessTable()
     let observer: PaneObserver
 
-    init(shell: String = "/bin/zsh", history: Bool = false) throws {
+    init(shell: String = "/bin/zsh", history: Bool = false, phonePush: PhonePush? = nil) throws {
         scratch = try ServerScratch()
         var configuration = try scratch.configuration()
         configuration.loginShell = shell
@@ -262,7 +262,7 @@ final class ServerHarness {
         let jobClock = Date()
         self.jobClock = jobClock
         actions = ServerActions(store: store, catalog: catalog, identity: AppIdentity(version: "1.2.3"), panes: panes,
-                                events: events, overlayJobs: OverlayJobs(now: { jobClock }))
+                                events: events, overlayJobs: OverlayJobs(now: { jobClock }), phonePush: phonePush)
         actions.streams.now = { jobClock }
         actions.streams.presentationHelloDeadline = 60
         actions.recentClosed = recentClosed

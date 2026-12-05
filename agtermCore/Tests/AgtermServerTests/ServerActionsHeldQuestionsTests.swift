@@ -120,4 +120,59 @@ struct ServerActionsHeldQuestionsTests {
 
         #expect(harness.actions.heldQuestions?.question(id) == nil)
     }
+
+    actor Relay {
+        var alerts: [PhonePush.Alert] = []
+
+        func take(_ alert: PhonePush.Alert) -> PhonePush.Answer {
+            alerts.append(alert)
+            return .sent
+        }
+    }
+
+    @MainActor
+    final class Settled {
+        var count = 0
+    }
+
+    @Test(arguments: [(0, 1), (1, 0)])
+    func theQuestionHooksSequenceAlertsAPaneNoTerminalShowsOnce(clients: Int, alerts: Int) async throws {
+        let scratch = try ServerScratch()
+        let blob = try PhoneKey.parse(PhoneKeyFixture.p256).blob
+        let phones = AuthorizedPhones(file: URL(fileURLWithPath: scratch.root + "/authorized_keys"))
+        let phone = AuthorizedPhone(id: UUID(), paired: "2026-12-05", name: "Pocket")
+        try (AuthorizedPhones.entryLine(phone, blob: blob) + Data("\n".utf8)).write(to: phones.file)
+        let book = PhonePushBook(stateDirectory: scratch.state)
+        try book.set("reg_1", for: try PhoneKey.parse(PhoneKeyFixture.p256), phones: phones)
+        let relay = Relay()
+        let push = PhonePush(book: book, phones: phones, hostName: "linux-box", send: { await relay.take($0) })
+        let settled = Settled()
+        push.settled = { settled.count += 1 }
+        let harness = try ServerHarness(phonePush: push)
+        let session = try harness.session(harness.actions.createSession(ControlSessionCreateOptions(
+            window: nil, cwd: nil, workspace: nil, workspaceName: nil, createWorkspace: nil, command: nil, wait: nil,
+            name: nil, after: nil, before: nil, noSelect: false)))
+        harness.actions.phonePaired = { true }
+        harness.runner.records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: clients,
+                                                   leaderPID: 100)]
+
+        let ask = PendingAsk(id: UUID().uuidString, title: "deploy?", buttons: [ControlAskButton(id: "yes", label: "Yes")])
+        _ = harness.actions.openAgentAsk(ask, target: session.id.uuidString, window: nil,
+                                         placement: ControlAskPlacement(paneID: session.paneIdentity.uuidString), token: nil)
+        let status = await harness.actions.serve(ControlRequest(cmd: .sessionStatus, target: session.id.uuidString,
+                                                                args: ControlArgs(status: "blocked")))
+        #expect(status.ok)
+        let deadline = Date().addingTimeInterval(30)
+        while settled.count < 1, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+
+        #expect(settled.count == 1)
+        let sent = await relay.alerts
+        #expect(sent.count == alerts)
+        #expect(sent.allSatisfy { $0.window == harness.catalog.id.uuidString.lowercased() && $0.hostName == "linux-box" })
+        #expect(sent.allSatisfy { $0.question == ask.id })
+    }
+}
+
+enum PhoneKeyFixture {
+    static let p256 = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI= agterm-phone"
 }

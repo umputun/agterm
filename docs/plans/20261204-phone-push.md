@@ -223,13 +223,16 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 ### Task 3: Mac and agterm-server wiring
 
 **Files:**
-- Modify: `agterm/Control/ControlServer+HeldQuestions.swift`, `AgtermServerKit/ServerActions+HeldQuestions.swift`
-- Modify: matching tests in `agtermTests` and `AgtermServerTests`
+- Create: `agtermCore/Sources/agtermCore/PhonePushRelay.swift`, `agtermCore/Tests/agtermCoreTests/PhonePushRelayTests.swift`
+- Modify: `agterm/Control/ControlServer.swift`, `agterm/Control/ControlServer+HeldQuestions.swift`,
+  `AgtermServerKit/AgtermServer.swift`, `AgtermServerKit/ServerActions.swift`, `AgtermServerKit/ServerActions+HeldQuestions.swift`
+- Modify: `agtermTests/ControlServerAskTests.swift`, `AgtermServerTests/ServerActionsHeldQuestionsTests.swift`,
+  `AgtermServerTests/ServerTestSupport.swift`
 
-- [ ] both hosts give `PhonePush` their view check, phone presence and the real sender (URLSession, with
+- [x] both hosts give `PhonePush` their view check, phone presence and the real sender (URLSession, with
       FoundationNetworking on Linux)
-- [ ] tests on each host: the question hook's real sequence on a hidden pane pushes once, a viewed pane does not
-- [ ] run the targeted hosted tests and `swift test` - must pass before task 4
+- [x] tests on each host: the question hook's real sequence on a hidden pane pushes once, a viewed pane does not
+- [x] run the targeted hosted tests and `swift test` - must pass before task 4
 
 ### Task 4: Phone registration and notification handling
 

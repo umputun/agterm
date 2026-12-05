@@ -8,11 +8,18 @@ extension ServerActions {
 
     public var heldQuestions: HeldQuestions? { store.heldQuestions }
 
-    func wireHeldQuestions() {
+    func wireHeldQuestions(_ push: PhonePush?) {
         let book = HeldQuestions()
         store.heldQuestions = book
         store.mayHoldQuestion = { [weak self] _, pane in self?.mayHoldQuestion(pane: pane) ?? false }
         book.onChange = { [weak self] in self?.streams.activityPublisher.markDirty() }
+        if let push {
+            push.held = book
+            let window = catalog.id
+            push.windowOf = { _ in window }
+            push.paneQuiet = { [weak self] _, pane in await self?.paneQuiet(pane) ?? false }
+            store.phonePush = push
+        }
         heldSweep = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.heldSweepInterval)
@@ -33,6 +40,13 @@ extension ServerActions {
         for hold in book.held where store.session(withID: hold.session) == nil || !mayHold(pane: hold.pane, listed: listed) {
             book.cancel(hold.ask.id)
         }
+    }
+
+    /// paneQuiet is `mayHoldQuestion` with the listing read off the main actor, for the push check that runs after a
+    /// status reply.
+    func paneQuiet(_ pane: UUID) async -> Bool {
+        let runner = panes.runner
+        return mayHold(pane: pane, listed: await Task.detached { try? runner.list() }.value)
     }
 
     /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on a fresh listing.
