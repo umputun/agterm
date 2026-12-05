@@ -1576,8 +1576,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - `ask.agent` (CLI `ask open --agent-question`) is `ask.open`'s arguments for an agent's own question, its own command so
   an older host refuses it and opens nothing. Terminal style with a pane only. `AppStore.openAgentAsk` holds it in
   `HeldQuestions` for the phone list (`CatalogQuestion` on the row) while a phone is paired and nobody views the pane:
-  on a Mac its surface is not on screen of a Mac in use (`ControlServer.paneViewed`), on agterm-server no client is
-  attached to its daemon, and no phone has it open (`question.presence`). Otherwise `not presented`, nothing held.
+  on a Mac neither this Mac in use shows its surface nor an attached Mac reports it in view (`ControlServer.paneInView`),
+  on agterm-server no client is attached to its daemon, and no phone has it open (`question.presence`). A pane under
+  another device's lead cover counts as not shown here (`paneShown`). Otherwise `not presented`, nothing held.
   The reply's `token` keeps the call's next question on the list; a token the book never issued is refused. A phone
   answers with `question.answer`. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
   the pane comes into view, on the Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone

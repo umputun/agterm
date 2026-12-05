@@ -181,14 +181,26 @@ final class HostsModel {
     }
 
     /// remove forgets a host. A connected one is first asked to stop alerting this phone: the phone's key, and the
-    /// registration filed with it, stay on the host.
+    /// registration filed with it, stay on the host. Another entry for the same machine and user shares the host's
+    /// one registration for this phone, so that entry files its own again instead.
     func remove(_ host: Host) throws {
         try store.remove(host.id)
         pushes?.forget(host.id)
         sessions.removeValue(forKey: host.id)?.forget()
-        guard let link = links.removeValue(forKey: host.id) else { return }
+        let link = links.removeValue(forKey: host.id)
+        let twins = store.hosts.filter { $0.hostKey == host.hostKey && $0.user == host.user }
+        if let twin = twins.first(where: { links[$0.id]?.state == .connected }) ?? twins.first {
+            Task {
+                await pushes?.settled(host.id)
+                link?.suspend()
+                pushes?.refile(twin.id)
+            }
+            return
+        }
+        guard let link else { return }
         guard link.state == .connected else { return link.suspend() }
         Task {
+            await pushes?.settled(host.id)
             _ = await file(.clear, to: host, over: link)
             link.suspend()
         }

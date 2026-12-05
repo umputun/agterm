@@ -53,22 +53,36 @@ struct PushAlert: Equatable, Sendable {
         delivered.filter { $0.alert.host == host && $0.alert.catalogWindow(kind) == window && !waiting.contains($0.alert.session) }
             .map(\.id)
     }
+
+    /// unlisted names the delivered alerts of `host` whose Mac window is not among `windows`.
+    static func unlisted(_ delivered: [(id: String, alert: PushAlert)], host: UUID, windows: Set<UUID>) -> [String] {
+        delivered.filter { $0.alert.host == host && !windows.contains($0.alert.window) }.map(\.id)
+    }
 }
 
-/// DeliveredAlerts clears notifications a fresh catalog shows are no longer waiting.
+/// DeliveredAlerts clears notifications a fresh catalog shows are no longer waiting, and those of a Mac's windows
+/// its window list no longer has.
 struct DeliveredAlerts {
     let clear: @MainActor (_ host: UUID, _ window: UUID?, _ kind: Host.Kind, _ waiting: Set<UUID>) -> Void
+    var unlisted: @MainActor (_ host: UUID, _ windows: Set<UUID>) -> Void = { _, _ in }
 
-    static let live = DeliveredAlerts { host, window, kind, waiting in
+    static let live = DeliveredAlerts(
+        clear: { host, window, kind, waiting in
+            remove { PushAlert.settled($0, host: host, window: window, kind: kind, waiting: waiting) }
+        },
+        unlisted: { host, windows in remove { PushAlert.unlisted($0, host: host, windows: windows) } })
+
+    static let none = DeliveredAlerts { _, _, _, _ in }
+
+    @MainActor
+    private static func remove(_ gone: @escaping ([(id: String, alert: PushAlert)]) -> [String]) {
         let center = UNUserNotificationCenter.current()
         Task { @MainActor in
             let delivered = await center.deliveredNotifications().compactMap { note in
                 PushAlert(note.request.content.userInfo).map { (id: note.request.identifier, alert: $0) }
             }
-            let gone = PushAlert.settled(delivered, host: host, window: window, kind: kind, waiting: waiting)
-            if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone) }
+            let ids = gone(delivered)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }
-
-    static let none = DeliveredAlerts { _, _, _, _ in }
 }

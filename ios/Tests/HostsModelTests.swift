@@ -83,6 +83,29 @@ struct HostsModelTests {
         #expect(await eventually { link.state == .idle })
     }
 
+    @Test func removingOneOfTwoEntriesForTheSameMachineLeavesItsAlertsOn() async throws {
+        defer { removeKey() }
+        let model = model()
+        let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) {
+            $0.contains("version") ? .silent : .exit(stdout: #"{"push":false}"#, status: 0)
+        }
+        defer { server.stop() }
+        let key = String(openSSHPublicKey: server.hostKey.publicKey)
+        try store.add(Host(name: "lan", address: "127.0.0.1", port: server.port, user: "me", hostKey: key))
+        model.sync()
+        model.scene(.active)
+        let link = try #require(model.links[store.hosts[0].id])
+        #expect(await eventually { link.state == .connected })
+        try store.add(Host(name: "vpn", address: "10.0.0.9", port: server.port, user: "me", hostKey: key))
+
+        try model.remove(store.hosts[0])
+
+        #expect(await eventually { link.state == .idle })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.hosts.map(\.name) == ["vpn"])
+        #expect(!server.seen.commands.contains { $0.contains("--clear") })
+    }
+
     @Test func backgroundingBeforeTheHostAnswersSavesNothingAndComingBackPairs() async throws {
         defer { removeKey() }
         let model = model()

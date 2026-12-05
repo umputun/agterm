@@ -63,6 +63,7 @@ final class HostSessions {
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var waiters: [UUID?: [(session: UUID, answer: Once<CatalogLookup>)]] = [:]
     @ObservationIgnored private var switching: Task<Void, Never>?
+    @ObservationIgnored private var alerted: [UUID?: Set<UUID>] = [:]
 
     init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
          sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) },
@@ -383,26 +384,42 @@ final class HostSessions {
     private func makeMacFeed(_ address: String) -> MacFeed {
         MacFeed(host: address, transport: link.transport(.catalog), sleep: sleep,
                 events: .init(catalog: { [weak self] window, snapshot, whole in self?.updated(window, snapshot, whole: whole) },
-                              removed: { [weak self] windows in self?.removed(windows) }))
+                              removed: { [weak self] windows in self?.removed(windows) },
+                              listed: { [weak self] windows in self?.listed(windows) }))
     }
 
-    /// updated follows each change of a catalog: the shown pane's row, and on a whole snapshot the waiting lookups and
-    /// the folds.
+    /// updated follows each change of a catalog: the shown pane's row and the delivered alerts, and on a whole
+    /// snapshot the waiting lookups and the folds.
     private func updated(_ window: UUID?, _ snapshot: CatalogSnapshot, whole: Bool) {
         if let pane, pane.window == window, let session = Self.session(pane.sessionID, in: snapshot) { pane.catalog(session) }
+        settle(window, snapshot, whole: whole)
         guard whole else { return }
         for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.answer.fire(Self.lookup(waiter.session, in: snapshot)) }
         prune(window, snapshot)
-        if let kind { alerts.clear(hostID, window, kind, Set(SessionList.build(snapshot, window: window).needsYou.map(\.id))) }
     }
 
-    /// removed answers the lookups waiting on windows a Mac no longer lists, and clears their delivered alerts: their
-    /// sessions are gone with them.
+    /// settle clears the delivered alerts of sessions no longer waiting: on every whole snapshot, since an alert may
+    /// have arrived while the app was away, and on a change only when the waiting set moved.
+    private func settle(_ window: UUID?, _ snapshot: CatalogSnapshot, whole: Bool) {
+        guard let kind else { return }
+        let now = Set(SessionList.build(snapshot, window: window).needsYou.map(\.id))
+        defer { alerted[window] = now }
+        guard whole || alerted[window] != now else { return }
+        alerts.clear(hostID, window, kind, now)
+    }
+
+    /// removed answers the lookups waiting on windows a Mac no longer lists.
     private func removed(_ windows: Set<UUID>) {
         for window in windows {
             for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.answer.fire(.missing) }
-            alerts.clear(hostID, window, .mac, [])
+            alerted[window] = nil
         }
+    }
+
+    /// listed clears the delivered alerts of windows a Mac no longer lists, those closed while the app was not
+    /// running included: their sessions are gone with them.
+    private func listed(_ windows: Set<UUID>) {
+        alerts.unlisted(hostID, windows)
     }
 
     /// prune drops fold entries for workspaces a whole snapshot of that same catalog no longer has.

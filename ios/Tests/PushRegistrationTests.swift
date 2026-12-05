@@ -298,6 +298,46 @@ struct PushRegistrationsTests {
         #expect(fake.filed.map { $0.0 == .clear } == [false, true])
     }
 
+    @Test func aWaitOnAHostEndsOnlyOnceTheFilingOnItsWayDoes() async throws {
+        defer { keychain.delete() }
+        let host = UUID()
+        fake.hosts = [host]
+        fake.online = [host]
+        fake.holding = true
+        let pushes = registrations()
+        await pushes.settled(host)
+        pushes.permitted(true)
+        pushes.received(token)
+        #expect(await eventually { fake.hold != nil })
+        let settled = Counter()
+
+        Task { await pushes.settled(host); settled.count += 1 }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(settled.count == 0)
+        fake.holding = false
+        fake.hold?.resume()
+
+        #expect(await eventually { settled.count == 1 })
+    }
+
+    @Test func aRefiledHostIsSentItsRegistrationAgain() async {
+        defer { keychain.delete() }
+        let host = UUID()
+        fake.hosts = [host]
+        fake.online = [host]
+        let pushes = registrations()
+        pushes.permitted(true)
+        pushes.received(token)
+        #expect(await eventually { pushes.entries[host]?.delivered == 1 })
+
+        pushes.refile(host)
+        pushes.refile(UUID())
+
+        #expect(await eventually { pushes.entries[host]?.delivered == 2 })
+        #expect(fake.filed.count == 2 && fake.filed[0].0 == fake.filed[1].0)
+        #expect(pushes.entries.count == 1)
+    }
+
     @Test func aHostThatDoesNotConfirmKeepsItsChangePending() async {
         defer { keychain.delete() }
         let host = UUID()

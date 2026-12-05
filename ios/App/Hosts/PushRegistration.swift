@@ -273,6 +273,7 @@ final class PushRegistrations {
     private var allowed: Bool?
     private var registering: Set<UUID> = []
     private var sending: Set<UUID> = []
+    private var waiting: [UUID: [CheckedContinuation<Void, Never>]] = [:]
     private let effects: Effects
     private let keychain: Keychain
     private let now: () -> Date
@@ -311,6 +312,19 @@ final class PushRegistrations {
         save()
     }
 
+    /// refile sends the host's registration again, so the host's book holds this entry's after a twin entry for the
+    /// same machine overwrote it.
+    func refile(_ host: UUID) {
+        guard let entry = entries[host] else { return }
+        want(entry.wanted, for: host)
+    }
+
+    /// settled returns once no filing for `host` is on its way, so a filing made after it reaches the host last.
+    func settled(_ host: UUID) async {
+        guard sending.contains(host) else { return }
+        await withCheckedContinuation { waiting[host, default: []].append($0) }
+    }
+
     /// refresh registers every host that lacks a registration for the current token or holds one due for renewal.
     func refresh() {
         guard allowed == true, let token else { return }
@@ -342,7 +356,10 @@ final class PushRegistrations {
     private func send(_ host: UUID) async {
         guard !sending.contains(host) else { return }
         sending.insert(host)
-        defer { sending.remove(host) }
+        defer {
+            sending.remove(host)
+            waiting.removeValue(forKey: host)?.forEach { $0.resume() }
+        }
         while let entry = entries[host], entry.version > entry.delivered, effects.connected(host) {
             guard await effects.file(entry.wanted, host), entries[host] != nil else { return }
             let delivered = max(entries[host]?.delivered ?? 0, entry.version)

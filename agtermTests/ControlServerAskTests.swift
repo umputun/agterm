@@ -650,6 +650,31 @@ final class ControlServerAskTests: XCTestCase {
         XCTAssertEqual(sent.alerts.map(\.session), [idle.id.uuidString.lowercased()])
     }
 
+    func testAPaneUnderAnotherDevicesLeadCoverIsNotShown() throws {
+        let session = Session(initialCwd: "/tmp")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
+        window.orderFront(nil)
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        window.contentView?.addSubview(view)
+        session.surface = view
+        defer {
+            session.surface = nil
+            window.orderOut(nil)
+        }
+        XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
+        let attachment = ZmxLeadAttachment(nonce: "cover", claim: true)
+        ZmxLeadBook.shared.begin(attachment, pane: session.paneIdentity)
+        defer { ZmxLeadBook.shared.forget(pane: session.paneIdentity) }
+
+        _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;cover:follower:1")), pane: session.paneIdentity)
+
+        XCTAssertTrue(ZmxLeadBook.shared.covered(pane: session.paneIdentity))
+        XCTAssertFalse(server.paneShown(session, pane: session.paneIdentity))
+    }
+
     private func follow(_ pane: UUID) throws {
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: false), pane: pane)
         _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: pane)

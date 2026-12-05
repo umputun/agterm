@@ -74,13 +74,19 @@ extension ControlServer {
         return (try? library.originCatalogStore(window: window.uuidString, liveActive: originLiveActive()).get()) != nil
     }
 
-    /// paneViewed is the pane drawn in a visible window while the Mac is in use: display awake, screen unlocked and
-    /// input within `macIdleLimit`.
+    /// paneViewed is the pane shown while the Mac is in use: display awake, screen unlocked and input within
+    /// `macIdleLimit`.
     func paneViewed(_ session: Session, pane: UUID) -> Bool {
+        paneShown(session, pane: pane) && Self.macInUse()
+    }
+
+    /// paneShown is the pane drawn in a visible window and not under the cover another device's lead puts on it;
+    /// the leading device's own view report counts that pane.
+    func paneShown(_ session: Session, pane: UUID) -> Bool {
         let surface = session.paneIdentity == pane ? session.surface
             : session.splitPaneIdentity == pane ? session.splitSurface : nil
         guard let view = surface as? GhosttySurfaceView, view.showsOnScreen else { return false }
-        return Self.macInUse()
+        return !ZmxLeadBook.shared.covered(pane: pane)
     }
 
     static func macInUse() -> Bool {

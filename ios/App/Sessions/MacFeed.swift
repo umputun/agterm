@@ -26,6 +26,8 @@ final class MacFeed {
         var catalog: (UUID, CatalogSnapshot, _ whole: Bool) -> Void = { _, _, _ in }
         /// removed is the windows the open stream's new window list no longer has.
         var removed: (Set<UUID>) -> Void = { _ in }
+        /// listed is every window list's windows, the first one after a launch included.
+        var listed: (Set<UUID>) -> Void = { _ in }
     }
 
     /// windows is the Mac's last window list, in its window order, kept across a lost stream.
@@ -212,6 +214,7 @@ final class MacFeed {
         windows = entries
         listed = true
         if !removed.isEmpty { events.removed(removed) }
+        events.listed(ids)
         for window in Array(catalogs.keys) where !ids.contains(window) { catalogs[window] = nil }
         cursors = cursors.filter { ids.contains($0.key) }
         unanswered = unanswered.filter { ids.contains($0.key) }

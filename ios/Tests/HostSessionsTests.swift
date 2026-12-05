@@ -386,20 +386,46 @@ struct HostSessionsTests {
         #expect(await tap.value == .list)
     }
 
-    @Test func aWindowTheMacNoLongerListsClearsItsDeliveredAlerts() async throws {
+    @Test func eachMacWindowListClearsTheDeliveredAlertsOfWindowsItNoLongerHas() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
         defer { server.stop() }
         let cleared = ClearedAlerts()
-        let (sessions, link) = try served(server, kind: .mac, alerts: DeliveredAlerts { cleared.calls.append(.init(host: $0, window: $1, kind: $2, waiting: $3)) })
+        let alerts = DeliveredAlerts(clear: { _, _, _, _ in }, unlisted: { cleared.unlisted.append(($0, $1)) })
+        let (sessions, link) = try served(server, kind: .mac, alerts: alerts)
         let open = Self.windows(2)
         link.start()
         await list(server, open)
+        #expect(await eventually { cleared.unlisted.count == 1 })
 
         server.emit(Make.text([.windows([open[0]])]))
 
-        #expect(await eventually { cleared.calls.contains { $0.window == open[1].id } })
-        let call = try #require(cleared.calls.first { $0.window == open[1].id })
-        #expect(call.host == sessions.hostID && call.kind == .mac && call.waiting.isEmpty)
+        #expect(await eventually { cleared.unlisted.count == 2 })
+        #expect(cleared.unlisted.map(\.windows) == [Set(open.map(\.id)), [open[0].id]])
+        #expect(cleared.unlisted.allSatisfy { $0.host == sessions.hostID })
+        link.suspend()
+    }
+
+    @Test func aMacChangeClearsTheDeliveredAlertsOnlyWhenTheWaitingSessionsChange() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let cleared = ClearedAlerts()
+        let (_, link) = try served(server, kind: .mac, alerts: DeliveredAlerts { cleared.calls.append(.init(host: $0, window: $1, kind: $2, waiting: $3)) })
+        let open = Self.windows(1)
+        let blocked = Make.session("build", status: .blocked)
+        link.start()
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [blocked])])
+        #expect(await eventually { cleared.calls.count == 1 })
+        var renamed = blocked.fields
+        renamed.name = "renamed"
+        var settled = renamed
+        settled.status = nil
+
+        server.emit(Make.text([.window(open[0].id, .delta(epoch: "e1", rev: 2, change: .sessionChanged(renamed))),
+                               .window(open[0].id, .delta(epoch: "e1", rev: 3, change: .sessionChanged(settled)))]))
+
+        #expect(await eventually { cleared.calls.count == 2 })
+        #expect(cleared.calls.map(\.waiting) == [[blocked.id], []])
         link.suspend()
     }
 
@@ -428,4 +454,5 @@ final class ClearedAlerts {
     }
 
     var calls: [Call] = []
+    var unlisted: [(host: UUID, windows: Set<UUID>)] = []
 }

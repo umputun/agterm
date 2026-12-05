@@ -75,4 +75,14 @@ struct PushAlertTests {
         #expect(PushAlert.settled(delivered, host: Self.host, window: nil, kind: .server, waiting: [Self.session])
                 == ["done", "other-window"])
     }
+
+    @Test func aMacWindowListNamesTheDeliveredAlertsOfItsHostsUnlistedWindows() {
+        let gone = UUID()
+        let delivered = [(id: "listed", alert: PushAlert(host: Self.host, window: Self.window, session: Self.session, pane: Self.pane)),
+                         (id: "closed", alert: PushAlert(host: Self.host, window: gone, session: Self.session, pane: Self.pane)),
+                         (id: "other-host", alert: PushAlert(host: UUID(), window: gone, session: Self.session, pane: Self.pane))]
+
+        #expect(PushAlert.unlisted(delivered, host: Self.host, windows: [Self.window]) == ["closed"])
+        #expect(PushAlert.unlisted(delivered, host: Self.host, windows: [Self.window, gone]).isEmpty)
+    }
 }
