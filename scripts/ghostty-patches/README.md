@@ -74,14 +74,19 @@ Remove the patch when `GHOSTTY_REV` lets the embedder add a link pattern, and ad
 
 ## 0005: minimum contrast against the opaque background
 
-`0005` makes `minimum-contrast` judge text against the theme background as if opaque. A translucent window
-sets `background-opacity = 0`, and `cell_text_vertex` premultiplied the global background to black, so dark
-text on a light theme turned white. Painted colors and the linear-correction input are unchanged.
-The `cell_text.v.glsl` hunk is the OpenGL twin for upstream; macOS never compiles it.
+`0005` makes `minimum-contrast` judge text against the surface background as if opaque when its opacity
+is 0. A translucent window sets `background-opacity = 0` and paints that color itself, while
+`cell_text_vertex` premultiplied it to black, so dark text on a light theme turned white.
+A session, overlay or OSC 11 color carries the saved window opacity and keeps the premultiplied check,
+because the shader cannot see the theme backing that fullscreen or Reduce Transparency paints behind it.
+Below about 0.2% saved opacity that alpha rounds to 0 too: with a dark theme, a light session background
+can then turn white text black in fullscreen or with Reduce Transparency.
+Painted colors and the linear-correction input are unchanged.
 No Zig test reaches a shader: check by eye with a light theme, a translucent window,
 `minimum-contrast = 1.5` and `printf '\e[38;5;232m232 \e[38;5;234m234\e[0m\n'`, which must stay dark.
 
-Remove the patch when `GHOSTTY_REV` judges minimum contrast against the opaque background upstream.
+Remove the patch when `GHOSTTY_REV` judges minimum contrast against a transparent background upstream.
+No upstream issue or PR is filed yet.
 
 ## Removing the last patch
 

@@ -1,38 +1,23 @@
-diff --git a/src/renderer/shaders/glsl/cell_text.v.glsl b/src/renderer/shaders/glsl/cell_text.v.glsl
---- a/src/renderer/shaders/glsl/cell_text.v.glsl
-+++ b/src/renderer/shaders/glsl/cell_text.v.glsl
-@@ -131,8 +131,12 @@
-     // change the color of the text to ensure it has enough contrast
-     // with the background.
-     if (min_contrast > 1.0f && (glyph_bools & NO_MIN_CONTRAST) == 0) {
--        // Ensure our minimum contrast
--        out_data.color = contrasted_color(min_contrast, out_data.color, out_data.bg_color);
-+        // Judge contrast against the opaque global bg: at background-opacity 0
-+        // the premultiplied one is black, whatever the theme.
-+        uvec4 u_bg_color = unpack4u8(bg_color_packed_4u8);
-+        vec4 opaque_bg = load_color(uvec4(u_bg_color.rgb, 255), true);
-+        vec4 bg = out_data.bg_color + opaque_bg * vec4(1.0 - out_data.bg_color.a);
-+        out_data.color = contrasted_color(min_contrast, out_data.color, bg);
-     }
- 
-     // Check if current position is under cursor (including wide cursor)
 diff --git a/src/renderer/shaders/shaders.metal b/src/renderer/shaders/shaders.metal
 --- a/src/renderer/shaders/shaders.metal
 +++ b/src/renderer/shaders/shaders.metal
-@@ -651,8 +651,15 @@
+@@ -651,8 +651,18 @@
    // change the color of the text to ensure it has enough contrast
    // with the background.
    if (uniforms.min_contrast > 1.0f && (in.bools & NO_MIN_CONTRAST) == 0) {
 -    // Ensure our minimum contrast
 -    out.color = contrasted_color(uniforms.min_contrast, out.color, out.bg_color);
-+    // Judge contrast against the opaque global bg: at background-opacity 0
-+    // (or a glass blur) the premultiplied one is black, whatever the theme.
-+    float4 opaque_bg = load_color(
-+      uchar4(uniforms.bg_color.rgb, 255),
-+      uniforms.use_display_p3,
-+      true
-+    );
-+    float4 bg = out.bg_color + opaque_bg * (1.0 - out.bg_color.a);
++    // A fully transparent global bg means the host paints the window
++    // background with it, so judge contrast against it as opaque rather
++    // than against the black its premultiplied value gives.
++    float4 bg = out.bg_color;
++    if (uniforms.bg_color.a == 0) {
++      bg += load_color(
++        uchar4(uniforms.bg_color.rgb, 255),
++        uniforms.use_display_p3,
++        true
++      ) * (1.0 - bg.a);
++    }
 +    out.color = contrasted_color(uniforms.min_contrast, out.color, bg);
    }
  
