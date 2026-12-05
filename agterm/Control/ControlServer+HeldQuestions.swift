@@ -36,7 +36,7 @@ extension ControlServer {
         let phones = phonePaired()
         for hold in heldBook.held {
             let session = library.store(forSession: hold.session)?.session(withID: hold.session)
-            if phones, let session, servesWindow(of: session), !paneViewed(session, pane: hold.pane) { continue }
+            if phones, let session, servesWindow(of: session), !paneInView(session, pane: hold.pane) { continue }
             heldBook.cancel(hold.ask.id)
         }
     }
@@ -47,21 +47,25 @@ extension ControlServer {
     }
 
     /// wired has `push` alert the paired phones for a pane the phone list could take over: the check a held question
-    /// passes, read from the session's store, and no other Mac attached to the session, which agterm-server counts
-    /// as a client on the pane.
+    /// passes, read from the session's store, and no attached Mac reporting the pane in view.
     func wired(_ push: PhonePush) -> PhonePush {
         push.held = heldBook
         push.windowOf = { [weak self] id in self?.library.windowID(forSession: id) }
         push.paneQuiet = { [weak self] id, pane in
-            guard let store = self?.library.store(forSession: id), let session = store.session(withID: id),
-                  (store.presentationHub?.subscriberCount(session: id) ?? 0) == 0 else { return false }
+            guard let self, let store = library.store(forSession: id), let session = store.session(withID: id),
+                  !presentationHub.viewed(session: id, pane: pane) else { return false }
             return store.mayHoldQuestion?(session, pane) == true
         }
         return push
     }
 
     func mayHoldQuestion(_ session: Session, pane: UUID) -> Bool {
-        phonePaired() && servesWindow(of: session) && !paneViewed(session, pane: pane)
+        phonePaired() && servesWindow(of: session) && !paneInView(session, pane: pane)
+    }
+
+    /// paneInView is the pane shown on this Mac in use, or reported shown by an attached Mac.
+    func paneInView(_ session: Session, pane: UUID) -> Bool {
+        paneViewed(session, pane: pane) || presentationHub.viewed(session: session.id, pane: pane)
     }
 
     /// servesWindow is whether the phone list can reach `session`: the same check a catalog subscription makes.

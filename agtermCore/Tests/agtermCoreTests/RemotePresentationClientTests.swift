@@ -64,6 +64,7 @@ struct RemotePresentationClientTests {
         var snapshots: [PresentationLinkSnapshot] = []
         var warnings: [String] = []
         var leads: Set<UUID> = []
+        var viewed: Set<UUID> = []
         var ends = 0
         var acks = 0
     }
@@ -120,6 +121,7 @@ struct RemotePresentationClientTests {
             jobProgress: { recorder.jobProgress.append($0) },
             leadDevices: { recorder.leadDevices.append($0) },
             leads: { recorder.leads },
+            viewed: { recorder.viewed },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
@@ -352,6 +354,43 @@ struct RemotePresentationClientTests {
 
     private func leadReports(_ link: Link?) -> [Set<UUID>] {
         (link?.sent ?? []).compactMap { if case .leadReport(let report) = $0.body { Set(report.leaders) } else { nil } }
+    }
+
+    private func viewReports(_ link: Link?) -> [Set<UUID>] {
+        (link?.sent ?? []).compactMap { if case .viewReport(let report) = $0.body { Set(report.panes) } else { nil } }
+    }
+
+    @Test func theViewSetIsReportedOnChangeAndRepeatedOnlyWhileAPaneIsShown() {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+        connect(client, kinds: [PresentationHub.viewReportKind])
+
+        client.tick()
+        recorder.viewed = [pane]
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(RemotePresentationClient.viewRefresh - 1)
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(1)
+        client.tick()
+        recorder.viewed = []
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(RemotePresentationClient.viewRefresh)
+        client.tick()
+
+        #expect(viewReports(transport.links.last) == [[pane], [pane], []])
+    }
+
+    @Test(arguments: [true, false])
+    func theViewSetIsReportedAtHelloOnlyToAnOriginThatTakesIt(takes: Bool) {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+        recorder.viewed = [pane]
+
+        connect(client, kinds: takes ? [PresentationHub.viewReportKind] : [])
+
+        #expect(viewReports(transport.links.last) == (takes ? [[pane]] : []))
     }
 
     @Test(arguments: [true, false])

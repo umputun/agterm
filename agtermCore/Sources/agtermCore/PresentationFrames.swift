@@ -375,6 +375,16 @@ public struct PresentationLeadReport: Codable, Equatable, Sendable {
     }
 }
 
+/// PresentationViewReport is the full set of the session's origin panes a viewer shows on a Mac in use; each report
+/// replaces the last, and the origin forgets one older than `PresentationHub.viewLife`.
+public struct PresentationViewReport: Codable, Equatable, Sendable {
+    public var panes: [UUID]
+
+    public init(panes: [UUID]) {
+        self.panes = panes
+    }
+}
+
 /// PresentationInfo is a session's local info line as the origin mirrors it. The viewer parses the source itself and
 /// runs no timer: `hideAfter` is the configured value for read-back, and the origin's expiry arrives as a clear.
 public struct PresentationInfo: Codable, Equatable, Sendable {
@@ -555,6 +565,8 @@ public struct PresentationFrame: Equatable, Sendable {
         case ended
         /// leadReport: a viewer telling the origin which of the session's panes it leads, so new work for them goes there.
         case leadReport(PresentationLeadReport)
+        /// viewReport: a viewer telling the origin which of the session's panes it shows on a Mac in use.
+        case viewReport(PresentationViewReport)
         case askRequest(PresentationAsk)
         case askResolve(PresentationAskAnswer)
         /// The presenter cannot show the ask, so the origin takes it back.
@@ -627,6 +639,7 @@ public struct PresentationFrame: Equatable, Sendable {
             case .presenterVacant: return "presenter.vacant"
             case .ended: return "ended"
             case .leadReport: return "lead.report"
+            case .viewReport: return "view.report"
             case .askRequest: return "ask.request"
             case .askResolve: return "ask.resolve"
             case .askRejected: return "ask.rejected"

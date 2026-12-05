@@ -102,6 +102,12 @@ extension AppStore {
         return Set(panes.filter { ZmxLeadBook.shared.role(pane: $0) == .leader }.compactMap { binding.remotePane(forLocal: $0) })
     }
 
+    /// originPanes maps `panes` of `session` to the origin's panes; a pane with no origin twin maps to nothing.
+    public func originPanes(_ panes: [UUID], of session: Session) -> Set<UUID> {
+        guard let binding = session.remotePresentation?.binding else { return [] }
+        return Set(panes.compactMap { binding.remotePane(forLocal: $0) })
+    }
+
     /// markSeen lowers the badge of a session the user is looking at, and asks an attached row's origin to lower its own.
     public func markSeen(_ id: UUID) {
         clearUnseen(id)

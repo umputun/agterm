@@ -17,7 +17,7 @@ extension ServerActions {
             push.held = book
             let window = catalog.id
             push.windowOf = { _ in window }
-            push.paneQuiet = { [weak self] _, pane in await self?.paneQuiet(pane) ?? false }
+            push.paneQuiet = { [weak self] session, pane in self?.paneQuiet(session: session, pane: pane) ?? false }
             store.phonePush = push
         }
         heldSweep = Task { @MainActor [weak self] in
@@ -42,11 +42,10 @@ extension ServerActions {
         }
     }
 
-    /// paneQuiet is `mayHoldQuestion` with the listing read off the main actor, for the push check that runs after a
-    /// status reply.
-    func paneQuiet(_ pane: UUID) async -> Bool {
-        let runner = panes.runner
-        return mayHold(pane: pane, listed: await Task.detached { try? runner.list() }.value)
+    /// paneQuiet is the push check: a paired phone and no attached Mac reporting `pane` in view. An attached client
+    /// alone does not count, since a Mac keeps every attached session's daemon open.
+    func paneQuiet(session: UUID, pane: UUID) -> Bool {
+        phonePaired() && !streams.presentationHub.viewed(session: session, pane: pane)
     }
 
     /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on a fresh listing.

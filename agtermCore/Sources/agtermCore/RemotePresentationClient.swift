@@ -67,6 +67,8 @@ public struct RemotePresentationEffects {
     public var leadDevices: @MainActor ([UUID: PresentationDevice]) -> Void
     /// leads is the set of the origin's panes this Mac leads, read whenever the client checks for a change.
     public var leads: @MainActor () -> Set<UUID>
+    /// viewed is the set of the origin's panes this Mac shows while in use, read at each tick.
+    public var viewed: @MainActor () -> Set<UUID>
     /// ended reports the origin removed the session for good, or, for an observer, that the origin's hello left out the
     /// companions kind; either way the client has stopped and never reconnects.
     public var ended: @MainActor () -> Void
@@ -105,6 +107,7 @@ public struct RemotePresentationEffects {
                 jobProgress: @escaping @MainActor (PresentationJobProgress) -> Void = { _ in },
                 leadDevices: @escaping @MainActor ([UUID: PresentationDevice]) -> Void = { _ in },
                 leads: @escaping @MainActor () -> Set<UUID> = { [] },
+                viewed: @escaping @MainActor () -> Set<UUID> = { [] },
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
                 warn: @escaping @MainActor (String) -> Void) {
@@ -139,6 +142,7 @@ public struct RemotePresentationEffects {
         self.jobProgress = jobProgress
         self.leadDevices = leadDevices
         self.leads = leads
+        self.viewed = viewed
         self.ended = ended
         self.acked = acked
         self.warn = warn
@@ -183,6 +187,8 @@ public final class RemotePresentationClient {
     private var originKinds: Set<String> = []
     /// sentLeads is the lead set last reported on the current link, nil until the first report.
     private var sentLeads: Set<UUID>?
+    private var sentViews: Set<UUID> = []
+    private var sentViewsAt: Date?
 
     /// observerKinds are all an observer asks for: an origin's companion membership and the session's end.
     public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind]
@@ -281,6 +287,22 @@ public final class RemotePresentationClient {
         if link == nil, let retryAt, now() >= retryAt { launch() }
         // a binding the catalog or a restore rewrote changes the set with no event of its own
         refreshLeads()
+        refreshViews()
+    }
+
+    /// viewRefresh is how often a non-empty view report is repeated, inside the origin's `PresentationHub.viewLife`.
+    static let viewRefresh: TimeInterval = 5
+
+    /// refreshViews reports the panes this Mac shows while in use to an origin that takes view reports, on a change
+    /// and again every `viewRefresh` while any is shown.
+    func refreshViews() {
+        guard !observer, let link, originKinds.contains(PresentationHub.viewReportKind) else { return }
+        let views = effects.viewed()
+        let due = sentViewsAt.map { now().timeIntervalSince($0) >= Self.viewRefresh } ?? true
+        guard views != sentViews || (!views.isEmpty && due) else { return }
+        sentViews = views
+        sentViewsAt = now()
+        send(.viewReport(PresentationViewReport(panes: views.sorted { $0.uuidString < $1.uuidString })), on: link)
     }
 
     /// Takes one line from the link opened by `launch`. One from an earlier launch is dropped.
@@ -356,6 +378,7 @@ public final class RemotePresentationClient {
             originKinds = Set(answer.kinds)
             if answer.mode == .presenter, !activeMirror { send(.presenterAcquire, on: link) }
             refreshLeads()
+            refreshViews()
         case .presenterGranted: report(.presenter)
         case .presenterRefused: report(.mirror)
         case .presenterVacant: if mode != .presenter, !activeMirror { send(.presenterAcquire, on: link) }
@@ -391,7 +414,7 @@ public final class RemotePresentationClient {
                 }
             }
         case .ack: effects.acked()
-        case .presenterAcquire, .leadReport, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
+        case .presenterAcquire, .leadReport, .viewReport, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
              .overlayClosed, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:
             break
@@ -466,6 +489,8 @@ public final class RemotePresentationClient {
         link = nil
         originKinds = []
         sentLeads = nil
+        sentViews = []
+        sentViewsAt = nil
     }
 
     private func send(_ body: PresentationFrame.Body, on link: RemotePresentationLink) {

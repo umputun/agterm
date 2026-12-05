@@ -3,7 +3,7 @@ import Foundation
 extension PresentationFrame: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, gen, rev, hello, snapshot, status, context, info, layout, hud, notify, message, mail, companions, progress, sound, ask, pick, overlay, page, respawn, link,
-             pending, lead, devices
+             pending, lead, devices, view
     }
 
     public init(from decoder: Decoder) throws {
@@ -35,6 +35,7 @@ extension PresentationFrame: Codable {
         case "ended": body = .ended
         case "lead.device": body = .leadDevices(try container.decode(PresentationLeadDevices.self, forKey: .devices))
         case "lead.report": body = .leadReport(try container.decode(PresentationLeadReport.self, forKey: .lead))
+        case "view.report": body = .viewReport(try container.decode(PresentationViewReport.self, forKey: .view))
         case "ask.request": body = .askRequest(try container.decode(PresentationAsk.self, forKey: .ask))
         case "ask.resolve": body = .askResolve(try container.decode(PresentationAskAnswer.self, forKey: .ask))
         case "ask.rejected": body = .askRejected(try container.decode(PresentationAskRef.self, forKey: .ask))
@@ -113,6 +114,7 @@ extension PresentationFrame: Codable {
         case .statusSeen(let seen): try container.encode(seen, forKey: .status)
         case .pendingChunk(let chunk): try container.encode(chunk, forKey: .pending)
         case .leadReport(let report): try container.encode(report, forKey: .lead)
+        case .viewReport(let report): try container.encode(report, forKey: .view)
         case .ping, .ack, .presenterAcquire, .presenterGranted, .presenterRefused, .presenterVacant, .ended, .unknown, .pendingCommit: break
         }
     }

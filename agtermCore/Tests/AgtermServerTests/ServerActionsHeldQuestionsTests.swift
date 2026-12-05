@@ -135,8 +135,8 @@ struct ServerActionsHeldQuestionsTests {
         var count = 0
     }
 
-    @Test(arguments: [(0, 1), (1, 0)])
-    func theQuestionHooksSequenceAlertsAPaneNoTerminalShowsOnce(clients: Int, alerts: Int) async throws {
+    @Test(arguments: [(0, false, 1), (1, false, 1), (1, true, 0)])
+    func theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce(clients: Int, viewed: Bool, alerts: Int) async throws {
         let scratch = try ServerScratch()
         let blob = try PhoneKey.parse(PhoneKeyFixture.p256).blob
         let phones = AuthorizedPhones(file: URL(fileURLWithPath: scratch.root + "/authorized_keys"))
@@ -155,6 +155,14 @@ struct ServerActionsHeldQuestionsTests {
         harness.actions.phonePaired = { true }
         harness.runner.records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: clients,
                                                    leaderPID: 100)]
+        let hub = try #require(harness.store.presentationHub)
+        let mac = MacSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try hub.subscribe(session: session.id, hello: hello, sink: mac) { PresentationSnapshot(status: nil, hud: nil) }
+        if viewed {
+            let report = PresentationViewReport(panes: [session.paneIdentity])
+            hub.receive(PresentationFrame(gen: mac.gen, rev: 0, body: .viewReport(report)), from: viewer)
+        }
 
         let ask = PendingAsk(id: UUID().uuidString, title: "deploy?", buttons: [ControlAskButton(id: "yes", label: "Yes")])
         _ = harness.actions.openAgentAsk(ask, target: session.id.uuidString, window: nil,
@@ -169,7 +177,18 @@ struct ServerActionsHeldQuestionsTests {
         let sent = await relay.alerts
         #expect(sent.count == alerts)
         #expect(sent.allSatisfy { $0.window == harness.catalog.id.uuidString.lowercased() && $0.hostName == "linux-box" })
-        #expect(sent.allSatisfy { $0.question == ask.id })
+        #expect(sent.allSatisfy { $0.question == (clients == 0 ? ask.id : nil) })
+    }
+
+    private final class MacSink: PresentationSink {
+        var gen = 0
+
+        func offer(_ frame: PresentationFrame) -> Bool {
+            if gen == 0 { gen = frame.gen }
+            return true
+        }
+
+        func close(_: PresentationHub.CloseReason) {}
     }
 }
 

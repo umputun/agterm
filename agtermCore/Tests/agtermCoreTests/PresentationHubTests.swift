@@ -190,6 +190,42 @@ struct PresentationHubTests {
         #expect(hub.subscriberCount(session: Self.session) == 1)
     }
 
+    @Test func aViewReportCountsItsPanesForViewLifeUntilAnotherReplacesIt() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        let (pane, other) = (UUID(), UUID())
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.viewReportKind], mode: .mirror)
+        let id = try hub.subscribe(session: Self.session, hello: hello, sink: sink) { Self.empty }
+        let report = { (panes: [UUID]) in
+            hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(PresentationViewReport(panes: panes))), from: id)
+        }
+
+        report([pane])
+        #expect(hub.viewed(session: Self.session, pane: pane))
+        #expect(!hub.viewed(session: Self.session, pane: other))
+        #expect(!hub.viewed(session: UUID(), pane: pane))
+        clock.now = clock.now.addingTimeInterval(PresentationHub.viewLife - 1)
+        #expect(hub.viewed(session: Self.session, pane: pane))
+        clock.now = clock.now.addingTimeInterval(1)
+        #expect(!hub.viewed(session: Self.session, pane: pane))
+        report([other])
+        #expect(hub.viewed(session: Self.session, pane: other))
+        #expect(!hub.viewed(session: Self.session, pane: pane))
+        hub.unsubscribe(id)
+        #expect(!hub.viewed(session: Self.session, pane: other))
+    }
+
+    @Test func aViewReportFromAViewerNotListingTheKindCountsForNothing() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        let pane = UUID()
+        let id = try hub.subscribe(session: Self.session, hello: Self.hello, sink: sink) { Self.empty }
+
+        hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(PresentationViewReport(panes: [pane]))), from: id)
+
+        #expect(!hub.viewed(session: Self.session, pane: pane))
+    }
+
     @Test func unsubscribeReleasesTheSubscriber() throws {
         let hub = makeHub()
         let sink = Sink()

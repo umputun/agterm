@@ -49,6 +49,9 @@ public final class PresentationHub {
         /// leads are the origin panes this viewer last reported leading; leadsAt orders its report among all viewers'.
         var leads: Set<UUID> = []
         var leadsAt = 0
+        /// views are the origin panes this viewer last reported showing, received at viewsAt.
+        var views: Set<UUID> = []
+        var viewsAt: Date?
         let device: PresentationDevice?
         /// leadDevices are the devices this viewer last accepted, from its snapshot or a lead.device frame.
         var leadDevices = PresentationLeadDevices()
@@ -88,7 +91,7 @@ public final class PresentationHub {
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
-                                        jobProgressKind, leadDeviceKind]
+                                        jobProgressKind, leadDeviceKind, viewReportKind]
                                         + pageKinds + pickKinds
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
@@ -117,6 +120,12 @@ public final class PresentationHub {
     public static let restartRespawnKind = "restart.respawn"
     /// leadReportKind is a viewer's capability of reporting the panes it leads, so new work for them is routed to it.
     public static let leadReportKind = "lead.report"
+    /// viewReportKind is a viewer's capability of reporting the panes it shows on a Mac in use, which silences phone
+    /// alerts for them.
+    public static let viewReportKind = "view.report"
+    /// viewLife is how long a view report counts; a viewer still showing panes repeats it sooner, so one that slept or
+    /// went quiet mid-report stops counting.
+    public static let viewLife: TimeInterval = 15
     /// offerIdentityKind is the capability of echoing each hand-over's `offer` in every reply about it, so a reply to an
     /// earlier offer of the same work to the same viewer is told apart. A viewer holds what an origin listing it hands
     /// over and it cannot show yet, instead of refusing it.
@@ -409,6 +418,10 @@ public final class PresentationHub {
             onLeadReport?(subscriber.session)
             scheduleOpenWork(subscriber.session)
             publishLeadDevices(session: subscriber.session)
+        case .viewReport(let report):
+            guard subscriber.kinds.contains(Self.viewReportKind) else { return }
+            subscriber.views = Set(report.panes)
+            subscriber.viewsAt = now()
         case .askResolve(let answer):
             if answer.owner == id.generation { onPresenterFrame?(subscriber.session, id.generation, frame.body) }
         case .askRejected(let ref):
@@ -475,6 +488,15 @@ public final class PresentationHub {
 
     /// isConnected is whether the stream of viewer `owner` is still up, so work it owns can still be answered.
     public func isConnected(owner: Int) -> Bool { subscribers[SubscriberID(generation: owner)] != nil }
+
+    /// viewed is whether a viewer of `session` reported showing `pane` within `viewLife`.
+    public func viewed(session: UUID, pane: UUID) -> Bool {
+        let current = now()
+        return subscribers.values.contains {
+            guard $0.session == session, $0.views.contains(pane), let at = $0.viewsAt else { return false }
+            return current.timeIntervalSince(at) < Self.viewLife
+        }
+    }
 
     /// leadReports counts the lead reports session `id`'s viewers sent.
     func leadReports(of id: UUID) -> Int { sessionLeadReports[id] ?? 0 }

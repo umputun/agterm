@@ -191,6 +191,11 @@ extension ControlServer {
                 guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return [] }
                 return store.originLeads(of: session)
             },
+            viewed: { [weak self] in
+                guard let self, let store = library.store(forSession: id), let session = store.session(withID: id) else { return [] }
+                let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
+                return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
+            },
             ended: { [weak self] in
                 guard let self else { return }
                 stopRemotePresentation(id)
