@@ -47,12 +47,14 @@ extension ControlServer {
     }
 
     /// wired has `push` alert the paired phones for a pane the phone list could take over: the check a held question
-    /// passes, read from the session's store.
+    /// passes, read from the session's store, and no other Mac attached to the session, which agterm-server counts
+    /// as a client on the pane.
     func wired(_ push: PhonePush) -> PhonePush {
         push.held = heldBook
         push.windowOf = { [weak self] id in self?.library.windowID(forSession: id) }
         push.paneQuiet = { [weak self] id, pane in
-            guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return false }
+            guard let store = self?.library.store(forSession: id), let session = store.session(withID: id),
+                  (store.presentationHub?.subscriberCount(session: id) ?? 0) == 0 else { return false }
             return store.mayHoldQuestion?(session, pane) == true
         }
         return push

@@ -61,6 +61,28 @@ struct HostsModelTests {
         link.suspend()
     }
 
+    @Test func removingAConnectedHostAsksItToStopAlertingThisPhone() async throws {
+        defer { removeKey() }
+        let model = model()
+        model.scene(.active)
+        let server = try TestSSHServer(accept: try keys(model)) {
+            TestSSHServer.Reply.redeemed($0) ?? ($0.contains("version") ? .silent : .exit(stdout: #"{"push":false}"#, status: 0))
+        }
+        defer { server.stop() }
+        let pairing = try model.pairing(code(server))
+        pairing.start()
+        #expect(await eventually { server.seen.commands.count == 2 })
+        pairing.cancel()
+        let link = try #require(await eventually { model.links.count == 1 } ? model.links[store.hosts[0].id] : nil)
+        #expect(await eventually { link.state == .connected })
+
+        try model.remove(store.hosts[0])
+
+        #expect(model.links.isEmpty && store.hosts.isEmpty)
+        #expect(await eventually { server.seen.commands.contains { $0.contains("push") && $0.contains("--clear") } })
+        #expect(await eventually { link.state == .idle })
+    }
+
     @Test func backgroundingBeforeTheHostAnswersSavesNothingAndComingBackPairs() async throws {
         defer { removeKey() }
         let model = model()

@@ -305,7 +305,7 @@ final class PushRegistrations {
         Task { await send(host) }
     }
 
-    /// forget drops a removed host's state; the host drops the phone's registration with its key.
+    /// forget drops a removed host's state; `HostsModel.remove` asks a connected host to drop its registration.
     func forget(_ host: UUID) {
         entries[host] = nil
         save()

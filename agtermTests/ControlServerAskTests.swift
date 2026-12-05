@@ -603,6 +603,43 @@ final class ControlServerAskTests: XCTestCase {
         XCTAssertEqual(alerts.first?.window, library.windowID(forSession: hidden.id)?.uuidString.lowercased())
     }
 
+    func testASessionAnotherMacHasAttachedNeverAlertsThePhone() throws {
+        server.attachPresentationHub()
+        let store = try XCTUnwrap(library.activeStore)
+        let watched = try XCTUnwrap(store.addSession(toWorkspace: store.addWorkspace(name: "push").id, cwd: "/tmp"))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mac-push-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
+        let phones = AuthorizedPhones(file: dir.appendingPathComponent("authorized_keys"))
+        try Data("restrict,pty \(key) agterm-phone:\(UUID().uuidString.lowercased()):2026-12-05:Pocket\n".utf8).write(to: phones.file)
+        let book = PhonePushBook(stateDirectory: dir.path)
+        try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
+        let sent = SentAlerts()
+        let push = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
+        let wiredQuiet = push.paneQuiet
+        var answers: [Bool] = []
+        push.paneQuiet = { session, pane in
+            let quiet = await wiredQuiet(session, pane)
+            answers.append(quiet)
+            return quiet
+        }
+        store.phonePush = push
+        store.mayHoldQuestion = { _, _ in true }
+        let sink = PresenterSink()
+        let viewer = try server.presentationHub.subscribe(
+            session: watched.id, hello: PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind], mode: .mirror),
+            sink: sink
+        ) { PresentationSnapshot(status: nil, hud: nil) }
+        defer { server.presentationHub.unsubscribe(viewer) }
+
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: watched.id)
+
+        waitUntil("the pane was judged") { !answers.isEmpty }
+        drainMainQueue()
+        XCTAssertEqual(answers, [false])
+        XCTAssertTrue(sent.alerts.isEmpty)
+    }
+
     private func follow(_ pane: UUID) throws {
         ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: false), pane: pane)
         _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: pane)

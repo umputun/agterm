@@ -96,8 +96,13 @@ final class HostsModel {
 
     /// file hands a host what it should hold for this phone's alerts; true once the host confirmed exactly that.
     private func file(_ wanted: PushRegistrations.Wanted, on id: Host.ID) async -> Bool {
+        guard let host = store.hosts.first(where: { $0.id == id }), let link = links[id] else { return false }
+        return await file(wanted, to: host, over: link)
+    }
+
+    private func file(_ wanted: PushRegistrations.Wanted, to host: Host, over link: HostLink) async -> Bool {
         let clear = wanted == .clear
-        guard let host = store.hosts.first(where: { $0.id == id }), let link = links[id], let key = try? keys().publicKeyLine,
+        guard let key = try? keys().publicKeyLine,
               let argv = try? RemoteSession.phonePushCommand(host: host.address, key: key, clear: clear) else { return false }
         var input: Data?
         if case .set(let registration, _) = wanted { input = Data(registration.registration.utf8) }
@@ -175,12 +180,18 @@ final class HostsModel {
         }
     }
 
+    /// remove forgets a host. A connected one is first asked to stop alerting this phone: the phone's key, and the
+    /// registration filed with it, stay on the host.
     func remove(_ host: Host) throws {
-        links[host.id]?.suspend()
-        sessions[host.id]?.forget()
         try store.remove(host.id)
         pushes?.forget(host.id)
-        sync()
+        sessions.removeValue(forKey: host.id)?.forget()
+        guard let link = links.removeValue(forKey: host.id) else { return }
+        guard link.state == .connected else { return link.suspend() }
+        Task {
+            _ = await file(.clear, to: host, over: link)
+            link.suspend()
+        }
     }
 
     /// sync gives every stored host a link and drops the links of removed ones.
