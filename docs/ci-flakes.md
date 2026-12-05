@@ -76,6 +76,19 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   continuously it exited in 0.32 to 0.34 s.
 - **Fix.** The test drains the pty on every poll of its wait loop and prints what it read in the stall report.
 
+### `SessionHostServerTests.fastSideEffectingClientIsNotRunAgain` and `lostReplyAfterFastCommandDoesNotRunItsPayloadAgain`
+
+- **Symptom.** `Caught error: ... The file "count" couldn't be opened because there is no such file`, both tests
+  in one run.
+- **Runs.** One local full-suite `swift test` under load (2026-12-05); both passed in five runs of the suite alone.
+- **Cause, demonstrated.** The two tests are the only ones whose fixture runs the host on the real clock, and it
+  gave `ensureTimeout` 0.3 s. When `/bin/sh` had not run its `printf` within 0.3 s, `awaitLeader` gave up and the
+  0.05 s termination grace killed the child, so the side effect the test asserts never happened.
+- **Evidence.** With `ensureTimeout` set to 0.001 s for the real clock, both tests failed with the same message
+  every run.
+- **Fix.** The real-clock fixture takes a 30 s ceiling; the fake-clock tests keep 0.3 s. A child that exits ends
+  the wait, so both tests still finish in about a second.
+
 ### `ServerStreamsTests.anAskPastItsDeadlineIsNotOfferedAndAnAnswerPastItEndsIt`
 
 - **Symptom.** `askOutcome(late.id)` is nil (`unknown ask`) where `.cancelled` was expected.
