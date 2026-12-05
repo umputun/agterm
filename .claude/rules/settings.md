@@ -56,9 +56,11 @@ paths:
   `muteOpacity` maps 0/5/10 to 0/0.4/0.8. `sidebarShiftAmount` maps the endpoints to signed +/-0.30;
   below 5 uses white, above 5 black, behind the transparent sidebar only, never the title strip/text.
 - `ghosttyConfigLines()` emits raw `key = value` with no quoting, including spaced names such as
-  `3024 Night`. It always owns and emits `mouse-scroll-multiplier` (nil = 3 for wheel and trackpad) and
-  `right-click-action` (nil/on = paste, off = ignore), overriding earlier config layers. Their Settings
-  controls map defaults back to nil; right-click changes reload surfaces.
+  `3024 Night`. It always owns and emits `mouse-scroll-multiplier` (nil = 3 for wheel and trackpad),
+  `right-click-action` (nil/on = paste, off = ignore) and `background-blur = 0`, overriding earlier config
+  layers. The first two Settings controls map defaults back to nil; right-click changes reload surfaces.
+  The blur pin has no control: the window draws its own blur, and a `macos-glass-*` value zeroes every
+  surface's background alpha even at full opacity, hiding a session's background color.
   The settings conf loads last among the top-level config sources, but `ghostty_config_load_recursive_files`
   expands `config-file` includes AFTER it, so an included value for a SCALAR key replaces what Settings
   wrote — `cursor-style`, `font-size`, `right-click-action` and the rest.
@@ -146,9 +148,10 @@ paths:
   never a mini-manual.
 - **Window translucency is one AppKit layer.** Below opacity 1, make the window non-opaque, set terminal
   color with alpha, hide `NSTitlebarBackgroundView`, and call dynamically resolved
-  `CGSSetWindowBackgroundBlurRadius`; absence is a no-op. `ghosttyConfigLines()` pins renderer opacity and
-  blur to 0. At opacity 1, restore opaque rendering. Reduce Transparency temporarily forces opaque,
-  unblurred windows/panels without changing saved settings or config.
+  `CGSSetWindowBackgroundBlurRadius`; absence is a no-op. `ghosttyConfigLines()` pins renderer opacity to
+  0, and renderer blur to 0 at every opacity. At opacity 1, restore opaque rendering.
+  Reduce Transparency temporarily forces opaque, unblurred windows/panels without changing saved settings
+  or config.
 - `ignoreReduceTransparency` (default off) exempts the WINDOW from that rule, never palettes or the switcher,
   whose system material the user never chose. `AppSettings.windowReducesTransparency` is the one rule:
   `WindowAppearance.sync` gets it resolved through `Chrome`, and the mute wash and Settings hint call it too.

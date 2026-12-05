@@ -79,10 +79,11 @@ is 0. A translucent window sets `background-opacity = 0` and paints that color i
 `cell_text_vertex` premultiplied it to black, so dark text on a light theme turned white.
 A session, overlay or OSC 11 color normally carries the saved window opacity and keeps the premultiplied
 check, because the shader cannot see the theme backing behind it.
-That alpha is 0 too at 0% saved opacity, under a `macos-glass-*` blur from the user's ghostty config, and
-after `session background clear` leaves a live OSC 11 color hidden: the check then treats the hidden color
-as opaque, so with a dark theme a light one turns white text black wherever the theme backing shows
-(fullscreen, Reduce Transparency, a floating overlay or HUD, the quick terminal, the dashboard).
+That alpha is 0 too at 0% saved opacity, under a `macos-glass-*` blur from a `config-file` include (which
+loads after the Settings pin), and after `session background clear` leaves a live OSC 11 color hidden: the
+check then treats the hidden color as opaque, so with a dark theme a light one turns white text black
+wherever the theme backing shows (fullscreen, Reduce Transparency, a floating overlay or HUD, the quick
+terminal, the dashboard).
 Painted colors and the linear-correction input are unchanged.
 No Zig test reaches a shader: check by eye with a light theme, a translucent window,
 `minimum-contrast = 1.5` and `printf '\e[38;5;232m232 \e[38;5;234m234\e[0m\n'`, which must stay dark.

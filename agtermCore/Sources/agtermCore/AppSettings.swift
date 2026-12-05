@@ -859,12 +859,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         // mode 12 able to drive the blink.
         if let cursorBlink { lines.append("cursor-style-blink = \(cursorBlink)") }
         // a translucent window composites its tint at the AppKit level, so the renderer must draw fully
-        // transparent or the surface and the window stack two tints. at full opacity (or unset) these are
+        // transparent or the surface and the window stack two tints. at full opacity (or unset) it is
         // omitted and ghostty paints its own background.
-        if let backgroundOpacity, backgroundOpacity < 1 {
-            lines.append("background-opacity = 0")
-            lines.append("background-blur = 0")
-        }
+        if let backgroundOpacity, backgroundOpacity < 1 { lines.append("background-opacity = 0") }
+        // always 0: the window draws its own blur, and a `macos-glass-*` value from an earlier layer would
+        // zero the surface alpha even at full opacity, hiding a session's background color.
+        lines.append("background-blur = 0")
         // always emitted (nil = agterm's 3), so the default speed wins over ghostty's per-device defaults
         // (discrete 3 / precision 1). a bare value sets both the wheel and the trackpad.
         lines.append("mouse-scroll-multiplier = \(Self.format(mouseScrollMultiplier ?? 3))")

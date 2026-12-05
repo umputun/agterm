@@ -2095,7 +2095,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <li>ghostty's defaults.</li>
 <li><code>~/.config/ghostty/config</code>, your global Ghostty config. <strong>Off by default</strong>, so a config written for the standalone Ghostty.app never silently changes agterm. Turn on <strong>Settings ▸ General ▸ Use my global Ghostty config</strong> to fold it in.</li>
 <li><code>&lt;config dir&gt;/ghostty.conf</code> (default <code>~/.config/agterm/ghostty.conf</code>). Always loaded, and read only by agterm.</li>
-<li>agterm's Settings, which win. They set <code>font-family</code>, <code>font-size</code>, <code>theme</code>, <code>background-opacity</code>, <code>background-blur</code>, <code>mouse-scroll-multiplier</code> and <code>right-click-action</code>; the last two are set even when their controls are at the defaults.</li>
+<li>agterm's Settings, which win. They set <code>font-family</code>, <code>font-size</code>, <code>theme</code>, <code>background-opacity</code>, <code>background-blur</code>, <code>mouse-scroll-multiplier</code> and <code>right-click-action</code>; the last three are set even when their controls are at the defaults. <code>background-blur</code> is always 0, because agterm blurs the window itself, so a ghostty blur or <code>macos-glass-*</code> value has no effect.</li>
 </ol>
 <h3 id="ghostty-conf">ghostty.conf</h3>
 <p>This is the place to customize the terminal. It sits next to <code>keymap.conf</code> and works the same way: a fully commented starter file is written on first launch, so a fresh one changes nothing.</p>
