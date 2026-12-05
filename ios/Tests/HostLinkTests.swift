@@ -151,6 +151,20 @@ struct HostLinkTests {
         link.suspend()
     }
 
+    @Test func aRunHandsItsInputToTheCommand() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: #"{"push":true}"#, status: 0) }
+        defer { server.stop() }
+        let link = link(server)
+        link.start()
+        #expect(await eventually { link.state == .connected })
+
+        let result = await link.run(Self.argv("file"), deadline: 15, stdin: Data("registration".utf8))
+
+        #expect(result.status == 0 && result.stdout == #"{"push":true}"#)
+        #expect(await eventually { String(decoding: server.seen.stdin, as: UTF8.self) == "registration" })
+        link.suspend()
+    }
+
     @Test func aRunPastItsDeadlineReturnsNoOutput() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .silent }
         defer { server.stop() }

@@ -21,12 +21,12 @@ struct HostSessionsTests {
         { command in command.contains("version") ? .exit(stdout: version, status: 0) : .stream }
     }
 
-    private func served(_ server: TestSSHServer, kind: Host.Kind?) throws -> (HostSessions, HostLink) {
+    private func served(_ server: TestSSHServer, kind: Host.Kind?, alerts: DeliveredAlerts = .none) throws -> (HostSessions, HostLink) {
         let host = Host(name: "studio", address: "127.0.0.1", port: server.port, user: "me",
                         hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: kind)
         try store.add(host)
         let link = HostLink(host: host, keys: keys, timing: LinkTiming(sleep: sleep.sleep))
-        let sessions = HostSessions(hostID: host.id, link: link, store: store, folds: folds, sleep: sleep.sleep)
+        let sessions = HostSessions(hostID: host.id, link: link, store: store, folds: folds, sleep: sleep.sleep, alerts: alerts)
         link.onConnected = { sessions.connected() }
         return (sessions, link)
     }
@@ -344,4 +344,88 @@ struct HostSessionsTests {
     func anAnswersReplyIsReadFromTheHostsJSON(status: Int32, stdout: String, reply: HostSessions.QuestionReply) {
         #expect(HostSessions.questionReply(status: status, stdout: stdout) == reply)
     }
+
+    @Test func aTappedAlertWaitsForAFreshCatalogThenLandsOnItsSession() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(1)
+        let waiting = Make.session("build", status: .blocked)
+        link.start()
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [waiting])])
+
+        async let target = sessions.target(of: PushAlert(host: sessions.hostID, window: open[0].id, session: waiting.id, pane: UUID()))
+        await answer(server, open[0], ask: 2, [Make.workspace("w", [waiting])])
+
+        #expect(await target == .session)
+        link.suspend()
+    }
+
+    @Test func aTappedAlertOnAHostThatNeverSaysWhatItServesStaysOnTheListOnceItsWaitEnds() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let (sessions, _) = try served(server, kind: nil)
+
+        async let target = sessions.target(of: PushAlert(host: sessions.hostID, window: UUID(), session: UUID(), pane: UUID()))
+        #expect(await eventually { sleep.pending.contains(HostSessions.tapWait) })
+        sleep.fire(HostSessions.tapWait)
+
+        #expect(await target == .list)
+    }
+
+    @Test func aCancelledTapStopsWaitingAndAnswersTheList() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let (sessions, _) = try served(server, kind: nil)
+
+        let tap = Task { await sessions.target(of: PushAlert(host: sessions.hostID, window: UUID(), session: UUID(), pane: UUID())) }
+        #expect(await eventually { sleep.pending.contains(HostSessions.tapWait) })
+        tap.cancel()
+
+        #expect(await tap.value == .list)
+    }
+
+    @Test func aWindowTheMacNoLongerListsClearsItsDeliveredAlerts() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
+        defer { server.stop() }
+        let cleared = ClearedAlerts()
+        let (sessions, link) = try served(server, kind: .mac, alerts: DeliveredAlerts { cleared.calls.append(.init(host: $0, window: $1, kind: $2, waiting: $3)) })
+        let open = Self.windows(2)
+        link.start()
+        await list(server, open)
+
+        server.emit(Make.text([.windows([open[0]])]))
+
+        #expect(await eventually { cleared.calls.contains { $0.window == open[1].id } })
+        let call = try #require(cleared.calls.first { $0.window == open[1].id })
+        #expect(call.host == sessions.hostID && call.kind == .mac && call.waiting.isEmpty)
+        link.suspend()
+    }
+
+    @Test func aWholeSnapshotClearsTheDeliveredAlertsOfSessionsNoLongerWaiting() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.serverVersion))
+        defer { server.stop() }
+        let cleared = ClearedAlerts()
+        let (sessions, link) = try served(server, kind: .server, alerts: DeliveredAlerts { cleared.calls.append(.init(host: $0, window: $1, kind: $2, waiting: $3)) })
+        let blocked = Make.session("blocked", status: .blocked)
+
+        link.start()
+        #expect(await eventually { server.streamsOpened == 1 })
+        server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", [blocked, Make.session("done", status: .completed)])]))]))
+
+        #expect(await eventually { !cleared.calls.isEmpty })
+        let call = try #require(cleared.calls.last)
+        #expect(call.host == sessions.hostID && call.window == nil && call.kind == .server && call.waiting == [blocked.id])
+        link.suspend()
+    }
+}
+
+@MainActor
+final class ClearedAlerts {
+    struct Call {
+        let host: UUID, window: UUID?, kind: Host.Kind, waiting: Set<UUID>
+    }
+
+    var calls: [Call] = []
 }

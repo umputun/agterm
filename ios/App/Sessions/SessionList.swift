@@ -124,6 +124,11 @@ struct SessionList: Equatable {
         return rows
     }
 
+    /// row is `session` as a top-level row of the catalog of `window`.
+    static func row(_ session: CatalogSession, window: UUID?) -> Row {
+        row(session, depth: 0, window: window)
+    }
+
     private static func row(_ session: CatalogSession, depth: Int, window: UUID?) -> Row {
         let fields = session.fields
         return Row(id: fields.id, name: fields.name, context: nonEmpty(fields.context), status: fields.status,

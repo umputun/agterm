@@ -36,7 +36,18 @@ targets:
         product: NIOSSH
       - framework: ghostty-vt.xcframework
         embed: false
+    entitlements:
+      path: App/agtermiOS.entitlements
+      properties:
+        aps-environment: $(APS_ENVIRONMENT)
+        com.apple.developer.devicecheck.appattest-environment: $(APS_ENVIRONMENT)
     settings:
+      configs:
+        # the relay accepts only production attestations; a Debug build is checked with simctl push
+        Debug:
+          APS_ENVIRONMENT: development
+        Release:
+          APS_ENVIRONMENT: production
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.umputun.agterm.iphone
         PRODUCT_NAME: agterm

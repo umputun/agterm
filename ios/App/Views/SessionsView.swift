@@ -7,7 +7,8 @@ struct SessionsView: View {
     let host: Host
     let link: HostLink
     let sessions: HostSessions
-    @State private var shown: PaneSession?
+    /// show pushes an opened pane.
+    let show: (PaneSession) -> Void
     @State private var asked: SessionList.Row?
     /// within is the recent filter's span in minutes, nil while the list shows every session.
     @State private var within: Int?
@@ -42,13 +43,29 @@ struct SessionsView: View {
             }
         }
         .refreshable { sessions.reload() }
-        .navigationDestination(item: $shown) { PaneView(pane: $0, sessions: sessions) }
+        .task(id: sessions.alert) { await route() }
         .sheet(item: $asked) { row in
             if let question = row.question {
                 QuestionSheet(name: row.name, question: question, source: sessions.question(for: row.id, window: row.window),
                               answer: { await sessions.answerQuestion($0, pane: $1) },
-                              openSession: { shown = sessions.openPane(row.id, window: row.window, pane: question.pane) })
+                              openSession: { open(row.id, window: row.window, pane: question.pane) })
             }
+        }
+    }
+
+    /// route takes a tapped alert to its question sheet or its session once the catalog is fresh.
+    private func route() async {
+        guard let alert = sessions.alert else { return }
+        let target = await sessions.target(of: alert)
+        guard sessions.alert == alert else { return }
+        sessions.alert = nil
+        guard !Task.isCancelled else { return }
+        switch target {
+        case .question(let row): asked = row
+        case .session:
+            guard let kind = sessions.kind else { return }
+            open(alert.session, window: alert.catalogWindow(kind), pane: alert.pane)
+        case .list: break
         }
     }
 
@@ -117,7 +134,12 @@ struct SessionsView: View {
     }
 
     private func open(_ row: SessionList.Row) {
-        shown = sessions.openPane(row.id, window: row.window, pane: row.question?.pane)
+        open(row.id, window: row.window, pane: row.question?.pane)
+    }
+
+    private func open(_ id: UUID, window: UUID?, pane: UUID?) {
+        asked = nil
+        if let opened = sessions.openPane(id, window: window, pane: pane) { show(opened) }
     }
 
     /// banner says why a list on screen is dimmed while it is being reached again; a refusal or a stopped link is not that.

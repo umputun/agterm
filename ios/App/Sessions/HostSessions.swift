@@ -36,6 +36,8 @@ final class HostSessions {
 
     /// lookupDeadline bounds the wait for a fresh catalog after an attach exited.
     static let lookupDeadline: TimeInterval = 5
+    /// tapWait bounds a tapped alert's wait for the host's catalog.
+    static let tapWait: TimeInterval = 15
 
     let hostID: Host.ID
     private(set) var kind: Host.Kind?
@@ -45,6 +47,8 @@ final class HostSessions {
     var notice: String?
     /// foldedWindows are the collapsed window blocks of a Mac with more than one window.
     private(set) var foldedWindows: Set<UUID> = []
+    /// alert is a tapped notification the host's list routes once its catalog is fresh.
+    var alert: PushAlert?
 
     private var blocked: Availability?
     private var server: CatalogFeed?
@@ -55,17 +59,20 @@ final class HostSessions {
     @ObservationIgnored private let store: HostStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let sleep: RemoteCatalogClient.Sleep
+    @ObservationIgnored private let alerts: DeliveredAlerts
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var waiters: [UUID?: [(session: UUID, answer: Once<CatalogLookup>)]] = [:]
     @ObservationIgnored private var switching: Task<Void, Never>?
 
     init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
-         sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) }) {
+         sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) },
+         alerts: DeliveredAlerts = .live) {
         self.hostID = hostID
         self.link = link
         self.store = store
         defaults = folds
         self.sleep = sleep
+        self.alerts = alerts
         kind = store.hosts.first { $0.id == hostID }?.kind
         foldedWindows = loadFolds(Self.windowsKey)
     }
@@ -248,6 +255,38 @@ final class HostSessions {
         return answer ?? .unknown
     }
 
+    /// target waits for the catalog listing `alert`'s session, then reads where a tap on it lands; a host that never
+    /// says what it serves, or a catalog that never comes, leaves the tap on the list.
+    func target(of alert: PushAlert) async -> PushAlert.Target {
+        let answer = Once<PushAlert.Target>()
+        let search = Task { answer.fire(await search(alert)) }
+        let timer = Task { [sleep] in
+            await sleep(Self.tapWait)
+            answer.fire(.list)
+        }
+        // a cancelled tap ends the timer early, which answers the list at once
+        let target = await withTaskCancellationHandler { await answer.wait() ?? .list } onCancel: { timer.cancel() }
+        search.cancel()
+        timer.cancel()
+        return target
+    }
+
+    private func search(_ alert: PushAlert) async -> PushAlert.Target {
+        while !Task.isCancelled {
+            if let kind {
+                let window = alert.catalogWindow(kind)
+                let found = await lookup(alert.session, window: window, fresh: true)
+                switch found {
+                case .found(let session): return alert.target(SessionList.row(session, window: window))
+                case .missing: return .list
+                case .unknown: break
+                }
+            }
+            await sleep(0.2)
+        }
+        return .list
+    }
+
     private static func lookup(_ id: UUID, in snapshot: CatalogSnapshot) -> CatalogLookup {
         session(id, in: snapshot).map(CatalogLookup.found) ?? .missing
     }
@@ -354,12 +393,15 @@ final class HostSessions {
         guard whole else { return }
         for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.answer.fire(Self.lookup(waiter.session, in: snapshot)) }
         prune(window, snapshot)
+        if let kind { alerts.clear(hostID, window, kind, Set(SessionList.build(snapshot, window: window).needsYou.map(\.id))) }
     }
 
-    /// removed answers the lookups waiting on windows a Mac no longer lists: their sessions are gone with them.
+    /// removed answers the lookups waiting on windows a Mac no longer lists, and clears their delivered alerts: their
+    /// sessions are gone with them.
     private func removed(_ windows: Set<UUID>) {
         for window in windows {
             for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.answer.fire(.missing) }
+            alerts.clear(hostID, window, .mac, [])
         }
     }
 

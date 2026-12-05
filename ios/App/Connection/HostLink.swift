@@ -99,20 +99,20 @@ final class HostLink {
     }
 
     /// run is the catalog client's runner: one command to its end within the run deadline, or `-1` with no output.
-    func run(_ argv: [String]) async -> (status: Int32, stdout: String) {
-        await run(argv, deadline: timing.run)
+    func run(_ argv: [String], stdin: Data? = nil) async -> (status: Int32, stdout: String) {
+        await run(argv, deadline: timing.run, stdin: stdin)
     }
 
     /// run runs one command, its deadline covering the wait for a slot, the channel open and the reply. A command whose
-    /// task is cancelled before it is sent never runs.
-    func run(_ argv: [String], deadline: TimeInterval) async -> (status: Int32, stdout: String) {
+    /// task is cancelled before it is sent never runs. `stdin` is the command's whole input.
+    func run(_ argv: [String], deadline: TimeInterval, stdin: Data? = nil) async -> (status: Int32, stdout: String) {
         guard let command = RemoteCommand(argv: argv), let parent else { return (-1, "") }
         let budget = budget
         do {
             return try await Deadline.bounded(deadline, sleep: timing.sleep, error: .timedOut("run")) {
                 guard await budget.queueOneShot() else { throw LinkError.closed("no slot") }
                 do {
-                    let result = try await parent.run(command)
+                    let result = try await parent.run(command, stdin: stdin)
                     await budget.release(.oneShot)
                     return result
                 } catch {

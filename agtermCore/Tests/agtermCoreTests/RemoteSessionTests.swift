@@ -86,6 +86,7 @@ struct RemoteSessionTests {
                      try RemoteSession.catalogCommand(host: host, controlPath: pool),
                      try RemoteSession.pageServeCommand(host: host, token: "t1", controlPath: pool),
                      try RemoteSession.pasteReceiveCommand(host: host, controlPath: pool),
+                     try RemoteSession.phonePushCommand(host: host, key: "ecdsa-sha2-nistp256 AAAA", clear: false, controlPath: pool),
                      try RemoteSession.controlCommand(host: host, arguments: ["version"], controlPath: pool),
                      try RemoteSession.probeCommand(host: host, controlPath: pool)]
         let terminals = [try RemoteSession.runJobCommand(host: host, job: "j1", controlPath: pool),
@@ -262,6 +263,19 @@ struct RemoteSessionTests {
 
     @Test func pageServeRefusesAnInvalidHost() {
         #expect(throws: (any Error).self) { try RemoteSession.pageServeCommand(host: "-oProxyCommand=x", token: "t1") }
+    }
+
+    @Test func phonePushCarriesTheKeyLineAsOneArgumentToTheInstalledCli() throws {
+        let fake = try FakeRemote()
+        defer { fake.cleanUp() }
+        try fake.installAgtermctl(exitCodes: [0, 0])
+        let key = "ecdsa-sha2-nistp256 AAAA'b $(x) iphone"
+
+        _ = try fake.runRemote(try RemoteSession.phonePushCommand(host: "buildbox", key: key, clear: false))
+        _ = try fake.runRemote(try RemoteSession.phonePushCommand(host: "buildbox", key: key, clear: true))
+
+        #expect(try fake.calls() == [["phone", "push", "--key", key], ["phone", "push", "--key", key, "--clear"]])
+        #expect(throws: (any Error).self) { try RemoteSession.phonePushCommand(host: "-oProxyCommand=x", key: key, clear: false) }
     }
 
     @Test func pasteReceiveUsesPlainStdioAndReachesTheInstalledCli() throws {

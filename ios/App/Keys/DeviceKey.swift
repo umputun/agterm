@@ -80,8 +80,9 @@ struct KeychainError: Error, Equatable {
 
 /// Keychain keeps one item for this device only. A Secure Enclave key's stored form is an encrypted reference that only
 /// this phone's Secure Enclave can use.
-private struct Keychain {
+struct Keychain {
     let service: String
+    var account = "p256"
 
     func read() throws -> Data? {
         var result: CFTypeRef?
@@ -98,7 +99,18 @@ private struct Keychain {
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }
 
+    /// write replaces the item, or adds it when there is none.
+    func write(_ data: Data) throws {
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound { return try add(data) }
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
+    }
+
+    func delete() {
+        SecItemDelete(query as CFDictionary)
+    }
+
     private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "p256"]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 }

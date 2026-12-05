@@ -4,12 +4,18 @@ import SwiftUI
 struct HostsView: View {
     let model: HostsModel
     @State private var adding = false
-    @State private var mismatch: Host?
-    @State private var opened: Host?
+    @State private var path: [Route] = []
     @State private var failure: String?
 
+    /// Route is a screen pushed over the host list.
+    enum Route: Hashable {
+        case host(Host.ID)
+        case mismatch(Host.ID)
+        case pane(Host.ID, PaneSession)
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     ForEach(model.store.hosts) { host in
@@ -34,28 +40,62 @@ struct HostsView: View {
             .sheet(isPresented: $adding) {
                 AddHostView(model: model) { adding = false }
             }
-            .navigationDestination(item: $opened) { host in
-                if let link = model.links[host.id], let sessions = model.sessions[host.id] {
-                    SessionsView(host: host, link: link, sessions: sessions)
-                }
+            .navigationDestination(for: Route.self) { destination($0) }
+            .onChange(of: path) { _, path in
+                guard case .pane(let host, let pane)? = path.last else { return model.showing = nil }
+                model.showing = (host, pane.sessionID)
             }
-            .navigationDestination(item: $mismatch) { host in
-                HostKeyMismatchView(host: host, link: model.links[host.id]) {
-                    remove(host)
-                    mismatch = nil
-                }
+            .onChange(of: model.opening, initial: true) { _, id in
+                guard let id else { return }
+                model.opening = nil
+                guard model.store.hosts.contains(where: { $0.id == id }) else { return }
+                adding = false
+                // the alert's pane follows within a moment, and a host push still animating then takes it back when it ends
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) { path = [.host(id)] }
             }
         }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: Route) -> some View {
+        switch route {
+        case .host(let id):
+            if let host = host(id), let link = model.links[id], let sessions = model.sessions[id] {
+                SessionsView(host: host, link: link, sessions: sessions) { show($0, on: id) }
+            }
+        case .mismatch(let id):
+            if let host = host(id) {
+                HostKeyMismatchView(host: host, link: model.links[id]) {
+                    remove(host)
+                    path.removeAll { $0 == route }
+                }
+            }
+        case .pane(let id, let pane):
+            if let sessions = model.sessions[id] { PaneView(pane: pane, sessions: sessions) }
+        }
+    }
+
+    /// show pushes a pane over its host's list, only while that list is the screen under it.
+    private func show(_ pane: PaneSession, on id: Host.ID) {
+        guard path.first == .host(id) else { return }
+        let next: [Route] = [.host(id), .pane(id, pane)]
+        if path != next { path = next }
+    }
+
+    private func host(_ id: Host.ID) -> Host? {
+        model.store.hosts.first { $0.id == id }
     }
 
     private func tapped(_ host: Host, _ link: HostLink) {
         switch link.state {
         case .stopped(.hostKeyChanged):
-            mismatch = host
+            path.append(.mismatch(host.id))
         case .stopped, .unreachable:
             link.retry()
         case .idle, .connecting, .connected, .reconnecting:
-            opened = host
+            path.append(.host(host.id))
         }
     }
 

@@ -240,23 +240,23 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 - Modify: `ios/project.yml` (entitlement), `ios/App/Hosts/Pairing.swift`, the app entry and connection code
 - Create: `ios/App/Hosts/PushRegistration.swift`, `ios/Tests/PushRegistrationTests.swift`
 
-- [ ] ask for notification permission right after the first host is added
-- [ ] App Attest: generate and attest a key once per install, keep the key id and credential in the keychain, sign
+- [x] ask for notification permission right after the first host is added
+- [x] App Attest: generate and attest a key once per install, keep the key id and credential in the keychain, sign
       each `/register` with an assertion over the exact `clientData` bytes it sends. One enrollment in flight, shared by all hosts. A timeout, 429 or 5xx is
       retried with the same key; Apple's `serverUnavailable` is retried with the same key and client-data hash; an
       attestation already obtained is re-sent after a lost relay reply while its challenge is valid. Only a refused
       key (`invalidKey`, or the relay rejecting the attestation) is replaced. An unsupported device has no push and
       everything else works.
-- [ ] a wanted state per host (registration or clear), changed on host add, token change, permission change seen at
+- [x] a wanted state per host (registration or clear), changed on host add, token change, permission change seen at
       launch or foreground, and nearing expiry; delivered with `phone push` on the next connected link to that host and
       sent serially per host, a confirmation acknowledging only the exact update sent
-- [ ] tap: connect, wait for a fresh catalog, open the question sheet for an unresolved hold, the session for a blocked
+- [x] tap: connect, wait for a fresh catalog, open the question sheet for an unresolved hold, the session for a blocked
       pane, stay on the list when the target ended or the host was removed
-- [ ] on each fresh catalog remove delivered alerts whose item no longer applies
-- [ ] show the notification and the tap result on the simulator (`xcrun simctl push`) to Eugene before writing tests
-- [ ] tests: the shared `clientData` byte fixture hashes to the relay's expected value; enrollment with a stub relay
+- [x] on each fresh catalog remove delivered alerts whose item no longer applies
+- [x] show the notification and the tap result on the simulator (`xcrun simctl push`) to Eugene before writing tests
+- [x] tests: the shared `clientData` byte fixture hashes to the relay's expected value; enrollment with a stub relay
       and host, each trigger, a host offline at the change gets it on next connect, a clear recorded while a set is in flight stays pending, tap routing for each target state (a question-less alert on a session that now holds a question included), alert cleanup
-- [ ] run `make test-ios` - must pass before task 5
+- [x] run `make test-ios` - must pass before task 5
 
 ### Task 5: Docs, verification and close
 - [ ] `site/docs.html` phone section: notifications, what they say, what leaves the network, how to turn them off

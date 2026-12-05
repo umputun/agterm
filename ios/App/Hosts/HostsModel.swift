@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// HostsModel ties the host store to one live link per host and follows the app between foreground and background.
 @MainActor
@@ -11,6 +12,10 @@ final class HostsModel {
     let store: HostStore
     private(set) var links: [Host.ID: HostLink] = [:]
     private(set) var sessions: [Host.ID: HostSessions] = [:]
+    /// opening is the host a tapped alert opens; the host list shows it and clears it.
+    var opening: Host.ID?
+    /// showing is the session whose terminal is on screen, kept by the host list.
+    @ObservationIgnored var showing: (host: Host.ID, session: UUID)?
 
     @ObservationIgnored private var keySource: DeviceKeySource?
     @ObservationIgnored private weak var enrolling: Pairing?
@@ -18,17 +23,87 @@ final class HostsModel {
     @ObservationIgnored private var sceneChanges = 0
     @ObservationIgnored private let loadKey: () throws -> DeviceKey
     @ObservationIgnored private let holdBackground: BackgroundHold
+    @ObservationIgnored private let notifications: Notifications
+    @ObservationIgnored private var pushes: PushRegistrations?
 
     /// BackgroundHold runs work after the app left the screen, then `finish` once the work ended or the time ran out.
     typealias BackgroundHold = @MainActor (_ work: @escaping @MainActor () async -> Void,
                                            _ finish: @escaping @MainActor () -> Void) -> Void
 
+    /// Notifications is iOS's side of alerts: what the user allowed (nil while undecided), the prompt, and asking APNs
+    /// for this phone's token.
+    struct Notifications {
+        var allowed: @MainActor () async -> Bool?
+        var ask: @MainActor () async -> Bool
+        var register: @MainActor () -> Void
+
+        static let live = Notifications(
+            allowed: {
+                switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+                case .notDetermined: nil
+                case .denied: false
+                default: true
+                }
+            },
+            ask: { (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true },
+            register: { UIApplication.shared.registerForRemoteNotifications() })
+    }
+
     init(store: HostStore, loadKey: @escaping () throws -> DeviceKey = { try DeviceKey.loadOrCreate() },
-         holdBackground: @escaping BackgroundHold = HostsModel.backgroundTask) {
+         holdBackground: @escaping BackgroundHold = HostsModel.backgroundTask, notifications: Notifications = .live,
+         enrollment: PushEnrollment = PushEnrollment(), pushKeychain: Keychain? = nil) {
         self.store = store
         self.loadKey = loadKey
         self.holdBackground = holdBackground
+        self.notifications = notifications
+        let effects = PushRegistrations.Effects(
+            hosts: { [store] in store.hosts.map(\.id) },
+            register: { token, host in await enrollment.register(token: token, host: host) },
+            connected: { [weak self] id in self?.links[id]?.state == .connected },
+            file: { [weak self] wanted, id in await self?.file(wanted, on: id) ?? false })
+        pushes = pushKeychain.map { PushRegistrations(effects: effects, keychain: $0) } ?? PushRegistrations(effects: effects)
         sync()
+    }
+
+    /// banners tells whether an alert arriving while the app is open shows: not for the terminal already on screen.
+    func banners(_ alert: PushAlert) -> Bool {
+        showing?.host != alert.host || showing?.session != alert.session
+    }
+
+    /// open routes a tapped alert to its host's list; an alert for a removed host leaves the app where it is.
+    func open(_ alert: PushAlert) {
+        guard let served = sessions[alert.host] else { return }
+        served.alert = alert
+        opening = alert.host
+    }
+
+    /// alerts follows what the user allowed: undecided with a host paired asks, allowed gets this phone's token, and a
+    /// refusal clears every host's registration.
+    func alerts() {
+        Task {
+            var allowed = await notifications.allowed()
+            if allowed == nil, !store.hosts.isEmpty { allowed = await notifications.ask() }
+            guard let allowed else { return }
+            pushes?.permitted(allowed)
+            if allowed { notifications.register() }
+        }
+    }
+
+    /// received takes the APNs token for this phone, which iOS hands over after each registration.
+    func received(token: Data) {
+        pushes?.received(token.map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// file hands a host what it should hold for this phone's alerts; true once the host confirmed exactly that.
+    private func file(_ wanted: PushRegistrations.Wanted, on id: Host.ID) async -> Bool {
+        let clear = wanted == .clear
+        guard let host = store.hosts.first(where: { $0.id == id }), let link = links[id], let key = try? keys().publicKeyLine,
+              let argv = try? RemoteSession.phonePushCommand(host: host.address, key: key, clear: clear) else { return false }
+        var input: Data?
+        if case .set(let registration, _) = wanted { input = Data(registration.registration.utf8) }
+        let reply = await link.run(argv, stdin: input)
+        let confirmed = clear ? #"{"push":false}"# : #"{"push":true}"#
+        return reply.status == 0 && reply.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == confirmed
     }
 
     /// deviceKey returns this iPhone's key, creating it the first time it is shown.
@@ -38,7 +113,10 @@ final class HostsModel {
 
     /// pairing makes the one pairing the app runs at a time; the scene suspends and resumes it with the links.
     func pairing(_ code: PairingCode) throws -> Pairing {
-        let pairing = Pairing(code: code, store: store, keys: try keys(), deviceName: UIDevice.current.name) { [weak self] in self?.sync() }
+        let pairing = Pairing(code: code, store: store, keys: try keys(), deviceName: UIDevice.current.name) { [weak self] in
+            self?.sync()
+            self?.alerts()
+        }
         enrolling = pairing
         return pairing
     }
@@ -51,6 +129,7 @@ final class HostsModel {
         case .active:
             foreground = true
             sceneChanges += 1
+            alerts()
             for link in links.values { link.start() }
             enrolling?.resume()
             for pane in sessions.values.compactMap(\.pane) { Task { await pane.resume() } }
@@ -100,6 +179,7 @@ final class HostsModel {
         links[host.id]?.suspend()
         sessions[host.id]?.forget()
         try store.remove(host.id)
+        pushes?.forget(host.id)
         sync()
     }
 
@@ -116,7 +196,10 @@ final class HostsModel {
             let store = store
             let link = HostLink(host: host, keys: keys) { seen in try? store.update(host.id) { $0.lastSeen = seen } }
             let served = HostSessions(hostID: host.id, link: link, store: store)
-            link.onConnected = { [weak served] in served?.connected() }
+            link.onConnected = { [weak served, weak self] in
+                served?.connected()
+                self?.pushes?.connected(host.id)
+            }
             links[host.id] = link
             sessions[host.id] = served
             if foreground { link.start() }

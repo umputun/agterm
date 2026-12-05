@@ -103,6 +103,17 @@ public enum RemoteSession {
         return sshArguments(host: host, connectTimeout: connectTimeout, interactive: false, controlPath: controlPath) + [remote]
     }
 
+    /// phonePushCommand runs the far side's `agtermctl phone push`, which files the registration it reads on plain ssh
+    /// stdin under the phone's `key`, or drops the key's registration with `clear`.
+    public static func phonePushCommand(host: String, key: String, clear: Bool, connectTimeout: Int = 5,
+                                        controlPath: String? = nil) throws -> [String] {
+        try validate(host: host)
+        let arguments = ["phone", "push", "--key", key] + (clear ? ["--clear"] : [])
+        let chain = cliPathPrefix + " && exec agtermctl " + CommandRestore.shellQuotedLine(arguments)
+        let remote = ["/bin/sh", "-c", chain].map(CommandRestore.accountShellQuoted).joined(separator: " ")
+        return sshArguments(host: host, connectTimeout: connectTimeout, interactive: false, controlPath: controlPath) + [remote]
+    }
+
     /// forwardCommand is a forward of its own for a row with no pooled master: ControlMaster and ControlPath are
     /// switched off over any ssh_config, so the listener lives in this process and ends with it. It takes the pane
     /// attach's keepalive, or a half-open link would leave it running with the page's port dead.

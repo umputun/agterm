@@ -11,6 +11,7 @@ struct HostsModelTests {
     let service = "com.umputun.agterm.ios.tests.\(UUID().uuidString)"
     let invite = Curve25519.Signing.PrivateKey()
     let store = HostStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString).json"))
+    let asked = Counter()
 
     private func model(holdBackground: @escaping HostsModel.BackgroundHold = { work, finish in
         Task { @MainActor in
@@ -18,7 +19,9 @@ struct HostsModelTests {
             finish()
         }
     }) -> HostsModel {
-        HostsModel(store: store, loadKey: { [service] in try DeviceKey.loadOrCreate(service: service) }, holdBackground: holdBackground)
+        HostsModel(store: store, loadKey: { [service] in try DeviceKey.loadOrCreate(service: service) }, holdBackground: holdBackground,
+                   notifications: .init(allowed: { nil }, ask: { [asked] in asked.count += 1; return false }, register: {}),
+                   pushKeychain: Keychain(service: service, account: "push"))
     }
 
     private func removeKey() {
@@ -54,6 +57,7 @@ struct HostsModelTests {
         #expect(await eventually { link.state == .connected })
         #expect(server.seen.connections == 3)
         #expect(server.seen.mostOpenAtOnce == 1)
+        #expect(asked.count == 1)
         link.suspend()
     }
 
@@ -180,4 +184,35 @@ struct HostsModelTests {
         #expect(host.kind == nil)
         #expect(await eventually { model.links.count == 1 })
     }
+
+    @Test func anAlertForTheTerminalOnScreenShowsNoBanner() {
+        let model = model()
+        let host = UUID(), session = UUID()
+        let alert = PushAlert(host: host, window: UUID(), session: session, pane: UUID())
+
+        #expect(model.banners(alert))
+        model.showing = (host, session)
+        #expect(!model.banners(alert))
+        #expect(model.banners(PushAlert(host: host, window: UUID(), session: UUID(), pane: UUID())))
+        #expect(model.banners(PushAlert(host: UUID(), window: UUID(), session: session, pane: UUID())))
+    }
+
+    @Test func aTappedAlertOpensItsHostAndOneForARemovedHostChangesNothing() throws {
+        let host = Host(name: "studio", address: "127.0.0.1", port: 22, user: "me", hostKey: "key", kind: .mac)
+        try store.add(host)
+        let model = model()
+        let alert = PushAlert(host: host.id, window: UUID(), session: UUID(), pane: UUID())
+
+        model.open(PushAlert(host: UUID(), window: UUID(), session: UUID(), pane: UUID()))
+        #expect(model.opening == nil)
+
+        model.open(alert)
+        #expect(model.opening == host.id)
+        #expect(model.sessions[host.id]?.alert == alert)
+    }
+}
+
+@MainActor
+final class Counter {
+    var count = 0
 }
