@@ -77,10 +77,12 @@ Remove the patch when `GHOSTTY_REV` lets the embedder add a link pattern, and ad
 `0005` makes `minimum-contrast` judge text against the surface background as if opaque when its opacity
 is 0. A translucent window sets `background-opacity = 0` and paints that color itself, while
 `cell_text_vertex` premultiplied it to black, so dark text on a light theme turned white.
-A session, overlay or OSC 11 color carries the saved window opacity and keeps the premultiplied check,
-because the shader cannot see the theme backing that fullscreen or Reduce Transparency paints behind it.
-Below about 0.2% saved opacity that alpha rounds to 0 too: with a dark theme, a light session background
-can then turn white text black in fullscreen or with Reduce Transparency.
+A session, overlay or OSC 11 color normally carries the saved window opacity and keeps the premultiplied
+check, because the shader cannot see the theme backing behind it.
+That alpha is 0 too at 0% saved opacity, under a `macos-glass-*` blur from the user's ghostty config, and
+after `session background clear` leaves a live OSC 11 color hidden: the check then treats the hidden color
+as opaque, so with a dark theme a light one turns white text black wherever the theme backing shows
+(fullscreen, Reduce Transparency, a floating overlay or HUD, the quick terminal, the dashboard).
 Painted colors and the linear-correction input are unchanged.
 No Zig test reaches a shader: check by eye with a light theme, a translucent window,
 `minimum-contrast = 1.5` and `printf '\e[38;5;232m232 \e[38;5;234m234\e[0m\n'`, which must stay dark.
