@@ -38,7 +38,7 @@ targets:
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.umputun.agterm.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.umputun.agterm.iphone
         PRODUCT_NAME: agterm
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
@@ -49,6 +49,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Scans the pairing code a host shows.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Unlocks this iPhone's key to connect to your hosts.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Connects to your hosts on this network over ssh.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         TARGETED_DEVICE_FAMILY: "1"
 
   agtermiOSTests:

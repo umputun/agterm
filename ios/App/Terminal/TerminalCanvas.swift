@@ -21,13 +21,20 @@ final class TerminalCanvas: UIView {
         didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
     }
     private(set) var shift: CGFloat = 0
-    let font: CTFont
-    let cell: CGSize
+    /// size is the font's point size; a change rebuilds the fonts, the cell and every cached row.
+    var size: CGFloat {
+        didSet {
+            guard size != oldValue else { return }
+            face = Face(size: size)
+            rows = []
+            setNeedsDisplay()
+        }
+    }
+    var cell: CGSize { face.cell }
     /// rowBuilds counts the rows built from cells since the canvas was made, the measure of the row cache.
     private(set) var rowBuilds = 0
     private var rows: [Row] = []
-    private let bold: CTFont
-    private let italic: CTFont
+    private var face: Face
 
     /// Run is text drawn from column `x`, scaled down when a glyph is wider than its cells.
     private struct Run {
@@ -45,19 +52,33 @@ final class TerminalCanvas: UIView {
         var boxes: [(x: Int, arms: BoxDrawing.Arms, color: CGColor)] = []
     }
 
-    init(size: CGFloat = 9) {
-        font = CTFontCreateWithFontDescriptor(UIFont.monospacedSystemFont(ofSize: size, weight: .regular).fontDescriptor as CTFontDescriptor, size, nil)
-        bold = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitBold, .traitBold) ?? font
-        italic = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitItalic, .traitItalic) ?? font
-        var glyph = CGGlyph()
-        var character: UniChar = 0x4D
-        CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
-        var advance = CGSize.zero
-        CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
-        cell = CGSize(width: advance.width, height: (CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)).rounded(.up))
+    init(size: CGFloat = TerminalFontSize.standard) {
+        self.size = size
+        face = Face(size: size)
         super.init(frame: .zero)
         isOpaque = true
         contentMode = .redraw
+    }
+
+    /// Face is the three fonts of one size and the cell they share.
+    private struct Face {
+        let regular: CTFont
+        let bold: CTFont
+        let italic: CTFont
+        let cell: CGSize
+
+        init(size: CGFloat) {
+            regular = CTFontCreateWithFontDescriptor(UIFont.monospacedSystemFont(ofSize: size, weight: .regular).fontDescriptor as CTFontDescriptor,
+                                                     size, nil)
+            bold = CTFontCreateCopyWithSymbolicTraits(regular, size, nil, .traitBold, .traitBold) ?? regular
+            italic = CTFontCreateCopyWithSymbolicTraits(regular, size, nil, .traitItalic, .traitItalic) ?? regular
+            var glyph = CGGlyph()
+            var character: UniChar = 0x4D
+            CTFontGetGlyphsForCharacters(regular, &character, &glyph, 1)
+            var advance = CGSize.zero
+            CTFontGetAdvancesForGlyphs(regular, .horizontal, &glyph, &advance, 1)
+            cell = CGSize(width: advance.width, height: (CTFontGetAscent(regular) + CTFontGetDescent(regular) + CTFontGetLeading(regular)).rounded(.up))
+        }
     }
 
     @available(*, unavailable)
@@ -139,7 +160,7 @@ final class TerminalCanvas: UIView {
             text += "\u{fe0e}"
         }
         let attributes: [NSAttributedString.Key: Any] = [
-            .init(kCTFontAttributeName as String): cell.bold ? bold : (cell.italic ? italic : font),
+            .init(kCTFontAttributeName as String): cell.bold ? face.bold : (cell.italic ? face.italic : face.regular),
             .init(kCTForegroundColorAttributeName as String): cell.faint ? fg.copy(alpha: 0.5) ?? fg : fg,
             .init(kCTUnderlineStyleAttributeName as String): cell.underline ? CTUnderlineStyle.single.rawValue : 0,
         ]
@@ -159,7 +180,7 @@ final class TerminalCanvas: UIView {
             context.setFillColor(background.color)
             context.fill(CGRect(x: left, y: top, width: right - left, height: cell.height))
         }
-        let ascent = CTFontGetAscent(font)
+        let ascent = CTFontGetAscent(face.regular)
         for run in row.runs {
             context.saveGState()
             context.translateBy(x: CGFloat(run.x) * cell.width, y: top + ascent)
@@ -204,4 +225,19 @@ final class TerminalCanvas: UIView {
     static func color(_ rgb: UInt32) -> CGColor {
         CGColor(red: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
+}
+
+/// TerminalFontSize is the terminal's point size, one setting for every pane, stored in `defaults`.
+enum TerminalFontSize {
+    static let standard: CGFloat = 11
+    static let range: ClosedRange<CGFloat> = 8...20
+    private static let key = "terminalFontSize"
+
+    static func clamped(_ size: CGFloat) -> CGFloat { min(max(size.rounded(), range.lowerBound), range.upperBound) }
+
+    static func stored(in defaults: UserDefaults) -> CGFloat {
+        defaults.object(forKey: key) == nil ? standard : clamped(CGFloat(defaults.double(forKey: key)))
+    }
+
+    static func store(_ size: CGFloat, in defaults: UserDefaults) { defaults.set(Double(size), forKey: key) }
 }

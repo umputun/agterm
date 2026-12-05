@@ -52,6 +52,26 @@ struct TerminalCanvasTests {
         #expect(canvas.selection?.spans(cols: 10, rows: 4).isEmpty == true)
     }
 
+    @Test func aNewSizeWidensTheCellAndRebuildsEveryRow() {
+        let terminal = VTerminal(cols: 20, rows: 3)
+        let canvas = TerminalCanvas()
+        canvas.prepare(terminal.frame())
+        let cell = canvas.cell
+
+        canvas.size = 14
+        canvas.prepare(terminal.frame())
+
+        #expect(canvas.cell.width > cell.width)
+        #expect(canvas.rowBuilds == 6)
+    }
+
+    @Test(arguments: [(nil, 11), (14.4, 14), (3, 8), (40, 20)] as [(Double?, CGFloat)])
+    func theStoredSizeDefaultsTo11AndStaysInRange(stored: Double?, size: CGFloat) throws {
+        let defaults = try #require(UserDefaults(suiteName: "canvas-\(UUID().uuidString)"))
+        if let stored { defaults.set(stored, forKey: "terminalFontSize") }
+        #expect(TerminalFontSize.stored(in: defaults) == size)
+    }
+
     @Test func aCellLocationMapsToItsViewportCellWithinTheGrid() {
         let canvas = TerminalCanvas()
         canvas.terminal = VTerminal(cols: 10, rows: 4)

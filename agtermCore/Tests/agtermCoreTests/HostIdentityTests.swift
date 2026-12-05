@@ -140,7 +140,7 @@ import Testing
         #expect(!identity().addresses().contains { $0 == "127.0.0.1" || $0 == "::1" || $0.hasPrefix("fe80") || $0.hasPrefix("169.254.") })
     }
 
-    @Test func aFixtureConfigIsReadByEverySshdQueryAndOffersOnlyLoopback() {
+    @Test func aFixtureConfigIsReadByEverySshdQueryAndOffersLoopbackWithoutListenAddresses() {
         let calls = calls
         let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
             calls.withLock { $0.append(argv) }
@@ -149,6 +149,22 @@ import Testing
         #expect(host.config()?.ports == [2422])
         #expect(calls.withLock { $0 } == [["sshd", "-f", "/tmp/f/sshd_config", "-G"],
                                           ["sshd", "-f", "/tmp/f/sshd_config", "-G", "-T", "-C", "user=me,lport=2422"]])
+        #expect(host.addresses() == ["127.0.0.1"])
+    }
+
+    @Test func aFixtureConfigOffersTheAddressesItsSshdListensOn() {
+        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
+            argv[0] == "sshd" ? Self.config("port 2422\nlistenaddress 127.0.0.1:2422\nlistenaddress 192.168.1.33:2422\n"
+                + "listenaddress [fd00::5]:2422\nlistenaddress 192.168.1.33:2423\nlistenaddress 0.0.0.0:2422\nlistenaddress [::]:2422\n") : nil
+        }
+        #expect(host.config()?.listenAddresses == ["127.0.0.1", "192.168.1.33", "fd00::5", "192.168.1.33", "0.0.0.0", "::"])
+        #expect(host.addresses() == ["127.0.0.1", "192.168.1.33", "fd00::5"])
+    }
+
+    @Test func aFixtureListeningOnlyOnWildcardsOffersLoopback() {
+        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
+            argv[0] == "sshd" ? Self.config("port 2422\nlistenaddress 0.0.0.0:2422\nlistenaddress [::]:2422\n") : nil
+        }
         #expect(host.addresses() == ["127.0.0.1"])
     }
 }

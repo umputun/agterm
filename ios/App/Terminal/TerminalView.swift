@@ -8,10 +8,12 @@ struct TerminalView: View {
     let screen: TerminalScreen
     let keyboard: Bool
     var showKeyboard: () -> Void = {}
+    /// zoomable answers, at each pinch step, whether the pane may take a new size now.
+    var zoomable: () -> Bool = { false }
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     var body: some View {
-        TerminalHostView(screen: screen, keyboard: keyboard, showKeyboard: showKeyboard, grid: grid)
+        TerminalHostView(screen: screen, keyboard: keyboard, showKeyboard: showKeyboard, zoomable: zoomable, grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
@@ -20,6 +22,7 @@ private struct TerminalHostView: UIViewRepresentable {
     let screen: TerminalScreen
     let keyboard: Bool
     let showKeyboard: () -> Void
+    let zoomable: () -> Bool
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     func makeUIView(context: Context) -> TerminalHost {
@@ -30,6 +33,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.attach(screen)
         host.grid = grid
         host.tapped = showKeyboard
+        host.zoomable = zoomable
         host.canvas.terminal = screen.terminal
         DispatchQueue.main.async {
             if keyboard, !host.keys.isFirstResponder { host.keys.becomeFirstResponder() }
@@ -39,14 +43,17 @@ private struct TerminalHostView: UIViewRepresentable {
 }
 
 /// TerminalHost lays out the canvas, scrolls it by drag, selects by long press with Copy, asks for the keyboard on a tap,
-/// and tracks the keyboard so the canvas knows how much of it stays visible.
+/// changes the font size by pinch, and tracks the keyboard so the canvas knows how much of it stays visible.
 @MainActor
 final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate {
-    let canvas = TerminalCanvas()
+    let canvas: TerminalCanvas
     let keys = KeyInputView()
     var grid: (Int, Int) -> Void = { _, _ in }
     /// tapped runs on a tap that has no selection to clear.
     var tapped: () -> Void = {}
+    var zoomable: () -> Bool = { false }
+    private let defaults: UserDefaults
+    private var pinchStart: CGFloat?
     private weak var screen: TerminalScreen?
     private var fitted: (cols: Int, rows: Int)?
     private var dragged: CGFloat = 0
@@ -54,13 +61,18 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     private var copied: String?
     private lazy var menu = UIEditMenuInteraction(delegate: self)
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        canvas = TerminalCanvas(size: TerminalFontSize.stored(in: defaults))
+        super.init(frame: .zero)
         backgroundColor = .black
         addSubview(canvas)
         addSubview(keys)
         addInteraction(menu)
-        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:))))
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
+        pan.maximumNumberOfTouches = 1
+        addGestureRecognizer(pan)
+        addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:))))
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(selected(_:))))
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification,
@@ -103,6 +115,34 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         dragged += CGFloat(rows) * canvas.cell.height
         terminal.scroll(-rows)
         canvas.setNeedsDisplay()
+    }
+
+    @objc func pinched(_ pinch: UIPinchGestureRecognizer) {
+        switch pinch.state {
+        case .began:
+            pinchStart = canvas.size
+        case .changed:
+            guard let start = pinchStart, zoomable() else { return }
+            zoom(to: TerminalFontSize.clamped(start * pinch.scale))
+        case .ended, .cancelled, .failed:
+            // the grid already follows every applied size, so an interrupted pinch keeps it too
+            if pinchStart != nil { TerminalFontSize.store(canvas.size, in: defaults) }
+            pinchStart = nil
+        default:
+            break
+        }
+    }
+
+    // a selection holds viewport cells and Copy a text snapshot, both wrong once the grid reflows; the refit runs
+    // now, while the pane still lets the phone resize it, not in a later layout pass
+    func zoom(to size: CGFloat) {
+        guard size != canvas.size else { return }
+        menu.dismissMenu()
+        copied = nil
+        canvas.selection = nil
+        canvas.size = size
+        setNeedsLayout()
+        layoutIfNeeded()
     }
 
     @objc private func selected(_ press: UILongPressGestureRecognizer) {
@@ -195,72 +235,50 @@ final class KeyInputView: UIView, UIKeyInput {
     }
 }
 
-/// KeyRow is one row of the keys the software keyboard lacks, sized to fit with no scrolling: the keyboard toggle, esc,
-/// tab, ^C, the arrow key (drag on it, `ArrowPad`), return, and a menu with shift-tab, ctrl and paste.
+/// KeyRow is two rows of the keys the software keyboard lacks, every key one tap: esc, tab, ^C, ctrl, shift-tab and
+/// paste over the keyboard toggle, the arrows and return. A held arrow repeats (`KeyRepeat`).
 struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
-    @State private var arrows: ArrowPad?
-    @GestureState private var holding = false
+    @State private var repeater: KeyRepeat?
 
     var body: some View {
-        HStack(spacing: 6) {
-            button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
-            button("esc") { screen.input.key(.escape) }
-            button("tab") { screen.input.key(.tab) }
-            button("^C") { screen.input.key(.ctrl("c")) }
-            arrowKey
-            button("return", system: "return") { screen.input.key(.enter) }
-            Menu {
-                Button("⇧tab") { screen.input.key(.shiftTab) }
-                Toggle("ctrl", isOn: Binding(get: { screen.input.ctrlLatched }, set: { screen.input.ctrlLatched = $0 }))
-                Button("Paste", systemImage: "doc.on.clipboard") {
+        Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+            GridRow {
+                button("esc") { screen.input.key(.escape) }
+                button("tab") { screen.input.key(.tab) }
+                button("^C") { screen.input.key(.ctrl("c")) }
+                Button { screen.input.ctrlLatched.toggle() } label: {
+                    KeyFace(pressed: screen.input.ctrlLatched) { Text("ctrl").font(.system(.callout, design: .monospaced)) }
+                }
+                .buttonStyle(KeyPress())
+                .accessibilityLabel("ctrl")
+                .accessibilityAddTraits(screen.input.ctrlLatched ? .isSelected : [])
+                .accessibilityIdentifier("key-ctrl")
+                button("⇧tab") { screen.input.key(.shiftTab) }
+                button("paste", system: "doc.on.clipboard") {
                     if let text = UIPasteboard.general.string { screen.input.paste(text) }
                 }
-            } label: {
-                KeyFace(pressed: screen.input.ctrlLatched) { Image(systemName: "ellipsis") }
             }
-            .accessibilityLabel("more keys")
-            .accessibilityIdentifier("key-more")
+            GridRow {
+                button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
+                ArrowKey(key: .left, name: "left", repeater: repeater, send: { screen.input.key($0) })
+                ArrowKey(key: .up, name: "up", repeater: repeater, send: { screen.input.key($0) })
+                ArrowKey(key: .down, name: "down", repeater: repeater, send: { screen.input.key($0) })
+                ArrowKey(key: .right, name: "right", repeater: repeater, send: { screen.input.key($0) })
+                button("return", system: "return") { screen.input.key(.enter) }
+            }
         }
         .padding(.horizontal, 8)
-        .frame(height: 40)
+        .padding(.vertical, 6)
         .disabled(!screen.open)
-        .onAppear { arrows = arrows ?? ArrowPad(send: { [screen] in screen.input.key($0) }, isOpen: { [screen] in screen.open }) }
-        .onDisappear { arrows?.end() }
-        .onChange(of: screen.open) { if !screen.open { arrows?.end() } }
+        .onAppear { repeater = repeater ?? KeyRepeat(send: { [screen] in screen.input.key($0) }, isOpen: { [screen] in screen.open }) }
+        .onDisappear { repeater?.stop() }
+        .onChange(of: screen.open) { if !screen.open { repeater?.stop() } }
         .alert("Not pasted", isPresented: Binding(get: { screen.pasteRefused }, set: { screen.pasteRefused = $0 })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("The text has line breaks, and the program here did not ask for a paste, so each line would run as typed.")
-        }
-    }
-
-    private var arrowKey: some View {
-        KeyFace(pressed: arrows?.direction != nil) { Image(systemName: Self.arrowSymbol(arrows?.direction)) }
-            .gesture(DragGesture(minimumDistance: 0)
-                .updating($holding) { _, held, _ in held = true }
-                .onChanged { arrows?.drag($0.translation) }
-                .onEnded { _ in arrows?.end() })
-            // GestureState resets on cancellation as well as on the end, which onEnded alone misses
-            .onChange(of: holding) { if !holding { arrows?.end() } }
-            .accessibilityElement()
-            .accessibilityLabel("arrows")
-            .accessibilityHint("drag toward an arrow")
-            .accessibilityAction(named: "up") { screen.input.key(.up) }
-            .accessibilityAction(named: "down") { screen.input.key(.down) }
-            .accessibilityAction(named: "left") { screen.input.key(.left) }
-            .accessibilityAction(named: "right") { screen.input.key(.right) }
-            .accessibilityIdentifier("key-arrows")
-    }
-
-    static func arrowSymbol(_ direction: PaneKey?) -> String {
-        switch direction {
-        case .up: "arrow.up"
-        case .down: "arrow.down"
-        case .left: "arrow.left"
-        case .right: "arrow.right"
-        default: "arrow.up.and.down.and.arrow.left.and.right"
         }
     }
 
@@ -276,6 +294,41 @@ struct KeyRow: View {
     }
 }
 
+/// ArrowKey sends its arrow on touch down and repeats it while held; VoiceOver activation sends it once.
+private struct ArrowKey: View {
+    let key: PaneKey
+    let name: String
+    let repeater: KeyRepeat?
+    let send: (PaneKey) -> Void
+    // resets on cancellation as well as on the end, which onEnded alone misses
+    @GestureState private var touching = false
+    // one press per touch: a later drag update must not take the repeat back from another finger's arrow
+    @State private var pressed = false
+
+    var body: some View {
+        KeyFace(pressed: repeater?.held == key) { Image(systemName: "arrow.\(name)") }
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($touching) { _, touching, _ in touching = true }
+                .onChanged { _ in
+                    guard !pressed else { return }
+                    pressed = true
+                    repeater?.press(key)
+                }
+                .onEnded { _ in lift() })
+            .onChange(of: touching) { if !touching { lift() } }
+            .accessibilityElement()
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { send(key) }
+            .accessibilityIdentifier("key-\(name)")
+    }
+
+    private func lift() {
+        pressed = false
+        repeater?.release(key)
+    }
+}
+
 /// KeyFace is the look every key in the row shares: an equal share of the row's width, the tint on a filled rounded key.
 private struct KeyFace<Content: View>: View {
     let pressed: Bool
@@ -285,7 +338,7 @@ private struct KeyFace<Content: View>: View {
         content
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(.tint)
             .background(pressed ? AnyShapeStyle(Color.accentColor.opacity(0.4)) : AnyShapeStyle(.fill.tertiary),
                         in: RoundedRectangle(cornerRadius: 8))

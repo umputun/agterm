@@ -126,7 +126,19 @@ struct PairingProgressView: View {
         }
     }
 
+    @Environment(\.openURL) private var openURL
+
     private var name: String { Host.name(for: pairing.code) }
+
+    static func message(_ failure: DialFailure, host: String, port: Int) -> String {
+        switch failure {
+        case .unreachable:
+            "Could not reach \(host). Check your network connection. "
+                + "If this host is on your local network, allow Local Network access for agterm in Settings."
+        case .refused: "\(host) refused the connection on port \(port). Check that ssh is listening there."
+        case .timedOut: "Connecting to \(host) timed out."
+        }
+    }
 
     @ViewBuilder
     private var status: some View {
@@ -178,8 +190,23 @@ struct PairingProgressView: View {
                  + "The connection is refused; scan a new code from the host itself.")
                 .foregroundStyle(.red)
             Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
-        case .unreachable(let reason):
-            Text("Could not reach \(pairing.code.host): \(reason)")
+        case .waitingForNetwork:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Reaching **\(pairing.code.host)**")
+                }
+                Text("If iOS asks to find devices on your local network, tap Allow.").foregroundStyle(.secondary)
+            }
+        case .unreachable(let failure):
+            Text(Self.message(failure, host: pairing.code.host, port: pairing.code.port))
+            retry
+            if failure == .unreachable {
+                Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+                    .accessibilityIdentifier("pairing-settings")
+            }
+        case .failed(let reason):
+            Text("Pairing with \(name) failed: \(reason)")
             retry
         case .duplicate(let existing):
             Text("\(existing) is already added. Remove it first to pair it again.")

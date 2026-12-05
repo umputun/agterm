@@ -15,6 +15,9 @@ import Observation
 final class Pairing {
     enum State: Equatable {
         case connecting
+        /// waitingForNetwork is a first dial iOS refused as unreachable, retried while the user answers the Local
+        /// Network prompt.
+        case waitingForNetwork
         /// waitingForHost is a code whose host confirms each phone, before the host has sent the request's digits.
         case waitingForHost
         /// confirming shows the digits the host also shows while someone there decides.
@@ -31,7 +34,9 @@ final class Pairing {
         case hostKeyNotInCode(presented: String)
         /// hostKeyChanged is a host whose key changed since this pairing's first login; a retry keeps that pin.
         case hostKeyChanged(presented: String)
-        case unreachable(String)
+        case unreachable(DialFailure)
+        /// failed is an error past the dial, such as the host store refusing to save.
+        case failed(String)
         case duplicate(name: String)
         case paired(Host)
     }
@@ -128,13 +133,23 @@ final class Pairing {
         let check = verifiedHostKey.map { HostCheck.pinned($0) } ?? .fingerprints(code.fingerprints)
         let parent: SSHParent
         do {
-            parent = try await SSHParent.connect(to: target, key: invite, check: check, deadline: timing.connect, sleep: timing.sleep)
+            parent = try await DialRetry(sleep: timing.sleep).run(limit: timing.connect, waiting: {
+                if current == generation { state = .waitingForNetwork }
+            }, dial: { deadline in
+                guard current == generation else { throw CancellationError() }
+                return try await SSHParent.connect(to: target, key: invite, check: check, deadline: deadline, sleep: timing.sleep)
+            })
         } catch LinkError.keyRefused {
             return .refused
         } catch LinkError.closed where verifiedHostKey != nil {
             // a host at MaxAuthTries 1 drops a refused login; the iPhone's own key decides, pinned as before
             return .refused
         }
+        guard current == generation, !Task.isCancelled else {
+            parent.close()
+            throw CancellationError()
+        }
+        if state == .waitingForNetwork { state = .connecting }
         verifiedHostKey = parent.hostKey
         guard let command = RemoteCommand(argv: ["ssh", "-T", code.host, "agtermctl phone redeem"]) else {
             parent.close()
@@ -266,7 +281,7 @@ final class Pairing {
         case LinkError.hostKeyChanged(let presented):
             state = .hostKeyChanged(presented: presented)
         default:
-            state = .unreachable(String(describing: error))
+            state = DialFailure(error).map { .unreachable($0) } ?? .failed(String(describing: error))
         }
     }
 }

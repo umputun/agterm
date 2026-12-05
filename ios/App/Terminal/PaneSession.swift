@@ -156,6 +156,9 @@ final class PaneSession {
 
     var isLeaving: Bool { leaving != nil }
 
+    /// resizable is a pane the phone leads with no ask over it, the only time its pty follows the phone's size.
+    var resizable: Bool { leadsShownPane && ask == nil }
+
     /// open shows the pane from the list or the split switch: the stream starts and its first attach claims the pane.
     func open() {
         guard client == nil, leaving == nil, !closing else { return }

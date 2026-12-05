@@ -28,6 +28,8 @@ public struct HostIdentity: Sendable {
         /// permitTunnel is false only when sshd reports PermitTunnel `no`; OpenSSH before 10.6 lets a `restrict` key
         /// open a tunnel.
         public var permitTunnel = true
+        /// listenAddresses are the hosts of sshd's ListenAddress lines, without the port.
+        public var listenAddresses: [String] = []
     }
 
     /// Unconfirmed is why no pairing code was made for an address.
@@ -138,7 +140,13 @@ public struct HostIdentity: Sendable {
     /// addresses are what a phone could dial: the Tailscale name when Tailscale answers, the host name, then this host's
     /// interface addresses other than loopback and link-local.
     public func addresses() -> [String] {
-        if sshdConfig != nil { return ["127.0.0.1"] }
+        if sshdConfig != nil {
+            var listened: [String] = []
+            for host in config()?.listenAddresses ?? [] where !["0.0.0.0", "::"].contains(host) && !listened.contains(host) {
+                listened.append(host)
+            }
+            return listened.isEmpty ? ["127.0.0.1"] : listened
+        }
         var names: [String] = []
         if let tailscale = tailscaleName() { names.append(tailscale) }
         names.append(Self.hostName())
@@ -235,6 +243,11 @@ public struct HostIdentity: Sendable {
             case "hostkey": config.hostKeys.append(fields[1])
             case "authorizedkeysfile":
                 config.authorizedKeysFiles = fields.dropFirst().filter { $0.lowercased() != "none" }
+            case "listenaddress":
+                let spec = fields[1]
+                let host = spec.hasPrefix("[") ? spec.dropFirst().prefix { $0 != "]" }
+                    : spec.lastIndex(of: ":").map { spec[..<$0] } ?? spec[...]
+                config.listenAddresses.append(String(host))
             case "permittunnel":
                 config.permitTunnel = fields[1].lowercased() != "no"
             case "forcecommand" where fields[1].lowercased() != "none":

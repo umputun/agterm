@@ -232,6 +232,18 @@ struct PairingTests {
         #expect(server.seen.stdin.isEmpty)
     }
 
+    @Test func aHostWithNothingListeningSaysTheConnectionWasRefused() async throws {
+        let server = try TestSSHServer(accept: [invitePublicKey])
+        let code = code(server)
+        server.stop()
+        let pairing = pairing(code)
+
+        pairing.start()
+
+        #expect(await eventually { pairing.state == .unreachable(.refused) })
+        #expect(store.hosts.isEmpty)
+    }
+
     @Test func aHostThatTakesNeitherKeyRefusesTheCode() async throws {
         let server = try TestSSHServer(accept: [])
         defer { server.stop() }

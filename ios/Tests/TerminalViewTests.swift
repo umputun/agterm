@@ -1,5 +1,6 @@
+import Foundation
 import Testing
-import UIKit
+import UIKit.UIGestureRecognizerSubclass
 @testable import agterm
 
 @MainActor
@@ -18,6 +19,54 @@ struct TerminalViewTests {
 
         let fit = TerminalGrid.fit(CGSize(width: 393, height: 600), cell: host.canvas.cell)
         #expect(grids == ["\(fit.cols)x\(fit.rows)"])
+    }
+
+    private func defaults() -> UserDefaults { UserDefaults(suiteName: "terminal-\(UUID().uuidString)")! }
+
+    private func pinch(_ host: TerminalHost, _ states: [(UIGestureRecognizer.State, CGFloat)]) {
+        let pinch = UIPinchGestureRecognizer()
+        for (state, scale) in states {
+            pinch.scale = scale
+            pinch.state = state
+            host.pinched(pinch)
+        }
+    }
+
+    @Test func aPinchRefitsTheGridOnceAndClearsTheSelection() {
+        let host = TerminalHost(defaults: defaults())
+        var grids: [String] = []
+        host.grid = { grids.append("\($0)x\($1)") }
+        host.zoomable = { true }
+        host.frame = CGRect(x: 0, y: 0, width: 393, height: 600)
+        host.layoutIfNeeded()
+        host.canvas.selection = TerminalSelection(anchor: .init(x: 0, y: 0), end: .init(x: 2, y: 0))
+
+        pinch(host, [(.began, 1), (.changed, 1.3), (.changed, 1.31)])
+
+        #expect(host.canvas.size == 14)
+        #expect(host.canvas.selection == nil)
+        let fit = TerminalGrid.fit(CGSize(width: 393, height: 600), cell: host.canvas.cell)
+        #expect(grids.count == 2)
+        #expect(grids.last == "\(fit.cols)x\(fit.rows)")
+    }
+
+    @Test func aPinchWhileThePaneCannotResizeChangesNothing() {
+        let host = TerminalHost(defaults: defaults())
+        host.zoomable = { false }
+
+        pinch(host, [(.began, 1), (.changed, 1.5)])
+
+        #expect(host.canvas.size == TerminalFontSize.standard)
+    }
+
+    @Test func anInterruptedPinchKeepsItsSizeForTheNextPane() {
+        let store = defaults()
+        let host = TerminalHost(defaults: store)
+        host.zoomable = { true }
+
+        pinch(host, [(.began, 1), (.changed, 0.8), (.cancelled, 0.8)])
+
+        #expect(TerminalHost(defaults: store).canvas.size == 9)
     }
 
     @Test func aTapAsksForTheKeyboardUnlessItClearsASelection() {
