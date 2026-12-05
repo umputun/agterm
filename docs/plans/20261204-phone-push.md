@@ -153,7 +153,9 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
   capability, in `ios/project.yml`; the attested key id and the app credential live in the keychain, and a refused or
   invalid key is replaced by a new one.
 - Host book: `phone-push.json` in the agterm state directory, keyed by the phone's public key, written by rename.
-- Control: `phone.push` (key, registration or clear); read-back is a `push` flag on each phone in
+- `agtermctl phone push` opens no socket, like `phone pair|list|remove` (decided 2026-12-04): it writes the book
+  in the state directory the CLI resolves for the socket, so enrollment works while agterm is not running, and
+  both hosts read the book before each send. Read-back is a `push` flag on each phone in
   `agtermctl phone list --json`.
 - Relay URL is a constant in agtermCore; tests inject the sender.
 
@@ -199,23 +201,24 @@ The iPhone plan (`docs/plans/completed/20261201-ios-app.md`) made these push dec
 
 **Files:**
 - Create: `agtermCore/Sources/agtermCore/PhonePush.swift`
-- Modify: `HeldQuestions.swift`, `AppStore+Status.swift`, `agtermctlKit/PhoneCommands.swift`, the control catalog and
-  dispatcher
+- Modify: `HeldQuestions.swift`, `AppStore.swift`, `AppStore+AgentAsk.swift`, `AppStore+Status.swift`,
+  `AuthorizedPhones.swift`, `agtermctlKit/PhoneCommands.swift`, `agtermctlKitTests/PhoneCommandsTests.swift`
 - Create: `agtermCore/Tests/agtermCoreTests/PhonePushTests.swift`
 
-- [ ] enrollment: `phone push --key` files the registration in `phone-push.json` under a managed phone key, refuses an
+- [x] enrollment: `phone push --key` files the registration in `phone-push.json` under a managed phone key, refuses an
       unknown key, `--clear` drops the entry
-- [ ] before each send the book drops entries whose key is no longer a managed phone; a terminal relay answer clears
+- [x] before each send the book drops entries whose key is no longer a managed phone; a terminal relay answer clears
       the entry only if it still holds the registration that was sent
-- [ ] push decision: one push per waiting episode per session as defined above; not viewed and no phone presence, as
+- [x] push decision: one push per waiting episode per session as defined above; not viewed and no phone presence, as
       separate predicates; origin panes only, primary or split of a live session; sends run off the control path with
-      a bounded queue and timeout
-- [ ] `push` flag per phone in `phone list --json`; protocol, dispatcher and CLI
-- [ ] tests: unknown key refused, replace and clear, reconcile after
+      a bounded queue and timeout (the queue bound is `PhonePush.inFlightLimit`; the request timeout belongs to Task
+      3's sender)
+- [x] `push` flag per phone in `phone list --json`; `phone push` is socket-free like its siblings
+- [x] tests: unknown key refused, replace and clear, reconcile after
       an outside removal, stale terminal answer keeps a newer registration, hold then hook `blocked` sends once,
       standalone `blocked` sends once, re-asserted `blocked` and a second split's hold in the same episode send nothing, viewed or phone-open pane sends nothing,
-      mirrored status sends nothing, scratch and ended panes send nothing, protocol and CLI round trip
-- [ ] run `swift test` - must pass before task 3
+      mirrored status sends nothing, scratch and ended panes send nothing, CLI round trip
+- [x] run `swift test` - must pass before task 3
 
 ### Task 3: Mac and agterm-server wiring
 

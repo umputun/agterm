@@ -41,6 +41,9 @@ extension AppStore {
             return .applied
         }
         setAgentIndicator(ending ? remainingActivity(of: session) ?? indicator : indicator, forSession: id)
+        if indicator.status == .blocked, let pane = writer == .left ? session.paneIdentity : writer == .right ? session.splitPaneIdentity : nil {
+            notePhoneWaiting(session, pane: pane, blocked: true)
+        }
         return .applied
     }
 
@@ -118,6 +121,7 @@ extension AppStore {
         if previous.status != indicator.status { session.statusSince = now }
         // a re-asserted blocked-over-blocked is not a new episode and stays muted (Session.autoFollowConsumed).
         if !wasBlocked, indicator.status == .blocked { session.autoFollowConsumed = false }
+        if indicator.status != .blocked { phonePush?.unblocked(id) }
         // ahead of the unchanged guard: a repeated write restamps `statusChangedAt`, which a viewer orders by
         publishStatus(of: session)
         guard previous != indicator else { return }

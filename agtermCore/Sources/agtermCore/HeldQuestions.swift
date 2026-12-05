@@ -87,6 +87,8 @@ public final class HeldQuestions {
     private let now: () -> Date
     /// onChange runs after the held set changes, so the hosts republish the list.
     public var onChange: (() -> Void)?
+    /// onEnded runs for each hold that ends, however it ends.
+    var onEnded: ((HeldQuestion) -> Void)?
 
     public init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -95,9 +97,13 @@ public final class HeldQuestions {
     /// admits is whether a question for `pane` may be held: nobody views it, no phone has it open, and it holds no
     /// other question.
     public func admits(pane: UUID, viewed: Bool) -> Bool {
+        !viewed && !phoneOpen(pane: pane) && !held.contains { $0.pane == pane }
+    }
+
+    /// phoneOpen is whether a phone has `pane` open under a live lease.
+    public func phoneOpen(pane: UUID) -> Bool {
         let current = now()
-        return !viewed && !leases.values.contains { $0.pane == pane && $0.expires > current }
-            && !held.contains { $0.pane == pane }
+        return leases.values.contains { $0.pane == pane && $0.expires > current }
     }
 
     /// hold keeps `ask` for the list and returns the token its agent's next step passes back.
@@ -200,6 +206,7 @@ public final class HeldQuestions {
         let hold = held.remove(at: index)
         finished.append(Finished(id: id, result: result, window: hold.window, token: hold.token))
         if finished.count > Self.retainedLimit { finished.removeFirst() }
+        onEnded?(hold)
         onChange?()
     }
 }

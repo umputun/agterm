@@ -33,6 +33,7 @@ struct PhoneCommandsTests {
     }
 
     private var phones: AuthorizedPhones { AuthorizedPhones(file: home.appendingPathComponent(".ssh/authorized_keys")) }
+    private var book: PhonePushBook { PhonePushBook(file: home.appendingPathComponent("state/phone-push.json")) }
 
     private func identity(keysFile: String = ".ssh/authorized_keys", forceCommand: String = "none", tunnel: String = "no",
                           listening: Bool = true, matching: Bool = true) -> HostIdentity {
@@ -91,7 +92,7 @@ struct PhoneCommandsTests {
 
     private func list(_ arguments: [String] = []) throws -> [String] {
         var lines: [String] = []
-        try Phone.List.parse(arguments).execute(phones: phones, output: { lines.append($0) })
+        try Phone.List.parse(arguments).execute(phones: phones, book: book, output: { lines.append($0) })
         return lines
     }
 
@@ -352,8 +353,50 @@ struct PhoneCommandsTests {
         _ = try phones.add(try PhoneKey.parse(Self.p256b), name: "B")
         let phones = try phones.list()
         #expect(try list() == phones.map { "\($0.name)  paired \($0.paired)  \($0.id.uuidString.lowercased())" })
-        let json = try #require(try JSONSerialization.jsonObject(with: Data(try list(["--json"]).joined().utf8)) as? [[String: String]])
-        #expect(json.map { $0["name"] } == ["A", "B"])
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(try list(["--json"]).joined().utf8)) as? [[String: Any]])
+        #expect(json.map { $0["name"] as? String } == ["A", "B"])
+        #expect(json.map { $0["push"] as? Bool } == [false, false])
+    }
+
+    private func push(_ arguments: [String], input: String = "") throws -> [String] {
+        var lines: [String] = []
+        try Phone.Push.parse(arguments).execute(phones: phones, book: book, input: Data(input.utf8), output: { lines.append($0) })
+        return lines
+    }
+
+    private func pushFlags() throws -> [Bool?] {
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(try list(["--json"]).joined().utf8)) as? [[String: Any]])
+        return json.map { $0["push"] as? Bool }
+    }
+
+    @Test func pushFilesAPairedPhonesRegistrationAndClearDropsIt() throws {
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "A")
+        _ = try phones.add(try PhoneKey.parse(Self.p256b), name: "B")
+        #expect(try push(["--key", Self.p256], input: "c2VhbGVk-reg_1\n") == [#"{"push":true}"#])
+        #expect(try pushFlags() == [true, false])
+        #expect(try book.entries() == [try PhoneKey.parse(Self.p256).base64: "c2VhbGVk-reg_1"])
+        #expect(try push(["--key", Self.p256], input: "c2VhbGVk-reg_2") == [#"{"push":true}"#])
+        #expect(try book.entries().values.sorted() == ["c2VhbGVk-reg_2"])
+        #expect(try push(["--key", Self.p256, "--clear"]) == [#"{"push":false}"#])
+        #expect(try pushFlags() == [false, false])
+    }
+
+    @Test func aPlainListDoesNotReadThePushBook() throws {
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "A")
+        try FileManager.default.createDirectory(at: book.file, withIntermediateDirectories: true)
+        #expect(try list().count == 1)
+        #expect(refusal { _ = try list(["--json"]) } == "cannot read \(book.file.path)")
+    }
+
+    @Test func pushRefusesAnUnpairedKeyAMalformedRegistrationAndAnOversizedOne() throws {
+        _ = try phones.add(try PhoneKey.parse(Self.p256), name: "A")
+        #expect(refusal { _ = try push(["--key", Self.p256b], input: "reg") } == "no paired phone has this key")
+        #expect(refusal { _ = try push(["--key", Self.p256], input: "not a registration") } == "the registration is not a relay registration")
+        #expect(refusal { _ = try push(["--key", Self.p256], input: "") } == "the registration is not a relay registration")
+        #expect(refusal { _ = try push(["--key", Self.p256], input: String(repeating: "a", count: Phone.Push.inputLimit + 1)) }
+            == "the registration is over 4096 bytes")
+        #expect(refusal { _ = try push(["--key", "ssh-ed25519 AAAA"], input: "reg") } != nil)
+        #expect(try book.entries().isEmpty)
     }
 
     @Test func removeTakesAnIdOrAUniqueNameAndRefusesAnAmbiguousOne() throws {

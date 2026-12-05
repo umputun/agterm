@@ -158,6 +158,14 @@ public struct AuthorizedPhones: Sendable {
         return AuthorizedKeysLines(try read(target)?.bytes ?? Data()).phones
     }
 
+    /// keys maps each phone agterm installed to its key, read the same way as `list`.
+    public func keys() throws -> [UUID: PhoneKey] {
+        guard let target = try resolve(creating: false) else { return [:] }
+        let entries: [AuthorizedKeysLines.Entry] = AuthorizedKeysLines(try read(target)?.bytes ?? Data()).entries
+        return Dictionary(entries.compactMap { entry in entry.phone.map { ($0.id, PhoneKey(blob: entry.blob)) } },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
     /// remove deletes the entry agterm installed for phone `id`; nil when there is none.
     public func remove(_ id: UUID) throws -> Removal? {
         guard let target = try resolve(creating: false) else { return nil }
@@ -594,7 +602,7 @@ struct AuthorizedKeysLines {
 
     mutating func replace(_ index: Int, with line: Data) { lines[index] = line }
 
-    private var entries: [Entry] {
+    fileprivate var entries: [Entry] {
         lines.enumerated().compactMap { index, line in
             let fields = Self.fields(String(decoding: line, as: UTF8.self))
             guard let blob = Self.key(in: fields) else { return nil }

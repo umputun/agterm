@@ -8,7 +8,7 @@ import QRCodeGenerator
 struct Phone: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Phones allowed to reach this host over ssh.",
-        subcommands: [Pair.self, Redeem.self, List.self, Remove.self]
+        subcommands: [Pair.self, Redeem.self, List.self, Remove.self, Push.self]
     )
 
     struct Pair: ParsableCommand {
@@ -300,10 +300,11 @@ struct Phone: ParsableCommand {
         @Flag(help: "Print JSON.") var json = false
 
         func run() throws {
-            try execute(phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile), output: { print($0) })
+            try execute(phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile), book: .standard(),
+                        output: { print($0) })
         }
 
-        func execute(phones: AuthorizedPhones, output: (String) -> Void) throws {
+        func execute(phones: AuthorizedPhones, book: PhonePushBook, output: (String) -> Void) throws {
             let list: [AuthorizedPhone]
             do {
                 list = try phones.list()
@@ -311,12 +312,25 @@ struct Phone: ParsableCommand {
                 throw SocketClientError(failure.message)
             }
             if json {
-                let data = try JSONSerialization.data(withJSONObject: list.map(phoneObject), options: [.sortedKeys])
+                let pushed = try enrolled(phones: phones, book: book)
+                let objects = list.map { phoneObject($0).merging(["push": pushed.contains($0.id)]) { $1 } }
+                let data = try JSONSerialization.data(withJSONObject: objects, options: [.sortedKeys])
                 output(String(decoding: data, as: UTF8.self))
             } else if list.isEmpty {
                 output("no phones")
             } else {
                 list.forEach { output("\($0.name)  paired \($0.paired)  \($0.id.uuidString.lowercased())") }
+            }
+        }
+
+        private func enrolled(phones: AuthorizedPhones, book: PhonePushBook) throws -> Set<UUID> {
+            do {
+                let entries = try book.entries()
+                return Set(try phones.keys().filter { entries[$0.value.base64] != nil }.keys)
+            } catch let failure as AuthorizedPhones.Failure {
+                throw SocketClientError(failure.message)
+            } catch let failure as PhonePushBook.Failure {
+                throw SocketClientError(failure.message)
             }
         }
     }
@@ -347,6 +361,46 @@ struct Phone: ParsableCommand {
                     output("its key is still in \(phones.file.path) on a line agterm did not write, so it can still log in")
                 }
             } catch let failure as AuthorizedPhones.Failure {
+                throw SocketClientError(failure.message)
+            }
+        }
+    }
+}
+
+extension Phone {
+    struct Push: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "File or clear a paired phone's push registration; run by the agterm iPhone app.",
+            discussion: """
+            Reads the registration the push relay gave the phone from stdin and files it under the phone's key, so this \
+            host can alert that phone when a session waits on you; filing is refused for a key that is not a paired \
+            phone's. --clear drops the key's registration.
+            """)
+        @Option(help: "The phone's public key line.") var key: String
+        @Flag(help: "Drop the phone's registration instead of filing one.") var clear = false
+
+        static let inputLimit = 4096
+
+        func run() throws {
+            let input = clear ? Data() : FileHandle.standardInput.readData(ofLength: Self.inputLimit + 1)
+            try execute(phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile), book: .standard(), input: input,
+                        output: { print($0) })
+        }
+
+        func execute(phones: AuthorizedPhones, book: PhonePushBook, input: Data, output: (String) -> Void) throws {
+            guard input.count <= Self.inputLimit else { throw SocketClientError("the registration is over \(Self.inputLimit) bytes") }
+            do {
+                let phoneKey = try PhoneKey.parse(key)
+                if clear {
+                    try book.clear(phoneKey.base64)
+                    return output("{\"push\":false}")
+                }
+                let registration = String(decoding: input, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                try book.set(registration, for: phoneKey, phones: phones)
+                output("{\"push\":true}")
+            } catch let refusal as PhoneKey.Refusal {
+                throw SocketClientError(refusal.message)
+            } catch let failure as PhonePushBook.Failure {
                 throw SocketClientError(failure.message)
             }
         }

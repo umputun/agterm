@@ -34,6 +34,30 @@ extension AppStore {
         guard let held = heldQuestions, session.content == .terminal, session.remoteHost == nil, !ask.expired(at: Date()),
               CatalogQuestion.fits(ask, pane: pane, in: session),
               held.admits(pane: pane, viewed: mayHoldQuestion?(session, pane) != true) else { return .notPresented }
-        return .opened(token: held.hold(ask, session: session.id, pane: pane, window: window))
+        let token = held.hold(ask, session: session.id, pane: pane, window: window)
+        notePhoneWaiting(session, pane: pane, blocked: false)
+        return .opened(token: token)
+    }
+
+    /// notePhoneWaiting tells the phone push that `pane` waits on the user. Only this host's live terminal sessions
+    /// count, in their primary or split pane: never a scratch pane or a row mirroring another host. The alert points
+    /// at the session's held question and its pane when there is one.
+    func notePhoneWaiting(_ session: Session, pane: UUID, blocked: Bool) {
+        guard let push = phonePush, Self.pushes(pane, in: session) else { return }
+        let id = session.id
+        push.waiting(id, blocked: blocked) { [weak self] in
+            guard let self, let session = self.session(withID: id) else { return nil }
+            let hold = heldQuestions?.held.first { $0.session == id }
+            if let hold, hold.ask.expired(at: Date()) { return nil }
+            let target = hold?.pane ?? pane
+            guard Self.pushes(target, in: session), heldQuestions?.phoneOpen(pane: target) != true else { return nil }
+            return PhonePush.Target(session: id, pane: target, sessionName: session.displayName, question: hold?.ask.id,
+                                    expires: hold?.ask.deadline)
+        }
+    }
+
+    private static func pushes(_ pane: UUID, in session: Session) -> Bool {
+        session.content == .terminal && !session.ended && session.remoteHost == nil && session.remotePresentation == nil
+            && (pane == session.paneIdentity || (session.hasSplit && pane == session.splitPaneIdentity))
     }
 }
