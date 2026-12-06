@@ -94,6 +94,31 @@ struct ServerActionsHeldQuestionsTests {
         #expect(harness.actions.askResult(id, window: nil).result?.ask?.result == .cancelled)
     }
 
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(30)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+        return condition()
+    }
+
+    @Test func theSweepRunsOnlyWhileAQuestionIsHeld() async throws {
+        let session = try newSession()
+        harness.actions.phonePaired = { true }
+        attached(session, clients: 0)
+        #expect(harness.actions.heldSweep == nil)
+
+        let first = openAgent(session).id
+        #expect(harness.actions.heldSweep != nil)
+        #expect(harness.actions.cancelAsk(first, window: nil).ok)
+        #expect(await eventually { harness.actions.heldSweep == nil })
+
+        let second = openAgent(session).id
+        #expect(harness.actions.heldSweep != nil)
+        attached(session, clients: 1)
+
+        #expect(await eventually { harness.actions.heldSweep == nil })
+        #expect(harness.actions.heldQuestions?.question(second) == nil)
+    }
+
     @Test func removingThePairedPhoneHandsTheQuestionBack() async throws {
         let session = try newSession()
         harness.actions.phonePaired = { true }

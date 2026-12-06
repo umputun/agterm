@@ -12,7 +12,10 @@ extension ServerActions {
         let book = HeldQuestions()
         store.heldQuestions = book
         store.mayHoldQuestion = { [weak self] _, pane in self?.mayHoldQuestion(pane: pane) ?? false }
-        book.onChange = { [weak self] in self?.streams.activityPublisher.markDirty() }
+        book.onChange = { [weak self] in
+            self?.streams.activityPublisher.markDirty()
+            self?.startHeldSweep()
+        }
         if let push {
             push.held = book
             let window = catalog.id
@@ -20,10 +23,22 @@ extension ServerActions {
             push.paneQuiet = { [weak self] session, pane in self?.paneQuiet(session: session, pane: pane) ?? false }
             store.phonePush = push
         }
+    }
+
+    /// startHeldSweep runs the sweep while a question is held; the loop ends with the last hold, so an idle host polls
+    /// nothing.
+    func startHeldSweep() {
+        guard heldSweep == nil, store.heldQuestions?.held.isEmpty == false else { return }
         heldSweep = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.heldSweepInterval)
-                await self?.sweepHeldQuestions()
+                guard let self else { return }
+                await sweepHeldQuestions()
+                // no suspension between this check and the clear, so a hold that arrives during the sweep keeps it going
+                if store.heldQuestions?.held.isEmpty != false {
+                    heldSweep = nil
+                    return
+                }
             }
         }
     }

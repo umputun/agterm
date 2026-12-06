@@ -95,6 +95,17 @@ struct HeldQuestionsTests {
         #expect(held.open(viewer: "v1", pane: pane))
     }
 
+    @Test func leasesAndTombstonesLapseWithNoSweep() {
+        let held = book()
+        held.open(viewer: "v1", pane: pane)
+        held.close(viewer: "v1")
+        held.open(viewer: "v2", pane: pane)
+        clock.advance(HeldQuestions.leaseSeconds + 1)
+
+        #expect(held.admits(pane: pane, viewed: false))
+        #expect(held.open(viewer: "v1", pane: pane))
+    }
+
     @Test func closingOneViewerLeavesAnotherViewersLease() {
         let held = book()
         held.open(viewer: "old", pane: pane)

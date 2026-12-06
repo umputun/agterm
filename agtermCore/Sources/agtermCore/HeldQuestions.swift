@@ -178,6 +178,7 @@ public final class HeldQuestions {
     @discardableResult
     public func open(viewer token: String, pane: UUID) -> Bool {
         let current = now()
+        prune(current)
         guard cleared[token].map({ $0 <= current }) ?? true else { return false }
         cleared[token] = nil
         leases[token] = Lease(pane: pane, expires: current.addingTimeInterval(Self.leaseSeconds))
@@ -187,8 +188,10 @@ public final class HeldQuestions {
 
     /// close clears viewer `token`'s lease and keeps it from being renewed.
     public func close(viewer token: String) {
+        let current = now()
+        prune(current)
         leases[token] = nil
-        cleared[token] = now().addingTimeInterval(Self.leaseSeconds)
+        cleared[token] = current.addingTimeInterval(Self.leaseSeconds)
     }
 
     /// sweep ends holds whose hook stopped polling or whose deadline passed, and drops expired leases.
@@ -197,6 +200,12 @@ public final class HeldQuestions {
         for hold in held where hold.ask.expired(at: current) || current.timeIntervalSince(hold.polled) > Self.pollGrace {
             finish(hold.ask.id, ControlAskResult(result: .cancelled))
         }
+        prune(current)
+    }
+
+    // readers compare expiry themselves; pruning only bounds the maps, so it rides on the writes as well as the sweep,
+    // which runs only while a question is held
+    private func prune(_ current: Date) {
         leases = leases.filter { $0.value.expires > current }
         cleared = cleared.filter { $0.value > current }
     }

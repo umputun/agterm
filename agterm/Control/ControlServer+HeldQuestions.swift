@@ -13,17 +13,31 @@ extension ControlServer {
         store.heldQuestions = heldBook
         store.mayHoldQuestion = { [weak self] session, pane in self?.mayHoldQuestion(session, pane: pane) ?? false }
         store.phonePush = phonePush
-        guard heldQuestionSweep == nil else { return }
-        heldBook.onChange = { [weak self] in self?.originCatalogs.values.forEach { $0.activityPublisher.markDirty() } }
+        guard heldBook.onChange == nil else { return }
+        heldBook.onChange = { [weak self] in
+            self?.originCatalogs.values.forEach { $0.activityPublisher.markDirty() }
+            self?.startHeldSweep()
+        }
         HeldQuestionKey.handBack = { [weak self] pane in
             guard let book = self?.heldBook, book.held.contains(where: { $0.pane == pane }) else { return false }
             book.handBack(pane: pane)
             return true
         }
+    }
+
+    /// startHeldSweep runs the sweep while a question is held; the loop ends with the last hold, so an idle Mac polls
+    /// nothing.
+    func startHeldSweep() {
+        guard heldQuestionSweep == nil, !heldBook.held.isEmpty else { return }
         heldQuestionSweep = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: Self.heldSweepInterval)
-                self?.sweepHeldQuestions()
+                guard let self else { return }
+                sweepHeldQuestions()
+                if heldBook.held.isEmpty {
+                    heldQuestionSweep = nil
+                    return
+                }
             }
         }
     }

@@ -574,6 +574,21 @@ final class ControlServerAskTests: XCTestCase {
                        ControlResponse(ok: false, error: "not presented"))
     }
 
+    func testTheHoldSweepRunsOnlyWhileAQuestionIsHeld() async throws {
+        server.attachPresentationHub()
+        XCTAssertNil(server.heldQuestionSweep)
+
+        for round in 0..<2 {
+            let ask = makeTerminalAsk()
+            server.heldBook.hold(ask, session: UUID(), pane: UUID(), window: UUID())
+            XCTAssertNotNil(server.heldQuestionSweep, "round \(round)")
+            server.heldBook.cancel(ask.id)
+            let deadline = Date().addingTimeInterval(30)
+            while server.heldQuestionSweep != nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertNil(server.heldQuestionSweep, "round \(round)")
+        }
+    }
+
     func testTheQuestionHooksSequenceAlertsAPaneNobodyViewsOnceAndAViewedPaneNever() throws {
         server.attachPresentationHub()
         let store = try XCTUnwrap(library.activeStore)
