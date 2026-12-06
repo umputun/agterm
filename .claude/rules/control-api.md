@@ -69,7 +69,9 @@ paths:
   `AGTERM_CLAUDE_IGNORE_SHELLS=1` (exactly `1`) in Claude's environment drops shells from that running set; it is a
   hook-local knob because the hook decides before the status reaches the app, and agterm-server has no settings to read.
 - `agterm-claude-question.sh` is Claude's `PreToolUse` hook for `AskUserQuestion` and execs `agtermctl agent-question`
-  (hidden), whose stdout is the hook's decision; empty output leaves the question to Claude. It opens each question and a
+  (hidden), whose stdout is the hook's decision; empty output leaves the question to Claude. With no `agterm-phone:` line
+  in `$HOME/.ssh/authorized_keys` the script exits before the worker walk, and `agent-question` checks the parsed file again
+  before it reads the payload (bounded in size and time) or the transcript. It opens each question and a
   review with `ask.agent` under one 3500 s deadline (hook timeout `questionHookTimeout`, 3600 s), so it answers at once
   when the question cannot be held. It posts `blocked` itself after the first admission, since no status hook runs while it
   holds. It is the one generated Claude entry outside `claudeHooks`: the merge finds it by its script path and leaves

@@ -281,9 +281,18 @@ struct AgentQuestion: ParsableCommand {
         return AgentQuestionRunner.Place(session: session, paneID: pane)
     }
 
+    /// phonePaired is whether `keysFile` holds a phone entry agterm wrote; a question is held only for a phone, so
+    /// without one the call is left to Claude before the payload or transcript is read.
+    static func phonePaired(keysFile: URL) -> Bool {
+        !((try? AuthorizedPhones(file: keysFile).list()) ?? []).isEmpty
+    }
+
     func run() throws {
         guard isatty(STDIN_FILENO) == 0, let place = Self.place(environment: ProcessInfo.processInfo.environment),
-              var call = AgentQuestionCall(payload: FileHandle.standardInput.readDataToEndOfFile()) else { return }
+              Self.phonePaired(keysFile: HostIdentity.current().defaultKeysFile),
+              let payload = BoundedInput.read(from: STDIN_FILENO, limit: ControlWire.maxRequestLineBytes,
+                                              until: Date().addingTimeInterval(Self.callSeconds)),
+              var call = AgentQuestionCall(payload: payload) else { return }
         call.context = call.transcript.flatMap { AgentTranscript.excerpt($0) }
         let client = SocketClient(path: options.socketPath(), callTimeout: Self.callSeconds)
         let runner = AgentQuestionRunner(call: call, place: place, environment: .init(send: client.send))

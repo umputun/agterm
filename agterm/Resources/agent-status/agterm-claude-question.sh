@@ -5,6 +5,9 @@
 set -u
 
 [ -n "${AGTERM_SESSION_ID:-}" ] && [ -n "${AGTERM_PANE_ID:-}" ] || exit 0
+# a question is held only for a paired phone, so without agterm's phone marker the hook does no other work;
+# agtermctl parses the file before it reads the transcript
+grep -Fqs 'agterm-phone:' "${HOME:-}/.ssh/authorized_keys" || exit 0
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
 . "$script_dir/agent-owner.sh"

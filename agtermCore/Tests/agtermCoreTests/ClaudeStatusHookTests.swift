@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import agtermCore
 
 // Exercises only the Claude adapter shipped by the Help-menu installer. Its guard is a claim about process
 // TOPOLOGY, so each case builds a real chain of processes above the script rather than stubbing one out.
@@ -122,11 +123,32 @@ struct ClaudeStatusHookTests {
         #expect(result.exit == 0)
     }
 
-    private func runQuestion(chain: [String] = ["login", "claude"], sessionID: String? = "sid",
-                             extraEnv: [String: String] = [:]) throws -> (calls: [String], exit: Int32) {
-        try run(chain: chain, args: [], sessionID: sessionID, hook: Self.script("agterm-claude-question.sh"),
-                extraEnv: ["AGTERM_PANE_ID": "pid"].merging(extraEnv) { _, new in new })
+    enum Keys {
+        case phone, foreign, missing, noHome
     }
+
+    private func runQuestion(chain: [String] = ["login", "claude"], sessionID: String? = "sid", keys: Keys = .phone,
+                             extraEnv: [String: String] = [:]) throws -> (calls: [String], exit: Int32) {
+        let home = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("agterm-question-home-\(UUID().uuidString)")
+        let file = home.appendingPathComponent(".ssh/authorized_keys")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        switch keys {
+        case .phone:
+            let blob = try PhoneKey.parse(Self.phoneKey).blob
+            try AuthorizedPhones.entryLine(AuthorizedPhone(id: UUID(), paired: "2026-12-06", name: "Pocket"), blob: blob).write(to: file)
+        case .foreign:
+            try Data("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMHCtnLre6AZ/zDNVPpJEoGvjh0pksTSeh0RvKT546El mine\n".utf8).write(to: file)
+        case .missing, .noHome:
+            break
+        }
+        var env = ["AGTERM_PANE_ID": "pid"]
+        if keys != .noHome { env["HOME"] = home.path }
+        return try run(chain: chain, args: [], sessionID: sessionID, hook: Self.script("agterm-claude-question.sh"),
+                       extraEnv: env.merging(extraEnv) { _, new in new })
+    }
+
+    private static let phoneKey = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
 
     @Test func questionHookRunsTheCommandOnThePanesOwnSocket() throws {
         let result = try runQuestion()
@@ -146,6 +168,13 @@ struct ClaudeStatusHookTests {
             #expect(result.calls.isEmpty)
             #expect(result.exit == 0)
         }
+    }
+
+    @Test(arguments: [Keys.missing, .foreign, .noHome])
+    func questionHookWithNoPhonePairedLeavesTheQuestionToClaude(keys: Keys) throws {
+        let result = try runQuestion(keys: keys)
+        #expect(result.calls.isEmpty)
+        #expect(result.exit == 0)
     }
 
     @Test func questionHookWithoutTheCLILeavesTheQuestionToClaude() throws {

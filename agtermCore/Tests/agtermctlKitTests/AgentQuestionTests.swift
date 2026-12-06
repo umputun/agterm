@@ -84,6 +84,21 @@ struct AgentQuestionTests {
         ControlAskResult(result: .answered, id: "send", label: "Send", index: 1, text: text, selected: ids)
     }
 
+    @Test func onlyAPhoneEntryInTheKeysFileCountsAsPaired() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("question-keys-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("authorized_keys")
+        #expect(!AgentQuestion.phonePaired(keysFile: file))
+
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMHCtnLre6AZ/zDNVPpJEoGvjh0pksTSeh0RvKT546El agterm-phone:x\n".utf8).write(to: file)
+        #expect(!AgentQuestion.phonePaired(keysFile: file))
+
+        let blob = try PhoneKey.parse(PhoneCommandsTests.p256).blob
+        try AuthorizedPhones.entryLine(AuthorizedPhone(id: UUID(), paired: "2026-12-06", name: "Pocket"), blob: blob).write(to: file)
+        #expect(AgentQuestion.phonePaired(keysFile: file))
+    }
+
     @Test func aSingleQuestionIsOneAskWhoseAnswerReachesClaude() throws {
         let host = Host([Self.picked("1")])
         let options: [[String: Any]] = [["label": "Mac", "description": "here"], ["label": "Linux"]]
