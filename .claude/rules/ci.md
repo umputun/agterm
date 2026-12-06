@@ -46,7 +46,7 @@ paths:
   slow runner does not count against the 600s; `swift test` with the same flag reuses that build. The
   35-minute job cap leaves room for a slow build plus the watchdog's 600s and 120s.
   `coverage` downloads it for best-effort Coveralls.
-  It also compiles `agtermCore` for the iOS Simulator, where the iPhone app uses it.
+  It also compiles `agtermCore` for the iOS Simulator, where the iPhone app uses it, under the `ios` filter.
 - `linux` builds and tests `agtermCore` in the `swift:6.3.2-noble` container on ubuntu-24.04, the
   toolchain agterm-server ships on, under the Swift filter. It installs jq, which the Codex, Claude and Copilot status
   hooks read JSON with on Linux, and runs as an unprivileged user because root passes the
@@ -69,8 +69,11 @@ paths:
   bump the `ghosttykit-vN` or `zmx-vN` key when its gate changes, since a hit skips it. `build` runs Release
   `scripts/build.sh`, the surface teardown script and the entitlement assertions.
   It also runs `scripts/test-ios.sh`, the only CI coverage of `ios/`, with ghostty-vt cached on `GHOSTTY_REV`,
-  the ghostty patches and `setup-ios.sh`; it rides `build`, which already has zig and xcodegen, since a job of
-  its own would be a sixth macOS job. On full runs, build runs
+  the ghostty patches and `setup-ios.sh`, only when the `ios` filter matches: `ios/**`, `agtermCore/**`,
+  `agterm/AppIcon.icon/**` (the iPhone app's icon), `scripts/setup.sh` (the ghostty pin), the ghostty patches,
+  `setup-ios.sh`, `test-ios.sh` and `ci.yml`.
+  It rides `build`, which already has zig and xcodegen, since a job of its own would be a sixth macOS job.
+  On full runs, build runs
   SwiftLint (`swiftlint lint --strict`, every warning fails) before compiling. A standalone lint job would
   exceed the five concurrent macOS jobs on a free account. The teardown script fails
   only on a control call unanswered for 60 s, and has no eight-producer case, removed after sustained runner
@@ -135,8 +138,12 @@ paths:
   configuration. Restoring a literal path there would re-sign Debug from the shipping file, stripping the
   three exceptions and breaking the ad-hoc `.xctest` load in `make test-app`.
 - A separate `cookbook: ["cookbook/**"]` filter gates the Linux `cookbook` job. Recipe-only changes run
-  no macOS jobs. Keep `.github/workflows/ci.yml` in both filters: the inline cookbook checks must run when
-  changed; its Swift membership also runs macOS jobs.
+  no macOS jobs. Keep `.github/workflows/ci.yml` in every filter: the inline checks must run when it
+  changes; its Swift membership also runs macOS jobs.
+- A `relay` filter (`push-relay/**`, `ci.yml`) gates the Linux `relay` job, which runs the push relay's
+  `node --test` suite on Node 26. It installs with `npm ci --ignore-scripts`: the tests import only
+  `@peculiar/x509` and `reflect-metadata`, and workerd's install script fetches a runtime they never start.
+  It deploys nothing.
 - The cookbook job builds nothing. It compares the `cookbook/README.md` table and recipe directories in
   both directions; requires kebab-case directories, a `README.md` with all six exact
   (`grep -qxF`) headings and an `Author: [@login](https://github.com/login)` line, and shebangs for `.sh`/`.zsh`/`.fish`/`.py`; runs `shellcheck` on `.sh`; parses
