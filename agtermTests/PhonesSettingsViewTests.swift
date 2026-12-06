@@ -1,4 +1,5 @@
 import agtermCore
+import AppKit
 import Foundation
 import Testing
 @testable import agterm
@@ -184,6 +185,17 @@ struct PhonesSettingsViewTests {
         #expect(await eventually { model.step == .added("Pocket") })
         await showing.value
         #expect(settings.phones.map(\.name) == ["Pocket"])
+    }
+
+    @Test func aCopiedCodeIsMarkedConcealedSoClipboardHistoryKeepsNoCopy() {
+        let pasteboard = NSPasteboard(name: .init("phones-copy-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let code = PairingCode(host: "mac.local", user: "me", fingerprints: ["SHA256:abc"], inviteSeed: Data(repeating: 7, count: 32))
+
+        code.copy(to: pasteboard)
+
+        #expect(pasteboard.string(forType: .string) == code.url)
+        #expect(pasteboard.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) == true)
     }
 
     @Test func aCodeRemovedElsewhereEndsWithoutClaimingAPhone() async throws {

@@ -337,7 +337,7 @@ private struct AddPhoneSheet: View {
                     Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("settings-phones-done")
                 } else {
-                    Button("Copy Code") { copy() }
+                    Button("Copy Code") { issuedCode?.copy(to: .general) }
                         .disabled(issuedCode == nil)
                         .accessibilityIdentifier("settings-phones-copy")
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -446,15 +446,19 @@ private struct AddPhoneSheet: View {
         return code
     }
 
-    private func copy() {
-        guard let code = issuedCode else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(code.url, forType: .string)
-    }
-
     static func remaining(until deadline: Date, now: Date) -> String {
         let seconds = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+extension PairingCode {
+    /// copy puts the code's URL on `pasteboard` marked concealed (nspasteboard.org), so clipboard managers keep no
+    /// copy of the invite key it carries.
+    func copy(to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        pasteboard.setString(url, forType: .string)
+        pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
     }
 }
 
