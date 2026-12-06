@@ -27,11 +27,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: #16292f;
+  background: #1b263a;
   overflow-x: clip;
 }
 ::selection {
-  background: rgba(159, 216, 211, 0.28);
+  background: rgba(180, 205, 242, 0.28);
 }
 @keyframes blink {
   0%,
@@ -69,11 +69,11 @@ a {
   padding: 0 10px;
   display: grid;
   place-items: center;
-  color: #c3cfcc;
+  color: #c8ccd4;
   cursor: pointer;
   list-style: none;
   border-radius: 8px;
-  box-shadow: 0 0 0 1px rgba(205, 236, 232, 0.16);
+  box-shadow: 0 0 0 1px rgba(218, 229, 249, 0.16);
 }
 /* inline literals inherit the prose size, where mono reads larger than the sans */
 span[style*="Fragment Mono"]:not([style*="font-size"]) {
@@ -83,7 +83,7 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
   display: none;
 }
 .site-nav-mobile[open] summary {
-  color: #9fd8d3;
+  color: #b4cdf2;
 }
 .site-nav-mobile nav {
   position: absolute;
@@ -92,11 +92,11 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
   width: min(280px, calc(100vw - 32px));
   padding: 8px;
   display: grid;
-  background: #1b3138;
+  background: #212d44;
   border-radius: 12px;
   box-shadow:
-    0 0 0 1px rgba(205, 236, 232, 0.14),
-    0 16px 40px rgba(6, 18, 21, 0.45);
+    0 0 0 1px rgba(218, 229, 249, 0.14),
+    0 16px 40px rgba(9, 16, 28, 0.45);
 }
 .site-nav-mobile nav a,
 .site-nav-mobile nav button {
@@ -105,7 +105,7 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
   display: flex;
   align-items: center;
   width: 100%;
-  color: #b3c3c0;
+  color: #b9bfca;
   cursor: pointer;
   font: inherit;
   text-align: left;
@@ -118,7 +118,7 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
 .site-nav-mobile nav button:hover,
 .site-nav-mobile nav button:focus-visible {
   color: #e9ede9;
-  background: rgba(205, 236, 232, 0.06);
+  background: rgba(218, 229, 249, 0.06);
 }
 .doc-drawer-toggle,
 .doc-drawer-overlay {
@@ -149,8 +149,8 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
     height: calc(100vh - 64px) !important;
     height: calc(100dvh - 64px) !important;
     padding: 20px 12px 40px !important;
-    background: #16292f;
-    box-shadow: 18px 0 48px rgba(6, 18, 21, 0.5);
+    background: #1b263a;
+    box-shadow: 18px 0 48px rgba(9, 16, 28, 0.5);
     transform: translateX(-110%);
     visibility: hidden;
     pointer-events: none;
@@ -167,7 +167,7 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
     z-index: 48;
     display: block;
     padding: 0;
-    background: rgba(6, 18, 21, 0.55);
+    background: rgba(9, 16, 28, 0.55);
     cursor: pointer;
     border: 0;
   }
@@ -191,30 +191,30 @@ span[style*="Fragment Mono"]:not([style*="font-size"]) {
   width: 8px;
 }
 .doc-scroll::-webkit-scrollbar-thumb {
-  background: rgba(205, 236, 232, 0.1);
+  background: rgba(218, 229, 249, 0.1);
   border-radius: 8px;
 }
 
 .hv1:hover {
   color: #e9ede9 !important;
-  background: rgba(205, 236, 232, 0.06) !important;
+  background: rgba(218, 229, 249, 0.06) !important;
 }
 .hv7:hover {
   color: #e9ede9 !important;
 }
 .hv8:hover {
-  color: #bfe7e3 !important;
-  border-color: rgba(159, 216, 211, 0.5) !important;
-  background: rgba(159, 216, 211, 0.08) !important;
+  color: #d0def7 !important;
+  border-color: rgba(180, 205, 242, 0.5) !important;
+  background: rgba(180, 205, 242, 0.08) !important;
 }
 .hv9:hover {
-  color: #9fd8d3 !important;
-  background: rgba(205, 236, 232, 0.05) !important;
+  color: #b4cdf2 !important;
+  background: rgba(218, 229, 249, 0.05) !important;
 }
 .hv10:hover {
-  border-color: #9fd8d3 !important;
-  color: #9fd8d3 !important;
+  border-color: #b4cdf2 !important;
+  color: #b4cdf2 !important;
 }
 .hv11:hover {
-  color: #9fd8d3 !important;
+  color: #b4cdf2 !important;
 }

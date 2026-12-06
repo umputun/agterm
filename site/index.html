@@ -37,10 +37,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
-    <meta name="theme-color" content="#16292f" />
+    <meta name="theme-color" content="#1b263a" />
     <link rel="preload" href="/assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=6" />
+    <link rel="stylesheet" href="/style.css?v=7" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -59,26 +59,26 @@
     </script>
     <style>
       :root {
-        /* ground and surfaces: petrol, each step a little lighter and greener */
-        --ground: #16292f;
-        --ground-low: #13242a;
-        --s1: #1b3138;
-        --s2: #203a42;
-        --s3: #26444d;
-        --s4: #2d4f59;
+        /* ground and surfaces: deep blue, each step a little lighter and bluer */
+        --ground: #1b263a;
+        --ground-low: #182234;
+        --s1: #212d44;
+        --s2: #273551;
+        --s3: #2e3f5e;
+        --s4: #36496c;
         /* text, four levels */
         --fg: #e9ede9;
-        --fg2: #c3cfcc;
-        --fg3: #93a9a8;
-        --fg4: #6d8688;
+        --fg2: #c8ccd4;
+        --fg3: #9ca4b2;
+        --fg4: #8a93a3;
         /* accent */
-        --sea: #9fd8d3;
-        --sea-hi: #bfe7e3;
-        --teal: #3fa49c;
-        --sea-a06: rgba(159, 216, 211, 0.06);
-        --sea-a10: rgba(159, 216, 211, 0.1);
-        --sea-a16: rgba(159, 216, 211, 0.16);
-        --sea-a28: rgba(159, 216, 211, 0.28);
+        --sea: #b4cdf2;
+        --sea-hi: #d0def7;
+        --teal: #6d93cb;
+        --sea-a06: rgba(180, 205, 242, 0.06);
+        --sea-a10: rgba(180, 205, 242, 0.1);
+        --sea-a16: rgba(180, 205, 242, 0.16);
+        --sea-a28: rgba(180, 205, 242, 0.28);
         /* agterm status */
         --active: #5ea1f2;
         --blocked: #f2b45c;
@@ -86,17 +86,17 @@
         --idle: #6d8688;
         /* code */
         --c-str: #ebc48c;
-        --c-flag: #9cc4d6;
+        --c-flag: #aabedd;
         /* lines and light */
-        --line: rgba(205, 236, 232, 0.09);
-        --line-2: rgba(205, 236, 232, 0.14);
-        --line-3: rgba(205, 236, 232, 0.22);
-        --rim: inset 0 1px 0 rgba(233, 246, 243, 0.06);
+        --line: rgba(218, 229, 249, 0.09);
+        --line-2: rgba(218, 229, 249, 0.14);
+        --line-3: rgba(218, 229, 249, 0.22);
+        --rim: inset 0 1px 0 rgba(238, 243, 252, 0.06);
         --lift:
-          0 1px 0 rgba(233, 246, 243, 0.05) inset, 0 1px 2px rgba(6, 18, 21, 0.25), 0 8px 24px -8px rgba(6, 18, 21, 0.45);
+          0 1px 0 rgba(238, 243, 252, 0.05) inset, 0 1px 2px rgba(9, 16, 28, 0.25), 0 8px 24px -8px rgba(9, 16, 28, 0.45);
         --lift-hi:
-          0 1px 0 rgba(233, 246, 243, 0.08) inset, 0 2px 4px rgba(6, 18, 21, 0.25), 0 20px 44px -16px rgba(6, 18, 21, 0.6),
-          0 0 0 1px rgba(159, 216, 211, 0.12);
+          0 1px 0 rgba(238, 243, 252, 0.08) inset, 0 2px 4px rgba(9, 16, 28, 0.25), 0 20px 44px -16px rgba(9, 16, 28, 0.6),
+          0 0 0 1px rgba(180, 205, 242, 0.12);
         --r-xs: 4px;
         --r-s: 8px;
         --r-m: 12px;
@@ -130,7 +130,7 @@
         text-rendering: optimizeLegibility;
       }
       ::selection {
-        background: rgba(159, 216, 211, 0.3);
+        background: rgba(180, 205, 242, 0.3);
         color: var(--fg);
       }
       a {
@@ -196,10 +196,10 @@
         min-height: 100vh;
         overflow-x: clip;
         background:
-          radial-gradient(1100px 620px at 78% -120px, rgba(63, 164, 156, 0.12), transparent 70%),
+          radial-gradient(1100px 620px at 78% -120px, rgba(109, 147, 203, 0.12), transparent 70%),
           radial-gradient(900px 520px at 8% 180px, rgba(94, 161, 242, 0.04), transparent 70%),
-          radial-gradient(1200px 900px at 50% 1500px, rgba(63, 164, 156, 0.05), transparent 70%),
-          linear-gradient(180deg, #18303a 0px, var(--ground) 900px);
+          radial-gradient(1200px 900px at 50% 1500px, rgba(109, 147, 203, 0.05), transparent 70%),
+          linear-gradient(180deg, #1e2c47 0px, var(--ground) 900px);
       }
       .page::after {
         content: "";
@@ -225,11 +225,11 @@
         position: sticky;
         top: 0;
         z-index: 50;
-        background: rgba(22, 41, 47, 0.72);
+        background: rgba(27, 38, 58, 0.72);
         backdrop-filter: blur(16px) saturate(140%);
         -webkit-backdrop-filter: blur(16px) saturate(140%);
         border-bottom: 1px solid var(--line);
-        box-shadow: 0 1px 0 rgba(233, 246, 243, 0.03) inset;
+        box-shadow: 0 1px 0 rgba(238, 243, 252, 0.03) inset;
       }
       .site-nav-bar {
         max-width: 1180px;
@@ -286,14 +286,14 @@
         box-shadow:
           var(--rim),
           0 0 0 1px var(--line-2),
-          0 2px 6px -2px rgba(6, 18, 21, 0.5);
+          0 2px 6px -2px rgba(9, 16, 28, 0.5);
       }
       .site-nav-desktop a.gh:hover {
         color: var(--sea-hi);
         box-shadow:
           var(--rim),
           0 0 0 1px var(--sea-a28),
-          0 2px 10px -2px rgba(63, 164, 156, 0.35);
+          0 2px 10px -2px rgba(109, 147, 203, 0.35);
       }
       .site-nav-mobile {
         display: none;
@@ -337,7 +337,7 @@
         box-shadow:
           var(--rim),
           0 0 0 1px var(--line-2),
-          0 20px 44px rgba(6, 18, 21, 0.5);
+          0 20px 44px rgba(9, 16, 28, 0.5);
       }
       .site-nav-mobile nav a {
         min-height: 44px;
@@ -369,7 +369,7 @@
         font-weight: 500;
         letter-spacing: 0.02em;
         color: var(--sea-hi);
-        background: linear-gradient(180deg, rgba(159, 216, 211, 0.12), rgba(159, 216, 211, 0.05));
+        background: linear-gradient(180deg, rgba(180, 205, 242, 0.12), rgba(180, 205, 242, 0.05));
         box-shadow:
           inset 0 0 0 1px var(--sea-a28),
           var(--rim);
@@ -380,7 +380,7 @@
         height: 6px;
         border-radius: 2px;
         background: var(--sea);
-        box-shadow: 0 0 4px rgba(159, 216, 211, 0.4);
+        box-shadow: 0 0 4px rgba(180, 205, 242, 0.4);
       }
       h1 {
         font-family: var(--serif);
@@ -423,8 +423,8 @@
         box-shadow:
           var(--rim),
           0 0 0 1px var(--line-2),
-          0 12px 32px -12px rgba(6, 18, 21, 0.7),
-          0 0 0 6px rgba(159, 216, 211, 0.04);
+          0 12px 32px -12px rgba(9, 16, 28, 0.7),
+          0 0 0 6px rgba(180, 205, 242, 0.04);
       }
       .cmd .p {
         color: var(--sea);
@@ -448,11 +448,11 @@
         font-family: var(--sans);
         font-size: 13px;
         font-weight: 600;
-        color: #10272c;
+        color: #172339;
         background: linear-gradient(180deg, var(--sea-hi), var(--sea));
         box-shadow:
           inset 0 1px 0 rgba(255, 255, 255, 0.45),
-          0 1px 2px rgba(6, 18, 21, 0.4);
+          0 1px 2px rgba(9, 16, 28, 0.4);
         transition:
           transform 150ms var(--ease),
           filter 150ms var(--ease);
@@ -496,7 +496,7 @@
         right: 8%;
         top: 12%;
         bottom: -6%;
-        background: radial-gradient(closest-side, rgba(63, 164, 156, 0.16), transparent);
+        background: radial-gradient(closest-side, rgba(109, 147, 203, 0.16), transparent);
         filter: blur(40px);
         z-index: 0;
       }
@@ -505,18 +505,18 @@
         z-index: 1;
         padding: 8px;
         border-radius: var(--r-xl);
-        background: linear-gradient(180deg, rgba(205, 236, 232, 0.14), rgba(205, 236, 232, 0.04));
+        background: linear-gradient(180deg, rgba(218, 229, 249, 0.14), rgba(218, 229, 249, 0.04));
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.12),
-          0 0 0 1px rgba(205, 236, 232, 0.1),
-          0 50px 100px -40px rgba(4, 14, 17, 0.85),
-          0 24px 48px -24px rgba(4, 14, 17, 0.6);
+          inset 0 1px 0 rgba(238, 243, 252, 0.12),
+          0 0 0 1px rgba(218, 229, 249, 0.1),
+          0 50px 100px -40px rgba(6, 12, 24, 0.85),
+          0 24px 48px -24px rgba(6, 12, 24, 0.6);
       }
       .bezel-in {
         border-radius: var(--r-m);
         overflow: hidden;
         background: var(--s1);
-        box-shadow: 0 0 0 1px rgba(4, 14, 17, 0.6);
+        box-shadow: 0 0 0 1px rgba(6, 12, 24, 0.6);
       }
       .hero-gallery {
         position: relative;
@@ -706,7 +706,7 @@
         inset: 0;
         border-radius: inherit;
         pointer-events: none;
-        background: radial-gradient(420px 220px at 0% 0%, rgba(159, 216, 211, 0.06), transparent 70%);
+        background: radial-gradient(420px 220px at 0% 0%, rgba(180, 205, 242, 0.06), transparent 70%);
       }
       .card:hover {
         box-shadow: var(--lift-hi);
@@ -744,12 +744,12 @@
         place-items: center;
         border-radius: var(--r-m);
         background:
-          radial-gradient(circle at 30% 15%, rgba(191, 231, 227, 0.3), transparent 60%),
-          linear-gradient(160deg, #3c9f97, #23626a);
+          radial-gradient(circle at 30% 15%, rgba(208, 222, 247, 0.3), transparent 60%),
+          linear-gradient(160deg, #6a8ec5, #41597c);
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.3),
-          inset 0 0 0 1px rgba(159, 216, 211, 0.35),
-          0 8px 20px -6px rgba(63, 164, 156, 0.6);
+          inset 0 1px 0 rgba(238, 243, 252, 0.3),
+          inset 0 0 0 1px rgba(180, 205, 242, 0.35),
+          0 8px 20px -6px rgba(109, 147, 203, 0.6);
       }
       .tile svg {
         width: 28px;
@@ -796,7 +796,7 @@
         height: 6px;
         border-radius: 50%;
         background: var(--sea);
-        box-shadow: 0 0 3px rgba(159, 216, 211, 0.4);
+        box-shadow: 0 0 3px rgba(180, 205, 242, 0.4);
       }
       .key {
         flex: none;
@@ -813,10 +813,10 @@
         color: var(--fg);
         background: linear-gradient(180deg, var(--s4), var(--s3));
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.14),
-          inset 0 -2px 0 rgba(6, 18, 21, 0.35),
-          0 0 0 1px rgba(159, 216, 211, 0.18),
-          0 2px 4px rgba(6, 18, 21, 0.35);
+          inset 0 1px 0 rgba(238, 243, 252, 0.14),
+          inset 0 -2px 0 rgba(9, 16, 28, 0.35),
+          0 0 0 1px rgba(180, 205, 242, 0.18),
+          0 2px 4px rgba(9, 16, 28, 0.35);
       }
       .surfaces-grid {
         display: grid;
@@ -832,10 +832,10 @@
       .card:hover .key {
         color: var(--sea-hi);
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.14),
-          inset 0 -2px 0 rgba(6, 18, 21, 0.35),
+          inset 0 1px 0 rgba(238, 243, 252, 0.14),
+          inset 0 -2px 0 rgba(9, 16, 28, 0.35),
           0 0 0 1px var(--sea-a28),
-          0 2px 8px rgba(63, 164, 156, 0.3);
+          0 2px 8px rgba(109, 147, 203, 0.3);
       }
       .surfaces-grid .surfaces-wide {
         grid-column: span 2;
@@ -856,13 +856,13 @@
         background: var(--ground-low);
         box-shadow:
           0 0 0 1px var(--line-2),
-          0 12px 24px -12px rgba(6, 18, 21, 0.7);
+          0 12px 24px -12px rgba(9, 16, 28, 0.7);
       }
       .win.on {
         box-shadow:
           0 0 0 1px var(--sea-a28),
-          0 0 12px -4px rgba(63, 164, 156, 0.2),
-          0 12px 24px -12px rgba(6, 18, 21, 0.7);
+          0 0 12px -4px rgba(109, 147, 203, 0.2),
+          0 12px 24px -12px rgba(9, 16, 28, 0.7);
       }
       .win.off {
         opacity: 0.86;
@@ -872,7 +872,7 @@
         align-items: center;
         gap: 8px;
         padding: 8px 12px;
-        background: rgba(233, 246, 243, 0.03);
+        background: rgba(238, 243, 252, 0.03);
         border-bottom: 1px solid var(--line);
       }
       .tl {
@@ -953,7 +953,7 @@
         overflow: hidden;
         background: var(--ground-low);
         cursor: zoom-in;
-        box-shadow: 0 0 0 1px rgba(4, 14, 17, 0.5);
+        box-shadow: 0 0 0 1px rgba(6, 12, 24, 0.5);
       }
       .shot-open img {
         display: block;
@@ -1009,7 +1009,7 @@
         box-shadow:
           var(--rim),
           0 0 0 1px var(--line-2),
-          0 4px 12px -4px rgba(6, 18, 21, 0.6);
+          0 4px 12px -4px rgba(9, 16, 28, 0.6);
         transition:
           color 150ms var(--ease),
           box-shadow 150ms var(--ease);
@@ -1019,7 +1019,7 @@
         box-shadow:
           var(--rim),
           0 0 0 1px var(--sea-a28),
-          0 4px 16px -4px rgba(63, 164, 156, 0.45);
+          0 4px 16px -4px rgba(109, 147, 203, 0.45);
       }
       .shots-page {
         font-family: var(--mono);
@@ -1039,10 +1039,10 @@
         box-shadow:
           var(--rim),
           0 0 0 1px var(--line-2),
-          0 40px 100px rgba(4, 14, 17, 0.7);
+          0 40px 100px rgba(6, 12, 24, 0.7);
       }
       .shot-view::backdrop {
-        background: rgba(19, 36, 42, 0.86);
+        background: rgba(24, 34, 52, 0.86);
         backdrop-filter: blur(6px);
       }
       .shot-view img {
@@ -1064,7 +1064,7 @@
         height: 36px;
         border-radius: var(--r-s);
         border: 0;
-        background: rgba(19, 36, 42, 0.85);
+        background: rgba(24, 34, 52, 0.85);
         color: var(--fg);
         font-size: 20px;
         cursor: pointer;
@@ -1088,7 +1088,7 @@
         border-radius: var(--r-xl);
         background:
           radial-gradient(600px 320px at 100% 0%, rgba(242, 180, 92, 0.05), transparent 70%),
-          radial-gradient(700px 400px at 0% 100%, rgba(63, 164, 156, 0.07), transparent 70%),
+          radial-gradient(700px 400px at 0% 100%, rgba(109, 147, 203, 0.07), transparent 70%),
           linear-gradient(180deg, var(--s2), var(--s1));
         box-shadow:
           var(--lift),
@@ -1112,9 +1112,9 @@
       .mini {
         padding: 20px;
         border-radius: var(--r-m);
-        background: rgba(19, 36, 42, 0.55);
+        background: rgba(24, 34, 52, 0.55);
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.04),
+          inset 0 1px 0 rgba(238, 243, 252, 0.04),
           0 0 0 1px var(--line);
       }
       .mini .mt {
@@ -1189,7 +1189,7 @@
         height: 8px;
         border-radius: 2px;
         background: linear-gradient(135deg, var(--sea-hi), var(--teal));
-        box-shadow: 0 0 3px rgba(159, 216, 211, 0.35);
+        box-shadow: 0 0 3px rgba(180, 205, 242, 0.35);
       }
       .cap p {
         font-size: 14px;
@@ -1201,19 +1201,19 @@
         position: relative;
         border-radius: var(--r-l);
         overflow: hidden;
-        background: linear-gradient(180deg, #1a3037, #172b31);
+        background: linear-gradient(180deg, #202c43, #1c283c);
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.06),
+          inset 0 1px 0 rgba(238, 243, 252, 0.06),
           0 0 0 1px var(--line-2),
-          0 40px 80px -40px rgba(4, 14, 17, 0.85),
-          0 0 80px -30px rgba(63, 164, 156, 0.35);
+          0 40px 80px -40px rgba(6, 12, 24, 0.85),
+          0 0 80px -30px rgba(109, 147, 203, 0.35);
       }
       .term-bar {
         display: flex;
         align-items: center;
         gap: 8px;
         padding: 12px 16px;
-        background: linear-gradient(180deg, rgba(233, 246, 243, 0.05), rgba(233, 246, 243, 0.02));
+        background: linear-gradient(180deg, rgba(238, 243, 252, 0.05), rgba(238, 243, 252, 0.02));
         border-bottom: 1px solid var(--line);
       }
       .term-bar .tl {
@@ -1316,9 +1316,9 @@
         line-height: 1.8;
         color: var(--fg);
         overflow-x: auto;
-        background: rgba(19, 36, 42, 0.7);
+        background: rgba(24, 34, 52, 0.7);
         box-shadow:
-          inset 0 1px 2px rgba(6, 18, 21, 0.4),
+          inset 0 1px 2px rgba(9, 16, 28, 0.4),
           0 0 0 1px var(--line);
       }
       .shell .p {
@@ -1353,13 +1353,13 @@
         padding: 80px 40px;
         border-radius: var(--r-xl);
         background:
-          radial-gradient(500px 260px at 50% 0%, rgba(159, 216, 211, 0.2), transparent 75%),
-          radial-gradient(800px 360px at 50% 120%, rgba(63, 164, 156, 0.28), transparent 70%),
+          radial-gradient(500px 260px at 50% 0%, rgba(180, 205, 242, 0.2), transparent 75%),
+          radial-gradient(800px 360px at 50% 120%, rgba(109, 147, 203, 0.28), transparent 70%),
           linear-gradient(180deg, var(--s2), var(--s1));
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.1),
+          inset 0 1px 0 rgba(238, 243, 252, 0.1),
           0 0 0 1px var(--sea-a16),
-          0 40px 80px -40px rgba(4, 14, 17, 0.7);
+          0 40px 80px -40px rgba(6, 12, 24, 0.7);
       }
       .cta::before {
         content: "";
@@ -1406,28 +1406,28 @@
         transform: translateY(1px);
       }
       .btn.pri {
-        color: #10272c;
+        color: #172339;
         background: linear-gradient(180deg, var(--sea-hi), var(--sea));
         box-shadow:
           inset 0 1px 0 rgba(255, 255, 255, 0.5),
-          0 1px 2px rgba(6, 18, 21, 0.4),
-          0 12px 28px -10px rgba(159, 216, 211, 0.5);
+          0 1px 2px rgba(9, 16, 28, 0.4),
+          0 12px 28px -10px rgba(180, 205, 242, 0.5);
       }
       .btn.pri:hover {
         filter: brightness(1.06);
-        color: #10272c;
+        color: #172339;
       }
       .btn.sec {
         color: var(--fg);
-        background: rgba(233, 246, 243, 0.04);
+        background: rgba(238, 243, 252, 0.04);
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.06),
+          inset 0 1px 0 rgba(238, 243, 252, 0.06),
           0 0 0 1px var(--line-3);
       }
       .btn.sec:hover {
         color: var(--sea-hi);
         box-shadow:
-          inset 0 1px 0 rgba(233, 246, 243, 0.06),
+          inset 0 1px 0 rgba(238, 243, 252, 0.06),
           0 0 0 1px var(--sea);
       }
 
@@ -1717,13 +1717,13 @@
           <div class="card feat">
             <div class="tile">
               <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2.5" y="3.5" width="19" height="17" rx="3" stroke="#e6f7f4" stroke-width="1.6"></rect>
-                <path d="M9 3.5v17" stroke="#e6f7f4" stroke-width="1.6"></path>
-                <path d="M4.8 7.5h2" stroke="#e6f7f4" stroke-width="1.6"></path>
-                <path d="M5.8 10.5h1M5.8 13h1" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
-                <path d="M4.8 16.5h2" stroke="#e6f7f4" stroke-width="1.6"></path>
-                <rect x="11.5" y="6.5" width="7.5" height="5" rx="1.2" fill="rgba(191,231,227,.28)"></rect>
-                <rect x="11.5" y="13" width="7.5" height="4.5" rx="1.2" fill="rgba(191,231,227,.14)"></rect>
+                <rect x="2.5" y="3.5" width="19" height="17" rx="3" stroke="#edf3fe" stroke-width="1.6"></rect>
+                <path d="M9 3.5v17" stroke="#edf3fe" stroke-width="1.6"></path>
+                <path d="M4.8 7.5h2" stroke="#edf3fe" stroke-width="1.6"></path>
+                <path d="M5.8 10.5h1M5.8 13h1" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></path>
+                <path d="M4.8 16.5h2" stroke="#edf3fe" stroke-width="1.6"></path>
+                <rect x="11.5" y="6.5" width="7.5" height="5" rx="1.2" fill="rgba(208, 222, 247, .28)"></rect>
+                <rect x="11.5" y="13" width="7.5" height="4.5" rx="1.2" fill="rgba(208, 222, 247, .14)"></rect>
               </svg>
             </div>
             <h3>
@@ -1738,10 +1738,10 @@
           <div class="card feat">
             <div class="tile">
               <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.5 7l5 5-5 5" stroke="#e6f7f4" stroke-width="1.8"></path>
-                <path d="M12.5 17h7" stroke="#e6f7f4" stroke-width="1.8"></path>
-                <circle cx="18.5" cy="6" r="2.2" fill="#9fd8d3"></circle>
-                <path d="M12.5 6h3.6" stroke="rgba(230,247,244,.62)" stroke-width="1.6" stroke-dasharray="1.6 2"></path>
+                <path d="M4.5 7l5 5-5 5" stroke="#edf3fe" stroke-width="1.8"></path>
+                <path d="M12.5 17h7" stroke="#edf3fe" stroke-width="1.8"></path>
+                <circle cx="18.5" cy="6" r="2.2" fill="#b4cdf2"></circle>
+                <path d="M12.5 6h3.6" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6" stroke-dasharray="1.6 2"></path>
               </svg>
             </div>
             <h3>
@@ -1760,9 +1760,9 @@
                 <circle cx="5.5" cy="5.5" r="2.6" fill="#5ea1f2"></circle>
                 <circle cx="5.5" cy="12" r="2.6" fill="#f2b45c"></circle>
                 <circle cx="5.5" cy="18.5" r="2.6" fill="#7ece8f"></circle>
-                <path d="M11 5.5h9.5" stroke="#e6f7f4" stroke-width="1.6"></path>
-                <path d="M11 12h7" stroke="#e6f7f4" stroke-width="1.6"></path>
-                <path d="M11 18.5h8.5" stroke="rgba(230,247,244,.55)" stroke-width="1.6"></path>
+                <path d="M11 5.5h9.5" stroke="#edf3fe" stroke-width="1.6"></path>
+                <path d="M11 12h7" stroke="#edf3fe" stroke-width="1.6"></path>
+                <path d="M11 18.5h8.5" stroke="rgba(237, 243, 254, .55)" stroke-width="1.6"></path>
               </svg>
             </div>
             <h3>
@@ -1777,10 +1777,10 @@
           <div class="card feat">
             <div class="tile">
               <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2.5" y="4" width="15" height="12" rx="2.5" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></rect>
-                <path d="M10 4v12" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
-                <rect x="8.5" y="9.5" width="13" height="10" rx="2.5" fill="#2c7d79" stroke="#e6f7f4" stroke-width="1.6"></rect>
-                <path d="M11.5 13l2 1.5-2 1.5M15.5 16.5h3" stroke="#e6f7f4" stroke-width="1.5"></path>
+                <rect x="2.5" y="4" width="15" height="12" rx="2.5" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></rect>
+                <path d="M10 4v12" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></path>
+                <rect x="8.5" y="9.5" width="13" height="10" rx="2.5" fill="#52709c" stroke="#edf3fe" stroke-width="1.6"></rect>
+                <path d="M11.5 13l2 1.5-2 1.5M15.5 16.5h3" stroke="#edf3fe" stroke-width="1.5"></path>
               </svg>
             </div>
             <h3>
@@ -1795,8 +1795,8 @@
           <div class="card feat">
             <div class="tile">
               <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2.5l8 3.5v6c0 5-3.6 8-8 9.5-4.4-1.5-8-4.5-8-9.5V6l8-3.5z" fill="rgba(230,247,244,.16)" stroke="#e6f7f4" stroke-width="1.6"></path>
-                <path d="M8.5 12l2.5 2.5 4.5-5" stroke="#e6f7f4" stroke-width="1.8"></path>
+                <path d="M12 2.5l8 3.5v6c0 5-3.6 8-8 9.5-4.4-1.5-8-4.5-8-9.5V6l8-3.5z" fill="rgba(237, 243, 254, .16)" stroke="#edf3fe" stroke-width="1.6"></path>
+                <path d="M8.5 12l2.5 2.5 4.5-5" stroke="#edf3fe" stroke-width="1.8"></path>
               </svg>
             </div>
             <h3>
@@ -1811,9 +1811,9 @@
           <div class="card feat">
             <div class="tile">
               <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2.5" y="3.5" width="19" height="14" rx="2.5" stroke="#e6f7f4" stroke-width="1.6"></rect>
-                <path d="M9 21h6M12 17.5V21" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
-                <path d="M6 8h6M6 11h3.5" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
+                <rect x="2.5" y="3.5" width="19" height="14" rx="2.5" stroke="#edf3fe" stroke-width="1.6"></rect>
+                <path d="M9 21h6M12 17.5V21" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></path>
+                <path d="M6 8h6M6 11h3.5" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></path>
                 <rect class="blink" x="11" y="10" width="3" height="4" rx="0.6" fill="#f2b45c"></rect>
               </svg>
             </div>
@@ -2203,7 +2203,7 @@
           <div class="minis">
             <div class="mini">
               <div class="mt">
-                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="#9fd8d3" stroke-width="1.4"></circle><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="#9fd8d3"></path></svg>
+                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="#b4cdf2" stroke-width="1.4"></circle><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="#b4cdf2"></path></svg>
                 512 bundled themes
               </div>
               <p>
@@ -2212,7 +2212,7 @@
             </div>
             <div class="mini">
               <div class="mt">
-                <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="3.5" width="13" height="9" rx="2" stroke="#9fd8d3" stroke-width="1.4"></rect><path d="M4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5 9.5h6" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round"></path></svg>
+                <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="3.5" width="13" height="9" rx="2" stroke="#b4cdf2" stroke-width="1.4"></rect><path d="M4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5 9.5h6" stroke="#b4cdf2" stroke-width="1.4" stroke-linecap="round"></path></svg>
                 Fully rebindable
               </div>
               <p>
@@ -2221,7 +2221,7 @@
             </div>
             <div class="mini">
               <div class="mt">
-                <svg viewBox="0 0 16 16" fill="none"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round"></path><path d="M2.5 2.5v2.8h2.8" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 5.5V8l1.8 1.2" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round"></path></svg>
+                <svg viewBox="0 0 16 16" fill="none"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" stroke="#b4cdf2" stroke-width="1.4" stroke-linecap="round"></path><path d="M2.5 2.5v2.8h2.8" stroke="#b4cdf2" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 5.5V8l1.8 1.2" stroke="#b4cdf2" stroke-width="1.4" stroke-linecap="round"></path></svg>
                 Session persistence
               </div>
               <p>
@@ -2230,7 +2230,7 @@
             </div>
             <div class="mini">
               <div class="mt">
-                <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="#9fd8d3" stroke-width="1.4"></rect><path d="M8 2.5v11" stroke="#9fd8d3" stroke-width="1.4"></path><circle cx="11.2" cy="7.2" r="1.6" stroke="#9fd8d3" stroke-width="1.2"></circle></svg>
+                <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="#b4cdf2" stroke-width="1.4"></rect><path d="M8 2.5v11" stroke="#b4cdf2" stroke-width="1.4"></path><circle cx="11.2" cy="7.2" r="1.6" stroke="#b4cdf2" stroke-width="1.2"></circle></svg>
                 Splits, search &amp; scratch
               </div>
               <p>
@@ -2362,7 +2362,7 @@
         <div class="inst">
           <div class="card">
             <div class="inst-h">
-              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h9v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" stroke="#e6f7f4" stroke-width="1.5"></path><path d="M13 9h1.5a2 2 0 0 1 0 4H13" stroke="#e6f7f4" stroke-width="1.5"></path><path d="M4 6.5c0-2 1.5-3.5 3.5-3 .8-1.2 3-1.2 3.8 0 1.4-.2 2.2.9 1.7 3" stroke="rgba(230,247,244,.62)" stroke-width="1.5"></path></svg></span>
+              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h9v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" stroke="#edf3fe" stroke-width="1.5"></path><path d="M13 9h1.5a2 2 0 0 1 0 4H13" stroke="#edf3fe" stroke-width="1.5"></path><path d="M4 6.5c0-2 1.5-3.5 3.5-3 .8-1.2 3-1.2 3.8 0 1.4-.2 2.2.9 1.7 3" stroke="rgba(237, 243, 254, .62)" stroke-width="1.5"></path></svg></span>
               Homebrew
             </div>
             <div class="shell"><span class="p">$ </span>brew install --cask umputun/apps/agterm</div>
@@ -2374,7 +2374,7 @@
           </div>
           <div class="card">
             <div class="inst-h">
-              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5M6 9l4 4 4-4" stroke="#e6f7f4" stroke-width="1.6"></path><path d="M3.5 13.5v1.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-1.5" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path></svg></span>
+              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5M6 9l4 4 4-4" stroke="#edf3fe" stroke-width="1.6"></path><path d="M3.5 13.5v1.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-1.5" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></path></svg></span>
               Direct download
             </div>
             <p class="n0">
@@ -2387,7 +2387,7 @@
           </div>
           <div class="card">
             <div class="inst-h">
-              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4" stroke="#e6f7f4" stroke-width="1.6"></path><path d="M11.2 4.5l-2.4 11" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path></svg></span>
+              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4" stroke="#edf3fe" stroke-width="1.6"></path><path d="M11.2 4.5l-2.4 11" stroke="rgba(237, 243, 254, .62)" stroke-width="1.6"></path></svg></span>
               Build from source
             </div>
             <div class="shell"><span class="p">$ </span>scripts/setup.sh<br /><span class="p">$ </span>scripts/run.sh</div>
