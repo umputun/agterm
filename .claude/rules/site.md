@@ -13,11 +13,13 @@ paths:
 - Assets are self-hosted: CSS, latin woff2 fonts, WebP screenshots, 1200x630 social card, and favicons.
   Inline page styles started as a design-tool export but are edited in place; the export archive on the
   maintainer's Desktop no longer matches them, so never regenerate a page from it.
-- Type and palette are shared by all three pages: IBM Plex Sans (400-600, so headings use 600) for prose,
-  headings, nav, labels and buttons; JetBrains Mono only for literal commands, code and file names.
-  Neutral graphite grounds (`#272727` page, `#303030` panels, `#212121` recessed), text `#e8e8e6` down to
-  `#8e8e8a`, accent `#6ea6ee`, one 8px panel radius. No section-label eyebrows, pills, glows or two-tone
-  headlines.
+- The look is "Deep Petrol", shared by all three pages: petrol grounds (`#16292f` page, `#1b3138` panels,
+  `#13242a` recessed), text `#e9ede9` down to `#8aa2a2`, seafoam accent `#9fd8d3`, agterm's status colours
+  unchanged. Newsreader for h1/h2 and the wordmark, Hanken Grotesk for prose and UI, Fragment Mono for code.
+  The index page's inline `<style>` owns its tokens (`:root`); docs and commands carry the same values inline.
+- The owner rejected a flattened restyle as bland and primitive. Dark only, never near-black (no ground
+  darker than `#13242a`); keep every icon, accent highlight, status dot, window chrome and section label;
+  glow and gradients stay subtle, and headline text is solid colour, never a gradient.
 - Browsers cache `style.css` for 4 hours, so a page change that depends on a `style.css` change bumps the
   `?v=` on its `<link>` in every page, or cached visitors get new HTML with old CSS.
 - Hero images must match the fixed `1187 / 696` ratio, about 1.70:1; capture dense dashboards at that
