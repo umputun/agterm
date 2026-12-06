@@ -231,7 +231,7 @@ struct HtmlWebViewHost: NSViewRepresentable {
         HtmlOverlayRegistry.shared.existing(overlay.id)?.apply(overlay)
         view.setDropsEnabled(visible)
         HtmlOverlayRegistry.shared.existing(overlay.id)?.setOnScreen(visible)
-        guard isActive, view.loadFailed?() != true else {
+        guard isActive else {
             context.coordinator.didFocus = false
             if view.holdsFocus { view.window?.makeFirstResponder(nil) }
             return

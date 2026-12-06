@@ -310,10 +310,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
             slot.session.splitFocused = pane == .right
         }
-        webView.loadFailed = { [weak store] in
-            guard let slot = store?.htmlOverlaySlot(id) else { return false }
-            return (slot.pane.map { slot.session.paneOverlay($0)?.html } ?? slot.session.htmlOverlay)?.loadState == .failed
-        }
+        webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
         // mirrors deferMouseToAsk: a click on a session-wide page beside a pane ask selects the uncovered pane,
         // or the next refocus hands the keys back to the ask
         webView.onClick = { [weak store] in

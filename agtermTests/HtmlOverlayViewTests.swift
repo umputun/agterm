@@ -50,34 +50,28 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
         }
     }
 
-    func testAFailedPageLeavesMenuChordsToTheMenuUntilAReloadLoadsIt() async throws {
-        let file = pages.appendingPathComponent("gone.html")
-        let overlay = HtmlOverlay(source: .file(path: file.path, grantRoot: nil))
-        let row = try store.addPageSession(after: session.id, overlay: overlay).get()
-        let view = NSHostingView(rootView: ShownPage(store: store, session: row, isActive: true))
-        let window = try host(view)
-        defer {
-            window.orderOut(nil)
-            store.closeSession(row.id)
+    func testAViewerWhoseReloadFailsStillClosesOnEscapeAndCommandPeriod() async throws {
+        for (key, code, modifiers) in [("\u{1b}", UInt16(53), NSEvent.ModifierFlags()), (".", UInt16(47), .command)] {
+            let overlay = try openText("a.txt", "alpha\n")
+            let window = CancelRecordingWindow()
+            _ = try host(NSHostingView(rootView: ShownPage(store: store, session: session, isActive: true)), in: window)
+            defer {
+                window.orderOut(nil)
+                store.closeHtmlOverlay(overlay.id)
+            }
+            window.makeKeyAndOrderFront(nil)
+            try await waitFor("the viewer loaded") { self.current?.loadState == .loaded }
+            let page = try XCTUnwrap(registry.existing(overlay.id))
+            try await waitFor("the viewer took the keyboard") { page.webView.holdsFocus }
+
+            try FileManager.default.removeItem(at: pages.appendingPathComponent("a.txt"))
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the reload failed") { self.current?.loadState == .failed }
+            try sendKey(key, keyCode: code, modifiers: modifiers, to: window)
+
+            XCTAssertEqual(window.cancels, 0, key)
+            try await waitFor("the viewer closed on \(key)") { self.store.htmlOverlaySlot(overlay.id) == nil }
         }
-        window.makeKeyAndOrderFront(nil)
-        try await waitFor("the missing file failed") { row.htmlOverlay?.loadState == .failed }
-        let page = try XCTUnwrap(registry.existing(overlay.id))
-        let chord = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: "k", charactersIgnoringModifiers: "k",
-            isARepeat: false, keyCode: 40))
-
-        XCTAssertTrue(registry.focusCover(of: row))
-        XCTAssertFalse(page.webView.holdsFocus)
-        XCTAssertFalse(window.performKeyEquivalent(with: chord))
-
-        try "<!doctype html><html><body>back</body></html>".write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
-        try await waitFor("the reload took the keyboard") { row.htmlOverlay?.loadState == .loaded && page.webView.holdsFocus }
-
-        page.webViewWebContentProcessDidTerminate(page.webView)
-        try await waitFor("a page failing under focus gave it up") { !page.webView.holdsFocus }
     }
 
     private func toolTips(_ text: String, in root: NSView) -> [NSView] {

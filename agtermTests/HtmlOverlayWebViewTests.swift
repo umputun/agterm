@@ -21,6 +21,18 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         return (overlay, page, window)
     }
 
+    private func failedViewer() async throws -> (HtmlOverlay, HtmlOverlayPage, CancelRecordingWindow) {
+        let overlay = HtmlOverlay(source: .markdown(path: pages.appendingPathComponent("gone.md").path))
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = registry.page(for: overlay, store: store)
+        let window = CancelRecordingWindow()
+        _ = try host(page.webView, in: window)
+        window.makeKeyAndOrderFront(nil)
+        try await waitFor("the missing file failed") { self.current?.loadState == .failed }
+        window.makeFirstResponder(page.webView)
+        return (overlay, page, window)
+    }
+
     private func search(_ query: String, on page: HtmlOverlayPage) throws {
         store.setTextSearch(page.id, query: query)
         page.apply(try XCTUnwrap(current))
@@ -97,6 +109,27 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
 
         window.makeFirstResponder(nil)
         XCTAssertFalse(page.webView.performKeyEquivalent(with: held))
+    }
+
+    func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnEscape() async throws {
+        let (overlay, page, window) = try await failedViewer()
+        defer { window.orderOut(nil) }
+        XCTAssertTrue(page.webView.holdsFocus)
+        XCTAssertFalse(window.performKeyEquivalent(with: try keyEvent("k", keyCode: 40, modifiers: .command, in: window)))
+        try sendEscape(to: window)
+        XCTAssertEqual(window.cancels, 0)
+        try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
+    }
+
+    // a claimed ⌘. never reaches the window, on any macOS, whatever the window would do with it
+    func testAFailedViewerClaimsCommandPeriodAndClosesOnIt() async throws {
+        let (overlay, _, window) = try await failedViewer()
+        defer { window.orderOut(nil) }
+        XCTAssertTrue(window.performKeyEquivalent(with: try keyEvent(".", keyCode: 47, modifiers: .command, in: window, repeating: true)))
+        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
+        XCTAssertTrue(window.performKeyEquivalent(with: try keyEvent(".", keyCode: 47, modifiers: .command, in: window)))
+        XCTAssertEqual(window.cancels, 0)
+        try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
 
     func testAModifiedEscapeLeavesAShownQuery() async throws {

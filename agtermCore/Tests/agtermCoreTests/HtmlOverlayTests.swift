@@ -898,11 +898,13 @@ struct HtmlOverlayTests {
         let slot = try #require(store.htmlOverlaySlot(id))
         #expect(slot.session === session)
         #expect(slot.pane == .right)
+        #expect(store.htmlOverlay(withID: id) == session.paneOverlay(.right)?.html)
         #expect(store.closeHtmlOverlay(id))
         #expect(session.paneOverlay(.right) == nil)
         #expect(released() == [id])
         #expect(!store.closeHtmlOverlay(id))
         #expect(store.htmlOverlaySlot(id) == nil)
+        #expect(store.htmlOverlay(withID: id) == nil)
     }
 
     @Test func theTopmostPageFollowsWhatCoversTheFocusedPane() throws {

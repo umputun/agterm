@@ -444,6 +444,12 @@ extension AppStore {
         return nil
     }
 
+    /// htmlOverlay(withID:) is page `id` as its slot holds it now, nil once the page left it.
+    public func htmlOverlay(withID id: UUID) -> HtmlOverlay? {
+        guard let slot = htmlOverlaySlot(id) else { return nil }
+        return slot.pane.map { slot.session.paneOverlay($0)?.html } ?? slot.session.htmlOverlay
+    }
+
     /// closeHtmlOverlay closes page `id` wherever its slot now is: the toolbar's close button, whose view
     /// cannot trust the pane it was built for after a swap.
     @discardableResult public func closeHtmlOverlay(_ id: UUID) -> Bool {

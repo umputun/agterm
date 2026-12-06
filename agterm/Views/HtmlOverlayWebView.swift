@@ -12,8 +12,7 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var viewer = false
-    /// loadFailed, read live from the model, refuses the keyboard: a failed page can have no web content process,
-    /// and WebKit then swallows every key equivalent, menu chords included, while only the error card is on screen
+    /// loadFailed reads the model live: a failed page's keys are agterm's, see `control-api.md`
     var loadFailed: (() -> Bool)?
     /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
     var fileDrop: HtmlOverlayFileDrop?
@@ -66,7 +65,6 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     override func becomeFirstResponder() -> Bool {
-        guard loadFailed?() != true else { return false }
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
@@ -163,13 +161,20 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a viewer steps back one layer per press, so a held cancel's repeats never reach the page
         if viewer, event.isARepeat, Self.cancels(event) { return }
+        if Self.cancels(event), loadFailed?() == true { return cancelOperation(nil) }
         super.keyDown(with: event)
     }
 
-    // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page drops it
+    // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if viewer, event.isARepeat, Self.cancels(event), window?.firstResponder === self { return true }
-        return super.performKeyEquivalent(with: event)
+        let failed = loadFailed?() == true
+        guard Self.cancels(event), window?.firstResponder === self else {
+            return failed ? false : super.performKeyEquivalent(with: event)
+        }
+        if viewer, event.isARepeat { return true }
+        guard failed else { return super.performKeyEquivalent(with: event) }
+        cancelOperation(nil)
+        return true
     }
 
     // the two chords AppKit sends as cancelOperation:

@@ -889,8 +889,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   frame reports `navigation blocked: URL` and the `WebKitErrorDomain` 102 that follows is ignored. An
   unreported 102, WebKit dropping a response it cannot show, restores `loaded` over a document the web
   content process still shows, and fails a load that never committed. A failed page shows its error in the panel
-  and refuses first responder (`HtmlOverlayWebView.loadFailed`): with no web content process WebKit claims
-  every key equivalent and drops it, menu chords included.
+  and keeps the keyboard, but its keys are agterm's (`HtmlOverlayWebView.loadFailed`): with no web content process
+  WebKit claims every key equivalent and drops every key. Key equivalents go to the menu, and Esc and `⌘.` go to
+  `onCancel` from the view itself, so neither reaches the window's `cancelOperation:` (#753).
 - A page gets its own `WKWebsiteDataStore.nonPersistent()`, set before the web view exists, so browser
   storage lives exactly as long as the overlay and is shared with no other. `NSAllowsLocalNetworking` in
   Info.plist lets plain http reach local addresses (not only loopback, and for file pages too); public
