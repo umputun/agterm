@@ -11,7 +11,15 @@ paths:
   config. Dashboard-owned wiring deploys every master push. Canonical URLs omit `.html` because Pages
   redirects with 308.
 - Assets are self-hosted: CSS, latin woff2 fonts, WebP screenshots, 1200x630 social card, and favicons.
-  Inline page styles come from a design-tool export whose source archive is on the maintainer's Desktop.
+  Inline page styles started as a design-tool export but are edited in place; the export archive on the
+  maintainer's Desktop no longer matches them, so never regenerate a page from it.
+- The look is "Deep Blue", shared by all three pages and keyed to the app icon's blue: navy grounds
+  (`#1b263a` page, `#212d44` panels, `#182234` recessed), text `#e9ede9` down to `#8a93a3`, periwinkle
+  accent `#b4cdf2`, agterm's status colours unchanged (`--idle` stays `#6d8688`; `--fg4` is text, not status). Newsreader for h1/h2 and the wordmark, Hanken Grotesk for prose and UI, Fragment Mono for code.
+  The index page's inline `<style>` owns its tokens (`:root`); docs and commands carry the same values inline.
+- The owner rejected a flattened restyle as bland and primitive. Dark only, never near-black (no ground
+  darker than `#182234`); keep every icon, accent highlight, status dot, window chrome and section label;
+  glow and gradients stay subtle, and headline text is solid colour, never a gradient.
 - Browsers cache `style.css` for 4 hours, so a page change that depends on a `style.css` change bumps the
   `?v=` on its `<link>` in every page, or cached visitors get new HTML with old CSS.
 - Hero images must match the fixed `1187 / 696` ratio, about 1.70:1; capture dense dashboards at that

@@ -37,48 +37,48 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
-    <meta name="theme-color" content="#191d20" />
-    <link rel="preload" href="/assets/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=4" />
+    <meta name="theme-color" content="#1b263a" />
+    <link rel="preload" href="/assets/fonts/fragment-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css?v=7" />
     <style>
-      .doc-v2 h2 { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 28px; letter-spacing: -0.02em;
-        margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-      .doc-v2 h3 { font-family: "JetBrains Mono", monospace; font-weight: 600; font-size: 20px; color: #e6e1d7;
+      .doc-v2 h2 { font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 32px; letter-spacing: -0.015em;
+        margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(218, 229, 249, 0.08); }
+      .doc-v2 h3 { font-family: "Hanken Grotesk", system-ui, sans-serif; font-weight: 600; font-size: 20px; color: #e9ede9;
         margin: 40px 0 12px; scroll-margin-top: 88px; }
-      .doc-v2 h4 { font-family: "JetBrains Mono", monospace; font-weight: 600; font-size: 16px; color: #e6e1d7;
+      .doc-v2 h4 { font-family: "Hanken Grotesk", system-ui, sans-serif; font-weight: 600; font-size: 16px; color: #e9ede9;
         margin: 28px 0 10px; scroll-margin-top: 88px; }
-      .doc-v2 p, .doc-v2 li { font-size: 16px; line-height: 1.7; color: #cbc6bc; }
+      .doc-v2 p, .doc-v2 li { font-size: 16px; line-height: 1.7; color: #c8ccd4; }
       .doc-v2 p { margin: 0 0 16px; }
       .doc-v2 ul, .doc-v2 ol { margin: 0 0 16px; padding-left: 22px; }
       .doc-v2 li { margin: 0 0 6px; }
-      .doc-v2 li::marker { color: #6d82f3; }
-      .doc-v2 strong { color: #e6e1d7; }
-      .doc-v2 a { color: #6d82f3; }
-      .doc-v2 code { font-family: "JetBrains Mono", monospace; font-size: 0.9em; color: #e6e1d7;
-        background: rgba(255, 255, 255, 0.06); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
-      .doc-v2 pre { margin: 4px 0 20px; padding: 14px 18px; background: #15191c; border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 10px; overflow-x: auto; }
+      .doc-v2 li::marker { color: #b4cdf2; }
+      .doc-v2 strong { color: #e9ede9; }
+      .doc-v2 a { color: #b4cdf2; }
+      .doc-v2 code { font-family: "Fragment Mono", monospace; font-size: 0.9em; color: #e9ede9;
+        background: rgba(218, 229, 249, 0.06); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+      .doc-v2 pre { margin: 4px 0 20px; padding: 14px 18px; background: #182234; border: 1px solid rgba(218, 229, 249, 0.1);
+        border-radius: 8px; overflow-x: auto; }
       .doc-v2 pre code { background: none; padding: 0; font-size: 13.5px; line-height: 1.7; overflow-wrap: normal;
-        white-space: pre; color: #e6e1d7; }
+        white-space: pre; color: #e9ede9; }
       .doc-v2 table { width: 100%; border-collapse: collapse; margin: 4px 0 20px; font-size: 15px; line-height: 1.55;
         table-layout: auto; }
-      .doc-v2 th, .doc-v2 td { text-align: left; vertical-align: top; padding: 9px 12px; color: #cbc6bc;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-      .doc-v2 th { color: #e6e1d7; font-weight: 600; background: #22272b; }
-      .doc-v2 td:first-child, .doc-v2 th:first-child { width: 30%; color: #e6e1d7; }
-      .doc-v2 figure { width: fit-content; max-width: 100%; margin: 8px 0 24px; background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px; overflow: hidden; }
-      .doc-v2 figure img { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
-      .doc-v2 figcaption { contain: inline-size; padding: 12px 16px; font-size: 13.5px; color: #949ba4; }
+      .doc-v2 th, .doc-v2 td { text-align: left; vertical-align: top; padding: 9px 12px; color: #c8ccd4;
+        border-bottom: 1px solid rgba(218, 229, 249, 0.08); }
+      .doc-v2 th { color: #e9ede9; font-weight: 600; background: #212d44; }
+      .doc-v2 td:first-child, .doc-v2 th:first-child { width: 30%; color: #e9ede9; }
+      .doc-v2 figure { width: fit-content; max-width: 100%; margin: 8px 0 24px; background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08);
+        border-radius: 8px; overflow: hidden; }
+      .doc-v2 figure img { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(218, 229, 249, 0.06); }
+      .doc-v2 figcaption { contain: inline-size; padding: 12px 16px; font-size: 13.5px; color: #a7afbb; }
     </style>
   </head>
   <body>
     <div
       style="
-        background: #191d20;
-        color: #e6e1d7;
-        font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+        background: #1b263a;
+        color: #e9ede9;
+        font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
         -webkit-font-smoothing: antialiased;
         min-height: 100vh;
       "
@@ -89,9 +89,9 @@
           position: sticky;
           top: 0;
           z-index: 50;
-          background: rgba(25, 29, 32, 0.72);
+          background: rgba(27, 38, 58, 0.8);
           backdrop-filter: blur(14px);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+          border-bottom: 1px solid rgba(218, 229, 249, 0.07);
         "
       >
         <div
@@ -106,7 +106,7 @@
             justify-content: space-between;
           "
         >
-          <a href="/" style="display: flex; align-items: center; gap: 11px; color: #e6e1d7">
+          <a href="/" style="display: flex; align-items: center; gap: 11px; color: #e9ede9">
             <svg width="27" height="27" viewBox="0 0 100 100" fill="none" style="display: block; border-radius: 22%">
               <rect width="100" height="100" rx="24" fill="#1e40d8"></rect>
               <rect x="26" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
@@ -116,19 +116,19 @@
             </svg>
             <span
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
-                font-size: 16px;
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 600;
+                font-size: 20px;
                 letter-spacing: -0.01em;
               "
               >agterm</span
             >
             <span
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                 font-size: 12px;
-                color: #6b727a;
-                border-left: 1px solid rgba(255, 255, 255, 0.12);
+                color: #949dac;
+                border-left: 1px solid rgba(218, 229, 249, 0.12);
                 padding-left: 11px;
                 margin-left: 2px;
               "
@@ -141,18 +141,18 @@
               display: flex;
               align-items: center;
               gap: 6px;
-              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
               font-size: 13.5px;
             "
           >
-            <a href="/" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">← home</a>
-            <a href="/commands" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">commands</a>
+            <a href="/" style="color: #a7afbb; padding: 8px 12px; border-radius: 7px" class="hv1">← home</a>
+            <a href="/commands" style="color: #a7afbb; padding: 8px 12px; border-radius: 7px" class="hv1">commands</a>
             <a
               href="https://github.com/umputun/agterm"
               style="
-                color: #c9cdd2;
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                background: rgba(255, 255, 255, 0.03);
+                color: #c8ccd4;
+                border: 1px solid rgba(218, 229, 249, 0.16);
+                background: rgba(218, 229, 249, 0.03);
                 padding: 7px 14px;
                 border-radius: 7px;
                 font-weight: 500;
@@ -204,7 +204,7 @@
             height: calc(100vh - 64px);
             overflow-y: auto;
             padding: 38px 0 60px;
-            font-family: &quot;JetBrains Mono&quot;, monospace;
+            font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
           "
         >
           <nav
@@ -212,47 +212,47 @@
             onclick="document.getElementById('doc-drawer').checked=false; document.querySelector('.site-nav-mobile summary').focus()"
             style="display: flex; flex-direction: column; gap: 4px; font-size: 13.5px"
           >
-            <a href="#overview" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Overview</a>
-            <a href="#install" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Install</a>
-            <a href="#extend" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Extend agterm</a>
+            <a href="#overview" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Overview</a>
+            <a href="#install" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Install</a>
+            <a href="#extend" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Extend agterm</a>
             <div style="height: 16px"></div>
-            <span style="color: #4a5158; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">CONCEPTS</span>
-            <a href="#workspaces" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9"
+            <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">CONCEPTS</span>
+            <a href="#workspaces" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9"
               >Workspaces &amp; sessions</a
             >
-            <a href="#terminals" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Terminals</a>
-            <a href="#navigation" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Navigation</a>
-            <a href="#windows" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Windows</a>
-            <a href="#remote-sessions" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Remote sessions</a>
-            <a href="#remote-server" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Remote server</a>
-            <a href="#phone" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">iPhone</a>
-            <a href="#notifications" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Notifications</a>
-            <a href="#accessibility" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Accessibility</a>
-            <a href="#settings" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Customization</a>
-            <a href="#keymap" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9"
+            <a href="#terminals" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Terminals</a>
+            <a href="#navigation" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Navigation</a>
+            <a href="#windows" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Windows</a>
+            <a href="#remote-sessions" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Remote sessions</a>
+            <a href="#remote-server" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Remote server</a>
+            <a href="#phone" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">iPhone</a>
+            <a href="#notifications" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Notifications</a>
+            <a href="#accessibility" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Accessibility</a>
+            <a href="#settings" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Customization</a>
+            <a href="#keymap" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9"
               >Custom commands &amp; keys</a
             >
-            <a href="#hooks" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Event hooks</a>
+            <a href="#hooks" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Event hooks</a>
             <div style="height: 16px"></div>
-            <span style="color: #4a5158; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">SCRIPTING</span>
-            <a href="#agtermctl" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">agtermctl reference</a>
-            <a href="#page-bridge" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Page bridge</a>
-            <a href="/commands" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Command reference ↗</a>
+            <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">SCRIPTING</span>
+            <a href="#agtermctl" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">agtermctl reference</a>
+            <a href="#page-bridge" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Page bridge</a>
+            <a href="/commands" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Command reference ↗</a>
             <a
               href="https://github.com/umputun/agterm/tree/master/cookbook"
-              style="color: #bfbab0; padding: 7px 12px; border-radius: 7px"
+              style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px"
               class="hv9"
               >Cookbook ↗</a
             >
-            <a href="#ghostty" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Ghostty config</a>
-            <a href="#status" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Agent status</a>
+            <a href="#ghostty" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Ghostty config</a>
+            <a href="#status" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Agent status</a>
             <div style="height: 16px"></div>
-            <span style="color: #4a5158; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">HELP</span>
-            <a href="#restore" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Restore &amp; persistence</a>
-            <a href="#troubleshooting" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9"
+            <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">HELP</span>
+            <a href="#restore" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Restore &amp; persistence</a>
+            <a href="#troubleshooting" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9"
               >Troubleshooting</a
             >
-            <a href="#related" style="color: #bfbab0; padding: 7px 12px; border-radius: 7px" class="hv9">Related projects</a>
+            <a href="#related" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Related projects</a>
           </nav>
         </aside>
 
@@ -261,11 +261,9 @@
           <!-- title -->
           <div
             style="
-              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
               font-size: 12px;
-              letter-spacing: 0.16em;
-              text-transform: uppercase;
-              color: #6d82f3;
+              color: #b4cdf2;
               margin-bottom: 14px;
             "
           >
@@ -273,17 +271,17 @@
           </div>
           <h1
             style="
-              font-family: &quot;JetBrains Mono&quot;, monospace;
-              font-weight: 800;
+              font-family: &quot;Newsreader&quot;, Georgia, serif;
+              font-weight: 500;
               font-size: clamp(32px, 5vw, 48px);
-              letter-spacing: -0.03em;
+              letter-spacing: -0.025em;
               line-height: 1.02;
               margin: 0 0 20px;
             "
           >
             agterm
           </h1>
-          <p style="font-size: 19px; line-height: 1.6; color: #bfbab0; margin: 0 0 8px">
+          <p style="font-size: 19px; line-height: 1.6; color: #b5bbc6; margin: 0 0 8px">
             A native macOS terminal with a deliberately small interface and a full control API.
           </p>
 
@@ -291,93 +289,93 @@
           <section id="overview" style="scroll-margin-top: 88px; padding-top: 48px">
             <h2
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
-                font-size: 28px;
-                letter-spacing: -0.02em;
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 500;
+                font-size: 32px;
+                letter-spacing: -0.015em;
                 margin: 0 0 16px;
                 padding-bottom: 12px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
               "
             >
               Overview
             </h2>
-            <p style="font-size: 16px; line-height: 1.7; color: #cbc6bc; margin: 0 0 16px">
+            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 16px">
               agterm is intentionally opinionated: rather than scattering shells across tabs, it organizes them into named
               workspaces, each holding the sessions for one project or context. That hierarchy is the whole model, and there is
               nothing else to learn before it is useful.
             </p>
-            <p style="font-size: 16px; line-height: 1.7; color: #cbc6bc; margin: 0 0 16px">
+            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 16px">
               Everything the model holds is also an object a script can address. Almost anything you can do by hand,
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agtermctl</span> can do over a local
+              <span style="font-family: &quot;Fragment Mono&quot;, monospace; color: #e9ede9">agtermctl</span> can do over a local
               socket, and every state it sets it reads back. That is what keeps a screen of concurrent coding agents in order, but
               nothing here is limited to agents: with nothing scripted at all it is a capable general-purpose terminal.
             </p>
-            <p style="font-size: 16px; line-height: 1.7; color: #cbc6bc; margin: 0 0 24px">
+            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 24px">
               For the real terminal work — rendering, VT parsing, and shell I/O — agterm embeds
-              <a href="https://ghostty.org" style="color: #6d82f3">Ghostty</a>'s engine (libghostty); everything above is agterm's
+              <a href="https://ghostty.org" style="color: #b4cdf2">Ghostty</a>'s engine (libghostty); everything above is agterm's
               own.
             </p>
             <div
               style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 8px"
             >
               <div
-                style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px"
+                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
               >
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; color: #6d82f3; margin-bottom: 6px"
+                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #b4cdf2; margin-bottom: 6px"
                 >
                   Workspace organization
                 </div>
-                <p style="font-size: 13.5px; color: #949ba4; margin: 0; line-height: 1.55">
+                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
                   A vertical, two-level sidebar groups sessions under named workspaces.
                 </p>
               </div>
               <div
-                style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px"
+                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
               >
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; color: #5ea1f2; margin-bottom: 6px"
+                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #b4cdf2; margin-bottom: 6px"
                 >
                   Programmatic control
                 </div>
-                <p style="font-size: 13.5px; color: #949ba4; margin: 0; line-height: 1.55">
+                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
                   agtermctl drives almost everything over a local socket.
                 </p>
               </div>
               <div
-                style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px"
+                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
               >
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; color: #7ece8f; margin-bottom: 6px"
+                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #7ece8f; margin-bottom: 6px"
                 >
                   Splits, scratch &amp; overlays
                 </div>
-                <p style="font-size: 13.5px; color: #949ba4; margin: 0; line-height: 1.55">
+                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
                   Split a session into two shells, drop a scratch over it, or run a program in an overlay.
                 </p>
               </div>
               <div
-                style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px"
+                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
               >
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; color: #b18cf2; margin-bottom: 6px"
+                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #b18cf2; margin-bottom: 6px"
                 >
                   Agent skill
                 </div>
-                <p style="font-size: 13.5px; color: #949ba4; margin: 0; line-height: 1.55">
+                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
                   An installable skill teaches Claude Code or Codex to drive agterm through agtermctl.
                 </p>
               </div>
               <div
-                style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px"
+                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
               >
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; color: #f2b45c; margin-bottom: 6px"
+                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #f2b45c; margin-bottom: 6px"
                 >
                   Status at a glance
                 </div>
-                <p style="font-size: 13.5px; color: #949ba4; margin: 0; line-height: 1.55">
+                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
                   Tinted glyphs show which of many agents needs you.
                 </p>
               </div>
@@ -2152,7 +2150,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <li>ghostty's defaults.</li>
 <li><code>~/.config/ghostty/config</code>, your global Ghostty config. <strong>Off by default</strong>, so a config written for the standalone Ghostty.app never silently changes agterm. Turn on <strong>Settings ▸ General ▸ Use my global Ghostty config</strong> to fold it in.</li>
 <li><code>&lt;config dir&gt;/ghostty.conf</code> (default <code>~/.config/agterm/ghostty.conf</code>). Always loaded, and read only by agterm.</li>
-<li>agterm's Settings, which win. They set <code>font-family</code>, <code>font-size</code>, <code>theme</code>, <code>background-opacity</code>, <code>background-blur</code>, <code>mouse-scroll-multiplier</code> and <code>right-click-action</code>; the last two are set even when their controls are at the defaults.</li>
+<li>agterm's Settings, which win. They set <code>font-family</code>, <code>font-size</code>, <code>theme</code>, <code>background-opacity</code>, <code>background-blur</code>, <code>mouse-scroll-multiplier</code> and <code>right-click-action</code>; the last three are set even when their controls are at the defaults. <code>background-blur</code> is always 0, because agterm blurs the window itself, so a ghostty blur or <code>macos-glass-*</code> value has no effect.</li>
 </ol>
 <h3 id="ghostty-conf">ghostty.conf</h3>
 <p>This is the place to customize the terminal. It sits next to <code>keymap.conf</code> and works the same way: a fully commented starter file is written on first launch, so a fresh one changes nothing.</p>
@@ -2933,18 +2931,18 @@ The confirmation names how many sessions it resets and why.
           <section id="troubleshooting" style="scroll-margin-top: 88px; padding-top: 56px">
             <h2
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
-                font-size: 28px;
-                letter-spacing: -0.02em;
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 500;
+                font-size: 32px;
+                letter-spacing: -0.015em;
                 margin: 0 0 16px;
                 padding-bottom: 12px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
               "
             >
               Troubleshooting
             </h2>
-            <p style="font-size: 16px; line-height: 1.7; color: #cbc6bc; margin: 0 0 20px">
+            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 20px">
               Where the logs and config live, how to read them, and the common problems (a keymap editor that won't open, a custom
               action that does nothing, missing notifications) are covered in the repo's troubleshooting guide.
             </p>
@@ -2952,10 +2950,10 @@ The confirmation names how many sessions it resets and why.
               <a
                 href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md"
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                   font-size: 13.5px;
-                  color: #e6e1d7;
-                  border: 1px solid rgba(255, 255, 255, 0.15);
+                  color: #e9ede9;
+                  border: 1px solid rgba(218, 229, 249, 0.15);
                   padding: 11px 18px;
                   border-radius: 9px;
                 "
@@ -2965,10 +2963,10 @@ The confirmation names how many sessions it resets and why.
               <a
                 href="https://github.com/umputun/agterm/issues/new"
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                   font-size: 13.5px;
-                  color: #e6e1d7;
-                  border: 1px solid rgba(255, 255, 255, 0.15);
+                  color: #e9ede9;
+                  border: 1px solid rgba(218, 229, 249, 0.15);
                   padding: 11px 18px;
                   border-radius: 9px;
                 "
@@ -2978,10 +2976,10 @@ The confirmation names how many sessions it resets and why.
               <a
                 href="https://github.com/umputun/agterm/discussions/new"
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                   font-size: 13.5px;
-                  color: #e6e1d7;
-                  border: 1px solid rgba(255, 255, 255, 0.15);
+                  color: #e9ede9;
+                  border: 1px solid rgba(218, 229, 249, 0.15);
                   padding: 11px 18px;
                   border-radius: 9px;
                 "
@@ -2995,66 +2993,62 @@ The confirmation names how many sessions it resets and why.
           <section id="related" style="scroll-margin-top: 88px; padding-top: 56px">
             <h2
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
-                font-size: 28px;
-                letter-spacing: -0.02em;
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 500;
+                font-size: 32px;
+                letter-spacing: -0.015em;
                 margin: 0 0 16px;
                 padding-bottom: 12px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
               "
             >
               Related projects
             </h2>
-            <p style="font-size: 16px; line-height: 1.7; color: #cbc6bc; margin: 0 0 24px">
+            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 24px">
               A small ecosystem has grown around agterm. These are independent projects, not maintained here.
             </p>
 
             <p
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                 font-size: 12px;
-                letter-spacing: 0.14em;
-                text-transform: uppercase;
-                color: #6d82f3;
+                color: #b4cdf2;
                 margin: 0 0 12px;
               "
             >
               Built on agterm
             </p>
             <ul style="list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-direction: column; gap: 14px">
-              <li style="font-size: 15px; line-height: 1.65; color: #cbc6bc; padding-left: 22px; position: relative">
+              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
                 <span
-                  style="position: absolute; left: 0; top: 2px; color: #6d82f3; font-family: &quot;JetBrains Mono&quot;, monospace"
+                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
                   >›</span
-                ><strong style="color: #e6e1d7"
-                  ><a href="https://github.com/melonamin/agterm-linux" style="color: #e6e1d7" class="hv11">agterm-linux</a></strong
+                ><strong style="color: #e9ede9"
+                  ><a href="https://github.com/melonamin/agterm-linux" style="color: #e9ede9" class="hv11">agterm-linux</a></strong
                 >
                 is a Linux port (GTK4/libadwaita) built on the shared, host-free
-                <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #cbc6bc">agtermCore</span>, by melonamin. The
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; color: #c8ccd4">agtermCore</span>, by melonamin. The
                 macOS app stays here; the Linux frontend lives in that fork.
               </li>
             </ul>
 
             <p
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                 font-size: 12px;
-                letter-spacing: 0.14em;
-                text-transform: uppercase;
-                color: #6d82f3;
+                color: #b4cdf2;
                 margin: 0 0 12px;
               "
             >
               Reimplementation
             </p>
             <ul style="list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-direction: column; gap: 14px">
-              <li style="font-size: 15px; line-height: 1.65; color: #cbc6bc; padding-left: 22px; position: relative">
+              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
                 <span
-                  style="position: absolute; left: 0; top: 2px; color: #6d82f3; font-family: &quot;JetBrains Mono&quot;, monospace"
+                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
                   >›</span
-                ><strong style="color: #e6e1d7"
-                  ><a href="https://github.com/yeroo/agwinterm" style="color: #e6e1d7" class="hv11">agwinterm</a></strong
+                ><strong style="color: #e9ede9"
+                  ><a href="https://github.com/yeroo/agwinterm" style="color: #e9ede9" class="hv11">agwinterm</a></strong
                 >
                 by yeroo is a native Windows terminal for AI coding agents (C#, Win32/Direct2D), an independent from-scratch homage
                 to agterm's design.
@@ -3063,41 +3057,39 @@ The confirmation names how many sessions it resets and why.
 
             <p
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
                 font-size: 12px;
-                letter-spacing: 0.14em;
-                text-transform: uppercase;
-                color: #6d82f3;
+                color: #b4cdf2;
                 margin: 0 0 12px;
               "
             >
               Companion tools
             </p>
             <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px">
-              <li style="font-size: 15px; line-height: 1.65; color: #cbc6bc; padding-left: 22px; position: relative">
+              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
                 <span
-                  style="position: absolute; left: 0; top: 2px; color: #6d82f3; font-family: &quot;JetBrains Mono&quot;, monospace"
+                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
                   >›</span
-                ><strong style="color: #e6e1d7"
-                  ><a href="https://github.com/k0nsta/agterm-remote" style="color: #e6e1d7" class="hv11">agterm-remote</a></strong
+                ><strong style="color: #e9ede9"
+                  ><a href="https://github.com/k0nsta/agterm-remote" style="color: #e9ede9" class="hv11">agterm-remote</a></strong
                 >
                 carries agterm's agent-status colors and pushes to agents running in a remote tmux over SSH.
               </li>
-              <li style="font-size: 15px; line-height: 1.65; color: #cbc6bc; padding-left: 22px; position: relative">
+              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
                 <span
-                  style="position: absolute; left: 0; top: 2px; color: #6d82f3; font-family: &quot;JetBrains Mono&quot;, monospace"
+                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
                   >›</span
-                ><strong style="color: #e6e1d7"
-                  ><a href="https://github.com/khanton/pi-agterm" style="color: #e6e1d7" class="hv11">pi-agterm</a></strong
+                ><strong style="color: #e9ede9"
+                  ><a href="https://github.com/khanton/pi-agterm" style="color: #e9ede9" class="hv11">pi-agterm</a></strong
                 >
                 is a pi extension that reports agent status onto agterm's status indicator.
               </li>
-              <li style="font-size: 15px; line-height: 1.65; color: #cbc6bc; padding-left: 22px; position: relative">
+              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
                 <span
-                  style="position: absolute; left: 0; top: 2px; color: #6d82f3; font-family: &quot;JetBrains Mono&quot;, monospace"
+                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
                   >›</span
-                ><strong style="color: #e6e1d7"
-                  ><a href="https://github.com/rashpile/agterm-experimental" style="color: #e6e1d7" class="hv11"
+                ><strong style="color: #e9ede9"
+                  ><a href="https://github.com/rashpile/agterm-experimental" style="color: #e9ede9" class="hv11"
                     >agterm-experimental</a
                   ></strong
                 >
@@ -3111,26 +3103,26 @@ The confirmation names how many sessions it resets and why.
             style="
               margin-top: 64px;
               padding-top: 24px;
-              border-top: 1px solid rgba(255, 255, 255, 0.07);
+              border-top: 1px solid rgba(218, 229, 249, 0.07);
               font-size: 13.5px;
               line-height: 1.7;
-              color: #6b727a;
+              color: #949dac;
             "
           >
-            agterm embeds <strong style="color: #949ba4">libghostty</strong>, the terminal engine from
-            <a href="https://github.com/ghostty-org/ghostty" style="color: #949ba4" class="hv11">Ghostty</a> (MIT) — rendering, VT
+            agterm embeds <strong style="color: #a7afbb">libghostty</strong>, the terminal engine from
+            <a href="https://github.com/ghostty-org/ghostty" style="color: #a7afbb" class="hv11">Ghostty</a> (MIT) — rendering, VT
             parsing, and shell I/O, built from upstream source at a pinned commit. The way agterm drives libghostty's C API from a
             SwiftUI/AppKit app was learned from
-            <a href="https://github.com/thdxg/macterm" style="color: #949ba4" class="hv11">macterm</a> (MIT), and SwiftUI guidance
+            <a href="https://github.com/thdxg/macterm" style="color: #a7afbb" class="hv11">macterm</a> (MIT), and SwiftUI guidance
             came from the
-            <a href="https://github.com/AvdLee/SwiftUI-Agent-Skill" style="color: #949ba4" class="hv11">SwiftUI Agent Skill</a>
+            <a href="https://github.com/AvdLee/SwiftUI-Agent-Skill" style="color: #a7afbb" class="hv11">SwiftUI Agent Skill</a>
             (MIT). The model, sidebar, persistence, control channel, and multi-window code are original to agterm.
           </div>
         </main>
       </div>
 
       <!-- ===== FOOTER ===== -->
-      <div style="border-top: 1px solid rgba(255, 255, 255, 0.07); background: #131619">
+      <div style="border-top: 1px solid rgba(218, 229, 249, 0.07); background: #182234">
         <div
           style="
             max-width: 1240px;
@@ -3141,16 +3133,16 @@ The confirmation names how many sessions it resets and why.
             gap: 20px;
             justify-content: space-between;
             align-items: center;
-            font-family: &quot;JetBrains Mono&quot;, monospace;
+            font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
           "
         >
-          <a href="/" style="display: flex; align-items: center; gap: 10px; color: #949ba4; font-size: 13.5px" class="hv7"
+          <a href="/" style="display: flex; align-items: center; gap: 10px; color: #a7afbb; font-size: 13.5px" class="hv7"
             >← agterm.com</a
           >
           <div style="display: flex; gap: 24px; font-size: 13px">
-            <a href="https://github.com/umputun/agterm" style="color: #949ba4" class="hv7">GitHub</a>
-            <a href="https://github.com/umputun/agterm/issues" style="color: #949ba4" class="hv7">Issues</a>
-            <a href="https://github.com/umputun/agterm/discussions" style="color: #949ba4" class="hv7">Discussions</a>
+            <a href="https://github.com/umputun/agterm" style="color: #a7afbb" class="hv7">GitHub</a>
+            <a href="https://github.com/umputun/agterm/issues" style="color: #a7afbb" class="hv7">Issues</a>
+            <a href="https://github.com/umputun/agterm/discussions" style="color: #a7afbb" class="hv7">Discussions</a>
           </div>
         </div>
       </div>

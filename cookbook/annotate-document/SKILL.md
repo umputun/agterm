@@ -102,7 +102,8 @@ its end tag (`## page.html:12-18 ( )`), or the start tag's lines alone when the 
 somewhere else. Elements with the same lines share a note. A card pins to the most specific visible element
 covering its lines, or goes to the top with its line when none does. Notes, cards and the editor float under
 their element, or above it when the page has no room left below; an editor that would open out of view sits at
-the bottom of the view instead. A bar in the left gutter marks each noted element, and a click on it hides or
+the bottom of the view instead. A box shows one line per card until a click, focus or jump opens it, and the first
+click only opens it when it hid something; a box with an open editor stays whole. A bar in the left gutter marks each noted element, and a click on it hides or
 shows that note. A note covers what lies under it, so `s` (or Hide notes) hides the notes and cards, outlining
 the noted elements in amber, and shows them again; the box with an open editor stays visible. A jump or a refused
 Submit reveals only the destination box. Other keys are those in Page controls; Space and Shift-Space scroll by a
