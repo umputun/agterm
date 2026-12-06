@@ -747,6 +747,42 @@ struct PresentationHubTests {
         hub.receive(PresentationFrame(gen: viewer.gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: leaders))), from: viewer.id)
     }
 
+    // regression: a Mac without view reports never counted as viewing, so a question was held while it showed the pane
+    @Test func aMacWithoutViewReportsCountsAsViewingThePaneItLeads() throws {
+        let hub = makeHub()
+        let mac = try viewer(hub)
+
+        report(hub, mac, [Self.left])
+
+        #expect(hub.viewed(session: Self.session, pane: Self.left))
+        #expect(!hub.viewed(session: Self.session, pane: Self.right))
+    }
+
+    @Test(arguments: [true, false])
+    func aLeadAloneIsNoViewFromAPhoneOrAMacThatReportsViews(phone: Bool) throws {
+        let hub = makeHub()
+        let hello = phone
+            ? PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind], mode: .presenter, device: "iphone")
+            : PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind, PresentationHub.viewReportKind], mode: .presenter)
+        let other = try viewer(hub, hello: hello)
+
+        report(hub, other, [Self.left])
+
+        #expect(!hub.viewed(session: Self.session, pane: Self.left))
+    }
+
+    @Test func aPhoneTakingTheLeadFromAMacWithoutViewReportsEndsItsView() throws {
+        let hub = makeHub()
+        let mac = try viewer(hub)
+        let phone = try viewer(hub, hello: PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind], mode: .presenter,
+                                                              device: "iphone"))
+        report(hub, mac, [Self.left])
+
+        report(hub, phone, [Self.left])
+
+        #expect(!hub.viewed(session: Self.session, pane: Self.left))
+    }
+
     @Test func aPaneRoutesToTheViewerLeadingIt() throws {
         let hub = makeHub()
         let first = try viewer(hub)

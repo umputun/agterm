@@ -489,8 +489,12 @@ public final class PresentationHub {
     /// isConnected is whether the stream of viewer `owner` is still up, so work it owns can still be answered.
     public func isConnected(owner: Int) -> Bool { subscribers[SubscriberID(generation: owner)] != nil }
 
-    /// viewed is whether a viewer of `session` reported showing `pane` within `viewLife`.
+    /// viewed is whether a viewer of `session` reported showing `pane` within `viewLife`, or the pane's leader is a Mac
+    /// that sends no view reports, whose lead is the only sign it shows the pane.
     public func viewed(session: UUID, pane: UUID) -> Bool {
+        if let leader = claimant(session: session, pane: pane), leader.device == nil, !leader.kinds.contains(Self.viewReportKind) {
+            return true
+        }
         let current = now()
         return subscribers.values.contains {
             guard $0.session == session, $0.views.contains(pane), let at = $0.viewsAt else { return false }
