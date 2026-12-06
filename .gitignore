@@ -42,3 +42,4 @@ __pycache__/
 !.claude/
 .claude/*
 !.claude/rules/
+!.claude/demo-paths
