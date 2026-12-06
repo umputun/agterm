@@ -282,7 +282,7 @@ spans intact, and format long catalogs as lists.
 - `app-icon.md`: adaptive Icon Composer build.
 - `ci.md`: jobs, filters, coverage, badge.
 - `release.md`: local signing, notarization, release, Homebrew, changelog.
-- `zmx.md`: the zmx pin, its patch series and the upgrade check.
+- `zmx.md`: the zmx pin, its patch series, the upgrade check, and reading zmx logs.
 - `site.md`: agterm.com deploy, assets, hero images and screenshot staging.
 - `local-builds.md`: read before creating, building in or removing a worktree, launching a Debug instance, or
   deploying.

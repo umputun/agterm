@@ -17,3 +17,15 @@ paths:
   refuse `run`, `tail` and `write`; against a later one it must use them. A release predating `0008` keeps the reconnect
   a follower, so the reclaim check fails and the screen check reads the old leader's grid with the expected
   output; every other check is the upgrade verdict.
+
+## Reading zmx logs
+
+- Each daemon logs to `<socket dir>/logs/agterm-<id>.log`; attach clients and CLI commands share `zmx.log`.
+- `zmx.log` is opened without append mode, so each process writes at its own offset,
+  and line order across processes proves nothing.
+- `kill session=` is printed before zmx checks that the session exists.
+- A Live session that closed on its own is diagnosed from its daemon log, the lines before `daemon loop shutdown`:
+  - `SIGTERM received` first: something outside agterm stopped the daemon, such as the #985 coalition force-quit,
+    and agterm closed the session only because its attach client exited.
+  - the kill's `client connected`, then shutdown: agterm finalized the pane (a close, a window delete).
+  - `client disconnected ... remaining=0` first: the daemon dropped a live client before agterm killed it.
