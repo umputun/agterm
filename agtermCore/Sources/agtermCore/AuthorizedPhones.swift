@@ -31,7 +31,7 @@ public struct PhoneKey: Equatable, Sendable {
         guard !line.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) && $0 != "\t" }) else {
             throw Refusal.notOneLine
         }
-        let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        let fields = line.unicodeScalars.split(whereSeparator: { $0 == " " || $0 == "\t" }).map { String(Substring($0)) }
         guard fields.count == 2 || fields.count == 3 else { throw Refusal.notOneKey }
         guard fields[0] == type else { throw Refusal.unsupportedType(fields[0]) }
         guard let blob = Data(base64Encoded: fields[1]), isValidBlob(blob) else { throw Refusal.malformed }
@@ -610,30 +610,31 @@ struct AuthorizedKeysLines {
         }
     }
 
-    // fields split on spaces and tabs outside double quotes, which an options field may contain
+    // fields split on spaces and tabs outside double quotes, which an options field may contain. Scalars, not
+    // characters: a name opening with a combining mark would fuse with the space before it
     static func fields(_ line: String) -> [String] {
         var fields: [String] = []
-        var current = ""
+        var current = String.UnicodeScalarView()
         var quoted = false
         var escaped = false
-        for character in line {
+        for scalar in line.unicodeScalars {
             if escaped {
-                current.append(character)
+                current.append(scalar)
                 escaped = false
-            } else if character == "\\", quoted {
-                current.append(character)
+            } else if scalar == "\\", quoted {
+                current.append(scalar)
                 escaped = true
-            } else if character == "\"" {
-                current.append(character)
+            } else if scalar == "\"" {
+                current.append(scalar)
                 quoted.toggle()
-            } else if !quoted, character == " " || character == "\t" || character == "\r" {
-                if !current.isEmpty { fields.append(current) }
-                current = ""
+            } else if !quoted, scalar == " " || scalar == "\t" || scalar == "\r" {
+                if !current.isEmpty { fields.append(String(current)) }
+                current = String.UnicodeScalarView()
             } else {
-                current.append(character)
+                current.append(scalar)
             }
         }
-        if !current.isEmpty { fields.append(current) }
+        if !current.isEmpty { fields.append(String(current)) }
         return fields
     }
 
@@ -652,7 +653,8 @@ struct AuthorizedKeysLines {
     private static func phone(_ fields: [String]) -> AuthorizedPhone? {
         guard fields.count == 4, fields[0] == AuthorizedPhones.options, fields[1] == PhoneKey.type,
               let blob = Data(base64Encoded: fields[2]), PhoneKey.isValidBlob(blob) else { return nil }
-        let parts = fields[3].split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+        let parts = fields[3].unicodeScalars.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+            .map { String(Substring($0)) }
         guard parts.count == 4, parts[0] == AuthorizedPhones.marker, let id = UUID(uuidString: parts[1]),
               parts[2].range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, !parts[3].isEmpty
         else { return nil }

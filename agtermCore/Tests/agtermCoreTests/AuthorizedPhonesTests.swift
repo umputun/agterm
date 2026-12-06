@@ -56,6 +56,7 @@ import Testing
         ("ecdsa-sha2-nistp256 notbase64!!", .malformed),
         ("ecdsa-sha2-nistp256 \(String(ed25519.split(separator: " ")[1]))", .malformed),
         ("ecdsa-sha2-nistp256", .notOneKey),
+        ("ecdsa-sha2-nistp256 \(blob1) \u{0301}x", nil),
     ] as [(String, PhoneKey.Refusal?)])
     func aPastedKeyIsOneP256KeyOrRefused(pasted: String, refusal: PhoneKey.Refusal?) {
         do {
@@ -472,6 +473,28 @@ import Testing
         #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .added(phone))
         #expect(try !phones.decline(id))
         #expect(try phones.list() == [phone])
+    }
+
+    // regression: a name opening with a combining mark fused with the delimiter before it and hid a live key
+    @Test func aNameOpeningWithACombiningMarkStaysListedAndRemovable() throws {
+        let phones = AuthorizedPhones(file: file)
+        let (plain, confirmed) = (UUID(), UUID())
+        let name = "\u{0301}Pocket"
+        try phones.addInvite(invite(plain), redeemer: Self.redeemer, now: Self.day)
+        let first = try added(try phones.redeem(plain, key: try key(Self.blob1), name: name, now: { Self.day }))
+        try phones.addInvite(invite(confirmed), redeemer: Self.redeemer, confirm: true, now: Self.day)
+        let request = try phones.redeem(confirmed, key: try key(Self.blob2), name: name, now: { Self.day }, digits: { "482913" })
+        guard case .awaitingConfirmation(let pending) = request else {
+            Issue.record("expected a request awaiting confirmation, got \(request)")
+            return
+        }
+        #expect(pending.name == name)
+        let second = try added(try phones.confirm(confirmed, now: { Self.day }))
+        #expect(second.name == name)
+        #expect(try phones.list() == [first, second])
+        #expect(try phones.remove(plain)?.phone == first)
+        #expect(try phones.remove(confirmed)?.phone == second)
+        #expect(try phones.list().isEmpty)
     }
 
     @Test func declineEndsTheRequestAndAConfirmAfterItAddsNothing() throws {
