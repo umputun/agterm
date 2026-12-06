@@ -20,11 +20,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: #191d20;
+  background: #272727;
   overflow-x: clip;
 }
 ::selection {
-  background: rgba(109, 130, 243, 0.28);
+  background: rgba(110, 166, 238, 0.28);
 }
 @keyframes blink {
   0%,
@@ -54,7 +54,7 @@ a {
 .site-nav-mobile {
   display: none;
   position: relative;
-  font-family: "JetBrains Mono", monospace;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
 }
 .site-nav-mobile summary {
   min-width: 44px;
@@ -62,17 +62,26 @@ a {
   padding: 0 10px;
   display: grid;
   place-items: center;
-  color: #c9cdd2;
+  color: #cdcdca;
   cursor: pointer;
   list-style: none;
   border-radius: 7px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
+.site-nav-desktop a,
+.site-nav-mobile summary,
+.site-nav-mobile nav a {
+  text-transform: capitalize;
+}
+/* inline literals inherit the prose size, where mono reads larger than Plex Sans */
+span[style*="JetBrains Mono"]:not([style*="font-size"]) {
+  font-size: 0.9em;
+}
 .site-nav-mobile summary::-webkit-details-marker {
   display: none;
 }
 .site-nav-mobile[open] summary {
-  color: #6d82f3;
+  color: #6ea6ee;
 }
 .site-nav-mobile nav {
   position: absolute;
@@ -81,8 +90,8 @@ a {
   width: min(280px, calc(100vw - 32px));
   padding: 8px;
   display: grid;
-  background: #22272b;
-  border-radius: 10px;
+  background: #303030;
+  border-radius: 8px;
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.12),
     0 16px 40px rgba(0, 0, 0, 0.35);
@@ -94,7 +103,7 @@ a {
   display: flex;
   align-items: center;
   width: 100%;
-  color: #b7bdc5;
+  color: #bbbbb8;
   cursor: pointer;
   font: inherit;
   text-align: left;
@@ -106,7 +115,7 @@ a {
 .site-nav-mobile nav a:focus-visible,
 .site-nav-mobile nav button:hover,
 .site-nav-mobile nav button:focus-visible {
-  color: #e6e1d7;
+  color: #e8e8e6;
   background: rgba(255, 255, 255, 0.06);
 }
 .doc-drawer-toggle,
@@ -138,7 +147,7 @@ a {
     height: calc(100vh - 64px) !important;
     height: calc(100dvh - 64px) !important;
     padding: 20px 12px 40px !important;
-    background: #191d20;
+    background: #272727;
     box-shadow: 18px 0 48px rgba(0, 0, 0, 0.38);
     transform: translateX(-110%);
     visibility: hidden;
@@ -198,46 +207,46 @@ a {
 }
 
 .hv1:hover {
-  color: #e6e1d7 !important;
+  color: #e8e8e6 !important;
   background: rgba(255, 255, 255, 0.05) !important;
 }
 .hv2:hover {
-  color: var(--accent, #6d82f3) !important;
-  border-color: rgba(109, 130, 243, 0.6) !important;
-  background: rgba(109, 130, 243, 0.08) !important;
+  color: var(--accent, #6ea6ee) !important;
+  border-color: rgba(110, 166, 238, 0.6) !important;
+  background: rgba(110, 166, 238, 0.08) !important;
 }
 .hv3:hover {
-  color: #e6e1d7 !important;
+  color: #e8e8e6 !important;
   border-color: rgba(255, 255, 255, 0.25) !important;
 }
 .hv4:hover {
-  color: var(--accent, #6d82f3) !important;
+  color: var(--accent, #6ea6ee) !important;
 }
 .hv5:hover {
-  background: #82cfc2 !important;
+  background: #8bb8f2 !important;
 }
 .hv6:hover {
-  border-color: var(--accent, #6d82f3) !important;
-  color: var(--accent, #6d82f3) !important;
+  border-color: var(--accent, #6ea6ee) !important;
+  color: var(--accent, #6ea6ee) !important;
 }
 .hv7:hover {
-  color: #e6e1d7 !important;
+  color: #e8e8e6 !important;
 }
 .hv8:hover {
-  color: #6d82f3 !important;
-  border-color: rgba(109, 130, 243, 0.6) !important;
-  background: rgba(109, 130, 243, 0.08) !important;
+  color: #6ea6ee !important;
+  border-color: rgba(110, 166, 238, 0.6) !important;
+  background: rgba(110, 166, 238, 0.08) !important;
 }
 .hv9:hover {
-  color: #6d82f3 !important;
+  color: #6ea6ee !important;
   background: rgba(255, 255, 255, 0.04) !important;
 }
 .hv10:hover {
-  border-color: #6d82f3 !important;
-  color: #6d82f3 !important;
+  border-color: #6ea6ee !important;
+  color: #6ea6ee !important;
 }
 .hv11:hover {
-  color: #6d82f3 !important;
+  color: #6ea6ee !important;
 }
 
 /* === hero screenshot crossfade; the page script swaps the two layers === */
@@ -288,9 +297,9 @@ a {
 }
 .shot {
   margin: 0;
-  background: #22272b;
+  background: #303030;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
+  border-radius: 8px;
   overflow: hidden;
 }
 .shot[hidden] {
@@ -314,11 +323,12 @@ a {
 .shot-view-caption {
   padding: 16px 20px;
   font-size: 14px;
-  color: #949ba4;
+  color: #a3a3a0;
 }
 .shot-tag {
-  font-family: "JetBrains Mono", monospace;
-  color: var(--accent, #6d82f3);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-weight: 600;
+  color: var(--accent, #6ea6ee);
   font-size: 12px;
   margin-right: 6px;
 }
@@ -337,19 +347,19 @@ a {
   height: 40px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: #22272b;
-  color: #e6e8eb;
+  background: #303030;
+  color: #e8e8e6;
   font-size: 18px;
   cursor: pointer;
 }
 .shots-step:hover {
-  border-color: #6d82f3;
-  color: #6d82f3;
+  border-color: #6ea6ee;
+  color: #6ea6ee;
 }
 .shots-page {
-  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
-  color: #949ba4;
+  color: #a3a3a0;
   min-width: 4ch;
   text-align: center;
 }
@@ -357,9 +367,9 @@ a {
   max-width: 95vw;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
-  background: #22272b;
-  color: #e6e8eb;
+  border-radius: 8px;
+  background: #303030;
+  color: #e8e8e6;
 }
 .shot-view::backdrop {
   background: rgba(0, 0, 0, 0.8);

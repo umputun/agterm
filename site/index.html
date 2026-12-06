@@ -37,10 +37,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
-    <meta name="theme-color" content="#191d20" />
+    <meta name="theme-color" content="#272727" />
     <link rel="preload" href="/assets/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=4" />
+    <link rel="stylesheet" href="/style.css?v=5" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -62,8 +62,8 @@
     <div
       id="agterm-root"
       style="
-        background: #191d20;
-        color: #e6e1d7;
+        background: #272727;
+        color: #e8e8e6;
         font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
         -webkit-font-smoothing: antialiased;
         min-height: 100vh;
@@ -76,7 +76,7 @@
           position: sticky;
           top: 0;
           z-index: 50;
-          background: rgba(25, 29, 32, 0.72);
+          background: rgba(39, 39, 39, 0.8);
           backdrop-filter: blur(14px);
           border-bottom: 1px solid rgba(255, 255, 255, 0.07);
         "
@@ -93,7 +93,7 @@
             justify-content: space-between;
           "
         >
-          <a href="#top" style="display: flex; align-items: center; gap: 11px; color: #e6e1d7">
+          <a href="#top" style="display: flex; align-items: center; gap: 11px; color: #e8e8e6">
             <svg width="27" height="27" viewBox="0 0 100 100" fill="none" style="display: block; border-radius: 22%">
               <rect width="100" height="100" rx="24" fill="#1e40d8"></rect>
               <rect x="26" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
@@ -103,8 +103,8 @@
             </svg>
             <span
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 16px;
                 letter-spacing: -0.01em;
               "
@@ -117,20 +117,20 @@
               display: flex;
               align-items: center;
               gap: 6px;
-              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
               font-size: 13.5px;
             "
           >
-            <a href="#features" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">features</a>
-            <a href="#scripting" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">scripting</a>
-            <a href="#install" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">install</a>
-            <a href="/docs" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">docs</a>
-            <a href="/commands" style="color: #949ba4; padding: 8px 12px; border-radius: 7px" class="hv1">commands</a>
+            <a href="#features" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">features</a>
+            <a href="#scripting" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">scripting</a>
+            <a href="#install" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">install</a>
+            <a href="/docs" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">docs</a>
+            <a href="/commands" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">commands</a>
             <a
               href="https://github.com/umputun/agterm"
               style="
                 margin-left: 6px;
-                color: #c9cdd2;
+                color: #cdcdca;
                 border: 1px solid rgba(255, 255, 255, 0.16);
                 background: rgba(255, 255, 255, 0.03);
                 padding: 7px 14px;
@@ -159,34 +159,24 @@
       <div id="top" style="position: relative; max-width: 1140px; margin: 0 auto; padding: 88px 28px 40px">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 26px">
           <span
-            style="
-              font-family: &quot;JetBrains Mono&quot;, monospace;
-              font-size: 12px;
-              letter-spacing: 0.14em;
-              text-transform: uppercase;
-              color: var(--accent, #6d82f3);
-              border: 1px solid rgba(109, 130, 243, 0.35);
-              background: rgba(109, 130, 243, 0.07);
-              padding: 5px 11px;
-              border-radius: 100px;
-            "
+            style="font-size: 15px; color: #a3a3a0;"
             >native macOS · libghostty</span
           >
         </div>
         <h1
           style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-weight: 800;
-            font-size: clamp(38px, 6.2vw, 74px);
-            line-height: 0.98;
-            letter-spacing: -0.03em;
+            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+            font-weight: 600;
+            font-size: clamp(36px, 5.2vw, 60px);
+            line-height: 1.06;
+            letter-spacing: -0.025em;
             margin: 0 0 26px;
-            max-width: 24ch;
+            max-width: 14em;
           "
         >
-          A simply good terminal. <span style="color: var(--accent, #6d82f3)">Full control API.</span>
+          A simply good terminal.<br />Full control API.
         </h1>
-        <p style="font-size: clamp(17px, 2vw, 21px); line-height: 1.55; color: #bfbab0; max-width: 60ch; margin: 0 0 38px">
+        <p style="font-size: clamp(17px, 2vw, 21px); line-height: 1.55; color: #b4b4b0; max-width: 60ch; margin: 0 0 38px">
           agterm organizes sessions into named workspaces. The bundled
           <code style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 0.92em">agtermctl</code> drives all of it over
           a local socket: build layouts, type into any pane and read its text back, open overlays, dashboards, native pickers, and question dialogs.
@@ -200,23 +190,23 @@
               display: inline-flex;
               align-items: center;
               gap: 14px;
-              background: #22272b;
+              background: #303030;
               border: 1px solid rgba(255, 255, 255, 0.1);
-              border-radius: 11px;
+              border-radius: 8px;
               padding: 14px 16px;
               font-family: &quot;JetBrains Mono&quot;, monospace;
               font-size: 14.5px;
             "
           >
-            <span style="color: var(--accent, #6d82f3)">$</span>
-            <span style="color: #e6e1d7">brew install --cask umputun/apps/agterm</span>
+            <span style="color: var(--accent, #6ea6ee)">$</span>
+            <span style="color: #e8e8e6">brew install --cask umputun/apps/agterm</span>
             <button
               onclick="cp(this)"
               style="
                 border: 1px solid rgba(255, 255, 255, 0.12);
                 background: rgba(255, 255, 255, 0.04);
-                color: #949ba4;
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                color: #a3a3a0;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                 font-size: 12px;
                 padding: 6px 11px;
                 border-radius: 7px;
@@ -230,12 +220,12 @@
           </div>
           <a
             href="#install"
-            style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 14px; color: #949ba4; padding: 14px 8px"
+            style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #a3a3a0; padding: 14px 8px"
             class="hv4"
             >or build from source →</a
           >
         </div>
-        <p style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 12.5px; color: #6b727a; margin: 0 0 44px">
+        <p style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 12.5px; color: #8e8e8a; margin: 0 0 44px">
           Apple Silicon · macOS 14+ · signed &amp; notarized · embeds Ghostty's engine
         </p>
 
@@ -244,9 +234,9 @@
           style="
             position: relative;
             border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 14px;
+            border-radius: 8px;
             overflow: hidden;
-            background: #22272b;
+            background: #303030;
             box-shadow:
               0 40px 120px -30px rgba(0, 0, 0, 0.8),
               0 0 0 1px rgba(255, 255, 255, 0.02);
@@ -263,7 +253,7 @@
           style="
             text-align: center;
             font-size: 14px;
-            color: #949ba4;
+            color: #a3a3a0;
             margin: 16px 0 0;
           "
         >
@@ -281,45 +271,43 @@
             gap: 1px;
             background: rgba(255, 255, 255, 0.07);
             border: 1px solid rgba(255, 255, 255, 0.07);
-            border-radius: 12px;
+            border-radius: 8px;
             overflow: hidden;
           "
         >
-          <div style="background: #15191c; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
+          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
             <span
               style="
                 width: 9px;
                 height: 9px;
                 border-radius: 100px;
                 background: #5ea1f2;
-                box-shadow: 0 0 12px #5ea1f2;
-                animation: pulse 2s ease-in-out infinite;
               "
             ></span>
             <div>
-              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; font-weight: 600">active</div>
-              <div style="font-size: 12.5px; color: #949ba4">agent working</div>
+              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">active</div>
+              <div style="font-size: 12.5px; color: #a3a3a0">agent working</div>
             </div>
           </div>
-          <div style="background: #15191c; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span style="width: 9px; height: 9px; border-radius: 100px; background: #f2b45c; box-shadow: 0 0 12px #f2b45c"></span>
+          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
+            <span style="width: 9px; height: 9px; border-radius: 100px; background: #f2b45c;"></span>
             <div>
-              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; font-weight: 600">blocked</div>
-              <div style="font-size: 12.5px; color: #949ba4">waiting on you</div>
+              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">blocked</div>
+              <div style="font-size: 12.5px; color: #a3a3a0">waiting on you</div>
             </div>
           </div>
-          <div style="background: #15191c; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span style="width: 9px; height: 9px; border-radius: 100px; background: #7ece8f; box-shadow: 0 0 12px #7ece8f"></span>
+          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
+            <span style="width: 9px; height: 9px; border-radius: 100px; background: #7ece8f;"></span>
             <div>
-              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; font-weight: 600">completed</div>
-              <div style="font-size: 12.5px; color: #949ba4">done, clears when seen</div>
+              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">completed</div>
+              <div style="font-size: 12.5px; color: #a3a3a0">done, clears when seen</div>
             </div>
           </div>
-          <div style="background: #15191c; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span style="width: 9px; height: 9px; border-radius: 100px; border: 1.5px solid #4a5158"></span>
+          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
+            <span style="width: 9px; height: 9px; border-radius: 100px; border: 1.5px solid #555553"></span>
             <div>
-              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; font-weight: 600">idle</div>
-              <div style="font-size: 12.5px; color: #949ba4">nothing to show</div>
+              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">idle</div>
+              <div style="font-size: 12.5px; color: #a3a3a0">nothing to show</div>
             </div>
           </div>
         </div>
@@ -327,49 +315,31 @@
 
       <!-- ===== FEATURES ===== -->
       <div id="features" style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <div
-          style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-size: 12px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: var(--accent, #6d82f3);
-            margin-bottom: 16px;
-          "
-        >
-          // features
-        </div>
         <h2
           style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-weight: 800;
+            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+            font-weight: 600;
             font-size: clamp(28px, 4vw, 44px);
             letter-spacing: -0.025em;
             line-height: 1.05;
             margin: 0 0 18px;
-            max-width: 20ch;
+            max-width: 30ch;
           "
         >
           A small structure, and a command for every part of it.
         </h2>
-        <p style="font-size: 18px; line-height: 1.55; color: #bfbab0; max-width: 58ch; margin: 0 0 56px">
+        <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; max-width: 58ch; margin: 0 0 56px">
           Workspaces and sessions are the whole model, and there is nothing to learn beyond them. Everything they hold is also an
           object the control API can create, move, inspect, and read back. Running several coding agents means many long-lived
           sessions, each progressing on its own. A tabbed terminal loses track of them quickly. agterm doesn't.
         </p>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 30px">
-            <svg width="30" height="30" viewBox="0 0 30 30" fill="none" style="margin-bottom: 20px">
-              <rect x="1" y="1" width="12" height="12" rx="2" stroke="#6d82f3" stroke-width="1.6"></rect>
-              <rect x="17" y="1" width="12" height="12" rx="2" stroke="#4a5158" stroke-width="1.6"></rect>
-              <rect x="1" y="17" width="12" height="12" rx="2" stroke="#4a5158" stroke-width="1.6"></rect>
-              <rect x="17" y="17" width="12" height="12" rx="2" stroke="#6d82f3" stroke-width="1.6"></rect>
-            </svg>
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
             <h3
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 19px;
                 margin: 0 0 11px;
                 letter-spacing: -0.01em;
@@ -377,21 +347,17 @@
             >
               Workspace organization
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
               A vertical, two-level sidebar groups sessions under named workspaces like "work" and "personal". Drag between them,
               split into two shells, and reach any session by name, recency, or keyboard.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 30px">
-            <svg width="30" height="30" viewBox="0 0 30 30" fill="none" style="margin-bottom: 20px">
-              <path d="M4 8l6 5-6 5" stroke="#5ea1f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
-              <path d="M15 20h11" stroke="#5ea1f2" stroke-width="1.8" stroke-linecap="round"></path>
-            </svg>
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
             <h3
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 19px;
                 margin: 0 0 11px;
                 letter-spacing: -0.01em;
@@ -399,23 +365,18 @@
             >
               Programmatic control
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #949ba4; margin: 0">
-              A bundled CLI, <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agtermctl</span>,
+            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
+              A bundled CLI, <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl</span>,
               drives almost everything over a local socket: create sessions, type into them, run overlays, move windows, or post a
               notification tied to a specific session.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 30px">
-            <svg width="30" height="30" viewBox="0 0 30 30" fill="none" style="margin-bottom: 20px">
-              <circle cx="8" cy="8" r="4" fill="#6d82f3"></circle>
-              <circle cx="8" cy="22" r="4" fill="#f2b45c"></circle>
-              <path d="M17 8h9M17 22h9" stroke="#4a5158" stroke-width="1.8" stroke-linecap="round"></path>
-            </svg>
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
             <h3
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 19px;
                 margin: 0 0 11px;
                 letter-spacing: -0.01em;
@@ -423,27 +384,17 @@
             >
               Agent status at a glance
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
               Each agent reports its state onto its sidebar row as a tinted glyph — active, blocked, or completed — so a screen of
               concurrent agents shows which one needs you. Wiring is automatic for Claude Code, Codex, Pi, OpenCode, Antigravity CLI, and GitHub Copilot CLI.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 30px">
-            <svg width="30" height="30" viewBox="0 0 30 30" fill="none" style="margin-bottom: 20px">
-              <rect x="2" y="4" width="26" height="18" rx="2.5" stroke="#6d82f3" stroke-width="1.6"></rect>
-              <path
-                d="M6 10l3 3-3 3M13 16h6"
-                stroke="#6d82f3"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></path>
-            </svg>
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
             <h3
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 19px;
                 margin: 0 0 11px;
                 letter-spacing: -0.01em;
@@ -451,26 +402,17 @@
             >
               A surface built for flow
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
               Split a session, pin companions under it, drop a scratch terminal over it, or run a program in a floating overlay
               without disturbing the session beneath. Jump anywhere with a fuzzy palette; flip through recents with Ctrl-Tab.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 30px">
-            <svg width="30" height="30" viewBox="0 0 30 30" fill="none" style="margin-bottom: 20px">
-              <path
-                d="M15 2l11 6v8c0 7-5 10-11 12C9 26 4 23 4 16V8l11-6z"
-                stroke="#5ea1f2"
-                stroke-width="1.6"
-                stroke-linejoin="round"
-              ></path>
-              <path d="M10 15l4 4 7-8" stroke="#5ea1f2" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
-            </svg>
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
             <h3
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 19px;
                 margin: 0 0 11px;
                 letter-spacing: -0.01em;
@@ -478,20 +420,17 @@
             >
               Agents drive it too
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
               An installable skill teaches Claude Code or Codex the control model and the full agtermctl command set, so an agent
               running inside agterm builds its own layout, runs overlays, and manages windows without you explaining the API.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 30px">
-            <svg width="30" height="30" viewBox="0 0 30 30" fill="none" style="margin-bottom: 20px">
-              <path d="M15 3v24M3 9v12M27 9v12" stroke="#f2b45c" stroke-width="1.8" stroke-linecap="round"></path>
-            </svg>
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
             <h3
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 700;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: 19px;
                 margin: 0 0 11px;
                 letter-spacing: -0.01em;
@@ -499,7 +438,7 @@
             >
               A terminal first
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
               With nothing scripted at all it handles everyday multi-project work: 512 bundled themes, a live-preview theme picker,
               and custom key mappings. Rebuild the layout with one of three restore modes: fresh shells, re-run captured commands,
               or primary and split processes kept alive across launches.
@@ -509,44 +448,32 @@
       </div>
 
       <div style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <div
-          style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-size: 12px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: var(--accent, #6d82f3);
-            margin-bottom: 16px;
-          "
-        >
-          // sessions that survive
-        </div>
         <h2
           style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-weight: 800;
+            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+            font-weight: 600;
             font-size: clamp(28px, 4vw, 44px);
             letter-spacing: -0.025em;
             line-height: 1.05;
             margin: 0 0 18px;
-            max-width: 20ch;
+            max-width: 30ch;
           "
         >
           Close the app, keep the work.
         </h2>
-        <p style="font-size: 18px; line-height: 1.55; color: #bfbab0; max-width: 60ch; margin: 0 0 44px">
+        <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; max-width: 60ch; margin: 0 0 44px">
           A pane's process does not have to live inside agterm. Live sessions keep it running while the app restarts, the same
           sessions can be opened from another Mac, and a Linux host can run them for you.
         </p>
 
         <div class="survive-grid">
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 36px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 36px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -556,8 +483,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 19px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -566,20 +493,20 @@
                 Live sessions
               </h3>
             </div>
-            <p style="font-size: 15px; line-height: 1.65; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.65; color: #a3a3a0; margin: 0">
               Quit, update, or relaunch agterm while your primary and split panes keep running, an agent mid-turn included. The
               next launch reattaches to those processes with their text and TUI state. Choose it under Settings ▸ General ▸ Restore
               sessions; it takes effect after restarting agterm and needs zsh or fish as the macOS login shell or as the ghostty <code style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 0.92em">command</code>.
-              <a href="/docs#restore" style="color: #6d82f3">Restore modes</a>
+              <a href="/docs#restore" style="color: #6ea6ee">Restore modes</a>
             </p>
           </div>
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 36px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 36px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -589,8 +516,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 19px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -599,15 +526,15 @@
                 Remote sessions
               </h3>
             </div>
-            <p style="font-size: 15px; line-height: 1.65; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.65; color: #a3a3a0; margin: 0">
               Open a session running on another Mac as a row in this sidebar, split included, with
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agtermctl zmx attach HOST ID</span>.
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl zmx attach HOST ID</span>.
               Its status glyph, notifications, HUD and title-bar context follow it here, and its panes take this Mac's size. The
               other Mac runs agterm in Live sessions mode and is reached over key-based ssh. A Linux host can run your sessions
               too: under agterm-server every shell keeps running when the Mac sleeps, the network drops or the window closes, and
               a remote window on the Mac shows them with splits, companions, the scratch, overlays, asks, pages and agent status.
-              <a href="/docs#remote-sessions" style="color: #6d82f3">Remote sessions</a> ·
-              <a href="/docs#remote-server" style="color: #6d82f3">Remote server</a>
+              <a href="/docs#remote-sessions" style="color: #6ea6ee">Remote sessions</a> ·
+              <a href="/docs#remote-server" style="color: #6ea6ee">Remote server</a>
             </p>
           </div>
         </div>
@@ -615,44 +542,32 @@
 
       <!-- ===== SURFACES ===== -->
       <div style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <div
-          style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-size: 12px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: var(--accent, #6d82f3);
-            margin-bottom: 16px;
-          "
-        >
-          // surfaces
-        </div>
         <h2
           style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-weight: 800;
+            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+            font-weight: 600;
             font-size: clamp(28px, 4vw, 44px);
             letter-spacing: -0.025em;
             line-height: 1.05;
             margin: 0 0 18px;
-            max-width: 20ch;
+            max-width: 30ch;
           "
         >
           One session, many surfaces.
         </h2>
-        <p style="font-size: 18px; line-height: 1.55; color: #bfbab0; max-width: 60ch; margin: 0 0 44px">
+        <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; max-width: 60ch; margin: 0 0 44px">
           A session is never just one shell. Split it, pin companions under it, drop a terminal over it, or float a program on top
           — every extra surface is always a keystroke away and stays alive when hidden, so nothing you started ever gets lost.
         </p>
 
         <div class="surfaces-grid">
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 26px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -662,8 +577,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 17px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -672,19 +587,19 @@
                 Split panes
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
               Two shells side by side or top and bottom in one session. Run the agent in one pane and watch logs in the other;
               the inactive pane dims toward the background so the focused one is always obvious.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 26px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -694,8 +609,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 17px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -704,19 +619,19 @@
                 Scratch terminal
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
               A per-session third shell that covers the session full-screen. Opens in its directory, always available, and just
               hidden — toggle it back and the same shell is waiting.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 26px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -726,8 +641,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 17px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -736,20 +651,20 @@
                 Quick terminal
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
               One scratch shell for the whole app, in a floating panel at 90% of whichever screen has focus. Give it a
               system-wide hotkey and it drops onto the Space you are on from any application, opening in the active session's
               directory — dismiss it with the same key or by clicking away.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 26px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 12.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -760,8 +675,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 17px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -770,19 +685,19 @@
                 Overlays
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
               Run any program full-screen, in a centered floating panel, or over a single split pane, without disturbing the
               shell beneath. When it exits, the overlay vanishes and the session is exactly as you left it.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 26px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 12.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -793,8 +708,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 17px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -803,20 +718,20 @@
                 Dashboard
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
               Watch up to nine sessions' live output in one view-only grid, overlaid on the window. Arrow keys move a highlight,
               Enter jumps into a session, Esc closes. Driven from the control API with
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agtermctl dashboard</span>.
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl dashboard</span>.
             </p>
           </div>
 
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 26px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 12.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -827,8 +742,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 17px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -837,7 +752,7 @@
                 Companions
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #949ba4; margin: 0">
+            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
               Pin a log tail, a watcher, a second shell or an HTML page under a session in the sidebar. Companions move, fold and
               close with it; Duplicate as Companion copies its split layout and reruns each pane's program. Remote sessions too.
             </p>
@@ -847,9 +762,9 @@
         <div
           class="surfaces-wide"
           style="
-            background: #22272b;
+            background: #303030;
             border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
+            border-radius: 8px;
             display: grid;
             align-items: center;
           "
@@ -858,9 +773,9 @@
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
               <span
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11.5px;
-                  color: #e6e1d7;
+                  color: #e8e8e6;
                   border: 1px solid rgba(255, 255, 255, 0.16);
                   background: rgba(255, 255, 255, 0.04);
                   padding: 3px 8px;
@@ -870,8 +785,8 @@
               >
               <h3
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 700;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: 19px;
                   margin: 0;
                   letter-spacing: -0.01em;
@@ -880,14 +795,14 @@
                 Windows keep contexts apart
               </h3>
             </div>
-            <p style="font-size: 15px; line-height: 1.65; color: #949ba4; margin: 0">
+            <p style="font-size: 15px; line-height: 1.65; color: #a3a3a0; margin: 0">
               A window is a top-level bundle of workspaces and sessions, each in its own on-screen macOS window. Keep a library of
               them — "work" on one screen, "personal" on another — and open one per display. The set open at quit reopens next
               launch, frames restored.
             </p>
           </div>
           <div style="display: flex; flex-direction: column; gap: 12px">
-            <div style="border: 1px solid rgba(109, 130, 243, 0.35); background: #15191c; border-radius: 10px; overflow: hidden">
+            <div style="border: 1px solid rgba(110, 166, 238, 0.35); background: #212121; border-radius: 8px; overflow: hidden">
               <div
                 style="
                   display: flex;
@@ -897,15 +812,12 @@
                   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
                 "
               >
-                <span style="width: 8px; height: 8px; border-radius: 100px; background: #ff5f57"></span
-                ><span style="width: 8px; height: 8px; border-radius: 100px; background: #febc2e"></span
-                ><span style="width: 8px; height: 8px; border-radius: 100px; background: #28c840"></span>
                 <span
                   style="
-                    margin-left: 6px;
-                    font-family: &quot;JetBrains Mono&quot;, monospace;
+                    
+                    font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                     font-size: 11.5px;
-                    color: var(--accent, #6d82f3);
+                    color: var(--accent, #6ea6ee);
                   "
                   >work</span
                 >
@@ -913,16 +825,16 @@
               <div
                 style="
                   padding: 10px 12px;
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11px;
-                  color: #6b727a;
+                  color: #8e8e8a;
                   line-height: 1.7;
                 "
               >
                 ▸ agterm &nbsp;·&nbsp; radio-t &nbsp;·&nbsp; go-pkgz
               </div>
             </div>
-            <div style="border: 1px solid rgba(255, 255, 255, 0.1); background: #15191c; border-radius: 10px; overflow: hidden">
+            <div style="border: 1px solid rgba(255, 255, 255, 0.1); background: #212121; border-radius: 8px; overflow: hidden">
               <div
                 style="
                   display: flex;
@@ -932,20 +844,17 @@
                   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
                 "
               >
-                <span style="width: 8px; height: 8px; border-radius: 100px; background: #ff5f57"></span
-                ><span style="width: 8px; height: 8px; border-radius: 100px; background: #febc2e"></span
-                ><span style="width: 8px; height: 8px; border-radius: 100px; background: #28c840"></span>
                 <span
-                  style="margin-left: 6px; font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11.5px; color: #949ba4"
+                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 11.5px; color: #a3a3a0"
                   >personal</span
                 >
               </div>
               <div
                 style="
                   padding: 10px 12px;
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                   font-size: 11px;
-                  color: #6b727a;
+                  color: #8e8e8a;
                   line-height: 1.7;
                 "
               >
@@ -1007,7 +916,7 @@
             <button type="button" class="shot-open" aria-label="Enlarge: The yazi file manager in a floating overlay over the active session">
               <img src="/assets/screenshot-floating-overlay.webp" alt="The yazi file manager in a floating overlay over the active session" width="1187" height="696" loading="lazy" decoding="async" />
             </button>
-            <figcaption><span class="shot-tag">overlay</span> The yazi file manager in a floating panel over the active session, from one <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #cbc6bc">command</span> line in <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #cbc6bc">keymap.conf</span>. <a href="/docs#extend" style="color: #6d82f3">Extend agterm</a></figcaption>
+            <figcaption><span class="shot-tag">overlay</span> The yazi file manager in a floating panel over the active session, from one <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #d0d0cd">command</span> line in <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #d0d0cd">keymap.conf</span>. <a href="/docs#extend" style="color: #6ea6ee">Extend agterm</a></figcaption>
           </figure>
           <figure class="shot">
             <button type="button" class="shot-open" aria-label="Enlarge: Fuzzy session palette for jumping to any session by name">
@@ -1144,25 +1053,13 @@
 
       <!-- ===== GENERAL-PURPOSE ===== -->
       <div style="max-width: 1140px; margin: 0 auto; padding: 80px 28px 40px">
-        <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 18px; padding: 48px 40px">
+        <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 48px 40px">
           <div style="display: grid; grid-template-columns: 1fr; gap: 36px">
             <div style="max-width: 64ch">
-              <div
-                style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-size: 12px;
-                  letter-spacing: 0.16em;
-                  text-transform: uppercase;
-                  color: #f2b45c;
-                  margin-bottom: 16px;
-                "
-              >
-                // not just for agents
-              </div>
               <h2
                 style="
-                  font-family: &quot;JetBrains Mono&quot;, monospace;
-                  font-weight: 800;
+                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                  font-weight: 600;
                   font-size: clamp(26px, 3.8vw, 40px);
                   letter-spacing: -0.025em;
                   line-height: 1.06;
@@ -1171,7 +1068,7 @@
               >
                 A genuinely good terminal, first.
               </h2>
-              <p style="font-size: 18px; line-height: 1.6; color: #bfbab0; margin: 0">
+              <p style="font-size: 18px; line-height: 1.6; color: #b4b4b0; margin: 0">
                 None of this is limited to agents. agterm is built on Ghostty's engine, the
                 same fast, GPU-accelerated rendering and VT parsing, and handles everyday multi-project work with nothing scripted
                 at all. The workspaces, palettes, and keyboard-first navigation help just as much whether you're running coding
@@ -1179,43 +1076,43 @@
               </p>
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 20px; background: #15191c">
+              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 14px; color: #e6e1d7; margin-bottom: 7px"
+                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
                 >
                   512 bundled themes
                 </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                   A live-preview picker applies each theme as you browse — Enter commits, Esc reverts.
                 </p>
               </div>
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 20px; background: #15191c">
+              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 14px; color: #e6e1d7; margin-bottom: 7px"
+                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
                 >
                   Fully rebindable
                 </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                   Every action has a shortcut, and a kitty-flavored keymap.conf rebinds any of them.
                 </p>
               </div>
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 20px; background: #15191c">
+              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 14px; color: #e6e1d7; margin-bottom: 7px"
+                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
                 >
                   Session persistence
                 </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                   Tree, names, directories, splits, and windows all restore on the next launch.
                 </p>
               </div>
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 20px; background: #15191c">
+              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
                 <div
-                  style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 14px; color: #e6e1d7; margin-bottom: 7px"
+                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
                 >
                   Splits, search &amp; scratch
                 </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                   Two shells side by side or top and bottom, in-terminal find, and a scratch overlay on any session.
                 </p>
               </div>
@@ -1228,22 +1125,10 @@
       <div id="scripting" style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
         <div style="display: grid; grid-template-columns: 1fr; gap: 44px">
           <div style="max-width: 60ch">
-            <div
-              style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-size: 12px;
-                letter-spacing: 0.16em;
-                text-transform: uppercase;
-                color: #5ea1f2;
-                margin-bottom: 16px;
-              "
-            >
-              // agtermctl
-            </div>
             <h2
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-weight: 800;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+                font-weight: 600;
                 font-size: clamp(28px, 4vw, 44px);
                 letter-spacing: -0.025em;
                 line-height: 1.05;
@@ -1252,13 +1137,13 @@
             >
               Every ability, scriptable.
             </h2>
-            <p style="font-size: 18px; line-height: 1.55; color: #bfbab0; margin: 0">
+            <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; margin: 0">
               Almost everything you can do in agterm by hand,
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agtermctl</span> can do over a
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl</span> can do over a
               local socket — no hidden UI-only actions. That turns the terminal into something you program around your own flow: a
               script or an agent builds and steers its own layout, and you extend the app's behavior without ever touching its
               source. What people have built on it lives in the
-              <a href="https://github.com/umputun/agterm/tree/master/cookbook" style="color: #6d82f3">cookbook</a>: complete
+              <a href="https://github.com/umputun/agterm/tree/master/cookbook" style="color: #6ea6ee">cookbook</a>: complete
               workflows, each a directory with a README and its scripts, written to be copied into your own setup and edited.
             </p>
           </div>
@@ -1270,93 +1155,93 @@
               gap: 1px;
               background: rgba(255, 255, 255, 0.07);
               border: 1px solid rgba(255, 255, 255, 0.07);
-              border-radius: 14px;
+              border-radius: 8px;
               overflow: hidden;
             "
           >
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Sessions &amp; workspaces
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Create, rename, move, reorder, flag, focus, and step between them.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Input &amp; selection
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Type real keystrokes, run programs as the process, read a session's selection.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Overlays &amp; splits
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Open full or floating overlays, block on their exit status, split and scratch.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Windows &amp; layout
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 List, open, rename, and target specific named windows and their trees.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Search, quick &amp; theme
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Drive in-terminal search, the quick terminal, font size, and the sidebar mode.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Status &amp; notify
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Set a session's agent status and post desktop notifications tied to it.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Capture output
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Read back the visible content or scrollback of any session or pane — feed it straight to a script or agent.
               </p>
             </div>
-            <div style="background: #15191c; padding: 22px 24px">
+            <div style="background: #212121; padding: 22px 24px">
               <div
-                style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #e6e1d7; margin-bottom: 8px"
+                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
               >
                 Reload config live
               </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #949ba4; margin: 0">
+              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
                 Apply keymap.conf, hooks.conf and ghostty.conf changes on the fly — no restart needed.
               </p>
             </div>
           </div>
 
-          <div style="background: #15191c; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; overflow: hidden">
+          <div style="background: #212121; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; overflow: hidden">
             <div
               style="
                 display: flex;
@@ -1367,10 +1252,7 @@
                 background: rgba(255, 255, 255, 0.02);
               "
             >
-              <span style="width: 11px; height: 11px; border-radius: 100px; background: #ff5f57"></span>
-              <span style="width: 11px; height: 11px; border-radius: 100px; background: #febc2e"></span>
-              <span style="width: 11px; height: 11px; border-radius: 100px; background: #28c840"></span>
-              <span style="margin-left: 10px; font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 12px; color: #6b727a"
+              <span style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 12px; color: #8e8e8a"
                 >build a layout from a script</span
               >
             </div>
@@ -1382,31 +1264,31 @@
                 font-family: &quot;JetBrains Mono&quot;, monospace;
                 font-size: 14px;
                 line-height: 1.85;
-                color: #e6e1d7;
+                color: #e8e8e6;
               "
-            ><span style="color:#6b727a;"># create a workspace and open a session in it</span>
-<span style="color:var(--accent,#6d82f3);">ws</span>=$(agtermctl workspace new work)
+            ><span style="color:#8e8e8a;"># create a workspace and open a session in it</span>
+<span style="color:var(--accent,#6ea6ee);">ws</span>=$(agtermctl workspace new work)
 agtermctl session new --workspace <span style="color:#f2b45c;">"$ws"</span> --cwd ~/src/agterm
 
-<span style="color:#6b727a;"># inject a command into a session by id prefix</span>
+<span style="color:#8e8e8a;"># inject a command into a session by id prefix</span>
 agtermctl session type --target 9f3c <span style="color:#f2b45c;">$'make test\n'</span>
 
-<span style="color:#6b727a;"># run a diff review in a floating overlay, block for its status</span>
+<span style="color:#8e8e8a;"># run a diff review in a floating overlay, block for its status</span>
 agtermctl session overlay open <span style="color:#f2b45c;">"revdiff HEAD~3"</span> --block
 
-<span style="color:#6b727a;"># flag this session for your attention when it finishes</span>
+<span style="color:#8e8e8a;"># flag this session for your attention when it finishes</span>
 agtermctl session status completed --auto-reset \
   --target <span style="color:#5ea1f2;">"$AGTERM_SESSION_ID"</span></pre>
           </div>
-          <p style="font-size: 16px; line-height: 1.6; color: #949ba4; margin: 0; max-width: 64ch">
+          <p style="font-size: 16px; line-height: 1.6; color: #a3a3a0; margin: 0; max-width: 64ch">
             Bind any of it to a key or the action palette through
-            <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #cbc6bc">keymap.conf</span> — with the focused
+            <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #d0d0cd">keymap.conf</span> — with the focused
             session's directory and selection passed in as tokens. Between the socket and custom commands, you shape the terminal
-            around <em style="color: #cbc6bc; font-style: normal">your</em> workflow instead of adapting to the app's.
+            around <em style="color: #d0d0cd; font-style: normal">your</em> workflow instead of adapting to the app's.
           </p>
           <a
             href="/docs#agtermctl"
-            style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 14px; color: #5ea1f2; justify-self: start"
+            style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #6ea6ee; justify-self: start"
             class="hv4"
             >full agtermctl reference →</a
           >
@@ -1415,22 +1297,10 @@ agtermctl session status completed --auto-reset \
 
       <!-- ===== INSTALL ===== -->
       <div id="install" style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <div
-          style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-size: 12px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: var(--accent, #6d82f3);
-            margin-bottom: 16px;
-          "
-        >
-          // install
-        </div>
         <h2
           style="
-            font-family: &quot;JetBrains Mono&quot;, monospace;
-            font-weight: 800;
+            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+            font-weight: 600;
             font-size: clamp(28px, 4vw, 44px);
             letter-spacing: -0.025em;
             line-height: 1.05;
@@ -1441,12 +1311,12 @@ agtermctl session status completed --auto-reset \
         </h2>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 28px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 28px">
             <div
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                 font-size: 13px;
-                color: var(--accent, #6d82f3);
+                color: var(--accent, #6ea6ee);
                 margin-bottom: 14px;
               "
             >
@@ -1454,54 +1324,54 @@ agtermctl session status completed --auto-reset \
             </div>
             <div
               style="
-                background: #191d20;
+                background: #272727;
                 border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 9px;
+                border-radius: 8px;
                 padding: 14px 16px;
                 font-family: &quot;JetBrains Mono&quot;, monospace;
                 font-size: 13.5px;
-                color: #e6e1d7;
+                color: #e8e8e6;
                 overflow-x: auto;
               "
             >
-              <span style="color: var(--accent, #6d82f3)">$ </span>brew install --cask umputun/apps/agterm
+              <span style="color: var(--accent, #6ea6ee)">$ </span>brew install --cask umputun/apps/agterm
             </div>
-            <p style="font-size: 14px; line-height: 1.6; color: #949ba4; margin: 16px 0 0">
+            <p style="font-size: 14px; line-height: 1.6; color: #a3a3a0; margin: 16px 0 0">
               The cask also installs the
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agtermctl</span> CLI, so cask users
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl</span> CLI, so cask users
               shouldn't run the in-app installer too.
             </p>
           </div>
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 28px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 28px">
             <div
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                 font-size: 13px;
-                color: var(--accent, #6d82f3);
+                color: var(--accent, #6ea6ee);
                 margin-bottom: 14px;
               "
             >
               Direct download
             </div>
-            <p style="font-size: 14px; line-height: 1.6; color: #949ba4; margin: 0 0 16px">
-              Grab the latest <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">.dmg</span> from
+            <p style="font-size: 14px; line-height: 1.6; color: #a3a3a0; margin: 0 0 16px">
+              Grab the latest <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">.dmg</span> from
               releases, open it, and drag
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e6e1d7">agterm.app</span> into
+              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agterm.app</span> into
               /Applications.
             </p>
             <a
               href="https://github.com/umputun/agterm/releases"
-              style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13px; color: #5ea1f2"
+              style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; color: #6ea6ee"
               class="hv4"
               >releases page →</a
             >
           </div>
-          <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 28px">
+          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 28px">
             <div
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                 font-size: 13px;
-                color: var(--accent, #6d82f3);
+                color: var(--accent, #6ea6ee);
                 margin-bottom: 14px;
               "
             >
@@ -1509,29 +1379,29 @@ agtermctl session status completed --auto-reset \
             </div>
             <div
               style="
-                background: #191d20;
+                background: #272727;
                 border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 9px;
+                border-radius: 8px;
                 padding: 14px 16px;
                 font-family: &quot;JetBrains Mono&quot;, monospace;
                 font-size: 13.5px;
-                color: #e6e1d7;
+                color: #e8e8e6;
                 line-height: 1.8;
                 overflow-x: auto;
               "
             >
-              <span style="color: var(--accent, #6d82f3)">$ </span>scripts/setup.sh<br /><span
-                style="color: var(--accent, #6d82f3)"
+              <span style="color: var(--accent, #6ea6ee)">$ </span>scripts/setup.sh<br /><span
+                style="color: var(--accent, #6ea6ee)"
                 >$ </span
               >scripts/run.sh
             </div>
-            <p style="font-size: 14px; line-height: 1.6; color: #949ba4; margin: 16px 0 0">
+            <p style="font-size: 14px; line-height: 1.6; color: #a3a3a0; margin: 16px 0 0">
               Requires Xcode 26, xcodegen, and Homebrew. See the
-              <a href="/docs#install-source" style="color: #6d82f3">source build requirements</a> for supported macOS versions.
+              <a href="/docs#install-source" style="color: #6ea6ee">source build requirements</a> for supported macOS versions.
             </p>
           </div>
         </div>
-        <p style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 12.5px; color: #6b727a; margin: 28px 0 0">
+        <p style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 12.5px; color: #8e8e8a; margin: 28px 0 0">
           Signed and notarized for Apple Silicon (arm64) Macs on macOS 14+ — opens without any Gatekeeper workaround.
         </p>
       </div>
@@ -1540,17 +1410,17 @@ agtermctl session status completed --auto-reset \
       <div style="max-width: 1140px; margin: 0 auto; padding: 80px 28px 60px">
         <div
           style="
-            border: 1px solid rgba(109, 130, 243, 0.25);
-            background: linear-gradient(180deg, rgba(109, 130, 243, 0.06), rgba(109, 130, 243, 0.01));
-            border-radius: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: #303030;
+            border-radius: 8px;
             padding: 56px 40px;
             text-align: center;
           "
         >
           <h2
             style="
-              font-family: &quot;JetBrains Mono&quot;, monospace;
-              font-weight: 800;
+              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+              font-weight: 600;
               font-size: clamp(26px, 3.6vw, 40px);
               letter-spacing: -0.025em;
               margin: 0 0 16px;
@@ -1558,20 +1428,20 @@ agtermctl session status completed --auto-reset \
           >
             A terminal you can pick up and drive.
           </h2>
-          <p style="font-size: 17px; color: #bfbab0; max-width: 48ch; margin: 0 auto 32px; line-height: 1.55">
+          <p style="font-size: 17px; color: #b4b4b0; max-width: 48ch; margin: 0 auto 32px; line-height: 1.55">
             Open source. Native. Built on Ghostty's terminal engine.
           </p>
           <div style="display: flex; gap: 14px; justify-content: center; flex-wrap: wrap">
             <a
               href="https://github.com/umputun/agterm"
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                 font-size: 15px;
                 font-weight: 600;
-                color: #191d20;
-                background: var(--accent, #6d82f3);
+                color: #272727;
+                background: var(--accent, #6ea6ee);
                 padding: 14px 24px;
-                border-radius: 9px;
+                border-radius: 8px;
               "
               class="hv5"
               >View on GitHub ↗</a
@@ -1579,13 +1449,13 @@ agtermctl session status completed --auto-reset \
             <a
               href="/docs"
               style="
-                font-family: &quot;JetBrains Mono&quot;, monospace;
+                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
                 font-size: 15px;
                 font-weight: 600;
-                color: #e6e1d7;
+                color: #e8e8e6;
                 border: 1px solid rgba(255, 255, 255, 0.18);
                 padding: 14px 24px;
-                border-radius: 9px;
+                border-radius: 8px;
               "
               class="hv6"
               >Read the docs</a
@@ -1595,7 +1465,7 @@ agtermctl session status completed --auto-reset \
       </div>
 
       <!-- ===== FOOTER ===== -->
-      <div style="border-top: 1px solid rgba(255, 255, 255, 0.07); background: #131619">
+      <div style="border-top: 1px solid rgba(255, 255, 255, 0.07); background: #1f1f1f">
         <div
           style="
             max-width: 1140px;
@@ -1617,11 +1487,11 @@ agtermctl session status completed --auto-reset \
                 <rect x="26" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
                 <rect x="54" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
               </svg>
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; font-weight: 700; font-size: 15px">agterm</span>
+              <span style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-weight: 600; font-size: 15px">agterm</span>
             </div>
-            <p style="font-size: 13.5px; color: #6b727a; line-height: 1.6; margin: 0">
+            <p style="font-size: 13.5px; color: #8e8e8a; line-height: 1.6; margin: 0">
               Terminal for agentic flow. Embeds libghostty, the terminal engine from
-              <a href="https://ghostty.org" style="color: #949ba4" class="hv4">Ghostty</a> (MIT).
+              <a href="https://ghostty.org" style="color: #a3a3a0" class="hv4">Ghostty</a> (MIT).
             </p>
           </div>
           <div
@@ -1629,27 +1499,27 @@ agtermctl session status completed --auto-reset \
               display: flex;
               gap: 56px;
               flex-wrap: wrap;
-              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
               font-size: 13.5px;
             "
           >
             <div style="display: flex; flex-direction: column; gap: 11px">
-              <span style="color: #4a5158; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Product</span>
-              <a href="#features" style="color: #949ba4" class="hv7">Features</a>
-              <a href="#scripting" style="color: #949ba4" class="hv7">Scripting</a>
-              <a href="#install" style="color: #949ba4" class="hv7">Install</a>
+              <span style="color: #8e8e8a; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Product</span>
+              <a href="#features" style="color: #a3a3a0" class="hv7">Features</a>
+              <a href="#scripting" style="color: #a3a3a0" class="hv7">Scripting</a>
+              <a href="#install" style="color: #a3a3a0" class="hv7">Install</a>
             </div>
             <div style="display: flex; flex-direction: column; gap: 11px">
-              <span style="color: #4a5158; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Docs</span>
-              <a href="/docs#install" style="color: #949ba4" class="hv7">Getting started</a>
-              <a href="/docs#agtermctl" style="color: #949ba4" class="hv7">agtermctl</a>
-              <a href="/docs#keymap" style="color: #949ba4" class="hv7">Keymap</a>
+              <span style="color: #8e8e8a; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Docs</span>
+              <a href="/docs#install" style="color: #a3a3a0" class="hv7">Getting started</a>
+              <a href="/docs#agtermctl" style="color: #a3a3a0" class="hv7">agtermctl</a>
+              <a href="/docs#keymap" style="color: #a3a3a0" class="hv7">Keymap</a>
             </div>
             <div style="display: flex; flex-direction: column; gap: 11px">
-              <span style="color: #4a5158; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Project</span>
-              <a href="https://github.com/umputun/agterm" style="color: #949ba4" class="hv7">GitHub</a>
-              <a href="https://github.com/umputun/agterm/issues" style="color: #949ba4" class="hv7">Issues</a>
-              <a href="https://github.com/umputun/agterm/discussions" style="color: #949ba4" class="hv7">Discussions</a>
+              <span style="color: #8e8e8a; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Project</span>
+              <a href="https://github.com/umputun/agterm" style="color: #a3a3a0" class="hv7">GitHub</a>
+              <a href="https://github.com/umputun/agterm/issues" style="color: #a3a3a0" class="hv7">Issues</a>
+              <a href="https://github.com/umputun/agterm/discussions" style="color: #a3a3a0" class="hv7">Discussions</a>
             </div>
           </div>
         </div>
@@ -1658,9 +1528,9 @@ agtermctl session status completed --auto-reset \
             style="
               border-top: 1px solid rgba(255, 255, 255, 0.05);
               padding-top: 20px;
-              font-family: &quot;JetBrains Mono&quot;, monospace;
+              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
               font-size: 12px;
-              color: #4a5158;
+              color: #8e8e8a;
               display: flex;
               flex-wrap: wrap;
               gap: 8px;
@@ -1668,7 +1538,7 @@ agtermctl session status completed --auto-reset \
             "
           >
             <span>agterm.com · terminal for agentic flow</span
-            ><span>by <a href="https://github.com/umputun" style="color: #6b727a" class="hv4">Umputun</a></span>
+            ><span>by <a href="https://github.com/umputun" style="color: #8e8e8a" class="hv4">Umputun</a></span>
           </div>
         </div>
       </div>

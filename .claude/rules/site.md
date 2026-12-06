@@ -11,7 +11,13 @@ paths:
   config. Dashboard-owned wiring deploys every master push. Canonical URLs omit `.html` because Pages
   redirects with 308.
 - Assets are self-hosted: CSS, latin woff2 fonts, WebP screenshots, 1200x630 social card, and favicons.
-  Inline page styles come from a design-tool export whose source archive is on the maintainer's Desktop.
+  Inline page styles started as a design-tool export but are edited in place; the export archive on the
+  maintainer's Desktop no longer matches them, so never regenerate a page from it.
+- Type and palette are shared by all three pages: IBM Plex Sans (400-600, so headings use 600) for prose,
+  headings, nav, labels and buttons; JetBrains Mono only for literal commands, code and file names.
+  Neutral graphite grounds (`#272727` page, `#303030` panels, `#212121` recessed), text `#e8e8e6` down to
+  `#8e8e8a`, accent `#6ea6ee`, one 8px panel radius. No section-label eyebrows, pills, glows or two-tone
+  headlines.
 - Browsers cache `style.css` for 4 hours, so a page change that depends on a `style.css` change bumps the
   `?v=` on its `<link>` in every page, or cached visitors get new HTML with old CSS.
 - Hero images must match the fixed `1187 / 696` ratio, about 1.70:1; capture dense dashboards at that
