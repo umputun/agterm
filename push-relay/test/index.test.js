@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Relay } from "../src/index.js";
+import { Relay, categories } from "../src/index.js";
 import { b64url, keys, open, seal } from "../src/seal.js";
 
 const appId = "H7K73622CK.com.umputun.agterm.iphone";
@@ -39,7 +39,7 @@ async function setup({ now = t0, sent = { status: 200, terminal: false }, limite
 	const relay = new Relay({
 		keys: k,
 		provider: { send: async (p) => (pushes.push(p), sent) },
-		policy: { appId, environment: "production", categories: [2, 4] },
+		policy: { appId, environment: "production", categories },
 		limiter: { limit: async () => ({ success: !limited }) },
 		now: () => clock.now,
 	});
@@ -69,6 +69,10 @@ async function registered(s, over = {}) {
 }
 
 const pushBody = (registration, over = {}) => ({ registration, hostName: "bigmac", sessionName: "deploy", ...ids, expiresIn: 600, ...over });
+
+test("the deployed relay takes TestFlight, App Store and ad-hoc launches but not development builds", () => {
+	assert.deepEqual([2, 3, 4, 5].filter((c) => categories.includes(c)), [2, 4, 5]);
+});
 
 test("the shared register fixture's clientData hashes to its recorded value", async () => {
 	const fx = JSON.parse(readFileSync(new URL("fixtures/register-body.json", import.meta.url), "utf8"));

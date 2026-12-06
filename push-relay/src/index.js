@@ -4,6 +4,9 @@ import { appleRoot } from "./root.js";
 import { b64url, challenge, keys, open, seal, unb64url, validChallenge } from "./seal.js";
 
 const appId = "H7K73622CK.com.umputun.agterm.iphone";
+// categories are the iOS 27 launch categories the relay enrolls: TestFlight (2), App Store (4) and ad-hoc (5), which the
+// team installs directly; a debuggable development build (3) is refused.
+export const categories = [2, 4, 5];
 const maxBody = 16 * 1024;
 const grantLife = 30 * 24 * 3600;
 const uuid = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
@@ -176,7 +179,7 @@ export default {
 		relay ??= keys(env.SEAL_KEY).then((k) => new Relay({
 			keys: k,
 			provider: new Provider({ keyPem: env.APNS_KEY, keyId: env.APNS_KEY_ID }),
-			policy: { appId, environment: "production", categories: [2, 4], root: loadRoot(appleRoot) },
+			policy: { appId, environment: "production", categories, root: loadRoot(appleRoot) },
 			limiter: env.PUSH_LIMIT,
 		}));
 		return (await relay).handle(request);

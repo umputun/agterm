@@ -4,7 +4,7 @@ A Cloudflare Worker that forwards agterm's "needs you" alerts from hosts to the 
 service (APNs). It exists because the APNs signing key cannot ship inside open-source agterm: the relay holds the key,
 hosts hold only sealed registrations the relay minted.
 
-Only the agterm iPhone app can enroll. The phone proves it is a genuine App Store or TestFlight build with Apple App
+Only the agterm iPhone app can enroll. The phone proves it is a genuine App Store, TestFlight or ad-hoc build with Apple App
 Attest, and the relay keeps no state: credentials and registrations are AES-GCM sealed under one secret.
 
 ## Routes
