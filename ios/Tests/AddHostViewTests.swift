@@ -14,7 +14,7 @@ struct AddHostViewTests {
     }
 
     @Test func aDialFailureSaysWhatToCheckInPlainWords() {
-        #expect(PairingProgressView.message(.unreachable, host: "192.168.1.33", port: 22).contains("allow Local Network access for agterm"))
+        #expect(PairingProgressView.message(.unreachable, host: "192.168.1.33", port: 22).contains("allow Local Network access for Agterm"))
         #expect(PairingProgressView.message(.refused, host: "192.168.1.33", port: 2422)
             == "192.168.1.33 refused the connection on port 2422. Check that ssh is listening there.")
         #expect(PairingProgressView.message(.timedOut, host: "studio.local", port: 22) == "Connecting to studio.local timed out.")

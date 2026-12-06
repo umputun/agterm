@@ -134,7 +134,7 @@ struct PairingProgressView: View {
         switch failure {
         case .unreachable:
             "Could not reach \(host). Check your network connection. "
-                + "If this host is on your local network, allow Local Network access for agterm in Settings."
+                + "If this host is on your local network, allow Local Network access for Agterm in Settings."
         case .refused: "\(host) refused the connection on port \(port). Check that ssh is listening there."
         case .timedOut: "Connecting to \(host) timed out."
         }
