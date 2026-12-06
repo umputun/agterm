@@ -6,10 +6,11 @@ import agtermCore
 private struct ShownPage: View {
     let store: AppStore
     let session: Session
+    var isActive = false
 
     var body: some View {
         if let page = session.htmlOverlay {
-            HtmlOverlayView(store: store, session: session, overlay: page, backgroundColor: nil, isActive: false,
+            HtmlOverlayView(store: store, session: session, overlay: page, backgroundColor: nil, isActive: isActive,
                             visible: true, toolTipsShown: true, hideShown: false, foreground: .white, background: .black)
         }
     }
@@ -47,6 +48,36 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
             try await waitFor("the reload loaded the file") { row.htmlOverlay?.loadState == .loaded }
             try await waitFor("the reload's title, \(shape)") { row.htmlOverlay?.current?.title == "later" }
         }
+    }
+
+    func testAFailedPageLeavesMenuChordsToTheMenuUntilAReloadLoadsIt() async throws {
+        let file = pages.appendingPathComponent("gone.html")
+        let overlay = HtmlOverlay(source: .file(path: file.path, grantRoot: nil))
+        let row = try store.addPageSession(after: session.id, overlay: overlay).get()
+        let view = NSHostingView(rootView: ShownPage(store: store, session: row, isActive: true))
+        let window = try host(view)
+        defer {
+            window.orderOut(nil)
+            store.closeSession(row.id)
+        }
+        window.makeKeyAndOrderFront(nil)
+        try await waitFor("the missing file failed") { row.htmlOverlay?.loadState == .failed }
+        let page = try XCTUnwrap(registry.existing(overlay.id))
+        let chord = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "k", charactersIgnoringModifiers: "k",
+            isARepeat: false, keyCode: 40))
+
+        XCTAssertTrue(registry.focusCover(of: row))
+        XCTAssertFalse(page.webView.holdsFocus)
+        XCTAssertFalse(window.performKeyEquivalent(with: chord))
+
+        try "<!doctype html><html><body>back</body></html>".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+        try await waitFor("the reload took the keyboard") { row.htmlOverlay?.loadState == .loaded && page.webView.holdsFocus }
+
+        page.webViewWebContentProcessDidTerminate(page.webView)
+        try await waitFor("a page failing under focus gave it up") { !page.webView.holdsFocus }
     }
 
     private func toolTips(_ text: String, in root: NSView) -> [NSView] {

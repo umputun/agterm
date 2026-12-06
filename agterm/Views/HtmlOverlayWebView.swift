@@ -12,6 +12,9 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var viewer = false
+    /// loadFailed, read live from the model, refuses the keyboard: a failed page can have no web content process,
+    /// and WebKit then swallows every key equivalent, menu chords included, while only the error card is on screen
+    var loadFailed: (() -> Bool)?
     /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
     var fileDrop: HtmlOverlayFileDrop?
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
@@ -63,6 +66,7 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     override func becomeFirstResponder() -> Bool {
+        guard loadFailed?() != true else { return false }
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
