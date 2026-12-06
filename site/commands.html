@@ -3740,7 +3740,7 @@
                 NEEDS YOU list while nobody views the pane on the Mac or on a phone, and otherwise fails with
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">not presented</span> and opens nothing.
                 With <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-block</span> it prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"id":"…","token":"…"}</span>. Pass that token
-                with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--agent-token</span> to keep the next question of the same call on the list; a token this
+                as <span style="font-family: &quot;Fragment Mono&quot;, monospace">--agent-token</span> with the same call's next question, which is then held by the same rule; a token this
                 host never issued fails with <span style="font-family: &quot;Fragment Mono&quot;, monospace">not presented</span>. An agterm too old for it opens nothing and fails, printing
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">the running app is too old for agent questions</span> without <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>.
               </p>
@@ -3788,6 +3788,32 @@
                 shutdown can interrupt polling. Resolution clears the session's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask</span> or the GUI
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">askPending</span>, according to its owner.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl question answer --pane-id PANE
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">question.answer</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Answer an agent question held for the phone list (<a href="/docs#phone-claude" style="color: #b4cdf2">Claude's questions on the phone</a>). The iPhone app runs it over its own connection and sends the answer as JSON on standard input, so its text never reaches the host's command line.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Fails with <span style="font-family: &quot;Fragment Mono&quot;, monospace">question ended</span> once the question was answered, handed back or cancelled, and with <span style="font-family: &quot;Fragment Mono&quot;, monospace">answer does not fit the question</span> for a choice the question does not offer.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl question presence --pane-id PANE --viewer TOKEN [--close]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">question.presence</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Mark a pane open on a phone, which hands its held question back to the agent and holds no new one while the mark lasts. The iPhone app runs it with a token fresh for each time it opens the pane and renews it while the pane stays open; <span style="font-family: &quot;Fragment Mono&quot;, monospace">--close</span> clears the mark.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                An unrenewed mark lapses after 30 seconds. A token already cleared fails with <span style="font-family: &quot;Fragment Mono&quot;, monospace">viewer closed</span>.
               </p>
             </div>
           </section>

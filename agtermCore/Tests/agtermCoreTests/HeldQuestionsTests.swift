@@ -135,15 +135,6 @@ struct HeldQuestionsTests {
         #expect(held.result("q1")?.result.result == .cancelled)
     }
 
-    @Test func handBackAllEndsEveryHold() {
-        let held = book()
-        held.hold(question("q1"), session: session, pane: pane, window: window)
-        held.hold(question("q2"), session: session, pane: UUID(), window: window)
-        held.handBackAll()
-        #expect(held.held.isEmpty)
-        #expect(held.result("q2")?.result.result == .cancelled)
-    }
-
     @Test func aHoldTokenIsRecognisedAfterItsHoldFinished() {
         let held = book()
         let token = held.hold(question("q1"), session: session, pane: pane, window: window)

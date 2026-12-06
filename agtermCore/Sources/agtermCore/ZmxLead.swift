@@ -212,13 +212,6 @@ public final class ZmxLeadBook {
 
     public func role(pane: UUID?) -> ZmxLeadRole? { pane.flatMap { states[$0]?.role } }
 
-    /// breaksLead is whether `pane`'s state here ends another client's lead of it: this Mac leads or claims it, nobody
-    /// leads, or the pane is gone. A re-attach that claims nothing breaks nothing until its first report.
-    public func breaksLead(pane: UUID) -> Bool {
-        guard let state = states[pane] else { return true }
-        return state.role.map { $0 != .follower } ?? state.attachment.claim
-    }
-
     public func covered(pane: UUID?) -> Bool { pane.flatMap { states[$0]?.covered } ?? false }
 
     public func reattaching(pane: UUID?) -> Bool { pane.flatMap { states[$0]?.reattaching } ?? false }

@@ -17,6 +17,7 @@ final class QuestionPresence {
     private let token: () -> String
     private(set) var shown: (pane: UUID, viewer: String)?
     private var renewing: Task<Void, Never>?
+    private var clearing: Task<Void, Never>?
 
     init(host: String, run: @escaping @MainActor (_ argv: [String], _ deadline: TimeInterval) async -> (status: Int32, stdout: String),
          sleep: @escaping RemoteCatalogClient.Sleep, token: @escaping () -> String = { UUID().uuidString }) {
@@ -53,7 +54,17 @@ final class QuestionPresence {
         renewing = nil
         guard let shown else { return }
         self.shown = nil
-        Task { await send(pane: shown.pane, viewer: shown.viewer, close: true) }
+        let earlier = clearing
+        clearing = Task {
+            await send(pane: shown.pane, viewer: shown.viewer, close: true)
+            await earlier?.value
+        }
+    }
+
+    /// cleared returns once every clear `stop` sent was answered or ran out of time, so closing the link after it
+    /// cannot cut one off.
+    func cleared() async {
+        await clearing?.value
     }
 
     @discardableResult

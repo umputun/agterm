@@ -9,6 +9,13 @@ struct QuestionPresenceTests {
         var commands: [[String]] = []
     }
 
+    final class Gates {
+        var waiting: [String: CheckedContinuation<Void, Never>] = [:]
+        var cleared = false
+
+        func release(_ viewer: String) { waiting.removeValue(forKey: viewer)?.resume() }
+    }
+
     let paneA = UUID()
     let paneB = UUID()
 
@@ -73,6 +80,28 @@ struct QuestionPresenceTests {
     ])
     func aReplyKeepsThePaneOnlyWhenTheHostSaysSo(status: Int32, stdout: String, kept: Bool) {
         #expect(QuestionPresence.kept(status: status, stdout: stdout) == kept)
+    }
+
+    @Test func clearedWaitsForTheAnswerToEveryClearSent() async {
+        let gates = Gates()
+        var tokens = ["v1", "v2"].makeIterator()
+        let presence = QuestionPresence(host: "mac", run: { argv, _ in
+            let line = argv.joined(separator: " ")
+            guard line.contains("--close") else { return (0, "") }
+            await withCheckedContinuation { gates.waiting[line.contains("v1") ? "v1" : "v2"] = $0 }
+            return (0, "")
+        }, sleep: { _ in try? await Task.sleep(for: .seconds(3600)) }, token: { tokens.next() ?? "v?" })
+        presence.show(paneA)
+        presence.show(paneB)
+        presence.stop()
+        Task { await presence.cleared(); gates.cleared = true }
+        #expect(await eventually { gates.waiting.count == 2 })
+
+        gates.release("v2")
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(!gates.cleared)
+        gates.release("v1")
+        #expect(await eventually { gates.cleared })
     }
 
     @Test func stoppingWithNothingShownSendsNothing() async {

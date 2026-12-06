@@ -276,6 +276,7 @@ extension AppStore {
     /// whose held exit went unseen, so each ends now.
     func releaseLeavingSession(_ session: Session) {
         session.cancelPendingAsk()
+        phonePush?.forget(session.id)
         SessionPickBook.shared.sessionEnded(session.id)
         disposeMailboxes(of: session)
         clearProgress(of: session, reason: .closed)

@@ -168,6 +168,23 @@ struct PaneObserverTests {
         #expect(session.daemonBackedPanes == [session.paneIdentity])
     }
 
+    @Test func aTickKeepsItsListingForRequestsAndAFailedOneKeepsTheLast() async throws {
+        let session = try session()
+        let records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: 1, leaderPID: 100)]
+        harness.runner.records = records
+        let before = Date()
+
+        await observer.tick()
+
+        let kept = try #require(harness.panes.listing)
+        #expect(kept.records == records)
+        #expect(kept.at >= before)
+        harness.runner.records = nil
+        await observer.tick()
+        #expect(harness.panes.listing?.records == records)
+        #expect(harness.panes.listing?.at == kept.at)
+    }
+
     @Test func anEndedSessionIsSkippedAndCannotGrowASplit() throws {
         let session = try session()
         observer.apply([], listedAt: later)

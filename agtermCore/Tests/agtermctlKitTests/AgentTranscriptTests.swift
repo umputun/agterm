@@ -126,6 +126,18 @@ struct AgentTranscriptTests {
         #expect(chain.excerpt() == .text(nil))
     }
 
+    @Test func aParentChainThatLoopsBackHasNoExcerpt() {
+        let chain = Chain()
+        chain.lines = [
+            Chain.json(["type": "assistant", "uuid": "a", "parentUuid": "b",
+                        "message": ["role": "assistant", "content": [["type": "tool_use", "id": "call", "name": "AskUserQuestion", "input": [:]]]]]),
+            Chain.json(["type": "assistant", "uuid": "b", "parentUuid": "a",
+                        "message": ["role": "assistant", "content": [["type": "text", "text": "loop"]]]]),
+        ]
+
+        #expect(chain.excerpt() == .text(nil))
+    }
+
     @Test func aThinkingBlockIsShownOnlyWhenItsSignatureHeaderNamesItNarration() {
         let chain = Chain()
         chain.prompt("go")

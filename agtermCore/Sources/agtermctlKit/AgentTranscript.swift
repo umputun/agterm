@@ -62,9 +62,12 @@ enum AgentTranscript {
         }
         var texts: [String] = []
         var bytes = 0
+        var visited: Set<String> = []
         var current = call
         guard current != nil else { return .pending }
         while let entry = current {
+            // a parent chain that loops back is malformed, so it gives no excerpt rather than walking forever
+            guard let uuid = entry["uuid"] as? String, visited.insert(uuid).inserted else { return .text(nil) }
             if entry["type"] as? String == "user", entry["isMeta"] as? Bool != true, isPrompt(entry),
                entry["promptId"] as? String == anchor.promptID {
                 return .text(shown(texts.reversed().joined(separator: "\n\n")))

@@ -5,6 +5,7 @@ import agtermCore
 /// pane; an attach that arrives while it is held hands it back to the terminal.
 extension ServerActions {
     static let heldSweepInterval: Duration = .seconds(2)
+    static let listingLife: TimeInterval = 5
 
     public var heldQuestions: HeldQuestions? { store.heldQuestions }
 
@@ -63,18 +64,17 @@ extension ServerActions {
         phonePaired() && !streams.presentationHub.viewed(session: session, pane: pane)
     }
 
-    /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on a fresh listing.
+    /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on the observer's listing so
+    /// `ask.agent` never waits on zmx. A listing older than `listingLife` counts as attached, so a stalled `zmx list`
+    /// holds nothing.
     func mayHoldQuestion(pane: UUID) -> Bool {
-        phonePaired() && mayHold(pane: pane, listed: try? panes.runner.list())
+        guard let listing = panes.listing, Date().timeIntervalSince(listing.at) < Self.listingLife else { return false }
+        return mayHold(pane: pane, listed: listing.records)
     }
 
     /// mayHold judges `pane` on `listed`; an unreadable listing counts as attached.
     private func mayHold(pane: UUID, listed: [ZmxSessionRecord]?) -> Bool {
         guard phonePaired(), let listed else { return false }
         return listed.first { $0.name == panes.daemonName(for: pane) }?.clients == 0
-    }
-
-    nonisolated static func anyPhonePaired() -> Bool {
-        !((try? AuthorizedPhones(file: HostIdentity.current().defaultKeysFile).list()) ?? []).isEmpty
     }
 }

@@ -21,8 +21,8 @@ public enum AgentAskOpening: Equatable, Sendable {
 // MARK: - Asks an agent's own question became, on the origin
 
 extension AppStore {
-    /// openAgentAsk holds `ask` for the phone list; with `token` only while that token is one the book issued, so a
-    /// later step of the same call stays on the list and nothing else reopens it there.
+    /// openAgentAsk holds `ask` for the phone list by `holdAgentAsk`'s rule. A `token` must be one the book issued, so
+    /// a later step of a call this host does not know, as after a restart, is refused.
     public func openAgentAsk(_ ask: PendingAsk, in session: Session, pane: UUID, token: String?,
                              window: WindowInfo.ID) -> AgentAskOpening {
         if let token, heldQuestions?.issued(token) != true { return .notPresented }

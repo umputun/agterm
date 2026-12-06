@@ -221,6 +221,11 @@ public final class PhonePush {
         endIfIdle(session)
     }
 
+    /// forget ends `session`'s episode as it leaves the store, so its next wait after an undo alerts again.
+    func forget(_ session: UUID) {
+        episodes[session] = nil
+    }
+
     private func endIfIdle(_ session: UUID) {
         guard episodes[session]?.blocked == false, held?.held.contains(where: { $0.session == session }) != true else { return }
         episodes[session] = nil

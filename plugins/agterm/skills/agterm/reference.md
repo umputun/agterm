@@ -2001,8 +2001,8 @@ GUI pane selectors require it. Terminal asks can coexist with GUI asks and picks
 `--agent-question` (`ask.agent`) asks as an agent's own question (`--pane` or `--pane-id`, terminal style, no
 `--follow`): it is held for a paired iPhone's NEEDS YOU list while nobody views the pane on the Mac or on a phone, and
 otherwise fails `not presented` with nothing opened. With `--no-block` it prints `{"id":"…","token":"…"}`;
-`--agent-token TOKEN` keeps the next question of the same call on the list, and fails `not presented` for a token this
-host never issued. An agterm too old for it opens nothing and fails, printing
+`--agent-token TOKEN` passes that token with the same call's next question, which is then held by the same rule; a
+token this host never issued fails `not presented`. An agterm too old for it opens nothing and fails, printing
 `the running app is too old for agent questions` without `--json`.
 
 Supply one to six buttons with unique ids and nonempty labels; a question with a field or a list may omit

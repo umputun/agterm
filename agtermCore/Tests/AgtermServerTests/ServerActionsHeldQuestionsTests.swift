@@ -16,8 +16,9 @@ struct ServerActionsHeldQuestionsTests {
     }
 
     private func attached(_ session: Session, clients: Int) {
-        harness.runner.records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: clients,
-                                                   leaderPID: 100)]
+        let records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: clients, leaderPID: 100)]
+        harness.runner.records = records
+        harness.panes.listing = (records, Date())
     }
 
     private func openAgent(_ session: Session) -> (response: ControlResponse, id: String) {
@@ -29,30 +30,40 @@ struct ServerActionsHeldQuestionsTests {
         return (response, id)
     }
 
-    @Test(arguments: [(true, 0, false, true), (true, 1, false, false), (false, 0, false, false), (true, 0, true, false)])
-    func aPaneIsHeldOnlyWithAPairedPhoneAndNoTerminalAttached(paired: Bool, clients: Int, listFails: Bool, holds: Bool) throws {
+    @Test(arguments: [(true, 0, true, true), (true, 1, true, false), (false, 0, true, false), (true, 0, false, false)])
+    func aPaneIsHeldOnlyWithAPairedPhoneAndNoTerminalAttached(paired: Bool, clients: Int, listed: Bool, holds: Bool) throws {
         let session = try newSession()
         harness.actions.phonePaired = { paired }
         attached(session, clients: clients)
-        harness.runner.listFails = listFails
+        if !listed { harness.panes.listing = nil }
 
         #expect(harness.actions.mayHoldQuestion(pane: session.paneIdentity) == holds)
     }
 
-    @Test func withNoPhonePairedTheDaemonsAreNotListed() throws {
+    @Test func admissionReadsTheObserversListingWithoutListingTheDaemons() throws {
         let session = try newSession()
-        harness.actions.phonePaired = { false }
+        harness.actions.phonePaired = { true }
         attached(session, clients: 0)
         let before = harness.runner.listCalls
 
-        #expect(!harness.actions.mayHoldQuestion(pane: session.paneIdentity))
+        #expect(harness.actions.mayHoldQuestion(pane: session.paneIdentity))
         #expect(harness.runner.listCalls == before)
+    }
+
+    @Test func aListingOlderThanItsLifeHoldsNothing() throws {
+        let session = try newSession()
+        harness.actions.phonePaired = { true }
+        attached(session, clients: 0)
+        harness.panes.listing?.at = Date().addingTimeInterval(-ServerActions.listingLife - 1)
+
+        #expect(!harness.actions.mayHoldQuestion(pane: session.paneIdentity))
     }
 
     @Test func aPaneTheDaemonListDoesNotNameIsNotHeld() throws {
         let session = try newSession()
         harness.actions.phonePaired = { true }
         harness.runner.records = []
+        harness.panes.listing = ([], Date())
 
         #expect(!harness.actions.mayHoldQuestion(pane: session.paneIdentity))
     }
@@ -188,8 +199,9 @@ struct ServerActionsHeldQuestionsTests {
             window: nil, cwd: nil, workspace: nil, workspaceName: nil, createWorkspace: nil, command: nil, wait: nil,
             name: nil, after: nil, before: nil, noSelect: false)))
         harness.actions.phonePaired = { true }
-        harness.runner.records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: clients,
-                                                   leaderPID: 100)]
+        let records = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: session.paneIdentity), clients: clients, leaderPID: 100)]
+        harness.runner.records = records
+        harness.panes.listing = (records, Date())
         let hub = try #require(harness.store.presentationHub)
         let mac = MacSink()
         let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)

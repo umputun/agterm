@@ -589,6 +589,50 @@ final class ControlServerAskTests: XCTestCase {
         }
     }
 
+    func testAHoldNeedsAPairedPhoneAndAWindowThePhoneListServes() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        server.phonePaired = { true }
+        server.originLiveActive = { true }
+        XCTAssertTrue(server.mayHoldQuestion(session, pane: session.paneIdentity))
+
+        server.originLiveActive = { false }
+        XCTAssertFalse(server.mayHoldQuestion(session, pane: session.paneIdentity))
+        server.originLiveActive = { true }
+        server.phonePaired = { false }
+        XCTAssertFalse(server.mayHoldQuestion(session, pane: session.paneIdentity))
+    }
+
+    func testTheSweepHandsBackAHoldOnceItsSessionItsWindowOrEveryPhoneIsGone() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        server.phonePaired = { true }
+        server.originLiveActive = { true }
+        let kept = makeTerminalAsk()
+        let orphan = makeTerminalAsk()
+        server.heldBook.hold(kept, session: session.id, pane: session.paneIdentity, window: windowID)
+        server.heldBook.hold(orphan, session: UUID(), pane: UUID(), window: windowID)
+        defer { server.heldBook.held.forEach { server.heldBook.cancel($0.ask.id) } }
+
+        server.sweepHeldQuestions()
+        XCTAssertEqual(server.heldBook.held.map(\.ask.id), [kept.id])
+        XCTAssertEqual(server.heldBook.result(orphan.id)?.result.result, .cancelled)
+
+        server.originLiveActive = { false }
+        server.sweepHeldQuestions()
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(kept.id)?.result.result, .cancelled)
+
+        server.originLiveActive = { true }
+        let next = makeTerminalAsk()
+        server.heldBook.hold(next, session: session.id, pane: session.paneIdentity, window: windowID)
+        server.sweepHeldQuestions()
+        XCTAssertEqual(server.heldBook.held.map(\.ask.id), [next.id])
+        server.phonePaired = { false }
+        server.sweepHeldQuestions()
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(next.id)?.result.result, .cancelled)
+    }
+
     func testTheQuestionHooksSequenceAlertsAPaneNobodyViewsOnceAndAViewedPaneNever() throws {
         server.attachPresentationHub()
         let store = try XCTUnwrap(library.activeStore)
@@ -679,6 +723,7 @@ final class ControlServerAskTests: XCTestCase {
             session.surface = nil
             window.orderOut(nil)
         }
+        dispatchEventsUntil("the window is on screen") { window.occlusionState.contains(.visible) }
         XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
         let attachment = ZmxLeadAttachment(nonce: "cover", claim: true)
         ZmxLeadBook.shared.begin(attachment, pane: session.paneIdentity)
@@ -688,6 +733,40 @@ final class ControlServerAskTests: XCTestCase {
 
         XCTAssertTrue(ZmxLeadBook.shared.covered(pane: session.paneIdentity))
         XCTAssertFalse(server.paneShown(session, pane: session.paneIdentity))
+    }
+
+    func testAPaneInAWindowUnderAnotherWindowIsNotShown() {
+        let session = Session(initialCwd: "/tmp")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
+        window.orderFront(nil)
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        window.contentView?.addSubview(view)
+        session.surface = view
+        let cover = NSWindow(contentRect: window.frame.insetBy(dx: -40, dy: -40), styleMask: [.borderless],
+                             backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        cover.level = .floating
+        cover.backgroundColor = .black
+        cover.alphaValue = 1
+        defer {
+            session.surface = nil
+            cover.orderOut(nil)
+            window.orderOut(nil)
+        }
+        dispatchEventsUntil("the window is on screen") { window.occlusionState.contains(.visible) }
+        XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
+
+        cover.orderFront(nil)
+        dispatchEventsUntil("the window is covered") { !window.occlusionState.contains(.visible) }
+
+        XCTAssertTrue(view.showsOnScreen)
+        XCTAssertFalse(server.paneShown(session, pane: session.paneIdentity))
+        cover.orderOut(nil)
+        dispatchEventsUntil("the window is uncovered") { window.occlusionState.contains(.visible) }
+        XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
     }
 
     private func follow(_ pane: UUID) throws {
@@ -979,6 +1058,16 @@ final class ControlServerAskTests: XCTestCase {
         let drained = expectation(description: "main queue drained")
         DispatchQueue.main.async { DispatchQueue.main.async { drained.fulfill() } }
         wait(for: [drained], timeout: 5)
+    }
+
+    private func dispatchEventsUntil(_ what: String, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(8)
+        while !condition(), Date() < deadline {
+            if let event = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+        }
+        XCTAssertTrue(condition(), what)
     }
 
     private func waitUntil(_ what: String, _ condition: @escaping @MainActor () -> Bool) {

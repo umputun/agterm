@@ -103,8 +103,8 @@ public struct AuthorizedPhones: Sendable {
     static let marker = "agterm-phone"
     static let options = "restrict,pty"
 
-    /// Failure is why a change was not made. Nothing else changed, except that a refused redeem may have swept expired
-    /// invites.
+    /// Failure is why a change was not made. A refused redeem may still have swept expired invites and removed the
+    /// invite it named, and a refused confirm removes its request.
     public enum Failure: Error, Equatable {
         /// the key is in the file on a line agterm did not write
         case keyAddedElsewhere
@@ -156,6 +156,12 @@ public struct AuthorizedPhones: Sendable {
     public func list() throws -> [AuthorizedPhone] {
         guard let target = try resolve(creating: false) else { return [] }
         return AuthorizedKeysLines(try read(target)?.bytes ?? Data()).phones
+    }
+
+    /// anyPaired is whether `file` holds a phone agterm installed; an unreadable file holds none. An agent question is
+    /// held only for a phone, so every hold check asks this first.
+    public static func anyPaired(file: URL) -> Bool {
+        !((try? AuthorizedPhones(file: file).list()) ?? []).isEmpty
     }
 
     /// keys maps each phone agterm installed to its key, read the same way as `list`.

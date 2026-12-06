@@ -183,6 +183,17 @@ import Testing
         #expect(try contents() == line + "\n")
     }
 
+    @Test func onlyAPhoneAgtermInstalledCountsAsPaired() throws {
+        #expect(!AuthorizedPhones.anyPaired(file: file))
+        try write("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMHCtnLre6AZ/zDNVPpJEoGvjh0pksTSeh0RvKT546El agterm-phone:x\n")
+        #expect(!AuthorizedPhones.anyPaired(file: file))
+
+        try AuthorizedPhones.entryLine(AuthorizedPhone(id: UUID(), paired: "2026-12-06", name: "Pocket"), blob: try key(Self.blob1).blob)
+            .write(to: file)
+
+        #expect(AuthorizedPhones.anyPaired(file: file))
+    }
+
     @Test func listAndRemoveOnAMissingFileCreateNothing() throws {
         let phones = AuthorizedPhones(file: file)
         #expect(try phones.list().isEmpty)

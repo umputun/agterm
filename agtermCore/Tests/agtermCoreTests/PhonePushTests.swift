@@ -189,6 +189,20 @@ struct PhonePushTests {
         #expect(await relay.alerts.count == 2)
     }
 
+    @Test func aBlockedSessionThatLeftTheStoreAlertsAgainWhenUndoBringsItBack() async throws {
+        try enroll()
+        let session = try session()
+        block(session)
+        #expect(await settled.next())
+        #expect(host.softCloseSession(session.id))
+        #expect(host.undoPendingClose())
+
+        block(session)
+
+        #expect(await settled.next())
+        #expect(await relay.alerts.count == 2)
+    }
+
     @Test func aViewedPaneOrOneAPhoneHasOpenSendsNothing() async throws {
         try enroll()
         let viewed = try session("viewed")

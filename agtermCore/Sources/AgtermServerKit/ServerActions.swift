@@ -44,7 +44,7 @@ public final class ServerActions: ControlActions {
     /// recentItems caches `recentClosed` for the catalog, which projects it on every refresh; a served command drops it.
     var recentItems: [ControlRecentItem]?
     /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
-    var phonePaired: () -> Bool = ServerActions.anyPhonePaired
+    var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
     var heldSweep: Task<Void, Never>?
 
     init(store: AppStore, catalog: CatalogRoot, identity: AppIdentity, panes: ServerPanes, events: ServerEvents,

@@ -205,8 +205,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var attachPending: Bool?
     /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it.
     public var timeout: Double?
-    /// token is the offer token a `session.overlay.job.run` helper claims its job with, or the lead an `ask.agent`
-    /// after the first belongs to.
+    /// token is the offer token a `session.overlay.job.run` helper claims its job with, or the token an earlier
+    /// `ask.agent` reply returned for the same call.
     public var token: String?
     /// New name for `workspace.new`/`workspace.rename`/`session.rename`; the initial `session.new` name
     /// (blank/omitted leaves the auto basename); the `theme.set` theme (omitted/empty = ghostty's built-in
@@ -775,7 +775,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var pick: ControlPickResult?
     /// ask is the current or terminal dialog outcome for ask.result.
     public var ask: ControlAskResult?
-    /// token names the lead an `ask.agent` was opened under, which the same agent's next one passes back.
+    /// token is what a held `ask.agent` returns, which the same call's next `ask.agent` passes back.
     public var token: String?
     /// The addressed surface's cursor position for `surface.cursor`.
     public var cursor: ControlCursor?

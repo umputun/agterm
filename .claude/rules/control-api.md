@@ -252,7 +252,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.hud.open`, `.hud.update`,
   `.hud.close`
 - `surface.zoom`, `surface.cursor`, `dashboard`, `pick.open`, `pick.result`, `pick.cancel`,
-  `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`
+  `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.expand`, `sidebar.collapse`, `sidebar.width`,
@@ -1581,7 +1581,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   on a Mac neither this Mac in use shows its surface nor an attached Mac reports it in view (`ControlServer.paneInView`),
   on agterm-server no client is attached to its daemon, and no phone has it open (`question.presence`). A pane under
   another device's lead cover counts as not shown here (`paneShown`). Otherwise `not presented`, nothing held.
-  The reply's `token` keeps the call's next question on the list; a token the book never issued is refused. A phone
+  The reply's `token` goes with the call's next question, which is held by the same rule; a token the book never
+  issued is refused. A phone
   answers with `question.answer`, through `question answer --pane-id`, which reads the answer as JSON on stdin so its
   text never reaches the host's argv. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
   the pane comes into view, on the Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone

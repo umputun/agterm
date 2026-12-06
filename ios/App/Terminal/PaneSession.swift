@@ -37,6 +37,8 @@ struct PaneEnvironment {
     var shows: @MainActor (_ pane: UUID?, _ acknowledged: @escaping @MainActor (Bool) -> Void) -> Void = { _, acknowledged in
         acknowledged(true)
     }
+    /// presenceCleared waits for the host to answer every `shows(nil)` sent so far.
+    var presenceCleared: @MainActor () async -> Void = {}
 }
 
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
@@ -315,6 +317,11 @@ final class PaneSession {
         let task = Task { await self.runLeave() }
         leaving = task
         await task.value
+    }
+
+    /// presenceCleared waits for the host to hear that the phone left the pane, for a caller about to close the link.
+    func presenceCleared() async {
+        await env.presenceCleared()
     }
 
     private func runLeave() async {

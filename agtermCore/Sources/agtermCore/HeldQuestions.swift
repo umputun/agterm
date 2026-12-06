@@ -169,11 +169,6 @@ public final class HeldQuestions {
         for hold in held where hold.pane == pane { cancel(hold.ask.id) }
     }
 
-    /// handBack ends every hold, for the last phone that takes them going away.
-    public func handBackAll() {
-        for hold in held { cancel(hold.ask.id) }
-    }
-
     /// open registers viewer `token` showing `pane` and hands its holds back; a token already cleared is refused.
     @discardableResult
     public func open(viewer token: String, pane: UUID) -> Bool {

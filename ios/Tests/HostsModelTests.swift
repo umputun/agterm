@@ -170,6 +170,21 @@ struct HostsModelTests {
         #expect(link.state == .idle)
     }
 
+    @Test func backgroundingTellsTheHostThePhoneLeftThePaneBeforeTheLinkGoes() async throws {
+        defer { removeKey() }
+        var held: [(() async -> Void, () -> Void)] = []
+        let model = model { held.append(($0, $1)) }
+        let (server, _, _) = try await shown(model)
+        defer { server.stop() }
+        #expect(await eventually { server.seen.commands.contains { $0.contains("presence") } })
+
+        model.scene(.background)
+        await held[0].0()
+
+        #expect(server.seen.commands.contains { $0.contains("presence") && $0.contains("--close") })
+        held[0].1()
+    }
+
     @Test func aReturnToTheFrontBeforeTheHandBackStartsLeavesThePaneAndTheCatalogRunning() async throws {
         defer { removeKey() }
         var held: [(() async -> Void, () -> Void)] = []

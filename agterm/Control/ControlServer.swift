@@ -89,6 +89,8 @@ final class ControlServer {
     /// Agents' questions held for the phone list; `ControlServer+HeldQuestions` owns the logic.
     let heldBook = HeldQuestions()
     var heldQuestionSweep: Task<Void, Never>?
+    /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
+    var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
     lazy var phonePush = makePhonePush()
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in

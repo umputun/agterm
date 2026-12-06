@@ -94,12 +94,14 @@ extension ControlServer {
         paneShown(session, pane: pane) && Self.macInUse()
     }
 
-    /// paneShown is the pane drawn in a visible window and not under the cover another device's lead puts on it;
-    /// the leading device's own view report counts that pane.
+    /// paneShown is the pane drawn in a window some of which is on screen, and not under the cover another device's
+    /// lead puts on it; the leading device's own view report counts that pane. `showsOnScreen` alone stays true for a
+    /// window under other windows or on another Space.
     func paneShown(_ session: Session, pane: UUID) -> Bool {
         let surface = session.paneIdentity == pane ? session.surface
             : session.splitPaneIdentity == pane ? session.splitSurface : nil
-        guard let view = surface as? GhosttySurfaceView, view.showsOnScreen else { return false }
+        guard let view = surface as? GhosttySurfaceView, view.showsOnScreen,
+              view.window?.occlusionState.contains(.visible) == true else { return false }
         return !ZmxLeadBook.shared.covered(pane: pane)
     }
 
@@ -109,10 +111,5 @@ extension ControlServer {
         guard state?["CGSSessionScreenIsLocked"] as? Bool != true else { return false }
         guard let anyInput = CGEventType(rawValue: ~0) else { return true }
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < macIdleLimit
-    }
-
-    private func phonePaired() -> Bool {
-        let phones = (try? AuthorizedPhones(file: HostIdentity.current().defaultKeysFile).list()) ?? []
-        return !phones.isEmpty
     }
 }

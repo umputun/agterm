@@ -79,7 +79,8 @@ struct AgentQuestionCall {
     }
 }
 
-/// AgentQuestionRunner puts a call's questions to the phone showing the pane, one ask at a time.
+/// AgentQuestionRunner holds a call's questions, one ask at a time, for a paired phone's list while nobody views
+/// the pane.
 final class AgentQuestionRunner: @unchecked Sendable {
     struct Place {
         let session: String
@@ -262,11 +263,12 @@ final class AgentQuestionRunner: @unchecked Sendable {
 }
 
 /// `agent-question` is the PreToolUse hook Help ▸ Install Agent Status Hooks gives Claude Code's AskUserQuestion. It prints
-/// the answer given on the phone showing the pane, or nothing, which leaves the question to Claude. It always exits 0.
+/// the answer a paired phone gave while nobody viewed the pane, or nothing, which leaves the question to Claude. It
+/// always exits 0.
 struct AgentQuestion: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "agent-question",
-        abstract: "Answer Claude Code's question from the phone showing its pane (a PreToolUse hook, payload on stdin).",
+        abstract: "Hold Claude Code's question for a paired phone while nobody views its pane (a PreToolUse hook, payload on stdin).",
         shouldDisplay: false
     )
 
@@ -281,15 +283,9 @@ struct AgentQuestion: ParsableCommand {
         return AgentQuestionRunner.Place(session: session, paneID: pane)
     }
 
-    /// phonePaired is whether `keysFile` holds a phone entry agterm wrote; a question is held only for a phone, so
-    /// without one the call is left to Claude before the payload or transcript is read.
-    static func phonePaired(keysFile: URL) -> Bool {
-        !((try? AuthorizedPhones(file: keysFile).list()) ?? []).isEmpty
-    }
-
     func run() throws {
         guard isatty(STDIN_FILENO) == 0, let place = Self.place(environment: ProcessInfo.processInfo.environment),
-              Self.phonePaired(keysFile: HostIdentity.current().defaultKeysFile),
+              AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile),
               let payload = BoundedInput.read(from: STDIN_FILENO, limit: ControlWire.maxRequestLineBytes,
                                               until: Date().addingTimeInterval(Self.callSeconds)),
               var call = AgentQuestionCall(payload: payload) else { return }

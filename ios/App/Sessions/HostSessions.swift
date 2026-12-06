@@ -187,6 +187,7 @@ final class HostSessions {
             guard let pane else { return presence.stop() }
             presence.show(pane, acknowledged: acknowledged)
         }
+        environment.presenceCleared = { await presence.cleared() }
         let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address, kind: kind),
                                environment: environment, showing: showing)
         let previous = pane
