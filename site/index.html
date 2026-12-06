@@ -37,10 +37,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
-    <meta name="theme-color" content="#272727" />
-    <link rel="preload" href="/assets/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=5" />
+    <meta name="theme-color" content="#16292f" />
+    <link rel="preload" href="/assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css?v=6" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -57,89 +57,1576 @@
         "softwareVersion": "0.45.0"
       }
     </script>
-  </head>
-  <body>
-    <div
-      id="agterm-root"
-      style="
-        background: #272727;
-        color: #e8e8e6;
-        font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
+    <style>
+      :root {
+        /* ground and surfaces: petrol, each step a little lighter and greener */
+        --ground: #16292f;
+        --ground-low: #13242a;
+        --s1: #1b3138;
+        --s2: #203a42;
+        --s3: #26444d;
+        --s4: #2d4f59;
+        /* text, four levels */
+        --fg: #e9ede9;
+        --fg2: #c3cfcc;
+        --fg3: #93a9a8;
+        --fg4: #6d8688;
+        /* accent */
+        --sea: #9fd8d3;
+        --sea-hi: #bfe7e3;
+        --teal: #3fa49c;
+        --sea-a06: rgba(159, 216, 211, 0.06);
+        --sea-a10: rgba(159, 216, 211, 0.1);
+        --sea-a16: rgba(159, 216, 211, 0.16);
+        --sea-a28: rgba(159, 216, 211, 0.28);
+        /* agterm status */
+        --active: #5ea1f2;
+        --blocked: #f2b45c;
+        --done: #7ece8f;
+        --idle: #6d8688;
+        /* code */
+        --c-str: #ebc48c;
+        --c-flag: #9cc4d6;
+        /* lines and light */
+        --line: rgba(205, 236, 232, 0.09);
+        --line-2: rgba(205, 236, 232, 0.14);
+        --line-3: rgba(205, 236, 232, 0.22);
+        --rim: inset 0 1px 0 rgba(233, 246, 243, 0.06);
+        --lift:
+          0 1px 0 rgba(233, 246, 243, 0.05) inset, 0 1px 2px rgba(6, 18, 21, 0.25), 0 8px 24px -8px rgba(6, 18, 21, 0.45);
+        --lift-hi:
+          0 1px 0 rgba(233, 246, 243, 0.08) inset, 0 2px 4px rgba(6, 18, 21, 0.25), 0 20px 44px -16px rgba(6, 18, 21, 0.6),
+          0 0 0 1px rgba(159, 216, 211, 0.12);
+        --r-xs: 4px;
+        --r-s: 8px;
+        --r-m: 12px;
+        --r-l: 16px;
+        --r-xl: 20px;
+        --ease: cubic-bezier(0.25, 1, 0.5, 1);
+        --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+        --sans: "Hanken Grotesk", "Helvetica Neue", sans-serif;
+        --mono: "Fragment Mono", "SF Mono", Menlo, monospace;
+        --keys: "Hanken Grotesk", system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--ground);
+        overflow-x: clip;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        color: var(--fg);
+        font-family: var(--sans);
+        font-size: 16px;
+        line-height: 1.6;
         -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+      ::selection {
+        background: rgba(159, 216, 211, 0.3);
+        color: var(--fg);
+      }
+      a {
+        color: var(--sea);
+        text-decoration: none;
+        transition: color 150ms var(--ease);
+      }
+      :focus-visible {
+        outline: 2px solid var(--sea);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      code,
+      .mono {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        color: var(--fg);
+        letter-spacing: -0.01em;
+      }
+      p .mono,
+      figcaption .mono {
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--sea-a06);
+        box-shadow: inset 0 0 0 1px var(--line);
+        white-space: nowrap;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.45;
+          transform: scale(0.82);
+        }
+      }
+      @keyframes ring {
+        0% {
+          transform: scale(1);
+          opacity: 0.55;
+        }
+        100% {
+          transform: scale(2.6);
+          opacity: 0;
+        }
+      }
+      @keyframes blink {
+        0%,
+        49% {
+          opacity: 1;
+        }
+        50%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      /* atmosphere: deep-water light from above, grain over everything */
+      .page {
+        position: relative;
         min-height: 100vh;
         overflow-x: clip;
-      "
-    >
+        background:
+          radial-gradient(1100px 620px at 78% -120px, rgba(63, 164, 156, 0.12), transparent 70%),
+          radial-gradient(900px 520px at 8% 180px, rgba(94, 161, 242, 0.04), transparent 70%),
+          radial-gradient(1200px 900px at 50% 1500px, rgba(63, 164, 156, 0.05), transparent 70%),
+          linear-gradient(180deg, #18303a 0px, var(--ground) 900px);
+      }
+      .page::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 100;
+        opacity: 0.07;
+        mix-blend-mode: overlay;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 32px;
+      }
+      .section {
+        padding-top: 120px;
+      }
+
+      /* ===== nav ===== */
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: rgba(22, 41, 47, 0.72);
+        backdrop-filter: blur(16px) saturate(140%);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        border-bottom: 1px solid var(--line);
+        box-shadow: 0 1px 0 rgba(233, 246, 243, 0.03) inset;
+      }
+      .site-nav-bar {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 32px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--fg);
+      }
+      .brand svg {
+        display: block;
+        border-radius: 22%;
+        box-shadow:
+          0 0 0 1px rgba(255, 255, 255, 0.08),
+          0 4px 12px -2px rgba(30, 64, 216, 0.45);
+      }
+      .brand span {
+        font-family: var(--serif);
+        font-weight: 600;
+        font-size: 22px;
+        letter-spacing: -0.01em;
+        line-height: 1;
+      }
+      .site-nav-desktop {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .site-nav-desktop a {
+        color: var(--fg3);
+        padding: 8px 12px;
+        border-radius: var(--r-s);
+        transition:
+          color 150ms var(--ease),
+          background 150ms var(--ease);
+      }
+      .site-nav-desktop a:hover {
+        color: var(--fg);
+        background: var(--sea-a06);
+      }
+      .site-nav-desktop a.gh {
+        margin-left: 8px;
+        color: var(--fg);
+        background: linear-gradient(180deg, var(--s3), var(--s2));
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--line-2),
+          0 2px 6px -2px rgba(6, 18, 21, 0.5);
+      }
+      .site-nav-desktop a.gh:hover {
+        color: var(--sea-hi);
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--sea-a28),
+          0 2px 10px -2px rgba(63, 164, 156, 0.35);
+      }
+      .site-nav-mobile {
+        display: none;
+        position: relative;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .site-nav-mobile summary {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 16px;
+        display: grid;
+        place-items: center;
+        color: var(--fg);
+        cursor: pointer;
+        list-style: none;
+        border-radius: var(--r-s);
+        background: linear-gradient(180deg, var(--s3), var(--s2));
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--line-2);
+      }
+      .site-nav-mobile summary::-webkit-details-marker {
+        display: none;
+      }
+      .site-nav-mobile[open] summary {
+        color: var(--sea);
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--sea-a28);
+      }
+      .site-nav-mobile nav {
+        position: absolute;
+        top: 52px;
+        right: 0;
+        width: min(280px, calc(100vw - 32px));
+        padding: 8px;
+        display: grid;
+        background: var(--s2);
+        border-radius: var(--r-m);
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--line-2),
+          0 20px 44px rgba(6, 18, 21, 0.5);
+      }
+      .site-nav-mobile nav a {
+        min-height: 44px;
+        padding: 0 12px;
+        display: flex;
+        align-items: center;
+        color: var(--fg2);
+        border-radius: var(--r-s);
+      }
+      .site-nav-mobile nav a:hover,
+      .site-nav-mobile nav a:focus-visible {
+        color: var(--fg);
+        background: var(--sea-a10);
+      }
+
+      /* ===== hero ===== */
+      .hero {
+        position: relative;
+        padding-top: 96px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 32px;
+        padding: 6px 12px;
+        border-radius: var(--r-s);
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        color: var(--sea-hi);
+        background: linear-gradient(180deg, rgba(159, 216, 211, 0.12), rgba(159, 216, 211, 0.05));
+        box-shadow:
+          inset 0 0 0 1px var(--sea-a28),
+          var(--rim);
+      }
+      .badge::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 2px;
+        background: var(--sea);
+        box-shadow: 0 0 4px rgba(159, 216, 211, 0.4);
+      }
+      h1 {
+        font-family: var(--serif);
+        font-weight: 500;
+        font-optical-sizing: auto;
+        font-size: clamp(46px, 7.4vw, 104px);
+        line-height: 0.98;
+        letter-spacing: -0.028em;
+        margin: 0 0 32px;
+        color: var(--fg);
+      }
+      h1 .l2 {
+        display: block;
+        color: var(--sea);
+      }
+      .lede {
+        font-size: clamp(17px, 1.6vw, 20px);
+        line-height: 1.6;
+        color: var(--fg2);
+        max-width: 62ch;
+        margin: 0 0 40px;
+      }
+      .install-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .cmd {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        max-width: 100%;
+        padding: 8px 8px 8px 20px;
+        border-radius: var(--r-m);
+        font-family: var(--mono);
+        font-size: 15px;
+        background: linear-gradient(180deg, var(--s3), var(--s2));
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--line-2),
+          0 12px 32px -12px rgba(6, 18, 21, 0.7),
+          0 0 0 6px rgba(159, 216, 211, 0.04);
+      }
+      .cmd .p {
+        color: var(--sea);
+      }
+      .cmd .t {
+        color: var(--fg);
+        white-space: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .copy {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex: none;
+        border: 0;
+        cursor: pointer;
+        white-space: nowrap;
+        padding: 8px 12px;
+        border-radius: var(--r-s);
+        font-family: var(--sans);
+        font-size: 13px;
+        font-weight: 600;
+        color: #10272c;
+        background: linear-gradient(180deg, var(--sea-hi), var(--sea));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.45),
+          0 1px 2px rgba(6, 18, 21, 0.4);
+        transition:
+          transform 150ms var(--ease),
+          filter 150ms var(--ease);
+      }
+      .copy:hover {
+        filter: brightness(1.06);
+      }
+      .copy:active {
+        transform: translateY(1px);
+      }
+      .copy::before {
+        content: "";
+        width: 14px;
+        height: 14px;
+        background: currentColor;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='5' y='5' width='8.5' height='8.5' rx='2'/%3E%3Cpath d='M10.5 3v-.5A1.5 1.5 0 0 0 9 1H3.5A1.5 1.5 0 0 0 2 2.5V8a1.5 1.5 0 0 0 1.5 1.5H4'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='5' y='5' width='8.5' height='8.5' rx='2'/%3E%3Cpath d='M10.5 3v-.5A1.5 1.5 0 0 0 9 1H3.5A1.5 1.5 0 0 0 2 2.5V8a1.5 1.5 0 0 0 1.5 1.5H4'/%3E%3C/svg%3E") center / contain no-repeat;
+      }
+      .ghost-link {
+        color: var(--fg2);
+        font-size: 15px;
+        font-weight: 500;
+        padding: 12px 8px;
+      }
+      .ghost-link:hover {
+        color: var(--sea-hi);
+      }
+      .facts {
+        font-size: 13px;
+        color: var(--fg3);
+        margin: 0 0 56px;
+        letter-spacing: 0.01em;
+      }
+      .stage {
+        position: relative;
+      }
+      .stage::before {
+        content: "";
+        position: absolute;
+        left: 8%;
+        right: 8%;
+        top: 12%;
+        bottom: -6%;
+        background: radial-gradient(closest-side, rgba(63, 164, 156, 0.16), transparent);
+        filter: blur(40px);
+        z-index: 0;
+      }
+      .bezel {
+        position: relative;
+        z-index: 1;
+        padding: 8px;
+        border-radius: var(--r-xl);
+        background: linear-gradient(180deg, rgba(205, 236, 232, 0.14), rgba(205, 236, 232, 0.04));
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.12),
+          0 0 0 1px rgba(205, 236, 232, 0.1),
+          0 50px 100px -40px rgba(4, 14, 17, 0.85),
+          0 24px 48px -24px rgba(4, 14, 17, 0.6);
+      }
+      .bezel-in {
+        border-radius: var(--r-m);
+        overflow: hidden;
+        background: var(--s1);
+        box-shadow: 0 0 0 1px rgba(4, 14, 17, 0.6);
+      }
+      .hero-gallery {
+        position: relative;
+        aspect-ratio: 1187 / 696;
+        overflow: hidden;
+      }
+      .hero-gallery img {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+        transition: opacity 0.9s ease;
+      }
+      .hero-gallery img.on {
+        opacity: 1;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hero-gallery img {
+          transition: none;
+        }
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+        }
+      }
+      .hero-caption {
+        text-align: center;
+        font-size: 14px;
+        color: var(--fg3);
+        margin: 20px auto 0;
+        max-width: 80ch;
+      }
+
+      /* ===== status legend ===== */
+      .legend {
+        margin-top: 64px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .st {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 20px 24px;
+        border-radius: var(--r-m);
+        background: linear-gradient(180deg, var(--s2), var(--s1));
+        box-shadow:
+          var(--lift),
+          0 0 0 1px var(--line);
+        position: relative;
+        overflow: hidden;
+      }
+      .st::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 120px;
+        background: radial-gradient(closest-side at 24px 50%, var(--c), transparent);
+        opacity: 0.12;
+        pointer-events: none;
+      }
+      .st .dot {
+        position: relative;
+        flex: none;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--c);
+        box-shadow:
+          0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent);
+      }
+      .st .dot.pulse {
+        animation: pulse 2s ease-in-out infinite;
+      }
+      .st .dot.pulse::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 1px solid var(--c);
+        animation: ring 2s ease-out infinite;
+      }
+      .st .dot.ring {
+        background: transparent;
+        border: 1.5px solid var(--idle);
+        box-shadow: none;
+      }
+      .st b {
+        display: block;
+        font-weight: 600;
+        font-size: 15px;
+        color: var(--fg);
+        line-height: 1.3;
+      }
+      .st small {
+        display: block;
+        font-size: 13px;
+        color: var(--fg3);
+        line-height: 1.4;
+      }
+
+      /* ===== section heads ===== */
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--sea);
+      }
+      .eyebrow::before {
+        content: "";
+        width: 24px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--sea));
+      }
+      .eyebrow i {
+        font-style: normal;
+        font-family: var(--mono);
+        font-weight: 400;
+        letter-spacing: 0;
+        color: var(--teal);
+      }
+      .eyebrow.warm {
+        color: var(--blocked);
+      }
+      .eyebrow.warm::before {
+        background: linear-gradient(90deg, transparent, var(--blocked));
+      }
+      .eyebrow.warm i {
+        color: #b98a48;
+      }
+      h2 {
+        font-family: var(--serif);
+        font-weight: 500;
+        font-optical-sizing: auto;
+        font-size: clamp(34px, 4.6vw, 56px);
+        line-height: 1.04;
+        letter-spacing: -0.022em;
+        margin: 0 0 20px;
+        max-width: 22ch;
+        color: var(--fg);
+        text-wrap: balance;
+      }
+      h3 {
+        font-family: var(--sans);
+        font-weight: 600;
+        font-size: 19px;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        margin: 0;
+        color: var(--fg);
+      }
+      .intro {
+        font-size: 18px;
+        line-height: 1.65;
+        color: var(--fg2);
+        max-width: 62ch;
+        margin: 0 0 56px;
+      }
+
+      /* ===== cards (one surface treatment everywhere) ===== */
+      .card {
+        position: relative;
+        border-radius: var(--r-l);
+        background: linear-gradient(180deg, var(--s3) 0%, var(--s2) 55%, var(--s1) 100%);
+        box-shadow:
+          var(--lift),
+          0 0 0 1px var(--line-2);
+        transition:
+          box-shadow 250ms var(--ease),
+          transform 250ms var(--ease);
+      }
+      .card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: radial-gradient(420px 220px at 0% 0%, rgba(159, 216, 211, 0.06), transparent 70%);
+      }
+      .card:hover {
+        box-shadow: var(--lift-hi);
+        transform: translateY(-2px);
+      }
+      .card p {
+        font-size: 15px;
+        line-height: 1.65;
+        color: var(--fg3);
+        margin: 0;
+      }
+      .card p a {
+        font-weight: 500;
+        border-bottom: 1px solid var(--sea-a28);
+      }
+      .card p a:hover {
+        color: var(--sea-hi);
+        border-color: var(--sea);
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .feat {
+        padding: 32px;
+      }
+      .tile {
+        position: relative;
+        width: 52px;
+        height: 52px;
+        margin-bottom: 24px;
+        display: grid;
+        place-items: center;
+        border-radius: var(--r-m);
+        background:
+          radial-gradient(circle at 30% 15%, rgba(191, 231, 227, 0.3), transparent 60%),
+          linear-gradient(160deg, #3c9f97, #23626a);
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.3),
+          inset 0 0 0 1px rgba(159, 216, 211, 0.35),
+          0 8px 20px -6px rgba(63, 164, 156, 0.6);
+      }
+      .tile svg {
+        width: 28px;
+        height: 28px;
+        overflow: visible;
+      }
+      .feat h3 {
+        margin-bottom: 12px;
+      }
+      .feat .blink {
+        animation: blink 1.1s steps(1) infinite;
+      }
+
+      .survive-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .surv {
+        padding: 40px;
+      }
+      .head-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .chip {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 8px;
+        border-radius: var(--r-xs);
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--sea-hi);
+        background: var(--sea-a10);
+        box-shadow: inset 0 0 0 1px var(--sea-a28);
+      }
+      .chip::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--sea);
+        box-shadow: 0 0 3px rgba(159, 216, 211, 0.4);
+      }
+      .key {
+        flex: none;
+        display: inline-grid;
+        place-items: center;
+        min-width: 32px;
+        height: 32px;
+        padding: 0 8px;
+        border-radius: var(--r-s);
+        font-family: var(--keys);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1;
+        color: var(--fg);
+        background: linear-gradient(180deg, var(--s4), var(--s3));
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.14),
+          inset 0 -2px 0 rgba(6, 18, 21, 0.35),
+          0 0 0 1px rgba(159, 216, 211, 0.18),
+          0 2px 4px rgba(6, 18, 21, 0.35);
+      }
+      .surfaces-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .surf {
+        padding: 28px;
+      }
+      .surf p {
+        font-size: 14.5px;
+      }
+      .card:hover .key {
+        color: var(--sea-hi);
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.14),
+          inset 0 -2px 0 rgba(6, 18, 21, 0.35),
+          0 0 0 1px var(--sea-a28),
+          0 2px 8px rgba(63, 164, 156, 0.3);
+      }
+      .surfaces-grid .surfaces-wide {
+        grid-column: span 2;
+        display: grid;
+        align-items: center;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 24px;
+        padding: 32px;
+      }
+      .wins {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .win {
+        border-radius: var(--r-s);
+        overflow: hidden;
+        background: var(--ground-low);
+        box-shadow:
+          0 0 0 1px var(--line-2),
+          0 12px 24px -12px rgba(6, 18, 21, 0.7);
+      }
+      .win.on {
+        box-shadow:
+          0 0 0 1px var(--sea-a28),
+          0 0 12px -4px rgba(63, 164, 156, 0.2),
+          0 12px 24px -12px rgba(6, 18, 21, 0.7);
+      }
+      .win.off {
+        opacity: 0.86;
+      }
+      .win-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        background: rgba(233, 246, 243, 0.03);
+        border-bottom: 1px solid var(--line);
+      }
+      .tl {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+      }
+      .tl.r {
+        background: #ff5f57;
+      }
+      .tl.y {
+        background: #febc2e;
+      }
+      .tl.g {
+        background: #28c840;
+      }
+      .win-name {
+        margin-left: 4px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--fg3);
+      }
+      .win.on .win-name {
+        color: var(--sea);
+      }
+      .win-body {
+        padding: 12px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--fg3);
+        line-height: 1.7;
+        letter-spacing: -0.02em;
+        word-spacing: -0.3em;
+      }
+
+      /* ===== screenshots ===== */
+      .shots {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 120px 32px 0;
+      }
+      .shots-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      @media (max-width: 640px) {
+        .shots-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .shot {
+        margin: 0;
+        padding: 8px;
+        border-radius: var(--r-l);
+        background: linear-gradient(180deg, var(--s2), var(--s1));
+        box-shadow:
+          var(--lift),
+          0 0 0 1px var(--line);
+        transition:
+          box-shadow 250ms var(--ease),
+          transform 250ms var(--ease);
+      }
+      .shot:hover {
+        box-shadow: var(--lift-hi);
+        transform: translateY(-2px);
+      }
+      .shot[hidden] {
+        display: none;
+      }
+      .shot-open {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: var(--r-s);
+        overflow: hidden;
+        background: var(--ground-low);
+        cursor: zoom-in;
+        box-shadow: 0 0 0 1px rgba(4, 14, 17, 0.5);
+      }
+      .shot-open img {
+        display: block;
+        width: 100%;
+        height: auto;
+        transition: transform 400ms var(--ease);
+      }
+      .shot-open:hover img {
+        transform: scale(1.012);
+      }
+      .shot figcaption {
+        padding: 16px 12px 8px;
+        font-size: 14.5px;
+        line-height: 1.55;
+        color: var(--fg3);
+      }
+      .shot figcaption a,
+      .shot-view-caption a {
+        font-weight: 500;
+      }
+      .shot-tag {
+        display: inline-block;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--sea-hi);
+        padding: 0 6px;
+        margin-right: 8px;
+        border-radius: 4px;
+        background: var(--sea-a10);
+        box-shadow: inset 0 0 0 1px var(--sea-a16);
+      }
+      .shots-nav {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        margin-top: 32px;
+      }
+      .shots-nav[hidden] {
+        display: none;
+      }
+      .shots-step {
+        width: 44px;
+        height: 44px;
+        border-radius: var(--r-m);
+        border: 0;
+        font-family: var(--sans);
+        font-size: 18px;
+        color: var(--fg);
+        cursor: pointer;
+        background: linear-gradient(180deg, var(--s3), var(--s2));
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--line-2),
+          0 4px 12px -4px rgba(6, 18, 21, 0.6);
+        transition:
+          color 150ms var(--ease),
+          box-shadow 150ms var(--ease);
+      }
+      .shots-step:hover {
+        color: var(--sea-hi);
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--sea-a28),
+          0 4px 16px -4px rgba(63, 164, 156, 0.45);
+      }
+      .shots-page {
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--fg3);
+        min-width: 7ch;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .shot-view {
+        max-width: 95vw;
+        padding: 8px;
+        border: 0;
+        border-radius: var(--r-l);
+        background: var(--s2);
+        color: var(--fg);
+        box-shadow:
+          var(--rim),
+          0 0 0 1px var(--line-2),
+          0 40px 100px rgba(4, 14, 17, 0.7);
+      }
+      .shot-view::backdrop {
+        background: rgba(19, 36, 42, 0.86);
+        backdrop-filter: blur(6px);
+      }
+      .shot-view img {
+        display: block;
+        max-width: calc(95vw - 16px);
+        max-height: 82vh;
+        width: auto;
+        height: auto;
+        border-radius: var(--r-s);
+      }
+      .shot-view form {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        margin: 0;
+      }
+      .shot-close {
+        width: 36px;
+        height: 36px;
+        border-radius: var(--r-s);
+        border: 0;
+        background: rgba(19, 36, 42, 0.85);
+        color: var(--fg);
+        font-size: 20px;
+        cursor: pointer;
+        box-shadow: 0 0 0 1px var(--line-2);
+      }
+      .shot-close:hover {
+        color: var(--sea-hi);
+      }
+      .shot-view-caption {
+        margin: 0;
+        padding: 12px 12px 4px;
+        font-size: 14.5px;
+        color: var(--fg3);
+      }
+
+      /* ===== not just for agents ===== */
+      .panel {
+        position: relative;
+        overflow: hidden;
+        padding: 56px;
+        border-radius: var(--r-xl);
+        background:
+          radial-gradient(600px 320px at 100% 0%, rgba(242, 180, 92, 0.05), transparent 70%),
+          radial-gradient(700px 400px at 0% 100%, rgba(63, 164, 156, 0.07), transparent 70%),
+          linear-gradient(180deg, var(--s2), var(--s1));
+        box-shadow:
+          var(--lift),
+          0 0 0 1px var(--line);
+      }
+      .panel-text {
+        max-width: 64ch;
+        margin-bottom: 40px;
+      }
+      .panel-text p {
+        font-size: 18px;
+        line-height: 1.65;
+        color: var(--fg2);
+        margin: 0;
+      }
+      .minis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .mini {
+        padding: 20px;
+        border-radius: var(--r-m);
+        background: rgba(19, 36, 42, 0.55);
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.04),
+          0 0 0 1px var(--line);
+      }
+      .mini .mt {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 15px;
+        color: var(--fg);
+        margin-bottom: 8px;
+      }
+      .mini .mt svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+      }
+      .mini p {
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--fg3);
+        margin: 0;
+      }
+
+      /* ===== scripting ===== */
+      .script-head {
+        max-width: 62ch;
+        margin-bottom: 48px;
+      }
+      .script-head p {
+        font-size: 18px;
+        line-height: 1.65;
+        color: var(--fg2);
+        margin: 0;
+      }
+      .script-head p a {
+        font-weight: 500;
+        border-bottom: 1px solid var(--sea-a28);
+      }
+      .cap-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1px;
+        border-radius: var(--r-l);
+        overflow: hidden;
+        background: var(--line);
+        box-shadow:
+          var(--lift),
+          0 0 0 1px var(--line);
+        margin-bottom: 24px;
+      }
+      .cap {
+        padding: 24px;
+        background: linear-gradient(180deg, var(--s2), var(--s1));
+        transition: background 250ms var(--ease);
+      }
+      .cap:hover {
+        background: linear-gradient(180deg, var(--s3), var(--s2));
+      }
+      .cap .ct {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 15px;
+        color: var(--fg);
+        margin-bottom: 8px;
+      }
+      .cap .ct::before {
+        content: "";
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: linear-gradient(135deg, var(--sea-hi), var(--teal));
+        box-shadow: 0 0 3px rgba(159, 216, 211, 0.35);
+      }
+      .cap p {
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--fg3);
+        margin: 0;
+      }
+      .term {
+        position: relative;
+        border-radius: var(--r-l);
+        overflow: hidden;
+        background: linear-gradient(180deg, #1a3037, #172b31);
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.06),
+          0 0 0 1px var(--line-2),
+          0 40px 80px -40px rgba(4, 14, 17, 0.85),
+          0 0 80px -30px rgba(63, 164, 156, 0.35);
+      }
+      .term-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        background: linear-gradient(180deg, rgba(233, 246, 243, 0.05), rgba(233, 246, 243, 0.02));
+        border-bottom: 1px solid var(--line);
+      }
+      .term-bar .tl {
+        width: 12px;
+        height: 12px;
+      }
+      .term-title {
+        margin-left: 8px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--fg3);
+      }
+      .term pre {
+        margin: 0;
+        padding: 24px 28px;
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 14px;
+        line-height: 1.9;
+        color: var(--fg);
+        tab-size: 2;
+      }
+      .term .cm {
+        color: var(--fg3);
+      }
+      .term .vr {
+        color: var(--teal);
+      }
+      .term .cl {
+        color: var(--sea);
+      }
+      .term .fl {
+        color: var(--c-flag);
+      }
+      .term .sq {
+        color: var(--c-str);
+      }
+      .term .ev {
+        color: var(--active);
+      }
+      .after {
+        font-size: 16px;
+        line-height: 1.65;
+        color: var(--fg3);
+        margin: 32px 0 16px;
+        max-width: 64ch;
+      }
+      .after em {
+        color: var(--sea-hi);
+        font-style: normal;
+        font-weight: 600;
+      }
+      .arrow-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 15px;
+        color: var(--sea);
+      }
+      .arrow-link:hover {
+        color: var(--sea-hi);
+      }
+
+      /* ===== install ===== */
+      .inst {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .inst .card {
+        padding: 32px;
+      }
+      .inst-h {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+        font-family: var(--serif);
+        font-weight: 500;
+        font-size: 24px;
+        letter-spacing: -0.01em;
+        color: var(--fg);
+      }
+      .inst-h .tile {
+        width: 40px;
+        height: 40px;
+        margin: 0;
+        border-radius: var(--r-s);
+      }
+      .inst-h .tile svg {
+        width: 20px;
+        height: 20px;
+      }
+      .shell {
+        padding: 12px 16px;
+        border-radius: var(--r-s);
+        font-family: var(--mono);
+        font-size: 13.5px;
+        line-height: 1.8;
+        color: var(--fg);
+        overflow-x: auto;
+        background: rgba(19, 36, 42, 0.7);
+        box-shadow:
+          inset 0 1px 2px rgba(6, 18, 21, 0.4),
+          0 0 0 1px var(--line);
+      }
+      .shell .p {
+        color: var(--sea);
+      }
+      .inst p.n {
+        font-size: 14.5px;
+        margin-top: 16px;
+      }
+      .inst p.n0 {
+        font-size: 14.5px;
+        margin: 0 0 16px;
+      }
+      .fine {
+        font-size: 13px;
+        color: var(--fg4);
+        margin: 32px 0 0;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .fine svg {
+        flex: none;
+        margin-top: 2px;
+      }
+
+      /* ===== cta ===== */
+      .cta {
+        position: relative;
+        overflow: hidden;
+        text-align: center;
+        padding: 80px 40px;
+        border-radius: var(--r-xl);
+        background:
+          radial-gradient(500px 260px at 50% 0%, rgba(159, 216, 211, 0.2), transparent 75%),
+          radial-gradient(800px 360px at 50% 120%, rgba(63, 164, 156, 0.28), transparent 70%),
+          linear-gradient(180deg, var(--s2), var(--s1));
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.1),
+          0 0 0 1px var(--sea-a16),
+          0 40px 80px -40px rgba(4, 14, 17, 0.7);
+      }
+      .cta::before {
+        content: "";
+        position: absolute;
+        left: 20%;
+        right: 20%;
+        top: 0;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--sea-hi), transparent);
+        opacity: 0.6;
+      }
+      .cta h2 {
+        max-width: none;
+        margin: 0 auto 16px;
+      }
+      .cta p {
+        font-size: 18px;
+        color: var(--fg2);
+        max-width: 48ch;
+        margin: 0 auto 40px;
+        line-height: 1.55;
+      }
+      .btns {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 12px 24px;
+        border-radius: var(--r-s);
+        transition:
+          filter 150ms var(--ease),
+          box-shadow 150ms var(--ease),
+          color 150ms var(--ease),
+          transform 150ms var(--ease);
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .btn.pri {
+        color: #10272c;
+        background: linear-gradient(180deg, var(--sea-hi), var(--sea));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.5),
+          0 1px 2px rgba(6, 18, 21, 0.4),
+          0 12px 28px -10px rgba(159, 216, 211, 0.5);
+      }
+      .btn.pri:hover {
+        filter: brightness(1.06);
+        color: #10272c;
+      }
+      .btn.sec {
+        color: var(--fg);
+        background: rgba(233, 246, 243, 0.04);
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.06),
+          0 0 0 1px var(--line-3);
+      }
+      .btn.sec:hover {
+        color: var(--sea-hi);
+        box-shadow:
+          inset 0 1px 0 rgba(233, 246, 243, 0.06),
+          0 0 0 1px var(--sea);
+      }
+
+      /* ===== footer ===== */
+      .foot {
+        margin-top: 120px;
+        border-top: 1px solid var(--line);
+        background: var(--ground-low);
+      }
+      .foot-top {
+        padding-top: 48px;
+        padding-bottom: 48px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 32px;
+        justify-content: space-between;
+        align-items: flex-start;
+      }
+      .foot-about {
+        max-width: 36ch;
+      }
+      .foot-about .brand {
+        margin-bottom: 12px;
+      }
+      .foot-about .brand span {
+        font-size: 20px;
+      }
+      .foot-about p {
+        font-size: 14px;
+        color: var(--fg4);
+        line-height: 1.6;
+        margin: 0;
+      }
+      .foot-about p a {
+        color: var(--fg3);
+      }
+      .foot-about p a:hover,
+      .foot a:hover {
+        color: var(--sea);
+      }
+      .foot-cols {
+        display: flex;
+        gap: 56px;
+        flex-wrap: wrap;
+        font-size: 14px;
+      }
+      .foot-col {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .foot-col span {
+        color: var(--fg4);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .foot-col a {
+        color: var(--fg2);
+      }
+      .foot-bottom {
+        padding-bottom: 48px;
+      }
+      .foot-bottom div {
+        border-top: 1px solid var(--line);
+        padding-top: 20px;
+        font-size: 13px;
+        color: var(--fg4);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: space-between;
+      }
+      .foot-bottom a {
+        color: var(--fg3);
+      }
+
+      /* ===== responsive ===== */
+      @media (max-width: 1080px) {
+        .features,
+        .inst {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .surfaces-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .legend,
+        .minis,
+        .cap-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .survive-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 720px) {
+        .site-nav-bar {
+          padding: 0 16px;
+        }
+        .site-nav-desktop {
+          display: none;
+        }
+        .site-nav-mobile {
+          display: block;
+        }
+        .wrap,
+        .shots {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+        .section,
+        .shots {
+          padding-top: 88px;
+        }
+        .hero {
+          padding-top: 56px;
+        }
+        .features,
+        .inst,
+        .surfaces-grid,
+        .minis {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .surfaces-grid .surfaces-wide {
+          grid-column: span 1;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 24px;
+          padding: 28px;
+        }
+        .feat,
+        .surv,
+        .inst .card {
+          padding: 24px;
+        }
+        .panel {
+          padding: 32px 24px;
+        }
+        .cta {
+          padding: 56px 24px;
+        }
+        .cmd {
+          width: 100%;
+          padding-left: 16px;
+          font-size: 13.5px;
+        }
+        .cmd .t {
+          flex: 1;
+          min-width: 0;
+          white-space: normal;
+          line-height: 1.5;
+        }
+        .term pre {
+          padding: 20px;
+          font-size: 13px;
+        }
+        .foot-cols {
+          gap: 40px;
+        }
+      }
+      @media (max-width: 480px) {
+        .cap-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cap {
+          padding: 20px;
+        }
+        .st {
+          gap: 12px;
+          padding: 16px;
+        }
+        .term pre {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="top" class="page">
       <!-- ===== NAV ===== -->
-      <div
-        style="
-          position: sticky;
-          top: 0;
-          z-index: 50;
-          background: rgba(39, 39, 39, 0.8);
-          backdrop-filter: blur(14px);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-        "
-      >
-        <div
-          class="site-nav-bar"
-          style="
-            max-width: 1140px;
-            margin: 0 auto;
-            padding: 0 28px;
-            height: 64px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-          "
-        >
-          <a href="#top" style="display: flex; align-items: center; gap: 11px; color: #e8e8e6">
-            <svg width="27" height="27" viewBox="0 0 100 100" fill="none" style="display: block; border-radius: 22%">
+      <div class="nav">
+        <div class="site-nav-bar">
+          <a href="#top" class="brand">
+            <svg width="28" height="28" viewBox="0 0 100 100" fill="none">
               <rect width="100" height="100" rx="24" fill="#1e40d8"></rect>
               <rect x="26" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
               <rect x="54" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
               <rect x="26" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
               <rect x="54" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
             </svg>
-            <span
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 16px;
-                letter-spacing: -0.01em;
-              "
-              >agterm</span
-            >
+            <span>agterm</span>
           </a>
-          <div
-            class="site-nav-desktop"
-            style="
-              display: flex;
-              align-items: center;
-              gap: 6px;
-              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-              font-size: 13.5px;
-            "
-          >
-            <a href="#features" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">features</a>
-            <a href="#scripting" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">scripting</a>
-            <a href="#install" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">install</a>
-            <a href="/docs" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">docs</a>
-            <a href="/commands" style="color: #a3a3a0; padding: 8px 12px; border-radius: 7px" class="hv1">commands</a>
-            <a
-              href="https://github.com/umputun/agterm"
-              style="
-                margin-left: 6px;
-                color: #cdcdca;
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                background: rgba(255, 255, 255, 0.03);
-                padding: 7px 14px;
-                border-radius: 7px;
-                font-weight: 500;
-              "
-              class="hv2"
-              >GitHub ↗</a
-            >
+          <div class="site-nav-desktop">
+            <a href="#features">features</a>
+            <a href="#scripting">scripting</a>
+            <a href="#install">install</a>
+            <a href="/docs">docs</a>
+            <a href="/commands">commands</a>
+            <a href="https://github.com/umputun/agterm" class="gh">GitHub ↗</a>
           </div>
           <details class="site-nav-mobile">
             <summary>menu</summary>
@@ -156,289 +1643,184 @@
       </div>
 
       <!-- ===== HERO ===== -->
-      <div id="top" style="position: relative; max-width: 1140px; margin: 0 auto; padding: 88px 28px 40px">
-        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 26px">
-          <span
-            style="font-size: 15px; color: #a3a3a0;"
-            >native macOS · libghostty</span
-          >
-        </div>
-        <h1
-          style="
-            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-            font-weight: 600;
-            font-size: clamp(36px, 5.2vw, 60px);
-            line-height: 1.06;
-            letter-spacing: -0.025em;
-            margin: 0 0 26px;
-            max-width: 14em;
-          "
-        >
-          A simply good terminal.<br />Full control API.
-        </h1>
-        <p style="font-size: clamp(17px, 2vw, 21px); line-height: 1.55; color: #b4b4b0; max-width: 60ch; margin: 0 0 38px">
+      <div class="wrap hero">
+        <div><span class="badge">native macOS · libghostty</span></div>
+        <h1>A simply good terminal. <span class="l2">Full control API.</span></h1>
+        <p class="lede">
           agterm organizes sessions into named workspaces. The bundled
-          <code style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 0.92em">agtermctl</code> drives all of it over
+          <code>agtermctl</code> drives all of it over
           a local socket: build layouts, type into any pane and read its text back, open overlays, dashboards, native pickers, and question dialogs.
           Running many AI coding agents at once is the obvious use, and far from the only one.
         </p>
 
-        <!-- install command -->
-        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 14px">
-          <div
-            style="
-              display: inline-flex;
-              align-items: center;
-              gap: 14px;
-              background: #303030;
-              border: 1px solid rgba(255, 255, 255, 0.1);
-              border-radius: 8px;
-              padding: 14px 16px;
-              font-family: &quot;JetBrains Mono&quot;, monospace;
-              font-size: 14.5px;
-            "
-          >
-            <span style="color: var(--accent, #6ea6ee)">$</span>
-            <span style="color: #e8e8e6">brew install --cask umputun/apps/agterm</span>
-            <button
-              onclick="cp(this)"
-              style="
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                background: rgba(255, 255, 255, 0.04);
-                color: #a3a3a0;
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-size: 12px;
-                padding: 6px 11px;
-                border-radius: 7px;
-                cursor: pointer;
-                white-space: nowrap;
-              "
-              class="hv3"
-            >
+        <div class="install-row">
+          <div class="cmd">
+            <span class="p">$</span>
+            <span class="t">brew install --cask umputun/apps/agterm</span>
+            <button onclick="cp(this)" class="copy">
               copy
             </button>
           </div>
-          <a
-            href="#install"
-            style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #a3a3a0; padding: 14px 8px"
-            class="hv4"
-            >or build from source →</a
-          >
+          <a href="#install" class="ghost-link">or build from source →</a>
         </div>
-        <p style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 12.5px; color: #8e8e8a; margin: 0 0 44px">
+        <p class="facts">
           Apple Silicon · macOS 14+ · signed &amp; notarized · embeds Ghostty's engine
         </p>
 
-        <!-- product shot -->
-        <div
-          style="
-            position: relative;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
-            overflow: hidden;
-            background: #303030;
-            box-shadow:
-              0 40px 120px -30px rgba(0, 0, 0, 0.8),
-              0 0 0 1px rgba(255, 255, 255, 0.02);
-          "
-        >
-          <div class="hero-gallery">
-            <img class="on" src="/assets/screenshot-main.webp"
-              alt="agterm main window: Claude Code working in a session whose companions are a test log, its copy and a docs page"
-              width="1187" height="696" fetchpriority="high" />
+        <div class="stage">
+          <div class="bezel">
+            <div class="bezel-in">
+              <div class="hero-gallery">
+                <img class="on" src="/assets/screenshot-main.webp"
+                  alt="agterm main window: Claude Code working in a session whose companions are a test log, its copy and a docs page"
+                  width="1187" height="696" fetchpriority="high" />
+              </div>
+            </div>
           </div>
         </div>
-        <p
-          class="hero-caption"
-          style="
-            text-align: center;
-            font-size: 14px;
-            color: #a3a3a0;
-            margin: 16px 0 0;
-          "
-        >
-          <span class="shot-tag">companions</span> Claude Code working in a session whose companions are a test log, its copy and a docs page.
-        </p>
+        <p class="hero-caption"><span class="shot-tag">companions</span> Claude Code working in a session whose companions are a test log, its copy and a docs page.</p>
       </div>
 
       <!-- ===== STATUS STRIP ===== -->
-
-      <div style="max-width: 1140px; margin: 52px auto 0; padding: 0 28px">
-        <div
-          style="
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-            gap: 1px;
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid rgba(255, 255, 255, 0.07);
-            border-radius: 8px;
-            overflow: hidden;
-          "
-        >
-          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span
-              style="
-                width: 9px;
-                height: 9px;
-                border-radius: 100px;
-                background: #5ea1f2;
-              "
-            ></span>
-            <div>
-              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">active</div>
-              <div style="font-size: 12.5px; color: #a3a3a0">agent working</div>
-            </div>
+      <div class="wrap">
+        <div class="legend">
+          <div class="st" style="--c: var(--active)">
+            <span class="dot pulse"></span>
+            <div><b>active</b><small>agent working</small></div>
           </div>
-          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span style="width: 9px; height: 9px; border-radius: 100px; background: #f2b45c;"></span>
-            <div>
-              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">blocked</div>
-              <div style="font-size: 12.5px; color: #a3a3a0">waiting on you</div>
-            </div>
+          <div class="st" style="--c: var(--blocked)">
+            <span class="dot"></span>
+            <div><b>blocked</b><small>waiting on you</small></div>
           </div>
-          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span style="width: 9px; height: 9px; border-radius: 100px; background: #7ece8f;"></span>
-            <div>
-              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">completed</div>
-              <div style="font-size: 12.5px; color: #a3a3a0">done, clears when seen</div>
-            </div>
+          <div class="st" style="--c: var(--done)">
+            <span class="dot"></span>
+            <div><b>completed</b><small>done, clears when seen</small></div>
           </div>
-          <div style="background: #212121; padding: 22px 24px; display: flex; align-items: center; gap: 13px">
-            <span style="width: 9px; height: 9px; border-radius: 100px; border: 1.5px solid #555553"></span>
-            <div>
-              <div style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; font-weight: 600">idle</div>
-              <div style="font-size: 12.5px; color: #a3a3a0">nothing to show</div>
-            </div>
+          <div class="st" style="--c: transparent">
+            <span class="dot ring"></span>
+            <div><b>idle</b><small>nothing to show</small></div>
           </div>
         </div>
       </div>
 
       <!-- ===== FEATURES ===== -->
-      <div id="features" style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <h2
-          style="
-            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-            font-weight: 600;
-            font-size: clamp(28px, 4vw, 44px);
-            letter-spacing: -0.025em;
-            line-height: 1.05;
-            margin: 0 0 18px;
-            max-width: 30ch;
-          "
-        >
-          A small structure, and a command for every part of it.
-        </h2>
-        <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; max-width: 58ch; margin: 0 0 56px">
+      <div id="features" class="wrap section">
+        <div class="eyebrow"><i>//</i> features</div>
+        <h2>A small structure, and a command for every part of it.</h2>
+        <p class="intro">
           Workspaces and sessions are the whole model, and there is nothing to learn beyond them. Everything they hold is also an
           object the control API can create, move, inspect, and read back. Running several coding agents means many long-lived
           sessions, each progressing on its own. A tabbed terminal loses track of them quickly. agterm doesn't.
         </p>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
-            <h3
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 19px;
-                margin: 0 0 11px;
-                letter-spacing: -0.01em;
-              "
-            >
+        <div class="features">
+          <div class="card feat">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="3.5" width="19" height="17" rx="3" stroke="#e6f7f4" stroke-width="1.6"></rect>
+                <path d="M9 3.5v17" stroke="#e6f7f4" stroke-width="1.6"></path>
+                <path d="M4.8 7.5h2" stroke="#e6f7f4" stroke-width="1.6"></path>
+                <path d="M5.8 10.5h1M5.8 13h1" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
+                <path d="M4.8 16.5h2" stroke="#e6f7f4" stroke-width="1.6"></path>
+                <rect x="11.5" y="6.5" width="7.5" height="5" rx="1.2" fill="rgba(191,231,227,.28)"></rect>
+                <rect x="11.5" y="13" width="7.5" height="4.5" rx="1.2" fill="rgba(191,231,227,.14)"></rect>
+              </svg>
+            </div>
+            <h3>
               Workspace organization
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               A vertical, two-level sidebar groups sessions under named workspaces like "work" and "personal". Drag between them,
               split into two shells, and reach any session by name, recency, or keyboard.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
-            <h3
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 19px;
-                margin: 0 0 11px;
-                letter-spacing: -0.01em;
-              "
-            >
+          <div class="card feat">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.5 7l5 5-5 5" stroke="#e6f7f4" stroke-width="1.8"></path>
+                <path d="M12.5 17h7" stroke="#e6f7f4" stroke-width="1.8"></path>
+                <circle cx="18.5" cy="6" r="2.2" fill="#9fd8d3"></circle>
+                <path d="M12.5 6h3.6" stroke="rgba(230,247,244,.62)" stroke-width="1.6" stroke-dasharray="1.6 2"></path>
+              </svg>
+            </div>
+            <h3>
               Programmatic control
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
-              A bundled CLI, <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl</span>,
+            <p>
+              A bundled CLI, <span class="mono">agtermctl</span>,
               drives almost everything over a local socket: create sessions, type into them, run overlays, move windows, or post a
               notification tied to a specific session.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
-            <h3
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 19px;
-                margin: 0 0 11px;
-                letter-spacing: -0.01em;
-              "
-            >
+          <div class="card feat">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round">
+                <circle cx="5.5" cy="5.5" r="2.6" fill="#5ea1f2"></circle>
+                <circle cx="5.5" cy="12" r="2.6" fill="#f2b45c"></circle>
+                <circle cx="5.5" cy="18.5" r="2.6" fill="#7ece8f"></circle>
+                <path d="M11 5.5h9.5" stroke="#e6f7f4" stroke-width="1.6"></path>
+                <path d="M11 12h7" stroke="#e6f7f4" stroke-width="1.6"></path>
+                <path d="M11 18.5h8.5" stroke="rgba(230,247,244,.55)" stroke-width="1.6"></path>
+              </svg>
+            </div>
+            <h3>
               Agent status at a glance
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               Each agent reports its state onto its sidebar row as a tinted glyph — active, blocked, or completed — so a screen of
               concurrent agents shows which one needs you. Wiring is automatic for Claude Code, Codex, Pi, OpenCode, Antigravity CLI, and GitHub Copilot CLI.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
-            <h3
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 19px;
-                margin: 0 0 11px;
-                letter-spacing: -0.01em;
-              "
-            >
+          <div class="card feat">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="4" width="15" height="12" rx="2.5" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></rect>
+                <path d="M10 4v12" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
+                <rect x="8.5" y="9.5" width="13" height="10" rx="2.5" fill="#2c7d79" stroke="#e6f7f4" stroke-width="1.6"></rect>
+                <path d="M11.5 13l2 1.5-2 1.5M15.5 16.5h3" stroke="#e6f7f4" stroke-width="1.5"></path>
+              </svg>
+            </div>
+            <h3>
               A surface built for flow
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               Split a session, pin companions under it, drop a scratch terminal over it, or run a program in a floating overlay
               without disturbing the session beneath. Jump anywhere with a fuzzy palette; flip through recents with Ctrl-Tab.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
-            <h3
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 19px;
-                margin: 0 0 11px;
-                letter-spacing: -0.01em;
-              "
-            >
+          <div class="card feat">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.5l8 3.5v6c0 5-3.6 8-8 9.5-4.4-1.5-8-4.5-8-9.5V6l8-3.5z" fill="rgba(230,247,244,.16)" stroke="#e6f7f4" stroke-width="1.6"></path>
+                <path d="M8.5 12l2.5 2.5 4.5-5" stroke="#e6f7f4" stroke-width="1.8"></path>
+              </svg>
+            </div>
+            <h3>
               Agents drive it too
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               An installable skill teaches Claude Code or Codex the control model and the full agtermctl command set, so an agent
               running inside agterm builds its own layout, runs overlays, and manages windows without you explaining the API.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 30px">
-            <h3
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: 19px;
-                margin: 0 0 11px;
-                letter-spacing: -0.01em;
-              "
-            >
+          <div class="card feat">
+            <div class="tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="3.5" width="19" height="14" rx="2.5" stroke="#e6f7f4" stroke-width="1.6"></rect>
+                <path d="M9 21h6M12 17.5V21" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
+                <path d="M6 8h6M6 11h3.5" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path>
+                <rect class="blink" x="11" y="10" width="3" height="4" rx="0.6" fill="#f2b45c"></rect>
+              </svg>
+            </div>
+            <h3>
               A terminal first
             </h3>
-            <p style="font-size: 15px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               With nothing scripted at all it handles everyday multi-project work: 512 bundled themes, a live-preview theme picker,
               and custom key mappings. Rebuild the layout with one of three restore modes: fresh shells, re-run captured commands,
               or primary and split processes kept alive across launches.
@@ -447,422 +1829,176 @@
         </div>
       </div>
 
-      <div style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <h2
-          style="
-            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-            font-weight: 600;
-            font-size: clamp(28px, 4vw, 44px);
-            letter-spacing: -0.025em;
-            line-height: 1.05;
-            margin: 0 0 18px;
-            max-width: 30ch;
-          "
-        >
-          Close the app, keep the work.
-        </h2>
-        <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; max-width: 60ch; margin: 0 0 44px">
+      <!-- ===== SESSIONS THAT SURVIVE ===== -->
+      <div class="wrap section">
+        <div class="eyebrow"><i>//</i> sessions that survive</div>
+        <h2>Close the app, keep the work.</h2>
+        <p class="intro">
           A pane's process does not have to live inside agterm. Live sessions keep it running while the app restarts, the same
           sessions can be opened from another Mac, and a Linux host can run them for you.
         </p>
 
         <div class="survive-grid">
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 36px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                "
-                >live</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 19px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surv">
+            <div class="head-row">
+              <span class="chip">live</span>
+              <h3>
                 Live sessions
               </h3>
             </div>
-            <p style="font-size: 15px; line-height: 1.65; color: #a3a3a0; margin: 0">
+            <p>
               Quit, update, or relaunch agterm while your primary and split panes keep running, an agent mid-turn included. The
               next launch reattaches to those processes with their text and TUI state. Choose it under Settings ▸ General ▸ Restore
-              sessions; it takes effect after restarting agterm and needs zsh or fish as the macOS login shell or as the ghostty <code style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 0.92em">command</code>.
-              <a href="/docs#restore" style="color: #6ea6ee">Restore modes</a>
+              sessions; it takes effect after restarting agterm and needs zsh or fish as the macOS login shell or as the ghostty <code>command</code>.
+              <a href="/docs#restore">Restore modes</a>
             </p>
           </div>
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 36px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                "
-                >ssh</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 19px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surv">
+            <div class="head-row">
+              <span class="chip">ssh</span>
+              <h3>
                 Remote sessions
               </h3>
             </div>
-            <p style="font-size: 15px; line-height: 1.65; color: #a3a3a0; margin: 0">
+            <p>
               Open a session running on another Mac as a row in this sidebar, split included, with
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl zmx attach HOST ID</span>.
+              <span class="mono">agtermctl zmx attach HOST ID</span>.
               Its status glyph, notifications, HUD and title-bar context follow it here, and its panes take this Mac's size. The
               other Mac runs agterm in Live sessions mode and is reached over key-based ssh. A Linux host can run your sessions
               too: under agterm-server every shell keeps running when the Mac sleeps, the network drops or the window closes, and
               a remote window on the Mac shows them with splits, companions, the scratch, overlays, asks, pages and agent status.
-              <a href="/docs#remote-sessions" style="color: #6ea6ee">Remote sessions</a> ·
-              <a href="/docs#remote-server" style="color: #6ea6ee">Remote server</a>
+              <a href="/docs#remote-sessions">Remote sessions</a> ·
+              <a href="/docs#remote-server">Remote server</a>
             </p>
           </div>
         </div>
       </div>
 
       <!-- ===== SURFACES ===== -->
-      <div style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <h2
-          style="
-            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-            font-weight: 600;
-            font-size: clamp(28px, 4vw, 44px);
-            letter-spacing: -0.025em;
-            line-height: 1.05;
-            margin: 0 0 18px;
-            max-width: 30ch;
-          "
-        >
-          One session, many surfaces.
-        </h2>
-        <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; max-width: 60ch; margin: 0 0 44px">
+      <div class="wrap section">
+        <div class="eyebrow"><i>//</i> surfaces</div>
+        <h2>One session, many surfaces.</h2>
+        <p class="intro">
           A session is never just one shell. Split it, pin companions under it, drop a terminal over it, or float a program on top
           — every extra surface is always a keystroke away and stays alive when hidden, so nothing you started ever gets lost.
         </p>
 
         <div class="surfaces-grid">
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                "
-                >⌘D</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 17px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surf">
+            <div class="head-row">
+              <span class="key">⌘D</span>
+              <h3>
                 Split panes
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               Two shells side by side or top and bottom in one session. Run the agent in one pane and watch logs in the other;
               the inactive pane dims toward the background so the focused one is always obvious.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                "
-                >⌘J</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 17px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surf">
+            <div class="head-row">
+              <span class="key">⌘J</span>
+              <h3>
                 Scratch terminal
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               A per-session third shell that covers the session full-screen. Opens in its directory, always available, and just
               hidden — toggle it back and the same shell is waiting.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                "
-                >⌃`</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 17px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surf">
+            <div class="head-row">
+              <span class="key">⌃`</span>
+              <h3>
                 Quick terminal
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               One scratch shell for the whole app, in a floating panel at 90% of whichever screen has focus. Give it a
               system-wide hotkey and it drops onto the Space you are on from any application, opening in the active session's
               directory — dismiss it with the same key or by clicking away.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 12.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                  line-height: 1;
-                "
-                >⧉</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 17px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surf">
+            <div class="head-row">
+              <span class="key">⧉</span>
+              <h3>
                 Overlays
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               Run any program full-screen, in a centered floating panel, or over a single split pane, without disturbing the
               shell beneath. When it exits, the overlay vanishes and the session is exactly as you left it.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 12.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                  line-height: 1;
-                "
-                >▦</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 17px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surf">
+            <div class="head-row">
+              <span class="key">▦</span>
+              <h3>
                 Dashboard
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               Watch up to nine sessions' live output in one view-only grid, overlaid on the window. Arrow keys move a highlight,
               Enter jumps into a session, Esc closes. Driven from the control API with
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl dashboard</span>.
+              <span class="mono">agtermctl dashboard</span>.
             </p>
           </div>
 
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 26px">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 12.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                  line-height: 1;
-                "
-                >↳</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 17px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
+          <div class="card surf">
+            <div class="head-row">
+              <span class="key">↳</span>
+              <h3>
                 Companions
               </h3>
             </div>
-            <p style="font-size: 14.5px; line-height: 1.6; color: #a3a3a0; margin: 0">
+            <p>
               Pin a log tail, a watcher, a second shell or an HTML page under a session in the sidebar. Companions move, fold and
               close with it; Duplicate as Companion copies its split layout and reruns each pane's program. Remote sessions too.
             </p>
           </div>
 
-        <!-- windows callout: shares row 2 with the Dashboard and Companions cards -->
-        <div
-          class="surfaces-wide"
-          style="
-            background: #303030;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 8px;
-            display: grid;
-            align-items: center;
-          "
-        >
-          <div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px">
-              <span
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11.5px;
-                  color: #e8e8e6;
-                  border: 1px solid rgba(255, 255, 255, 0.16);
-                  background: rgba(255, 255, 255, 0.04);
-                  padding: 3px 8px;
-                  border-radius: 6px;
-                "
-                >⌥⌘N</span
-              >
-              <h3
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: 19px;
-                  margin: 0;
-                  letter-spacing: -0.01em;
-                "
-              >
-                Windows keep contexts apart
-              </h3>
+          <div class="card surfaces-wide">
+            <div>
+              <div class="head-row">
+                <span class="key">⌥⌘N</span>
+                <h3>
+                  Windows keep contexts apart
+                </h3>
+              </div>
+              <p>
+                A window is a top-level bundle of workspaces and sessions, each in its own on-screen macOS window. Keep a library of
+                them — "work" on one screen, "personal" on another — and open one per display. The set open at quit reopens next
+                launch, frames restored.
+              </p>
             </div>
-            <p style="font-size: 15px; line-height: 1.65; color: #a3a3a0; margin: 0">
-              A window is a top-level bundle of workspaces and sessions, each in its own on-screen macOS window. Keep a library of
-              them — "work" on one screen, "personal" on another — and open one per display. The set open at quit reopens next
-              launch, frames restored.
-            </p>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 12px">
-            <div style="border: 1px solid rgba(110, 166, 238, 0.35); background: #212121; border-radius: 8px; overflow: hidden">
-              <div
-                style="
-                  display: flex;
-                  align-items: center;
-                  gap: 7px;
-                  padding: 9px 12px;
-                  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-                "
-              >
-                <span
-                  style="
-                    
-                    font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                    font-size: 11.5px;
-                    color: var(--accent, #6ea6ee);
-                  "
-                  >work</span
-                >
+            <div class="wins">
+              <div class="win on">
+                <div class="win-bar">
+                  <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+                  <span class="win-name">work</span>
+                </div>
+                <div class="win-body">
+                  ▸ agterm &nbsp;·&nbsp; radio-t &nbsp;·&nbsp; go-pkgz
+                </div>
               </div>
-              <div
-                style="
-                  padding: 10px 12px;
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11px;
-                  color: #8e8e8a;
-                  line-height: 1.7;
-                "
-              >
-                ▸ agterm &nbsp;·&nbsp; radio-t &nbsp;·&nbsp; go-pkgz
-              </div>
-            </div>
-            <div style="border: 1px solid rgba(255, 255, 255, 0.1); background: #212121; border-radius: 8px; overflow: hidden">
-              <div
-                style="
-                  display: flex;
-                  align-items: center;
-                  gap: 7px;
-                  padding: 9px 12px;
-                  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-                "
-              >
-                <span
-                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 11.5px; color: #a3a3a0"
-                  >personal</span
-                >
-              </div>
-              <div
-                style="
-                  padding: 10px 12px;
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-size: 11px;
-                  color: #8e8e8a;
-                  line-height: 1.7;
-                "
-              >
-                ▸ dotfiles &nbsp;·&nbsp; notes &nbsp;·&nbsp; scratch
+              <div class="win off">
+                <div class="win-bar">
+                  <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+                  <span class="win-name">personal</span>
+                </div>
+                <div class="win-body">
+                  ▸ dotfiles &nbsp;·&nbsp; notes &nbsp;·&nbsp; scratch
+                </div>
               </div>
             </div>
           </div>
-        </div>
         </div>
       </div>
 
@@ -916,7 +2052,7 @@
             <button type="button" class="shot-open" aria-label="Enlarge: The yazi file manager in a floating overlay over the active session">
               <img src="/assets/screenshot-floating-overlay.webp" alt="The yazi file manager in a floating overlay over the active session" width="1187" height="696" loading="lazy" decoding="async" />
             </button>
-            <figcaption><span class="shot-tag">overlay</span> The yazi file manager in a floating panel over the active session, from one <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #d0d0cd">command</span> line in <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #d0d0cd">keymap.conf</span>. <a href="/docs#extend" style="color: #6ea6ee">Extend agterm</a></figcaption>
+            <figcaption><span class="shot-tag">overlay</span> The yazi file manager in a floating panel over the active session, from one <span class="mono">command</span> line in <span class="mono">keymap.conf</span>. <a href="/docs#extend">Extend agterm</a></figcaption>
           </figure>
           <figure class="shot">
             <button type="button" class="shot-open" aria-label="Enlarge: Fuzzy session palette for jumping to any session by name">
@@ -1052,493 +2188,281 @@
       </section>
 
       <!-- ===== GENERAL-PURPOSE ===== -->
-      <div style="max-width: 1140px; margin: 0 auto; padding: 80px 28px 40px">
-        <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 48px 40px">
-          <div style="display: grid; grid-template-columns: 1fr; gap: 36px">
-            <div style="max-width: 64ch">
-              <h2
-                style="
-                  font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                  font-weight: 600;
-                  font-size: clamp(26px, 3.8vw, 40px);
-                  letter-spacing: -0.025em;
-                  line-height: 1.06;
-                  margin: 0 0 18px;
-                "
-              >
-                A genuinely good terminal, first.
-              </h2>
-              <p style="font-size: 18px; line-height: 1.6; color: #b4b4b0; margin: 0">
-                None of this is limited to agents. agterm is built on Ghostty's engine, the
-                same fast, GPU-accelerated rendering and VT parsing, and handles everyday multi-project work with nothing scripted
-                at all. The workspaces, palettes, and keyboard-first navigation help just as much whether you're running coding
-                agents or juggling a dozen shells.
+      <div class="wrap section">
+        <div class="panel">
+          <div class="panel-text">
+            <div class="eyebrow warm"><i>//</i> not just for agents</div>
+            <h2>A genuinely good terminal, first.</h2>
+            <p>
+              None of this is limited to agents. agterm is built on Ghostty's engine, the
+              same fast, GPU-accelerated rendering and VT parsing, and handles everyday multi-project work with nothing scripted
+              at all. The workspaces, palettes, and keyboard-first navigation help just as much whether you're running coding
+              agents or juggling a dozen shells.
+            </p>
+          </div>
+          <div class="minis">
+            <div class="mini">
+              <div class="mt">
+                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.2" stroke="#9fd8d3" stroke-width="1.4"></circle><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="#9fd8d3"></path></svg>
+                512 bundled themes
+              </div>
+              <p>
+                A live-preview picker applies each theme as you browse — Enter commits, Esc reverts.
               </p>
             </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
-                <div
-                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
-                >
-                  512 bundled themes
-                </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                  A live-preview picker applies each theme as you browse — Enter commits, Esc reverts.
-                </p>
+            <div class="mini">
+              <div class="mt">
+                <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="3.5" width="13" height="9" rx="2" stroke="#9fd8d3" stroke-width="1.4"></rect><path d="M4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5 9.5h6" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round"></path></svg>
+                Fully rebindable
               </div>
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
-                <div
-                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
-                >
-                  Fully rebindable
-                </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                  Every action has a shortcut, and a kitty-flavored keymap.conf rebinds any of them.
-                </p>
+              <p>
+                Every action has a shortcut, and a kitty-flavored keymap.conf rebinds any of them.
+              </p>
+            </div>
+            <div class="mini">
+              <div class="mt">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round"></path><path d="M2.5 2.5v2.8h2.8" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8 5.5V8l1.8 1.2" stroke="#9fd8d3" stroke-width="1.4" stroke-linecap="round"></path></svg>
+                Session persistence
               </div>
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
-                <div
-                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
-                >
-                  Session persistence
-                </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                  Tree, names, directories, splits, and windows all restore on the next launch.
-                </p>
+              <p>
+                Tree, names, directories, splits, and windows all restore on the next launch.
+              </p>
+            </div>
+            <div class="mini">
+              <div class="mt">
+                <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="#9fd8d3" stroke-width="1.4"></rect><path d="M8 2.5v11" stroke="#9fd8d3" stroke-width="1.4"></path><circle cx="11.2" cy="7.2" r="1.6" stroke="#9fd8d3" stroke-width="1.2"></circle></svg>
+                Splits, search &amp; scratch
               </div>
-              <div style="border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 20px; background: #212121">
-                <div
-                  style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #e8e8e6; margin-bottom: 7px"
-                >
-                  Splits, search &amp; scratch
-                </div>
-                <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                  Two shells side by side or top and bottom, in-terminal find, and a scratch overlay on any session.
-                </p>
-              </div>
+              <p>
+                Two shells side by side or top and bottom, in-terminal find, and a scratch overlay on any session.
+              </p>
             </div>
           </div>
         </div>
       </div>
 
       <!-- ===== SCRIPTING ===== -->
-      <div id="scripting" style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <div style="display: grid; grid-template-columns: 1fr; gap: 44px">
-          <div style="max-width: 60ch">
-            <h2
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-weight: 600;
-                font-size: clamp(28px, 4vw, 44px);
-                letter-spacing: -0.025em;
-                line-height: 1.05;
-                margin: 0 0 18px;
-              "
-            >
-              Every ability, scriptable.
-            </h2>
-            <p style="font-size: 18px; line-height: 1.55; color: #b4b4b0; margin: 0">
-              Almost everything you can do in agterm by hand,
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl</span> can do over a
-              local socket — no hidden UI-only actions. That turns the terminal into something you program around your own flow: a
-              script or an agent builds and steers its own layout, and you extend the app's behavior without ever touching its
-              source. What people have built on it lives in the
-              <a href="https://github.com/umputun/agterm/tree/master/cookbook" style="color: #6ea6ee">cookbook</a>: complete
-              workflows, each a directory with a README and its scripts, written to be copied into your own setup and edited.
+      <div id="scripting" class="wrap section">
+        <div class="script-head">
+          <div class="eyebrow"><i>//</i> agtermctl</div>
+          <h2>Every ability, scriptable.</h2>
+          <p>
+            Almost everything you can do in agterm by hand,
+            <span class="mono">agtermctl</span> can do over a
+            local socket — no hidden UI-only actions. That turns the terminal into something you program around your own flow: a
+            script or an agent builds and steers its own layout, and you extend the app's behavior without ever touching its
+            source. What people have built on it lives in the
+            <a href="https://github.com/umputun/agterm/tree/master/cookbook">cookbook</a>: complete
+            workflows, each a directory with a README and its scripts, written to be copied into your own setup and edited.
+          </p>
+        </div>
+
+        <div class="cap-grid">
+          <div class="cap">
+            <div class="ct">
+              Sessions &amp; workspaces
+            </div>
+            <p>
+              Create, rename, move, reorder, flag, focus, and step between them.
             </p>
           </div>
-
-          <div
-            class="cap-grid"
-            style="
-              display: grid;
-              gap: 1px;
-              background: rgba(255, 255, 255, 0.07);
-              border: 1px solid rgba(255, 255, 255, 0.07);
-              border-radius: 8px;
-              overflow: hidden;
-            "
-          >
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Sessions &amp; workspaces
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Create, rename, move, reorder, flag, focus, and step between them.
-              </p>
+          <div class="cap">
+            <div class="ct">
+              Input &amp; selection
             </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Input &amp; selection
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Type real keystrokes, run programs as the process, read a session's selection.
-              </p>
-            </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Overlays &amp; splits
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Open full or floating overlays, block on their exit status, split and scratch.
-              </p>
-            </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Windows &amp; layout
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                List, open, rename, and target specific named windows and their trees.
-              </p>
-            </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Search, quick &amp; theme
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Drive in-terminal search, the quick terminal, font size, and the sidebar mode.
-              </p>
-            </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Status &amp; notify
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Set a session's agent status and post desktop notifications tied to it.
-              </p>
-            </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Capture output
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Read back the visible content or scrollback of any session or pane — feed it straight to a script or agent.
-              </p>
-            </div>
-            <div style="background: #212121; padding: 22px 24px">
-              <div
-                style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13.5px; color: #e8e8e6; margin-bottom: 8px"
-              >
-                Reload config live
-              </div>
-              <p style="font-size: 13.5px; line-height: 1.55; color: #a3a3a0; margin: 0">
-                Apply keymap.conf, hooks.conf and ghostty.conf changes on the fly — no restart needed.
-              </p>
-            </div>
+            <p>
+              Type real keystrokes, run programs as the process, read a session's selection.
+            </p>
           </div>
-
-          <div style="background: #212121; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; overflow: hidden">
-            <div
-              style="
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                padding: 13px 18px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-                background: rgba(255, 255, 255, 0.02);
-              "
-            >
-              <span style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 12px; color: #8e8e8a"
-                >build a layout from a script</span
-              >
+          <div class="cap">
+            <div class="ct">
+              Overlays &amp; splits
             </div>
-            <pre
-              style="
-                margin: 0;
-                padding: 24px 26px;
-                overflow-x: auto;
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-size: 14px;
-                line-height: 1.85;
-                color: #e8e8e6;
-              "
-            ><span style="color:#8e8e8a;"># create a workspace and open a session in it</span>
-<span style="color:var(--accent,#6ea6ee);">ws</span>=$(agtermctl workspace new work)
-agtermctl session new --workspace <span style="color:#f2b45c;">"$ws"</span> --cwd ~/src/agterm
-
-<span style="color:#8e8e8a;"># inject a command into a session by id prefix</span>
-agtermctl session type --target 9f3c <span style="color:#f2b45c;">$'make test\n'</span>
-
-<span style="color:#8e8e8a;"># run a diff review in a floating overlay, block for its status</span>
-agtermctl session overlay open <span style="color:#f2b45c;">"revdiff HEAD~3"</span> --block
-
-<span style="color:#8e8e8a;"># flag this session for your attention when it finishes</span>
-agtermctl session status completed --auto-reset \
-  --target <span style="color:#5ea1f2;">"$AGTERM_SESSION_ID"</span></pre>
+            <p>
+              Open full or floating overlays, block on their exit status, split and scratch.
+            </p>
           </div>
-          <p style="font-size: 16px; line-height: 1.6; color: #a3a3a0; margin: 0; max-width: 64ch">
-            Bind any of it to a key or the action palette through
-            <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #d0d0cd">keymap.conf</span> — with the focused
-            session's directory and selection passed in as tokens. Between the socket and custom commands, you shape the terminal
-            around <em style="color: #d0d0cd; font-style: normal">your</em> workflow instead of adapting to the app's.
-          </p>
-          <a
-            href="/docs#agtermctl"
-            style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 14px; color: #6ea6ee; justify-self: start"
-            class="hv4"
-            >full agtermctl reference →</a
-          >
+          <div class="cap">
+            <div class="ct">
+              Windows &amp; layout
+            </div>
+            <p>
+              List, open, rename, and target specific named windows and their trees.
+            </p>
+          </div>
+          <div class="cap">
+            <div class="ct">
+              Search, quick &amp; theme
+            </div>
+            <p>
+              Drive in-terminal search, the quick terminal, font size, and the sidebar mode.
+            </p>
+          </div>
+          <div class="cap">
+            <div class="ct">
+              Status &amp; notify
+            </div>
+            <p>
+              Set a session's agent status and post desktop notifications tied to it.
+            </p>
+          </div>
+          <div class="cap">
+            <div class="ct">
+              Capture output
+            </div>
+            <p>
+              Read back the visible content or scrollback of any session or pane — feed it straight to a script or agent.
+            </p>
+          </div>
+          <div class="cap">
+            <div class="ct">
+              Reload config live
+            </div>
+            <p>
+              Apply keymap.conf, hooks.conf and ghostty.conf changes on the fly — no restart needed.
+            </p>
+          </div>
         </div>
+
+        <div class="term">
+          <div class="term-bar">
+            <span class="tl r"></span>
+            <span class="tl y"></span>
+            <span class="tl g"></span>
+            <span class="term-title">build a layout from a script</span>
+          </div>
+          <pre><span class="cm"># create a workspace and open a session in it</span>
+<span class="vr">ws</span>=$(<span class="cl">agtermctl</span> workspace new work)
+<span class="cl">agtermctl</span> session new <span class="fl">--workspace</span> <span class="sq">"$ws"</span> <span class="fl">--cwd</span> ~/src/agterm
+
+<span class="cm"># inject a command into a session by id prefix</span>
+<span class="cl">agtermctl</span> session type <span class="fl">--target</span> 9f3c <span class="sq">$'make test\n'</span>
+
+<span class="cm"># run a diff review in a floating overlay, block for its status</span>
+<span class="cl">agtermctl</span> session overlay open <span class="sq">"revdiff HEAD~3"</span> <span class="fl">--block</span>
+
+<span class="cm"># flag this session for your attention when it finishes</span>
+<span class="cl">agtermctl</span> session status completed <span class="fl">--auto-reset</span> \
+  <span class="fl">--target</span> <span class="ev">"$AGTERM_SESSION_ID"</span></pre>
+        </div>
+        <p class="after">
+          Bind any of it to a key or the action palette through
+          <span class="mono">keymap.conf</span> — with the focused
+          session's directory and selection passed in as tokens. Between the socket and custom commands, you shape the terminal
+          around <em>your</em> workflow instead of adapting to the app's.
+        </p>
+        <a href="/docs#agtermctl" class="arrow-link">full agtermctl reference →</a>
       </div>
 
       <!-- ===== INSTALL ===== -->
-      <div id="install" style="max-width: 1140px; margin: 0 auto; padding: 100px 28px 40px">
-        <h2
-          style="
-            font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-            font-weight: 600;
-            font-size: clamp(28px, 4vw, 44px);
-            letter-spacing: -0.025em;
-            line-height: 1.05;
-            margin: 0 0 44px;
-          "
-        >
-          Get agterm.
-        </h2>
+      <div id="install" class="wrap section">
+        <div class="eyebrow"><i>//</i> install</div>
+        <h2 style="margin-bottom: 48px">Get agterm.</h2>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 28px">
-            <div
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-size: 13px;
-                color: var(--accent, #6ea6ee);
-                margin-bottom: 14px;
-              "
-            >
+        <div class="inst">
+          <div class="card">
+            <div class="inst-h">
+              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h9v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" stroke="#e6f7f4" stroke-width="1.5"></path><path d="M13 9h1.5a2 2 0 0 1 0 4H13" stroke="#e6f7f4" stroke-width="1.5"></path><path d="M4 6.5c0-2 1.5-3.5 3.5-3 .8-1.2 3-1.2 3.8 0 1.4-.2 2.2.9 1.7 3" stroke="rgba(230,247,244,.62)" stroke-width="1.5"></path></svg></span>
               Homebrew
             </div>
-            <div
-              style="
-                background: #272727;
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 8px;
-                padding: 14px 16px;
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-size: 13.5px;
-                color: #e8e8e6;
-                overflow-x: auto;
-              "
-            >
-              <span style="color: var(--accent, #6ea6ee)">$ </span>brew install --cask umputun/apps/agterm
-            </div>
-            <p style="font-size: 14px; line-height: 1.6; color: #a3a3a0; margin: 16px 0 0">
+            <div class="shell"><span class="p">$ </span>brew install --cask umputun/apps/agterm</div>
+            <p class="n">
               The cask also installs the
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agtermctl</span> CLI, so cask users
+              <span class="mono">agtermctl</span> CLI, so cask users
               shouldn't run the in-app installer too.
             </p>
           </div>
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 28px">
-            <div
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-size: 13px;
-                color: var(--accent, #6ea6ee);
-                margin-bottom: 14px;
-              "
-            >
+          <div class="card">
+            <div class="inst-h">
+              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5M6 9l4 4 4-4" stroke="#e6f7f4" stroke-width="1.6"></path><path d="M3.5 13.5v1.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-1.5" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path></svg></span>
               Direct download
             </div>
-            <p style="font-size: 14px; line-height: 1.6; color: #a3a3a0; margin: 0 0 16px">
-              Grab the latest <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">.dmg</span> from
+            <p class="n0">
+              Grab the latest <span class="mono">.dmg</span> from
               releases, open it, and drag
-              <span style="font-family: &quot;JetBrains Mono&quot;, monospace; color: #e8e8e6">agterm.app</span> into
+              <span class="mono">agterm.app</span> into
               /Applications.
             </p>
-            <a
-              href="https://github.com/umputun/agterm/releases"
-              style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 13px; color: #6ea6ee"
-              class="hv4"
-              >releases page →</a
-            >
+            <a href="https://github.com/umputun/agterm/releases" class="arrow-link">releases page →</a>
           </div>
-          <div style="background: #303030; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 28px">
-            <div
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-size: 13px;
-                color: var(--accent, #6ea6ee);
-                margin-bottom: 14px;
-              "
-            >
+          <div class="card">
+            <div class="inst-h">
+              <span class="tile"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4" stroke="#e6f7f4" stroke-width="1.6"></path><path d="M11.2 4.5l-2.4 11" stroke="rgba(230,247,244,.62)" stroke-width="1.6"></path></svg></span>
               Build from source
             </div>
-            <div
-              style="
-                background: #272727;
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 8px;
-                padding: 14px 16px;
-                font-family: &quot;JetBrains Mono&quot;, monospace;
-                font-size: 13.5px;
-                color: #e8e8e6;
-                line-height: 1.8;
-                overflow-x: auto;
-              "
-            >
-              <span style="color: var(--accent, #6ea6ee)">$ </span>scripts/setup.sh<br /><span
-                style="color: var(--accent, #6ea6ee)"
-                >$ </span
-              >scripts/run.sh
-            </div>
-            <p style="font-size: 14px; line-height: 1.6; color: #a3a3a0; margin: 16px 0 0">
+            <div class="shell"><span class="p">$ </span>scripts/setup.sh<br /><span class="p">$ </span>scripts/run.sh</div>
+            <p class="n">
               Requires Xcode 26, xcodegen, and Homebrew. See the
-              <a href="/docs#install-source" style="color: #6ea6ee">source build requirements</a> for supported macOS versions.
+              <a href="/docs#install-source">source build requirements</a> for supported macOS versions.
             </p>
           </div>
         </div>
-        <p style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-size: 12.5px; color: #8e8e8a; margin: 28px 0 0">
+        <p class="fine">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5l5.5 2.4v3.9c0 3.3-2.4 5.4-5.5 6.7-3.1-1.3-5.5-3.4-5.5-6.7V3.9z" stroke="#7ece8f" stroke-width="1.3" stroke-linejoin="round"></path><path d="M5.6 8l1.7 1.7 3.2-3.4" stroke="#7ece8f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
           Signed and notarized for Apple Silicon (arm64) Macs on macOS 14+ — opens without any Gatekeeper workaround.
         </p>
       </div>
 
       <!-- ===== CTA ===== -->
-      <div style="max-width: 1140px; margin: 0 auto; padding: 80px 28px 60px">
-        <div
-          style="
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            background: #303030;
-            border-radius: 8px;
-            padding: 56px 40px;
-            text-align: center;
-          "
-        >
-          <h2
-            style="
-              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-              font-weight: 600;
-              font-size: clamp(26px, 3.6vw, 40px);
-              letter-spacing: -0.025em;
-              margin: 0 0 16px;
-            "
-          >
+      <div class="wrap section">
+        <div class="cta">
+          <h2>
             A terminal you can pick up and drive.
           </h2>
-          <p style="font-size: 17px; color: #b4b4b0; max-width: 48ch; margin: 0 auto 32px; line-height: 1.55">
+          <p>
             Open source. Native. Built on Ghostty's terminal engine.
           </p>
-          <div style="display: flex; gap: 14px; justify-content: center; flex-wrap: wrap">
-            <a
-              href="https://github.com/umputun/agterm"
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-size: 15px;
-                font-weight: 600;
-                color: #272727;
-                background: var(--accent, #6ea6ee);
-                padding: 14px 24px;
-                border-radius: 8px;
-              "
-              class="hv5"
-              >View on GitHub ↗</a
-            >
-            <a
-              href="/docs"
-              style="
-                font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-                font-size: 15px;
-                font-weight: 600;
-                color: #e8e8e6;
-                border: 1px solid rgba(255, 255, 255, 0.18);
-                padding: 14px 24px;
-                border-radius: 8px;
-              "
-              class="hv6"
-              >Read the docs</a
-            >
+          <div class="btns">
+            <a href="https://github.com/umputun/agterm" class="btn pri">View on GitHub ↗</a>
+            <a href="/docs" class="btn sec">Read the docs</a>
           </div>
         </div>
       </div>
 
       <!-- ===== FOOTER ===== -->
-      <div style="border-top: 1px solid rgba(255, 255, 255, 0.07); background: #1f1f1f">
-        <div
-          style="
-            max-width: 1140px;
-            margin: 0 auto;
-            padding: 44px 28px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 28px;
-            justify-content: space-between;
-            align-items: flex-start;
-          "
-        >
-          <div style="max-width: 34ch">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px">
-              <svg width="24" height="24" viewBox="0 0 100 100" fill="none" style="display: block; border-radius: 22%">
+      <div class="foot">
+        <div class="wrap foot-top">
+          <div class="foot-about">
+            <div class="brand">
+              <svg width="24" height="24" viewBox="0 0 100 100" fill="none">
                 <rect width="100" height="100" rx="24" fill="#1e40d8"></rect>
                 <rect x="26" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
                 <rect x="54" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
                 <rect x="26" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
                 <rect x="54" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
               </svg>
-              <span style="font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; font-weight: 600; font-size: 15px">agterm</span>
+              <span>agterm</span>
             </div>
-            <p style="font-size: 13.5px; color: #8e8e8a; line-height: 1.6; margin: 0">
+            <p>
               Terminal for agentic flow. Embeds libghostty, the terminal engine from
-              <a href="https://ghostty.org" style="color: #a3a3a0" class="hv4">Ghostty</a> (MIT).
+              <a href="https://ghostty.org">Ghostty</a> (MIT).
             </p>
           </div>
-          <div
-            style="
-              display: flex;
-              gap: 56px;
-              flex-wrap: wrap;
-              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-              font-size: 13.5px;
-            "
-          >
-            <div style="display: flex; flex-direction: column; gap: 11px">
-              <span style="color: #8e8e8a; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Product</span>
-              <a href="#features" style="color: #a3a3a0" class="hv7">Features</a>
-              <a href="#scripting" style="color: #a3a3a0" class="hv7">Scripting</a>
-              <a href="#install" style="color: #a3a3a0" class="hv7">Install</a>
+          <div class="foot-cols">
+            <div class="foot-col">
+              <span>Product</span>
+              <a href="#features">Features</a>
+              <a href="#scripting">Scripting</a>
+              <a href="#install">Install</a>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 11px">
-              <span style="color: #8e8e8a; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Docs</span>
-              <a href="/docs#install" style="color: #a3a3a0" class="hv7">Getting started</a>
-              <a href="/docs#agtermctl" style="color: #a3a3a0" class="hv7">agtermctl</a>
-              <a href="/docs#keymap" style="color: #a3a3a0" class="hv7">Keymap</a>
+            <div class="foot-col">
+              <span>Docs</span>
+              <a href="/docs#install">Getting started</a>
+              <a href="/docs#agtermctl">agtermctl</a>
+              <a href="/docs#keymap">Keymap</a>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 11px">
-              <span style="color: #8e8e8a; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase">Project</span>
-              <a href="https://github.com/umputun/agterm" style="color: #a3a3a0" class="hv7">GitHub</a>
-              <a href="https://github.com/umputun/agterm/issues" style="color: #a3a3a0" class="hv7">Issues</a>
-              <a href="https://github.com/umputun/agterm/discussions" style="color: #a3a3a0" class="hv7">Discussions</a>
+            <div class="foot-col">
+              <span>Project</span>
+              <a href="https://github.com/umputun/agterm">GitHub</a>
+              <a href="https://github.com/umputun/agterm/issues">Issues</a>
+              <a href="https://github.com/umputun/agterm/discussions">Discussions</a>
             </div>
           </div>
         </div>
-        <div style="max-width: 1140px; margin: 0 auto; padding: 0 28px 44px">
-          <div
-            style="
-              border-top: 1px solid rgba(255, 255, 255, 0.05);
-              padding-top: 20px;
-              font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif;
-              font-size: 12px;
-              color: #8e8e8a;
-              display: flex;
-              flex-wrap: wrap;
-              gap: 8px;
-              justify-content: space-between;
-            "
-          >
+        <div class="wrap foot-bottom">
+          <div>
             <span>agterm.com · terminal for agentic flow</span
-            ><span>by <a href="https://github.com/umputun" style="color: #8e8e8a" class="hv4">Umputun</a></span>
+            ><span>by <a href="https://github.com/umputun">Umputun</a></span>
           </div>
         </div>
       </div>
@@ -1669,10 +2593,10 @@ agtermctl session status completed --auto-reset \
     <script>
       function cp(b) {
         navigator.clipboard.writeText("brew install --cask umputun/apps/agterm").then(function () {
-          var t = b.textContent;
           b.textContent = "copied";
-          setTimeout(function () {
-            b.textContent = t;
+          clearTimeout(b.resetTimer);
+          b.resetTimer = setTimeout(function () {
+            b.textContent = "copy";
           }, 1600);
         });
       }
