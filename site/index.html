@@ -482,7 +482,7 @@
       }
       .facts {
         font-size: 13px;
-        color: var(--fg4);
+        color: var(--fg3);
         margin: 0 0 56px;
         letter-spacing: 0.01em;
       }
@@ -1237,7 +1237,7 @@
         tab-size: 2;
       }
       .term .cm {
-        color: var(--fg4);
+        color: var(--fg3);
       }
       .term .vr {
         color: var(--teal);
@@ -1606,7 +1606,7 @@
     </style>
   </head>
   <body>
-    <div id="agterm-root" class="page">
+    <div id="top" class="page">
       <!-- ===== NAV ===== -->
       <div class="nav">
         <div class="site-nav-bar">
@@ -1643,7 +1643,7 @@
       </div>
 
       <!-- ===== HERO ===== -->
-      <div id="top" class="wrap hero">
+      <div class="wrap hero">
         <div><span class="badge">native macOS · libghostty</span></div>
         <h1>A simply good terminal. <span class="l2">Full control API.</span></h1>
         <p class="lede">
@@ -2593,10 +2593,10 @@
     <script>
       function cp(b) {
         navigator.clipboard.writeText("brew install --cask umputun/apps/agterm").then(function () {
-          var t = b.textContent;
           b.textContent = "copied";
-          setTimeout(function () {
-            b.textContent = t;
+          clearTimeout(b.resetTimer);
+          b.resetTimer = setTimeout(function () {
+            b.textContent = "copy";
           }, 1600);
         });
       }
