@@ -50,7 +50,7 @@ extension ServerActions {
 
     /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on a fresh listing.
     func mayHoldQuestion(pane: UUID) -> Bool {
-        mayHold(pane: pane, listed: try? panes.runner.list())
+        phonePaired() && mayHold(pane: pane, listed: try? panes.runner.list())
     }
 
     /// mayHold judges `pane` on `listed`; an unreadable listing counts as attached.

@@ -86,6 +86,7 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     private var storedKillCleansStaleSocket = false
     private var storedTypeFails = false
     private var storedListFails = false
+    private var storedListCalls = 0
     private var storedConfirmedKills: [(name: String, force: Bool)] = []
     private var storedKillOutcome = ZmxKillOutcome.killed
     private var storedOnCreate: (@Sendable (PaneLaunch) -> Void)?
@@ -132,6 +133,7 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
         get { lock.withLock { storedListFails } }
         set { lock.withLock { storedListFails = newValue } }
     }
+    var listCalls: Int { lock.withLock { storedListCalls } }
     var confirmedKills: [(name: String, force: Bool)] { lock.withLock { storedConfirmedKills } }
     var killOutcome: ZmxKillOutcome {
         get { lock.withLock { storedKillOutcome } }
@@ -174,6 +176,7 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     }
 
     func list() throws -> [ZmxSessionRecord] {
+        lock.withLock { storedListCalls += 1 }
         guard let records, !listFails else { throw ZmxRunnerError.failed("list failed") }
         return records
     }

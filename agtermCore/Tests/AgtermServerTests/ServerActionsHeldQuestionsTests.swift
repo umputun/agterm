@@ -39,6 +39,16 @@ struct ServerActionsHeldQuestionsTests {
         #expect(harness.actions.mayHoldQuestion(pane: session.paneIdentity) == holds)
     }
 
+    @Test func withNoPhonePairedTheDaemonsAreNotListed() throws {
+        let session = try newSession()
+        harness.actions.phonePaired = { false }
+        attached(session, clients: 0)
+        let before = harness.runner.listCalls
+
+        #expect(!harness.actions.mayHoldQuestion(pane: session.paneIdentity))
+        #expect(harness.runner.listCalls == before)
+    }
+
     @Test func aPaneTheDaemonListDoesNotNameIsNotHeld() throws {
         let session = try newSession()
         harness.actions.phonePaired = { true }
