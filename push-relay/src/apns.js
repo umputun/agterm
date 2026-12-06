@@ -16,7 +16,8 @@ export function pemBody(pem) {
 
 // Provider signs APNs requests with one cached ES256 token per isolate.
 export class Provider {
-	constructor({ keyPem, keyId, fetcher = fetch, clock = Date.now }) {
+	// the default wraps fetch because workerd refuses it called with the Provider as `this`
+	constructor({ keyPem, keyId, fetcher = (...args) => fetch(...args), clock = Date.now }) {
 		this.keyPem = keyPem;
 		this.keyId = keyId;
 		this.fetcher = fetcher;

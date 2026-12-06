@@ -127,3 +127,18 @@ test("a late ExpiredProviderToken keeps a newer cached token", async () => {
 	assert.notEqual(calls[0], calls[1]);
 	assert.equal(calls[2], calls[1]);
 });
+
+// regression: workerd's fetch throws Illegal invocation when called with another object as `this`
+test("the default fetcher calls the global fetch unbound", async (t) => {
+	const { pem } = await keyPair();
+	const original = globalThis.fetch;
+	t.after(() => {
+		globalThis.fetch = original;
+	});
+	globalThis.fetch = function () {
+		if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+		return Promise.resolve(new Response(null, { status: 200 }));
+	};
+	const p = new Provider({ keyPem: pem, keyId: "K" });
+	assert.deepEqual(await p.send(alert), { status: 200, terminal: false });
+});
