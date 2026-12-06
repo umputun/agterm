@@ -345,6 +345,29 @@ struct HostSessionsTests {
         #expect(HostSessions.questionReply(status: status, stdout: stdout) == reply)
     }
 
+    @Test func anAnswerTravelsOnStandardInputAndItsCommandNamesOnlyThePane() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: #"{"ok":true}"#, status: 0) }
+        defer { server.stop() }
+        let host = Host(name: "studio", address: "127.0.0.1", port: server.port, user: "me",
+                        hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: .mac)
+        try store.add(host)
+        let link = HostLink(host: host, keys: keys, timing: LinkTiming(sleep: sleep.sleep))
+        let sessions = HostSessions(hostID: host.id, link: link, store: store, folds: folds, sleep: sleep.sleep, alerts: .none)
+        link.start()
+        #expect(await eventually { link.state == .connected })
+        let pane = UUID()
+        let answer = PresentationAskAnswer(id: "q1", owner: 0, button: "send", text: "it's \"mine\"; echo hi", selected: [])
+
+        #expect(await sessions.answerQuestion(answer, pane: pane) == .accepted)
+
+        let command = try #require(server.seen.commands.first)
+        #expect(command.contains("question") && command.contains("answer") && command.contains("--pane-id")
+                && command.contains(pane.uuidString))
+        #expect(!command.contains("mine") && !command.contains("q1") && !command.contains("send"))
+        #expect(try JSONDecoder().decode(PresentationAskAnswer.self, from: server.seen.stdin) == answer)
+        link.suspend()
+    }
+
     @Test func aTappedAlertWaitsForAFreshCatalogThenLandsOnItsSession() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey], reply: Self.reply(Self.macVersion))
         defer { server.stop() }

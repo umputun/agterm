@@ -213,14 +213,12 @@ final class HostSessions {
     /// answerQuestion sends `answer` to the agent question held on `pane`; the host takes it at most once.
     func answerQuestion(_ answer: PresentationAskAnswer, pane: UUID) async -> QuestionReply {
         guard let host = store.hosts.first(where: { $0.id == hostID }) else { return .failed("This host is no longer listed.") }
-        var arguments = ["question", "answer", "--pane-id", pane.uuidString, "--question", answer.id,
-                         "--button", answer.button ?? ""]
-        if let selected = answer.selected { arguments += ["--selected=" + selected.joined(separator: ",")] }
-        if let text = answer.text { arguments += ["--text=" + text] }
-        guard let argv = try? RemoteSession.controlCommand(host: host.address, arguments: arguments) else {
+        guard let argv = try? RemoteSession.controlCommand(host: host.address,
+                                                           arguments: ["question", "answer", "--pane-id", pane.uuidString]),
+              let input = try? JSONEncoder().encode(answer) else {
             return .failed("The answer could not be sent.")
         }
-        let result = await link.run(argv)
+        let result = await link.run(argv, stdin: input)
         return Self.questionReply(status: result.status, stdout: result.stdout)
     }
 

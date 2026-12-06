@@ -1582,7 +1582,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   on agterm-server no client is attached to its daemon, and no phone has it open (`question.presence`). A pane under
   another device's lead cover counts as not shown here (`paneShown`). Otherwise `not presented`, nothing held.
   The reply's `token` keeps the call's next question on the list; a token the book never issued is refused. A phone
-  answers with `question.answer`. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
+  answers with `question.answer`, through `question answer --pane-id`, which reads the answer as JSON on stdin so its
+  text never reaches the host's argv. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
   the pane comes into view, on the Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone
   opens the pane, the session closes, the last phone is removed, the deadline passes, or the hook stops polling for
   `HeldQuestions.pollGrace`. The view checks run on each host's 2 s sweep.
