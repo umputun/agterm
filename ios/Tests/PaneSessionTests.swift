@@ -79,6 +79,17 @@ struct PaneSessionTests {
         }
     }
 
+    /// Hooks holds the harness's environment callbacks, set once the harness exists to capture it.
+    @MainActor
+    final class Hooks {
+        var run: (([String], TimeInterval) async -> (Int32, String))?
+        var attach: ((_ argv: [String], _ grid: PtyGrid, _ output: @escaping @MainActor (Data) -> Void,
+                      _ end: @escaping @MainActor (AttachEnd) -> Void) -> PaneAttach)?
+        var lookup: (() async -> CatalogLookup)?
+        var connected: (() -> Bool)?
+        var shows: ((UUID?, @escaping @MainActor (Bool) -> Void) -> Void)?
+    }
+
     @MainActor
     final class Harness {
         let transport = Transport()
@@ -112,29 +123,24 @@ struct PaneSessionTests {
             session = CatalogSession(fields: CatalogSessionFields(
                 id: UUID(), name: "ci flakes", parent: nil, cwd: "/tmp", primary: items[0].identity, axis: panes > 1 ? "vertical" : nil,
                 shown: true, lifecycle: .live, status: status), panes: items)
-            var run: (([String], TimeInterval) async -> (Int32, String))?
-            var attach: ((_ argv: [String], _ grid: PtyGrid, _ output: @escaping @MainActor (Data) -> Void,
-                          _ end: @escaping @MainActor (AttachEnd) -> Void) -> PaneAttach)?
-            var lookupNow: (() async -> CatalogLookup)?
-            var isConnected: (() -> Bool)?
-            var shows: ((UUID?, @escaping @MainActor (Bool) -> Void) -> Void)?
+            let hooks = Hooks()
             let clock = clock
             var environment = PaneEnvironment(
-                attach: { attach!($0, $1, $2, $3) },
+                attach: { hooks.attach!($0, $1, $2, $3) },
                 transport: transport,
-                run: { await run!($0, $1) },
-                lookup: { _ in await lookupNow!() },
-                connected: { isConnected!() },
+                run: { await hooks.run!($0, $1) },
+                lookup: { _ in await hooks.lookup!() },
+                connected: { hooks.connected!() },
                 sleep: { await clock.wait($0) })
-            environment.shows = { shows?($0, $1) }
+            environment.shows = { hooks.shows?($0, $1) }
             pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio", kind: kind),
                                environment: environment, showing: showing.map { items[$0].identity })
-            attach = { [unowned self] argv, grid, output, end in
+            hooks.attach = { [unowned self] argv, grid, output, end in
                 let made = Attach(argv: argv, grid: grid, output: output, end: end)
                 attaches.append(made)
                 return made
             }
-            run = { [unowned self] argv, deadline in
+            hooks.run = { [unowned self] argv, deadline in
                 runs.append(argv)
                 runDeadlines.append(deadline)
                 leadsAtRun.append(leads.last ?? [])
@@ -145,15 +151,15 @@ struct PaneSessionTests {
                 if Task.isCancelled { cancelledRuns += 1 }
                 return answer == true ? (0, #"{"ok":true}"#) : (1, "")
             }
-            lookupNow = { [unowned self] in
+            hooks.lookup = { [unowned self] in
                 lookups += 1
                 guard holdLookups else { return lookup }
                 let once = Once<CatalogLookup>()
                 heldLookup = once
                 return await once.wait() ?? .unknown
             }
-            isConnected = { [unowned self] in connected }
-            shows = { [unowned self] pane, acknowledged in
+            hooks.connected = { [unowned self] in connected }
+            hooks.shows = { [unowned self] pane, acknowledged in
                 shown.append(pane)
                 if holdPresence { acknowledge = acknowledged } else { acknowledged(true) }
             }

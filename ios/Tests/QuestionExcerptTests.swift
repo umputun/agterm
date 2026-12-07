@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import agterm
 
+@MainActor
 struct QuestionExcerptTests {
     @Test func inlineMarkdownRendersAndLineBreaksStay() {
         let rendered = QuestionExcerpt.rendered("Two ways:\n- **rebuild** the `zmx` pin\n- skip Linux")
