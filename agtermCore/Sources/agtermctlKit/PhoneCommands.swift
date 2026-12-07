@@ -39,7 +39,8 @@ struct Phone: ParsableCommand {
             guard let redeemer = Bundle.main.executableURL?.resolvingSymlinksInPath().path else {
                 throw SocketClientError("cannot tell where agtermctl is installed")
             }
-            try execute(Context(identity: identity, store: store, redeemer: redeemer), output: { print($0); fflush(stdout) })
+            try execute(Context(identity: identity, store: store, redeemer: redeemer),
+                        output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
         }
 
         /// Context is what a pairing touches, replaceable in tests: the host, its keys file, the redeem path and time.
@@ -234,10 +235,7 @@ struct Phone: ParsableCommand {
             // the write that follows is not interrupted: a signal between its temporary file and the rename leaves a copy
             alarm(0)
             let store = AuthorizedPhones(file: HostIdentity.current().defaultKeysFile)
-            try execute(store: store, input: input, output: {
-                print($0)
-                fflush(stdout)
-            })
+            try execute(store: store, input: input, output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
         }
 
         /// execute redeems with the request the phone sent and closed; `input` past `inputLimit` is refused unread. A
