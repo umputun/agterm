@@ -111,11 +111,15 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         XCTAssertFalse(page.webView.performKeyEquivalent(with: held))
     }
 
-    func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnEscape() async throws {
+    func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnlyOnABareEscape() async throws {
         let (overlay, page, window) = try await failedViewer()
         defer { window.orderOut(nil) }
         XCTAssertTrue(page.webView.holdsFocus)
         XCTAssertFalse(window.performKeyEquivalent(with: try keyEvent("k", keyCode: 40, modifiers: .command, in: window)))
+        for modifier in [NSEvent.ModifierFlags.option, .control, .shift, .command] {
+            try sendKey("\u{1b}", keyCode: 53, modifiers: modifier, to: window)
+        }
+        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
         try sendEscape(to: window)
         XCTAssertEqual(window.cancels, 0)
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }

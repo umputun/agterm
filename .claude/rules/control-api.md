@@ -889,9 +889,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   frame reports `navigation blocked: URL` and the `WebKitErrorDomain` 102 that follows is ignored. An
   unreported 102, WebKit dropping a response it cannot show, restores `loaded` over a document the web
   content process still shows, and fails a load that never committed. A failed page shows its error in the panel
-  and keeps the keyboard, but its keys are agterm's (`HtmlOverlayWebView.loadFailed`): with no web content process
-  WebKit claims every key equivalent and drops every key. Key equivalents go to the menu, and Esc and `⌘.` go to
-  `onCancel` from the view itself, so neither reaches the window's `cancelOperation:` (#753).
+  and keeps the keyboard; its keys are in the Esc bullet below.
 - A page gets its own `WKWebsiteDataStore.nonPersistent()`, set before the web view exists, so browser
   storage lives exactly as long as the overlay and is shared with no other. `NSAllowsLocalNetworking` in
   Info.plist lets plain http reach local addresses (not only loopback, and for file pages too); public
@@ -1206,6 +1204,10 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   the same cancel, so `text.js`'s layers take both chords. A viewer drops a repeated cancel before WebKit (Esc in
   `keyDown`, ⌘. in `performKeyEquivalent`), because a flag read at `cancelOperation` would describe a later event.
   Once the page closes, later repeats reach whatever takes focus. It is a gesture over `overlay.close` with no control twin.
+  A failed page (`HtmlOverlayWebView.loadFailed`) routes its keys itself: WebKit with no web content process claims
+  every key equivalent and drops every key, and a document kept under the error is not what the user sees.
+  Key equivalents go to the menu, a bare Esc and a focused `⌘.` go straight to `onCancel`, and every other key is
+  dropped, so the document gets none and neither cancel reaches the window's `cancelOperation:`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

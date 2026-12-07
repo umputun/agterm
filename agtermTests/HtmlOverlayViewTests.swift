@@ -50,7 +50,8 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
         }
     }
 
-    func testAViewerWhoseReloadFailsStillClosesOnEscapeAndCommandPeriod() async throws {
+    func testAViewerWhoseReloadFailsGivesItsDocumentNoKeysAndClosesOnACancel() async throws {
+        let file = pages.appendingPathComponent("a.txt")
         for (key, code, modifiers) in [("\u{1b}", UInt16(53), NSEvent.ModifierFlags()), (".", UInt16(47), .command)] {
             let overlay = try openText("a.txt", "alpha\n")
             let window = CancelRecordingWindow()
@@ -64,9 +65,23 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
             let page = try XCTUnwrap(registry.existing(overlay.id))
             try await waitFor("the viewer took the keyboard") { page.webView.holdsFocus }
 
-            try FileManager.default.removeItem(at: pages.appendingPathComponent("a.txt"))
+            try FileManager.default.removeItem(at: file)
             XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
             try await waitFor("the reload failed") { self.current?.loadState == .failed }
+            try sendKey("w", keyCode: 13, to: window)
+            let wrapped = try await page.webView.evaluateJavaScript("document.body.classList.contains('agterm-wrapped')") as? Bool
+            XCTAssertEqual(wrapped, false, key)
+            XCTAssertEqual(current?.textWrap, false, key)
+
+            try "alpha\n".write(to: file, atomically: true, encoding: .utf8)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the file loaded again") { self.current?.loadState == .loaded }
+            try sendKey("w", keyCode: 13, to: window)
+            try await waitFor("w wrapped the loaded viewer") { self.current?.textWrap == true }
+
+            try FileManager.default.removeItem(at: file)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the second reload failed") { self.current?.loadState == .failed }
             try sendKey(key, keyCode: code, modifiers: modifiers, to: window)
 
             XCTAssertEqual(window.cancels, 0, key)

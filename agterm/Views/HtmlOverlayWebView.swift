@@ -161,8 +161,12 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a viewer steps back one layer per press, so a held cancel's repeats never reach the page
         if viewer, event.isARepeat, Self.cancels(event) { return }
-        if Self.cancels(event), loadFailed?() == true { return cancelOperation(nil) }
-        super.keyDown(with: event)
+        guard loadFailed?() == true else { return super.keyDown(with: event) }
+        if Self.cancels(event, bare: true) { cancelOperation(nil) }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if loadFailed?() != true { super.keyUp(with: event) }
     }
 
     // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
@@ -173,15 +177,16 @@ final class HtmlOverlayWebView: WKWebView {
         }
         if viewer, event.isARepeat { return true }
         guard failed else { return super.performKeyEquivalent(with: event) }
+        guard Self.cancels(event, bare: true) else { return false }
         cancelOperation(nil)
         return true
     }
 
-    // the two chords AppKit sends as cancelOperation:
-    private static func cancels(_ event: NSEvent) -> Bool {
-        if event.keyCode == 53 { return true }
-        return event.charactersIgnoringModifiers == "."
-            && event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+    // the two chords AppKit sends as cancelOperation:; `bare` leaves out an Esc with a modifier held, which a loaded page ignores
+    private static func cancels(_ event: NSEvent, bare: Bool = false) -> Bool {
+        let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 53 { return !bare || held.isEmpty }
+        return event.charactersIgnoringModifiers == "." && held == .command
     }
 
     // an Esc the page leaves unhandled comes back from WebKit as cancelOperation:; it never goes up the responder
