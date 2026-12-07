@@ -287,14 +287,14 @@ final class HostSessions {
     /// says what it serves, or a catalog that never comes, leaves the tap on the list.
     func target(of alert: PushAlert) async -> PushAlert.Target {
         let answer = Once<PushAlert.Target>()
-        let search = Task { answer.fire(await search(alert)) }
+        let searching = Task { answer.fire(await search(alert)) }
         let timer = Task { [sleep] in
             await sleep(Self.tapWait)
             answer.fire(.list)
         }
         // a cancelled tap ends the timer early, which answers the list at once
         let target = await withTaskCancellationHandler { await answer.wait() ?? .list } onCancel: { timer.cancel() }
-        search.cancel()
+        searching.cancel()
         timer.cancel()
         return target
     }
