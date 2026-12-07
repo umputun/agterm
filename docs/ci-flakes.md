@@ -170,6 +170,29 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   also waiting for the main actor, cleared the line.
 - **Fix.** The test awaits the armed expiry task itself (`infoAutoHide[id]?.task.value`) instead of the clock.
 
+### `ServerActionsHeldQuestionsTests.theSweepRunsOnlyWhileAQuestionIsHeld`
+
+- **Symptom.** `await eventually { harness.actions.heldSweep == nil }` failed at line 123 after 96.6 s on macOS. In a
+  local run of the full Linux suite the second question opened against a listing 16.4 s old and was refused
+  `not presented`, so `heldSweep` stayed nil.
+- **Runs.** Job 146494372973 (Unit tests, run 47779352059), PR #1179's first run of the test.
+- **Cause.** The main-actor saturation of the entry above. On macOS, inferred from CI timing: the test polled for the
+  2 s sweep loop to end against a 30 s wall-clock deadline. On Linux, demonstrated by a diagnostic print: the wait
+  also aged the daemon listing past `ServerActions.listingLife`.
+- **Fix.** The test awaits each sweep task (`heldSweep.value`) and refreshes the listing before the second question.
+  The Mac twin, `ControlServerAskTests.testTheHoldSweepRunsOnlyWhileAQuestionIsHeld`, awaits `heldQuestionSweep`.
+  The phone tests' other 30 s polls (`theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce`, `PhonePushTests`'
+  `Settled`, `Gate` and in-flight loop) count attempts, as in the next entry.
+
+### `ServerActionsHeldQuestionsTests.theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce`
+
+- **Symptom.** `(sent.count → 1) == (alerts → 0)` at line 226 for the case clients 1, viewed true, after 55.4 s,
+  in a local run of the full Linux suite; tests in the same batch also took 55 s.
+- **Runs.** None on CI; PR #1179's local Linux parity run.
+- **Cause, inferred from timing.** A view report counts for `PresentationHub.viewLife`, 15 s, and the server's hub read
+  the wall clock. The push checked the pane after the stalled main actor let the report expire, so it found no viewer.
+- **Fix.** The server's hub reads `ServerStreams.now`, which the harness freezes to `jobClock`.
+
 ### `RemoteCatalogActionsTests.anUndoIDLeavesByItselfWhenItsGraceEnds`
 
 - **Symptom.** `(actions.undoIDs → ["u1"]).isEmpty → false` at line 180 after 60 s, macOS only.
@@ -511,6 +534,19 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   another surface keeps producing; that last test now waits until its producer has filled the mailbox. Those
   tests do not cover what failed here: most stalls hit `session new` or `tree` before any close.
   The stall stays open in `docs/backlog/control-calls-stall-under-title-flood-on-ci.md`.
+
+## Build app job: iOS step
+
+### `scripts/test-ios.sh`: zig cannot fetch from codeberg.org
+
+- **Symptom.** The `iOS app tests and device build` step exits 1 after `building ghostty-vt.xcframework with zig...`
+  with `error: unable to discover remote git server capabilities: ProtocolError` for
+  `git+https://codeberg.org/ziglang/arocc`, before any test runs.
+- **Runs.** Jobs 146494372928 (run 47779352059) and 146505273085 (run 47782677400), PR #1179.
+- **Cause, demonstrated.** Codeberg was down: at the same time, from a Mac outside GitHub's network,
+  `git ls-remote https://codeberg.org/ziglang/arocc` got HTTP 504 and the git endpoint timed out after 30 s. The step
+  fetches only on a miss of the `ghostty-vt` cache, which the job saves once it passes.
+- **Fix.** None in the repository. Rerun the failed job once codeberg answers.
 
 ## Cloudflare Pages preview
 
