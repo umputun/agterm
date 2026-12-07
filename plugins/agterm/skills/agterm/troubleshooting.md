@@ -227,7 +227,7 @@ Check **Settings ▸ Notifications ▸ Show notification banners** first. With i
 the unseen badge still rises, but nothing is handed to macOS — the command answers `ok` with
 `result.text` = `badge updated, but "Show notification banners" is off, so no banner was posted`
 (a delivered notification carries no `result.text`). macOS must also have granted permission (System
-Settings ▸ Notifications ▸ agterm), and Do Not Disturb / a Focus mode suppresses banners system-wide.
+Settings ▸ Notifications ▸ Agterm), and Do Not Disturb / a Focus mode suppresses banners system-wide.
 
 To separate "never posted" from "posted but not shown": `tree --json` shows a rising `unseen` on the
 target session whenever the command reached the notification path, and the log above records both the

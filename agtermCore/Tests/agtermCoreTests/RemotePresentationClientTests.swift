@@ -44,6 +44,7 @@ struct RemotePresentationClientTests {
         var progress: [PresentationProgress] = []
         var order: [String] = []
         var jobProgress: [PresentationJobProgress] = []
+        var leadDevices: [[UUID: PresentationDevice]] = []
         var sounds: [PresentationSound] = []
         var connections: [RemotePresentationConnection] = []
         var modes: [PresentationMode] = []
@@ -63,6 +64,7 @@ struct RemotePresentationClientTests {
         var snapshots: [PresentationLinkSnapshot] = []
         var warnings: [String] = []
         var leads: Set<UUID> = []
+        var viewed: Set<UUID> = []
         var ends = 0
         var acks = 0
     }
@@ -76,7 +78,8 @@ struct RemotePresentationClientTests {
     static let blocked = PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil,
                                             changedAt: nil)
 
-    func makeClient(version: Int? = 1, observer: Bool = false, acceptsFiles: Bool = false) -> RemotePresentationClient {
+    func makeClient(version: Int? = 1, observer: Bool = false, activeMirror: Bool = false, acceptsFiles: Bool = false,
+                    kinds: [String]? = nil, device: PresentationDevice? = nil) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
@@ -116,13 +119,15 @@ struct RemotePresentationClientTests {
             companions: { recorder.companions.append($0) },
             progress: { recorder.progress.append($0); recorder.order.append("progress") },
             jobProgress: { recorder.jobProgress.append($0) },
+            leadDevices: { recorder.leadDevices.append($0) },
             leads: { recorder.leads },
+            viewed: { recorder.viewed },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
-                                        transport: transport, effects: effects, now: { clock.now }, observer: observer,
-                                        acceptsFiles: acceptsFiles)
+                                        transport: transport, effects: effects, now: { clock.now }, observer: observer, activeMirror: activeMirror,
+                                        acceptsFiles: acceptsFiles, kinds: kinds, device: device)
     }
 
     func line(_ body: PresentationFrame.Body, gen: Int = 7, rev: Int) -> Data {
@@ -184,6 +189,37 @@ struct RemotePresentationClientTests {
         }
         #expect(sent.kinds.contains(PresentationHub.pageAcceptKind) == accepts)
         #expect(Set(sent.kinds).union([PresentationHub.pageAcceptKind]) == Set(PresentationHub.supportedKinds))
+    }
+
+    @Test func aDesktopHelloCarriesNoPhoneKind() throws {
+        let client = makeClient(acceptsFiles: true)
+        client.start()
+
+        guard case .hello(let sent)? = transport.links.first?.sent.first?.body else {
+            Issue.record("no hello")
+            return
+        }
+        #expect(!sent.kinds.contains(PresentationHub.asksOnlyKind))
+        #expect(sent.mode == .presenter)
+    }
+
+    @Test func anActiveMirrorReportsLeadsAndAnswersButNeverAsksForTheRole() {
+        let client = makeClient(activeMirror: true, kinds: PresentationHub.phoneKinds)
+        let pane = UUID()
+        recorder.leads = [pane]
+        client.start()
+        #expect(transport.links[0].sent.first?.body == .hello(PresentationHello(version: PresentationCodec.version,
+                                                                                kinds: PresentationHub.phoneKinds, mode: .mirror)))
+        connect(client, mode: .presenter, kinds: PresentationHub.phoneKinds)
+        transport.deliver(line(.presenterVacant, rev: 2))
+        transport.deliver(line(.askRequest(Self.handedOver), rev: 3))
+        let answer = PresentationFrame.Body.askResolve(PresentationAskAnswer(id: Self.handedOver.id, owner: Self.handedOver.owner, button: "yes"))
+        client.answer(answer)
+
+        #expect(recorder.asks.map(\.id) == [Self.handedOver.id])
+        #expect(transport.links[0].sent.map(\.body).dropFirst()
+            == [.leadReport(PresentationLeadReport(leaders: [pane])), answer])
+        #expect(client.claimsLead)
     }
 
     @Test func anObserverTakesOnlyTheMembershipAndAnswersNothingButPings() {
@@ -257,6 +293,46 @@ struct RemotePresentationClientTests {
         #expect(recorder.connections == [.connecting])
     }
 
+    @Test func aClientNamesItsDeviceInItsHello() throws {
+        let client = makeClient(kinds: ["status"], device: .iphone)
+
+        client.start()
+
+        let hello = try #require(transport.links.first?.sent.first)
+        #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: ["status"], mode: .presenter,
+                                                       device: "iphone")))
+    }
+
+    @Test func leadDevicesComeFromTheSnapshotThenTheirFrames() {
+        let pane = UUID()
+        let client = makeClient()
+        client.start()
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, leadDevices: PresentationLeadDevices([pane: .iphone])))
+        transport.deliver(line(.leadDevices(PresentationLeadDevices()), rev: 2))
+
+        #expect(recorder.leadDevices == [[pane: .iphone], [:]])
+    }
+
+    @Test func aSnapshotWithoutLeadDevicesClearsThem() {
+        let client = makeClient()
+        client.start()
+
+        connect(client)
+
+        #expect(recorder.leadDevices == [[:]])
+    }
+
+    @Test func aClientWithKindsOfItsOwnOpensWithExactlyThose() throws {
+        let client = makeClient(acceptsFiles: true, kinds: ["status", "layout"])
+
+        client.start()
+
+        let hello = try #require(transport.links.first?.sent.first)
+        #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: ["status", "layout"],
+                                                       mode: .presenter)))
+    }
+
     private func pendingAsk(_ id: String, title: String = "deploy?") -> PresentationAsk {
         PresentationAsk(PendingAsk(id: id, title: title, buttons: [ControlAskButton(id: "yes", label: "Yes")]), pane: nil, owner: 2)
     }
@@ -278,6 +354,91 @@ struct RemotePresentationClientTests {
 
     private func leadReports(_ link: Link?) -> [Set<UUID>] {
         (link?.sent ?? []).compactMap { if case .leadReport(let report) = $0.body { Set(report.leaders) } else { nil } }
+    }
+
+    private func viewReports(_ link: Link?) -> [Set<UUID>] {
+        (link?.sent ?? []).compactMap { if case .viewReport(let report) = $0.body { Set(report.panes) } else { nil } }
+    }
+
+    @Test func theViewSetIsReportedOnChangeAndRepeatedOnlyWhileAPaneIsShown() {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+        connect(client, kinds: [PresentationHub.viewReportKind])
+
+        client.tick()
+        recorder.viewed = [pane]
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(RemotePresentationClient.viewRefresh - 1)
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(1)
+        client.tick()
+        recorder.viewed = []
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(RemotePresentationClient.viewRefresh)
+        client.tick()
+
+        #expect(viewReports(transport.links.last) == [[pane], [pane], []])
+    }
+
+    @Test(arguments: [true, false])
+    func theViewSetIsReportedAtHelloOnlyToAnOriginThatTakesIt(takes: Bool) {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+        recorder.viewed = [pane]
+
+        connect(client, kinds: takes ? [PresentationHub.viewReportKind] : [])
+
+        #expect(viewReports(transport.links.last) == (takes ? [[pane]] : []))
+    }
+
+    private func handBacks(_ link: Link?) -> [UUID] {
+        (link?.sent ?? []).compactMap { if case .handBack(let ref) = $0.body { ref.pane } else { nil } }
+    }
+
+    @Test func aPaneHandsBackOnceAndOnlyAfterTheOriginSaidItHoldsAQuestionThere() {
+        let client = makeClient()
+        client.start()
+        let (pane, other) = (UUID(), UUID())
+        connect(client, kinds: [PresentationHub.heldQuestionKind])
+
+        #expect(!client.handBack(pane: pane))
+        transport.deliver(line(.heldPanes(PresentationHeldPanes([pane])), rev: 2))
+        #expect(!client.handBack(pane: other))
+        #expect(client.handBack(pane: pane))
+        #expect(!client.handBack(pane: pane))
+        transport.deliver(line(.heldPanes(PresentationHeldPanes([pane])), rev: 3))
+        transport.deliver(line(.heldPanes(PresentationHeldPanes([])), rev: 4))
+        #expect(!client.handBack(pane: pane))
+
+        #expect(handBacks(transport.links.last) == [pane])
+    }
+
+    @Test(arguments: [true, false])
+    func aSnapshotsHeldPaneHandsBackOnlyToAnOriginThatTakesIt(takes: Bool) {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([pane])),
+                kinds: takes ? [PresentationHub.heldQuestionKind] : [])
+
+        #expect(client.handBack(pane: pane) == takes)
+        #expect(handBacks(transport.links.last) == (takes ? [pane] : []))
+    }
+
+    @Test func aLostLinkHandsNothingBack() {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([pane])),
+                kinds: [PresentationHub.heldQuestionKind])
+
+        transport.close("eof")
+
+        #expect(!client.handBack(pane: pane))
+        #expect(handBacks(transport.links.last).isEmpty)
     }
 
     @Test(arguments: [true, false])

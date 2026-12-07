@@ -55,6 +55,7 @@ extension AppStore {
         }
     }
 
+    #if !os(iOS)
     /// addReplicaPageCompanion shows another Mac's page companion as a companion of `parentID`, a row attached from
     /// that Mac; the page stays the other Mac's, so closing the row here ends nothing there.
     public func addReplicaPageCompanion(to parentID: UUID, page: PresentationPage, select: Bool,
@@ -82,6 +83,7 @@ extension AppStore {
         }
         return showReplicaPage(overlay, backgroundColor: page.backgroundColor, in: row)
     }
+    #endif
 
     /// fillReplicaPage shows another Mac's page in page row `rowID`, restored here and waiting for it, keeping the row's
     /// id and place.

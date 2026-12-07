@@ -58,7 +58,7 @@ extension GhosttySurfaceView {
             return
         }
         // a covered pane takes no input: its first press asks for the lead instead
-        guard !PaneLead.consumes(event, in: self) else { return }
+        guard !PaneLead.consumes(event, in: self), !HeldQuestionKey.consumes(event, in: self) else { return }
         // every keystroke is user activity: reset the auto-follow idle timer UNCONDITIONALLY, not gated on
         // the status-clear below, else typing in an idle session yanks the user to a blocked one mid-type.
         let keystroke = classifyKeystroke(event)
@@ -140,7 +140,7 @@ extension GhosttySurfaceView {
     override func doCommand(by _: Selector) {}
 
     override func keyUp(with event: NSEvent) {
-        guard let surface, !PaneLead.consumes(event, in: self) else { return }
+        guard let surface, !PaneLead.consumes(event, in: self), !HeldQuestionKey.consumes(event, in: self) else { return }
         var ke = buildKeyEvent(from: event, action: GHOSTTY_ACTION_RELEASE)
         ke.text = nil
         _ = ghostty_surface_key(surface, ke)

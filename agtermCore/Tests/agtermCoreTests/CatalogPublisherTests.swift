@@ -115,4 +115,31 @@ final class CatalogPublisherTests {
 
         #expect(queued.isEmpty)
     }
+
+    @Test func aWatchedPublisherTracksOnlyWhileItHasASubscriber() async throws {
+        let watched = CatalogPublisher(hub: hub, whileWatched: true) { [unowned self] work in queued.append(work) }
+        let before = hub.rev
+        session.currentCwd = "/unwatched"
+        await settle()
+        queued.removeAll()
+        watched.publish()
+        #expect(hub.rev == before)
+
+        let sink = Sink()
+        let id = try hub.subscribe(hello: CatalogHello(version: 1), sink: sink, versions: CatalogFixture.versions)
+        watched.publish()
+        #expect(await publishes { session.currentCwd = "/watched" })
+
+        hub.unsubscribe(id)
+        let rev = hub.rev
+        session.currentCwd = "/left"
+        await settle()
+        flush()
+        #expect(hub.rev == rev)
+    }
+
+    private final class Sink: CatalogSink {
+        func offer(_: CatalogFrame) -> Bool { true }
+        func close(_: CatalogHub.CloseReason) {}
+    }
 }

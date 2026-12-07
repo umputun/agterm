@@ -4,7 +4,7 @@ public enum LaunchHandoff {
     /// `kInternetEventClass` and `kAEGetURL`, both 'GURL', which Foundation does not export.
     private static let getURL: UInt32 = "GURL".utf8.reduce(0) { ($0 << 8) | UInt32($1) }
 
-    #if canImport(Darwin)
+    #if os(macOS)
     /// Whether a window close is SwiftUI swapping its launch window: the close runs inside the open-URL or
     /// open-documents event that launched the app, which a user or control close never does.
     public static func isHandoff(event: NSAppleEventDescriptor?, launchFinished: Bool) -> Bool {

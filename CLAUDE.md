@@ -25,6 +25,10 @@ C-boundary concurrency before changing the bridge.
 - For every new capability, propose useful control API/CLI coverage: protocol command and arguments,
   dispatch, `agtermctl`, read-back, and tests. Control-native features count; skip only chrome with nothing
   meaningful to drive.
+- agtermCore and the app stay agent-agnostic: features hang off agterm's own events (status, holds, notifications),
+  never an agent's name. Agent-specific knowledge lives in the hook adapters the installers write and in the hidden
+  agtermctlKit commands they exec: `agent-question` parses Claude's hook payload and transcript there and hands
+  agterm only a generic `ask.agent`.
 - A remote session, attached from another Mac or served by an agterm-server Linux host, is a normal view,
   not an extra.
   Every new or changed capability that works locally works there too: design the remote path (presentation,
@@ -114,11 +118,14 @@ C-boundary concurrency before changing the bridge.
   - `scripts/build.sh`: setup, generate, Release build.
   - `cd agtermCore && swift test`: host-free tests; `scripts/test.sh` wraps it.
   - `scripts/test-app.sh`: isolated hosted AppKit tests.
-  - `make prep|build|run|release|deploy|test|test-app|lint|clean`; `make dist VERSION=x.y.z [PUBLISH=1]`.
+  - `scripts/test-ios.sh`: iPhone app tests on a simulator plus an unsigned device build; `scripts/setup-ios.sh` builds its
+    libghostty-vt.
+  - `make prep|build|run|release|deploy|test|test-app|test-ios|lint|clean`; `make dist VERSION=x.y.z [PUBLISH=1]`.
 - `make lint` runs strict SwiftLint from the root. Root limits are 200-column lines, 1000-line source
   files, and 800-line types; test configs raise file/type limits to 2000 and inherit all other rules.
   Disabled/tuned rules reflect deliberate conventions. Zero findings are required.
-- Every change must build, pass `swift test`, `make test-app`, and `make lint`.
+- Every change must build, pass `swift test`, `make test-app`, and `make lint`; a change touching `ios/` or `agtermCore`
+  also passes `make test-ios`.
 - An intermittent CI failure is looked up in `docs/ci-flakes.md` by test name or log text before it is
   investigated, and gets an entry there once it is understood.
 - Run each gate ONCE, at the end, and scope everything else to what changed: a new or changed test runs

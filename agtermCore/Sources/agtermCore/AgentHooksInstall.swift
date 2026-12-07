@@ -19,6 +19,9 @@ public enum AgentHooksInstall {
     /// keeping the Claude-specific knowledge in the hook resource the way the Codex adapter does.
     static let claudeWrapperName = "agterm-claude-status.sh"
 
+    /// claudeQuestionName is the adapter behind Claude's AskUserQuestion hook.
+    static let claudeQuestionName = "agterm-claude-question.sh"
+
     /// The bundled Pi extension's path relative to the agent-status package, and its destination filename.
     public static let piExtensionRelativePath = "pi/agterm-status.ts"
     static let piExtensionName = "agterm-status.ts"
@@ -372,6 +375,9 @@ public enum AgentHooksInstall {
     /// agent's action goes ahead either way. Claude Code and Codex otherwise wait 600 s.
     static let statusHookTimeout = 5
 
+    /// questionHookTimeout is the seconds Claude gives the question hook, past the hook's own deadline.
+    static let questionHookTimeout = 3600
+
     /// The destination directory for Pi's auto-discovered global extensions.
     static func piExtensionDirectory(home: String) -> String {
         home + "/.pi/agent/extensions"
@@ -431,6 +437,7 @@ public enum AgentHooksInstall {
             hooks[hook.event] = entries
             didChange = true
         }
+        if addClaudeQuestionHook(&hooks, scriptDir: scriptDir) { didChange = true }
         if !didChange {
             return (existing ?? "", false)
         }
@@ -780,6 +787,22 @@ public enum AgentHooksInstall {
         return entry
     }
 
+    // found by its own script's path, so it is neither read as a status entry nor added beside a user's edited copy
+    private static func addClaudeQuestionHook(_ hooks: inout [String: Any], scriptDir: String) -> Bool {
+        let script = scriptDir + "/" + claudeQuestionName
+        var entries = hooks[claudeQuestionEvent] as? [[String: Any]] ?? [] // shape already checked above
+        let present = entries.contains { entry in
+            (entry["hooks"] as? [[String: Any]] ?? []).contains { ($0["command"] as? String)?.contains(script) == true }
+        }
+        guard !present else { return false }
+        entries.append(["matcher": "AskUserQuestion",
+                        "hooks": [["type": "command", "command": shellQuote(script), "timeout": questionHookTimeout]]])
+        hooks[claudeQuestionEvent] = entries
+        return true
+    }
+
+    private static let claudeQuestionEvent = "PreToolUse"
+
     // does a hook entry already invoke us (idempotency probe)? EITHER path counts: the adapter, which is what
     // a current install writes and what the migration leaves behind, and the generic wrapper, which is what an
     // entry the migration declined to rewrite still names. Accepting only the adapter would answer "not
@@ -803,8 +826,8 @@ public enum AgentHooksInstall {
     private static func claudeHooksObject(_ root: [String: Any], selected: [ClaudeHook]) throws -> [String: Any] {
         guard let value = root["hooks"] else { return [:] }
         guard let hooks = value as? [String: Any] else { throw MergeError.malformedExistingSettings }
-        for hook in selected where hooks[hook.event] != nil {
-            guard hooks[hook.event] is [[String: Any]] else { throw MergeError.malformedExistingSettings }
+        for event in selected.map(\.event) + [claudeQuestionEvent] where hooks[event] != nil {
+            guard hooks[event] is [[String: Any]] else { throw MergeError.malformedExistingSettings }
         }
         return hooks
     }

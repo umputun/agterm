@@ -959,7 +959,7 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
             let clock = clock
             let config = SessionHostRuntime.Host.Configuration(socketDirectory: "/tmp/host-unit",
                                             identity: .init(bundleID: "com.umputun.agterm", bundlePath: "/Applications/agterm.app", pid: getpid()),
-                                            zmxPath: request.argv[0], ensureTimeout: 0.3, pollInterval: 0.1, terminationGrace: 0.05,
+                                            zmxPath: request.argv[0], ensureTimeout: realClock ? 30 : 0.3, pollInterval: 0.1, terminationGrace: 0.05,
                                             attachHold: 7)
             host = try SessionHostRuntime.Host(configuration: config, backend: backend,
                             now: realClock ? { ProcessInfo.processInfo.systemUptime } : { clock.time },

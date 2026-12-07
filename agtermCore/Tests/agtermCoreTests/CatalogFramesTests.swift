@@ -84,6 +84,11 @@ struct CatalogFramesTests {
         .unknown(kind: CatalogFrame.skipKind, epoch: "e1", rev: 13),
         .delta(epoch: "e1", rev: 14, change: .recentChanged([ControlRecentItem(id: "r1", kind: "session", title: "a", subtitle: nil,
                                                                               closedAt: 1, workspaceID: "w", sessionIDs: ["s"])])),
+        .hello(CatalogHello(version: 1, activity: true, windows: true)),
+        .windows([CatalogWindowEntry(id: UUID(), name: "one"), CatalogWindowEntry(id: UUID(), name: "two")]),
+        .window(UUID(), .delta(epoch: "e1", rev: 2, change: .sessionRemoved(UUID()))),
+        .window(UUID(), .hello(CatalogHello(version: 1, epoch: "e1", versions: CatalogFixture.versions))),
+        .window(UUID(), .ack),
     ])
     func everyFrameRoundTrips(_ frame: CatalogFrame) throws {
         let line = try CatalogCodec.encode(frame)
@@ -198,6 +203,36 @@ struct CatalogFramesTests {
         #expect(!server.contains("live"))
     }
 
+    @Test func statusTimesAreAdvertisedOnlyWhenSetAndOlderVersionsDecodeWithout() throws {
+        let advertised = CatalogVersions(server: "1.2.3", protocolVersion: 1, catalog: 1, statusSince: true)
+        let older = Data(#"{"server":"1.0.0","protocol":1,"catalog":1}"#.utf8)
+
+        #expect(try JSONDecoder().decode(CatalogVersions.self, from: JSONEncoder().encode(advertised)).statusSince == true)
+        #expect(try JSONDecoder().decode(CatalogVersions.self, from: older).statusSince == nil)
+        #expect(!String(decoding: try JSONEncoder().encode(CatalogFixture.versions), as: UTF8.self).contains("statusSince"))
+    }
+
+    @Test func everyWindowsFlagIsAdvertisedOnlyWhenSetAndOlderVersionsDecodeWithout() throws {
+        let advertised = CatalogVersions(server: "1.2.3", protocolVersion: 1, catalog: 1, windows: true)
+        let older = Data(#"{"server":"1.0.0","protocol":1,"catalog":1}"#.utf8)
+
+        #expect(try JSONDecoder().decode(CatalogVersions.self, from: JSONEncoder().encode(advertised)).windows == true)
+        #expect(try JSONDecoder().decode(CatalogVersions.self, from: older).windows == nil)
+        #expect(try JSONDecoder().decode(CatalogHello.self, from: JSONEncoder().encode(CatalogHello(version: 1))).windows == nil)
+    }
+
+    @Test func aWrappedChunkFitsTheCapAndAWrappedSnapshotAtTheCapDoesNot() throws {
+        let full = try CatalogFixture.fullFrame()
+        let window = UUID()
+
+        for frame in try CatalogCodec.chunkFrames(full) {
+            let line = try CatalogCodec.encode(.window(window, frame))
+            #expect(try CatalogCodec.decode(line.dropLast()) == .window(window, frame))
+        }
+        #expect(try CatalogCodec.encode(.snapshot(full)).count == CatalogCodec.maxFrameBytes)
+        #expect(throws: PresentationCodec.FrameError.self) { try CatalogCodec.encode(.window(window, .snapshot(full))) }
+    }
+
     @Test func aHelloNamesTheOriginWindowAndAnOlderHelloHasNone() throws {
         let hello = CatalogHello(version: 1, pageRows: true, window: "W1")
         let older = try JSONDecoder().decode(CatalogHello.self, from: JSONEncoder().encode(CatalogHello(version: 1)))
@@ -226,5 +261,21 @@ struct CatalogFramesTests {
 
         #expect(decoded.macCatalog == CatalogFixture.versions)
         #expect(decoded.versions == nil)
+    }
+
+    @Test func activityFieldsCrossTheWireAndAnOlderServersFieldsDecodeWithoutThem() throws {
+        var session = CatalogFixture.session()
+        let older = try CatalogCodec.encode(.delta(epoch: "e1", rev: 1, change: .sessionChanged(session.fields)))
+        #expect(!String(decoding: older, as: UTF8.self).contains("status"))
+        session.fields.context = "build"
+        session.fields.status = CatalogStatus(state: .blocked, pane: .identity(UUID()), color: "#00ff00")
+        let frame = CatalogFrame.delta(epoch: "e1", rev: 2, change: .sessionChanged(session.fields))
+
+        #expect(try CatalogCodec.decode(try CatalogCodec.encode(frame).dropLast()) == frame)
+        guard case .delta(_, _, .sessionChanged(let fields)) = try CatalogCodec.decode(older.dropLast()) else {
+            Issue.record("no session change")
+            return
+        }
+        #expect(fields.status == nil && fields.context == nil)
     }
 }

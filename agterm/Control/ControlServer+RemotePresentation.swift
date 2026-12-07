@@ -37,10 +37,7 @@ extension ControlServer {
         library.store(forSession: id)?.onOriginFrame = { [weak self] session, body in
             MainActor.assumeIsolated { self?.sendToOrigin(body, forSession: session) ?? false }
         }
-        ZmxLeadBook.shared.onChange = { [weak self] in
-            guard let self else { return }
-            for client in remoteClients.values { client.refreshLeads() }
-        }
+        ZmxLeadBook.shared.onChange = { [weak self] in self?.paneLeadsChanged() }
         client.start()
         startRemoteTick()
     }
@@ -187,9 +184,17 @@ extension ControlServer {
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
             progress: { [weak self] progress in self?.applyRemoteProgress(progress, forSession: id) },
             jobProgress: { [weak self] progress in self?.applyRemoteJobProgress(progress, forSession: id) },
+            leadDevices: { [weak self] devices in
+                self?.library.store(forSession: id)?.applyRemoteLeadDevices(devices, forSession: id)
+            },
             leads: { [weak self] in
                 guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return [] }
                 return store.originLeads(of: session)
+            },
+            viewed: { [weak self] in
+                guard let self, let store = library.store(forSession: id), let session = store.session(withID: id) else { return [] }
+                let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
+                return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
             },
             ended: { [weak self] in
                 guard let self else { return }

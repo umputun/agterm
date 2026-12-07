@@ -86,6 +86,12 @@ final class ControlServer {
     /// Presentation streams to attached viewers. `ControlServer+Presentation` owns the logic; the state sits
     /// here because an extension cannot hold it. Main-actor only.
     let presentationHub = PresentationHub(staleTimeout: 30)
+    /// Agents' questions held for the phone list; `ControlServer+HeldQuestions` owns the logic.
+    let heldBook = HeldQuestions()
+    var heldQuestionSweep: Task<Void, Never>?
+    /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
+    var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
+    lazy var phonePush = makePhonePush()
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in
         publishPresentationMail()
@@ -130,6 +136,8 @@ final class ControlServer {
     /// originEvidence is the last inventory read's evidence, which a window's new catalog starts from.
     var originEvidence: CatalogPaneEvidence?
     var originEventsWired = false
+    /// originWindows is the window list all-windows viewers were last sent, tracked from their first hello on.
+    var originWindows: [CatalogWindowEntry]?
     /// originLiveActive is whether this launch runs Live sessions, which serving a window needs; hosted tests set it.
     var originLiveActive: () -> Bool = { GhosttyApp.shared.launchRestoreMode == .live }
 
@@ -824,13 +832,13 @@ final class ControlServer {
                 .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach,
                 .restoreClear, .restoreCapture, .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree,
                 .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck,
-                .recentList, .recentOpen, .recentClear, .sessionRemoteNew:
+                .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
             return setDebugAppearance(args: request.args)
         case .pickOpen, .pickResult, .pickCancel:
             preconditionFailure("pick command returned nil from ControlDispatcher")
-        case .askOpen, .askResult, .askCancel:
+        case .askOpen, .askAgent, .askResult, .askCancel:
             preconditionFailure("ask command returned nil from ControlDispatcher")
         case .msgSend, .msgRead, .msgAck:
             preconditionFailure("msg command returned nil from ControlDispatcher")

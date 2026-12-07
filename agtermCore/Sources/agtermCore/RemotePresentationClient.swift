@@ -63,8 +63,12 @@ public struct RemotePresentationEffects {
     public var progress: @MainActor (PresentationProgress) -> Void
     /// jobProgress is a `session.progress` write to an overlay job this Mac presents.
     public var jobProgress: @MainActor (PresentationJobProgress) -> Void
+    /// leadDevices replaces the devices leading the origin's panes, by origin pane.
+    public var leadDevices: @MainActor ([UUID: PresentationDevice]) -> Void
     /// leads is the set of the origin's panes this Mac leads, read whenever the client checks for a change.
     public var leads: @MainActor () -> Set<UUID>
+    /// viewed is the set of the origin's panes this Mac shows while in use, read at each tick.
+    public var viewed: @MainActor () -> Set<UUID>
     /// ended reports the origin removed the session for good, or, for an observer, that the origin's hello left out the
     /// companions kind; either way the client has stopped and never reconnects.
     public var ended: @MainActor () -> Void
@@ -101,7 +105,9 @@ public struct RemotePresentationEffects {
                 companions: @escaping @MainActor (PresentationCompanions?) -> Void = { _ in },
                 progress: @escaping @MainActor (PresentationProgress) -> Void = { _ in },
                 jobProgress: @escaping @MainActor (PresentationJobProgress) -> Void = { _ in },
+                leadDevices: @escaping @MainActor ([UUID: PresentationDevice]) -> Void = { _ in },
                 leads: @escaping @MainActor () -> Set<UUID> = { [] },
+                viewed: @escaping @MainActor () -> Set<UUID> = { [] },
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
                 warn: @escaping @MainActor (String) -> Void) {
@@ -134,7 +140,9 @@ public struct RemotePresentationEffects {
         self.companions = companions
         self.progress = progress
         self.jobProgress = jobProgress
+        self.leadDevices = leadDevices
         self.leads = leads
+        self.viewed = viewed
         self.ended = ended
         self.acked = acked
         self.warn = warn
@@ -179,6 +187,10 @@ public final class RemotePresentationClient {
     private var originKinds: Set<String> = []
     /// sentLeads is the lead set last reported on the current link, nil until the first report.
     private var sentLeads: Set<UUID>?
+    private var sentViews: Set<UUID> = []
+    private var sentViewsAt: Date?
+    /// heldPanes are the origin panes whose question waits on the phone list, as the current link last said.
+    private var heldPanes: Set<UUID> = []
 
     /// observerKinds are all an observer asks for: an origin's companion membership and the session's end.
     public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind]
@@ -186,19 +198,26 @@ public final class RemotePresentationClient {
     /// observer is a client that only follows the origin's companion membership, for a row the origin shows its asks
     /// and pages to itself: it never asks for the presenter role and answers nothing but pings.
     public let observer: Bool
-    // advertises `page.accept`: only a client whose page renderer takes drops and pastes as paths says so
-    private let acceptsFiles: Bool
+    /// activeMirror is a client that reports its leads and answers what it is handed, and never asks for the presenter role.
+    public let activeMirror: Bool
+    private let kinds: [String]
+    private let device: PresentationDevice?
 
+    /// `kinds` replaces the default hello kinds as given. `acceptsFiles` adds `page.accept` only to the default
+    /// presenter kinds: a client says so when its page renderer takes drops and pastes as paths.
     public init(argv: [String], presentationVersion: Int?, transport: RemotePresentationTransport,
                 effects: RemotePresentationEffects, now: @escaping () -> Date = Date.init, observer: Bool = false,
-                acceptsFiles: Bool = false) {
+                activeMirror: Bool = false, acceptsFiles: Bool = false, kinds: [String]? = nil, device: PresentationDevice? = nil) {
         self.argv = argv
         self.presentationVersion = presentationVersion
         self.transport = transport
         self.effects = effects
         self.now = now
         self.observer = observer
-        self.acceptsFiles = acceptsFiles
+        self.activeMirror = activeMirror
+        self.device = device
+        self.kinds = kinds ?? (observer ? Self.observerKinds
+            : PresentationHub.supportedKinds.filter { acceptsFiles || $0 != PresentationHub.pageAcceptKind })
     }
 
     /// Opens the stream. An origin that predates the protocol is never launched at all.
@@ -233,6 +252,13 @@ public final class RemotePresentationClient {
     /// claimsLead says the origin knows this Mac leads one of its panes, which lets a mirror send clicks and
     /// status clears as the presenter does.
     public var claimsLead: Bool { originSupports(PresentationHub.leadReportKind) && sentLeads?.isEmpty == false }
+
+    /// handBack returns the question the origin holds for its `pane` to the agent, false when it holds none there.
+    public func handBack(pane: UUID) -> Bool {
+        guard let link, originKinds.contains(PresentationHub.heldQuestionKind), heldPanes.remove(pane) != nil else { return false }
+        send(.handBack(PresentationHandBack(pane: pane)), on: link)
+        return true
+    }
 
     /// refreshLeads reports the panes this Mac leads to an origin that takes lead reports, when they differ from
     /// what the current link last reported.
@@ -270,6 +296,22 @@ public final class RemotePresentationClient {
         if link == nil, let retryAt, now() >= retryAt { launch() }
         // a binding the catalog or a restore rewrote changes the set with no event of its own
         refreshLeads()
+        refreshViews()
+    }
+
+    /// viewRefresh is how often a non-empty view report is repeated, inside the origin's `PresentationHub.viewLife`.
+    static let viewRefresh: TimeInterval = 5
+
+    /// refreshViews reports the panes this Mac shows while in use to an origin that takes view reports, on a change
+    /// and again every `viewRefresh` while any is shown.
+    func refreshViews() {
+        guard !observer, let link, originKinds.contains(PresentationHub.viewReportKind) else { return }
+        let views = effects.viewed()
+        let due = sentViewsAt.map { now().timeIntervalSince($0) >= Self.viewRefresh } ?? true
+        guard views != sentViews || (!views.isEmpty && due) else { return }
+        sentViews = views
+        sentViewsAt = now()
+        send(.viewReport(PresentationViewReport(panes: views.sorted { $0.uuidString < $1.uuidString })), on: link)
     }
 
     /// Takes one line from the link opened by `launch`. One from an earlier launch is dropped.
@@ -322,6 +364,8 @@ public final class RemotePresentationClient {
             effects.info(snapshot.info)
             effects.mail(snapshot.mail)
             effects.companions(snapshot.companions)
+            effects.leadDevices(snapshot.leadDevices?.devices ?? [:])
+            heldPanes = Set(snapshot.heldPanes?.panes ?? [])
             // after the respawn effect, which replaces a pane held at its exit, or the new shell's report is dropped
             if let respawns = snapshot.respawns { effects.respawns(respawns, true) }
             snapshot.progress?.forEach(effects.progress)
@@ -336,16 +380,19 @@ public final class RemotePresentationClient {
         case .companions(let companions): effects.companions(companions)
         case .progress(let progress): effects.progress(progress)
         case .jobProgress(let progress): effects.jobProgress(progress)
+        case .leadDevices(let devices): effects.leadDevices(devices.devices)
+        case .heldPanes(let held): heldPanes = Set(held.panes)
         case .sound(let sound): effects.sound(sound)
         case .ping: send(.ack, on: link)
         // an origin that predates the role answers mirror, and nothing is asked of it
         case .hello(let answer):
             originKinds = Set(answer.kinds)
-            if answer.mode == .presenter { send(.presenterAcquire, on: link) }
+            if answer.mode == .presenter, !activeMirror { send(.presenterAcquire, on: link) }
             refreshLeads()
+            refreshViews()
         case .presenterGranted: report(.presenter)
         case .presenterRefused: report(.mirror)
-        case .presenterVacant: if mode != .presenter { send(.presenterAcquire, on: link) }
+        case .presenterVacant: if mode != .presenter, !activeMirror { send(.presenterAcquire, on: link) }
         case .askRequest(let ask):
             if !effects.askRequest(ask) { send(.askRejected(PresentationAskRef(id: ask.id, owner: ask.owner, offer: ask.offer)), on: link) }
         case .askDismiss(let ref): effects.askDismiss(ref)
@@ -378,7 +425,7 @@ public final class RemotePresentationClient {
                 }
             }
         case .ack: effects.acked()
-        case .presenterAcquire, .leadReport, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
+        case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
              .overlayClosed, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:
             break
@@ -430,9 +477,8 @@ public final class RemotePresentationClient {
             onLine: { [weak self] line in self?.receive(line, launch: launch) },
             onClose: { [weak self] reason in self?.linkClosed(reason: reason, launch: launch) })
         link = opened
-        let kinds = observer ? Self.observerKinds
-            : PresentationHub.supportedKinds.filter { acceptsFiles || $0 != PresentationHub.pageAcceptKind }
-        let hello = PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: observer ? .mirror : .presenter)
+        let hello = PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: observer || activeMirror ? .mirror : .presenter,
+                                      device: device?.rawValue)
         send(.hello(hello), on: opened)
     }
 
@@ -454,6 +500,9 @@ public final class RemotePresentationClient {
         link = nil
         originKinds = []
         sentLeads = nil
+        sentViews = []
+        sentViewsAt = nil
+        heldPanes = []
     }
 
     private func send(_ body: PresentationFrame.Body, on link: RemotePresentationLink) {

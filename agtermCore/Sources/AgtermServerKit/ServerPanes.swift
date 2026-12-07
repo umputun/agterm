@@ -28,6 +28,9 @@ final class ServerPanes {
     var processes: any ProcessTable = ProcProcessTable()
     /// daemonLeaders maps every daemon of a socket directory and zmx executable to its shell pid, nil when unreadable.
     var daemonLeaders: @Sendable (_ directory: String, _ executable: String) -> [String: Int32]? = ProcDaemon.leaders
+    /// listing is `PaneObserver`'s last successful `zmx list` and when it began, read by a request that must not wait
+    /// on zmx.
+    var listing: (records: [ZmxSessionRecord], at: Date)?
     private var startedAt: [UUID: Date] = [:]
     /// scratches are the identities this run started under a scratch daemon name, which `end` kills by that name.
     private var scratches: Set<UUID> = []

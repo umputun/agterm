@@ -112,6 +112,9 @@ public protocol ControlActions {
     /// Take the lead of a pane's zmx daemon for this Mac, as a key press on the pane's cover does. The
     /// default below keeps existing hosts source-compatible.
     func takeSessionLead(_ target: String?, window: String?, pane: StatusPane?) -> ControlResponse
+    /// Take the lead of the pane whose stable identity is `identity`, wherever it sits in the session now, so a
+    /// caller that holds the pane across a swap or a promotion never takes the one that replaced it in its slot.
+    func takeSessionLead(_ target: String?, window: String?, identity: UUID) -> ControlResponse
     func scratchSession(_ target: String?, window: String?, mode: String?, command: String?) -> ControlResponse
     /// Selection-aware entry point: `follow` selects the target when showing its scratch. Its default
     /// delegates to the original method so an existing conformer keeps its own selection behavior.
@@ -269,6 +272,10 @@ public protocol ControlActions {
     /// openAsk lets the host resolve a validated dialog's window and session or pane anchor.
     func openAsk(_ ask: PendingAsk, target: String?, window: String?,
                  placement: ControlAskPlacement, follow: Bool) -> ControlResponse
+    /// openAgentAsk holds an agent's own question for the phone list while nobody views its pane, and opens nothing
+    /// otherwise.
+    func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?,
+                      placement: ControlAskPlacement, token: String?) -> ControlResponse
     /// askResult reads the current or retained outcome by globally unique dialog id.
     func askResult(_ target: String, window: String?) -> ControlResponse
     /// cancelAsk administratively cancels a dialog without answering a named button.
@@ -315,6 +322,9 @@ public protocol ControlActions {
     func reattachWorkspace(_ target: String, window: String?) -> ControlResponse
     /// dismissRemoteUnknown drops window `window`'s marks for actions with an unknown outcome.
     func dismissRemoteUnknown(window: String?) -> ControlResponse
+    /// heldQuestions is the book of agent questions this host holds for the phone list; nil holds none.
+    var heldQuestions: HeldQuestions? { get }
+
     /// catalogOperation answers `catalog.op`: what became of `opID`, sent to window `window`'s catalog when it
     /// stood at `sent`, fencing an id the host has not seen.
     func catalogOperation(_ opID: String, sent: CatalogPosition?, window: String?) -> ControlResponse

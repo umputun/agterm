@@ -68,6 +68,14 @@ paths:
   so `--auto-reset` cannot idle the row. Anything else, an unreadable payload included, posts argv.
   `AGTERM_CLAUDE_IGNORE_SHELLS=1` (exactly `1`) in Claude's environment drops shells from that running set; it is a
   hook-local knob because the hook decides before the status reaches the app, and agterm-server has no settings to read.
+- `agterm-claude-question.sh` is Claude's `PreToolUse` hook for `AskUserQuestion` and execs `agtermctl agent-question`
+  (hidden), whose stdout is the hook's decision; empty output leaves the question to Claude. With no `agterm-phone:` line
+  in `$HOME/.ssh/authorized_keys` the script exits before the worker walk, and `agent-question` checks the parsed file again
+  before it reads the payload (bounded in size and time) or the transcript. It opens each question and a
+  review with `ask.agent` under one 3500 s deadline (hook timeout `questionHookTimeout`, 3600 s), so it answers at once
+  when the question cannot be held. It posts `blocked` itself after the first admission, since no status hook runs while it
+  holds. It is the one generated Claude entry outside `claudeHooks`: the merge finds it by its script path and leaves
+  every other `PreToolUse` entry alone. Esc in Claude's terminal SIGTERMs it, and Claude records the question declined.
 - `agent-owner.sh` holds the worker walk the Claude, Codex, agy and Copilot adapters source
   (Codex after its watcher entry, before any token or status write); its `is_agent` list must keep every
   hook-driven agent and the `AGTERM_AGENT_RE` default, which `ClaudeStatusHookTests` pins.
@@ -244,7 +252,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.hud.open`, `.hud.update`,
   `.hud.close`
 - `surface.zoom`, `surface.cursor`, `dashboard`, `pick.open`, `pick.result`, `pick.cancel`,
-  `ask.open`, `ask.result`, `ask.cancel`
+  `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.expand`, `sidebar.collapse`, `sidebar.width`,
@@ -259,8 +267,8 @@ renumbering. Do not reintroduce a count anywhere.
 - `recent.list`, `recent.open`, `recent.clear`, `session.undo`
 - `zmx.list`, `zmx.screen`, `zmx.prune`, `zmx.kill`, `zmx.kill.pane`, `zmx.reset`, `zmx.tree`, `zmx.attach`, `zmx.attach.group`, `zmx.present`
 - `catalog.subscribe`, `catalog.op`: served by agterm-server, and by a Mac in Live sessions mode for the window the
-  stream's hello or the op's `--window` names (`ControlServer+MacCatalog`); an `opID` request never reaches a Mac's
-  remote route
+  stream's hello or the op's `--window` names, or for every window to a hello with `windows` (`ControlServer+MacCatalog`);
+  an `opID` request never reaches a Mac's remote route
 
 `terminfo install` is a CLI-only command with no protocol counterpart, one of the local-only exemptions from the
 protocol/dispatcher contract: it runs `infocmp` and `ssh` locally and never opens the socket, so there is
@@ -292,6 +300,26 @@ staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a r
 `keymap check FILE` is another. It runs `parseKeymap`, the app's only source of keymap diagnostics, on the named
 file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
 a missing file fails: the path was named, so a typo must not read as a clean keymap.
+
+`phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
+`AuthorizedPhones` and open no socket.
+`phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
+first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
+trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
+
+`phone push --key KEY [--clear]` belongs to the same group; only the iPhone app runs it, over its own connection.
+`PhonePushBook` owns `phone-push.json` in the state directory (`standard` resolves it as the CLI and both hosts do):
+relay registrations keyed by the phone key's base64, 0600, replaced by rename under a shared lock file. A key that is
+not a managed phone is refused, and `reconciled` drops keys no longer in `authorized_keys` at each send, so
+`phone remove` ends alerts with no second write. `phone list --json` reads `push` from the book.
+`PhonePush` owns the episode rule: an episode runs from a session's first held question or first turn into `blocked`
+until it has no hold and is not blocked, and only its first event alerts, when the store builds a `Target` (live
+session, no phone has the pane open) both before and after the host's `paneQuiet`, for the same pane. `paneQuiet` and the
+Mac's hold admission count an attached Mac as viewing only through `view.report`: its tick reports the origin panes it
+shows while in use, repeated every `viewRefresh` and honored for `PresentationHub.viewLife`, since an attached Mac keeps
+every row's stream and daemon open. A blocked alert
+lives `blockedLife` at APNs, a question's until its deadline. An `unregistered` answer clears that registration only
+while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own status and holds, never an agent's name.
 
 `session wait` is not an exemption but a client-side composite, like `overlay open --block`: it
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
@@ -1470,7 +1498,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `--no-block` prints picker ID JSON; result/cancel are one-shot commands.
 
 - `ask.open` accepts a nonblank `title`, optional `message`, and 1...6 `buttons` with unique ids and
-  nonempty labels; a plain ask requires them, a form synthesizes them when omitted. Title, message, and labels reject control characters. Optional button `hotkey` is
+  nonempty labels; a plain ask requires them, a form synthesizes them when omitted. Title, message, and labels reject control characters, except line feeds in a message of up to `PendingAsk.maxMessageLines`. Optional button `hotkey` is
   one ASCII letter, unique case-insensitively and stored lowercase.
 - `defaultButton` and `destructiveButton` name supplied ids and cannot name the same button.
   Default seeds the highlight; otherwise the first non-destructive button is selected, or the first
@@ -1547,6 +1575,22 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   consumed without resolving or closing anything behind it. `ask.cancel` and owner teardown
   return `cancelled`. Result/cancel use the exact global ask id; an explicit window must match its owner,
   including for retained results. Cancelling a retained finished result is a successful no-op.
+- `ask.agent` (CLI `ask open --agent-question`) is `ask.open`'s arguments for an agent's own question, its own command so
+  an older host refuses it and opens nothing. Terminal style with a pane only. `AppStore.openAgentAsk` holds it in
+  `HeldQuestions` for the phone list (`CatalogQuestion` on the row) while a phone is paired and nobody views the pane:
+  on a Mac neither this Mac in use shows its surface nor an attached Mac reports it in view (`ControlServer.paneInView`),
+  on agterm-server no client is attached to its daemon, and no phone has it open (`question.presence`). A pane under
+  another device's lead cover counts as not shown here (`paneShown`). Otherwise `not presented`, nothing held.
+  The reply's `token` goes with the call's next question, which is held by the same rule; a token the book never
+  issued is refused. A phone
+  answers with `question.answer`, through `question answer --pane-id`, which reads the answer as JSON on stdin so its
+  text never reaches the host's argv. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
+  the pane comes into view, on a Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone
+  opens the pane, the session closes, the last phone is removed, the deadline passes, or the hook stops polling for
+  `HeldQuestions.pollGrace`. The view checks run on each host's 2 s sweep. An attached Mac's keys reach the pty
+  through zmx, so the host sends the held panes to viewers listing `question.held` (`PresentationHub.publishHeld`,
+  the snapshot's `heldPanes`), and that Mac's first key in one sends `question.handback` instead of reaching the agent;
+  the host acts on it only for a pane it holds in that viewer's session.
 - `AskRegistry` indexes both live owner types. Open the owner's slot before registering the id, and retain
   the result before clearing the slot. Pending requests are never evicted. Finished results keep their
   owning window in one 32-entry cache across both styles, ordered by resolution. `PickRegistry` retains
@@ -2552,6 +2596,18 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   work (Open work, below). `onOwnerLost` returns only that owner's work. A viewer leading any of the session's panes forwards
   clicks and status seen/keystroke frames like the holder (`sendToOrigin`, `client.claimsLead`), only to an
   origin taking `lead.report`. A viewer or origin without the kind keeps the holder-only rule.
+- A viewer whose hello lists `asks.only` (the iPhone app) takes asks and status sounds only (`RemoteWork`):
+  overlay, pick and page work passes it over. A Mac origin keeps that work, its own pane being the one the
+  viewer covered; a headless origin gives it to the next claimant able to take it, or holds it while none can.
+  `remoteRecipient` decides new work and `leadRecipient` open work.
+- A viewer's hello `device` names what it runs on; the origin publishes each pane leader's device in a
+  `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from iPhone"
+  title and the tree's `surfaces[].device`.
+- A catalog hello with `activity` asks for status changes as they happen. They come from a separate
+  `.activity` epoch hub (`OriginCatalog`), so they move no plain-catalog revision.
+  Each session there carries `statusSince`, stamped by `setAgentIndicator` only when the status value changes, idle
+  included, unlike `statusChangedAt`, which every write restamps. Both origins advertise it as `versions.statusSince`;
+  a nil field from such an origin means unchanged since it started.
 - A `session.status` sound follows the same routing on the status pane, scratch staying local: the origin sends
   a one-shot `sound` frame to that pane's recipient and does not play it. A nil name is the blocked-default marker,
   sent on a transition into `blocked` even when the origin's own blocked sound is off, and the presenter
@@ -2786,6 +2842,15 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   - Op scope: an `opID` request runs in the window `--window` names (`originOperation`), before the remote route;
     `OriginCatalogScope` refuses targets, anchors and undo ids outside it, rows attached from a third Mac, and a
     workspace delete while it holds them. Creation, conversion, undo and Recent Closed never select on the origin.
+  - All windows: a hello with `windows` (advertised as `macCatalog.windows`) gets one stream carrying every open local
+    window, the iPhone's list. The Mac answers a hello and a `catalog.windows` list, resent as windows open, close or
+    rename (`trackOriginWindows`); the viewer asks for each window with a `catalog.window`-wrapped hello, one at a time,
+    and every frame of that window's catalog travels wrapped, ping and ack included. A wrapped hello for a window
+    already served subscribes it afresh, which is how one window is refreshed. The stream pings itself so a viewer
+    with no window asked is still reaped, and any window it cannot send to closes the whole stream.
+    `CatalogProjection.fitting` measures a row holding a question in its wrapped addition; when that is too large, it
+    omits the question's context and, if needed, the question.
+    agterm-server refuses `windows`; receipts stay on the window-scoped `catalog.op`.
   - Lead (`site/docs.html#remote-sessions-lead`): claimed on a user's open (`WindowLibrary.takeOpenClaim`), for rows
     the viewer creates, reopens or undoes (`RemoteOperation.claimedRows`) and for the new pane of a split it adds
     (`claimSplitWhenShown`), never on reconnect or relaunch; a pane reported before its claim is reattached with it

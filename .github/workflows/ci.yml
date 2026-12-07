@@ -20,6 +20,8 @@ jobs:
     outputs:
       swift: ${{ steps.filter.outputs.swift }}
       cookbook: ${{ steps.filter.outputs.cookbook }}
+      ios: ${{ steps.filter.outputs.ios }}
+      relay: ${{ steps.filter.outputs.relay }}
       # the owner's same-repo PRs defer the macOS jobs to the master push: they reach CI after the local test,
       # test-app and lint gates, and the Release checks run on master before a release; a workflow change still
       # runs everything before merge
@@ -44,9 +46,23 @@ jobs:
               - ".swiftlint.yml"
               - "agtermTests/.swiftlint.yml"
               - "agtermUITests/.swiftlint.yml"
+              - "ios/**"
               - ".github/workflows/ci.yml"
             cookbook:
               - "cookbook/**"
+              - ".github/workflows/ci.yml"
+            # setup.sh holds the ghostty pin ghostty-vt is built at; ios/project.yml takes the Mac app icon
+            ios:
+              - "ios/**"
+              - "agtermCore/**"
+              - "agterm/AppIcon.icon/**"
+              - "scripts/setup.sh"
+              - "scripts/ghostty-patches/**"
+              - "scripts/setup-ios.sh"
+              - "scripts/test-ios.sh"
+              - ".github/workflows/ci.yml"
+            relay:
+              - "push-relay/**"
               - ".github/workflows/ci.yml"
             workflow:
               - ".github/workflows/ci.yml"
@@ -165,6 +181,10 @@ jobs:
         with:
           name: coverage-lcov
           path: agtermCore/coverage.lcov
+      - name: Compile agtermCore for iOS
+        if: needs.changes.outputs.ios == 'true'
+        working-directory: agtermCore
+        run: xcodebuild -scheme agtermCore -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/core-ios" -quiet build
 
   coverage:
     name: Coverage upload
@@ -296,7 +316,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swift == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       # a job of its own would be a sixth macOS job in a full run, past the five a free account runs at once
@@ -469,6 +489,19 @@ jobs:
             diff <(echo "$expected") <(echo "$adhoc") >&2 || true
             exit 1
           fi
+      # the iOS app rides this job, which already has zig and xcodegen: a job of its own would be a sixth
+      # macOS job in a full run
+      - name: Cache ghostty-vt for iOS
+        if: needs.changes.outputs.ios == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ios/ghostty-vt.xcframework
+            ios/.ghostty-vt-build-stamp
+          key: ghostty-vt-v1-${{ steps.revisions.outputs.ghostty }}-${{ hashFiles('scripts/ghostty-patches/*.patch', 'scripts/setup-ios.sh') }}
+      - name: iOS app tests and device build
+        if: needs.changes.outputs.ios == 'true'
+        run: scripts/test-ios.sh
 
   hosted:
     name: App-hosted tests (${{ matrix.shard }})
@@ -625,6 +658,26 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath build/DerivedData \
             -only-testing:agtermTests/SessionHostFishSeamTests/testPlainLoginShellStartsIntegratedFish
+
+  relay:
+    name: Push relay tests
+    needs: changes
+    if: needs.changes.outputs.relay == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: push-relay
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Install
+        # the tests import only @peculiar/x509 and reflect-metadata, so workerd's download script is skipped
+        run: npm ci --ignore-scripts
+      - name: Test
+        run: npm test
 
   cookbook:
     name: Cookbook checks

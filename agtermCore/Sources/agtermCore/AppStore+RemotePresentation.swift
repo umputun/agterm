@@ -40,6 +40,12 @@ extension AppStore {
         session.remotePresentation?.mail = mail
     }
 
+    /// applyRemoteLeadDevices records the devices leading the origin's panes, which a covered pane's title names.
+    public func applyRemoteLeadDevices(_ devices: [UUID: PresentationDevice], forSession id: UUID) {
+        guard let session = session(withID: id), session.remotePresentation != nil else { return }
+        session.remotePresentation?.leadDevices = devices
+    }
+
     /// Applies the origin's status, nil for idle. Bypasses `applyControlStatus`: that rule arbitrates
     /// between panes writing locally, and would refuse a clear the origin already accepted.
     public func applyRemoteStatus(_ status: PresentationStatus?, forSession id: UUID) {
@@ -94,6 +100,12 @@ extension AppStore {
         guard let binding = session.remotePresentation?.binding else { return [] }
         let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
         return Set(panes.filter { ZmxLeadBook.shared.role(pane: $0) == .leader }.compactMap { binding.remotePane(forLocal: $0) })
+    }
+
+    /// originPanes maps `panes` of `session` to the origin's panes; a pane with no origin twin maps to nothing.
+    public func originPanes(_ panes: [UUID], of session: Session) -> Set<UUID> {
+        guard let binding = session.remotePresentation?.binding else { return [] }
+        return Set(panes.compactMap { binding.remotePane(forLocal: $0) })
     }
 
     /// markSeen lowers the badge of a session the user is looking at, and asks an attached row's origin to lower its own.
@@ -171,6 +183,7 @@ extension AppStore {
         applyRemoteContext(nil, forSession: id)
         applyRemoteInfo(nil, forSession: id)
         session.remotePresentation?.mail = nil
+        session.remotePresentation?.leadDevices = [:]
         if session.remotePresentation?.statusBridged == true { showRemainingActivity(of: session) }
         session.remotePresentation?.activePanes = nil
         closeBridgedHud(forSession: id)
@@ -333,7 +346,7 @@ extension AppStore {
     /// next work to an attached Mac; nil for any other pane and when it does not.
     func remotelyPresented(_ session: Session, pane: UUID?) -> Bool? {
         guard let pane, pane == session.paneIdentity || pane == session.splitPaneIdentity,
-              remoteRecipient(session, paneIdentity: pane) != nil else { return nil }
+              remoteRecipient(session, paneIdentity: pane, for: .overlay) != nil else { return nil }
         return true
     }
 

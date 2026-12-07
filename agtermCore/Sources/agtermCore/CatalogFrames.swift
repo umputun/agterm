@@ -8,16 +8,34 @@ public struct CatalogVersions: Codable, Equatable, Sendable {
     public var catalog: Int
     /// live is whether a Mac runs Live sessions, which its windows need to be served; agterm-server leaves it out.
     public var live: Bool?
+    /// statusSince is set by an origin whose activity catalog says when each status took its value; nil predates it.
+    public var statusSince: Bool?
+    /// windows is set by a Mac that serves every window's catalog on one stream; nil predates it.
+    public var windows: Bool?
 
-    public init(server: String, protocolVersion: Int, catalog: Int, live: Bool? = nil) {
+    public init(server: String, protocolVersion: Int, catalog: Int, live: Bool? = nil, statusSince: Bool? = nil,
+                windows: Bool? = nil) {
         self.server = server
         self.protocolVersion = protocolVersion
         self.catalog = catalog
         self.live = live
+        self.statusSince = statusSince
+        self.windows = windows
     }
 
     enum CodingKeys: String, CodingKey {
-        case server, protocolVersion = "protocol", catalog, live
+        case server, protocolVersion = "protocol", catalog, live, statusSince, windows
+    }
+}
+
+/// CatalogWindowEntry is one window a Mac serves on its all-windows stream, listed in the Mac's window order.
+public struct CatalogWindowEntry: Codable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+
+    public init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
     }
 }
 
@@ -72,10 +90,20 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
     public var flagged: Bool?
     public var tint: String?
     public var tintOn: [String]?
+    /// context and status are sent only to a viewer whose hello asked for activity; nil is also none.
+    public var context: String?
+    public var status: CatalogStatus?
+    /// statusSince is when the status took its value, idle included, in epoch seconds, sent with activity; nil is
+    /// unchanged since the origin started.
+    public var statusSince: Double?
+    /// question is the agent question held for the phone list, sent with activity; nil is none.
+    public var question: CatalogQuestion?
 
     public init(id: UUID, name: String, parent: UUID?, cwd: String, primary: UUID, axis: String?, shown: Bool,
                 lifecycle: CatalogLifecycle, scratch: CatalogScratch? = nil, page: CatalogPage? = nil,
-                customName: String? = nil, flagged: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil) {
+                customName: String? = nil, flagged: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil,
+                context: String? = nil, status: CatalogStatus? = nil, statusSince: Double? = nil,
+                question: CatalogQuestion? = nil) {
         self.id = id
         self.name = name
         self.parent = parent
@@ -90,6 +118,23 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
         self.flagged = flagged
         self.tint = tint
         self.tintOn = tintOn
+        self.context = context
+        self.status = status
+        self.statusSince = statusSince
+        self.question = question
+    }
+}
+
+/// CatalogStatus is a session's agent status, absent while idle: its state, the pane that set it and its color override.
+public struct CatalogStatus: Codable, Equatable, Sendable {
+    public var state: AgentStatus
+    public var pane: PresentationPane
+    public var color: String?
+
+    public init(state: AgentStatus, pane: PresentationPane, color: String? = nil) {
+        self.state = state
+        self.pane = pane
+        self.color = color
     }
 }
 
@@ -253,14 +298,20 @@ public struct CatalogHello: Codable, Equatable, Sendable {
     public var pageRows: Bool?
     /// window names the Mac window a viewer's opening hello subscribes to; a server's catalog takes none.
     public var window: String?
+    /// activity is set on a viewer's opening hello to be sent each session's context and status.
+    public var activity: Bool?
+    /// windows is set on a viewer's opening hello to be served every window of a Mac, each wrapped in `window`.
+    public var windows: Bool?
 
     public init(version: Int, epoch: String? = nil, versions: CatalogVersions? = nil, pageRows: Bool? = nil,
-                window: String? = nil) {
+                window: String? = nil, activity: Bool? = nil, windows: Bool? = nil) {
         self.version = version
         self.epoch = epoch
         self.versions = versions
         self.pageRows = pageRows
         self.window = window
+        self.activity = activity
+        self.windows = windows
     }
 }
 
@@ -277,6 +328,10 @@ public enum CatalogFrame: Equatable, Sendable {
     case ack
     /// refused ends a subscription with the reason to show; a final one stops the viewer's retries.
     case refused(reason: String, final: Bool)
+    /// windows lists the windows an all-windows stream serves; one missing from it has no frames to come.
+    case windows([CatalogWindowEntry])
+    /// window carries one window's own catalog frame on an all-windows stream, in either direction.
+    indirect case window(UUID, CatalogFrame)
     case unknown(kind: String, epoch: String?, rev: Int?)
 }
 
@@ -288,7 +343,7 @@ extension CatalogFrame {
 extension CatalogFrame: Codable {
     private enum Keys: String, CodingKey {
         case kind, hello, snapshot, index, data, epoch, rev, chunks, reason, final
-        case workspace, session, id, ids, name, pane, identity, tint, tintOn, recent
+        case workspace, session, id, ids, name, pane, identity, tint, tintOn, recent, windows, window, frame
     }
 
     public init(from decoder: Decoder) throws {
@@ -306,6 +361,9 @@ extension CatalogFrame: Codable {
         case "ack": self = .ack
         case "refused":
             self = .refused(reason: try container.decode(String.self, forKey: .reason), final: try container.decode(Bool.self, forKey: .final))
+        case "catalog.windows": self = .windows(try container.decode([CatalogWindowEntry].self, forKey: .windows))
+        case "catalog.window":
+            self = .window(try container.decode(UUID.self, forKey: .window), try container.decode(CatalogFrame.self, forKey: .frame))
         default:
             guard let change = try Self.change(kind, container) else {
                 self = .unknown(kind: kind, epoch: try container.decodeIfPresent(String.self, forKey: .epoch),
@@ -380,6 +438,13 @@ extension CatalogFrame: Codable {
             try container.encode("refused", forKey: .kind)
             try container.encode(reason, forKey: .reason)
             try container.encode(final, forKey: .final)
+        case .windows(let windows):
+            try container.encode("catalog.windows", forKey: .kind)
+            try container.encode(windows, forKey: .windows)
+        case .window(let window, let frame):
+            try container.encode("catalog.window", forKey: .kind)
+            try container.encode(window, forKey: .window)
+            try container.encode(frame, forKey: .frame)
         case .unknown(let kind, let epoch, let rev):
             try container.encode(kind, forKey: .kind)
             try container.encodeIfPresent(epoch, forKey: .epoch)
@@ -447,6 +512,11 @@ public enum CatalogCodec {
     public static func snapshotFrames(_ snapshot: CatalogSnapshot) throws -> [CatalogFrame] {
         let whole = CatalogFrame.snapshot(snapshot)
         if (try? encode(whole)) != nil { return [whole] }
+        return try chunkFrames(snapshot)
+    }
+
+    /// chunkFrames is the snapshot as chunks and a commit whatever its size, for a frame a wrapper pushed past the cap.
+    public static func chunkFrames(_ snapshot: CatalogSnapshot) throws -> [CatalogFrame] {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(snapshot)

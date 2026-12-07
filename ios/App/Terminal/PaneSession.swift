@@ -1,0 +1,754 @@
+import agtermCore
+import Foundation
+import Observation
+
+/// PaneAttach is what a pane session needs of its attach channel.
+@MainActor
+protocol PaneAttach: AnyObject {
+    func send(_ data: Data)
+    func resize(_ grid: PtyGrid)
+    func close()
+}
+
+extension AttachLink: PaneAttach {}
+
+/// CatalogLookup is what a catalog says of the session: its row, no row, or nothing known.
+enum CatalogLookup {
+    case found(CatalogSession)
+    case missing
+    case unknown
+}
+
+/// PaneEnvironment is the host connection a pane session runs over.
+struct PaneEnvironment {
+    /// attach opens a pane attach; its callbacks arrive on the main actor in order.
+    var attach: @MainActor (_ argv: [String], _ grid: PtyGrid, _ output: @escaping @MainActor (Data) -> Void,
+                            _ end: @escaping @MainActor (AttachEnd) -> Void) -> PaneAttach
+    var transport: RemotePresentationTransport
+    /// run runs one command within `deadline`; a cancelled one that was not sent yet never runs.
+    var run: @MainActor (_ argv: [String], _ deadline: TimeInterval) async -> (status: Int32, stdout: String)
+    /// lookup reads the session's catalog row; `fresh` waits for a snapshot taken after the call.
+    var lookup: @MainActor (_ fresh: Bool) async -> CatalogLookup
+    var connected: @MainActor () -> Bool
+    var sleep: RemoteCatalogClient.Sleep
+    var now: @MainActor () -> Date = { Date() }
+    /// shows tells the host which pane the phone shows, nil once it leaves, so the host keeps agent questions there;
+    /// `acknowledged` reports whether the host's last answer for that pane did.
+    var shows: @MainActor (_ pane: UUID?, _ acknowledged: @escaping @MainActor (Bool) -> Void) -> Void = { _, acknowledged in
+        acknowledged(true)
+    }
+    /// presenceCleared waits for the host to answer every `shows(nil)` sent so far.
+    var presenceCleared: @MainActor () async -> Void = {}
+}
+
+/// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
+/// the screen shows of them. The phone claims the pane only on a host that agreed to send it asks and nothing else.
+@MainActor
+@Observable
+final class PaneSession {
+    enum Phase: Equatable {
+        case opening
+        case live
+        /// takenBack is a Mac leading the pane; it stays until Take back.
+        case takenBack
+        case reconnecting
+        case needsUpdate
+        case gone
+        /// unknown is an attach that exited while the catalog could not be read, so gone and lost cannot be told apart.
+        case unknown
+        case failed(String)
+        case closed
+    }
+
+    /// Host is where the session runs.
+    struct Host {
+        let name: String
+        let address: String
+        let kind: agterm.Host.Kind
+    }
+
+    /// handBack bounds the whole leave: the withdrawal, the Mac's takeover and its follower report.
+    static let handBack: TimeInterval = 3
+    static let quiet: TimeInterval = 0.5
+    /// openDeadline bounds a first open; past it the session goes back to the list with the reason.
+    static let openDeadline: TimeInterval = 10
+
+    let sessionID: UUID
+    let window: UUID?
+    let host: Host
+    let screen = TerminalScreen()
+    private(set) var phase = Phase.opening
+    private(set) var name: String
+    private(set) var panes: [CatalogPane]
+    private(set) var pane: CatalogPane
+    private(set) var axis: String?
+    private(set) var status: PresentationStatus?
+    /// reachedLive is whether the pane was ever live since it was opened from the list.
+    private(set) var reachedLive = false
+    /// ask is the host's ask shown over the pane; typing waits until it is taken down.
+    private(set) var ask: PaneAsk?
+
+    @ObservationIgnored private let env: PaneEnvironment
+    @ObservationIgnored private var client: RemotePresentationClient?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var agreed = false
+    @ObservationIgnored private var attach: PaneAttach?
+    @ObservationIgnored private var tracker: LeadTracker?
+    @ObservationIgnored private var attachCount = 0
+    // the shown pane's siblings as the attach started: a catalog applied before its exit is judged may already list a
+    // pane that replaced it
+    @ObservationIgnored private var attachSiblings: Set<UUID> = []
+    @ObservationIgnored private var withdrawing = false
+    @ObservationIgnored private var awaitingOutput = false
+    /// ready is the leading attach having shown output or stayed quiet past `quiet`, whether or not a card covers it.
+    @ObservationIgnored private var ready = false
+    @ObservationIgnored private var openedInAlternate = false
+    @ObservationIgnored private var repaired = false
+    @ObservationIgnored private var reclaim: String?
+    /// claiming makes the next attach claim the pane: an open from the list, Take back, a split switch or a Retry, and
+    /// never a reconnect, which only reclaims.
+    @ObservationIgnored private var claiming = false
+    @ObservationIgnored private var deadline = 0
+    /// answered is a role report since the last deadline was armed.
+    @ObservationIgnored private var answered = false
+    /// judging holds attaches while an exit waits for the catalog that decides it.
+    @ObservationIgnored private var judging = false
+    /// intent is bumped by close and a split switch, so a switch finishing its leave opens nothing a later one replaced.
+    @ObservationIgnored private var intent = 0
+    /// closing is set before Close's leave, so nothing that waited on the same leave starts the session again.
+    @ObservationIgnored private var closing = false
+    /// backgrounded is a pane a background leave stopped, the only kind `resume` starts: one never opened or
+    /// mid-switch has an open of its own coming that claims the pane.
+    @ObservationIgnored private var backgrounded = false
+    /// resumeClaim and resumeReclaim are what the attach after a return to the foreground asks for.
+    @ObservationIgnored private var resumeClaim = false
+    @ObservationIgnored private var resumeReclaim: String?
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var grid: PtyGrid?
+    private var leaving: Task<Void, Never>?
+    @ObservationIgnored private var follower: Once<Void>?
+    @ObservationIgnored private var sent: Set<PresentationClearReason> = []
+    /// askCount fences an ask's expiry against the ask that replaced it.
+    @ObservationIgnored private var askCount = 0
+    /// acknowledged is the pane the host confirmed the phone shows; typing waits for it, or a key such as Esc could
+    /// reach an agent whose question the host still holds for the list.
+    @ObservationIgnored private var acknowledged: UUID?
+    /// presences counts shows and leaves, so an answer for a presence the pane has since left changes nothing.
+    @ObservationIgnored private var presences = 0
+
+    /// init shows `showing` when it names a running pane, else the pane the session's status came from.
+    init(session: CatalogSession, window: UUID?, host: Host, environment: PaneEnvironment, showing: UUID? = nil) {
+        sessionID = session.id
+        self.window = window
+        self.host = host
+        env = environment
+        name = session.fields.name
+        panes = session.panes
+        let asking = showing ?? session.fields.status?.pane.identity
+        let running = session.panes.filter { $0.held != true }
+        pane = running.first { $0.identity == asking } ?? running.first ?? session.panes[0]
+        axis = session.fields.axis
+    }
+
+    /// asking is the pane the session's status came from, for the split switch's mark.
+    var asking: UUID? {
+        guard let status, status.status != .idle else { return nil }
+        return status.pane?.identity
+    }
+
+    /// inputOpen is whether typing reaches the pane.
+    var inputOpen: Bool { screen.open }
+
+    var isLeaving: Bool { leaving != nil }
+
+    /// resizable is a pane the phone leads with no ask over it, the only time its pty follows the phone's size.
+    var resizable: Bool { leadsShownPane && ask == nil }
+
+    /// open shows the pane from the list or the split switch: the stream starts and its first attach claims the pane.
+    func open() {
+        guard client == nil, leaving == nil, !closing else { return }
+        phase = .opening
+        claiming = true
+        reclaim = nil
+        armDeadline()
+        start()
+    }
+
+    /// start runs the presentation stream; the attach follows the host's agreement.
+    private func start() {
+        backgrounded = false
+        show(pane.identity)
+        judging = false
+        repaired = false
+        failures = 0
+        sent = []
+        let argv = (try? RemoteSession.presentCommand(host: host.address, session: sessionID.uuidString)) ?? []
+        let client = RemotePresentationClient(argv: argv, presentationVersion: PresentationCodec.version, transport: env.transport,
+                                              effects: effects(), activeMirror: true, kinds: PresentationHub.phoneKinds,
+                                              device: .iphone)
+        self.client = client
+        client.start()
+        ticker = Task { [weak self, env] in
+            while !Task.isCancelled {
+                await env.sleep(1)
+                self?.client?.tick()
+            }
+        }
+    }
+
+    /// armDeadline bounds the attempt just asked for until its first role report, through any reconnect on the way; a
+    /// later open, Take back or Retry has its own.
+    private func armDeadline() {
+        deadline += 1
+        answered = false
+        let armed = deadline
+        Task { [weak self, env] in
+            await env.sleep(Self.openDeadline)
+            guard let self, armed == deadline, !answered, leaving == nil, phase == .opening || phase == .reconnecting else { return }
+            guard reachedLive else {
+                await leave()
+                phase = .failed("\(host.name) did not open \(name) in time.")
+                return
+            }
+            endAttach()
+            phase = .failed("\(host.name) did not give \(name) back in time.")
+        }
+    }
+
+    /// grid takes the size the laid-out pane fits; before the attach it is the pty's first size.
+    func grid(cols: Int, rows: Int) {
+        let next = PtyGrid(cols: cols, rows: rows)
+        guard next != grid else { return }
+        grid = next
+        guard let attach else { return startAttach() }
+        screen.resize(cols: cols, rows: rows)
+        attach.resize(next)
+    }
+
+    /// connected follows the host link coming back, so the stream does not wait out its backoff.
+    func connected() {
+        client?.retryNow()
+    }
+
+    /// takeBack claims the pane again after a Mac took it.
+    func takeBack() {
+        guard phase == .takenBack, leaving == nil else { return }
+        phase = .opening
+        armDeadline()
+        claiming = true
+        reclaim = nil
+        guard client != nil else { return start() }
+        endAttach()
+        startAttach()
+    }
+
+    /// retry tries again after a refusal or an exit the catalog could not judge.
+    func retry() {
+        switch phase {
+        case .unknown:
+            armDeadline()
+            judge(reclaim: reclaim)
+        case .failed:
+            phase = .opening
+            claiming = true
+            reclaim = nil
+            armDeadline()
+            startAttach()
+        default: break
+        }
+    }
+
+    /// catalog takes the session's newest catalog row.
+    func catalog(_ session: CatalogSession) {
+        name = session.fields.name
+        axis = session.fields.axis
+        panes = session.panes
+    }
+
+    /// switchPane leaves the shown pane, handing it back, and opens the other one. A target that stopped or went away
+    /// during the hand-back keeps the shown pane selected, attached without a claim: it was just handed back.
+    func switchPane(to identity: UUID) async {
+        guard identity != pane.identity, runningPane(identity) != nil else { return }
+        intent += 1
+        let mine = intent
+        await leave()
+        guard mine == intent else { return }
+        if let next = runningPane(identity) {
+            pane = next
+            return open()
+        }
+        guard runningPane(pane.identity) != nil else {
+            phase = .gone
+            return
+        }
+        phase = .opening
+        claiming = false
+        reclaim = nil
+        armDeadline()
+        start()
+    }
+
+    private func runningPane(_ identity: UUID) -> CatalogPane? {
+        panes.first { $0.identity == identity && $0.held != true }
+    }
+
+    /// resume runs the stream of a pane a background leave stopped again after the app came back, once a leave still
+    /// running has ended, unless the pane was left, switched or closed meanwhile. A pane that led reclaims with the
+    /// attach that led, so a Mac that took it meanwhile keeps it; Taken back stays until Take back.
+    func resume() async {
+        let mine = intent
+        await leaving?.value
+        guard backgrounded, mine == intent, client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
+        if phase == .live { phase = .reconnecting }
+        claiming = resumeClaim
+        reclaim = resumeReclaim
+        start()
+    }
+
+    /// close leaves for good.
+    func close() async {
+        intent += 1
+        closing = true
+        await leave()
+        phase = .closed
+    }
+
+    /// leaveForBackground leaves, and drops a split switch or a resume waiting on a leave, so neither starts the pane
+    /// after the app left; `resume` shows the split that was left.
+    func leaveForBackground() async {
+        intent += 1
+        backgrounded = true
+        await leave()
+    }
+
+    /// leave closes input and withdraws the lead, then asks a Mac to take back a pane the phone still leads and waits
+    /// for that within `handBack`, and ends the attach and the stream. agterm-server has no Mac to hand back to.
+    private func leave() async {
+        if let leaving { return await leaving.value }
+        acknowledged = nil
+        presences += 1
+        env.shows(nil) { _ in }
+        let task = Task { await self.runLeave() }
+        leaving = task
+        await task.value
+    }
+
+    /// presenceCleared waits for the host to hear that the phone left the pane, for a caller about to close the link.
+    func presenceCleared() async {
+        await env.presenceCleared()
+    }
+
+    private func runLeave() async {
+        resumeClaim = phase == .opening && claiming
+        resumeReclaim = tracker?.state.reclaimAfterDrop ?? reclaim
+        closeInput()
+        withdrawing = true
+        client?.refreshLeads()
+        dropAsk(refuse: true)
+        if host.kind == .mac, tracker?.role == .leader, attach != nil, let argv = handBackCommand() {
+            let once = Once<Void>()
+            follower = once
+            let handBack = Task { [env] in
+                let result = await env.run(argv, Self.handBack)
+                let accepted = result.status == 0
+                    && (try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)))?.ok == true
+                if !accepted { once.fire(()) }
+            }
+            Task { [env] in
+                await env.sleep(Self.handBack)
+                once.fire(())
+            }
+            await once.wait()
+            handBack.cancel()
+            follower = nil
+        }
+        endAttach()
+        client?.stop()
+        client = nil
+        ticker?.cancel()
+        ticker = nil
+        agreed = false
+        withdrawing = false
+        judging = false
+        leaving = nil
+    }
+
+    private func handBackCommand() -> [String]? {
+        let arguments = ["session", "lead"] + RemoteSession.optionArgument("--pane-id", pane.identity.uuidString)
+            + RemoteSession.optionArgument("--target", sessionID.uuidString)
+            + RemoteSession.optionArgument("--window", window?.uuidString)
+        return try? RemoteSession.controlCommand(host: host.address, arguments: arguments)
+    }
+
+    private func effects() -> RemotePresentationEffects {
+        RemotePresentationEffects(
+            status: { [weak self] in self?.update($0) },
+            snapshotStatus: { [weak self] in self?.update($0) },
+            hud: { _ in }, notify: { _ in },
+            connection: { [weak self] in self?.presentation($0) },
+            askRequest: { [weak self] in self?.offered($0) ?? false },
+            askDismiss: { [weak self] in self?.dismissed($0) },
+            leads: { [weak self] in self?.leads() ?? [] },
+            ended: { [weak self] in self?.sessionEnded() },
+            warn: { _ in })
+    }
+
+    /// update takes a status; a new one is cleared by typing again.
+    private func update(_ next: PresentationStatus?) {
+        if next != status { sent = sent.intersection([.select]) }
+        status = next
+    }
+
+    private func leads() -> Set<UUID> {
+        guard agreed, !withdrawing, attach != nil, tracker?.role == .leader else { return [] }
+        return [pane.identity]
+    }
+
+    /// leadsShownPane is whether the phone leads the shown pane over an agreed stream, which an ask and its answer need.
+    private var leadsShownPane: Bool {
+        agreed && !withdrawing && leaving == nil && attach != nil && tracker?.role == .leader && phase == .live
+    }
+
+    /// offered shows an ask for the shown pane or the whole session while the phone leads it, in place of any shown.
+    private func offered(_ request: PresentationAsk) -> Bool {
+        guard leadsShownPane, request.pane == nil || request.pane == .identity(pane.identity) else { return false }
+        askCount += 1
+        ask = PaneAsk(request, now: env.now())
+        syncInput()
+        if let remaining = request.remaining {
+            let count = askCount
+            Task { [weak self, env] in
+                await env.sleep(remaining)
+                guard let self, count == askCount else { return }
+                dropAsk(refuse: false)
+                syncInput()
+            }
+        }
+        return true
+    }
+
+    private func dismissed(_ ref: PresentationAskRef) {
+        guard let ask, ask.matches(ref) else { return }
+        dropAsk(refuse: false)
+        syncInput()
+    }
+
+    /// answer sends the card's answer for the button at `index` while the card is the one shown and the phone still
+    /// leads; the card stays as sent until the host takes it down.
+    func answer(_ card: PaneAsk, buttonAt index: Int) {
+        guard card === ask, leadsShownPane, let answer = card.answer(buttonAt: index, now: env.now()) else { return }
+        client?.answer(.askResolve(answer))
+    }
+
+    /// dropAsk takes the card down; with `refuse` an unanswered one goes back to the host, which places it again.
+    private func dropAsk(refuse: Bool) {
+        guard let ask else { return }
+        askCount += 1
+        self.ask = nil
+        if refuse, !ask.sent { client?.answer(.askRejected(ask.ref)) }
+    }
+
+    /// typable is the leading attach ready and live on a pane the host knows is shown, with no card over it and no
+    /// hand-back under way.
+    private var typable: Bool {
+        ready && ask == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
+            && acknowledged == pane.identity
+    }
+
+    private func show(_ identity: UUID) {
+        presences += 1
+        let mine = presences
+        env.shows(identity) { [weak self] kept in
+            guard let self, mine == presences, pane.identity == identity else { return }
+            acknowledged = kept ? identity : nil
+            syncInput()
+        }
+    }
+
+    /// syncInput opens typing exactly while the pane is typable.
+    private func syncInput() {
+        let open = typable
+        guard open != screen.open else { return }
+        let count = attachCount
+        screen.openInput(open ? { [weak self] in self?.typed($0, count) } : nil)
+    }
+
+    private func presentation(_ state: RemotePresentationConnection) {
+        switch state {
+        case .connected:
+            agreed = client?.originSupports(PresentationHub.asksOnlyKind) == true
+            guard agreed else {
+                endAttach()
+                phase = .needsUpdate
+                return
+            }
+            client?.refreshLeads()
+            if attach == nil, phase == .opening || phase == .reconnecting { startAttach() }
+        case .unsupported:
+            agreed = false
+            dropAsk(refuse: false)
+            endAttach()
+            phase = .needsUpdate
+        default:
+            agreed = false
+            dropAsk(refuse: false)
+            syncInput()
+        }
+    }
+
+    private func startAttach() {
+        guard let grid, agreed, attach == nil, leaving == nil, !judging, [.opening, .reconnecting, .live].contains(phase) else { return }
+        let lead = ZmxLeadAttachment(claim: claiming && reclaim == nil, reclaim: reclaim)
+        claiming = false
+        guard let argv = try? RemoteSession.attachCommand(host: host.address, endpoint: pane.endpoint, daemon: pane.daemon, lead: lead) else {
+            phase = .failed("this pane cannot be attached")
+            return
+        }
+        attachCount += 1
+        let count = attachCount
+        attachSiblings = Set(panes.map(\.identity)).subtracting([pane.identity])
+        tracker = LeadTracker(attachment: lead)
+        closeInput()
+        screen.replies = nil
+        screen.titles = { [weak self] in self?.title($0, count) }
+        screen.reset(cols: grid.cols, rows: grid.rows)
+        attach = env.attach(argv, grid, { [weak self] in self?.output($0, count) }, { [weak self] in self?.ended($0, count) })
+    }
+
+    /// endAttach drops the attach and reports the lead gone, so a replacement reports it afresh.
+    private func endAttach() {
+        closeInput()
+        screen.replies = nil
+        attachCount += 1
+        attach?.close()
+        attach = nil
+        tracker = nil
+        client?.refreshLeads()
+        dropAsk(refuse: true)
+    }
+
+    private func title(_ text: String, _ count: Int) {
+        guard count == attachCount, var tracker else { return }
+        let change = tracker.apply(title: text)
+        self.tracker = tracker
+        if case .role = change { answered = true }
+        switch change {
+        case .none:
+            return
+        case .regained:
+            let was = withdrawing
+            withdrawing = true
+            client?.refreshLeads()
+            dropAsk(refuse: true)
+            withdrawing = was
+            client?.refreshLeads()
+            syncInput()
+        case .role(.leader):
+            becameLeader(count)
+        case .role(let role):
+            lostLead(role)
+        }
+    }
+
+    private func becameLeader(_ count: Int) {
+        failures = 0
+        screen.replies = { [weak self] in self?.attach?.send($0) }
+        client?.refreshLeads()
+        guard leaving == nil else { return }
+        phase = .live
+        reachedLive = true
+        awaitingOutput = true
+        Task { [weak self, env] in
+            await env.sleep(Self.quiet)
+            guard let self, count == attachCount, awaitingOutput else { return }
+            becameReady()
+        }
+    }
+
+    /// lostLead closes input; during a leave only a follower report confirms the Mac took the pane.
+    private func lostLead(_ role: ZmxLeadRole) {
+        closeInput()
+        screen.replies = nil
+        client?.refreshLeads()
+        dropAsk(refuse: true)
+        if let follower {
+            if role == .follower { follower.fire(()) }
+            return
+        }
+        phase = .takenBack
+    }
+
+    private func output(_ data: Data, _ count: Int) {
+        guard count == attachCount else { return }
+        let waited = awaitingOutput
+        screen.feed(data)
+        guard count == attachCount else { return }
+        if waited, awaitingOutput { becameReady() }
+        if screen.open, openedInAlternate, !screen.terminal.alternateScreen, !repaired, tracker?.role == .leader, let tracker {
+            // an attach taken on the alternate screen lacks the primary one; once, without a claim, so a Mac that
+            // took the pane meanwhile keeps it
+            repaired = true
+            endAttach()
+            reclaim = tracker.attachment.nonce
+            startAttach()
+        }
+    }
+
+    /// becameReady records the leading attach ready for typing, once per attach, and lets the gate open it.
+    private func becameReady() {
+        guard awaitingOutput, tracker?.role == .leader, leaving == nil else { return }
+        awaitingOutput = false
+        ready = true
+        openedInAlternate = screen.terminal.alternateScreen
+        clearStatus(.select)
+        syncInput()
+    }
+
+    private func typed(_ data: Data, _ count: Int) {
+        // a key event already under way when typing closed, or delivered to an attach since replaced, reaches nothing
+        guard typable, count == attachCount else { return }
+        attach?.send(data)
+        switch data {
+        case Data([0x03]): clearStatus(.interrupt, again: true)
+        case Data([0x0D]): clearStatus(.submit)
+        default: clearStatus(.key)
+        }
+    }
+
+    /// clearStatus lets the host's reset rule decide on the status, once per reason for each open unless `again`.
+    private func clearStatus(_ reason: PresentationClearReason, again: Bool = false) {
+        guard again || sent.insert(reason).inserted else { return }
+        let pane: PresentationPane? = reason == .select ? nil : .identity(pane.identity)
+        client?.answer(.statusClear(PresentationStatusClear(reason: reason, pane: pane)))
+    }
+
+    private func closeInput() {
+        awaitingOutput = false
+        ready = false
+        screen.openInput(nil)
+    }
+
+    private func ended(_ end: AttachEnd, _ count: Int) {
+        guard count == attachCount else { return }
+        let dropped = tracker?.state.reclaimAfterDrop
+        attach = nil
+        endAttach()
+        follower?.fire(())
+        guard leaving == nil else { return }
+        switch end {
+        case .refused(let reason):
+            phase = .failed(reason)
+        case .exit:
+            phase = .reconnecting
+            judge(reclaim: dropped)
+        case .lost:
+            reclaim = dropped
+            phase = .reconnecting
+            retryAttach()
+        }
+    }
+
+    /// retryAttach attaches again over a connection still up, backing off; a lost connection waits for the next one
+    /// and the host's agreement over it.
+    private func retryAttach() {
+        guard env.connected() else { return }
+        failures += 1
+        let count = attachCount
+        Task { [weak self, env, failures] in
+            await env.sleep(RemoteRetryBackoff.delay(afterFailures: failures))
+            guard let self, count == attachCount, phase == .reconnecting, env.connected() else { return }
+            startAttach()
+        }
+    }
+
+    /// judge holds attaches until the exit is decided.
+    private func judge(reclaim: String?) {
+        judging = true
+        let count = attachCount
+        let identity = pane.identity
+        Task { await judgeExit(reclaim: reclaim, count: count, identity: identity) }
+    }
+
+    /// judgeExit tells a pane that is gone from one whose attach only ended, by the exact pane and daemon in a catalog
+    /// read after the exit; a held pane or an ended session is gone.
+    private func judgeExit(reclaim: String?, count: Int, identity: UUID) async {
+        let lookup = await env.lookup(true)
+        guard count == attachCount, identity == pane.identity else { return }
+        judging = false
+        guard leaving == nil, phase == .reconnecting || phase == .unknown else { return }
+        switch lookup {
+        case .unknown:
+            self.reclaim = reclaim
+            phase = .unknown
+        case .missing:
+            phase = .gone
+        case .found(let session):
+            catalog(session)
+            guard session.fields.lifecycle != .ended else {
+                phase = .gone
+                return
+            }
+            guard let same = session.panes.first(where: { $0.identity == pane.identity }) else {
+                showSibling()
+                return
+            }
+            guard same.daemon == pane.daemon, same.held != true else {
+                phase = .gone
+                return
+            }
+            self.reclaim = reclaim
+            phase = .reconnecting
+            startAttach()
+        }
+    }
+
+    /// showSibling attaches a running pane that was the shown pane's sibling when its attach started, claiming nothing so
+    /// whoever leads it keeps it; with none, the session is gone.
+    private func showSibling() {
+        guard let sibling = panes.first(where: { attachSiblings.contains($0.identity) && $0.held != true }) else {
+            phase = .gone
+            return
+        }
+        pane = sibling
+        show(sibling.identity)
+        claiming = false
+        reclaim = nil
+        phase = .reconnecting
+        startAttach()
+    }
+
+    private func sessionEnded() {
+        dropAsk(refuse: false)
+        endAttach()
+        client = nil
+        ticker?.cancel()
+        phase = .gone
+    }
+}
+
+extension PaneSession: Hashable {
+    nonisolated static func == (lhs: PaneSession, rhs: PaneSession) -> Bool { lhs === rhs }
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
+/// Once hands its waiter the first value it is fired with; later ones are dropped.
+@MainActor
+final class Once<Value: Sendable> {
+    private var value: Value?
+    private var fired = false
+    private var waiter: CheckedContinuation<Value?, Never>?
+
+    func fire(_ value: Value?) {
+        guard !fired else { return }
+        fired = true
+        self.value = value
+        waiter?.resume(returning: value)
+        waiter = nil
+    }
+
+    @discardableResult
+    func wait() async -> Value? {
+        guard !fired else { return value }
+        return await withCheckedContinuation { waiter = $0 }
+    }
+}

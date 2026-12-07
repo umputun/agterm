@@ -39,12 +39,13 @@ extension ServerActions {
     /// fetches its content over a page channel.
     func openPage(_ page: HtmlSource, in session: Session, options: ControlSessionOverlayOpenOptions) -> ControlResponse {
         // with no Mac connected the log page waits for one; a connected one without live text pages would show it static
-        if options.textLog != nil, let hub = store.presentationHub, let recipient = store.pageRecipient(session, pane: options.pane),
+        let recipient = store.pageRecipient(session, pane: options.pane, log: options.textLog != nil, accepts: options.acceptFiles)
+        if options.textLog != nil, let hub = store.presentationHub, let recipient,
            !hub.supports(PresentationHub.pageTextKind, owner: recipient) {
             return ControlResponse(ok: false, error: OverlayHtmlError.logRemote)
         }
         // an accepting page waits for a Mac the same way; a connected one without it would hand an image to WebKit
-        if options.acceptFiles, let hub = store.presentationHub, let recipient = store.pageRecipient(session, pane: options.pane),
+        if options.acceptFiles, let hub = store.presentationHub, let recipient,
            !hub.supports(PresentationHub.pageAcceptKind, owner: recipient) {
             return ControlResponse(ok: false, error: OverlayHtmlError.acceptRemote)
         }

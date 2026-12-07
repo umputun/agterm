@@ -2,6 +2,8 @@ import Foundation
 
 /// Rows attached from another host in the launch snapshot: saved with their origin, attached again on relaunch.
 extension AppStore {
+    // a restored attached row seeds a host-backed surface, which the iOS app never creates
+    #if !os(iOS)
     /// attachedSnapshots is `workspace`'s rows attached from another host, each with its place among the workspace's
     /// rows; nil when it has none.
     func attachedSnapshots(of workspace: Workspace) -> [AttachedSessionSnapshot]? {
@@ -88,6 +90,7 @@ extension AppStore {
         ZmxLeadBook.shared.begin(lead, pane: pane)
         return line
     }
+    #endif
 
     /// closeEndedAttachedRow closes row `id`, attached from another host, once its origin no longer has the session. Its
     /// companions stay, at the top level, and nothing goes to Recent Closed.
@@ -97,6 +100,7 @@ extension AppStore {
         _ = closeExactly([id])
     }
 
+    #if !os(iOS)
     /// placingAttached puts each saved attached row back at its place among `sessions`, skipping an id already restored
     /// and a row saved ended, whose origin session is gone.
     func placingAttached(_ saved: [AttachedSessionSnapshot]?, among sessions: [Session], seen: inout Set<UUID>) -> [Session] {
@@ -109,4 +113,5 @@ extension AppStore {
     }
 
     private static var attachedCwd: String { FileManager.default.homeDirectoryForCurrentUser.path }
+    #endif
 }

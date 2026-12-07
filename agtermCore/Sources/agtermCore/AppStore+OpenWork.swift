@@ -69,8 +69,7 @@ extension AppStore {
         return true
     }
 
-    private func place(_ session: Session, pane: UUID?) -> WorkPlace? {
-        guard let hub = presentationHub else { return nil }
+    private func place(_ session: Session, pane: UUID?, for work: RemoteWork) -> WorkPlace? {
         let pane = pane ?? session.paneIdentity
         if !headless {
             switch ZmxLeadBook.shared.role(pane: pane) {
@@ -79,8 +78,7 @@ extension AppStore {
             default: return nil
             }
         }
-        guard let claimant = hub.leadClaimant(session: session.id, pane: pane), takesHeldWork(claimant) else { return nil }
-        return .viewer(claimant)
+        return leadRecipient(session: session.id, pane: pane, for: work).map { .viewer($0) }
     }
 
     private func connected(_ owner: Int) -> Bool { presentationHub?.isConnected(owner: owner) == true }
@@ -97,11 +95,11 @@ extension AppStore {
         guard let ask = session.askPending, !session.askReplica else { return }
         let pane = session.askPaneIdentity
         guard let owner = session.askRemoteOwner else {
-            if !headless, case .viewer(let next)? = place(session, pane: pane) { offerAsk(forSession: session.id, to: next) }
+            if !headless, case .viewer(let next)? = place(session, pane: pane, for: .ask) { offerAsk(forSession: session.id, to: next) }
             return
         }
         if connected(owner) {
-            switch place(session, pane: pane) {
+            switch place(session, pane: pane, for: .ask) {
             case .viewer(let next)? where next != owner && (ask.style != .gui || takesWorkFromHolder(next)):
                 moveRemoteAsk(forSession: session.id, to: next)
             case .origin?: bringAskHome(session, gui: ask.style == .gui, local: local)
@@ -111,7 +109,7 @@ extension AppStore {
         }
         // a headless origin returned it to pending when the viewer was lost
         guard !headless else { return }
-        if let next = pendingRecipient(session, paneIdentity: pane), moveRemoteAsk(forSession: session.id, to: next) { return }
+        if let next = pendingRecipient(session, paneIdentity: pane, for: .ask), moveRemoteAsk(forSession: session.id, to: next) { return }
         takeLostAskHome(session, owner: owner, local: local)
     }
 
@@ -139,7 +137,7 @@ extension AppStore {
     private func placeWindowAsk(_ session: Session, local: OpenWorkLocal?) {
         guard !headless, session.askPending == nil, let target = local?.modal(session),
               let shown = target.controller.pendingAsk, shown.anchor?.sessionID == session.id,
-              case .viewer(let next)? = place(session, pane: shown.anchor?.paneIdentity), takesWorkFromHolder(next) else { return }
+              case .viewer(let next)? = place(session, pane: shown.anchor?.paneIdentity, for: .ask), takesWorkFromHolder(next) else { return }
         _ = handGuiAskToViewer(target.controller, window: target.window, forSession: session.id, to: next)
     }
 
@@ -149,7 +147,7 @@ extension AppStore {
         let book = SessionPickBook.shared
         switch book.placement(forSession: session.id) {
         case .presenter(let owner)? where connected(owner):
-            switch place(session, pane: nil) {
+            switch place(session, pane: nil, for: .pick) {
             case .viewer(let next)? where next != owner && takesWorkFromHolder(next): movePick(forSession: session.id, to: next)
             case .origin?:
                 guard let target = local?.modal(session), let id = book.pickID(forSession: session.id) else { return }
@@ -159,11 +157,11 @@ extension AppStore {
         case .presenter(let owner)?:
             // a headless origin returned it to pending when the viewer was lost
             guard !headless else { return }
-            if let next = pendingRecipient(session, paneIdentity: nil), movePick(forSession: session.id, to: next) { return }
+            if let next = pendingRecipient(session, paneIdentity: nil, for: .pick), movePick(forSession: session.id, to: next) { return }
             let target = local?.modal(session)
             book.handBack(session: session.id, owner: owner, to: target?.controller, window: target?.window)
         case .local?:
-            if case .viewer(let next)? = place(session, pane: nil), takesWorkFromHolder(next) { movePick(forSession: session.id, to: next) }
+            if case .viewer(let next)? = place(session, pane: nil, for: .pick), takesWorkFromHolder(next) { movePick(forSession: session.id, to: next) }
         case .unpresented?, nil:
             break
         }
@@ -188,7 +186,7 @@ extension AppStore {
                 continue
             }
             guard connected(owner) else { continue }
-            let wanted = place(session, pane: page.request?.pane?.identity)
+            let wanted = place(session, pane: page.request?.pane?.identity, for: .page(page.request?.needs ?? RemotePageNeeds()))
             keepCandidate(id, in: session, onlyFor: wanted, holder: owner)
             switch wanted {
             case .viewer(let next)? where next != owner:
@@ -202,7 +200,7 @@ extension AppStore {
         guard !headless, session.content != .page else { return offered }
         for (pane, overlay) in localPages(session) {
             let identity = pane.map { $0 == .right ? session.splitPaneIdentity : session.paneIdentity } ?? session.paneIdentity
-            let wanted = place(session, pane: identity)
+            let wanted = place(session, pane: identity, for: .page(RemotePageNeeds()))
             keepCandidate(overlay.id, in: session, onlyFor: wanted, holder: nil)
             guard case .viewer(let next)? = wanted else { continue }
             offered = offerPageCandidate(overlay.id, forSession: session.id, to: next, now: now) || offered

@@ -554,6 +554,264 @@ final class ControlServerAskTests: XCTestCase {
         XCTAssertTrue(sink.bodies.contains { if case .askRequest = $0 { true } else { false } })
     }
 
+    func testAnAgentAskOnThePaneAPhoneLeadsIsHeldAndNeverDrawn() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        configureSplit(session)
+        let right = try XCTUnwrap(session.splitPaneIdentity)
+        let (sink, _) = try phone(on: session, leading: [right])
+        library.activeStore?.mayHoldQuestion = { _, _ in true }
+        let ask = makeTerminalAsk()
+
+        let reply = openAgent(ask, in: session, pane: right)
+
+        XCTAssertEqual(reply.result?.id, ask.id)
+        XCTAssertNotNil(reply.result?.token)
+        XCTAssertEqual(server.heldQuestions?.held.map(\.ask.id), [ask.id])
+        XCTAssertNil(session.askPending)
+        XCTAssertFalse(session.askPresentedRemotely)
+        XCTAssertFalse(sink.bodies.contains { if case .askRequest = $0 { true } else { false } })
+        XCTAssertEqual(openAgent(makeTerminalAsk(), in: session, pane: right, token: "forged"),
+                       ControlResponse(ok: false, error: "not presented"))
+    }
+
+    func testTheHoldSweepRunsOnlyWhileAQuestionIsHeld() async throws {
+        server.attachPresentationHub()
+        XCTAssertNil(server.heldQuestionSweep)
+
+        for round in 0..<2 {
+            let ask = makeTerminalAsk()
+            server.heldBook.hold(ask, session: UUID(), pane: UUID(), window: UUID())
+            let sweep = try XCTUnwrap(server.heldQuestionSweep, "round \(round)")
+            server.heldBook.cancel(ask.id)
+            await sweep.value
+            XCTAssertNil(server.heldQuestionSweep, "round \(round)")
+        }
+    }
+
+    func testAViewerLearnsTheHeldPaneAndItsHandBackReturnsTheQuestion() throws {
+        server.attachPresentationHub()
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        let sink = PresenterSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try server.presentationHub.subscribe(session: session.id, hello: hello, sink: sink) {
+            PresentationSnapshot(status: nil, hud: nil)
+        }
+        defer { server.presentationHub.unsubscribe(viewer) }
+        let ask = makeTerminalAsk()
+
+        server.heldBook.hold(ask, session: session.id, pane: session.paneIdentity, window: UUID())
+        XCTAssertEqual(sink.bodies.last, .heldPanes(PresentationHeldPanes([session.paneIdentity])))
+        server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .handBack(
+            PresentationHandBack(pane: session.paneIdentity))), from: viewer)
+
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(ask.id)?.result.result, .cancelled)
+        XCTAssertEqual(sink.bodies.last, .heldPanes(PresentationHeldPanes([])))
+    }
+
+    func testAHoldNeedsAPairedPhoneAndAWindowThePhoneListServes() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        server.phonePaired = { true }
+        server.originLiveActive = { true }
+        XCTAssertTrue(server.mayHoldQuestion(session, pane: session.paneIdentity))
+
+        server.originLiveActive = { false }
+        XCTAssertFalse(server.mayHoldQuestion(session, pane: session.paneIdentity))
+        server.originLiveActive = { true }
+        server.phonePaired = { false }
+        XCTAssertFalse(server.mayHoldQuestion(session, pane: session.paneIdentity))
+    }
+
+    func testTheSweepHandsBackAHoldOnceItsSessionItsWindowOrEveryPhoneIsGone() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        server.phonePaired = { true }
+        server.originLiveActive = { true }
+        let kept = makeTerminalAsk()
+        let orphan = makeTerminalAsk()
+        server.heldBook.hold(kept, session: session.id, pane: session.paneIdentity, window: windowID)
+        server.heldBook.hold(orphan, session: UUID(), pane: UUID(), window: windowID)
+        defer { server.heldBook.held.forEach { server.heldBook.cancel($0.ask.id) } }
+
+        server.sweepHeldQuestions()
+        XCTAssertEqual(server.heldBook.held.map(\.ask.id), [kept.id])
+        XCTAssertEqual(server.heldBook.result(orphan.id)?.result.result, .cancelled)
+
+        server.originLiveActive = { false }
+        server.sweepHeldQuestions()
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(kept.id)?.result.result, .cancelled)
+
+        server.originLiveActive = { true }
+        let next = makeTerminalAsk()
+        server.heldBook.hold(next, session: session.id, pane: session.paneIdentity, window: windowID)
+        server.sweepHeldQuestions()
+        XCTAssertEqual(server.heldBook.held.map(\.ask.id), [next.id])
+        server.phonePaired = { false }
+        server.sweepHeldQuestions()
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(next.id)?.result.result, .cancelled)
+    }
+
+    func testTheQuestionHooksSequenceAlertsAPaneNobodyViewsOnceAndAViewedPaneNever() throws {
+        server.attachPresentationHub()
+        let store = try XCTUnwrap(library.activeStore)
+        let viewed = try XCTUnwrap(store.activeSession)
+        let hidden = try XCTUnwrap(store.addSession(toWorkspace: store.addWorkspace(name: "push").id, cwd: "/tmp"))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mac-push-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
+        let phones = AuthorizedPhones(file: dir.appendingPathComponent("authorized_keys"))
+        try Data("restrict,pty \(key) agterm-phone:\(UUID().uuidString.lowercased()):2026-12-05:Pocket\n".utf8).write(to: phones.file)
+        let book = PhonePushBook(stateDirectory: dir.path)
+        try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
+        let sent = SentAlerts()
+        store.phonePush = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
+        store.mayHoldQuestion = { session, _ in session.id == hidden.id }
+
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: viewed.id)
+        let ask = makeTerminalAsk()
+        XCTAssertNotNil(openAgent(ask, in: hidden, pane: hidden.paneIdentity).result?.token)
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: hidden.id)
+
+        waitUntil("one alert sent") { !sent.alerts.isEmpty }
+        drainMainQueue()
+        let alerts = sent.alerts
+        XCTAssertEqual(alerts.map(\.session), [hidden.id.uuidString.lowercased()])
+        XCTAssertEqual(alerts.first?.question, ask.id)
+        XCTAssertEqual(alerts.first?.window, library.windowID(forSession: hidden.id)?.uuidString.lowercased())
+    }
+
+    func testOnlyAnAttachedMacReportingThePaneInViewSilencesThePhone() throws {
+        server.attachPresentationHub()
+        let store = try XCTUnwrap(library.activeStore)
+        let workspace = store.addWorkspace(name: "push").id
+        let watched = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let idle = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mac-push-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
+        let phones = AuthorizedPhones(file: dir.appendingPathComponent("authorized_keys"))
+        try Data("restrict,pty \(key) agterm-phone:\(UUID().uuidString.lowercased()):2026-12-05:Pocket\n".utf8).write(to: phones.file)
+        let book = PhonePushBook(stateDirectory: dir.path)
+        try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
+        let sent = SentAlerts()
+        let push = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
+        let wiredQuiet = push.paneQuiet
+        var judged = 0
+        push.paneQuiet = { session, pane in
+            let quiet = await wiredQuiet(session, pane)
+            judged += 1
+            return quiet
+        }
+        store.phonePush = push
+        store.mayHoldQuestion = { _, _ in true }
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        var viewers: [PresentationHub.SubscriberID] = []
+        for session in [watched, idle] {
+            let sink = PresenterSink()
+            let viewer = try server.presentationHub.subscribe(session: session.id, hello: hello, sink: sink) {
+                PresentationSnapshot(status: nil, hud: nil)
+            }
+            viewers.append(viewer)
+            guard session === watched else { continue }
+            let report = PresentationViewReport(panes: [watched.paneIdentity])
+            server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(report)), from: viewer)
+        }
+        defer { viewers.forEach { server.presentationHub.unsubscribe($0) } }
+
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: watched.id)
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: idle.id)
+
+        waitUntil("both panes were judged") { judged == 2 }
+        waitUntil("one alert sent") { !sent.alerts.isEmpty }
+        drainMainQueue()
+        XCTAssertEqual(sent.alerts.map(\.session), [idle.id.uuidString.lowercased()])
+    }
+
+    func testAPaneUnderAnotherDevicesLeadCoverIsNotShown() throws {
+        let session = Session(initialCwd: "/tmp")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
+        window.orderFront(nil)
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        window.contentView?.addSubview(view)
+        session.surface = view
+        defer {
+            session.surface = nil
+            window.orderOut(nil)
+        }
+        dispatchEventsUntil("the window is on screen") { window.occlusionState.contains(.visible) }
+        XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
+        let attachment = ZmxLeadAttachment(nonce: "cover", claim: true)
+        ZmxLeadBook.shared.begin(attachment, pane: session.paneIdentity)
+        defer { ZmxLeadBook.shared.forget(pane: session.paneIdentity) }
+
+        _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;cover:follower:1")), pane: session.paneIdentity)
+
+        XCTAssertTrue(ZmxLeadBook.shared.covered(pane: session.paneIdentity))
+        XCTAssertFalse(server.paneShown(session, pane: session.paneIdentity))
+    }
+
+    func testAPaneInAWindowUnderAnotherWindowIsNotShown() {
+        let session = Session(initialCwd: "/tmp")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
+        window.orderFront(nil)
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        window.contentView?.addSubview(view)
+        session.surface = view
+        let cover = NSWindow(contentRect: window.frame.insetBy(dx: -40, dy: -40), styleMask: [.borderless],
+                             backing: .buffered, defer: false)
+        cover.isReleasedWhenClosed = false
+        cover.level = .floating
+        cover.backgroundColor = .black
+        cover.alphaValue = 1
+        defer {
+            session.surface = nil
+            cover.orderOut(nil)
+            window.orderOut(nil)
+        }
+        dispatchEventsUntil("the window is on screen") { window.occlusionState.contains(.visible) }
+        XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
+
+        cover.orderFront(nil)
+        dispatchEventsUntil("the window is covered") { !window.occlusionState.contains(.visible) }
+
+        XCTAssertTrue(view.showsOnScreen)
+        XCTAssertFalse(server.paneShown(session, pane: session.paneIdentity))
+        cover.orderOut(nil)
+        dispatchEventsUntil("the window is uncovered") { window.occlusionState.contains(.visible) }
+        XCTAssertTrue(server.paneShown(session, pane: session.paneIdentity))
+    }
+
+    private func follow(_ pane: UUID) throws {
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: false), pane: pane)
+        _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: pane)
+    }
+
+    private func phone(on session: Session, leading panes: [UUID]) throws -> (PresenterSink, PresentationHub.SubscriberID) {
+        for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) { try follow(pane) }
+        server.attachPresentationHub()
+        let sink = PresenterSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror, device: "iphone")
+        let id = try server.presentationHub.subscribe(session: session.id, hello: hello, sink: sink) {
+            PresentationSnapshot(status: nil, hud: nil)
+        }
+        server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .leadReport(
+            PresentationLeadReport(leaders: panes))), from: id)
+        return (sink, id)
+    }
+
+    private func openAgent(_ ask: PendingAsk, in session: Session, pane: UUID, token: String? = nil) -> ControlResponse {
+        let role: OverlayPane = pane == session.paneIdentity ? .left : .right
+        return server.openAgentAsk(ask, target: session.id.uuidString, window: nil, placement: ControlAskPlacement(pane: role), token: token)
+    }
+
     func testATerminalAskStaysHereWhileThisMacLeadsAPresentedSession() throws {
         let session = try XCTUnwrap(library.activeStore?.activeSession)
         let (sink, _) = try present(session)
@@ -822,6 +1080,16 @@ final class ControlServerAskTests: XCTestCase {
         wait(for: [drained], timeout: 5)
     }
 
+    private func dispatchEventsUntil(_ what: String, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(8)
+        while !condition(), Date() < deadline {
+            if let event = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+        }
+        XCTAssertTrue(condition(), what)
+    }
+
     private func waitUntil(_ what: String, _ condition: @escaping @MainActor () -> Bool) {
         let met = expectation(description: what)
         Task { @MainActor in
@@ -900,4 +1168,16 @@ private final class AskTestSurface: TerminalSurface {
     init(token: String) { paneToken = token }
     func teardown() {}
     func promoteToPrimaryPane() {}
+}
+
+private final class SentAlerts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [PhonePush.Alert] = []
+
+    func add(_ alert: PhonePush.Alert) -> PhonePush.Answer {
+        lock.withLock { stored.append(alert) }
+        return .sent
+    }
+
+    var alerts: [PhonePush.Alert] { lock.withLock { stored } }
 }

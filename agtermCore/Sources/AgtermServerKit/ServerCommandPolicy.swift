@@ -10,7 +10,7 @@ public enum ServerCommandPolicy {
         .sessionSwap, .sessionCompanionNew, .sessionPage, .sessionCompanionPage, .sessionCompanionPageAttach, .sessionText, .sessionType,
         .sessionScratch,
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove,
-        .pickOpen, .pickResult, .pickCancel, .askOpen, .askResult, .askCancel,
+        .pickOpen, .pickResult, .pickCancel, .askOpen, .askAgent, .askResult, .askCancel,
         .zmxTree, .zmxPresent, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe,
         .sessionStatus, .sessionContext, .sessionInfo, .sessionProgress, .notify, .sessionHudOpen, .sessionHudUpdate, .sessionHudClose,
         .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult,
@@ -20,7 +20,7 @@ public enum ServerCommandPolicy {
         .msgSend, .msgRead, .msgAck, .surfaceCursor, .zmxList, .zmxScreen, .sessionSeen,
         .sessionFlag, .sessionTint, .workspaceFlag, .workspaceTint, .sessionDuplicate,
         .sessionRestart, .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .zmxKill, .zmxKillPane, .zmxPrune,
-        .recentList, .recentOpen, .recentClear,
+        .recentList, .recentOpen, .recentClear, .questionAnswer, .questionPresence,
     ]
 
     /// refusal is the error for a command the server does not serve, nil for one it does.

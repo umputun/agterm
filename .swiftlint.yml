@@ -1,7 +1,7 @@
 # swiftlint config for agterm — tailored, low-noise.
 # philosophy: disable only rules that fight deliberate project conventions; keep every
 # rule that surfaces a real, fixable finding on; hold source files under 1000 lines and
-# test files under 2000 (via nested configs in agtermUITests/, agtermTests/, and agtermCore/Tests/).
+# test files under 2000 (via nested configs in agtermUITests/, agtermTests/, agtermCore/Tests/ and ios/Tests/).
 
 excluded:
   - build                       # xcodebuild DerivedData
@@ -9,6 +9,7 @@ excluded:
   - agtermCore/.build           # SwiftPM build + vendored checkouts
   - .claude/worktrees           # concurrent git worktrees (gitignored) carry their own .build/checkouts
   - GhosttyKit.xcframework
+  - ios/ghostty-vt.xcframework
   - agterm/Resources
 
 disabled_rules:

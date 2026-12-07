@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct PresentationHubTests {
-    final class Sink: PresentationSink {
+    class Sink: PresentationSink {
         var frames: [PresentationFrame] = []
         var closed: PresentationHub.CloseReason?
         var capacity = Int.max
@@ -188,6 +188,107 @@ struct PresentationHubTests {
         #expect(healthy.closed == nil)
         #expect(healthy.bodies.last == .status(Self.blocked))
         #expect(hub.subscriberCount(session: Self.session) == 1)
+    }
+
+    @Test func aViewReportCountsItsPanesForViewLifeUntilAnotherReplacesIt() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        let (pane, other) = (UUID(), UUID())
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.viewReportKind], mode: .mirror)
+        let id = try hub.subscribe(session: Self.session, hello: hello, sink: sink) { Self.empty }
+        let report = { (panes: [UUID]) in
+            hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(PresentationViewReport(panes: panes))), from: id)
+        }
+
+        report([pane])
+        #expect(hub.viewed(session: Self.session, pane: pane))
+        #expect(!hub.viewed(session: Self.session, pane: other))
+        #expect(!hub.viewed(session: UUID(), pane: pane))
+        clock.now = clock.now.addingTimeInterval(PresentationHub.viewLife - 1)
+        #expect(hub.viewed(session: Self.session, pane: pane))
+        clock.now = clock.now.addingTimeInterval(1)
+        #expect(!hub.viewed(session: Self.session, pane: pane))
+        report([other])
+        #expect(hub.viewed(session: Self.session, pane: other))
+        #expect(!hub.viewed(session: Self.session, pane: pane))
+        hub.unsubscribe(id)
+        #expect(!hub.viewed(session: Self.session, pane: other))
+    }
+
+    @Test func aViewReportFromAViewerNotListingTheKindCountsForNothing() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        let pane = UUID()
+        let id = try hub.subscribe(session: Self.session, hello: Self.hello, sink: sink) { Self.empty }
+
+        hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(PresentationViewReport(panes: [pane]))), from: id)
+
+        #expect(!hub.viewed(session: Self.session, pane: pane))
+    }
+
+    static let heldHello = PresentationHello(version: 1, kinds: [PresentationHub.heldQuestionKind], mode: .mirror)
+
+    @Test func heldPanesReachOnlyViewersListingTheKindAndOnlyWhenTheSetChanges() throws {
+        let hub = makeHub()
+        let (taking, plain) = (Sink(), Sink())
+        let pane = UUID()
+        try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: taking) { Self.empty }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: plain) { Self.empty }
+
+        hub.publishHeld([Self.session: [pane], UUID(): []])
+        hub.publishHeld([Self.session: [pane]])
+        hub.publishHeld([:])
+
+        #expect(Array(taking.bodies.dropFirst(2)) == [.heldPanes(PresentationHeldPanes([pane])), .heldPanes(PresentationHeldPanes([]))])
+        #expect(plain.bodies.count == 2)
+    }
+
+    @Test func aViewerListingTheKindGetsTheHeldPanesInItsSnapshot() throws {
+        let hub = makeHub()
+        let (taking, plain) = (Sink(), Sink())
+        let pane = UUID()
+        hub.publishHeld([Self.session: [pane], UUID(): [UUID()]])
+
+        try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: taking) { Self.empty }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: plain) { Self.empty }
+
+        #expect(taking.bodies[1] == .snapshot(PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([pane]))))
+        #expect(plain.bodies[1] == .snapshot(Self.empty))
+    }
+
+    @Test func aHandBackReachesTheHostOnlyForAPaneHeldInTheViewersOwnSession() throws {
+        final class Calls { var list: [[UUID]] = [] }
+        let hub = makeHub()
+        let calls = Calls()
+        hub.onHandBack = { calls.list.append([$0, $1]) }
+        let (sink, plainSink, otherSink) = (Sink(), Sink(), Sink())
+        let (pane, unheld) = (UUID(), UUID())
+        let viewer = try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: sink) { Self.empty }
+        let plain = try hub.subscribe(session: Self.session, hello: Self.hello, sink: plainSink) { Self.empty }
+        let other = try hub.subscribe(session: UUID(), hello: Self.heldHello, sink: otherSink) { Self.empty }
+        hub.publishHeld([Self.session: [pane]])
+        let handBack = { (pane: UUID, id: PresentationHub.SubscriberID, sink: Sink) in
+            hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .handBack(PresentationHandBack(pane: pane))), from: id)
+        }
+
+        handBack(unheld, viewer, sink)
+        handBack(pane, plain, plainSink)
+        handBack(pane, other, otherSink)
+        #expect(calls.list.isEmpty)
+
+        handBack(pane, viewer, sink)
+        #expect(calls.list == [[Self.session, pane]])
+    }
+
+    @Test func endingASessionForgetsItsHeldPanes() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        hub.publishHeld([Self.session: [UUID()]])
+
+        hub.end(sessions: [Self.session])
+        try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: sink) { Self.empty }
+
+        #expect(sink.bodies[1] == .snapshot(Self.empty))
     }
 
     @Test func unsubscribeReleasesTheSubscriber() throws {
@@ -709,6 +810,42 @@ struct PresentationHubTests {
 
     func report(_ hub: PresentationHub, _ viewer: (id: PresentationHub.SubscriberID, gen: Int), _ leaders: [UUID]) {
         hub.receive(PresentationFrame(gen: viewer.gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: leaders))), from: viewer.id)
+    }
+
+    // regression: a Mac without view reports never counted as viewing, so a question was held while it showed the pane
+    @Test func aMacWithoutViewReportsCountsAsViewingThePaneItLeads() throws {
+        let hub = makeHub()
+        let mac = try viewer(hub)
+
+        report(hub, mac, [Self.left])
+
+        #expect(hub.viewed(session: Self.session, pane: Self.left))
+        #expect(!hub.viewed(session: Self.session, pane: Self.right))
+    }
+
+    @Test(arguments: [true, false])
+    func aLeadAloneIsNoViewFromAPhoneOrAMacThatReportsViews(phone: Bool) throws {
+        let hub = makeHub()
+        let hello = phone
+            ? PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind], mode: .presenter, device: "iphone")
+            : PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind, PresentationHub.viewReportKind], mode: .presenter)
+        let other = try viewer(hub, hello: hello)
+
+        report(hub, other, [Self.left])
+
+        #expect(!hub.viewed(session: Self.session, pane: Self.left))
+    }
+
+    @Test func aPhoneTakingTheLeadFromAMacWithoutViewReportsEndsItsView() throws {
+        let hub = makeHub()
+        let mac = try viewer(hub)
+        let phone = try viewer(hub, hello: PresentationHello(version: 1, kinds: [PresentationHub.leadReportKind], mode: .presenter,
+                                                              device: "iphone"))
+        report(hub, mac, [Self.left])
+
+        report(hub, phone, [Self.left])
+
+        #expect(!hub.viewed(session: Self.session, pane: Self.left))
     }
 
     @Test func aPaneRoutesToTheViewerLeadingIt() throws {

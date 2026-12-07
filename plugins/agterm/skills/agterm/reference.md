@@ -309,15 +309,17 @@ the read side of `font --pane`; each omitted when that pane isn't realized. `fon
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
 `font --pane left` writes); only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
-of `{id, kind, active, visible, backedByZmx?, lead?, reconnect?, attachEnded?, paneID?, pendingMessages?, remote?}` where `kind` is
+of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
-Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it. `paneID` is the surface's
+Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
+`device` is `iphone` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
 stable token, the value `--pane-id` takes; it follows the terminal through a swap and is omitted for an
 overlay or a pane whose surface is not created yet. In Live mode a split hidden since a relaunch reports it
 while its program runs. That id names the pane even before its surface exists: `msg` and `zmx kill --pane-id` reach it,
 and a command that needs a surface refuses it until the surface exists. `pendingMessages` counts the messages waiting in the
 pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
-next ask, overlay or page goes to an attached Mac (see Remote sessions), omitted otherwise. `lead` is `leader`, `follower`
+next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
+takes its next ask without it. `lead` is `leader`, `follower`
 or `unowned`: whether this Mac's window size is the one the pane's program sees. A pane that does not
 lead is covered. Absent until the pane's terminal reports one (see Remote sessions).
 `attachEnded` is `true` while a remote pane shows the "SESSION on HOST ended" panel, omitted otherwise.
@@ -869,8 +871,10 @@ error keeps those names for compatibility.
   Works when the split is shown or hidden and under zoom/dashboard. Errors when there is no split or a
   surface is not ready. The new primary supplies `tree`'s `cwd`/`title`/`foreground`/`restoreCommand`/
   `commandWait`; the other side supplies `splitCwd`/`splitForeground`/`splitRestoreCommand`/`splitCommandWait`.
-- `session lead [--pane left|right|scratch] [--target] [--window W]`: take the lead of a pane for this Mac, as a
-  key press or click on its cover does; the pane is then covered on the other Mac. Ok when it already leads,
+- `session lead [--pane left|right|scratch | --pane-id ID] [--target] [--window W]`: take the lead of a pane for this
+  Mac, as a key press or click on its cover does; the pane is then covered on the other Mac. `--pane-id` names it by
+  its identity wherever it sits now, and an identity the session no longer has answers `no pane ID in this session`;
+  a host predating it refuses the identity as an invalid pane. Ok when it already leads,
   `pane has no lead to take` when its terminal reports none, `the scratch terminal has no lead` for a scratch
   outside Live sessions. Read back `surfaces[].lead`.
 - `session scratch [on|off|toggle] [--command CMD] [--follow] [--target] [--window W]` — a third, full-coverage
@@ -1994,10 +1998,17 @@ terminal area, excluding the sidebar. An explicit GUI target must be selected in
 GUI pane selectors require it. Terminal asks can coexist with GUI asks and picks.
 `--window W` selects the window; `--follow` raises it without changing session selection.
 `--timeout SECONDS` (at most 86400) cancels the dialog unanswered after that long.
+`--agent-question` (`ask.agent`) asks as an agent's own question (`--pane` or `--pane-id`, terminal style, no
+`--follow`): it is held for a paired iPhone's NEEDS YOU list while nobody views the pane on the Mac or on a phone, and
+otherwise fails `not presented` with nothing opened. With `--no-block` it prints `{"id":"…","token":"…"}`;
+`--agent-token TOKEN` passes that token with the same call's next question, which is then held by the same rule; a
+token this host never issued fails `not presented`. An agterm too old for it opens nothing and fails, printing
+`the running app is too old for agent questions` without `--json`.
 
 Supply one to six buttons with unique ids and nonempty labels; a question with a field or a list may omit
 them. A token without `=` is both id and label;
-otherwise the first `=` separates them. Title, message, and labels reject control characters.
+otherwise the first `=` separates them. A message may have up to 8 lines (`--message "$(printf 'one\ntwo')"`);
+other control characters in it, and any in the title or a label, are refused.
 `--default ID` sets the initial highlight; otherwise the first non-destructive button is highlighted,
 or the first button if it is the only choice. On a buttons-only question Tab/arrows move the highlight, Return answers, and
 `--hotkey ID=LETTER` assigns a unique ASCII letter shortcut; a Latin layout matches the typed letter, any
@@ -3005,6 +3016,35 @@ same four ssh options, the same installer-owned execution settings and the same 
 - Installation outcomes: exit 0 installed (`installed agterm-server VERSION on DESTINATION`), 3 installed with
   the agent hooks incomplete, 1 for any refusal or failure with the reason on stderr. A usage error keeps the
   parser's own exit code.
+
+## phone
+
+`agtermctl phone pair|list|remove|push` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
+own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
+agterm-server host. A Mac's Settings ▸ Phones does the same.
+
+- `phone pair [--address HOST] [--port PORT] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
+  it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y`; any
+  other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
+  defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
+  adds the code as text for a phone without a camera. The code carries a throwaway ssh key, installed until it expires
+  five minutes later and restricted to running `agtermctl phone redeem`, which records the phone's
+  `ecdsa-sha2-nistp256` key as a commented request until the confirmation makes it one `restrict,pty` entry: a shell
+  with a terminal under this account, no port, agent or X11 forwarding. It works once; Ctrl-C removes it. No code is
+  printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
+  OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
+  account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
+  the code's command and refuse it tunnels. A phone that already lists the host leaves the code unused; one that
+  removed the host while this host kept its key pairs again with the same entry, and the code ends.
+- `phone list [--json]` lists the entries agterm wrote: name, paired date, id; `--json` adds `push`, true while the
+  phone has given this host a registration for alerts.
+- `phone push --key KEY [--clear]` is run by the iPhone app over its own ssh connection: it files the relay registration
+  on stdin for the paired phone whose key line is `KEY`, or drops it with `--clear`, and prints `{"push":true|false}`.
+  An unknown key or a malformed registration is refused. With a registration filed, a session that turns `blocked` or
+  holds a question for the phone, while no Mac views its pane and no phone has it open, sends one alert per wait,
+  `HOST: SESSION needs you`, through the relay at `push.agterm.com`; removing the phone stops its alerts.
+- `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
+  running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.
 
 ## update
 

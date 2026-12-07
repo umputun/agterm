@@ -28,6 +28,32 @@ struct AppStoreStatusTests {
         #expect(stamp > now - 60 && stamp <= now)
     }
 
+    @Test func statusSinceMovesOnlyWhenTheStatusValueChanges() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/repo"))
+        #expect(session.statusSince == nil)
+
+        store.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
+        #expect(session.statusSince != nil)
+        #expect(session.statusSince == session.statusChangedAt)
+
+        let earlier = Date(timeIntervalSince1970: 0)
+        session.statusSince = earlier
+        store.setAgentIndicator(AgentIndicator(status: .active, color: "#00ff00"), forSession: session.id)
+        #expect(session.statusSince == earlier)
+        #expect(session.statusChangedAt != earlier)
+
+        store.setAgentIndicator(AgentIndicator(status: .blocked), forSession: session.id)
+        #expect(session.statusSince != earlier)
+        #expect(session.statusSince == session.statusChangedAt)
+
+        session.statusSince = earlier
+        store.setAgentIndicator(AgentIndicator(status: .idle), forSession: session.id)
+        #expect(session.statusSince != earlier)
+        #expect(session.statusSince == session.statusChangedAt)
+    }
+
     @Test func controlTreeReportsStatusChangedAtWhenIdle() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

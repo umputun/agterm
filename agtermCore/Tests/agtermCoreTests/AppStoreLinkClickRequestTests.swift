@@ -105,6 +105,16 @@ struct AppStoreLinkClickRequestTests {
         #expect(store.originLeads(of: session).isEmpty)
     }
 
+    @Test func originPanesMapsOnlyPanesWithAnOriginTwin() throws {
+        let session = try attached(mapSplit: false)
+        let local = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "local").id, cwd: "/tmp"))
+
+        let both = [session.paneIdentity, try #require(session.splitPaneIdentity)]
+        #expect(store.originPanes(both, of: session) == [Self.remoteLeft])
+        #expect(store.originPanes([], of: session).isEmpty)
+        #expect(store.originPanes([local.paneIdentity], of: local).isEmpty)
+    }
+
     @Test func aMirrorSendsSeenToItsOriginOnlyWhileItLeadsAPane() throws {
         let mirror = try attached(mode: .mirror)
         var sent: [PresentationFrame.Body] = []

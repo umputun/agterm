@@ -39,6 +39,7 @@ final class PaneObserver {
         let runner = panes.runner
         let began = Date()
         guard let records = await Task.detached(operation: { try? runner.list() }).value else { return }
+        panes.listing = (records, began)
         apply(records, listedAt: began)
     }
 

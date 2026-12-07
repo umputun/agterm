@@ -71,6 +71,22 @@ struct AppStoreOpenWorkTests {
         return viewer
     }
 
+    private func phone(_ session: Session, leads: Bool = true) throws -> Viewer {
+        let sink = Sink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror, device: "iphone")
+        let id = try hub.subscribe(session: session.id, hello: hello, sink: sink) { PresentationSnapshot(status: nil, hud: nil) }
+        let viewer = Viewer(id: id, gen: sink.frames[0].gen, sink: sink)
+        if leads { lead(viewer, [session.paneIdentity]) }
+        return viewer
+    }
+
+    private func openOverlay(in session: Session, on host: AppStore) -> RemoteOverlayOpen {
+        if host.overlayJobs == nil { host.overlayJobs = OverlayJobs(now: { Date(timeIntervalSince1970: 1_789_000_000) }) }
+        return host.openRemoteOverlay(session.id, options: ControlSessionOverlayOpenOptions(
+            command: "revdiff", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil),
+            context: OverlayLaunchContext(command: "revdiff", cwd: "/tmp", sessionEnvironment: [:]))
+    }
+
     private func lead(_ viewer: Viewer, _ panes: [UUID]) {
         hub.receive(PresentationFrame(gen: viewer.gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: panes))), from: viewer.id)
     }
@@ -778,5 +794,218 @@ struct AppStoreOpenWorkTests {
         #expect(session.askRemoteOwner == first.gen)
         #expect(SessionPickBook.shared.placement(forSession: session.id) == .presenter(owner: first.gen))
         #expect(first.sink.asks.map(\.id) == [pending.id, pending.id])
+    }
+
+    // MARK: - a viewer that takes only asks
+
+    @Test(arguments: [true, false])
+    func whileAPhoneLeadsAMacKeepsNewWorkAndHandsItsAskToThePhone(macLedFirst: Bool) throws {
+        let (_, session) = try session()
+        let mac = try viewer(session, leads: macLedFirst, acquire: macLedFirst)
+        let phone = try phone(session)
+        if !macLedFirst { hub.receive(PresentationFrame(gen: mac.gen, rev: 0, body: .presenterAcquire), from: mac.id) }
+        let pending = ask()
+
+        #expect(openOverlay(in: session, on: store) == .notPresented)
+        #expect(openPage(try url(), in: session) == .local)
+        #expect(store.presentPickRemotely(pick(), in: session, window: nil) == nil)
+        #expect(store.presentAskRemotely(pending, in: session, paneIdentity: nil, window: UUID()) == true)
+
+        #expect(session.remoteOverlays.slots.isEmpty)
+        #expect(phone.sink.asks.map(\.id) == [pending.id])
+        #expect(mac.sink.asks.isEmpty)
+        #expect(answer(pending, from: phone, in: session))
+    }
+
+    @Test func aPaneAPhoneLeadsReadsBackItsDeviceAndNoRemoteWork() throws {
+        let (_, session) = try session()
+        _ = try viewer(session, acquire: true)
+        #expect(store.remotelyPresented(session, pane: session.paneIdentity) == true)
+
+        _ = try phone(session)
+
+        #expect(store.remotelyPresented(session, pane: session.paneIdentity) == nil)
+        #expect(session.leadDevice(ofPane: session.paneIdentity) == .iphone)
+    }
+
+    @Test func aStatusSoundPlaysHereWhileAPhoneLeads() throws {
+        let (_, session) = try session()
+        let mac = try viewer(session, leads: true, acquire: true)
+        let phone = try phone(session)
+        let sound = PresentationSound(name: "Ping")
+
+        #expect(!store.presentStatusSoundRemotely(sound, in: session, pane: nil))
+        #expect(!mac.sink.bodies.contains(.sound(sound)))
+        #expect(!phone.sink.bodies.contains(.sound(sound)))
+    }
+
+    @Test func headlessWorkPassesAPhoneByForTheOlderClaimantThenTheHolder() throws {
+        let (host, session) = try session(headless: true)
+        let older = try viewer(session, leads: true)
+        let holder = try viewer(session, acquire: true)
+        _ = try phone(session)
+        let page = try url(), choice = pick()
+
+        #expect(openPage(page, in: session, on: host) == .opened)
+        #expect(host.presentPickRemotely(choice, in: session, window: nil) == true)
+        #expect(session.remoteOverlays.slot(nil)?.owner == older.gen)
+        #expect(older.sink.picks.map(\.id) == [choice.id])
+
+        lead(older, [])
+        host.closeRemoteOverlay(session.id, pane: nil)
+        guard case .opened = openOverlay(in: session, on: host) else {
+            Issue.record("the overlay was not handed over")
+            return
+        }
+        #expect(session.remoteOverlays.slot(nil)?.owner == holder.gen)
+    }
+
+    @Test func headlessHeldWorkWaitsPastAPhoneForAMacThatCanTakeIt() throws {
+        let (host, session) = try session(headless: true)
+        let phone = try phone(session)
+        let page = try url(), choice = pick()
+        #expect(openPage(page, in: session, on: host) == .opened)
+        #expect(host.presentPickRemotely(choice, in: session, window: nil) == nil)
+        #expect(SessionPickBook.shared.openUnpresented(choice, session: session.id, follow: false))
+        #expect(session.remoteOverlays.slot(nil)?.owner == nil)
+
+        _ = try viewer(session, leads: true, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.jobTokenKind })
+        lead(phone, [session.paneIdentity])
+        let holder = try viewer(session, acquire: true)
+        pass(session, on: host)
+
+        #expect(session.remoteOverlays.slot(nil)?.owner == holder.gen)
+        #expect(SessionPickBook.shared.placement(forSession: session.id) == .presenter(owner: holder.gen))
+        #expect(phone.sink.pages.isEmpty)
+        #expect(phone.sink.picks.isEmpty)
+    }
+
+    @Test func headlessAHeldAskGoesToAPhoneThatListsNoJobToken() throws {
+        let (host, session) = try session(headless: true)
+        let pending = ask()
+        #expect(host.openUnpresentedAsk(pending, in: session, paneIdentity: nil, window: UUID()))
+
+        let phone = try phone(session)
+        pass(session, on: host)
+
+        #expect(phone.sink.asks.map(\.id) == [pending.id])
+    }
+
+    @Test(arguments: [true, false])
+    func workAMacAlreadyShowsStaysThereWhenAPhoneTakesThePane(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let mac = try viewer(session, leads: true, acquire: true)
+        let page = try url(), choice = pick()
+        #expect(openPage(page, in: session, on: host) == .opened)
+        _ = host.presentPickRemotely(choice, in: session, window: nil)
+
+        _ = try phone(session)
+        pass(session, on: host)
+
+        #expect(session.remoteOverlays.slot(nil)?.owner == mac.gen)
+        #expect(SessionPickBook.shared.placement(forSession: session.id) == .presenter(owner: mac.gen))
+        #expect(!mac.sink.closed(page))
+    }
+
+    @Test func openWorkDoesNotMoveToAnOlderClaimUnderAPhone() throws {
+        let (_, session) = try session()
+        let shows = try viewer(session, leads: true, acquire: true)
+        let page = try url(), choice = pick()
+        #expect(openPage(page, in: session) == .opened)
+        _ = store.presentPickRemotely(choice, in: session, window: nil)
+        let older = try viewer(session, leads: true)
+        _ = try phone(session)
+
+        pass(session)
+
+        #expect(session.remoteOverlays.slot(nil)?.owner == shows.gen)
+        #expect(SessionPickBook.shared.placement(forSession: session.id) == .presenter(owner: shows.gen))
+        #expect(older.sink.pages.isEmpty)
+        #expect(older.sink.picks.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func aRunningOverlayKeepsItsOwnerWhenAPhoneTakesThePane(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let mac = try viewer(session, leads: true, acquire: true)
+        guard case .opened(let job) = openOverlay(in: session, on: host) else {
+            Issue.record("the overlay was not handed over")
+            return
+        }
+        let jobs = try #require(host.overlayJobs)
+        let offered = mac.sink.bodies.compactMap { if case .overlayRequest(let request) = $0 { request } else { nil } }
+        let token = try #require(offered.first?.token)
+        #expect(jobs.claim(job, token: token) {} != nil)
+        jobs.started(job)
+
+        _ = try phone(session)
+        pass(session, on: host)
+
+        #expect(jobs.job(job)?.state == .running)
+        #expect(session.remoteOverlays.slot(nil)?.owner == mac.gen)
+    }
+
+    @Test(arguments: [true, false])
+    func headlessALogPagePassesAnOlderClaimantThatCannotShowItForTheHolder(heldFirst: Bool) throws {
+        let (host, session) = try session(headless: true)
+        let page = HtmlOverlay(source: .text(path: "/tmp/app.log", line: nil), textLog: TextLog(tail: 100, follow: true))
+        if heldFirst { #expect(openPage(page, in: session, on: host) == .opened) }
+        let older = try viewer(session, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageTextKind })
+        let holder = try viewer(session, acquire: true)
+        lead(older, [session.paneIdentity])
+        _ = try phone(session)
+
+        if heldFirst { pass(session, on: host) } else { #expect(openPage(page, in: session, on: host) == .opened) }
+
+        #expect(host.pageRecipient(session, pane: nil, log: true) == holder.gen)
+        #expect(session.remoteOverlays.slot(nil)?.owner == holder.gen)
+        #expect(older.sink.pages.isEmpty)
+    }
+
+    @Test func workShownHereStaysHereAndALostMacsWorkComesHomeWhileAPhoneLeads() throws {
+        let (_, session) = try session()
+        let mac = try viewer(session, leads: true, acquire: true)
+        let page = try url(), choice = pick(), controller = PickController(), window = UUID()
+        #expect(openPage(page, in: session) == .opened)
+        _ = store.presentPickRemotely(choice, in: session, window: window)
+        let phone = try phone(session)
+
+        hub.unsubscribe(mac.id)
+        pass(session, local: local(controller, window: window))
+
+        #expect(session.htmlOverlay?.id == page.id)
+        #expect(controller.pending?.id == choice.id)
+        pass(session, local: local(controller, window: window))
+        #expect(session.htmlOverlay?.id == page.id)
+        #expect(phone.sink.pages.isEmpty)
+        #expect(phone.sink.picks.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func aClickedPageOpensOnTheMacThatClickedAndIsRefusedForAPhone(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let mac = try viewer(session, acquire: true)
+        let phone = try phone(session)
+        func clicked(by viewer: Viewer) throws -> RemotePageOpen {
+            host.openRemotePage(session.id, overlay: try url(), options: ControlSessionOverlayOpenOptions(
+                command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil, clicked: true, forwardedTo: viewer.gen))
+        }
+
+        #expect(try clicked(by: phone) == .unsupported)
+        #expect(session.remoteOverlays.slots.isEmpty)
+
+        #expect(try clicked(by: mac) == .opened)
+        #expect(session.remoteOverlays.slot(nil)?.owner == mac.gen)
+    }
+
+    @Test func aHostAgreesAsksOnlyWithAPhoneAndNotWithADesktop() throws {
+        let (_, session) = try session()
+        func agreed(_ viewer: Viewer) -> [String] {
+            guard case .hello(let answer)? = viewer.sink.bodies.first else { return [] }
+            return answer.kinds
+        }
+
+        #expect(Set(agreed(try phone(session))) == Set(PresentationHub.phoneKinds))
+        #expect(!agreed(try viewer(session)).contains(PresentationHub.asksOnlyKind))
     }
 }

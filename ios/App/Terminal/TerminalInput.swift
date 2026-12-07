@@ -1,0 +1,67 @@
+import Foundation
+import Observation
+
+/// TerminalInput turns what the phone types into writes to the pane: one write per key, and typed or pasted text never
+/// in the same write as a Return. Claude Code reads a long text and its Return arriving together as a paste and does
+/// not submit it (agterm #679).
+@MainActor
+@Observable
+final class TerminalInput {
+    /// send is nil while input is closed; nothing typed then is kept for later.
+    @ObservationIgnored var send: ((Data) -> Void)?
+    /// ctrlLatched makes the next typed letter a control chord; the key row's ctrl shows and sets this one value.
+    var ctrlLatched = false
+    /// refused is told when a paste is not sent, so the view can say why.
+    @ObservationIgnored var refused: () -> Void = {}
+    @ObservationIgnored private let terminal: () -> VTerminal?
+
+    init(terminal: @escaping () -> VTerminal?) {
+        self.terminal = terminal
+    }
+
+    /// insert sends keyboard text, splitting each line break off as its own Return.
+    func insert(_ text: String) {
+        if ctrlLatched, text.count == 1, let letter = text.first, letter.isLetter {
+            ctrlLatched = false
+            key(.ctrl(letter))
+            return
+        }
+        for write in Self.writes(text, enter: encoded(.enter)) { send?(write) }
+    }
+
+    func key(_ key: PaneKey) {
+        let bytes = encoded(key)
+        guard !bytes.isEmpty else { return }
+        send?(bytes)
+    }
+
+    func paste(_ text: String) {
+        guard let send, let terminal = terminal() else { return }
+        guard let bytes = terminal.paste(text) else {
+            refused()
+            return
+        }
+        if !bytes.isEmpty { send(bytes) }
+    }
+
+    private func encoded(_ key: PaneKey) -> Data {
+        terminal()?.encode(key) ?? Data()
+    }
+
+    /// writes splits keyboard text into its writes: each run of text, then each line break as `enter` on its own.
+    nonisolated static func writes(_ text: String, enter: Data) -> [Data] {
+        var writes: [Data] = []
+        var run = ""
+        for character in text {
+            guard character.isNewline else {
+                run.append(character)
+                continue
+            }
+            if !run.isEmpty { writes.append(Data(run.utf8)) }
+            run = ""
+            writes.append(enter)
+        }
+        if !run.isEmpty { writes.append(Data(run.utf8)) }
+        return writes
+    }
+}

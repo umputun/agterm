@@ -5,7 +5,7 @@ public enum QuitReason {
     private static let restart = fourCharacterCode("rest")
     private static let reallyLogOut = fourCharacterCode("rlgo")
 
-    #if canImport(Darwin)
+    #if os(macOS)
     /// Whether a quit came from the system (shutdown, restart, logout) rather than from the user. A nil
     /// event, an event with no reason, and a scripted quit all answer false, so the caller keeps its
     /// confirmation.

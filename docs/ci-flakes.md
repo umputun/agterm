@@ -76,6 +76,19 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   continuously it exited in 0.32 to 0.34 s.
 - **Fix.** The test drains the pty on every poll of its wait loop and prints what it read in the stall report.
 
+### `SessionHostServerTests.fastSideEffectingClientIsNotRunAgain` and `lostReplyAfterFastCommandDoesNotRunItsPayloadAgain`
+
+- **Symptom.** `Caught error: ... The file "count" couldn't be opened because there is no such file`, both tests
+  in one run.
+- **Runs.** One local full-suite `swift test` under load (2026-12-05); both passed in five runs of the suite alone.
+- **Cause, demonstrated.** The two tests are the only ones whose fixture runs the host on the real clock, and it
+  gave `ensureTimeout` 0.3 s. When `/bin/sh` had not run its `printf` within 0.3 s, `awaitLeader` gave up and the
+  0.05 s termination grace killed the child, so the side effect the test asserts never happened.
+- **Evidence.** With `ensureTimeout` set to 0.001 s for the real clock, both tests failed with the same message
+  every run.
+- **Fix.** The real-clock fixture takes a 30 s ceiling; the fake-clock tests keep 0.3 s. A child that exits ends
+  the wait, so both tests still finish in about a second.
+
 ### `ServerStreamsTests.anAskPastItsDeadlineIsNotOfferedAndAnAnswerPastItEndsIt`
 
 - **Symptom.** `askOutcome(late.id)` is nil (`unknown ask`) where `.cancelled` was expected.
@@ -156,6 +169,29 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   deadline, so it could resume after the stall, find the deadline gone and fail before the 0.05 s expiry task,
   also waiting for the main actor, cleared the line.
 - **Fix.** The test awaits the armed expiry task itself (`infoAutoHide[id]?.task.value`) instead of the clock.
+
+### `ServerActionsHeldQuestionsTests.theSweepRunsOnlyWhileAQuestionIsHeld`
+
+- **Symptom.** `await eventually { harness.actions.heldSweep == nil }` failed at line 123 after 96.6 s on macOS. In a
+  local run of the full Linux suite the second question opened against a listing 16.4 s old and was refused
+  `not presented`, so `heldSweep` stayed nil.
+- **Runs.** Job 146494372973 (Unit tests, run 47779352059), PR #1179's first run of the test.
+- **Cause.** The main-actor saturation of the entry above. On macOS, inferred from CI timing: the test polled for the
+  2 s sweep loop to end against a 30 s wall-clock deadline. On Linux, demonstrated by a diagnostic print: the wait
+  also aged the daemon listing past `ServerActions.listingLife`.
+- **Fix.** The test awaits each sweep task (`heldSweep.value`) and refreshes the listing before the second question.
+  The Mac twin, `ControlServerAskTests.testTheHoldSweepRunsOnlyWhileAQuestionIsHeld`, awaits `heldQuestionSweep`.
+  The phone tests' other 30 s polls (`theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce`, `PhonePushTests`'
+  `Settled`, `Gate` and in-flight loop) count attempts, as in the next entry.
+
+### `ServerActionsHeldQuestionsTests.theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce`
+
+- **Symptom.** `(sent.count → 1) == (alerts → 0)` at line 226 for the case clients 1, viewed true, after 55.4 s,
+  in a local run of the full Linux suite; tests in the same batch also took 55 s.
+- **Runs.** None on CI; PR #1179's local Linux parity run.
+- **Cause, inferred from timing.** A view report counts for `PresentationHub.viewLife`, 15 s, and the server's hub read
+  the wall clock. The push checked the pane after the stalled main actor let the report expire, so it found no viewer.
+- **Fix.** The server's hub reads `ServerStreams.now`, which the harness freezes to `jobClock`.
 
 ### `RemoteCatalogActionsTests.anUndoIDLeavesByItselfWhenItsGraceEnds`
 
@@ -498,6 +534,34 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   another surface keeps producing; that last test now waits until its producer has filled the mailbox. Those
   tests do not cover what failed here: most stalls hit `session new` or `tree` before any close.
   The stall stays open in `docs/backlog/control-calls-stall-under-title-flood-on-ci.md`.
+
+## Build app job: iOS step
+
+### `scripts/test-ios.sh`: zig cannot fetch from codeberg.org
+
+- **Symptom.** The `iOS app tests and device build` step exits 1 after `building ghostty-vt.xcframework with zig...`
+  with `error: unable to discover remote git server capabilities: ProtocolError` for
+  `git+https://codeberg.org/ziglang/arocc`, before any test runs.
+- **Runs.** Jobs 146494372928 (run 47779352059) and 146505273085 (run 47782677400), PR #1179.
+- **Cause, demonstrated.** Codeberg was down: at the same time, from a Mac outside GitHub's network,
+  `git ls-remote https://codeberg.org/ziglang/arocc` got HTTP 504 and the git endpoint timed out after 30 s. The step
+  fetches only on a miss of the `ghostty-vt` cache, which the job saves once it passes.
+- **Fix.** None in the repository. Rerun the failed job once codeberg answers.
+
+### `PaneSessionTests.aCloseDuringASplitSwitchOpensNothing` with an unrelated second test
+
+- **Symptom.** `Failing tests:` names it beside
+  `HostSessionsTests.anAnswerTravelsOnStandardInputAndItsCommandNamesOnlyThePane`, with no expectation text: the step
+  runs `xcodebuild -quiet` and keeps no result bundle.
+- **Runs.** Job 146563894877 (run 47800152294), PR #1179.
+- **Cause, reproduced locally; that CI hit the same crash is inferred.** The full suite repeated on an iOS 26.5
+  simulator aborted the test host twice with `Attempted to read an unowned reference but object ... was already
+  destroyed`, in the `run` hook of `PaneSessionTests.Harness`. `PaneSession.runLeave` cancels a hand-back it gave up
+  on without awaiting it, and the cancelled task resumed in the hook after the test had freed the harness, which the
+  hooks captured `unowned`. A host abort fails every test still running, so the second name is collateral.
+- **Fix.** The harness hooks capture `weak self` and answer neutrally once the harness is gone.
+  `FakeHosts.effects()` in `PushRegistrationTests` captures strongly, since `PushRegistrations` also calls its
+  effects from tasks nobody awaits.
 
 ## Cloudflare Pages preview
 

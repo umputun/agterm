@@ -1,5 +1,21 @@
 import Foundation
 
+/// RemoteCommand is the command a host runs for one `RemoteSession` invocation, for a caller with its own ssh client.
+public struct RemoteCommand: Equatable, Sendable {
+    /// line is the command string for the account's shell.
+    public let line: String
+    /// pty is whether the command runs on a pty.
+    public let pty: Bool
+
+    /// Reads the command out of an argv a `RemoteSession` builder returned; nil for one that runs no remote command,
+    /// such as a forward.
+    public init?(argv: [String]) {
+        guard argv.count > 3, argv[0] == "ssh", argv[1] == "-T" || argv[1] == "-tt", let line = argv.last else { return nil }
+        self.line = line
+        pty = argv[1] == "-tt"
+    }
+}
+
 /// The ssh command lines that reach another agterm's zmx daemons. Pure and host-free: callers run what
 /// these return, and the app target owns process execution.
 public enum RemoteSession {
@@ -84,6 +100,17 @@ public enum RemoteSession {
         try validate(host: host)
         let chain = cliPathPrefix + " && exec agtermctl paste receive"
         let remote = CommandRestore.shellQuotedLine(["/bin/sh", "-c", chain])
+        return sshArguments(host: host, connectTimeout: connectTimeout, interactive: false, controlPath: controlPath) + [remote]
+    }
+
+    /// phonePushCommand runs the far side's `agtermctl phone push`, which files the registration it reads on plain ssh
+    /// stdin under the phone's `key`, or drops the key's registration with `clear`.
+    public static func phonePushCommand(host: String, key: String, clear: Bool, connectTimeout: Int = 5,
+                                        controlPath: String? = nil) throws -> [String] {
+        try validate(host: host)
+        let arguments = ["phone", "push", "--key", key] + (clear ? ["--clear"] : [])
+        let chain = cliPathPrefix + " && exec agtermctl " + CommandRestore.shellQuotedLine(arguments)
+        let remote = ["/bin/sh", "-c", chain].map(CommandRestore.accountShellQuoted).joined(separator: " ")
         return sshArguments(host: host, connectTimeout: connectTimeout, interactive: false, controlPath: controlPath) + [remote]
     }
 
@@ -245,6 +272,7 @@ public enum RemoteSession {
         return CommandRestore.shellQuotedLine(["/usr/bin/env", "/bin/sh", "-c", script])
     }
 
+    // RemoteCommand reads the flag and the trailing command back, so both keep their places
     private static func sshArguments(host: String, connectTimeout: Int, interactive: Bool, controlPath: String? = nil) -> [String] {
         var argv = ["ssh", interactive ? "-tt" : "-T",
                     "-o", "BatchMode=yes",

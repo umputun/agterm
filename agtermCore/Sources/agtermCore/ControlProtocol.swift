@@ -141,6 +141,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case askOpen = "ask.open"
     case askResult = "ask.result"
     case askCancel = "ask.cancel"
+    /// askAgent is `ask.open` for an agent's own question, its own verb so a host predating it opens nothing.
+    case askAgent = "ask.agent"
     case msgSend = "msg.send"
     case msgRead = "msg.read"
     case msgAck = "msg.ack"
@@ -166,6 +168,10 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case catalogSubscribe = "catalog.subscribe"
     /// catalogOp answers what became of an operation id, fencing one agterm-server has not seen.
     case catalogOp = "catalog.op"
+    /// questionAnswer is a phone's answer to an agent question held for its list.
+    case questionAnswer = "question.answer"
+    /// questionPresence is a phone opening or leaving a pane, which keeps that pane's agent questions in its terminal.
+    case questionPresence = "question.presence"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
     case recentClear = "recent.clear"
@@ -199,7 +205,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var attachPending: Bool?
     /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it.
     public var timeout: Double?
-    /// token is the offer token a `session.overlay.job.run` helper claims its job with.
+    /// token is the offer token a `session.overlay.job.run` helper claims its job with, or the token an earlier
+    /// `ask.agent` reply returned for the same call.
     public var token: String?
     /// New name for `workspace.new`/`workspace.rename`/`session.rename`; the initial `session.new` name
     /// (blank/omitted leaves the auto basename); the `theme.set` theme (omitted/empty = ghostty's built-in
@@ -536,6 +543,16 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var parent: String?
     /// index is the companion's slot among the new parent's companions for `session.companion.move`; nil appends.
     public var index: Int?
+    /// question is the held question `question.answer` answers.
+    public var question: String?
+    /// button is the button a `question.answer` goes out with.
+    public var button: String?
+    /// selected are the choice ids a `question.answer` picks, in the question's order.
+    public var selected: [String]?
+    /// viewer is the token of one phone's open pane for `question.presence`, fresh for each open.
+    public var viewer: String?
+    /// context is an excerpt of the agent's text leading to an `ask.agent` question, shown with it in the phone list.
+    public var context: String?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,
@@ -758,6 +775,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var pick: ControlPickResult?
     /// ask is the current or terminal dialog outcome for ask.result.
     public var ask: ControlAskResult?
+    /// token is what a held `ask.agent` returns, which the same call's next `ask.agent` passes back.
+    public var token: String?
     /// The addressed surface's cursor position for `surface.cursor`.
     public var cursor: ControlCursor?
     /// The app serving this socket, for `version`. The same value `tree` carries.

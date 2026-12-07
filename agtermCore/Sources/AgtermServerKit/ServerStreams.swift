@@ -7,7 +7,7 @@ import agtermCore
 final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageServeHost, CatalogStreamHost {
     let store: AppStore
     let catalogID: UUID
-    let presentationHub = PresentationHub(staleTimeout: 30)
+    lazy var presentationHub = PresentationHub(staleTimeout: 30) { [weak self] in self?.now() ?? Date() }
     let overlayJobs: OverlayJobs
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in
@@ -22,7 +22,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// originEpoch names this server run in respawn counts, so a viewer never reads a restarted counter as older.
     let originEpoch = UUID().uuidString
     private var respawnGenerations: [UUID: [String: Int]] = [:]
-    /// now is the clock pending deadlines are checked against at an offer or an answer.
+    /// now is the clock pending deadlines are checked against at an offer or an answer, and the clock
+    /// `presentationHub` ages view reports and heartbeats by.
     var now: @MainActor () -> Date = Date.init
     /// checkPage reads a file page's file before it is handed over; a click runs it off the main actor.
     var checkPage: @Sendable (HtmlSource, ControlSessionOverlayOpenOptions)
@@ -31,8 +32,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     var dispatch: ((ControlRequest) async -> ControlResponse)?
     var catalogStreams: [CatalogStream] = []
     var catalogHeartbeat: Task<Void, Never>?
-    /// catalogWorkspaces projects the store's workspaces into the catalog.
-    var catalogWorkspaces: @MainActor () -> [CatalogWorkspace] = { [] }
+    /// catalogWorkspaces projects the store's workspaces into the catalog, with each session's activity when asked.
+    var catalogWorkspaces: @MainActor (Bool) -> [CatalogWorkspace] = { _ in [] }
     /// catalogRecent is the server's Recent Closed list as the catalog carries it.
     var catalogRecent: @MainActor () -> [ControlRecentItem]? = { nil }
     var catalogVersions = CatalogVersions(server: "", protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version)
@@ -45,15 +46,33 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
         return row.htmlOverlay
     })
     /// catalogHub numbers the catalog in this run's epoch, the same one respawn counts carry.
-    lazy var catalogHub = CatalogHub(epoch: originEpoch, staleTimeout: 30) { [unowned self] in
-        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions, workspaces: catalogWorkspaces(),
-                        recent: catalogRecent())
+    lazy var catalogHub = CatalogHub(epoch: originEpoch, staleTimeout: 30) { [unowned self] in catalogSnapshot(activity: false) }
+    /// activityHub serves the viewers asking for activity, in an epoch of its own: a status change moves no revision of
+    /// `catalogHub`. Its publisher tracks what `refreshCatalogs` is not called for, such as a status a viewer cleared.
+    lazy var activityHub = CatalogHub(epoch: originEpoch + ".activity", staleTimeout: 30) { [unowned self] in
+        catalogSnapshot(activity: true)
     }
+    lazy var activityPublisher = CatalogPublisher(hub: activityHub, whileWatched: true)
 
     var catalogHelloDeadline: TimeInterval { presentationHelloDeadline }
-    var catalogHubs: [CatalogHub] { [catalogHub] }
+    var catalogHubs: [CatalogHub] { [catalogHub, activityHub] }
 
-    func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription { .serve(catalogHub, catalogVersions) }
+    func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
+        .serve(hello.activity == true ? activityHub : catalogHub, catalogVersions)
+    }
+
+    func catalogViewersChanged() { activityPublisher.publish() }
+
+    /// refreshCatalogs publishes what a served command or an observed pane changed.
+    func refreshCatalogs() {
+        catalogHub.refresh()
+        activityPublisher.markDirty()
+    }
+
+    private func catalogSnapshot(activity: Bool) -> CatalogSnapshot {
+        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions,
+                        workspaces: catalogWorkspaces(activity), recent: catalogRecent())
+    }
 
     init(store: AppStore, catalogID: UUID, overlayJobs: OverlayJobs) {
         self.store = store

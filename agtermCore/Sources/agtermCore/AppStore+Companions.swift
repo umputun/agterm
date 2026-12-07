@@ -73,6 +73,7 @@ extension AppStore {
         session(withID: recordedParent)?.parentID ?? recordedParent
     }
 
+    #if !os(iOS)
     /// addCompanion creates a companion after the parent's last one; a companion target means its parent.
     @discardableResult
     public func addCompanion(to targetID: UUID, options: CompanionOptions = CompanionOptions()) -> Result<Session, CompanionRefusal> {
@@ -82,6 +83,7 @@ extension AppStore {
                        parentID: slot.parent).map(Result.success) ?? .failure(.noSuchSession)
         }
     }
+    #endif
 
     /// convertToCompanion nests a local top-level session and its companions under a fresh session opened in its
     /// slot and focused cwd, then selects the converted session. Returns the fresh parent.
@@ -135,6 +137,7 @@ extension AppStore {
         save()
     }
 
+    #if !os(iOS)
     /// addPageCompanion creates a page companion showing `overlay` full size, with no shell under it; a page the
     /// slot refuses removes the row again.
     @discardableResult
@@ -159,6 +162,7 @@ extension AppStore {
                                parent: nil, cwd: cwd)
         return addPage(overlay, in: slot, name: nil, select: select, backgroundColor: backgroundColor)
     }
+    #endif
 
     private func addPage(_ overlay: HtmlOverlay, in slot: SessionSlot, name: String?, select: Bool,
                          backgroundColor: String?) -> Result<Session, CompanionRefusal> {
@@ -175,6 +179,7 @@ extension AppStore {
         return .success(page)
     }
 
+    #if !os(iOS)
     /// duplicateAsCompanion creates a companion copying a layout: `left` as its primary pane and, with `right`, a
     /// shown split on `axis` at `ratio`. A program plan becomes that pane's creation command, so the copy runs it
     /// like a `--command` session, with the source's session and pane ids in its arguments replaced by the copy's.
@@ -202,6 +207,7 @@ extension AppStore {
             return .success(copy)
         }
     }
+    #endif
 
     /// identityRebinding maps each id of `source` an argument may carry, including a pane's zmx daemon name, to
     /// the matching id of `copy`.
@@ -223,6 +229,7 @@ extension AppStore {
         let cwd: String
     }
 
+    #if !os(iOS)
     private func companionSlot(for targetID: UUID, cwd: String?) -> Result<SessionSlot, CompanionRefusal> {
         guard let target = session(withID: targetID) else { return .failure(.noSuchSession) }
         let parent = parent(of: target) ?? target
@@ -234,6 +241,7 @@ extension AppStore {
         return .success(SessionSlot(workspace: workspace.id, index: Self.groupEnd(from: location.sessionIndex, in: workspace.sessions),
                                       parent: parent.id, cwd: cwd))
     }
+    #endif
 
     /// setSessionExpanded folds or unfolds a parent's companions and saves; false for a session without any.
     @discardableResult
@@ -277,6 +285,7 @@ extension AppStore {
         session.lastRespawnAt = now
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
+        for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) { heldQuestions?.handBack(pane: pane) }
         let exited = [session.surface, session.splitSurface].compactMap { $0 }
         clearPaneProgress(of: session, reason: .exited)
         exited.forEach { $0.teardown() }

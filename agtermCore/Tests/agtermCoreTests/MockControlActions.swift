@@ -57,6 +57,7 @@ final class MockControlActions: ControlActions {
         case sessionSplitClose(target: String?, window: String?)
         case sessionSwap(target: String?, window: String?)
         case sessionLead(target: String?, window: String?, pane: StatusPane?)
+        case sessionLeadIdentity(target: String?, window: String?, identity: UUID)
         case sessionScratch(target: String?, window: String?, String?, command: String?, follow: Bool)
         case sessionFocus(target: String?, window: String?, String?)
         case sessionResize(target: String?, window: String?, ControlSplitResize)
@@ -148,6 +149,7 @@ final class MockControlActions: ControlActions {
         case pickResult(target: String, window: String?)
         case pickCancel(target: String, window: String?)
         case askOpen(PendingAsk, target: String?, window: String?, placement: ControlAskPlacement, follow: Bool)
+        case askAgent(PendingAsk, target: String?, window: String?, placement: ControlAskPlacement, token: String?)
         case askResult(target: String, window: String?)
         case askCancel(target: String, window: String?)
         case restoreClear
@@ -155,6 +157,7 @@ final class MockControlActions: ControlActions {
     }
 
     var calls: [Call] = []
+    var heldQuestions: HeldQuestions?
     var nextTreeResponse = ControlResponse(ok: false, error: "tree not stubbed")
     var nextEventsReadResponse = ControlResponse(ok: false, error: "events.read not stubbed")
     var nextSessionNewResponse = ControlResponse(ok: true)
@@ -503,6 +506,11 @@ final class MockControlActions: ControlActions {
 
     func takeSessionLead(_ target: String?, window: String?, pane: StatusPane?) -> ControlResponse {
         calls.append(.sessionLead(target: target, window: window, pane: pane))
+        return ControlResponse(ok: true, result: ControlResult(id: "session-id"))
+    }
+
+    func takeSessionLead(_ target: String?, window: String?, identity: UUID) -> ControlResponse {
+        calls.append(.sessionLeadIdentity(target: target, window: window, identity: identity))
         return ControlResponse(ok: true, result: ControlResult(id: "session-id"))
     }
 
@@ -999,6 +1007,12 @@ final class MockControlActions: ControlActions {
     func openAsk(_ ask: PendingAsk, target: String?, window: String?,
                  placement: ControlAskPlacement, follow: Bool) -> ControlResponse {
         calls.append(.askOpen(ask, target: target, window: window, placement: placement, follow: follow))
+        return nextAskOpenResponse
+    }
+
+    func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?, placement: ControlAskPlacement,
+                      token: String?) -> ControlResponse {
+        calls.append(.askAgent(ask, target: target, window: window, placement: placement, token: token))
         return nextAskOpenResponse
     }
 

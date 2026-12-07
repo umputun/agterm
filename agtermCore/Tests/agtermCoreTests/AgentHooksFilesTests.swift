@@ -31,7 +31,7 @@ struct AgentHooksFilesTests {
 
         #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi, agy: .noAgy,
                                                     copilot: .noCopilot, interruptSkipped: true))
-        for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName] {
+        for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName, AgentHooksInstall.claudeQuestionName] {
             #expect(try read(home, ".config/agterm/agent-status/\(wrapper)").contains(toolPath))
         }
         #expect(try read(home, ".claude/settings.json").replacingOccurrences(of: "\\/", with: "/").contains(files.destination.path))
@@ -131,7 +131,8 @@ struct AgentHooksFilesTests {
         let source = home.appendingPathComponent("resources/agent-status")
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         try DirectoryCopy.copy(scripts, to: source)
-        let wrappers = [(AgentHooksInstall.wrapperName, 0o700), (AgentHooksInstall.codexWrapperName, 0o750)]
+        let wrappers = [(AgentHooksInstall.wrapperName, 0o700), (AgentHooksInstall.codexWrapperName, 0o750),
+                        (AgentHooksInstall.claudeQuestionName, 0o755)]
         for (name, mode) in wrappers {
             try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: mode)], ofItemAtPath: source.appendingPathComponent(name).path)
         }

@@ -214,6 +214,7 @@
             <a href="#paste" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">paste</a>
             <a href="#terminfo" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">terminfo</a>
             <a href="#server" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">server</a>
+            <a href="#phone" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">phone</a>
             <a href="#update" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">update</a>
             <a href="#version" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">version</a>
             <div style="height: 16px"></div>
@@ -473,7 +474,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">paneID</span> (the stable token <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> takes, which follows the terminal through a swap
                 and is omitted for an overlay or a pane whose surface is not created yet; in Live mode a split hidden since a relaunch reports it while its program runs), its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pendingMessages</span> (messages waiting in the pane's <a href="#msg" style="color: #b4cdf2">msg</a> mailbox, omitted at zero), its
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote</span> (on an origin session, true when the pane's next question, overlay or page opens on an attached Mac, see <a href="#remote" style="color: #b4cdf2">remote sessions</a>), and its
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">device</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">iphone</span> while a phone leads the pane, omitted for a Mac and while this Mac leads it), its
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote</span> (on an origin session, true when the pane's next overlay opens on an attached Mac; an iPhone leading the pane takes its next <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask</span> without it, see <a href="#remote" style="color: #b4cdf2">remote sessions</a>), and its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">lead</span>: <span style="font-family: &quot;Fragment Mono&quot;, monospace">leader</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">follower</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">unowned</span>, which says whether this Mac's
                 window size is the one the pane's program sees. A pane that does not lead is covered. A remote pane waiting to be attached again after its ssh dropped also carries
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">reconnect</span>, with <span style="font-family: &quot;Fragment Mono&quot;, monospace">failures</span> (the retry streak) and, when ssh said anything on the last failed try, its <span style="font-family: &quot;Fragment Mono&quot;, monospace">reason</span>. A remote pane showing the &quot;SESSION on HOST ended&quot; panel carries <span style="font-family: &quot;Fragment Mono&quot;, monospace">attachEnded</span>: true.
@@ -1827,13 +1829,15 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl session lead [--pane left|right|scratch] [--target T] [--window W]
+                agtermctl session lead [--pane left|right|scratch | --pane-id ID] [--target T] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.lead</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Take the lead of a pane for this Mac. A session attached from another Mac has one leading Mac per pane, whose
                 window size the program sees; a pane that does not lead is covered. This uncovers it here and covers it on
                 the other Mac, exactly as a key press or click on the cover does. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane</span> defaults to the primary pane.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> names the pane by its identity (<span style="font-family: &quot;Fragment Mono&quot;, monospace">$AGTERM_PANE_ID</span>) instead, wherever a swap or a
+                closed pane moved it; an identity the session no longer has answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no pane ID in this session</span> and leads nothing.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 A pane that already leads answers ok. One whose terminal reports no lead answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">pane has no lead to take</span>, and a scratch outside Live sessions <span style="font-family: &quot;Fragment Mono&quot;, monospace">the scratch terminal has no lead</span>. Read each pane's
@@ -3623,13 +3627,15 @@
                 [--input line|multiline [--value TEXT] [--placeholder TEXT]]
                 [--choice ID=LABEL ... [--choice-subtitle ID=TEXT ...] [--multiple] [--checked ID ...] [--other PLACEHOLDER]]
                 [--target T] [--pane left|right] [--pane-id TOKEN] [--window W] [--timeout SECONDS] [--follow] [--no-block]
+                [--agent-question [--agent-token TOKEN]]
               </div>
-              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">ask.open</div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">ask.open, ask.agent</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Supply a nonblank title and one to six buttons with unique ids and nonempty labels; a question with a text
                 field or a list may omit them. A button token without
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">=</span> is both id and label; otherwise split at
-                the first equals sign. Title, message, and labels reject control characters. The command takes no stdin.
+                the first equals sign. A message may have up to 8 lines. Other control characters in it, and any in the title or a label,
+                are refused. The command takes no stdin.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--input line|multiline</span> adds a text field
@@ -3729,6 +3735,16 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"id":"…"}</span> immediately.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--agent-question</span> asks as an agent's own question (<span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane</span> or
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span>, terminal style, no <span style="font-family: &quot;Fragment Mono&quot;, monospace">--follow</span>): it is held for a paired iPhone's
+                NEEDS YOU list while nobody views the pane on the Mac or on a phone, and otherwise fails with
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">not presented</span> and opens nothing.
+                With <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-block</span> it prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"id":"…","token":"…"}</span>. Pass that token
+                as <span style="font-family: &quot;Fragment Mono&quot;, monospace">--agent-token</span> with the same call's next question, which is then held by the same rule; a token this
+                host never issued fails with <span style="font-family: &quot;Fragment Mono&quot;, monospace">not presented</span>. An agterm too old for it opens nothing and fails, printing
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">the running app is too old for agent questions</span> without <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 <strong style="color: #b5bbc6">Read-back:</strong> the session node's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask</span> holds the terminal question's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">id</span> and optional current
@@ -3772,6 +3788,32 @@
                 shutdown can interrupt polling. Resolution clears the session's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask</span> or the GUI
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">askPending</span>, according to its owner.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl question answer --pane-id PANE
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">question.answer</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Answer an agent question held for the phone list (<a href="/docs#phone-claude" style="color: #b4cdf2">Claude's questions on the phone</a>). The iPhone app runs it over its own connection and sends the answer as JSON on standard input, so its text never reaches the host's command line.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Fails with <span style="font-family: &quot;Fragment Mono&quot;, monospace">question ended</span> once the question was answered, handed back or cancelled, and with <span style="font-family: &quot;Fragment Mono&quot;, monospace">answer does not fit the question</span> for a choice the question does not offer.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl question presence --pane-id PANE --viewer TOKEN [--close]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">question.presence</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Mark a pane open on a phone, which hands its held question back to the agent and holds no new one while the mark lasts. The iPhone app runs it with a token fresh for each time it opens the pane and renews it while the pane stays open; <span style="font-family: &quot;Fragment Mono&quot;, monospace">--close</span> clears the mark.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                An unrenewed mark lapses after 30 seconds. A token already cleared fails with <span style="font-family: &quot;Fragment Mono&quot;, monospace">viewer closed</span>.
               </p>
             </div>
           </section>
@@ -5074,6 +5116,74 @@
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 Exits 0 when installed, 3 when installed but the agent hooks are incomplete, and 1 on installation failure, with the reason on stderr.
+              </p>
+            </div>
+          </section>
+
+          <section id="phone" style="scroll-margin-top: 88px; padding-top: 56px">
+            <h2
+              style="
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 500;
+                font-size: 32px;
+                letter-spacing: -0.015em;
+                margin: 0 0 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
+              "
+            >
+              phone
+            </h2>
+
+            <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 0 0 12px">
+              Local-only: this group edits this user's <span style="font-family: &quot;Fragment Mono&quot;, monospace">~/.ssh/authorized_keys</span> and agterm's state directory directly, never opens the control socket, and needs no running agterm. It runs on a Mac and on an agterm-server host; on a Mac, <strong>Settings ▸ Phones</strong> does the same. See <a href="/docs#phone" style="color: #b4cdf2">iPhone</a> in the guide.
+            </p>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl phone pair [--address HOST] [--port PORT] [--show-code]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Print a pairing code as a QR code in the terminal, wait until the agterm iPhone app scans it, ask you to confirm the phone, and print <span style="font-family: &quot;Fragment Mono&quot;, monospace">added NAME</span>. The phone and the terminal show the same six digits; type <span style="font-family: &quot;Fragment Mono&quot;, monospace">y</span> when they match. Any other answer, no answer within two minutes, or Ctrl-C leaves the phone out. The code expires after five minutes, works once, and can only ask to add a phone. Needs a terminal on standard input.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--address</span> defaults to the Tailscale name, else this host's name, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--port</span> to the port sshd reports, else 22. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--show-code</span> also prints the code as text, for a phone without a camera; it stays in the terminal's scrollback. A phone that already lists the host leaves the code unused. One that removed the host while this host kept its key pairs again with the same entry, and the reply says the code ended without adding a phone.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                The code is a throwaway ssh key installed in <span style="font-family: &quot;Fragment Mono&quot;, monospace">~/.ssh/authorized_keys</span> that may run only <span style="font-family: &quot;Fragment Mono&quot;, monospace">agtermctl phone redeem</span>, which takes the phone's key and replaces the throwaway one with a request sshd ignores until you confirm it. No code is printed, and the reply gives the reason, when no ssh server answers with one of this host's ed25519 or ECDSA keys, when sshd is older than OpenSSH 9.3 and cannot report this account's settings, or when it runs a <span style="font-family: &quot;Fragment Mono&quot;, monospace">ForceCommand</span> for it, allows tunnel forwarding, or reads another authorized keys file. Only the ssh server on the code's port is checked: any other one reading the same authorized keys file must also keep the code to <span style="font-family: &quot;Fragment Mono&quot;, monospace">phone redeem</span> and refuse it tunnels. On a Mac with no ssh server answering, check that <strong>Remote Login</strong> is on in System Settings ▸ General ▸ Sharing.
+              </p>
+            </div>
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl phone list [--json]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                List the phones whose keys agterm installed: name, paired date and id, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">no phones</span>. Entries written by hand or by another tool are not listed.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span> prints an array of <span style="font-family: &quot;Fragment Mono&quot;, monospace">id</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">name</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">paired</span>, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">push</span>, true when the phone gave this host a registration for alerts.
+              </p>
+            </div>
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl phone push --key KEY [--clear]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                File the registration a paired phone sends on standard input, so this host can alert that phone when a session waits on you (<a href="/docs#phone-alerts" style="color: #b4cdf2">Alerts on the phone</a>). The iPhone app runs it over its own connection; <span style="font-family: &quot;Fragment Mono&quot;, monospace">KEY</span> is the phone's public key line. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--clear</span> drops the phone's registration. Prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"push":true}</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"push":false}</span>.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Refused for a key that is not a paired phone's, and for input that is not a relay registration. Removing the phone stops its alerts at once.
+              </p>
+            </div>
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl phone remove PHONE
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Remove a phone's entry. <span style="font-family: &quot;Fragment Mono&quot;, monospace">PHONE</span> is its id, or its name when no other phone has it. It deletes the entry agterm wrote; a connection already open keeps running until the phone closes it.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                When the same key is also on a line agterm did not write, it can still log in, and the reply says so.
               </p>
             </div>
           </section>
