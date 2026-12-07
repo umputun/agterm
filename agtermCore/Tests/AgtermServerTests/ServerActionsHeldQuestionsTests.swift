@@ -105,12 +105,6 @@ struct ServerActionsHeldQuestionsTests {
         #expect(harness.actions.askResult(id, window: nil).result?.ask?.result == .cancelled)
     }
 
-    private func eventually(_ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(30)
-        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
-        return condition()
-    }
-
     @Test func theSweepRunsOnlyWhileAQuestionIsHeld() async throws {
         let session = try newSession()
         harness.actions.phonePaired = { true }
@@ -118,17 +112,19 @@ struct ServerActionsHeldQuestionsTests {
         #expect(harness.actions.heldSweep == nil)
 
         let first = openAgent(session).id
-        #expect(harness.actions.heldSweep != nil)
+        let firstSweep = try #require(harness.actions.heldSweep)
         #expect(harness.actions.cancelAsk(first, window: nil).ok)
-        #expect(await eventually { harness.actions.heldSweep == nil })
+        await firstSweep.value
+        #expect(harness.actions.heldSweep == nil)
 
         attached(session, clients: 0)
         let (secondResponse, second) = openAgent(session)
         #expect(secondResponse.ok)
-        #expect(harness.actions.heldSweep != nil)
+        let secondSweep = try #require(harness.actions.heldSweep)
         attached(session, clients: 1)
 
-        #expect(await eventually { harness.actions.heldSweep == nil })
+        await secondSweep.value
+        #expect(harness.actions.heldSweep == nil)
         #expect(harness.actions.heldQuestions?.question(second) == nil)
     }
 
@@ -219,8 +215,11 @@ struct ServerActionsHeldQuestionsTests {
         let status = await harness.actions.serve(ControlRequest(cmd: .sessionStatus, target: session.id.uuidString,
                                                                 args: ControlArgs(status: "blocked")))
         #expect(status.ok)
-        let deadline = Date().addingTimeInterval(30)
-        while settled.count < 1, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        var attempts = 0
+        while settled.count < 1, attempts < 6000 {
+            attempts += 1
+            try await Task.sleep(for: .milliseconds(5))
+        }
 
         #expect(settled.count == 1)
         let sent = await relay.alerts

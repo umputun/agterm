@@ -23,8 +23,9 @@ struct PhonePushTests {
 
         func next() async -> Bool {
             awaited += 1
-            let deadline = Date().addingTimeInterval(30)
-            while count < awaited, Date() < deadline {
+            var attempts = 0
+            while count < awaited, attempts < 6000 {
+                attempts += 1
                 try? await Task.sleep(for: .milliseconds(5))
             }
             return count >= awaited
@@ -38,8 +39,11 @@ struct PhonePushTests {
 
         func wait() async -> Bool {
             waiting += 1
-            let deadline = Date().addingTimeInterval(30)
-            while !opened, Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+            var attempts = 0
+            while !opened, attempts < 6000 {
+                attempts += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
             return false
         }
 
@@ -308,8 +312,11 @@ struct PhonePushTests {
         let gate = Gate()
         push.paneQuiet = { _, _ in await gate.wait() }
         for index in 0...PhonePush.inFlightLimit { block(try session("s\(index)")) }
-        let deadline = Date().addingTimeInterval(30)
-        while gate.waiting < PhonePush.inFlightLimit, Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        var attempts = 0
+        while gate.waiting < PhonePush.inFlightLimit, attempts < 6000 {
+            attempts += 1
+            try await Task.sleep(for: .milliseconds(5))
+        }
         #expect(gate.waiting == PhonePush.inFlightLimit)
         gate.open()
         for _ in 0..<PhonePush.inFlightLimit { #expect(await settled.next()) }

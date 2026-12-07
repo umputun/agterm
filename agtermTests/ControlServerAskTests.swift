@@ -581,10 +581,9 @@ final class ControlServerAskTests: XCTestCase {
         for round in 0..<2 {
             let ask = makeTerminalAsk()
             server.heldBook.hold(ask, session: UUID(), pane: UUID(), window: UUID())
-            XCTAssertNotNil(server.heldQuestionSweep, "round \(round)")
+            let sweep = try XCTUnwrap(server.heldQuestionSweep, "round \(round)")
             server.heldBook.cancel(ask.id)
-            let deadline = Date().addingTimeInterval(30)
-            while server.heldQuestionSweep != nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            await sweep.value
             XCTAssertNil(server.heldQuestionSweep, "round \(round)")
         }
     }

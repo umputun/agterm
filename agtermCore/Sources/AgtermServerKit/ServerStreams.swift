@@ -7,7 +7,7 @@ import agtermCore
 final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageServeHost, CatalogStreamHost {
     let store: AppStore
     let catalogID: UUID
-    let presentationHub = PresentationHub(staleTimeout: 30)
+    lazy var presentationHub = PresentationHub(staleTimeout: 30) { [weak self] in self?.now() ?? Date() }
     let overlayJobs: OverlayJobs
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in
@@ -22,7 +22,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     /// originEpoch names this server run in respawn counts, so a viewer never reads a restarted counter as older.
     let originEpoch = UUID().uuidString
     private var respawnGenerations: [UUID: [String: Int]] = [:]
-    /// now is the clock pending deadlines are checked against at an offer or an answer.
+    /// now is the clock pending deadlines are checked against at an offer or an answer, and the clock
+    /// `presentationHub` ages view reports and heartbeats by.
     var now: @MainActor () -> Date = Date.init
     /// checkPage reads a file page's file before it is handed over; a click runs it off the main actor.
     var checkPage: @Sendable (HtmlSource, ControlSessionOverlayOpenOptions)
