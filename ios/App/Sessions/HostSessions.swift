@@ -63,6 +63,8 @@ final class HostSessions {
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var waiters: [UUID?: [(session: UUID, answer: Once<CatalogLookup>)]] = [:]
     @ObservationIgnored private var switching: Task<Void, Never>?
+    /// left waits, per pane closed or replaced here, for the host to hear the phone left it.
+    @ObservationIgnored private var left: [ObjectIdentifier: Task<Void, Never>] = [:]
     @ObservationIgnored private var alerted: [UUID?: Set<UUID>] = [:]
 
     init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
@@ -198,6 +200,7 @@ final class HostSessions {
             await previous?.close()
             next.open()
         }
+        if let previous { noteLeft(previous, after: switching) }
         return next
     }
 
@@ -234,7 +237,32 @@ final class HostSessions {
     /// closePane leaves `shown`, and forgets it unless another session replaced it.
     func closePane(_ shown: PaneSession) async {
         await shown.close()
+        noteLeft(shown)
         if pane === shown { pane = nil }
+    }
+
+    /// needsLeave is a shown pane, or a pane closed or replaced here whose presence clear may not have reached the
+    /// host.
+    var needsLeave: Bool { pane != nil || !left.isEmpty }
+
+    /// leaveForBackground leaves the shown pane once a switch in flight has settled, and returns when the host has
+    /// heard the phone left every pane, so the link may close after it.
+    func leaveForBackground() async {
+        await switching?.value
+        if let pane {
+            await pane.leave()
+            await pane.presenceCleared()
+        }
+        for clear in Array(left.values) { await clear.value }
+    }
+
+    private func noteLeft(_ shown: PaneSession, after step: Task<Void, Never>? = nil) {
+        let id = ObjectIdentifier(shown)
+        left[id] = Task { [weak self] in
+            await step?.value
+            await shown.presenceCleared()
+            self?.left[id] = nil
+        }
     }
 
     /// lookup reads `id` from the catalog of `window`; `fresh` asks for that catalog again and waits for its next whole

@@ -130,7 +130,13 @@ struct HostsModelTests {
         model.scene(.background)
     }
 
-    private func shown(_ model: HostsModel) async throws -> (TestSSHServer, HostLink, PaneSession) {
+    private func row(_ name: String) -> CatalogSession {
+        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
+        let pane = CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)
+        return CatalogSession(fields: CatalogFixture.session(name).fields, panes: [pane])
+    }
+
+    private func shown(_ model: HostsModel, rows: [CatalogSession]? = nil) async throws -> (TestSSHServer, HostLink, PaneSession) {
         let version = #"{"ok":true,"result":{"versions":{"server":"1","protocol":1,"catalog":1}}}"#
         let server = try TestSSHServer(accept: [try model.deviceKey().publicKey]) { command in
             if command.contains("version") { return .exit(stdout: version, status: 0) }
@@ -144,12 +150,10 @@ struct HostsModelTests {
         let sessions = try #require(model.sessions[id])
         let link = try #require(model.links[id])
         #expect(await eventually { sessions.catalogs.count == 1 && server.streamsOpened == 1 })
-        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
-        let pane = CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)
-        let row = CatalogSession(fields: CatalogFixture.session("a").fields, panes: [pane])
-        server.emit(CatalogFixture.text([CatalogFixture.hello(), .snapshot(CatalogFixture.snapshot([CatalogFixture.workspace("w", [row])]))]))
+        let rows = rows ?? [row("a")]
+        server.emit(CatalogFixture.text([CatalogFixture.hello(), .snapshot(CatalogFixture.snapshot([CatalogFixture.workspace("w", rows)]))]))
         #expect(await eventually { sessions.catalogs.first?.snapshot != nil })
-        let shown = try #require(sessions.openPane(row.id, window: nil))
+        let shown = try #require(sessions.openPane(rows[0].id, window: nil))
         return (server, link, shown)
     }
 
@@ -182,6 +186,41 @@ struct HostsModelTests {
         await held[0].0()
 
         #expect(server.seen.commands.contains { $0.contains("presence") && $0.contains("--close") })
+        held[0].1()
+    }
+
+    @Test(arguments: [false, true])
+    func backgroundingRightAfterAPaneLeftWaitsForTheHostToHearIt(switching: Bool) async throws {
+        defer { removeKey() }
+        var held: [(() async -> Void, () -> Void)] = []
+        let model = model { held.append(($0, $1)) }
+        let first = row("a"), second = row("b")
+        let (server, _, pane) = try await shown(model, rows: [first, second])
+        defer { server.stop() }
+        let sessions = try #require(model.sessions[store.hosts[0].id])
+        let left = try #require(first.panes.first?.identity.uuidString)
+        #expect(await eventually { server.seen.commands.contains { $0.contains("presence") && $0.contains(left) } })
+        server.holdOpens()
+
+        if switching {
+            _ = try #require(sessions.openPane(second.id, window: nil))
+        } else {
+            await sessions.closePane(pane)
+        }
+        model.scene(.background)
+
+        try #require(held.count == 1)
+        let work = held[0].0
+        let finished = Counter()
+        Task { await work(); finished.count += 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(finished.count == 0)
+        server.releaseOpens()
+        #expect(await eventually { finished.count == 1 })
+        #expect(server.seen.commands.contains { $0.contains("presence") && $0.contains(left) && $0.contains("--close") })
+        let next = try #require(second.panes.first?.identity.uuidString)
+        let marks = server.seen.commands.filter { $0.contains("presence") && $0.contains(next) }
+        #expect(marks.last.map { $0.contains("--close") } ?? true)
         held[0].1()
     }
 

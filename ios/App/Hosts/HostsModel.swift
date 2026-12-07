@@ -128,8 +128,8 @@ final class HostsModel {
 
     /// scene keeps the links up only while the app is in front. An inactive scene, as under a Face ID or permission
     /// prompt, keeps whatever attempt is running; backgrounding ends it, and coming back starts one fresh. A shown pane
-    /// is handed back, and its host told the phone left it, before its link goes; a return to the front in the
-    /// meantime keeps the link.
+    /// is handed back, and its host told the phone left it and any pane just closed, before its link goes; a return to
+    /// the front in the meantime keeps the link.
     func scene(_ phase: ScenePhase) {
         switch phase {
         case .active:
@@ -144,13 +144,12 @@ final class HostsModel {
             sceneChanges += 1
             let change = sceneChanges
             enrolling?.suspend()
-            let panes = sessions.values.compactMap(\.pane)
-            guard !panes.isEmpty else { return suspendLinks() }
+            let leaving = sessions.values.filter(\.needsLeave)
+            guard !leaving.isEmpty else { return suspendLinks() }
             holdBackground({ [weak self] in
-                for pane in panes {
+                for host in leaving {
                     guard let self, change == sceneChanges else { return }
-                    await pane.leave()
-                    await pane.presenceCleared()
+                    await host.leaveForBackground()
                 }
             }, { [weak self] in
                 guard let self, change == sceneChanges else { return }
