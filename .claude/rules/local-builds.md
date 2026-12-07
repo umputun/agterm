@@ -83,6 +83,7 @@ paths:
   archive Release with `DEVELOPMENT_TEAM=H7K73622CK CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"`
   and `-allowProvisioningUpdates`, export with method `release-testing`, `-allowProvisioningUpdates` and
   `-allowProvisioningDeviceRegistration`, then `xcrun devicectl device install app`.
+  It covers push alerts too: the relay enrolls ad-hoc builds (category 5, `push-relay/src/index.js`).
   An "Unable to Verify App" that a retry does not clear was once a stuck Secure Enclave attestation,
   fixed by restarting the phone.
 - The phone pairs with a Debug instance through a private sshd: a `/tmp` fixture with its own host key and
