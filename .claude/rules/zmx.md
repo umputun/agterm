@@ -17,6 +17,9 @@ paths:
   refuse `run`, `tail` and `write`; against a later one it must use them. A release predating `0008` keeps the reconnect
   a follower, so the reclaim check fails and the screen check reads the old leader's grid with the expected
   output; every other check is the upgrade verdict.
+- Zig 0.17 can print zmx test warnings alongside `failed command:` and still exit 0.
+  When the same `setup.sh` run prints `testing the zmx patches...` and then `setup complete`, the test command
+  succeeded.
 
 ## Reading zmx logs
 
