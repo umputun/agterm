@@ -1,5 +1,42 @@
 # Changelog
 
+## v0.46.0 - 2026-12-07
+
+### New Features
+
+- **iPhone app, in testing.** The agterm iPhone app connects to a Mac or an agterm-server host over SSH, lists its sessions with their agent status, opens one pane at a time to read and type in, and answers Claude Code's own questions as cards. Pair from Settings ▸ Phones ▸ Add Phone on the Mac, or with `agtermctl phone pair` on the agterm-server host; `phone list` and `phone remove` manage paired phones. To send Claude's questions to the phone, rerun Help ▸ Install Agent Status Hooks on the Mac or `agterm-server install-hooks` on the server. The app is not on the App Store yet, and the [iPhone guide](https://agterm.com/docs#phone) says how to build it. Push alerts need a build signed by the agterm team, such as TestFlight; a build signed with your own team does everything else. To join the TestFlight beta, see [the TestFlight discussion](https://github.com/umputun/agterm/discussions/1180) #1179 @umputun
+- **Progress bars in the sidebar.** A program that reports OSC 9;4 progress, such as `zig build`, gets a thin bar under its session's name: accent while running, red on error, orange when paused. Program overlays report too, and `agtermctl session progress` sets or clears the bar for callers that cannot write to the pane. Settings ▸ Interface ▸ Session progress hides it #1164 #1166 #1167 @umputun
+- **PDF pages.** A ⌘-clicked `.pdf` path opens over its session in a PDF view instead of Finder, locally, from another Mac and from an agterm-server host, for valid PDFs up to 64 MB. `agtermctl session overlay open --pdf FILE` opens one from the CLI, and an `open *.pdf COMMAND` keymap rule now handles clicks on plain paths #1155 @umputun
+- **Attach Remote Attention.** File ▸ Attach Remote Attention… (⌥⇧⌘R) lists only a host's sessions that report a status, blocked first, then active and completed #1143 @umputun
+- **File ▸ Edit Remotes…** opens `remotes.conf` in the editor overlay and writes a commented starter when the file is missing. The remote File menu items stay disabled until the file lists a host #1169 @umputun
+- `agtermctl keymap check FILE` checks a keymap file before reload, with no running app, and exits 1 on any diagnostic #1163 @umputun
+- a page opened with `--html FILE --js --accept-files` gets an `agterm:files` event with the paths of files dropped or pasted on it, never their contents #1144 @umputun #1141
+- the keyboard layout setting has a **Switch on focus** mode: agterm selects the layout when it gets the keyboard and leaves a manual switch alone until you leave agterm. **Lock** stays the default #1161 @umputun
+- `two-agent-mailbox-chat` cookbook recipe: Antigravity CLI can start and receive chats #1134 @umputun, and GitHub Copilot CLI can start a chat #1131 @stn1slv. Running agents need a restart after the update, and a Codex that is not on agterm's `PATH` needs `--codex` on its hook line
+- `annotate-document` cookbook recipe: the agent's questions and notes show on the page, and `--render` reviews HTML as it renders #1152 #1153 @umputun
+
+### Improved
+
+- every Settings label has hover help #1164 @umputun
+- `annotate-document` cookbook recipe runs on stock macOS Python 3.9, keeps a waiting review marked blocked, and fits crowded note boxes in the rendered view #1138 #1140 #1147 #1154 #1170 @umputun
+
+### Bug Fixes
+
+- **The title-bar update button stayed hidden** while an update Sparkle had downloaded on its own waited for quit. Automatic downloads and installs are off. A background check that finds an update while you work can now show the title-bar button @umputun
+- **Dark text in a translucent window was drawn white** with `minimum-contrast` set, because contrast was judged against black. It is now judged against the opaque background #1171 @bondarslavik
+- a `macos-glass` background blur in ghostty.conf at full window opacity kept session, overlay and OSC 11 background colors from painting @umputun
+- the sidebar leaked memory on macOS 27 on every session add or close, and on flag changes in the Flat and Plain flagged views, slowing window switches over time #1130 @paul-nameless #1135 @umputun
+- closing a session could leave Claude Code stopped and orphaned with its hangup pending. Now agterm resumes the stopped job so it can exit, on the Mac and on agterm-server #1160 @umputun
+- an Esc sent with `agtermctl session type` left a cancelled Claude Code turn active. With Claude Code 2.1.335 or later, rerunning Help ▸ Install Agent Status Hooks clears it #1162 @umputun
+- an agy subagent's activity marked the session active over a question the main agent was waiting on, or over a finished run. Rerun Help ▸ Install Agent Status Hooks or `agterm-server install-hooks` to apply it #1142 @umputun #1139
+- a keymap command's shell text was cut at a `#` after an escaped quote or space, with no diagnostic #1163 @umputun
+- a dashboard cell could turn into an editable "Terminal" text area for accessibility and dictation #1158 @umputun
+- with workspace icons or chevrons hidden, top-level sessions sat out of line with the workspace rows #1178 @umputun
+- when `agtermctl session type` cannot confirm its input was queued, it says so and asks not to retry automatically, since a retry could type it twice @umputun
+- a build made with Xcode 26.3 could crash opening a remote window #1145 @umputun @quetz
+- `session overlay submit` help said a waiting `--block` caller prints the submitted value; it prints the outcome JSON #1132 @umputun
+- `two-agent-mailbox-chat` cookbook recipe: the Claude Code waiter survives an agterm restart @paskal, and hands over to the new waiter after an in-place `/restart` #1128 @umputun
+
 ## v0.45.0 - 2026-11-27
 
 ### New Features
