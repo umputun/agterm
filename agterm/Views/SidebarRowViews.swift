@@ -69,6 +69,7 @@ class SidebarCellView: NSTableCellView {
     var iconWidthConstraint: NSLayoutConstraint?
     var iconGapConstraint: NSLayoutConstraint?
 
+    static let iconInset: CGFloat = 2
     static let iconWidth: CGFloat = 16
     static let iconGap: CGFloat = 6
 
@@ -319,6 +320,17 @@ final class SidebarRowView: NSTableRowView {
     private static let keyAlpha: CGFloat = 0.13
     private static let inactiveAlpha: CGFloat = 0.07
 
+    // the overhang pill is a sublayer drawn past the row's edge: it needs the row's own layer, unclipped, where
+    // NSTableRowView clips by default
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        clipsToBounds = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+
     override var isEmphasized: Bool {
         get { window?.isKeyWindow ?? false }
         // isEmphasized is derived from the window's key state; the setter only triggers a redraw.
@@ -367,14 +379,42 @@ final class SidebarRowView: NSTableRowView {
 
     override func drawBackground(in dirtyRect: NSRect) {
         super.drawBackground(in: dirtyRect)
-        guard isSelected else { return }
+        let rect = selectionRect
+        let color = isSelected ? pillColor : nil
+        updateOverhangPill(rect.minX < bounds.minX ? color : nil, rect: rect)
+        guard let color, rect.minX >= bounds.minX else { return }
+        color.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: Self.pillRadius, yRadius: Self.pillRadius).fill()
+    }
+
+    private static let pillRadius: CGFloat = 7
+
+    private var pillColor: NSColor {
         if let selection = GhosttyApp.shared.terminalSelectionBackgroundColor {
-            selection.withAlphaComponent(isEmphasized ? 1 : 0.55).setFill()
-        } else {
-            (GhosttyApp.shared.terminalForegroundColor ?? .white)
-                .withAlphaComponent(isEmphasized ? Self.keyAlpha : Self.inactiveAlpha).setFill()
+            return selection.withAlphaComponent(isEmphasized ? 1 : 0.55)
         }
-        NSBezierPath(roundedRect: selectionRect, xRadius: 7, yRadius: 7).fill()
+        return (GhosttyApp.shared.terminalForegroundColor ?? .white)
+            .withAlphaComponent(isEmphasized ? Self.keyAlpha : Self.inactiveAlpha)
+    }
+
+    private var overhangPill: CAShapeLayer?
+
+    private func updateOverhangPill(_ color: NSColor?, rect: NSRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let color else {
+            overhangPill?.isHidden = true
+            return
+        }
+        let pill = overhangPill ?? CAShapeLayer()
+        if overhangPill == nil {
+            overhangPill = pill
+            layer?.insertSublayer(pill, at: 0)
+        }
+        pill.path = CGPath(roundedRect: rect, cornerWidth: Self.pillRadius, cornerHeight: Self.pillRadius, transform: nil)
+        pill.fillColor = color.cgColor
+        pill.isHidden = false
     }
 
     /// selectionRect is the pill's frame in the row.

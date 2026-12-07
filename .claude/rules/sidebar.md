@@ -29,14 +29,15 @@ paths:
   `handleSingleClick` reads that frame. `SidebarRowIndentTests` splits by version: the tight-gap cases run on 27
   and up, the indent and trailing-edge cases everywhere, and `testBelowTheGateFramesMatchAPlainOutline` only
   below the gate, where it is the only thing pinning earlier layouts as untouched. Do not re-gate or drop it.
+  An aligned top-level leaf (Top-level sessions) is the one row placed on every version while the strip is reserved.
 - `reservesDisclosureColumn` drops that strip on every version while `InterfaceElement.workspaceChevrons` is
   hidden and in the flat and plain flagged lists, which never draw a level-0 triangle. Level-0 triangles then get
   an empty frame and a companion parent's ends at its content; never hide one through
   `shouldShowOutlineCellForItem`, which makes AppKit refuse to collapse that item. A dropped strip also narrows
   the scroll view's left inset from 8 to 6, keyed on the flag, never the setting.
   The flat and plain lists (`listsSessionsFlat`) also start the selection pill at the row edge and their cells at 6,
-  so the icon keeps the tree's 8pt padding inside it; a hidden-chevron tree keeps the 8pt pill except on a root leaf
-  (Top-level sessions).
+  so the icon keeps the tree's 8pt padding inside it; a hidden-chevron tree keeps the 8pt pill except on rows whose
+  first glyph sits at the outline's edge (Top-level sessions).
   Every workspace row menu offers Collapse/Expand Workspace through the row click's
   `toggleExpansion`, so a hidden chevron with row click off still leaves a mouse fold.
 - macOS 27 hides `NSMenuItem` images under the default `preferredImageVisibility` (`.automatic`), which is
@@ -298,11 +299,21 @@ paths:
   level-0 rows ahead of the workspace rows.
 - A root parent and its companions: without the disclosure strip the parent's triangle has no room, so
   `SidebarOutlineView.rootBlockShift` indents them one step instead of reserving the strip. With the strip the parent
-  stays level with the workspace rows and `selectionMinX(atRow:)` starts its pill at 0, over the triangle.
-- A root leaf (an outline row with no children) follows the same layout while both workspace glyphs show. Once a hidden
-  chevron or workspace icon moves the workspace row's first glyph (`alignsTopLevelLeaves`), the leaf's icon lines up
-  with it, the chevron, the workspace icon or the name, and its pill starts at its own cell, 2pt before the icon.
+  stays level with the workspace rows and, while both workspace glyphs show, `selectionMinX(atRow:)` starts its pill
+  at 0, over the triangle.
+- A root leaf (an outline row with no children) follows the same layout while both workspace glyphs show. Once either
+  is hidden (`alignsTopLevelLeaves`), the leaf's icon lines up with the workspace row's first visible glyph, the
+  chevron, the workspace icon or the name, on every version: under the chevron its x comes from AppKit's native
+  level-0 triangle frame, never a constant.
+  While a top-level session draws a disclosure triangle in the current tree, the leaf keeps the sibling icon column
+  instead, since a leaf under that chevron reads as its parent; `triangleAnchor`, refreshed by every full reload,
+  answers it, and a first or last companion always reloads fully (`rowLayout`).
   Hiding either glyph re-tiles through `applySidebarMetricsIfChanged`, not only the cells.
+- A row whose first glyph sits at the outline's edge (`overhangsLeadingEdge`: a top-level session while either glyph
+  is hidden, and a companion parent at any level while chevrons are hidden) starts its pill 4pt into the scroll view's
+  left inset. `SidebarRowView` draws that pill in an unclipped `CAShapeLayer`, since its own drawing stops at its
+  bounds; widening the row through `rect(ofRow:)` instead misplaces its disclosure button, which AppKit positions
+  against its internal row origin.
 - A gap among the level-0 session rows, the one above the first workspace row included, drops into the root
   (`SidebarDrop.isRootGap`); workspace drags count only named workspace rows (`namedWorkspaces`), offset by the
   root block's row count for the highlight.
