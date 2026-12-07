@@ -122,7 +122,9 @@ struct ServerActionsHeldQuestionsTests {
         #expect(harness.actions.cancelAsk(first, window: nil).ok)
         #expect(await eventually { harness.actions.heldSweep == nil })
 
-        let second = openAgent(session).id
+        attached(session, clients: 0)
+        let (secondResponse, second) = openAgent(session)
+        #expect(secondResponse.ok)
         #expect(harness.actions.heldSweep != nil)
         attached(session, clients: 1)
 
