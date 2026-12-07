@@ -227,11 +227,32 @@ struct ServerActionsHeldQuestionsTests {
         #expect(sent.allSatisfy { $0.question == (clients == 0 ? ask.id : nil) })
     }
 
+    @Test func aMacViewerLearnsTheHeldPaneAndItsHandBackReturnsTheQuestion() throws {
+        let session = try newSession()
+        harness.actions.phonePaired = { true }
+        attached(session, clients: 0)
+        let hub = try #require(harness.store.presentationHub)
+        let mac = MacSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try hub.subscribe(session: session.id, hello: hello, sink: mac) { PresentationSnapshot(status: nil, hud: nil) }
+
+        let (_, id) = openAgent(session)
+        #expect(mac.bodies.last == .heldPanes(PresentationHeldPanes([session.paneIdentity])))
+        let handBack = PresentationHandBack(pane: session.paneIdentity)
+        hub.receive(PresentationFrame(gen: mac.gen, rev: 0, body: .handBack(handBack)), from: viewer)
+
+        #expect(harness.actions.heldQuestions?.question(id) == nil)
+        #expect(harness.actions.askResult(id, window: nil).result?.ask?.result == .cancelled)
+        #expect(mac.bodies.last == .heldPanes(PresentationHeldPanes([])))
+    }
+
     private final class MacSink: PresentationSink {
         var gen = 0
+        var bodies: [PresentationFrame.Body] = []
 
         func offer(_ frame: PresentationFrame) -> Bool {
             if gen == 0 { gen = frame.gen }
+            bodies.append(frame.body)
             return true
         }
 

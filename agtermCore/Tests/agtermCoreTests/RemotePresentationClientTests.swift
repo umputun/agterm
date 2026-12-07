@@ -393,6 +393,54 @@ struct RemotePresentationClientTests {
         #expect(viewReports(transport.links.last) == (takes ? [[pane]] : []))
     }
 
+    private func handBacks(_ link: Link?) -> [UUID] {
+        (link?.sent ?? []).compactMap { if case .handBack(let ref) = $0.body { ref.pane } else { nil } }
+    }
+
+    @Test func aPaneHandsBackOnceAndOnlyAfterTheOriginSaidItHoldsAQuestionThere() {
+        let client = makeClient()
+        client.start()
+        let (pane, other) = (UUID(), UUID())
+        connect(client, kinds: [PresentationHub.heldQuestionKind])
+
+        #expect(!client.handBack(pane: pane))
+        transport.deliver(line(.heldPanes(PresentationHeldPanes([pane])), rev: 2))
+        #expect(!client.handBack(pane: other))
+        #expect(client.handBack(pane: pane))
+        #expect(!client.handBack(pane: pane))
+        transport.deliver(line(.heldPanes(PresentationHeldPanes([pane])), rev: 3))
+        transport.deliver(line(.heldPanes(PresentationHeldPanes([])), rev: 4))
+        #expect(!client.handBack(pane: pane))
+
+        #expect(handBacks(transport.links.last) == [pane])
+    }
+
+    @Test(arguments: [true, false])
+    func aSnapshotsHeldPaneHandsBackOnlyToAnOriginThatTakesIt(takes: Bool) {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([pane])),
+                kinds: takes ? [PresentationHub.heldQuestionKind] : [])
+
+        #expect(client.handBack(pane: pane) == takes)
+        #expect(handBacks(transport.links.last) == (takes ? [pane] : []))
+    }
+
+    @Test func aLostLinkHandsNothingBack() {
+        let client = makeClient()
+        client.start()
+        let pane = UUID()
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([pane])),
+                kinds: [PresentationHub.heldQuestionKind])
+
+        transport.close("eof")
+
+        #expect(!client.handBack(pane: pane))
+        #expect(handBacks(transport.links.last).isEmpty)
+    }
+
     @Test(arguments: [true, false])
     func theLeadSetIsReportedOnlyToAnOriginThatTakesIt(takes: Bool) {
         let client = makeClient()

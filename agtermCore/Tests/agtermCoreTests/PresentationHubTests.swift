@@ -226,6 +226,71 @@ struct PresentationHubTests {
         #expect(!hub.viewed(session: Self.session, pane: pane))
     }
 
+    static let heldHello = PresentationHello(version: 1, kinds: [PresentationHub.heldQuestionKind], mode: .mirror)
+
+    @Test func heldPanesReachOnlyViewersListingTheKindAndOnlyWhenTheSetChanges() throws {
+        let hub = makeHub()
+        let (taking, plain) = (Sink(), Sink())
+        let pane = UUID()
+        try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: taking) { Self.empty }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: plain) { Self.empty }
+
+        hub.publishHeld([Self.session: [pane], UUID(): []])
+        hub.publishHeld([Self.session: [pane]])
+        hub.publishHeld([:])
+
+        #expect(Array(taking.bodies.dropFirst(2)) == [.heldPanes(PresentationHeldPanes([pane])), .heldPanes(PresentationHeldPanes([]))])
+        #expect(plain.bodies.count == 2)
+    }
+
+    @Test func aViewerListingTheKindGetsTheHeldPanesInItsSnapshot() throws {
+        let hub = makeHub()
+        let (taking, plain) = (Sink(), Sink())
+        let pane = UUID()
+        hub.publishHeld([Self.session: [pane], UUID(): [UUID()]])
+
+        try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: taking) { Self.empty }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: plain) { Self.empty }
+
+        #expect(taking.bodies[1] == .snapshot(PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([pane]))))
+        #expect(plain.bodies[1] == .snapshot(Self.empty))
+    }
+
+    @Test func aHandBackReachesTheHostOnlyForAPaneHeldInTheViewersOwnSession() throws {
+        final class Calls { var list: [[UUID]] = [] }
+        let hub = makeHub()
+        let calls = Calls()
+        hub.onHandBack = { calls.list.append([$0, $1]) }
+        let (sink, plainSink, otherSink) = (Sink(), Sink(), Sink())
+        let (pane, unheld) = (UUID(), UUID())
+        let viewer = try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: sink) { Self.empty }
+        let plain = try hub.subscribe(session: Self.session, hello: Self.hello, sink: plainSink) { Self.empty }
+        let other = try hub.subscribe(session: UUID(), hello: Self.heldHello, sink: otherSink) { Self.empty }
+        hub.publishHeld([Self.session: [pane]])
+        let handBack = { (pane: UUID, id: PresentationHub.SubscriberID, sink: Sink) in
+            hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .handBack(PresentationHandBack(pane: pane))), from: id)
+        }
+
+        handBack(unheld, viewer, sink)
+        handBack(pane, plain, plainSink)
+        handBack(pane, other, otherSink)
+        #expect(calls.list.isEmpty)
+
+        handBack(pane, viewer, sink)
+        #expect(calls.list == [[Self.session, pane]])
+    }
+
+    @Test func endingASessionForgetsItsHeldPanes() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        hub.publishHeld([Self.session: [UUID()]])
+
+        hub.end(sessions: [Self.session])
+        try hub.subscribe(session: Self.session, hello: Self.heldHello, sink: sink) { Self.empty }
+
+        #expect(sink.bodies[1] == .snapshot(Self.empty))
+    }
+
     @Test func unsubscribeReleasesTheSubscriber() throws {
         let hub = makeHub()
         let sink = Sink()

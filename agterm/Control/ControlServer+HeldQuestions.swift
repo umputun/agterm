@@ -15,13 +15,22 @@ extension ControlServer {
         store.phonePush = phonePush
         guard heldBook.onChange == nil else { return }
         heldBook.onChange = { [weak self] in
-            self?.originCatalogs.values.forEach { $0.activityPublisher.markDirty() }
-            self?.startHeldSweep()
+            guard let self else { return }
+            originCatalogs.values.forEach { $0.activityPublisher.markDirty() }
+            presentationHub.publishHeld(heldBook.heldPanes)
+            startHeldSweep()
         }
-        HeldQuestionKey.handBack = { [weak self] pane in
-            guard let book = self?.heldBook, book.held.contains(where: { $0.pane == pane }) else { return false }
-            book.handBack(pane: pane)
-            return true
+        presentationHub.onHandBack = { [weak self] _, pane in self?.heldBook.handBack(pane: pane) }
+        HeldQuestionKey.handBack = { [weak self] session, pane in
+            guard let self else { return false }
+            if heldBook.held.contains(where: { $0.pane == pane }) {
+                heldBook.handBack(pane: pane)
+                return true
+            }
+            // a pane shown from another Mac: that Mac's origin holds the question
+            guard let session, let store = library.store(forSession: session.id),
+                  let origin = store.originPanes([pane], of: session).first else { return false }
+            return remoteClients[session.id]?.handBack(pane: origin) == true
         }
     }
 

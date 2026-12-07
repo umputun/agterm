@@ -91,7 +91,7 @@ public final class PresentationHub {
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
-                                        jobProgressKind, leadDeviceKind, viewReportKind]
+                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind]
                                         + pageKinds + pickKinds
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
@@ -123,6 +123,9 @@ public final class PresentationHub {
     /// viewReportKind is a viewer's capability of reporting the panes it shows on a Mac in use, which silences phone
     /// alerts for them.
     public static let viewReportKind = "view.report"
+    /// heldQuestionKind is a viewer's capability of taking the panes whose question waits on the phone list, so its first
+    /// key in one hands the question back instead of reaching the agent.
+    public static let heldQuestionKind = "question.held"
     /// viewLife is how long a view report counts; a viewer still showing panes repeats it sooner, so one that slept or
     /// went quiet mid-report stops counting.
     public static let viewLife: TimeInterval = 15
@@ -194,6 +197,7 @@ public final class PresentationHub {
     private var sessionLeadReports: [UUID: Int] = [:]
     private var lastOffer = 0
     private var layouts: [UUID: PresentationLayout] = [:]
+    private var heldPanes: [UUID: Set<UUID>] = [:]
     private var grant = PresenterGrant()
 
     /// onOwnerLost runs with a session and the token of a viewer of it whose stream ended, after any role it held is
@@ -204,6 +208,8 @@ public final class PresentationHub {
     public var onPresenterGranted: (@MainActor (UUID) -> Void)?
     /// onLeadReport runs once a viewer of `session` replaced the set of panes it leads.
     public var onLeadReport: (@MainActor (UUID) -> Void)?
+    /// onHandBack runs with a session and a pane of it whose held question a viewer's first key returned.
+    public var onHandBack: (@MainActor (UUID, UUID) -> Void)?
     /// onOpenWork runs a placement pass for a session one main turn after `scheduleOpenWork` asked for it, once
     /// however often it was asked meanwhile, so a pass never runs inside the call that changed a place.
     public var onOpenWork: (@MainActor (UUID) -> Void)?
@@ -243,6 +249,7 @@ public final class PresentationHub {
         subscriber.kinds = Set(kinds)
         let devices = leadDevices(of: session)
         if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
+        if let panes = heldPanes[session], subscriber.kinds.contains(Self.heldQuestionKind) { state.heldPanes = PresentationHeldPanes(panes) }
         // presenter is offered only to a viewer that asked for it, so a slice-1 viewer stays a mirror
         let answer = PresentationHello(version: version, kinds: kinds, mode: hello.mode)
         for body in [.hello(answer), .snapshot(state)] + held where takes(body, subscriber) {
@@ -265,6 +272,7 @@ public final class PresentationHub {
             release(id, session: subscriber.session)
         }
         for session in ending where subscriberCount(session: session) == 0 { layouts[session] = nil }
+        ending.forEach { heldPanes[$0] = nil }
     }
 
     /// answerEnded answers a viewer's hello for a session already gone: hello, so the viewer has a generation, then
@@ -357,6 +365,7 @@ public final class PresentationHub {
         switch body {
         case .companions(let companions): subscriber.kinds.contains(Self.companionsKind) && subscriber.companions != companions
         case .progress: subscriber.kinds.contains(Self.progressKind)
+        case .heldPanes: subscriber.kinds.contains(Self.heldQuestionKind)
         default: true
         }
     }
@@ -383,6 +392,16 @@ public final class PresentationHub {
         layouts[session] = layout
         publish(.layout(layout), session: session)
         scheduleOpenWork(session)
+    }
+
+    /// publishHeld replaces the panes each session holds a question for, `panes` naming every such session, and tells
+    /// the viewers of each session whose set changed.
+    public func publishHeld(_ panes: [UUID: Set<UUID>]) {
+        let previous = heldPanes
+        heldPanes = panes.filter { !$0.value.isEmpty }
+        for session in Set(previous.keys).union(heldPanes.keys) where previous[session] != heldPanes[session] {
+            publish(.heldPanes(PresentationHeldPanes(heldPanes[session] ?? [])), session: session)
+        }
     }
 
     public func publish(_ body: PresentationFrame.Body, session: UUID) {
@@ -422,6 +441,9 @@ public final class PresentationHub {
             guard subscriber.kinds.contains(Self.viewReportKind) else { return }
             subscriber.views = Set(report.panes)
             subscriber.viewsAt = now()
+        case .handBack(let ref):
+            guard subscriber.kinds.contains(Self.heldQuestionKind), heldPanes[subscriber.session]?.contains(ref.pane) == true else { return }
+            onHandBack?(subscriber.session, ref.pane)
         case .askResolve(let answer):
             if answer.owner == id.generation { onPresenterFrame?(subscriber.session, id.generation, frame.body) }
         case .askRejected(let ref):

@@ -87,6 +87,8 @@ public final class HeldQuestions {
     private let now: () -> Date
     /// onChange runs after the held set changes, so the hosts republish the list.
     public var onChange: (() -> Void)?
+    /// heldPanes are the panes holding a question, by session.
+    public var heldPanes: [UUID: Set<UUID>] { held.reduce(into: [:]) { $0[$1.session, default: []].insert($1.pane) } }
     /// onEnded runs for each hold that ends, however it ends.
     var onEnded: ((HeldQuestion) -> Void)?
 

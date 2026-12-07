@@ -385,6 +385,25 @@ public struct PresentationViewReport: Codable, Equatable, Sendable {
     }
 }
 
+/// PresentationHeldPanes is the full set of the session's origin panes whose agent question waits on the phone list;
+/// each one replaces the last, and an empty set means none.
+public struct PresentationHeldPanes: Codable, Equatable, Sendable {
+    public var panes: [UUID]
+
+    public init(_ panes: Set<UUID>) {
+        self.panes = panes.sorted { $0.uuidString < $1.uuidString }
+    }
+}
+
+/// PresentationHandBack asks the origin to return the question held for `pane` to its agent.
+public struct PresentationHandBack: Codable, Equatable, Sendable {
+    public var pane: UUID
+
+    public init(pane: UUID) {
+        self.pane = pane
+    }
+}
+
 /// PresentationInfo is a session's local info line as the origin mirrors it. The viewer parses the source itself and
 /// runs no timer: `hideAfter` is the configured value for read-back, and the origin's expiry arrives as a clear.
 public struct PresentationInfo: Codable, Equatable, Sendable {
@@ -453,11 +472,13 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     public var progress: [PresentationProgress]?
     /// leadDevices is nil when no pane is led from a device, and for a viewer not listing the kind.
     public var leadDevices: PresentationLeadDevices?
+    /// heldPanes is nil when no question is held in the session, and for a viewer not listing the kind.
+    public var heldPanes: PresentationHeldPanes?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
                 companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil,
-                leadDevices: PresentationLeadDevices? = nil) {
+                leadDevices: PresentationLeadDevices? = nil, heldPanes: PresentationHeldPanes? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -468,6 +489,7 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
         self.companions = companions
         self.progress = progress
         self.leadDevices = leadDevices
+        self.heldPanes = heldPanes
     }
 }
 
@@ -567,6 +589,10 @@ public struct PresentationFrame: Equatable, Sendable {
         case leadReport(PresentationLeadReport)
         /// viewReport: a viewer telling the origin which of the session's panes it shows on a Mac in use.
         case viewReport(PresentationViewReport)
+        /// heldPanes replaces the panes whose question waits on the phone list; sent only to a viewer listing the kind.
+        case heldPanes(PresentationHeldPanes)
+        /// handBack: a viewer's first key in a held pane, which returns the question to the agent.
+        case handBack(PresentationHandBack)
         case askRequest(PresentationAsk)
         case askResolve(PresentationAskAnswer)
         /// The presenter cannot show the ask, so the origin takes it back.
@@ -640,6 +666,8 @@ public struct PresentationFrame: Equatable, Sendable {
             case .ended: return "ended"
             case .leadReport: return "lead.report"
             case .viewReport: return "view.report"
+            case .heldPanes: return "question.held"
+            case .handBack: return "question.handback"
             case .askRequest: return "ask.request"
             case .askResolve: return "ask.resolve"
             case .askRejected: return "ask.rejected"

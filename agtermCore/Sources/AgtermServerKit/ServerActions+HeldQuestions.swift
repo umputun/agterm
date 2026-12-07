@@ -13,10 +13,13 @@ extension ServerActions {
         let book = HeldQuestions()
         store.heldQuestions = book
         store.mayHoldQuestion = { [weak self] _, pane in self?.mayHoldQuestion(pane: pane) ?? false }
-        book.onChange = { [weak self] in
-            self?.streams.activityPublisher.markDirty()
-            self?.startHeldSweep()
+        book.onChange = { [weak self, weak book] in
+            guard let self, let book else { return }
+            streams.activityPublisher.markDirty()
+            streams.presentationHub.publishHeld(book.heldPanes)
+            startHeldSweep()
         }
+        streams.presentationHub.onHandBack = { [weak book] _, pane in book?.handBack(pane: pane) }
         if let push {
             push.held = book
             let window = catalog.id

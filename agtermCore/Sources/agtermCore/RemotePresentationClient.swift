@@ -189,6 +189,8 @@ public final class RemotePresentationClient {
     private var sentLeads: Set<UUID>?
     private var sentViews: Set<UUID> = []
     private var sentViewsAt: Date?
+    /// heldPanes are the origin panes whose question waits on the phone list, as the current link last said.
+    private var heldPanes: Set<UUID> = []
 
     /// observerKinds are all an observer asks for: an origin's companion membership and the session's end.
     public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind]
@@ -250,6 +252,13 @@ public final class RemotePresentationClient {
     /// claimsLead says the origin knows this Mac leads one of its panes, which lets a mirror send clicks and
     /// status clears as the presenter does.
     public var claimsLead: Bool { originSupports(PresentationHub.leadReportKind) && sentLeads?.isEmpty == false }
+
+    /// handBack returns the question the origin holds for its `pane` to the agent, false when it holds none there.
+    public func handBack(pane: UUID) -> Bool {
+        guard let link, originKinds.contains(PresentationHub.heldQuestionKind), heldPanes.remove(pane) != nil else { return false }
+        send(.handBack(PresentationHandBack(pane: pane)), on: link)
+        return true
+    }
 
     /// refreshLeads reports the panes this Mac leads to an origin that takes lead reports, when they differ from
     /// what the current link last reported.
@@ -356,6 +365,7 @@ public final class RemotePresentationClient {
             effects.mail(snapshot.mail)
             effects.companions(snapshot.companions)
             effects.leadDevices(snapshot.leadDevices?.devices ?? [:])
+            heldPanes = Set(snapshot.heldPanes?.panes ?? [])
             // after the respawn effect, which replaces a pane held at its exit, or the new shell's report is dropped
             if let respawns = snapshot.respawns { effects.respawns(respawns, true) }
             snapshot.progress?.forEach(effects.progress)
@@ -371,6 +381,7 @@ public final class RemotePresentationClient {
         case .progress(let progress): effects.progress(progress)
         case .jobProgress(let progress): effects.jobProgress(progress)
         case .leadDevices(let devices): effects.leadDevices(devices.devices)
+        case .heldPanes(let held): heldPanes = Set(held.panes)
         case .sound(let sound): effects.sound(sound)
         case .ping: send(.ack, on: link)
         // an origin that predates the role answers mirror, and nothing is asked of it
@@ -414,7 +425,7 @@ public final class RemotePresentationClient {
                 }
             }
         case .ack: effects.acked()
-        case .presenterAcquire, .leadReport, .viewReport, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
+        case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
              .overlayClosed, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:
             break
@@ -491,6 +502,7 @@ public final class RemotePresentationClient {
         sentLeads = nil
         sentViews = []
         sentViewsAt = nil
+        heldPanes = []
     }
 
     private func send(_ body: PresentationFrame.Body, on link: RemotePresentationLink) {

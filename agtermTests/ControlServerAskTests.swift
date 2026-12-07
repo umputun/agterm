@@ -589,6 +589,27 @@ final class ControlServerAskTests: XCTestCase {
         }
     }
 
+    func testAViewerLearnsTheHeldPaneAndItsHandBackReturnsTheQuestion() throws {
+        server.attachPresentationHub()
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        let sink = PresenterSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try server.presentationHub.subscribe(session: session.id, hello: hello, sink: sink) {
+            PresentationSnapshot(status: nil, hud: nil)
+        }
+        defer { server.presentationHub.unsubscribe(viewer) }
+        let ask = makeTerminalAsk()
+
+        server.heldBook.hold(ask, session: session.id, pane: session.paneIdentity, window: UUID())
+        XCTAssertEqual(sink.bodies.last, .heldPanes(PresentationHeldPanes([session.paneIdentity])))
+        server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .handBack(
+            PresentationHandBack(pane: session.paneIdentity))), from: viewer)
+
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(ask.id)?.result.result, .cancelled)
+        XCTAssertEqual(sink.bodies.last, .heldPanes(PresentationHeldPanes([])))
+    }
+
     func testAHoldNeedsAPairedPhoneAndAWindowThePhoneListServes() throws {
         let session = try XCTUnwrap(library.activeStore?.activeSession)
         server.phonePaired = { true }

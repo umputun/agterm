@@ -15,17 +15,22 @@ final class ControlServerAttachedForwardTests: XCTestCase {
 
     private final class Transport: RemotePresentationTransport {
         final class Link: RemotePresentationLink {
-            func send(_: Data) {}
+            let record: (Data) -> Void
+            init(record: @escaping (Data) -> Void) { self.record = record }
+            func send(_ line: Data) { record(line) }
             func stop() {}
         }
 
         private var deliver: [(Data) -> Void] = []
         private var rev = 0
+        var sent: [PresentationFrame.Body] = []
 
         func open(_: [String], onLine: @escaping @MainActor (Data) -> Void,
                   onClose _: @escaping @MainActor (String) -> Void) -> RemotePresentationLink {
             deliver.append(onLine)
-            return Link()
+            return Link { [weak self] line in
+                if let body = (try? PresentationCodec.decode(line.dropLast()))?.body { self?.sent.append(body) }
+            }
         }
 
         func feed(_ body: PresentationFrame.Body) throws {
@@ -517,6 +522,23 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertTrue(attach.contains(ZmxSupport.daemonName(for: scratch)), attach)
         XCTAssertTrue(row.scratchActive)
         if let local = row.splitPaneIdentity { ZmxLeadBook.shared.forget(pane: local) }
+    }
+
+    func testAKeyInAPaneItsOriginHoldsAQuestionForHandsTheQuestionBackThere() throws {
+        let (server, store) = try makeServer(ScriptedRunner([]))
+        server.attachPresentationHub()
+        addTeardownBlock { @MainActor in HeldQuestionKey.handBack = nil }
+        let row = try attachedRow(in: store)
+        let transport = try connect(row, server: server, kinds: [PresentationHub.heldQuestionKind])
+        try transport.feed(.snapshot(PresentationSnapshot(status: nil, hud: nil, heldPanes: PresentationHeldPanes([originLeft]))))
+        let handBack = try XCTUnwrap(HeldQuestionKey.handBack)
+
+        XCTAssertFalse(handBack(row, UUID()))
+        XCTAssertTrue(handBack(row, row.paneIdentity))
+        XCTAssertFalse(handBack(row, row.paneIdentity))
+
+        XCTAssertEqual(transport.sent.filter { if case .handBack = $0 { true } else { false } },
+                       [.handBack(PresentationHandBack(pane: originLeft))])
     }
 
     func testACompanionMoveRunsOnTheOriginByItsIDsThenTakesTheSlotHere() async throws {

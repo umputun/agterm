@@ -1585,9 +1585,12 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   issued is refused. A phone
   answers with `question.answer`, through `question answer --pane-id`, which reads the answer as JSON on stdin so its
   text never reaches the host's argv. A hold is handed back, so the hook abstains and the agent asks in its terminal, when
-  the pane comes into view, on the Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone
+  the pane comes into view, on a Mac's first key in it (`HeldQuestionKey`, which swallows that key), when a phone
   opens the pane, the session closes, the last phone is removed, the deadline passes, or the hook stops polling for
-  `HeldQuestions.pollGrace`. The view checks run on each host's 2 s sweep.
+  `HeldQuestions.pollGrace`. The view checks run on each host's 2 s sweep. An attached Mac's keys reach the pty
+  through zmx, so the host sends the held panes to viewers listing `question.held` (`PresentationHub.publishHeld`,
+  the snapshot's `heldPanes`), and that Mac's first key in one sends `question.handback` instead of reaching the agent;
+  the host acts on it only for a pane it holds in that viewer's session.
 - `AskRegistry` indexes both live owner types. Open the owner's slot before registering the id, and retain
   the result before clearing the slot. Pending requests are never evicted. Finished results keep their
   owning window in one 32-entry cache across both styles, ordered by resolution. `PickRegistry` retains

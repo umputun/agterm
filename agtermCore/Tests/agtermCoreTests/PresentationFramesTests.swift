@@ -37,6 +37,8 @@ struct PresentationFramesTests {
         PresentationFrame(gen: 1, rev: 16, body: .ended),
         PresentationFrame(gen: 1, rev: 16, body: .leadReport(PresentationLeadReport(leaders: [UUID()]))),
         PresentationFrame(gen: 1, rev: 16, body: .viewReport(PresentationViewReport(panes: [UUID()]))),
+        PresentationFrame(gen: 1, rev: 16, body: .heldPanes(PresentationHeldPanes([UUID(), UUID()]))),
+        PresentationFrame(gen: 1, rev: 16, body: .handBack(PresentationHandBack(pane: UUID()))),
         PresentationFrame(gen: 1, rev: 17, body: .askRequest(PresentationAsk(
             PendingAsk(id: "a1", title: "deploy?", message: "to prod", buttons: [ControlAskButton(id: "y", label: "Yes", hotkey: "y")],
                        defaultID: "y", style: .gui, align: .center, width: 40),

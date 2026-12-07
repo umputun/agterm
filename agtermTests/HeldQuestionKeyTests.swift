@@ -9,7 +9,7 @@ final class HeldQuestionKeyTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        HeldQuestionKey.handBack = { [unowned self] pane in
+        HeldQuestionKey.handBack = { [unowned self] _, pane in
             guard held.remove(pane) != nil else { return false }
             handedBack.append(pane)
             return true
