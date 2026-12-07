@@ -548,6 +548,21 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   fetches only on a miss of the `ghostty-vt` cache, which the job saves once it passes.
 - **Fix.** None in the repository. Rerun the failed job once codeberg answers.
 
+### `PaneSessionTests.aCloseDuringASplitSwitchOpensNothing` with an unrelated second test
+
+- **Symptom.** `Failing tests:` names it beside
+  `HostSessionsTests.anAnswerTravelsOnStandardInputAndItsCommandNamesOnlyThePane`, with no expectation text: the step
+  runs `xcodebuild -quiet` and keeps no result bundle.
+- **Runs.** Job 146563894877 (run 47800152294), PR #1179.
+- **Cause, reproduced locally; that CI hit the same crash is inferred.** The full suite repeated on an iOS 26.5
+  simulator aborted the test host twice with `Attempted to read an unowned reference but object ... was already
+  destroyed`, in the `run` hook of `PaneSessionTests.Harness`. `PaneSession.runLeave` cancels a hand-back it gave up
+  on without awaiting it, and the cancelled task resumed in the hook after the test had freed the harness, which the
+  hooks captured `unowned`. A host abort fails every test still running, so the second name is collateral.
+- **Fix.** The harness hooks capture `weak self` and answer neutrally once the harness is gone.
+  `FakeHosts.effects()` in `PushRegistrationTests` captures strongly, since `PushRegistrations` also calls its
+  effects from tasks nobody awaits.
+
 ## Cloudflare Pages preview
 
 ### `Cloudflare Pages` check: "Build failed" at 0 seconds

@@ -202,16 +202,16 @@ final class FakeHosts {
 
     func effects() -> PushRegistrations.Effects {
         PushRegistrations.Effects(
-            hosts: { [unowned self] in hosts },
-            register: { [unowned self] token, _ in
+            hosts: { [self] in hosts },
+            register: { [self] token, _ in
                 tokens.append(token)
                 if holdingRegister { await withCheckedContinuation { registerHold = $0 } }
                 let expires = Date().addingTimeInterval(PushRegistrations.life)
                 registrations.append(expires)
                 return PushEnrollment.Registration(registration: "reg\(registrations.count)", expires: expires)
             },
-            connected: { [unowned self] in online.contains($0) },
-            file: { [unowned self] wanted, host in
+            connected: { [self] in online.contains($0) },
+            file: { [self] wanted, host in
                 filed.append((wanted, host))
                 if holding { await withCheckedContinuation { hold = $0 } }
                 return answers

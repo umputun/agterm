@@ -135,12 +135,13 @@ struct PaneSessionTests {
             environment.shows = { hooks.shows?($0, $1) }
             pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio", kind: kind),
                                environment: environment, showing: showing.map { items[$0].identity })
-            hooks.attach = { [unowned self] argv, grid, output, end in
+            hooks.attach = { [weak self] argv, grid, output, end in
                 let made = Attach(argv: argv, grid: grid, output: output, end: end)
-                attaches.append(made)
+                self?.attaches.append(made)
                 return made
             }
-            hooks.run = { [unowned self] argv, deadline in
+            hooks.run = { [weak self] argv, deadline in
+                guard let self else { return (1, "") }
                 runs.append(argv)
                 runDeadlines.append(deadline)
                 leadsAtRun.append(leads.last ?? [])
@@ -151,15 +152,17 @@ struct PaneSessionTests {
                 if Task.isCancelled { cancelledRuns += 1 }
                 return answer == true ? (0, #"{"ok":true}"#) : (1, "")
             }
-            hooks.lookup = { [unowned self] in
+            hooks.lookup = { [weak self] in
+                guard let self else { return .unknown }
                 lookups += 1
                 guard holdLookups else { return lookup }
                 let once = Once<CatalogLookup>()
                 heldLookup = once
                 return await once.wait() ?? .unknown
             }
-            hooks.connected = { [unowned self] in connected }
-            hooks.shows = { [unowned self] pane, acknowledged in
+            hooks.connected = { [weak self] in self?.connected ?? false }
+            hooks.shows = { [weak self] pane, acknowledged in
+                guard let self else { return }
                 shown.append(pane)
                 if holdPresence { acknowledge = acknowledged } else { acknowledged(true) }
             }
