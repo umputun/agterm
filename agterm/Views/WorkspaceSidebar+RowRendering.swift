@@ -259,7 +259,7 @@ extension WorkspaceSidebar.Coordinator {
         cell.addSubview(badge)
 
         var constraints: [NSLayoutConstraint] = [
-            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: SidebarCellView.iconInset),
             icon.centerYAnchor.constraint(equalTo: center),
             iconWidth,
             icon.heightAnchor.constraint(equalToConstant: 16),

@@ -295,6 +295,123 @@ final class SidebarRowIndentTests: XCTestCase {
         }
     }
 
+    func testATopLevelLeafLinesUpWithTheWorkspaceRowsFirstGlyphUntilASiblingHoldsCompanions() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let root = try XCTUnwrap(store.rootWorkspace)
+        let leaf = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        let parent = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        try buildSidebar()
+        let hiddenSets: [Set<InterfaceElement>] = [[], [.workspaceIcons], [.workspaceChevrons], [.workspaceIcons, .workspaceChevrons]]
+
+        for density in [SidebarDensity.standard, .compact] {
+            GhosttyApp.shared.setSidebarDensity(density)
+            for hidden in hiddenSets {
+                GhosttyApp.shared.setHiddenInterfaceElements(hidden)
+                postAppearanceChange()
+                let label = "\(density) \(hidden.map(\.rawValue).sorted())"
+                let workspace = try workspaceRow()
+                let workspaceCell = try cellParts(atRow: workspace)
+                let triangle = outline.frameOfOutlineCell(atRow: workspace)
+                let firstGlyph = hidden.contains(.workspaceIcons)
+                    ? (hidden.contains(.workspaceChevrons) ? workspaceCell.name.minX + 2 : triangle.minX)
+                    : workspaceCell.icon.minX
+                XCTAssertEqual(try cellParts(atRow: try row(of: leaf.id)).icon.minX, firstGlyph, label)
+
+                let companion = try store.addCompanion(to: parent.id).get()
+                coordinator.reconcile()
+                let parentRow = try row(of: parent.id)
+                XCTAssertEqual(try cellParts(atRow: try row(of: leaf.id)).icon.minX, try cellParts(atRow: parentRow).icon.minX, label)
+                let parentTriangle = outline.frameOfOutlineCell(atRow: parentRow)
+                XCTAssertGreaterThan(parentTriangle.width, 0, label)
+                XCTAssertGreaterThanOrEqual(parentTriangle.minX, 0, label)
+                XCTAssertLessThanOrEqual(parentTriangle.maxX, outline.frameOfCell(atColumn: 0, row: parentRow).minX, label)
+
+                _ = store.closeSession(companion.id)
+                coordinator.reconcile()
+                XCTAssertEqual(try cellParts(atRow: try row(of: leaf.id)).icon.minX, firstGlyph, label)
+            }
+        }
+    }
+
+    func testRowsWhoseFirstGlyphSitsAtTheEdgeStartTheirPillInTheMargin() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let nested = try XCTUnwrap(store.activeSession)
+        _ = try store.addCompanion(to: nested.id).get()
+        let root = try XCTUnwrap(store.rootWorkspace)
+        let leaf = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        let parent = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        _ = try store.addCompanion(to: parent.id).get()
+        try buildSidebar()
+        let hiddenSets: [Set<InterfaceElement>] = [[], [.workspaceIcons], [.workspaceChevrons], [.workspaceIcons, .workspaceChevrons]]
+
+        for density in [SidebarDensity.standard, .compact] {
+            GhosttyApp.shared.setSidebarDensity(density)
+            for hidden in hiddenSets {
+                GhosttyApp.shared.setHiddenInterfaceElements(hidden)
+                postAppearanceChange()
+                let label = "\(density) \(hidden.map(\.rawValue).sorted())"
+                let topEdge: CGFloat = hidden.isEmpty ? 0 : -4
+                let leafPill = try pillAndIcon(of: leaf.id)
+                XCTAssertEqual(leafPill.pill.minX, topEdge, label)
+                let parentPill = try pillAndIcon(of: parent.id).pill
+                XCTAssertEqual(parentPill.minX, topEdge, label)
+                let nestedPill = try pillAndIcon(of: nested.id).pill
+                XCTAssertEqual(nestedPill.minX, hidden.contains(.workspaceChevrons) ? -4 : 8, label)
+                XCTAssertEqual(Set([leafPill.pill.maxX, parentPill.maxX, nestedPill.maxX]).count, 1, label)
+
+                let parentRow = try row(of: parent.id)
+                let parentTriangle = outline.frameOfOutlineCell(atRow: parentRow)
+                let parentButton = try disclosureButtonFrame(atRow: parentRow)
+                XCTAssertEqual(parentButton.minX, parentTriangle.minX, label)
+                XCTAssertGreaterThanOrEqual(parentButton.minX, parentPill.minX, label)
+                let nestedRow = try row(of: nested.id)
+                let nestedTriangle = outline.frameOfOutlineCell(atRow: nestedRow)
+                let nestedButton = try disclosureButtonFrame(atRow: nestedRow)
+                XCTAssertEqual(nestedButton.minX, nestedTriangle.minX, label)
+                XCTAssertGreaterThanOrEqual(nestedButton.minX, nestedPill.minX, label)
+                guard trimApplies else { continue }
+                XCTAssertEqual(parentButton, parentTriangle, label)
+                XCTAssertEqual(nestedButton, nestedTriangle, label)
+                guard !hidden.isEmpty else { continue }
+                XCTAssertGreaterThanOrEqual(leafPill.icon.minX - leafPill.pill.minX, 6, label)
+                XCTAssertGreaterThanOrEqual(parentTriangle.minX - parentPill.minX, 6, label)
+            }
+        }
+    }
+
+    func testAPillHangingPastTheRowEdgeIsDrawnByAnUnclippedLayerOnlyWhileSelected() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let root = try XCTUnwrap(store.rootWorkspace)
+        let leaf = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        try buildSidebar()
+        GhosttyApp.shared.setHiddenInterfaceElements([.workspaceIcons])
+        postAppearanceChange()
+        let leafRow = try row(of: leaf.id)
+        let rowView = try XCTUnwrap(outline.rowView(atRow: leafRow, makeIfNecessary: true) as? SidebarRowView)
+        let pillLayer = { rowView.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first }
+
+        outline.selectRowIndexes([leafRow], byExtendingSelection: false)
+        rowView.displayIfNeeded()
+        let shown = try XCTUnwrap(pillLayer())
+        XCTAssertFalse(shown.isHidden)
+        XCTAssertEqual(shown.path?.boundingBox, rowView.selectionRect)
+        XCTAssertLessThan(rowView.selectionRect.minX, 0)
+        XCTAssertFalse(rowView.clipsToBounds)
+        XCTAssertFalse(rowView.layer?.masksToBounds ?? true)
+        XCTAssertFalse(outline.clipsToBounds)
+
+        rowView.isTargetForDropOperation = true
+        rowView.displayIfNeeded()
+        XCTAssertTrue(shown.isHidden)
+        rowView.isTargetForDropOperation = false
+        rowView.displayIfNeeded()
+        XCTAssertFalse(shown.isHidden)
+
+        outline.deselectAll(nil)
+        rowView.displayIfNeeded()
+        XCTAssertTrue(try XCTUnwrap(pillLayer()).isHidden)
+    }
+
     func testTogglingChevronsOnAMountedSidebarReappliesTheLayoutBothWays() throws {
         try buildSidebar()
         postAppearanceChange()
@@ -370,7 +487,22 @@ final class SidebarRowIndentTests: XCTestCase {
         let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCellView)
         cell.layoutSubtreeIfNeeded()
         let icon = try XCTUnwrap(cell.imageView)
-        return (rowView.selectionRect, icon.convert(icon.bounds, to: rowView))
+        return (rowView.convert(rowView.selectionRect, to: outline), icon.convert(icon.bounds, to: outline))
+    }
+
+    private func disclosureButtonFrame(atRow row: Int) throws -> NSRect {
+        let rowView = try XCTUnwrap(outline.rowView(atRow: row, makeIfNecessary: true))
+        rowView.layoutSubtreeIfNeeded()
+        let button = try XCTUnwrap(rowView.subviews.first { $0.identifier == NSOutlineView.disclosureButtonIdentifier })
+        return button.convert(button.bounds, to: outline)
+    }
+
+    private func cellParts(atRow row: Int) throws -> (icon: NSRect, name: NSRect) {
+        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCellView)
+        cell.layoutSubtreeIfNeeded()
+        let icon = try XCTUnwrap(cell.imageView)
+        let name = try XCTUnwrap(cell.textField)
+        return (icon.convert(icon.bounds, to: outline), name.convert(name.bounds, to: outline))
     }
 
     private struct LayoutSnapshot: Equatable {
