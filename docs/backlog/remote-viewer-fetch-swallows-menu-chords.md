@@ -9,8 +9,8 @@ added: 2026-12-06
 (replica) image, pdf, markdown, document or text page awaits its bytes (`HtmlOverlayPage.loadImage`,
 `loadPdf`, the replica content paths) before it starts any WebKit navigation, so for the length of one
 remote transfer a focused web view with no web content process claims menu key equivalents and drops
-them: the palette and session-switch chords do nothing until the content arrives. It happens on every
-first open of such a page and on a retry of a failed one.
+them: the palette and session-switch chords do nothing until the content arrives, and Esc and `⌘.` cannot
+close the viewer either. It happens on every first open of such a page and on a retry of a failed one.
 
 Surfaced reviewing PR #1176, which fixed the same swallowing for a failed page. A focus rule keyed to "no
 navigation started yet" (or to the page having no live document) would cover first open and retry
