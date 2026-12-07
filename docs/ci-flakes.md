@@ -542,7 +542,8 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Symptom.** The `iOS app tests and device build` step exits 1 after `building ghostty-vt.xcframework with zig...`
   with `error: unable to discover remote git server capabilities: ProtocolError` for
   `git+https://codeberg.org/ziglang/arocc`, before any test runs.
-- **Runs.** Jobs 146494372928 (run 47779352059) and 146505273085 (run 47782677400), PR #1179.
+- **Runs.** Jobs 146494372928 (run 47779352059) and 146505273085 (run 47782677400), PR #1179; job 146903746503
+  (run 47897422246), master after its merge.
 - **Cause, demonstrated.** Codeberg was down: at the same time, from a Mac outside GitHub's network,
   `git ls-remote https://codeberg.org/ziglang/arocc` got HTTP 504 and the git endpoint timed out after 30 s. The step
   fetches only on a miss of the `ghostty-vt` cache, which the job saves once it passes.
