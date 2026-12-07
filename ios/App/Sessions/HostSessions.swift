@@ -256,14 +256,6 @@ final class HostSessions {
         for clear in Array(left.values) { await clear.value }
     }
 
-    /// resume runs the shown pane again after the app came back, once a switch in flight has settled and opened it with
-    /// its claim, unless `current` says the app left again meanwhile.
-    func resume(while current: () -> Bool) async {
-        await switching?.value
-        guard current() else { return }
-        await pane?.resume()
-    }
-
     private func noteLeft(_ shown: PaneSession, after step: Task<Void, Never>? = nil) {
         let id = ObjectIdentifier(shown)
         left[id] = Task { [weak self] in

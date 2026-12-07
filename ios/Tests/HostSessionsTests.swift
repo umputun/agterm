@@ -510,7 +510,7 @@ struct HostSessionsTests {
         next.grid(cols: 60, rows: 20)
         #expect(await eventually { server.seen.commands.contains { $0.contains("lead") && $0.contains("--pane-id") } })
         let leave = { Task { await sessions.leaveForBackground(while: { !front }) } }
-        let resume = { Task { await sessions.resume(while: { front }) } }
+        let resume = { Task { await next.resume() } }
         let waits = leaveWaitsFirst ? [leave(), resume()] : [resume(), leave()]
         await settle()
         sleep.fire(PaneSession.handBack)

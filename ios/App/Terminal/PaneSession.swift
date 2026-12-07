@@ -117,6 +117,9 @@ final class PaneSession {
     @ObservationIgnored private var intent = 0
     /// closing is set before Close's leave, so nothing that waited on the same leave starts the session again.
     @ObservationIgnored private var closing = false
+    /// backgrounded is a pane a background leave stopped, the only kind `resume` starts: one never opened or
+    /// mid-switch has an open of its own coming that claims the pane.
+    @ObservationIgnored private var backgrounded = false
     /// resumeClaim and resumeReclaim are what the attach after a return to the foreground asks for.
     @ObservationIgnored private var resumeClaim = false
     @ObservationIgnored private var resumeReclaim: String?
@@ -173,6 +176,7 @@ final class PaneSession {
 
     /// start runs the presentation stream; the attach follows the host's agreement.
     private func start() {
+        backgrounded = false
         show(pane.identity)
         judging = false
         repaired = false
@@ -288,13 +292,13 @@ final class PaneSession {
         panes.first { $0.identity == identity && $0.held != true }
     }
 
-    /// resume runs the stream again after the app came back, once a leave still running has ended, unless the pane was
-    /// left, switched or closed meanwhile. A pane that led reclaims with the attach that led, so a Mac that took it
-    /// meanwhile keeps it; Taken back stays until Take back.
+    /// resume runs the stream of a pane a background leave stopped again after the app came back, once a leave still
+    /// running has ended, unless the pane was left, switched or closed meanwhile. A pane that led reclaims with the
+    /// attach that led, so a Mac that took it meanwhile keeps it; Taken back stays until Take back.
     func resume() async {
         let mine = intent
         await leaving?.value
-        guard mine == intent, client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
+        guard backgrounded, mine == intent, client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
         if phase == .live { phase = .reconnecting }
         claiming = resumeClaim
         reclaim = resumeReclaim
@@ -313,12 +317,13 @@ final class PaneSession {
     /// after the app left; `resume` shows the split that was left.
     func leaveForBackground() async {
         intent += 1
+        backgrounded = true
         await leave()
     }
 
     /// leave closes input and withdraws the lead, then asks a Mac to take back a pane the phone still leads and waits
     /// for that within `handBack`, and ends the attach and the stream. agterm-server has no Mac to hand back to.
-    func leave() async {
+    private func leave() async {
         if let leaving { return await leaving.value }
         acknowledged = nil
         presences += 1

@@ -522,6 +522,36 @@ struct PaneSessionTests {
         #expect(harness.pane.pane.identity == first)
     }
 
+    @Test func aResumeStartsNothingOnAPaneNoBackgroundLeaveStopped() async {
+        let harness = Harness()
+
+        await harness.pane.resume()
+        #expect(harness.transport.links.isEmpty)
+
+        await harness.live()
+        #expect(harness.attach.claims)
+    }
+
+    @Test func aResumeWithNoBackgroundLeaveDuringASplitSwitchLeavesTheOpenToTheSwitch() async {
+        let harness = Harness(panes: 2)
+        harness.runAnswer = nil
+        await harness.live()
+        let next = harness.session.panes[1]
+
+        let switching = Task { await harness.pane.switchPane(to: next.identity) }
+        await settle()
+        let resuming = Task { await harness.pane.resume() }
+        await settle()
+        harness.clock.fire(PaneSession.handBack)
+        await switching.value
+        await resuming.value
+        harness.connect()
+
+        #expect(harness.pane.pane.identity == next.identity)
+        #expect(harness.attach.argv.joined(separator: " ").contains(next.daemon))
+        #expect(harness.attach.claims)
+    }
+
     @Test func aBackgroundLeaveWhileAResumeWaitsForTheLastLeaveStartsNothing() async {
         let harness = Harness()
         harness.runAnswer = nil
@@ -859,7 +889,7 @@ struct PaneSessionTests {
         let harness = Harness(kind: .server)
         await harness.live()
         let first = harness.attach
-        await harness.pane.leave()
+        await harness.pane.leaveForBackground()
 
         await harness.pane.resume()
 
@@ -875,7 +905,7 @@ struct PaneSessionTests {
         let harness = Harness()
         await harness.live()
         harness.attach.role("follower", 2)
-        await harness.pane.leave()
+        await harness.pane.leaveForBackground()
 
         await harness.pane.resume()
         harness.connect()
@@ -1042,7 +1072,7 @@ struct PaneSessionTests {
         #expect(harness.pane.inputOpen)
 
         let stale = harness.acknowledge
-        await harness.pane.leave()
+        await harness.pane.leaveForBackground()
         #expect(harness.shown.last == .some(nil))
         #expect(!harness.pane.inputOpen)
 

@@ -138,8 +138,7 @@ final class HostsModel {
             alerts()
             for link in links.values { link.start() }
             enrolling?.resume()
-            let change = sceneChanges
-            for host in sessions.values { Task { [weak self] in await host.resume(while: { self?.sceneChanges == change }) } }
+            for pane in sessions.values.compactMap(\.pane) { Task { await pane.resume() } }
         case .background:
             foreground = false
             sceneChanges += 1
