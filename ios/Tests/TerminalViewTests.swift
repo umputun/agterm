@@ -84,7 +84,9 @@ struct TerminalViewTests {
     }
 
     @Test func copyTakesTheSelectionAsTheMenuOpenedWhenOutputScrollsItAway() {
-        let host = TerminalHost()
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        let host = TerminalHost(pasteboard: pasteboard)
         let terminal = VTerminal(cols: 20, rows: 3)
         terminal.feed(Data("first\r\nsecond\r\nthird".utf8))
         host.canvas.terminal = terminal
@@ -95,7 +97,7 @@ struct TerminalViewTests {
         terminal.feed(Data("\r\nfourth".utf8))
         host.copySelection()
 
-        #expect(UIPasteboard.general.string == "first")
+        #expect(pasteboard.string == "first")
         #expect(host.canvas.selection == nil)
     }
 }

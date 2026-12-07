@@ -53,6 +53,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     var tapped: () -> Void = {}
     var zoomable: () -> Bool = { false }
     private let defaults: UserDefaults
+    private let pasteboard: UIPasteboard
     private var pinchStart: CGFloat?
     private weak var screen: TerminalScreen?
     private var fitted: (cols: Int, rows: Int)?
@@ -61,8 +62,9 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     private var copied: String?
     private lazy var menu = UIEditMenuInteraction(delegate: self)
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, pasteboard: UIPasteboard = .general) {
         self.defaults = defaults
+        self.pasteboard = pasteboard
         canvas = TerminalCanvas(size: TerminalFontSize.stored(in: defaults))
         super.init(frame: .zero)
         backgroundColor = .black
@@ -176,7 +178,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 
     func copySelection() {
         guard let copied else { return }
-        UIPasteboard.general.string = copied
+        pasteboard.string = copied
         self.copied = nil
         canvas.selection = nil
     }
