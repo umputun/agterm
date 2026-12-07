@@ -361,10 +361,17 @@ final class SidebarRowIndentTests: XCTestCase {
 
                 let parentRow = try row(of: parent.id)
                 let parentTriangle = outline.frameOfOutlineCell(atRow: parentRow)
-                XCTAssertEqual(try disclosureButtonFrame(atRow: parentRow), parentTriangle, label)
+                let parentButton = try disclosureButtonFrame(atRow: parentRow)
+                XCTAssertEqual(parentButton.minX, parentTriangle.minX, label)
+                XCTAssertGreaterThanOrEqual(parentButton.minX, parentPill.minX, label)
                 let nestedRow = try row(of: nested.id)
-                XCTAssertEqual(try disclosureButtonFrame(atRow: nestedRow), outline.frameOfOutlineCell(atRow: nestedRow), label)
-                XCTAssertGreaterThanOrEqual(outline.frameOfOutlineCell(atRow: nestedRow).minX, nestedPill.minX, label)
+                let nestedTriangle = outline.frameOfOutlineCell(atRow: nestedRow)
+                let nestedButton = try disclosureButtonFrame(atRow: nestedRow)
+                XCTAssertEqual(nestedButton.minX, nestedTriangle.minX, label)
+                XCTAssertGreaterThanOrEqual(nestedButton.minX, nestedPill.minX, label)
+                guard trimApplies else { continue }
+                XCTAssertEqual(parentButton, parentTriangle, label)
+                XCTAssertEqual(nestedButton, nestedTriangle, label)
                 guard !hidden.isEmpty else { continue }
                 XCTAssertGreaterThanOrEqual(leafPill.icon.minX - leafPill.pill.minX, 6, label)
                 XCTAssertGreaterThanOrEqual(parentTriangle.minX - parentPill.minX, 6, label)
@@ -392,6 +399,13 @@ final class SidebarRowIndentTests: XCTestCase {
         XCTAssertFalse(rowView.clipsToBounds)
         XCTAssertFalse(rowView.layer?.masksToBounds ?? true)
         XCTAssertFalse(outline.clipsToBounds)
+
+        rowView.isTargetForDropOperation = true
+        rowView.displayIfNeeded()
+        XCTAssertTrue(shown.isHidden)
+        rowView.isTargetForDropOperation = false
+        rowView.displayIfNeeded()
+        XCTAssertFalse(shown.isHidden)
 
         outline.deselectAll(nil)
         rowView.displayIfNeeded()

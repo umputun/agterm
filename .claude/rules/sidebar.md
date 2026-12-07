@@ -313,7 +313,8 @@ paths:
   is hidden, and a companion parent at any level while chevrons are hidden) starts its pill 4pt into the scroll view's
   left inset. `SidebarRowView` draws that pill in an unclipped `CAShapeLayer`, since its own drawing stops at its
   bounds; widening the row through `rect(ofRow:)` instead misplaces its disclosure button, which AppKit positions
-  against its internal row origin.
+  against its internal row origin. A drop target draws its pill in the row, trimmed at the edge, under AppKit's drop
+  feedback.
 - A gap among the level-0 session rows, the one above the first workspace row included, drops into the root
   (`SidebarDrop.isRootGap`); workspace drags count only named workspace rows (`namedWorkspaces`), offset by the
   root block's row count for the highlight.

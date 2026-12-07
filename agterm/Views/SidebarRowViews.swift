@@ -379,10 +379,16 @@ final class SidebarRowView: NSTableRowView {
 
     override func drawBackground(in dirtyRect: NSRect) {
         super.drawBackground(in: dirtyRect)
-        let rect = selectionRect
+        var rect = selectionRect
         let color = isSelected ? pillColor : nil
-        updateOverhangPill(rect.minX < bounds.minX ? color : nil, rect: rect)
-        guard let color, rect.minX >= bounds.minX else { return }
+        // AppKit draws drop feedback into the row after this, under any sublayer, so a drop target keeps its pill in-row
+        let overhangs = rect.minX < bounds.minX && !isTargetForDropOperation
+        updateOverhangPill(overhangs ? color : nil, rect: rect)
+        guard let color, !overhangs else { return }
+        if rect.minX < bounds.minX {
+            rect.size.width -= bounds.minX - rect.minX
+            rect.origin.x = bounds.minX
+        }
         color.setFill()
         NSBezierPath(roundedRect: rect, xRadius: Self.pillRadius, yRadius: Self.pillRadius).fill()
     }
