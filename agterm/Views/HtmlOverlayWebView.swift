@@ -19,6 +19,7 @@ final class HtmlOverlayWebView: WKWebView {
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
     private var menuPaste: HtmlOverlayMenuPaste?
     private var dropsEnabled = true
+    private var droppedKeys = Set<UInt16>()
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, which SwiftUI
     /// opacity does not do; a rejecting `draggingEntered` would still swallow the drop.
@@ -35,11 +36,12 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // a web view answers AppKit's drag-destination lookup for any point in its frame, whatever types it has
-    // registered, so parking them is not enough: an off-screen page declines here and AppKit moves on to the
-    // views stacked beneath it; the selector is absent from the headers, so forwarding uses the base IMP
+    // registered, so parking them is not enough: an off-screen page, or a failed one whose error covers its document,
+    // declines here and AppKit moves on to the views stacked beneath it; the selector is absent from the headers, so
+    // forwarding uses the base IMP
     @objc(_hitTest:dragTypes:) func dragDestination(at point: UnsafeMutablePointer<NSPoint>, types: NSSet) -> NSView? {
         let selector = #selector(dragDestination(at:types:))
-        guard dropsEnabled, let method = class_getInstanceMethod(WKWebView.self, selector) else { return nil }
+        guard dropsEnabled, loadFailed?() != true, let method = class_getInstanceMethod(WKWebView.self, selector) else { return nil }
         typealias Lookup = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSPoint>, NSSet) -> NSView?
         return unsafeBitCast(method_getImplementation(method), to: Lookup.self)(self, selector, point, types)
     }
@@ -162,11 +164,18 @@ final class HtmlOverlayWebView: WKWebView {
         // a viewer steps back one layer per press, so a held cancel's repeats never reach the page
         if viewer, event.isARepeat, Self.cancels(event) { return }
         guard loadFailed?() == true else { return super.keyDown(with: event) }
+        droppedKeys.insert(event.keyCode)
         if Self.cancels(event, bare: true) { cancelOperation(nil) }
     }
 
+    // the page sees a key's release exactly when it saw the press, whatever the load state did in between
     override func keyUp(with event: NSEvent) {
-        if loadFailed?() != true { super.keyUp(with: event) }
+        if droppedKeys.remove(event.keyCode) == nil { super.keyUp(with: event) }
+    }
+
+    // the stock Edit items (cut, copy, paste, select all, spelling) act on the first responder, so a failed page disables them
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        loadFailed?() != true && super.validateUserInterfaceItem(item)
     }
 
     // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it

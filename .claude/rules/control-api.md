@@ -1206,8 +1206,10 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   Once the page closes, later repeats reach whatever takes focus. It is a gesture over `overlay.close` with no control twin.
   A failed page (`HtmlOverlayWebView.loadFailed`) routes its keys itself: WebKit with no web content process claims
   every key equivalent and drops every key, and a document kept under the error is not what the user sees.
-  Key equivalents go to the menu, a bare Esc and a focused `⌘.` go straight to `onCancel`, and every other key is
-  dropped, so the document gets none and neither cancel reaches the window's `cancelOperation:`.
+  Key equivalents go to the menu, which finds the stock Edit items disabled, a bare Esc and a focused `⌘.` go
+  straight to `onCancel`, and every other key is dropped with its release; a drag looks past the page as it does
+  past an off-screen one. The document gets no key, edit or drop, and neither cancel reaches the window's
+  `cancelOperation:`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

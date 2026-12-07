@@ -125,7 +125,6 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
 
-    // a claimed ⌘. never reaches the window, on any macOS, whatever the window would do with it
     func testAFailedViewerClaimsCommandPeriodAndClosesOnIt() async throws {
         let (overlay, _, window) = try await failedViewer()
         defer { window.orderOut(nil) }

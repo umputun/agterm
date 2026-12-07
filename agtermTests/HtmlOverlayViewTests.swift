@@ -52,6 +52,7 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
 
     func testAViewerWhoseReloadFailsGivesItsDocumentNoKeysAndClosesOnACancel() async throws {
         let file = pages.appendingPathComponent("a.txt")
+        let edits = [#selector(NSText.cut(_:)), #selector(NSText.copy(_:)), #selector(NSText.paste(_:)), #selector(NSText.selectAll(_:))]
         for (key, code, modifiers) in [("\u{1b}", UInt16(53), NSEvent.ModifierFlags()), (".", UInt16(47), .command)] {
             let overlay = try openText("a.txt", "alpha\n")
             let window = CancelRecordingWindow()
@@ -72,10 +73,12 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
             let wrapped = try await page.webView.evaluateJavaScript("document.body.classList.contains('agterm-wrapped')") as? Bool
             XCTAssertEqual(wrapped, false, key)
             XCTAssertEqual(current?.textWrap, false, key)
+            XCTAssertFalse(edits.contains { page.webView.validateUserInterfaceItem(NSMenuItem(title: "", action: $0, keyEquivalent: "")) }, key)
 
             try "alpha\n".write(to: file, atomically: true, encoding: .utf8)
             XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
             try await waitFor("the file loaded again") { self.current?.loadState == .loaded }
+            XCTAssertTrue(page.webView.validateUserInterfaceItem(NSMenuItem(title: "", action: #selector(NSText.selectAll(_:)), keyEquivalent: "")))
             try sendKey("w", keyCode: 13, to: window)
             try await waitFor("w wrapped the loaded viewer") { self.current?.textWrap == true }
 
