@@ -204,14 +204,13 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// reconcile reloads only the rows whose content changed. An absent key ≠ any real content.
         private var lastRowContent: [UUID: RowContent] = [:]
 
-        /// The sidebar font size, density and chevron visibility last applied (row height, indent, row fonts,
-        /// leading strip). `.agtermAppearanceChanged` fires for every settings change, so `appearanceChanged`
-        /// compares against these and rebuilds only on a change.
+        /// The sidebar font size, density and hidden leading glyphs last applied. `.agtermAppearanceChanged` fires for
+        /// every settings change, so `appearanceChanged` compares against these and rebuilds only on a change.
         private var lastSidebarFontSize: CGFloat = CGFloat(AppSettings.defaultSidebarFontSize)
         private var lastSidebarDensity: SidebarDensity = .standard
-        private var lastChevronsHidden = false
+        private var lastLeadingHidden: Set<InterfaceElement> = []
 
-        private var chevronsHidden: Bool { GhosttyApp.shared.hiddenInterfaceElements.contains(.workspaceChevrons) }
+        private var leadingHidden: Set<InterfaceElement> { GhosttyApp.shared.hiddenInterfaceElements.intersection([.workspaceChevrons, .workspaceIcons]) }
 
         /// Centered hint floating over the empty outline in flagged mode; hidden otherwise.
         private weak var emptyState: NSStackView?
@@ -229,7 +228,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // built) so the first appearanceChanged doesn't rebuild for no change.
             lastSidebarFontSize = GhosttyApp.shared.sidebarFontSize
             lastSidebarDensity = GhosttyApp.shared.sidebarDensity
-            lastChevronsHidden = chevronsHidden
+            lastLeadingHidden = leadingHidden
             renameController.onRenameEnded = { [weak self] node in
                 guard let self else { return }
                 if let node { deferredRenameNodes[node.id] = node }
@@ -323,18 +322,18 @@ struct WorkspaceSidebar: NSViewRepresentable {
             reapplyStatusGlyphs()
         }
 
-        /// Re-apply the row height, indent and fonts when the sidebar font size, density or chevron visibility
+        /// Re-apply the row height, indent and fonts when the sidebar font size, density or hidden leading glyphs
         /// changed. None is part of `reconcile`'s per-row content diff, so they need explicit outline updates
         /// plus a full `rebuildAndReload` to re-run the cell builder, guarded on the tracked values. Waits out a
         /// rename in flight; `flushDeferredRenameUpdates` applies it once the rename settles.
         private func applySidebarMetricsIfChanged() {
             let size = GhosttyApp.shared.sidebarFontSize
             let density = GhosttyApp.shared.sidebarDensity
-            guard size != lastSidebarFontSize || density != lastSidebarDensity || chevronsHidden != lastChevronsHidden else { return }
+            guard size != lastSidebarFontSize || density != lastSidebarDensity || leadingHidden != lastLeadingHidden else { return }
             guard !renameController.isRenameInFlight else { return }
             lastSidebarFontSize = size
             lastSidebarDensity = density
-            lastChevronsHidden = chevronsHidden
+            lastLeadingHidden = leadingHidden
             outlineView?.rowHeight = AppSettings.sidebarRowHeight(fontSize: size, density: density)
             outlineView?.indentationPerLevel = density.indentPerLevel
             needsFullReload = true
@@ -590,8 +589,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
             lastFlaggedLayout = flaggedLayout
             lastShape = currentShape()
             snapshotRowContent()
-            (outline as? SidebarOutlineView)?.reservesDisclosureColumn = rendersWorkspaceRows && !chevronsHidden
+            (outline as? SidebarOutlineView)?.reservesDisclosureColumn = rendersWorkspaceRows && !leadingHidden.contains(.workspaceChevrons)
             (outline as? SidebarOutlineView)?.listsSessionsFlat = !rendersWorkspaceRows
+            (outline as? SidebarOutlineView)?.alignsTopLevelLeaves = rendersWorkspaceRows && !leadingHidden.isEmpty
             applySidebarContentInset(outline.enclosingScrollView)
 
             var seen = Set<UUID>()

@@ -35,7 +35,8 @@ paths:
   `shouldShowOutlineCellForItem`, which makes AppKit refuse to collapse that item. A dropped strip also narrows
   the scroll view's left inset from 8 to 6, keyed on the flag, never the setting.
   The flat and plain lists (`listsSessionsFlat`) also start the selection pill at the row edge and their cells at 6,
-  so the icon keeps the tree's 8pt padding inside it; a hidden-chevron tree keeps the 8pt pill.
+  so the icon keeps the tree's 8pt padding inside it; a hidden-chevron tree keeps the 8pt pill except on a root leaf
+  (Top-level sessions).
   Every workspace row menu offers Collapse/Expand Workspace through the row click's
   `toggleExpansion`, so a hidden chevron with row click off still leaves a mouse fold.
 - macOS 27 hides `NSMenuItem` images under the default `preferredImageVisibility` (`.automatic`), which is
@@ -294,9 +295,14 @@ paths:
 ## Top-level sessions
 
 - The root container has no row: `workspaceProjection` yields it first and the Coordinator lists its session nodes as
-  level-0 rows ahead of the workspace rows. Without the disclosure strip a root parent's triangle has no room, so
-  `SidebarOutlineView.rootBlockShift` indents the root block one step instead of reserving the strip. With the strip
-  the root rows stay level with the workspace rows and `selectionMinX(atRow:)` starts their pill at 0, over the triangle.
+  level-0 rows ahead of the workspace rows.
+- A root parent and its companions: without the disclosure strip the parent's triangle has no room, so
+  `SidebarOutlineView.rootBlockShift` indents them one step instead of reserving the strip. With the strip the parent
+  stays level with the workspace rows and `selectionMinX(atRow:)` starts its pill at 0, over the triangle.
+- A root leaf (an outline row with no children) follows the same layout while both workspace glyphs show. Once a hidden
+  chevron or workspace icon moves the workspace row's first glyph (`alignsTopLevelLeaves`), the leaf's icon lines up
+  with it, the chevron, the workspace icon or the name, and its pill starts at its own cell, 2pt before the icon.
+  Hiding either glyph re-tiles through `applySidebarMetricsIfChanged`, not only the cells.
 - A gap among the level-0 session rows, the one above the first workspace row included, drops into the root
   (`SidebarDrop.isRootGap`); workspace drags count only named workspace rows (`namedWorkspaces`), offset by the
   root block's row count for the highlight.

@@ -29,10 +29,14 @@ final class SidebarOutlineView: NSOutlineView {
     /// listsSessionsFlat is true for the flat and plain flagged lists.
     var listsSessionsFlat = false
 
+    /// alignsTopLevelLeaves is true while a hidden chevron or workspace icon moves the workspace row's first glyph.
+    var alignsTopLevelLeaves = false
+
     /// selectionMinX is where a row's selection pill starts. A flat list has no strip to leave room for, and a
     /// top-level session's pill spans the strip, where its companions' triangle sits.
     func selectionMinX(atRow row: Int) -> CGFloat {
         if listsSessionsFlat { return 0 }
+        if isAlignedTopLevelLeaf(row) { return topLevelLeafMinX }
         guard reservesDisclosureColumn, row >= 0, level(forRow: row) == 0,
               (item(atRow: row) as? SidebarNode)?.kind == .session else { return 8 }
         return 0
@@ -73,8 +77,9 @@ final class SidebarOutlineView: NSOutlineView {
         guard level >= 0 else { return nil }
         let indent = CGFloat(level) * indentationPerLevel
         if listsSessionsFlat { return Self.flatContentX + indent }
+        if isAlignedTopLevelLeaf(row) { return topLevelLeafMinX }
         guard reservesDisclosureColumn else {
-            return max(0, Self.contentX - indentationPerLevel) + indent + CGFloat(rootBlockShift(atRow: row)) * indentationPerLevel
+            return striplessContentX + indent + CGFloat(rootBlockShift(atRow: row)) * indentationPerLevel
         }
         guard #available(macOS 27.0, *) else { return nil }
         return Self.contentX + indent
@@ -86,6 +91,17 @@ final class SidebarOutlineView: NSOutlineView {
         var top = item(atRow: row)
         while let up = parent(forItem: top) { top = up }
         return (top as? SidebarNode)?.kind == .session ? 1 : 0
+    }
+
+    private var striplessContentX: CGFloat { max(0, Self.contentX - indentationPerLevel) }
+
+    // under the triangle with the strip, at the workspace row's content without it
+    private var topLevelLeafMinX: CGFloat { reservesDisclosureColumn ? 0 : striplessContentX }
+
+    private func isAlignedTopLevelLeaf(_ row: Int) -> Bool {
+        guard alignsTopLevelLeaves, row >= 0, level(forRow: row) == 0,
+              let node = item(atRow: row) as? SidebarNode, node.kind == .session else { return false }
+        return !isExpandable(node)
     }
 
     /// One detached template, so AppKit's per-button observer leak (seen on macOS 27.0.1 and 27.2) hits it alone.

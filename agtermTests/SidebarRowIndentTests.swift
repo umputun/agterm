@@ -295,6 +295,41 @@ final class SidebarRowIndentTests: XCTestCase {
         }
     }
 
+    func testATopLevelLeafLinesUpWithTheWorkspaceRowsFirstGlyph() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let root = try XCTUnwrap(store.rootWorkspace)
+        let leaf = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        let parent = try XCTUnwrap(store.addSession(toWorkspace: root.id, cwd: "/tmp", select: false))
+        _ = try store.addCompanion(to: parent.id).get()
+        try buildSidebar()
+        let hiddenSets: [Set<InterfaceElement>] = [[], [.workspaceIcons], [.workspaceChevrons], [.workspaceIcons, .workspaceChevrons]]
+
+        for density in [SidebarDensity.standard, .compact] {
+            GhosttyApp.shared.setSidebarDensity(density)
+            for hidden in hiddenSets {
+                GhosttyApp.shared.setHiddenInterfaceElements(hidden)
+                postAppearanceChange()
+                let label = "\(density) \(hidden.map(\.rawValue).sorted())"
+                let workspace = try workspaceRow()
+                let workspaceCell = try cellParts(atRow: workspace)
+                let triangle = outline.frameOfOutlineCell(atRow: workspace)
+                let firstGlyph = hidden.contains(.workspaceIcons)
+                    ? (hidden.contains(.workspaceChevrons) ? workspaceCell.name.minX + 2 : triangle.minX)
+                    : workspaceCell.icon.minX
+                let leafParts = try cellParts(atRow: try row(of: leaf.id))
+                XCTAssertEqual(leafParts.icon.minX, firstGlyph, label)
+                let leafPill = try pillAndIcon(of: leaf.id)
+                XCTAssertEqual(leafPill.pill.minX, hidden.isEmpty ? 0 : leafPill.icon.minX - 2, label)
+
+                let parentRow = try row(of: parent.id)
+                let parentTriangle = outline.frameOfOutlineCell(atRow: parentRow)
+                XCTAssertGreaterThan(parentTriangle.width, 0, label)
+                XCTAssertGreaterThanOrEqual(parentTriangle.minX, 0, label)
+                XCTAssertLessThanOrEqual(parentTriangle.maxX, outline.frameOfCell(atColumn: 0, row: parentRow).minX, label)
+            }
+        }
+    }
+
     func testTogglingChevronsOnAMountedSidebarReappliesTheLayoutBothWays() throws {
         try buildSidebar()
         postAppearanceChange()
@@ -371,6 +406,14 @@ final class SidebarRowIndentTests: XCTestCase {
         cell.layoutSubtreeIfNeeded()
         let icon = try XCTUnwrap(cell.imageView)
         return (rowView.selectionRect, icon.convert(icon.bounds, to: rowView))
+    }
+
+    private func cellParts(atRow row: Int) throws -> (icon: NSRect, name: NSRect) {
+        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCellView)
+        cell.layoutSubtreeIfNeeded()
+        let icon = try XCTUnwrap(cell.imageView)
+        let name = try XCTUnwrap(cell.textField)
+        return (icon.convert(icon.bounds, to: outline), name.convert(name.bounds, to: outline))
     }
 
     private struct LayoutSnapshot: Equatable {
