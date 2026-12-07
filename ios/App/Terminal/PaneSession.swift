@@ -288,11 +288,13 @@ final class PaneSession {
         panes.first { $0.identity == identity && $0.held != true }
     }
 
-    /// resume runs the stream again after the app came back, once a leave still running has ended. A pane that led
-    /// reclaims with the attach that led, so a Mac that took it meanwhile keeps it; Taken back stays until Take back.
+    /// resume runs the stream again after the app came back, once a leave still running has ended, unless the pane was
+    /// left, switched or closed meanwhile. A pane that led reclaims with the attach that led, so a Mac that took it
+    /// meanwhile keeps it; Taken back stays until Take back.
     func resume() async {
+        let mine = intent
         await leaving?.value
-        guard client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
+        guard mine == intent, client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
         if phase == .live { phase = .reconnecting }
         claiming = resumeClaim
         reclaim = resumeReclaim
@@ -305,6 +307,13 @@ final class PaneSession {
         closing = true
         await leave()
         phase = .closed
+    }
+
+    /// leaveForBackground leaves, and drops a split switch or a resume waiting on a leave, so neither starts the pane
+    /// after the app left; `resume` shows the split that was left.
+    func leaveForBackground() async {
+        intent += 1
+        await leave()
     }
 
     /// leave closes input and withdraws the lead, then asks a Mac to take back a pane the phone still leads and waits

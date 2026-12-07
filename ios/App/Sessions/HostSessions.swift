@@ -245,15 +245,23 @@ final class HostSessions {
     /// host.
     var needsLeave: Bool { pane != nil || !left.isEmpty }
 
-    /// leaveForBackground leaves the shown pane once a switch in flight has settled, and returns when the host has
-    /// heard the phone left every pane, so the link may close after it.
-    func leaveForBackground() async {
+    /// leaveForBackground leaves the shown pane once a switch in flight has settled, unless `current` says the app came
+    /// back meanwhile, and returns when the host has heard the phone left every pane, so the link may close after it.
+    func leaveForBackground(while current: () -> Bool) async {
         await switching?.value
-        if let pane {
-            await pane.leave()
+        if current(), let pane {
+            await pane.leaveForBackground()
             await pane.presenceCleared()
         }
         for clear in Array(left.values) { await clear.value }
+    }
+
+    /// resume runs the shown pane again after the app came back, once a switch in flight has settled and opened it with
+    /// its claim, unless `current` says the app left again meanwhile.
+    func resume(while current: () -> Bool) async {
+        await switching?.value
+        guard current() else { return }
+        await pane?.resume()
     }
 
     private func noteLeft(_ shown: PaneSession, after step: Task<Void, Never>? = nil) {

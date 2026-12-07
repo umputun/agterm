@@ -501,6 +501,47 @@ struct PaneSessionTests {
         #expect(harness.transport.links.count == 1)
     }
 
+    @Test func aBackgroundLeaveDuringASplitSwitchOpensNothingAndResumesTheShownSplit() async {
+        let harness = Harness(panes: 2)
+        harness.runAnswer = nil
+        await harness.live()
+        let first = harness.session.panes[0].identity
+
+        let switching = Task { await harness.pane.switchPane(to: harness.session.panes[1].identity) }
+        await settle()
+        let leaving = Task { await harness.pane.leaveForBackground() }
+        await settle()
+        harness.clock.fire(PaneSession.handBack)
+        await switching.value
+        await leaving.value
+
+        #expect(harness.transport.links.count == 1)
+        #expect(harness.shown.last == .some(nil))
+        await harness.pane.resume()
+        #expect(harness.transport.links.count == 2)
+        #expect(harness.pane.pane.identity == first)
+    }
+
+    @Test func aBackgroundLeaveWhileAResumeWaitsForTheLastLeaveStartsNothing() async {
+        let harness = Harness()
+        harness.runAnswer = nil
+        await harness.live()
+
+        let leaving = Task { await harness.pane.leaveForBackground() }
+        await settle()
+        let resuming = Task { await harness.pane.resume() }
+        await settle()
+        let again = Task { await harness.pane.leaveForBackground() }
+        await settle()
+        harness.clock.fire(PaneSession.handBack)
+        await leaving.value
+        await resuming.value
+        await again.value
+
+        #expect(harness.transport.links.count == 1)
+        #expect(harness.shown.last == .some(nil))
+    }
+
     @Test func aNewAgreementWhileAnExitWaitsForTheCatalogAttachesNothing() async {
         let harness = Harness()
         await harness.live()

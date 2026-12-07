@@ -468,6 +468,62 @@ struct HostSessionsTests {
         #expect(call.host == sessions.hostID && call.window == nil && call.kind == .server && call.waiting == [blocked.id])
         link.suspend()
     }
+
+    private static func agreement() -> String {
+        [
+            PresentationFrame(gen: 7, rev: 0, body: .hello(PresentationHello(version: 1,
+                kinds: ["status", PresentationHub.leadReportKind, PresentationHub.statusClearKind, PresentationHub.asksOnlyKind], mode: .mirror))),
+            PresentationFrame(gen: 7, rev: 1, body: .snapshot(PresentationSnapshot(status: nil, hud: nil))),
+        ].compactMap { try? PresentationCodec.encode($0) }.map { String(decoding: $0, as: UTF8.self) }.joined()
+    }
+
+    private nonisolated static func leading(_ command: String, agreement: String) -> TestSSHServer.Reply {
+        if command.contains("version") { return .exit(stdout: macVersion, status: 0) }
+        if command.contains("presence") { return .exit(stdout: #"{"ok":true}"#, status: 0) }
+        if command.contains("zmx present") { return .streamWith(agreement) }
+        if command.contains("--pane-id") { return .silent }
+        guard let start = command.range(of: ZmxLeadAttachment.nonceVariable + "=") else { return .stream }
+        let nonce = command[start.upperBound...].prefix { !" '\"".contains($0) }
+        return .streamWith("\u{1b}]2;zmx-role;\(nonce):leader:1\u{07}$ ")
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func aSwitchStillHandingBackSettlesIntoTheSceneTheAppIsIn(front: Bool, leaveWaitsFirst: Bool) async throws {
+        let agreement = Self.agreement()
+        let server = try TestSSHServer(accept: [keys.publicKey]) { Self.leading($0, agreement: agreement) }
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let open = Self.windows(1)
+        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
+        var first = Make.session("a"), second = Make.session("b")
+        first.panes = [CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)]
+        second.panes = [CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint)]
+        link.start()
+        await list(server, open)
+        await answer(server, open[0], [Make.workspace("w", [first, second])])
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
+        let shown = try #require(sessions.openPane(first.id, window: open[0].id))
+        shown.grid(cols: 60, rows: 20)
+        #expect(await eventually { sleep.fire(PaneSession.quiet); return shown.inputOpen })
+
+        let next = try #require(sessions.openPane(second.id, window: open[0].id))
+        next.grid(cols: 60, rows: 20)
+        #expect(await eventually { server.seen.commands.contains { $0.contains("lead") && $0.contains("--pane-id") } })
+        let leave = { Task { await sessions.leaveForBackground(while: { !front }) } }
+        let resume = { Task { await sessions.resume(while: { front }) } }
+        let waits = leaveWaitsFirst ? [leave(), resume()] : [resume(), leave()]
+        await settle()
+        sleep.fire(PaneSession.handBack)
+        for wait in waits { await wait.value }
+
+        if front {
+            #expect(await eventually { sleep.fire(PaneSession.quiet); return next.inputOpen })
+            #expect(server.seen.commands.contains { $0.contains(second.panes[0].daemon) && $0.contains(ZmxLeadAttachment.claimVariable + "=1") })
+        } else {
+            #expect(!(await eventually(2) { sleep.fire(PaneSession.quiet); return next.inputOpen }))
+        }
+        link.suspend()
+    }
 }
 
 @MainActor
