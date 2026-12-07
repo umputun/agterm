@@ -997,7 +997,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <h3 id="remote-server-install">Install</h3>
 <p>Install the server from the Mac with the app's own <code>agtermctl</code>:</p>
 <pre class="bash"><code>agtermctl server install dev.example.com      # -p, -i, -J and -F pass to ssh</code></pre>
-<p>The host needs systemd with a user manager, logind for lingering, bash and tar, and zsh, fish or bash as the login shell. A password or host-key prompt is answered in the terminal you run the command from.</p>
+<p>The host needs systemd with a user manager, logind for lingering, bash and tar, and zsh, fish or bash as the login shell. <a href="#phone-alerts">Phone alerts</a> also need its CA certificates, the <code>ca-certificates</code> package on most distributions. A password or host-key prompt is answered in the terminal you run the command from.</p>
 <p>What the install does:</p>
 <ul>
 <li>Downloads the agterm-server release matching the app's version for the host's architecture (aarch64 or x86_64), and refuses it unless its sha256 matches the one the app was built with.</li>

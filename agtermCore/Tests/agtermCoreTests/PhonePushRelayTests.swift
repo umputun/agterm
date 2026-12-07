@@ -14,6 +14,14 @@ struct PhonePushRelayTests {
         var requests: [URLRequest] { lock.withLock { stored } }
     }
 
+    final class Lines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [String] = []
+
+        func add(_ line: String) { lock.withLock { stored.append(line) } }
+        var all: [String] { lock.withLock { stored } }
+    }
+
     static let alert = PhonePush.Alert(registration: "reg_1", hostName: "studio", sessionName: "build", window: "w", session: "s",
                                        pane: "p", question: nil, expiresIn: 600)
 
@@ -21,7 +29,7 @@ struct PhonePushRelayTests {
         let captured = Captured()
         let send = PhonePushRelay.sender(url: PhonePushRelay.url) { request in
             captured.add(request)
-            return (200, Data())
+            return .success((200, Data()))
         }
         #expect(await send(Self.alert) == .sent)
 
@@ -45,5 +53,31 @@ struct PhonePushRelayTests {
 
     @Test func noResponseIsAFailure() {
         #expect(PhonePushRelay.answer(nil) == .failed)
+    }
+
+    @Test(arguments: [200, 410])
+    func anAlertTheRelayTookOrRefusedForGoodLogsNothing(_ status: Int) async {
+        let lines = Lines()
+        let send = PhonePushRelay.sender(url: PhonePushRelay.url, transport: { _ in .success((status, Data())) }, log: lines.add)
+        _ = await send(Self.alert)
+        #expect(lines.all.isEmpty)
+    }
+
+    @Test func aFailedAlertLogsTheRelaysStatusAndNotItsBody() async {
+        let lines = Lines()
+        let send = PhonePushRelay.sender(url: PhonePushRelay.url, transport: { _ in .success((502, Data("reg_1".utf8))) }, log: lines.add)
+        #expect(await send(Self.alert) == .failed)
+        #expect(lines.all == ["the relay answered 502"])
+    }
+
+    @Test func anAlertWithNoResponseLogsTheTransportError() async throws {
+        let lines = Lines()
+        let send = PhonePushRelay.sender(url: PhonePushRelay.url, transport: { _ in .failure(URLError(.secureConnectionFailed)) },
+                                         log: lines.add)
+        #expect(await send(Self.alert) == .failed)
+        let line = try #require(lines.all.first)
+        #expect(lines.all.count == 1)
+        #expect(line.hasPrefix("no response: "))
+        #expect(!line.contains("reg_1"))
     }
 }

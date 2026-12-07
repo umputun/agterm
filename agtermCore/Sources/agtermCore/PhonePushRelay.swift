@@ -8,19 +8,26 @@ public enum PhonePushRelay {
     public static let url = URL(string: "https://push.agterm.com/push")!
     static let timeout: TimeInterval = 15
 
-    /// Transport sends one request and returns its HTTP status and body, nil when no response came.
-    typealias Transport = @Sendable (URLRequest) async -> (status: Int, body: Data)?
+    /// Reply is the relay's HTTP status and body, or the error that kept any response from coming.
+    typealias Reply = Result<(status: Int, body: Data), any Error>
+    typealias Transport = @Sendable (URLRequest) async -> Reply
 
-    /// sender posts each alert as JSON to the relay; anything but the relay's known answers is `failed`.
-    public static func sender() -> PhonePush.Sender { sender(url: url, transport: post) }
+    /// sender posts each alert as JSON to the relay; anything but the relay's known answers is `failed`, and `log` gets the
+    /// reason for each failed alert, never its contents.
+    public static func sender(log: (@Sendable (String) -> Void)? = nil) -> PhonePush.Sender {
+        sender(url: url, transport: post, log: log)
+    }
 
-    static func sender(url: URL, transport: @escaping Transport) -> PhonePush.Sender {
+    static func sender(url: URL, transport: @escaping Transport, log: (@Sendable (String) -> Void)? = nil) -> PhonePush.Sender {
         { alert in
             var request = URLRequest(url: url, timeoutInterval: timeout)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONEncoder().encode(alert)
-            return answer(await transport(request))
+            let reply = await transport(request)
+            let verdict = answer(try? reply.get())
+            if verdict == .failed { log?(failure(reply)) }
+            return verdict
         }
     }
 
@@ -37,10 +44,21 @@ public enum PhonePushRelay {
         }
     }
 
-    @Sendable static func post(_ request: URLRequest) async -> (status: Int, body: Data)? {
+    /// failure names why an alert was not sent: the relay's status, or the error when no response came.
+    static func failure(_ reply: Reply) -> String {
+        switch reply {
+        case .success(let response): "the relay answered \(response.status)"
+        case .failure(let error): "no response: \(error.localizedDescription)"
+        }
+    }
+
+    @Sendable static func post(_ request: URLRequest) async -> Reply {
         await withCheckedContinuation { done in
-            URLSession.shared.dataTask(with: request) { data, response, _ in
-                done.resume(returning: (response as? HTTPURLResponse).map { ($0.statusCode, data ?? Data()) })
+            URLSession.shared.dataTask(with: request) { data, response, error in
+                guard let http = response as? HTTPURLResponse else {
+                    return done.resume(returning: .failure(error ?? URLError(.badServerResponse)))
+                }
+                done.resume(returning: .success((http.statusCode, data ?? Data())))
             }.resume()
         }
     }

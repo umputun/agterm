@@ -37,7 +37,7 @@ public final class AgtermServer {
         self.lock = lock
         let push = PhonePush(book: PhonePushBook(stateDirectory: configuration.stateDirectory),
                              phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile), hostName: catalog.name,
-                             send: PhonePushRelay.sender())
+                             send: PhonePushRelay.sender { FileHandle.standardError.write(Data("agterm-server: phone alert not sent: \($0)\n".utf8)) })
         actions = ServerActions(store: store, catalog: catalog, identity: identity, panes: panes, events: events, phonePush: push)
         observer = PaneObserver(store: store, panes: panes)
         observer.onRespawn = { [weak actions] session, daemon in actions?.streams.noteRespawn(session: session, daemon: daemon) }
