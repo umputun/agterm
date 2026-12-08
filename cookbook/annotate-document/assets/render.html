@@ -481,7 +481,7 @@ html, body { overflow: hidden; }
     if (!el) return null;
     try {
       // an svg link may carry its address only as the older xlink:href, as Graphviz writes it
-      const href = dom.getAttribute(el, 'href') || dom.getAttributeNS(el, 'http://www.w3.org/1999/xlink', 'href');
+      const href = dom.getAttribute(el, 'href') ?? dom.getAttributeNS(el, 'http://www.w3.org/1999/xlink', 'href');
       const url = new URL(href || '');
       return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
     } catch (e) {
