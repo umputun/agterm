@@ -332,6 +332,28 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         try await ready(page)
     }
 
+    func testAnAcceptingPageWhoseReloadFailsRefusesEveryDrop() async throws {
+        let (page, window) = try await accepting()
+        defer { window.orderOut(nil) }
+        let view = page.webView
+        let files = testPasteboard { $0.writeObjects([pages.appendingPathComponent("a b.txt") as NSURL]) }
+        let image = testPasteboard { $0.setData(Self.png, forType: .png) }
+        try await ready(page)
+        try FileManager.default.removeItem(at: pages.appendingPathComponent("drop.html"))
+        XCTAssertNil(registry.reload(page.id, target: .original, store: store))
+        try await waitFor("the reload failed") { self.current?.loadState == .failed }
+        XCTAssertEqual(view.fileDrop?.ready, true)
+
+        for board in [files, image] {
+            XCTAssertEqual(view.draggingEntered(FakeDrag(board, over: view)), [])
+            XCTAssertEqual(view.draggingUpdated(FakeDrag(board, over: view)), [])
+            XCTAssertFalse(view.performDragOperation(FakeDrag(board, over: view)))
+        }
+        try await settle(page)
+        XCTAssertTrue(copies.calls.isEmpty)
+        XCTAssertTrue(events.isEmpty)
+    }
+
     func testAHeldCopyEndsSilentlyOnReloadAndThemeReloadAndTheNextDropIsDelivered() async throws {
         let (page, window) = try await accepting()
         defer { window.orderOut(nil) }

@@ -239,20 +239,24 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertTrue(try dropTarget(in: content) === beneath)
     }
 
-    func testAFailedPageLeavesTheDropToTheViewBeneathIt() async throws {
-        let (window, content, beneath) = try dropFixture()
+    func testAFailedPageStaysTheDropTargetAndRefusesEveryDrop() async throws {
+        let (window, content, _) = try dropFixture()
         defer { window.orderOut(nil) }
         let overlay = try open(file: "later.html")
         let view = registry.page(for: overlay, store: store).webView
         view.frame = content.bounds
         content.addSubview(view)
+        let text = testPasteboard { $0.setString("words", forType: .string) }
         try await waitFor("the missing file failed") { self.current?.loadState == .failed }
-        XCTAssertTrue(try dropTarget(in: content) === beneath)
+        XCTAssertTrue(try dropTarget(in: content) === view)
+        XCTAssertEqual(view.draggingEntered(FakeDrag(text, over: view)), [])
+        XCTAssertEqual(view.draggingUpdated(FakeDrag(text, over: view)), [])
 
         try write("later.html", "later")
         XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
         try await waitFor("the file loaded") { self.current?.loadState == .loaded }
         XCTAssertTrue(try dropTarget(in: content) === view)
+        XCTAssertNotEqual(view.draggingEntered(FakeDrag(text, over: view)), [])
     }
 
     func testAnAuthoredBodyBackgroundFillsTheCanvasAndAnUnstyledPageStaysTransparent() async throws {
@@ -1820,7 +1824,6 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
             .write(to: pages.appendingPathComponent(name), atomically: true, encoding: .utf8)
     }
 
-    // a window whose content holds one file-accepting view, the drop target while nothing covers it
     private func dropFixture() throws -> (NSWindow, NSView, NSView) {
         let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)

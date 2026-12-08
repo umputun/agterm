@@ -125,6 +125,30 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
 
+    func testAKeyPressedWhileFailedLeavesTheLoadedPageEveryPressWithItsRelease() async throws {
+        let (overlay, page, window) = try await failedViewer()
+        defer { window.orderOut(nil) }
+        let file = pages.appendingPathComponent("gone.md")
+        let press = try keyEvent("z", keyCode: 6, in: window), release = try keyEvent("z", keyCode: 6, in: window, type: .keyUp)
+        let held = try keyEvent("z", keyCode: 6, in: window, repeating: true)
+        for (name, loaded, seen) in [("release", [release], "keydown x,keyup x"), ("press", [press, release], "keydown z,keyup z,keydown x,keyup x"),
+                                     ("repeat", [held, release], "keydown z,keyup z,keydown x,keyup x")] {
+            window.sendEvent(press)
+            try "# back\n".write(to: file, atomically: true, encoding: .utf8)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the \(name) case loaded") { self.current?.loadState == .loaded }
+            _ = try await page.webView.evaluateJavaScript(
+                "window.keys = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => keys.push(t + ' ' + e.key))")
+            loaded.forEach(window.sendEvent)
+            try sendKey("x", keyCode: 7, to: window)
+            try await waitForScript("keys.join()", in: page.webView) { $0 == seen }
+
+            try FileManager.default.removeItem(at: file)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the \(name) case failed again") { self.current?.loadState == .failed }
+        }
+    }
+
     func testAFailedViewerClaimsCommandPeriodAndClosesOnIt() async throws {
         let (overlay, _, window) = try await failedViewer()
         defer { window.orderOut(nil) }

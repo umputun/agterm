@@ -36,12 +36,11 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // a web view answers AppKit's drag-destination lookup for any point in its frame, whatever types it has
-    // registered, so parking them is not enough: an off-screen page, or a failed one whose error covers its document,
-    // declines here and AppKit moves on to the views stacked beneath it; the selector is absent from the headers, so
-    // forwarding uses the base IMP
+    // registered, so parking them is not enough: an off-screen page declines here and AppKit moves on to the views
+    // stacked beneath it; the selector is absent from the headers, so forwarding uses the base IMP
     @objc(_hitTest:dragTypes:) func dragDestination(at point: UnsafeMutablePointer<NSPoint>, types: NSSet) -> NSView? {
         let selector = #selector(dragDestination(at:types:))
-        guard dropsEnabled, loadFailed?() != true, let method = class_getInstanceMethod(WKWebView.self, selector) else { return nil }
+        guard dropsEnabled, let method = class_getInstanceMethod(WKWebView.self, selector) else { return nil }
         typealias Lookup = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSPoint>, NSSet) -> NSView?
         return unsafeBitCast(method_getImplementation(method), to: Lookup.self)(self, selector, point, types)
     }
@@ -74,19 +73,23 @@ final class HtmlOverlayWebView: WKWebView {
 
     // a dropped or pasted file reaches the page's script with its contents, so a drag or paste carrying files
     // is refused while text and links still go through; in a terminal the same paste gives only a path. An
-    // accepting page takes what a pane would take as files or an image, and hands its script only their paths
+    // accepting page takes what a pane would take as files or an image, and hands its script only their paths.
+    // A failed page refuses every drop rather than declining the lookup, which would hand it to the terminal behind
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
         return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
         return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
     }
 
     // the drag pasteboard is gone once this returns, so the offer and the point are read here
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if loadFailed?() == true { return false }
         if let fileDrop, accepts(sender.draggingPasteboard) {
             return fileDrop.take(GhosttyCallbacks.pasteOffer(sender.draggingPasteboard), kind: .drop, point: pagePoint(sender))
         }
@@ -163,12 +166,15 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a viewer steps back one layer per press, so a held cancel's repeats never reach the page
         if viewer, event.isARepeat, Self.cancels(event) { return }
-        guard loadFailed?() == true else { return super.keyDown(with: event) }
+        guard loadFailed?() == true else {
+            droppedKeys.remove(event.keyCode)
+            return super.keyDown(with: event)
+        }
         droppedKeys.insert(event.keyCode)
         if Self.cancels(event, bare: true) { cancelOperation(nil) }
     }
 
-    // the page sees a key's release exactly when it saw the press, whatever the load state did in between
+    // a release is dropped when the last press of its key was
     override func keyUp(with event: NSEvent) {
         if droppedKeys.remove(event.keyCode) == nil { super.keyUp(with: event) }
     }
