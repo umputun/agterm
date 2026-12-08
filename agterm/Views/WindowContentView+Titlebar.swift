@@ -153,7 +153,7 @@ extension WindowContentView {
         } label: {
             Label(title, systemImage: back ? "chevron.left" : "chevron.right")
         }
-        .buttonStyle(HistoryButtonStyle(tint: chromeText, leading: back))
+        .buttonStyle(HistoryButtonStyle(tint: chromeText, width: toolbarMode == .normal ? 22 : 20, leading: back))
         .toolTip(helpHint(title, back ? .sessionBack : .sessionForward), isShown: titlebarTipsShown)
         .disabled(!enabled)
         .accessibilityIdentifier(back ? "back-button" : "forward-button")
@@ -161,7 +161,7 @@ extension WindowContentView {
 
     /// The Back/Forward pair as one segmented pill, so it reads as a single control rather than two glyphs.
     private var historyPair: some View {
-        let height = HistoryButtonStyle.size.height
+        let height = HistoryButtonStyle.height
         let shape = RoundedRectangle(cornerRadius: HistoryButtonStyle.radius)
         return HStack(spacing: 0) {
             historyButton(back: true)
@@ -384,20 +384,22 @@ struct TitlebarLabel: View {
 /// HistoryButtonStyle draws one half of the Back/Forward pill in the theme's text color, which a plain style
 /// would keep at full strength whether disabled or pressed. Its hit area is taller than the drawn half.
 private struct HistoryButtonStyle: ButtonStyle {
-    static let size = CGSize(width: 22, height: 18)
+    static let height: CGFloat = 18
     static let radius: CGFloat = 4
     static let hitHeight: CGFloat = 24
     let tint: Color
+    let width: CGFloat
     let leading: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        HistoryButton(configuration: configuration, tint: tint, leading: leading)
+        HistoryButton(configuration: configuration, tint: tint, width: width, leading: leading)
     }
 }
 
 private struct HistoryButton: View {
     let configuration: ButtonStyleConfiguration
     let tint: Color
+    let width: CGFloat
     let leading: Bool
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovered = false
@@ -408,7 +410,7 @@ private struct HistoryButton: View {
                                           bottomTrailingRadius: leading ? 0 : radius, topTrailingRadius: leading ? 0 : radius)
         configuration.label
             .foregroundStyle(tint.opacity(isEnabled ? 1 : 0.35))
-            .frame(width: HistoryButtonStyle.size.width, height: HistoryButtonStyle.size.height)
+            .frame(width: width, height: HistoryButtonStyle.height)
             .background(half.fill(tint.opacity(isEnabled ? (configuration.isPressed ? 0.22 : hovered ? 0.1 : 0) : 0)))
             .frame(height: HistoryButtonStyle.hitHeight)
             .contentShape(Rectangle())

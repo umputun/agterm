@@ -564,6 +564,15 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   `FakeHosts.effects()` in `PushRegistrationTests` captures strongly, since `PushRegistrations` also calls its
   effects from tasks nobody awaits.
 
+### `WindowContentViewTitlebarTests.testTitlebarShowsMirroredContextWithoutALocalValue`
+
+- **Symptom.** `XCTAssertGreaterThan failed: ("0") is not greater than ("20")` at the context pixel check.
+- **Runs.** Job in run 48011867758, the master push of #1182 (24c96ae4); the next master push passed.
+- **Cause, reproduced locally.** The render shows every title-bar element at 640 pt, and in compact mode the
+  Back/Forward pill left the session context only an ellipsis, so the shown and hidden renders differed by 0 to 3
+  pixels from run to run. Run alone it failed on the first iteration; the bare chevrons it replaced left about 20.
+- **Fix.** The compact pill halves are 20 pt wide, and the test hides Back/Forward in both renders it compares.
+
 ## Cloudflare Pages preview
 
 ### `Cloudflare Pages` check: "Build failed" at 0 seconds
