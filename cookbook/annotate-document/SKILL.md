@@ -130,7 +130,7 @@ The file is a non-empty JSON array; each note has only these keys:
 
 | key | rule |
 |---|---|
-| `kind` | `question` (must be answered before the page submits), `remark` or `change` (an optional reply) |
+| `kind` | `question` (must be answered before the page submits, unless the user saved a file note), `remark` or `change` (an optional reply) |
 | `text` | non-blank; shown as plain text |
 | `lines` | required: `"N"` or `"N-M"` in the document, or `null` for the whole file |
 | `options` | questions only, non-empty: objects with `label` (non-blank, distinct), optional `description`, and optional `recommended: true` on at most one |
@@ -161,9 +161,12 @@ The result is JSON:
 ```
 
 `notes` are the user's own notes (the file note first, then by line); `replies` hold one entry per answered
-question or replied remark or change, in id order. `lines` is `null` for a file-level note or reply. An
-ignored remark or change adds nothing. A `multi` question answered "none of these" has `"none": true` and empty
-`picks`: the user declined every option, and `text` may say why.
+or deferred question and per replied remark or change, in id order. `lines` is `null` for a file-level note or
+reply. An ignored remark or change adds nothing. A `multi` question answered "none of these" has `"none": true`
+and empty `picks`: the user declined every option, and `text` may say why. A question left unanswered under a
+file note has `"deferred": true`, empty `picks` and the text "no choice yet, see the file note": the user left
+it open, and the file note may say what he needs to decide. Give that context and ask the question again in the
+next round; when the note says nothing about it, ask it again unchanged.
 
 ## Process
 
@@ -173,17 +176,20 @@ A cancel (exit 2) ends the loop at once, whatever is still open.
    A question contains `??` or opens with `explain`, `remind`, `describe`, `what is`, `what are`, `how does`,
    `how do` or `clarify` (case-insensitive): answer it in chat, change nothing for it. `replies` answer the
    agent's own notes: act on them as answers, never through this split; an edit a reply asks for goes
-   through steps 2 and 3 like one asked in a note.
+   through steps 2 and 3 like one asked in a note. A `deferred` reply keeps its question open (see the result
+   format above).
 2. Make the edits that are clear, from directives and from replies that ask for one. An edit request too
    ambiguous to make safely gets a `question` card on its line instead; one declined for another reason gets
    a `remark`; neither gets a `change` card.
-3. When there are edits made, clarifying questions or declined edit requests to show, relaunch with `--notes`
-   holding one `change` card per addressed edit request ("updated to ..."), plus those questions and remarks,
+3. When there are edits made, clarifying questions, declined edit requests or deferred questions to show,
+   relaunch with `--notes` holding one `change` card per addressed edit request ("updated to ..."), plus those
+   questions and remarks and each deferred question asked again with any context the file note asked for,
    anchored in the edited document. A deletion says what was removed and sits on a surviving block in the same
    section when that gives useful context, file-level otherwise. Quote the user's note only when it helps
    identify the request.
 4. Otherwise stop: questions answered in chat, replies that need no edit (a pick that settles a decision, an
-   acknowledgement, a request for an explanation, answered in chat) and an empty review all end the loop.
+   acknowledgement, a request for an explanation, answered in chat) and an empty review all end the loop; a
+   `deferred` reply never does.
    Never launch `--notes` with an empty array: with nothing to pin there is no follow-up page.
 
 ## Review a draft before posting
@@ -241,5 +247,6 @@ keyboard back to the page without cancelling, and `⌘↵` is the submit chord. 
 note editor first. The Inbox button (`i`) counts the open questions and lists every card in its kind's color for
 search by text, open questions first, then answered ones (dimmed), remarks and changes, and choosing one opens
 its editor; `u` jumps to the next open question. Every submit path (the button, `q`, `⌘↵`) is refused while a
-question is unanswered: the button shows how many and the first one gets focus. Answered cards count as notes for
+question is unanswered and no file note is saved: the button shows how many and the first one gets focus. A saved
+file note lets the page submit with questions open, each returned as a `deferred` reply. Answered cards count as notes for
 the second-press `⌘↵` and the discard confirm, and a theme change discards them like notes.

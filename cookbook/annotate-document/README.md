@@ -20,7 +20,7 @@ Claude Code can also ask you things on the page. It pins three kinds of cards to
 - A remark is a doubt or a reason Claude Code wants you to see. You can reply to it.
 - A change says what Claude Code edited after your last review. You can reply to it too.
 
-Submit is refused while a question has no answer. `i` lists every card and `u` jumps to the next open question. In a rendered review, an element's box shows one line per card until you click it or jump to it; when the box hides something, the first click only opens it. Your answers and notes come back together as one JSON object; a page without cards returns the records below.
+Submit is refused while a question has no answer, unless you saved a file note: then each open question comes back as deferred, and the agent asks it again with any context the note asks for. `i` lists every card and `u` jumps to the next open question. In a rendered review, an element's box shows one line per card until you click it or jump to it; when the box hides something, the first click only opens it. Your answers and notes come back together as one JSON object; a page without cards returns the records below.
 
 Notes come back in this shape, one record per note:
 
