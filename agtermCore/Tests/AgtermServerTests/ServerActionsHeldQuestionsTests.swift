@@ -228,6 +228,27 @@ struct ServerActionsHeldQuestionsTests {
         #expect(sent.allSatisfy { $0.question == (clients == 0 ? ask.id : nil) })
     }
 
+    @Test func thePushWaitsWhileAnAttachedMacIsInUse() throws {
+        let scratch = try ServerScratch()
+        let phones = AuthorizedPhones(file: URL(fileURLWithPath: scratch.root + "/authorized_keys"))
+        let push = PhonePush(book: PhonePushBook(stateDirectory: scratch.state), phones: phones, hostName: "linux-box",
+                             send: { _ in .sent })
+        let harness = try ServerHarness(phonePush: push)
+        let session = try harness.session(harness.actions.createSession(ControlSessionCreateOptions(
+            window: nil, cwd: nil, workspace: nil, workspaceName: nil, createWorkspace: nil, command: nil, wait: nil,
+            name: nil, after: nil, before: nil, noSelect: false)))
+        let hub = try #require(harness.store.presentationHub)
+        let mac = MacSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try hub.subscribe(session: session.id, hello: hello, sink: mac) { PresentationSnapshot(status: nil, hud: nil) }
+        #expect(push.away())
+
+        hub.receive(PresentationFrame(gen: mac.gen, rev: 0, body: .viewReport(PresentationViewReport(panes: [], inUse: true))), from: viewer)
+        #expect(!push.away())
+        hub.receive(PresentationFrame(gen: mac.gen, rev: 1, body: .viewReport(PresentationViewReport(panes: [], inUse: false))), from: viewer)
+        #expect(push.away())
+    }
+
     @Test func aMacViewerLearnsTheHeldPaneAndItsHandBackReturnsTheQuestion() throws {
         let session = try newSession()
         harness.actions.phonePaired = { true }

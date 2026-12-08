@@ -52,6 +52,8 @@ public final class PresentationHub {
         /// views are the origin panes this viewer last reported showing, received at viewsAt.
         var views: Set<UUID> = []
         var viewsAt: Date?
+        /// inUse is the Mac in use as this viewer last reported it, received at viewsAt.
+        var inUse = false
         let device: PresentationDevice?
         /// leadDevices are the devices this viewer last accepted, from its snapshot or a lead.device frame.
         var leadDevices = PresentationLeadDevices()
@@ -121,7 +123,7 @@ public final class PresentationHub {
     /// leadReportKind is a viewer's capability of reporting the panes it leads, so new work for them is routed to it.
     public static let leadReportKind = "lead.report"
     /// viewReportKind is a viewer's capability of reporting the panes it shows on a Mac in use, which silences phone
-    /// alerts for them.
+    /// alerts for them, and whether that Mac is in use, which silences them all.
     public static let viewReportKind = "view.report"
     /// heldQuestionKind is a viewer's capability of taking the panes whose question waits on the phone list, so its first
     /// key in one hands the question back instead of reaching the agent.
@@ -440,6 +442,7 @@ public final class PresentationHub {
         case .viewReport(let report):
             guard subscriber.kinds.contains(Self.viewReportKind) else { return }
             subscriber.views = Set(report.panes)
+            subscriber.inUse = subscriber.device == nil && report.inUse == true
             subscriber.viewsAt = now()
         case .handBack(let ref):
             guard subscriber.kinds.contains(Self.heldQuestionKind), heldPanes[subscriber.session]?.contains(ref.pane) == true else { return }
@@ -520,6 +523,15 @@ public final class PresentationHub {
         let current = now()
         return subscribers.values.contains {
             guard $0.session == session, $0.views.contains(pane), let at = $0.viewsAt else { return false }
+            return current.timeIntervalSince(at) < Self.viewLife
+        }
+    }
+
+    /// viewerInUse is whether a Mac viewing any session reported itself in use within `viewLife`.
+    public func viewerInUse() -> Bool {
+        let current = now()
+        return subscribers.values.contains {
+            guard $0.inUse, let at = $0.viewsAt else { return false }
             return current.timeIntervalSince(at) < Self.viewLife
         }
     }

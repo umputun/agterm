@@ -1059,14 +1059,18 @@ final class StreamTransport: RemotePresentationTransport {
     var lines: [@MainActor (Data) -> Void] = []
     var closes: [@MainActor (String) -> Void] = []
     var hellos: [PresentationHello] = []
+    var viewReports: [PresentationViewReport] = []
 
     func open(_: [String], onLine: @escaping @MainActor (Data) -> Void,
               onClose: @escaping @MainActor (String) -> Void) -> RemotePresentationLink {
         lines.append(onLine)
         closes.append(onClose)
         return Link { [weak self] line in
-            guard case .hello(let hello)? = (try? PresentationCodec.decode(line.dropLast()))?.body else { return }
-            self?.hellos.append(hello)
+            switch (try? PresentationCodec.decode(line.dropLast()))?.body {
+            case .hello(let hello)?: self?.hellos.append(hello)
+            case .viewReport(let report)?: self?.viewReports.append(report)
+            default: break
+            }
         }
     }
 }

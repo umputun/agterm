@@ -556,6 +556,12 @@ final class ControlServerRemoteCompanionsTests: XCTestCase {
             XCTAssertEqual(transport.lines.count, 1, "headless \(headless)")
             XCTAssertEqual(transport.hellos.map(\.kinds), [headless ? PresentationHub.supportedKinds : RemotePresentationClient.observerKinds],
                            "headless \(headless)")
+
+            server.macInUse = { true }
+            let answer = PresentationHello(version: 1, kinds: transport.hellos[0].kinds, mode: .mirror)
+            transport.lines[0](try PresentationCodec.encode(PresentationFrame(gen: 7, rev: 0, body: .hello(answer))).dropLast())
+            server.remoteClients[rowID]?.tick()
+            XCTAssertEqual(transport.viewReports, [PresentationViewReport(panes: [], inUse: true)], "headless \(headless)")
             server.stopRemotePresentations()
         }
     }

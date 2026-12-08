@@ -91,6 +91,8 @@ final class ControlServer {
     var heldQuestionSweep: Task<Void, Never>?
     /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
     var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
+    /// macInUse says whether this Mac is in use: display awake, screen unlocked and input within `macIdleLimit`.
+    var macInUse: () -> Bool = { ControlServer.readMacInUse() }
     lazy var phonePush = makePhonePush()
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in

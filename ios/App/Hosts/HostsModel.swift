@@ -128,7 +128,7 @@ final class HostsModel {
 
     /// scene keeps the links up only while the app is in front. An inactive scene, as under a Face ID or permission
     /// prompt, keeps whatever attempt is running; backgrounding ends it, and coming back starts one fresh. A shown pane
-    /// is handed back, and its host told the phone left it and any pane just closed, before its link goes; a return to
+    /// is left, and its host told the phone left it and any pane just closed, before its link goes; a return to
     /// the front in the meantime keeps the link.
     func scene(_ phase: ScenePhase) {
         switch phase {
@@ -169,7 +169,7 @@ final class HostsModel {
     /// backgroundTask asks UIKit for the time `work` needs; when it runs out first, `finish` runs anyway.
     static func backgroundTask(_ work: @escaping @MainActor () async -> Void, _ finish: @escaping @MainActor () -> Void) {
         let done = Once<Void>()
-        let task = UIApplication.shared.beginBackgroundTask(withName: "agterm.handback") { done.fire(()) }
+        let task = UIApplication.shared.beginBackgroundTask(withName: "agterm.leave") { done.fire(()) }
         Task { @MainActor in
             Task { @MainActor in
                 await work()

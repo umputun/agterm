@@ -666,6 +666,7 @@ final class ControlServerAskTests: XCTestCase {
         let book = PhonePushBook(stateDirectory: dir.path)
         try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
         let sent = SentAlerts()
+        server.macInUse = { false }
         store.phonePush = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
         store.mayHoldQuestion = { session, _ in session.id == hidden.id }
 
@@ -696,6 +697,7 @@ final class ControlServerAskTests: XCTestCase {
         let book = PhonePushBook(stateDirectory: dir.path)
         try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
         let sent = SentAlerts()
+        server.macInUse = { false }
         let push = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
         let wiredQuiet = push.paneQuiet
         var judged = 0
@@ -727,6 +729,31 @@ final class ControlServerAskTests: XCTestCase {
         waitUntil("one alert sent") { !sent.alerts.isEmpty }
         drainMainQueue()
         XCTAssertEqual(sent.alerts.map(\.session), [idle.id.uuidString.lowercased()])
+    }
+
+    func testTheWiredPushWaitsWhileThisMacOrAnAttachedOneIsInUse() throws {
+        server.attachPresentationHub()
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mac-push-\(UUID().uuidString)")
+        let push = server.wired(PhonePush(book: PhonePushBook(stateDirectory: dir.path),
+                                          phones: AuthorizedPhones(file: dir.appendingPathComponent("authorized_keys")),
+                                          hostName: "studio", send: { _ in .sent }))
+        var inUse = false
+        server.macInUse = { inUse }
+        XCTAssertTrue(push.away())
+        inUse = true
+        XCTAssertFalse(push.away())
+
+        inUse = false
+        let sink = PresenterSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try server.presentationHub.subscribe(session: session.id, hello: hello, sink: sink) {
+            PresentationSnapshot(status: nil, hud: nil)
+        }
+        defer { server.presentationHub.unsubscribe(viewer) }
+        let report = PresentationViewReport(panes: [], inUse: true)
+        server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(report)), from: viewer)
+        XCTAssertFalse(push.away())
     }
 
     func testAPaneUnderAnotherDevicesLeadCoverIsNotShown() throws {

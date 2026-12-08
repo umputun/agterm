@@ -2882,7 +2882,8 @@ for this Mac, as a key press or click on the cover does.
 
 A pane or scratch that reconnects after its ssh dropped takes the lead back when this Mac led it at the drop and
 nobody has used it since: this Mac's lost connection still holds the lead, or another Mac took it only
-because the pane was free and nothing was typed, pasted or clicked there since. Otherwise it comes back
+because the pane was free and nothing was typed or pasted there, or clicked in a program that takes the mouse,
+since. Otherwise it comes back
 covered. A relaunch or a reopened window does the same for each pane this Mac led when it left: in an attached
 session, in a remote window, and in this Mac's own Live sessions while another Mac shows them; opening a
 window of another Mac takes the lead outright instead. Text a script
@@ -3046,7 +3047,8 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   on stdin for the paired phone whose key line is `KEY`, or drops it with `--clear`, and prints `{"push":true|false}`.
   An unknown key or a malformed registration is refused. With a registration filed, a session that turns `blocked` or
   holds a question for the phone, while no Mac views its pane and no phone has it open, sends one alert per wait,
-  `HOST: SESSION needs you`, through the relay at `push.agterm.com`; removing the phone stops its alerts.
+  `HOST: SESSION needs you`, through the relay at `push.agterm.com`, held until neither the host nor an attached Mac
+  is in use; removing the phone stops its alerts.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
   running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.
 

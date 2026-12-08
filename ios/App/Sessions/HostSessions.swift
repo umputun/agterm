@@ -172,7 +172,7 @@ final class HostSessions {
     func openPane(_ id: UUID, window: UUID?, pane showing: UUID? = nil) -> PaneSession? {
         notice = nil
         if let pane, pane.sessionID == id, pane.phase != .closed, !pane.isLeaving { return pane }
-        guard let host = store.hosts.first(where: { $0.id == hostID }), let kind,
+        guard let host = store.hosts.first(where: { $0.id == hostID }), kind != nil,
               let snapshot = catalogs.first(where: { $0.window == window })?.snapshot,
               let session = Self.session(id, in: snapshot), session.fields.lifecycle == .live, !session.panes.isEmpty,
               session.panes.contains(where: { $0.held != true }) else { return nil }
@@ -181,7 +181,6 @@ final class HostSessions {
         var environment = PaneEnvironment(
             attach: { [link] argv, grid, output, end in link.attach(argv, grid: grid, onStart: {}, onOutput: output, onEnd: end) },
             transport: link.transport(.presentation),
-            run: { [link] argv, deadline in await link.run(argv, deadline: deadline) },
             lookup: { [weak self] fresh in await self?.lookup(id, window: window, fresh: fresh) ?? .unknown },
             connected: { [link] in link.state == .connected },
             sleep: sleep)
@@ -190,7 +189,7 @@ final class HostSessions {
             presence.show(pane, acknowledged: acknowledged)
         }
         environment.presenceCleared = { await presence.cleared() }
-        let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address, kind: kind),
+        let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: environment, showing: showing)
         let previous = pane
         pane = next

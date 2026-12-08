@@ -317,7 +317,12 @@ until it has no hold and is not blocked, and only its first event alerts, when t
 session, no phone has the pane open) both before and after the host's `paneQuiet`, for the same pane. `paneQuiet` and the
 Mac's hold admission count an attached Mac as viewing only through `view.report`: its tick reports the origin panes it
 shows while in use, repeated every `viewRefresh` and honored for `PresentationHub.viewLife`, since an attached Mac keeps
-every row's stream and daemon open. A blocked alert
+every row's stream and daemon open.
+Delivery alone also waits on `PhonePush.away`: the host's own `macInUse` on a Mac, and on both hosts
+`PresentationHub.viewerInUse`, the `inUse` a desktop viewer's `view.report` carries whatever it shows (repeated while
+true, sent false on the change, ignored from a phone). An alert held back that way is attempted again every `awayCheck`
+while its episode runs, rebuilding the target. Hold admission stays per pane: refusing a hold while the user works
+elsewhere would return the question to Claude, where no later alert can reach it. A blocked alert
 lives `blockedLife` at APNs, a question's until its deadline. An `unregistered` answer clears that registration only
 while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own status and holds, never an agent's name.
 
@@ -2525,8 +2530,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   but `connected` drops the list until the next snapshot, and a create in flight holds the origin
   (`holdCompanionFollow`) so its own New Companion is not attached twice; a failed create marks the child its error
   names, leaving that attach to the user. A Mac page root, which has no full
-  stream, opens a membership observer: hello `companions` plus `ended` as a mirror, never the presenter role or a
-  lead, answering only pings; its state never reaches the row, so the page channel keeps the row's lifetime and
+  stream, opens a membership observer: hello `companions`, `ended` and `view.report` as a mirror, never the presenter
+  role or a lead, answering only pings and sending only an empty view report with its `inUse`; its state never reaches
+  the row, so the page channel keeps the row's lifetime and
   notice, and it counts in the origin's `presenters`. Read back `followsCompanions` on the row.
 - `zmx.tree` advertises `presentation`, the protocol version. A viewer never launches the bridge against an
   origin that omits it and reports `unsupported`; nothing is retried and no warning is raised.

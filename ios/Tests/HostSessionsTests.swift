@@ -481,14 +481,13 @@ struct HostSessionsTests {
         if command.contains("version") { return .exit(stdout: macVersion, status: 0) }
         if command.contains("presence") { return .exit(stdout: #"{"ok":true}"#, status: 0) }
         if command.contains("zmx present") { return .streamWith(agreement) }
-        if command.contains("--pane-id") { return .silent }
         guard let start = command.range(of: ZmxLeadAttachment.nonceVariable + "=") else { return .stream }
         let nonce = command[start.upperBound...].prefix { !" '\"".contains($0) }
         return .streamWith("\u{1b}]2;zmx-role;\(nonce):leader:1\u{07}$ ")
     }
 
     @Test(arguments: [true, false], [true, false])
-    func aSwitchStillHandingBackSettlesIntoTheSceneTheAppIsIn(front: Bool, leaveWaitsFirst: Bool) async throws {
+    func aSwitchStillLeavingSettlesIntoTheSceneTheAppIsIn(front: Bool, leaveWaitsFirst: Bool) async throws {
         let agreement = Self.agreement()
         let server = try TestSSHServer(accept: [keys.publicKey]) { Self.leading($0, agreement: agreement) }
         defer { server.stop() }
@@ -508,12 +507,9 @@ struct HostSessionsTests {
 
         let next = try #require(sessions.openPane(second.id, window: open[0].id))
         next.grid(cols: 60, rows: 20)
-        #expect(await eventually { server.seen.commands.contains { $0.contains("lead") && $0.contains("--pane-id") } })
         let leave = { Task { await sessions.leaveForBackground(while: { !front }) } }
         let resume = { Task { await next.resume() } }
         let waits = leaveWaitsFirst ? [leave(), resume()] : [resume(), leave()]
-        await settle()
-        sleep.fire(PaneSession.handBack)
         for wait in waits { await wait.value }
 
         if front {
