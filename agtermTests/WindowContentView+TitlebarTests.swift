@@ -103,8 +103,9 @@ final class WindowContentViewTitlebarTests: XCTestCase {
         XCTAssertNil(session.context)
 
         for mode in [ToolbarMode.normal, .compact] {
-            let shown = try renderTitlebar(mode: mode, width: 640)
-            let hidden = try renderTitlebar(mode: mode, width: 640, hidden: [.sessionContext])
+            // the back/forward pair leaves compact mode at 640 pt no room for the context beyond an ellipsis
+            let shown = try renderTitlebar(mode: mode, width: 640, hidden: [.backForward])
+            let hidden = try renderTitlebar(mode: mode, width: 640, hidden: [.backForward, .sessionContext])
             let scale = Int(window.backingScaleFactor)
             XCTAssertGreaterThan(differentPixels(shown, hidden, from: 110 * scale, to: (640 - 250) * scale), 20)
         }
