@@ -143,10 +143,10 @@ class HtmlPageTestCase: XCTestCase {
     }
 
     func keyEvent(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow,
-                  type: NSEvent.EventType = .keyDown, repeating: Bool = false) throws -> NSEvent {
+                  type: NSEvent.EventType = .keyDown, repeating: Bool = false, ignoringModifiers: String? = nil) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(
             with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: ignoringModifiers ?? characters,
             isARepeat: repeating && type == .keyDown, keyCode: keyCode))
     }
 
