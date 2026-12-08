@@ -147,6 +147,7 @@ public enum DockBounce: String, Codable, Sendable, CaseIterable {
 public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     // title bar
     case sidebarToggle
+    case backForward
     case workspaceName
     case sessionName
     case windowName
@@ -185,12 +186,15 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     }
 
     /// Whether the element starts hidden, so its toggle reads off until the user opts in.
-    public var hiddenByDefault: Bool { self == .customCommands || self == .workspaceName || self == .overlayToggle }
+    public var hiddenByDefault: Bool {
+        self == .customCommands || self == .workspaceName || self == .overlayToggle || self == .backForward
+    }
 
     /// The human-facing toggle label shown in the Interface settings tab.
     public var displayName: String {
         switch self {
         case .sidebarToggle: return "Sidebar toggle"
+        case .backForward: return "Back and forward"
         case .workspaceName: return "Workspace name"
         case .sessionName: return "Session name"
         case .windowName: return "Window name"
@@ -220,6 +224,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     public var help: String {
         switch self {
         case .sidebarToggle: return "Title-bar button that shows and hides the sidebar"
+        case .backForward: return "Title-bar buttons that go back and forward through the sessions visited in the window"
         case .workspaceName: return "The workspace's name before the session name in the title bar, cut to 24 characters"
         case .sessionName: return "The active session's name in the title bar"
         case .windowName: return "The window's own name in the title bar, once the window is renamed"
@@ -256,6 +261,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     public var symbolName: String? {
         switch self {
         case .sidebarToggle: return "sidebar.left"
+        case .backForward: return "chevron.left"
         case .workspaceName, .sessionName, .windowName, .sessionContext: return nil
         case .remoteHost: return "cloud"
         case .recentSessions: return "clock.arrow.circlepath"

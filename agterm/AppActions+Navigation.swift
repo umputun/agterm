@@ -17,8 +17,7 @@ extension AppActions {
         guard uiActionsEnabled else { return }
         store?.noteUserActivity()
         let before = store?.selectedSessionID
-        // no live-indicator fallback (unlike attention nav): a plain direction returns nil only when
-        // `navigableSessions` is EMPTY, and then nothing was selected, which the moved-check below catches.
+        // no live-indicator fallback (unlike attention nav): an unchanged selection only refocuses.
         let indicator = store?.navigateSession(direction)
         guard store?.selectedSessionID != before else { focusActiveSession(); return }
         revealActiveBlockedPane(captured: indicator)
@@ -28,6 +27,8 @@ extension AppActions {
     func selectPreviousSession() { navigatePlain(.previous) }
     func selectFirstSession() { navigatePlain(.first) }
     func selectLastSession() { navigatePlain(.last) }
+    func selectSessionBack() { navigatePlain(.back) }
+    func selectSessionForward() { navigatePlain(.forward) }
 
     /// Step the CURRENT workspace prev/next through the sidebar's visible order and select its first session,
     /// through shared `navigateWorkspace` so the menu, the palette and `workspace.go` can't drift. Notes the

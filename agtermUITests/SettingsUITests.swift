@@ -479,9 +479,12 @@ final class SettingsUITests: XCTestCase {
                       "selecting Default should remove the cursorBlink key from settings.json")
     }
 
-    func testInterfaceTabFitsWithTheOverlaysToggle() throws {
+    func testInterfaceTabFitsWithTheHiddenByDefaultToggles() throws {
         let toggle = settingsControl(tab: "Interface", control: "settings-interface-overlayToggle")
         XCTAssertEqual(toggle.value as? Int, 0, "the overlays button is off until opted in")
+        let backForward = app.descendants(matching: .any).matching(identifier: "settings-interface-backForward").firstMatch
+        XCTAssertTrue(backForward.exists && backForward.isHittable, "the back and forward toggle renders in the Title bar grid")
+        XCTAssertEqual(backForward.value as? Int, 0, "the back and forward buttons are off until opted in")
         let info = app.popUpButtons["settings-session-info-display"]
         XCTAssertTrue(info.waitForExistence(timeout: 5) && info.isHittable, "the session info picker renders on the tab")
         XCTAssertEqual(info.value as? String, "Always", "the session info line shows everywhere by default")
@@ -491,10 +494,8 @@ final class SettingsUITests: XCTestCase {
         flaggedOnly.click()
         XCTAssertTrue(poll { self.settingsObject()?["sessionInfoDisplay"] as? String == "flagged" },
                       "choosing Flagged should persist sessionInfoDisplay=flagged")
-        let window = app.windows.containing(.any, identifier: "settings-quick-terminal-size").firstMatch
-        let size = app.popUpButtons["settings-quick-terminal-size"]
-        XCTAssertTrue(size.waitForExistence(timeout: 5), "the tab's last control should exist")
-        XCTAssertLessThanOrEqual(size.frame.maxY, window.frame.maxY, "the quick-terminal Size should be on screen")
+        let window = app.windows.containing(.any, identifier: "settings-session-info-display").firstMatch
+        XCTAssertLessThanOrEqual(info.frame.maxY, window.frame.maxY, "the tab's last control should be on screen")
         let multiWindow = app.descendants(matching: .any).matching(identifier: "settings-auto-hide-inactive-sidebars").firstMatch
         XCTAssertTrue(multiWindow.exists && multiWindow.isHittable, "the multi-window toggle still renders inside the Sidebar section")
         let chevrons = app.descendants(matching: .any).matching(identifier: "settings-interface-workspaceChevrons").firstMatch
@@ -502,10 +503,10 @@ final class SettingsUITests: XCTestCase {
         let updates = app.descendants(matching: .any).matching(identifier: "settings-interface-updates").firstMatch
         XCTAssertTrue(updates.exists && updates.isHittable, "the update icon toggle renders in the Title bar grid")
         XCTAssertEqual(updates.value as? Int, 1, "the update icon is on by default")
-        let before = size.frame.minY
-        size.scroll(byDeltaX: 0, deltaY: -80)
+        let before = info.frame.minY
+        info.scroll(byDeltaX: 0, deltaY: -80)
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertEqual(size.frame.minY, before, accuracy: 0.5, "the Interface tab should not scroll")
+        XCTAssertEqual(info.frame.minY, before, accuracy: 0.5, "the Interface tab should not scroll")
 
         toggle.click()
         XCTAssertTrue(poll { self.settingsStringArray("shownInterfaceElements")?.contains("overlayToggle") == true },
@@ -514,7 +515,8 @@ final class SettingsUITests: XCTestCase {
     }
 
     func testQuickTerminalSizePickerPersists() throws {
-        let picker = settingsControl(tab: "Interface", control: "settings-quick-terminal-size")
+        let picker = settingsControl(tab: "General", control: "settings-quick-terminal-size")
+        assertGeneralTabFits(control: "settings-quick-terminal-size")
 
         picker.click()
         let seventy = app.menuItems["70% of screen"]

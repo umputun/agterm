@@ -65,6 +65,13 @@ extension WindowContentView {
                 }
                 Spacer().frame(width: 12)
             }
+            if shows(.backForward) {
+                HStack(spacing: 14) {
+                    historyButton(back: true).labelStyle(.iconOnly)
+                    historyButton(back: false).labelStyle(.iconOnly)
+                }
+                .padding(.trailing, 14)
+            }
             titleLabel
                 // the title text falls through to the drag/zoom layer behind it, so double-click zooms and
                 // drag moves the window; the rest of the row is non-hittable spacers plus the buttons.
@@ -139,6 +146,23 @@ extension WindowContentView {
         }
         .toolTip(helpHint("Toggle Sidebar", .toggleSidebar), isShown: titlebarTipsShown)
         .accessibilityIdentifier("sidebar-toggle-button")
+    }
+
+    /// Back or Forward through the sessions this window visited. Dimmed by hand like the clock: the pinned
+    /// `chromeText` tint defeats SwiftUI's disabled dimming. Zoom and the dashboard swap in a bar without it.
+    private func historyButton(back: Bool) -> some View {
+        let enabled = !pick.modalPending && store.canNavigateHistory(back ? .back : .forward)
+        let title = back ? "Back" : "Forward"
+        return Button {
+            if back { actions.selectSessionBack() } else { actions.selectSessionForward() }
+        } label: {
+            Label(title, systemImage: back ? "chevron.left" : "chevron.right")
+        }
+        .toolTip(helpHint(title, back ? .sessionBack : .sessionForward), isShown: titlebarTipsShown)
+        .foregroundStyle(chromeText)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityIdentifier(back ? "back-button" : "forward-button")
     }
 
     private var splitButton: some View {
@@ -322,8 +346,10 @@ struct TitlebarLabel: View {
         // MIDDLE under its own ceiling instead, so an ssh target retains both of its ends.
         .lineLimit(1)
         .truncationMode(.tail)
-        // fixed-width slot, so the label's width stays put while an animated title ticks (#516)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // fixed-width slot, so the label's width stays put while an animated title ticks (#516); a zero
+        // minimum and the clip let a crowded row squeeze the label instead of shifting the buttons.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .clipped()
     }
 
     private var composition: TitlebarComposition {

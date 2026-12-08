@@ -219,23 +219,23 @@
   `agtermUITests/SettingsUITests.swift`
 - Modify: `agtermUITests/ControlSessionGoUITests.swift`
 
-- [ ] add `session_back`/`session_forward` with Cmd-[ / Cmd-] defaults, palette rows, and Navigate menu
+- [x] add `session_back`/`session_forward` with Cmd-[ / Cmd-] defaults, palette rows, and Navigate menu
       items after the session stepping group, enabled through `canNavigateHistory`
-- [ ] `AppActions` back/forward: `noteUserActivity`, `navigateSession(.back/.forward)`, then the same
+- [x] `AppActions` back/forward: `noteUserActivity`, `navigateSession(.back/.forward)`, then the same
       focus/reveal handling as `navigatePlain`
-- [ ] title-bar pair after the sidebar toggle in both sidebar states, shown only when
+- [x] title-bar pair after the sidebar toggle in both sidebar states, shown only when
       `InterfaceElement.backForward` is on, hand-dimmed and disabled on the action's window gate plus
       `canNavigateHistory`, tooltips through
       `helpHint` with the actions' chords, accessibility ids `back-button`/`forward-button`
-- [ ] move the Quick Terminal Size picker to the General tab; the Interface and General no-scroll checks in
+- [x] move the Quick Terminal Size picker to the General tab; the Interface and General no-scroll checks in
       `SettingsUITests` pass with the new toggle in place
-- [ ] show Eugene the rendered title bar and both Settings tabs in a Debug instance (normal and compact)
+- [x] show Eugene the rendered title bar and both Settings tabs in a Debug instance (normal and compact)
       before writing their tests
-- [ ] tests: keymap default chord and round-trip, palette catalog rows and enabled state, `AppSettings`
+- [x] tests: keymap default chord and round-trip, palette catalog rows and enabled state, `AppSettings`
       hidden-by-default set includes `backForward`, the XCUITest driving Cmd-[ / Cmd-] and the title-bar
       buttons once enabled, checking selection via `tree`, plus `session go --to back` read-back of
       `canGoBack`/`canGoForward`
-- [ ] run the new XCUITest with `-only-testing` - must pass
+- [x] run the new XCUITest with `-only-testing` - must pass
 
 ### Task 4: Docs, acceptance and gates
 

@@ -77,8 +77,9 @@ struct SettingHint: View {
 }
 
 /// General tab: Mouse (scroll speed, right-click-pastes, link opening, workspace-row click) and Sessions
-/// (new-session directory, restore mode, the flagged view layout, here because the Interface tab is full,
-/// and the inherit-global-ghostty-config toggle, here because a section of its own made the tab scroll);
+/// (new-session directory, restore mode, the flagged view layout and quick terminal size, here because the
+/// Interface tab is full, and the inherit-global-ghostty-config toggle, here because a section of its own
+/// made the tab scroll);
 /// visual and notification settings have their own tabs.
 private struct GeneralSettingsView: View {
     let model: SettingsModel
@@ -179,6 +180,15 @@ private struct GeneralSettingsView: View {
                     Text("Flagged view layout").help("How the flagged view lists sessions in every window: with workspace names, names only, or as a workspace tree")
                 }
                 .accessibilityIdentifier("settings-flagged-view-layout")
+                Picker(selection: quickTerminalSizePercent) {
+                    Text("Default").tag(Int?.none)
+                    ForEach(QuickTerminalMetrics.sizePercentChoices, id: \.self) { percent in
+                        Text("\(percent)% of screen").tag(Int?.some(percent))
+                    }
+                } label: {
+                    Text("Quick terminal size").help("The quick terminal's share of the screen. Default is 90% up to a comfortable maximum")
+                }
+                .accessibilityIdentifier("settings-quick-terminal-size")
                 Toggle(isOn: inheritGlobalGhosttyConfig) {
                     Text("Use my global Ghostty config").help("Load your standalone Ghostty settings in agterm too")
                 }
@@ -225,6 +235,12 @@ private struct GeneralSettingsView: View {
     private var linkOpenMode: Binding<LinkOpenMode> {
         Binding(get: { model.settings.effectiveLinkOpenMode },
                 set: { model.setLinkOpenMode($0) })
+    }
+
+    /// The quick-terminal panel's share of the screen; nil is the built-in size, not a percentage.
+    private var quickTerminalSizePercent: Binding<Int?> {
+        Binding(get: { model.settings.effectiveQuickTerminalSizePercent },
+                set: { model.setQuickTerminalSizePercent($0) })
     }
 
     private var flaggedViewLayout: Binding<FlaggedViewLayout> {
@@ -277,8 +293,7 @@ private struct GeneralSettingsView: View {
 }
 
 /// Interface tab: per-element title-bar and sidebar chrome visibility, grouped by surface, two toggles per
-/// row so the tab keeps fitting the fixed 540×750 window as the element set grows, plus the quick terminal's
-/// panel size — that panel belongs to no window, so it is not a Window setting. A toggle off adds the
+/// row so the tab keeps fitting the fixed 540×750 window as the element set grows. A toggle off adds the
 /// element to `AppSettings.hiddenInterfaceElements`, a `hiddenByDefault` one toggled on to
 /// `shownInterfaceElements`, and both live-apply — title-bar and footer elements re-gate in open windows on
 /// `.agtermAppearanceChanged`, the add-session "+" on hover.
@@ -290,7 +305,7 @@ private struct InterfaceSettingsView: View {
             twoColumnSection("Title Bar", elements: InterfaceElement.settingsOrder(in: .titleBar), fill: { Spacer() },
                              trailing: { EmptyView() })
             // the multi-window toggle takes the half-cell the odd sidebar element count leaves, so no row is
-            // half empty; the tab is full at 540x750, and another row would push the quick-terminal Size off.
+            // half empty; the tab is full at 540x750.
             twoColumnSection("Sidebar", elements: InterfaceElement.settingsOrder(in: .sidebar),
                              fill: {
                 Toggle(isOn: autoHideSidebarInactiveWindows) {
@@ -302,17 +317,6 @@ private struct InterfaceSettingsView: View {
                 .accessibilityLabel("Active window only")
                 .accessibilityIdentifier("settings-auto-hide-inactive-sidebars")
             }, trailing: { sessionInfoPicker })
-            Section("Quick Terminal") {
-                Picker(selection: quickTerminalSizePercent) {
-                    Text("Default").tag(Int?.none)
-                    ForEach(QuickTerminalMetrics.sizePercentChoices, id: \.self) { percent in
-                        Text("\(percent)% of screen").tag(Int?.some(percent))
-                    }
-                } label: {
-                    Text("Size").help("The quick terminal's share of the screen. Default is 90% up to a comfortable maximum")
-                }
-                .accessibilityIdentifier("settings-quick-terminal-size")
-            }
         }
         .formStyle(.grouped)
         .padding()
@@ -322,12 +326,6 @@ private struct InterfaceSettingsView: View {
     private var autoHideSidebarInactiveWindows: Binding<Bool> {
         Binding(get: { model.settings.autoHideSidebarInactiveWindows ?? false },
                 set: { model.setAutoHideSidebarInactiveWindows($0 ? true : nil) })
-    }
-
-    /// The quick-terminal panel's share of the screen; nil is the built-in size, not a percentage.
-    private var quickTerminalSizePercent: Binding<Int?> {
-        Binding(get: { model.settings.effectiveQuickTerminalSizePercent },
-                set: { model.setQuickTerminalSizePercent($0) })
     }
 
     /// twoColumnSection lays toggles out TWO per row, each filling half the row around a centered `Divider` so

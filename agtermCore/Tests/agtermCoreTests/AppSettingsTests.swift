@@ -822,7 +822,7 @@ struct AppSettingsTests {
         let settings = AppSettings()
         #expect(settings.hiddenInterfaceElements == nil)
         #expect(settings.shownInterfaceElements == nil)
-        #expect(settings.resolvedHiddenInterfaceElements == [.customCommands, .workspaceName, .overlayToggle])
+        #expect(settings.resolvedHiddenInterfaceElements == [.customCommands, .workspaceName, .overlayToggle, .backForward])
         for element in InterfaceElement.allCases {
             #expect(settings.isInterfaceElementHidden(element) == element.hiddenByDefault)
         }
@@ -935,18 +935,18 @@ struct AppSettingsTests {
     @Test func customCommandsIsAHiddenByDefaultTitleBarInterfaceElement() throws {
         #expect(InterfaceElement.customCommands.section == .titleBar)
         #expect(InterfaceElement.customCommands.displayName == "Custom commands")
-        #expect(InterfaceElement.allCases.filter(\.hiddenByDefault) == [.workspaceName, .overlayToggle, .customCommands])
+        #expect(InterfaceElement.allCases.filter(\.hiddenByDefault) == [.backForward, .workspaceName, .overlayToggle, .customCommands])
         let shown = AppSettings(shownInterfaceElements: ["customCommands"])
         #expect(!shown.isInterfaceElementHidden(.customCommands))
         #expect(!shown.isInterfaceElementHidden(.dashboard))
-        #expect(shown.resolvedHiddenInterfaceElements == [.workspaceName, .overlayToggle])
+        #expect(shown.resolvedHiddenInterfaceElements == [.backForward, .workspaceName, .overlayToggle])
         let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(shown))
         #expect(decoded == shown)
         // the shown list alone governs a hidden-by-default element; an unknown name there is dropped too.
         let hidden = AppSettings(hiddenInterfaceElements: ["customCommands", "dashboard"], shownInterfaceElements: ["teleporter"])
         #expect(hidden.isInterfaceElementHidden(.customCommands))
         #expect(hidden.isInterfaceElementHidden(.dashboard))
-        #expect(hidden.resolvedHiddenInterfaceElements == [.workspaceName, .overlayToggle, .customCommands, .dashboard])
+        #expect(hidden.resolvedHiddenInterfaceElements == [.backForward, .workspaceName, .overlayToggle, .customCommands, .dashboard])
     }
 
     @Test func statusResetDefaultsToFirstKeyAndResolvesKnownRawValues() throws {
@@ -980,7 +980,7 @@ struct AppSettingsTests {
             AppSettings.self,
             from: Data(#"{ "hiddenInterfaceElements": ["scratch", "teleporter"], "fontSize": 16 }"#.utf8))
         #expect(decoded.fontSize == 16)
-        #expect(decoded.resolvedHiddenInterfaceElements == [.workspaceName, .scratch, .overlayToggle, .customCommands])
+        #expect(decoded.resolvedHiddenInterfaceElements == [.backForward, .workspaceName, .scratch, .overlayToggle, .customCommands])
         #expect(decoded.isInterfaceElementHidden(.scratch))
     }
 
@@ -1030,5 +1030,14 @@ struct AppSettingsTests {
         #expect(InterfaceElement.overlayToggle.displayName == "Hide overlays")
         #expect(AppSettings().isInterfaceElementHidden(.overlayToggle))
         #expect(!AppSettings(shownInterfaceElements: ["overlayToggle"]).isInterfaceElementHidden(.overlayToggle))
+    }
+
+    @Test func backForwardIsAHiddenByDefaultTitleBarElement() {
+        #expect(InterfaceElement.backForward.section == .titleBar)
+        #expect(InterfaceElement.backForward.hiddenByDefault)
+        #expect(InterfaceElement.backForward.displayName == "Back and forward")
+        #expect(InterfaceElement.backForward.symbolName == "chevron.left")
+        #expect(AppSettings().isInterfaceElementHidden(.backForward))
+        #expect(!AppSettings(shownInterfaceElements: ["backForward"]).isInterfaceElementHidden(.backForward))
     }
 }

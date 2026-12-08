@@ -486,6 +486,12 @@ extension agtermApp {
                 Button { actions.selectLastSession() } label: { Label("Last Session", systemImage: "arrow.down.to.line") }
                     .keyboardShortcut(shortcut(for: .lastSession))
                     .disabled(!PaletteCommand.lastSession.isEnabled(in: context))
+                Button { actions.selectSessionBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .keyboardShortcut(shortcut(for: .sessionBack))
+                    .disabled(!PaletteCommand.sessionBack.isEnabled(in: context))
+                Button { actions.selectSessionForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                    .keyboardShortcut(shortcut(for: .sessionForward))
+                    .disabled(!PaletteCommand.sessionForward.isEnabled(in: context))
                 // step between WORKSPACES, landing on each one's first session. keyless, rebindable via
                 // previous_workspace/next_workspace; control workspace.go. ordinary tree only, narrower than
                 // the expansion items in View: `AppStore.canStepWorkspaces` owns why.
