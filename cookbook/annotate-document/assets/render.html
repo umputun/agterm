@@ -115,8 +115,8 @@ html, body { overflow: hidden; }
   const dom = {};
   for (const [proto, names] of [
     [Node.prototype, ['contains', 'parentElement']],
-    [Element.prototype, ['clientHeight', 'clientLeft', 'clientTop', 'clientWidth', 'getAttribute', 'getBoundingClientRect', 'getClientRects', 'hasAttribute',
-      'removeAttribute', 'scrollBy', 'scrollHeight', 'scrollIntoView', 'scrollLeft', 'scrollTop', 'scrollWidth',
+    [Element.prototype, ['clientHeight', 'clientLeft', 'clientTop', 'clientWidth', 'getAttribute', 'getAttributeNS', 'getBoundingClientRect', 'getClientRects', 'hasAttribute',
+      'localName', 'removeAttribute', 'scrollBy', 'scrollHeight', 'scrollIntoView', 'scrollLeft', 'scrollTop', 'scrollWidth',
       'setAttribute', 'tagName']],
     [HTMLElement.prototype, ['offsetHeight', 'offsetWidth']],
     [Document.prototype, ['body', 'createElement', 'createTreeWalker', 'documentElement', 'elementFromPoint', 'fonts', 'head',
@@ -461,12 +461,39 @@ html, body { overflow: hidden; }
 
   // the capture layer takes every pointer event, since the frame runs no script and a listener the parent puts
   // on the frame's document never fires in agterm's webkit
+  const under = (ev) => {
+    const r = frame.getBoundingClientRect();
+    return dom.elementFromPoint(doc, ev.clientX - r.left, ev.clientY - r.top);
+  };
   const hitAt = (ev) => {
     if (!doc) return null;
-    const r = frame.getBoundingClientRect();
-    let el = dom.elementFromPoint(doc, ev.clientX - r.left, ev.clientY - r.top);
+    let el = under(ev);
     while (el && !rangeOf.has(el)) el = dom.parentElement(el);
     return el && !PAGE_ROOTS.has(dom.tagName(el)) ? el : null;
+  };
+  // the href comes from the reviewed page and this page holds the agterm bridge, so only an absolute
+  // http(s) address leaves it; a relative one has nothing to resolve against, as the page loads from text
+  const linkAt = (ev) => {
+    if (!doc) return null;
+    let el = under(ev);
+    // localName, as tagName is A for an html link and a for an svg one
+    while (el && dom.localName(el) !== 'a') el = dom.parentElement(el);
+    if (!el) return null;
+    try {
+      // an svg link may carry its address only as the older xlink:href, as Graphviz writes it
+      const href = dom.getAttribute(el, 'href') || dom.getAttributeNS(el, 'http://www.w3.org/1999/xlink', 'href');
+      const url = new URL(href || '');
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  // a synthetic click reaches agterm as a link activation, so it asks before handing the link to the browser
+  const openLink = (url) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.click();
   };
   cap.addEventListener('mousemove', (ev) => {
     const el = hitAt(ev);
@@ -477,6 +504,11 @@ html, body { overflow: hidden; }
   });
   cap.addEventListener('mouseleave', () => { if (hover) setAttr(hover, 'data-webrev-hover', false); hover = null; });
   cap.addEventListener('click', (ev) => {
+    if (ev.metaKey) {
+      const url = linkAt(ev);
+      if (url) openLink(url);
+      return;
+    }
     const el = hitAt(ev);
     if (!el) return;
     setCur(el, false);
