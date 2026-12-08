@@ -169,14 +169,15 @@ struct RemotePresentationClientTests {
         #expect(!client.originSupports("status"))
     }
 
-    @Test func anObserverAsksForCompanionsAndEndedAsAMirror() throws {
+    @Test func anObserverAsksForCompanionsEndedAndViewReportsAsAMirror() throws {
         let client = makeClient(observer: true)
         client.start()
 
         let hello = try #require(transport.links.first?.sent.first)
         #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: RemotePresentationClient.observerKinds,
                                                        mode: .mirror)))
-        #expect(RemotePresentationClient.observerKinds == [PresentationHub.companionsKind, PresentationHub.endedKind])
+        #expect(RemotePresentationClient.observerKinds
+            == [PresentationHub.companionsKind, PresentationHub.endedKind, PresentationHub.viewReportKind])
     }
 
     @Test(arguments: [false, true])
@@ -403,6 +404,18 @@ struct RemotePresentationClientTests {
         let reports = (transport.links.last?.sent ?? []).compactMap { if case .viewReport(let report) = $0.body { report } else { nil } }
         #expect(reports == [PresentationViewReport(panes: [], inUse: true), PresentationViewReport(panes: [], inUse: true),
                             PresentationViewReport(panes: [], inUse: false)])
+    }
+
+    @Test func anObserverReportsWhetherTheMacIsInUse() {
+        let client = makeClient(observer: true)
+        recorder.inUse = true
+        client.start()
+        connect(client, kinds: RemotePresentationClient.observerKinds)
+
+        client.tick()
+
+        let reports = (transport.links.last?.sent ?? []).compactMap { if case .viewReport(let report) = $0.body { report } else { nil } }
+        #expect(reports == [PresentationViewReport(panes: [], inUse: true)])
     }
 
     @Test func aReconnectReportsTheInUseStateAgain() {

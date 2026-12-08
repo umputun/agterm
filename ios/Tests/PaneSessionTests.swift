@@ -106,7 +106,7 @@ struct PaneSessionTests {
         let session: CatalogSession
         let pane: PaneSession
 
-        init(kind: agterm.Host.Kind = .mac, panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil) {
+        init(panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil) {
             let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
             let items = (0..<panes).map { index in
                 CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint,
@@ -125,7 +125,7 @@ struct PaneSessionTests {
                 connected: { hooks.connected!() },
                 sleep: { await clock.wait($0) })
             environment.shows = { hooks.shows?($0, $1) }
-            pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio", kind: kind),
+            pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio"),
                                environment: environment, showing: showing.map { items[$0].identity })
             hooks.attach = { [weak self] argv, grid, output, end in
                 let made = Attach(argv: argv, grid: grid, output: output, end: end)
@@ -381,7 +381,7 @@ struct PaneSessionTests {
         #expect(harness.leads.last == [])
     }
 
-    @Test func closeOnAMacWithdrawsTheLeadAndEndsTheAttachWithoutWaitingForTheMac() async {
+    @Test func closeWithdrawsTheLeadAndEndsTheAttachWithoutWaitingForTheMac() async {
         let harness = Harness()
         await harness.live()
 
@@ -560,12 +560,7 @@ struct PaneSessionTests {
         #expect(harness.transport.links.count == 1)
     }
 
-    @Test func closeOnAServerOrWithoutTheLeadEndsTheAttach() async {
-        let server = Harness(kind: .server)
-        await server.live()
-        await server.pane.close()
-        #expect(server.attach.closed)
-
+    @Test func closeWithoutTheLeadEndsTheAttach() async {
         let follower = Harness()
         follower.pane.open()
         follower.pane.grid(cols: 60, rows: 20)
@@ -779,9 +774,8 @@ struct PaneSessionTests {
         #expect(harness.attach.reclaim == nil)
     }
 
-    @Test(arguments: [agterm.Host.Kind.mac, .server])
-    func aReturnToTheFrontReclaimsWithTheAttachThatLedAndClaimsNothing(kind: agterm.Host.Kind) async {
-        let harness = Harness(kind: kind)
+    @Test func aReturnToTheFrontReclaimsWithTheAttachThatLedAndClaimsNothing() async {
+        let harness = Harness()
         await harness.live()
         let first = harness.attach
         await harness.pane.leaveForBackground()
@@ -843,18 +837,22 @@ struct PaneSessionTests {
         #expect(harness.pane.phase == .failed("studio did not give ci flakes back in time."))
     }
 
-    @Test func nothingAttachesWhileALeaveWaitsForTheMac() async {
+    @Test func nothingAttachesDuringALeave() async {
         let harness = Harness()
         await harness.live()
 
         let closing = Task { await harness.pane.close() }
-        await settle()
-        harness.connect()
-        harness.pane.grid(cols: 40, rows: 10)
-        harness.attach.role("leader", 3)
-        #expect(harness.leads.last == [])
-        harness.attach.end(.lost("reset"))
+        let during = Task {
+            #expect(harness.pane.isLeaving)
+            harness.connect()
+            harness.pane.grid(cols: 40, rows: 10)
+            harness.attach.role("leader", 3)
+            harness.attach.end(.lost("reset"))
+            #expect(harness.pane.phase == .live)
+        }
+        await during.value
         await closing.value
+        #expect(harness.leads.last == [])
         harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
         await settle()
 
@@ -953,7 +951,7 @@ struct PaneSessionTests {
     }
 
     @Test func leavingStopsPresenceAndResumingAsksForItAgainBeforeTyping() async {
-        let harness = Harness(kind: .server)
+        let harness = Harness()
         harness.holdPresence = true
         await harness.live()
         harness.acknowledge?(true)
@@ -1207,7 +1205,7 @@ struct PaneSessionTests {
     }
 
     @Test func aSplitSwitchAfterNextHandsTheNextStepBackAndAnswersNothingMore() async {
-        let harness = Harness(kind: .server, panes: 2)
+        let harness = Harness(panes: 2)
         await harness.typing()
         harness.offer(AskFixture.radio, pane: .identity(identity(harness)))
         harness.pane.answer(harness.pane.ask!, buttonAt: 1)
@@ -1261,7 +1259,7 @@ struct PaneSessionTests {
     }
 
     @Test func closingHandsAnUnansweredAskBackAfterWithdrawingTheLead() async {
-        let harness = Harness(kind: .server)
+        let harness = Harness()
         await harness.typing()
         harness.offer()
 

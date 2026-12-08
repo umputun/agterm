@@ -62,7 +62,6 @@ final class PaneSession {
     struct Host {
         let name: String
         let address: String
-        let kind: agterm.Host.Kind
     }
 
     static let quiet: TimeInterval = 0.5
@@ -289,7 +288,7 @@ final class PaneSession {
 
     /// resume runs the stream of a pane a background leave stopped again after the app came back, once a leave still
     /// running has ended, unless the pane was left, switched or closed meanwhile. A pane that led reclaims with the
-    /// attach that led, so a Mac that took it meanwhile keeps it; Taken back stays until Take back.
+    /// attach that led, so only a Mac used meanwhile keeps it; Taken back stays until Take back.
     func resume() async {
         let mine = intent
         await leaving?.value
@@ -317,7 +316,8 @@ final class PaneSession {
     }
 
     /// leave hands nothing to the Mac: the daemon reports the pane unowned, a Mac attached to it takes it without a
-    /// claim, and the phone's next reclaim takes it back unless the Mac was typed into or clicked meanwhile.
+    /// claim, and the phone's next reclaim takes it back unless the pane was typed or pasted into on the Mac meanwhile,
+    /// or clicked in a program that takes the mouse.
     private func leave() async {
         if let leaving { return await leaving.value }
         acknowledged = nil

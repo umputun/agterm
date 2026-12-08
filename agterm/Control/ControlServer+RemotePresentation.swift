@@ -120,6 +120,7 @@ extension ControlServer {
             status: { _ in }, snapshotStatus: { _ in }, hud: { _ in }, notify: { _ in },
             connection: { [weak self] connection in self?.companionStreamChanged(connection, forSession: id) },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in self?.forgetCompanionFollow(id) },
             warn: { reason in remoteLogger.info("membership stream for \(id, privacy: .public): \(reason, privacy: .public)") })
     }
@@ -196,7 +197,7 @@ extension ControlServer {
                 let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
                 return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
             },
-            inUse: { Self.macInUse() },
+            inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in
                 guard let self else { return }
                 stopRemotePresentation(id)

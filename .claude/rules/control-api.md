@@ -2530,8 +2530,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   but `connected` drops the list until the next snapshot, and a create in flight holds the origin
   (`holdCompanionFollow`) so its own New Companion is not attached twice; a failed create marks the child its error
   names, leaving that attach to the user. A Mac page root, which has no full
-  stream, opens a membership observer: hello `companions` plus `ended` as a mirror, never the presenter role or a
-  lead, answering only pings; its state never reaches the row, so the page channel keeps the row's lifetime and
+  stream, opens a membership observer: hello `companions`, `ended` and `view.report` as a mirror, never the presenter
+  role or a lead, answering only pings and sending only an empty view report with its `inUse`; its state never reaches
+  the row, so the page channel keeps the row's lifetime and
   notice, and it counts in the origin's `presenters`. Read back `followsCompanions` on the row.
 - `zmx.tree` advertises `presentation`, the protocol version. A viewer never launches the bridge against an
   origin that omits it and reports `unsupported`; nothing is retried and no warning is raised.

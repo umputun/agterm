@@ -74,7 +74,7 @@ extension ControlServer {
     /// this Mac or an attached one is in use.
     func wired(_ push: PhonePush) -> PhonePush {
         push.held = heldBook
-        push.away = { [weak self] in !Self.macInUse() && self?.presentationHub.viewerInUse() != true }
+        push.away = { [weak self] in self.map { !$0.macInUse() && $0.presentationHub.viewerInUse() != true } ?? true }
         push.windowOf = { [weak self] id in self?.library.windowID(forSession: id) }
         push.paneQuiet = { [weak self] id, pane in
             guard let self, let store = library.store(forSession: id), let session = store.session(withID: id),
@@ -102,7 +102,7 @@ extension ControlServer {
     /// paneViewed is the pane shown while the Mac is in use: display awake, screen unlocked and input within
     /// `macIdleLimit`.
     func paneViewed(_ session: Session, pane: UUID) -> Bool {
-        paneShown(session, pane: pane) && Self.macInUse()
+        paneShown(session, pane: pane) && macInUse()
     }
 
     /// paneShown is the pane drawn in a window some of which is on screen, and not under the cover another device's
@@ -116,7 +116,7 @@ extension ControlServer {
         return !ZmxLeadBook.shared.covered(pane: pane)
     }
 
-    static func macInUse() -> Bool {
+    static func readMacInUse() -> Bool {
         guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return false }
         let state = CGSessionCopyCurrentDictionary() as? [String: Any]
         guard state?["CGSSessionScreenIsLocked"] as? Bool != true else { return false }

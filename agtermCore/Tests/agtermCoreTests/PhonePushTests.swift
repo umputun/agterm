@@ -54,6 +54,7 @@ struct PhonePushTests {
     final class Ticks {
         var waiting = 0
         private var released = 0
+        private var resumed = 0
 
         func wait() async {
             waiting += 1
@@ -63,6 +64,17 @@ struct PhonePushTests {
                 attempts += 1
                 try? await Task.sleep(for: .milliseconds(5))
             }
+            resumed += 1
+        }
+
+        func drain() async -> Bool {
+            released = waiting
+            var attempts = 0
+            while resumed < waiting, attempts < 6000 {
+                attempts += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            return resumed == waiting
         }
 
         func pass() async -> Bool {
@@ -304,6 +316,46 @@ struct PhonePushTests {
         _ = await ticks.pass()
         #expect(await settled.next())
         #expect(await relay.alerts.isEmpty)
+    }
+
+    @Test func aHeldBackBlockNowShownOnlyInTheScratchPaneSendsNothing() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        let (scratched, other) = (try session("scratched"), try session("other"))
+        block(scratched)
+        block(scratched, pane: .scratch)
+        block(other)
+        #expect(await ticks.pass())
+
+        leave()
+        _ = await ticks.pass()
+        #expect(await settled.next())
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.sessionName) == [other.displayName])
+    }
+
+    @Test func anAlertHeldBackAfterTheWatchStoppedGoesOnceNoMacIsInUse() async throws {
+        try enroll()
+        let ticks = Ticks()
+        var inUse = true
+        push.away = { !inUse }
+        push.pause = { _ in await ticks.wait() }
+        let (first, second) = (try session("first"), try session("second"))
+        block(first)
+        #expect(await ticks.pass())
+        inUse = false
+        #expect(await ticks.pass())
+        #expect(await settled.next())
+        #expect(await ticks.drain())
+
+        inUse = true
+        block(second)
+        #expect(await ticks.pass())
+        inUse = false
+        #expect(await ticks.pass())
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.sessionName) == [first.displayName, second.displayName])
     }
 
     @Test func aHeldBackBlockAlertsThePaneBlockedOnceNoMacIsInUse() async throws {

@@ -197,11 +197,13 @@ public final class RemotePresentationClient {
     /// heldPanes are the origin panes whose question waits on the phone list, as the current link last said.
     private var heldPanes: Set<UUID> = []
 
-    /// observerKinds are all an observer asks for: an origin's companion membership and the session's end.
-    public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind]
+    /// observerKinds are all an observer asks for: an origin's companion membership, the session's end, and a view
+    /// report saying whether this Mac is in use.
+    public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind, PresentationHub.viewReportKind]
 
     /// observer is a client that only follows the origin's companion membership, for a row the origin shows its asks
-    /// and pages to itself: it never asks for the presenter role and answers nothing but pings.
+    /// and pages to itself: it never asks for the presenter role, answers nothing but pings, and reports only whether
+    /// this Mac is in use.
     public let observer: Bool
     /// activeMirror is a client that reports its leads and answers what it is handed, and never asks for the presenter role.
     public let activeMirror: Bool
@@ -311,7 +313,7 @@ public final class RemotePresentationClient {
     /// refreshViews reports the panes this Mac shows while in use, and whether it is in use, to an origin that takes
     /// view reports, on a change and again every `viewRefresh` while any is shown or the Mac is in use.
     func refreshViews() {
-        guard !observer, let link, originKinds.contains(PresentationHub.viewReportKind) else { return }
+        guard let link, originKinds.contains(PresentationHub.viewReportKind) else { return }
         let views = effects.viewed()
         let inUse = effects.inUse()
         let due = sentViewsAt.map { now().timeIntervalSince($0) >= Self.viewRefresh } ?? true
