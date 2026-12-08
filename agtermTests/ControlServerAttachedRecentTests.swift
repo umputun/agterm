@@ -312,6 +312,26 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         XCTAssertTrue(library.remoteRecentClosedItems.isEmpty)
     }
 
+    func testAGuiUndoRecordsTheLastSessionItAttachesWhenTheOriginAlsoClosedAMemberNeverAttachedHere() async throws {
+        let listed = tree(sessions: session("origin-1"))
+        let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1", "origin-2"], undoID: "u1")),
+                                     ok(ControlResult(id: "u1")), listed, listed])
+        let (server, store) = try makeServer(runner)
+        try await terminate(try attachedRow(in: store), server, undoable: true)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        let window = try XCTUnwrap(library.windowID(for: store))
+        let undo = try XCTUnwrap(library.takeAttachedUndo(window: window))
+        XCTAssertEqual(undo.sessions, ["origin-1", "origin-2"])
+        XCTAssertEqual(store.navigationHistory.entries, [origin])
+
+        let reply = await server.undoOriginClose(undo, window: window.uuidString, recordsHistory: true)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        let shown = try XCTUnwrap(shownRow("origin-1", in: store)).id
+        XCTAssertEqual(store.selectedSessionID, shown)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, shown])
+    }
+
     func testCommandZInAnotherWindowLeavesThisWindowsOriginUndoAlone() async throws {
         let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1"], undoID: "u1"))])
         let (server, store) = try makeServer(runner)

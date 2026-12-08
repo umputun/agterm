@@ -41,7 +41,7 @@ extension ControlServer {
                 return ControlResponse(ok: false, error: Self.companionWithoutParentError)
             }
             guard let item = items.first(where: { $0.id == id }),
-                  let outcome = library.reopenRecentClosedOutcome(id, into: store)
+                  let outcome = library.reopenRecentClosedOutcome(id, into: store, recordsHistory: false)
             else { return ControlResponse(ok: false, error: "could not reopen \(id.uuidString)") }
             let open = ControlRecentOpen(item: ControlRecentItem(item), window: outcome.window.uuidString,
                                          complete: outcome.complete)

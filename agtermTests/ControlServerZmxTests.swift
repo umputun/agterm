@@ -435,6 +435,34 @@ final class ControlServerZmxTests: XCTestCase {
         XCTAssertFalse(created.hasSplit)
     }
 
+    func testAGuiAttachRecordsOneVisitFromTheSelectionItReplaced() async throws {
+        let runner = FakeRemoteRunner(result: RemoteCommandResult(status: 0, stdout: Self.projection, stderr: ""))
+        let server = makeServer(list: "", remoteRunner: runner)
+        let store = try XCTUnwrap(library.activeStore)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        XCTAssertTrue(store.navigationHistory.entries.isEmpty)
+
+        let response = await server.attachRemoteSession(host: "buildbox", session: "s1", window: nil, recordsHistory: true)
+
+        XCTAssertTrue(response.ok)
+        let created = try XCTUnwrap(response.result?.id.flatMap(UUID.init(uuidString:)))
+        XCTAssertEqual(store.selectedSessionID, created)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, created])
+    }
+
+    func testAControlAttachSelectsWithoutRecordingAVisit() async throws {
+        let runner = FakeRemoteRunner(result: RemoteCommandResult(status: 0, stdout: Self.projection, stderr: ""))
+        let server = makeServer(list: "", remoteRunner: runner)
+        let store = try XCTUnwrap(library.activeStore)
+        let before = store.navigationHistory.entries
+
+        let response = await server.attachRemoteSession(host: "buildbox", session: "s1")
+
+        XCTAssertTrue(response.ok)
+        XCTAssertEqual(store.selectedSessionID, response.result?.id.flatMap(UUID.init(uuidString:)))
+        XCTAssertEqual(store.navigationHistory.entries, before)
+    }
+
     func testAttachResolvesTheRemoteAgainRatherThanTrustingTheCaller() async {
         // the daemon has gone since the picker listed it, so the far side's own eligibility walk no longer
         // offers the session at all; attaching would CREATE the daemon and hand back a fresh shell

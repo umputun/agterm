@@ -129,7 +129,7 @@ extension AppStore {
         let blocked = attentionSessions.filter { $0.agentIndicator.status == .blocked }
         guard let target = autoFollowTarget(current: activeSession, blocked: blocked,
                                             stayOnActive: autoFollowStayOnActive) else { return }
-        let indicator = selectSession(target)
+        let indicator = selectSession(target, recordsHistory: false)
         // setAgentIndicator clears this flag when the session re-enters blocked, un-muting it.
         session(withID: target)?.autoFollowConsumed = true
         var userInfo: [String: Any] = [Self.autoFollowSessionIDKey: target]

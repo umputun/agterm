@@ -6,8 +6,14 @@ extension ControlServer {
         await attachRemoteGroup(host: host, session: session, window: window, workspace: nil)
     }
 
+    func attachRemoteGroup(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse {
+        await attachRemoteGroup(host: host, session: session, window: window, workspace: nil, recordsHistory: recordsHistory)
+    }
+
+    /// attachRemoteGroup attaches a group's parent, selected, then its members unselected; `recordsHistory` makes the
+    /// parent a Back/Forward visit.
     func attachRemoteGroup(host: String, session: String, window: String?,
-                           workspace target: ControlAttachWorkspace?) async -> ControlResponse {
+                           workspace target: ControlAttachWorkspace?, recordsHistory: Bool = false) async -> ControlResponse {
         let discovery = await remoteTree(host: host)
         guard discovery.ok, let tree = discovery.result?.remote else { return discovery }
         guard let remote = tree.sessions.first(where: { $0.id == session }) else {
@@ -30,10 +36,11 @@ extension ControlServer {
         if remote.content == "page" {
             attached = await attachRemotePage(remote.id, origin: RemoteBinding.Origin(host: host, endpoint: tree.endpoint, sessionName: remote.name),
                                               presentation: PagePresentation(tree), at: .root(store: store, workspace: destination), select: true,
-                                              companions: remote.companions?.map(\.id))
+                                              recordsHistory: recordsHistory, companions: remote.companions?.map(\.id))
         } else {
             guard let workspace = destination.workspace(in: store) else { return Self.workspaceNotCreated }
-            attached = attach(remote, from: tree, host: host, placement: RemotePlacement(store: store, workspace: workspace))
+            attached = attach(remote, from: tree, host: host,
+                              placement: RemotePlacement(store: store, workspace: workspace, recordsHistory: recordsHistory))
         }
         guard attached.ok, let parentID = attached.result?.id.flatMap(UUID.init(uuidString:)) else { return attached }
 

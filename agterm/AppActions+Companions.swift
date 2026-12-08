@@ -4,7 +4,8 @@ import Foundation
 /// CompanionDuplicating plans and creates Duplicate as Companion, which reads the panes' processes.
 @MainActor
 protocol CompanionDuplicating: AnyObject {
-    func duplicateCompanion(of id: UUID, in store: AppStore, select: Bool) -> Result<Session, CompanionDuplicateFailure>
+    func duplicateCompanion(of id: UUID, in store: AppStore, select: Bool,
+                            recordsHistory: Bool) -> Result<Session, CompanionDuplicateFailure>
 }
 
 /// CompanionDuplicateFailure is why Duplicate as Companion created nothing.
@@ -44,14 +45,14 @@ extension AppActions {
             return createRemoteCompanion(.duplicate, of: id, in: store, action: "Duplicate as Companion")
         }
         guard let companionDuplicator else { return }
-        switch companionDuplicator.duplicateCompanion(of: id, in: store, select: true) {
+        switch companionDuplicator.duplicateCompanion(of: id, in: store, select: true, recordsHistory: true) {
         case .failure(let failure):
             guard let remoteAttacher, let windowID = library.windowID(for: store) else {
                 return NotificationManager.shared.notifyCommandFailure(name: "Duplicate as Companion", detail: failure.message)
             }
             RemoteAttachHud(attacher: remoteAttacher, session: id.uuidString, window: windowID.uuidString,
                             action: "Duplicate as Companion").fail(failure.message)
-        case .success:
+        case .success(let copy):
             store.noteUserActivity()
             focusActiveSession()
         }
@@ -63,7 +64,7 @@ extension AppActions {
         guard let remoteAttacher, let windowID = library.windowID(for: store) else { return }
         let hud = RemoteAttachHud(attacher: remoteAttacher, session: id.uuidString, window: windowID.uuidString, action: action)
         Task {
-            let reply = await remoteAttacher.createRemoteCompanion(request, of: id, in: store, select: true) { hud.progress($0) }
+            let reply = await remoteAttacher.createRemoteCompanion(request, of: id, in: store, selection: .visit) { hud.progress($0) }
             if reply.ok {
                 hud.close()
                 store.noteUserActivity()

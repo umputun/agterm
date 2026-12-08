@@ -10,28 +10,40 @@ enum RemoteOrigin {
     case failed(String)
 }
 
+/// AttachSelection is what attaching a created row does to the selection: nothing, select it, or select it as a
+/// Back/Forward visit, which only a GUI action records.
+enum AttachSelection {
+    case unselected, selected, visit
+
+    init(select: Bool) { self = select ? .selected : .unselected }
+
+    var selects: Bool { self != .unselected }
+    var records: Bool { self == .visit }
+}
+
 /// RemoteAttaching is the part of the control server File ▸ Attach Remote drives. `AppActions` holds it
 /// weakly: the server already owns the actions.
 @MainActor
 protocol RemoteAttaching: AnyObject {
     func remoteTree(host: String?) async -> ControlResponse
     func remoteOrigin(host: String) async -> RemoteOrigin
-    func attachRemoteSession(host: String, session: String, window: String?) async -> ControlResponse
-    func attachRemoteGroup(host: String, session: String, window: String?) async -> ControlResponse
+    func attachRemoteSession(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse
+    func attachRemoteGroup(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse
     func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func closeHud(_ target: String?, window: String?) -> ControlResponse
     /// hudGeneration identifies the HUD now showing over `session`, nil when it shows none.
     func hudGeneration(session: String) -> Int?
-    func createRemoteCompanion(_ request: RemoteCompanionRequest, of rowID: UUID, in store: AppStore, select: Bool,
+    func createRemoteCompanion(_ request: RemoteCompanionRequest, of rowID: UUID, in store: AppStore, selection: AttachSelection,
                                progress: (String) -> Void) async -> ControlResponse
     func remoteSessionOrigin(host: String) async -> RemoteSessionOrigin
     func createRemoteSession(_ request: RemoteSessionCreate, origin: RemoteSessionCreate.Origin,
-                             destination: RemoteSessionDestination, progress: (String) -> Void) async -> ControlResponse
+                             destination: RemoteSessionDestination, recordsHistory: Bool,
+                             progress: (String) -> Void) async -> ControlResponse
     /// attachedRoute is how `request` runs on its row's origin when the row is attached from another host; nil otherwise.
     func attachedRoute(_ request: ControlRequest) -> RemoteRoute?
-    func runRemoteRoute(_ route: RemoteRoute) async -> ControlResponse
-    func reopenAttached(_ id: UUID, window: String?) async -> ControlResponse
-    func undoOriginClose(_ undo: AttachedUndo, window: String) async -> ControlResponse
+    func runRemoteRoute(_ route: RemoteRoute, recordsHistory: Bool) async -> ControlResponse
+    func reopenAttached(_ id: UUID, window: String?, recordsHistory: Bool) async -> ControlResponse
+    func undoOriginClose(_ undo: AttachedUndo, window: String, recordsHistory: Bool) async -> ControlResponse
 }
 
 extension ControlServer: RemoteAttaching {
@@ -54,7 +66,7 @@ extension AppActions {
         }
         hud.progress("asking \(origin.host)…")
         Task {
-            let reply = await remoteAttacher.runRemoteRoute(route)
+            let reply = await remoteAttacher.runRemoteRoute(route, recordsHistory: true)
             if reply.ok {
                 hud.close()
                 store.noteUserActivity()
@@ -167,7 +179,7 @@ extension AppActions {
                 origin = .mac(window: chosen.id)
             }
             let reply = await remoteAttacher.createRemoteSession(RemoteSessionCreate(host: host), origin: origin,
-                                                                 destination: destination) { hud.progress($0) }
+                                                                 destination: destination, recordsHistory: true) { hud.progress($0) }
             if reply.ok {
                 hud.close()
                 return
@@ -247,8 +259,10 @@ extension AppActions {
             // from that fresh read rather than the listing the picker showed
             let topLevel = sessions.first { $0.id == session }?.parent == nil
             let attached = topLevel
-                ? await remoteAttacher.attachRemoteGroup(host: destination, session: session, window: windowID.uuidString)
-                : await remoteAttacher.attachRemoteSession(host: destination, session: session, window: windowID.uuidString)
+                ? await remoteAttacher.attachRemoteGroup(host: destination, session: session, window: windowID.uuidString,
+                                                         recordsHistory: true)
+                : await remoteAttacher.attachRemoteSession(host: destination, session: session, window: windowID.uuidString,
+                                                           recordsHistory: true)
             if attached.ok {
                 hud.close()
                 return

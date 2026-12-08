@@ -676,6 +676,7 @@ final class RemoteAttachTests: XCTestCase {
         XCTAssertEqual(create.origin, .server)
         XCTAssertTrue(create.destination.store === store)
         XCTAssertEqual(create.destination.workspace, workspace)
+        XCTAssertTrue(create.recordsHistory)
     }
 
     func testANewRemoteSessionAsksForTheHostAndTheMacWindowAndKeepsTheWorkspaceItStartedIn() async throws {
@@ -753,6 +754,7 @@ private final class FakeAttacher: RemoteAttaching {
         let session: String
         let window: String?
         var group = false
+        var recordsHistory = true
     }
 
     enum Hud: Equatable {
@@ -780,17 +782,17 @@ private final class FakeAttacher: RemoteAttaching {
         return await withCheckedContinuation { trees.append($0) }
     }
 
-    func attachRemoteSession(host: String, session: String, window: String?) async -> ControlResponse {
-        attaches.append(Attach(host: host, session: session, window: window))
+    func attachRemoteSession(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse {
+        attaches.append(Attach(host: host, session: session, window: window, recordsHistory: recordsHistory))
         return attachResponse
     }
 
-    func attachRemoteGroup(host: String, session: String, window: String?) async -> ControlResponse {
-        attaches.append(Attach(host: host, session: session, window: window, group: true))
+    func attachRemoteGroup(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse {
+        attaches.append(Attach(host: host, session: session, window: window, group: true, recordsHistory: recordsHistory))
         return attachResponse
     }
 
-    func createRemoteCompanion(_: RemoteCompanionRequest, of _: UUID, in _: AppStore, select _: Bool,
+    func createRemoteCompanion(_: RemoteCompanionRequest, of _: UUID, in _: AppStore, selection _: AttachSelection,
                                progress _: (String) -> Void) async -> ControlResponse {
         ControlResponse(ok: false, error: "not scripted")
     }
@@ -799,6 +801,7 @@ private final class FakeAttacher: RemoteAttaching {
         let host: String
         let origin: RemoteSessionCreate.Origin
         let destination: RemoteSessionDestination
+        let recordsHistory: Bool
     }
 
     var sessionOrigin = RemoteSessionOrigin.server
@@ -812,8 +815,9 @@ private final class FakeAttacher: RemoteAttaching {
     }
 
     func createRemoteSession(_ request: RemoteSessionCreate, origin: RemoteSessionCreate.Origin,
-                             destination: RemoteSessionDestination, progress: (String) -> Void) async -> ControlResponse {
-        creates.append(Create(host: request.host, origin: origin, destination: destination))
+                             destination: RemoteSessionDestination, recordsHistory: Bool,
+                             progress: (String) -> Void) async -> ControlResponse {
+        creates.append(Create(host: request.host, origin: origin, destination: destination, recordsHistory: recordsHistory))
         progress("creating a session on \(request.host)…")
         return createResponse
     }
@@ -841,9 +845,11 @@ private final class FakeAttacher: RemoteAttaching {
 
     func attachedRoute(_: ControlRequest) -> RemoteRoute? { nil }
 
-    func runRemoteRoute(_: RemoteRoute) async -> ControlResponse { ControlResponse(ok: false) }
-    func reopenAttached(_: UUID, window _: String?) async -> ControlResponse { ControlResponse(ok: false) }
-    func undoOriginClose(_: AttachedUndo, window _: String) async -> ControlResponse { ControlResponse(ok: false) }
+    func runRemoteRoute(_: RemoteRoute, recordsHistory _: Bool) async -> ControlResponse { ControlResponse(ok: false) }
+    func reopenAttached(_: UUID, window _: String?, recordsHistory _: Bool) async -> ControlResponse { ControlResponse(ok: false) }
+    func undoOriginClose(_: AttachedUndo, window _: String, recordsHistory _: Bool) async -> ControlResponse {
+        ControlResponse(ok: false)
+    }
 
     func answerTree(_ response: ControlResponse, call: Int = 0) {
         trees[call].resume(returning: response)

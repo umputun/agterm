@@ -6,7 +6,7 @@ import Observation
 /// only the sessions needing attention — status `blocked` or `completed`, plus `active` under
 /// `AppStore.attentionIncludesActive`. `position` jumps to a 1-based place in that list and never wraps.
 public enum SessionNavigation: Sendable, Hashable {
-    case next, previous, first, last, nextAttention, previousAttention
+    case next, previous, first, last, nextAttention, previousAttention, back, forward
     case position(Int)
 }
 
@@ -26,6 +26,8 @@ extension SessionNavigation {
         case "last": self = .last
         case "next-attention": self = .nextAttention
         case "prev-attention", "previous-attention": self = .previousAttention
+        case "back": self = .back
+        case "forward": self = .forward
         default: return nil
         }
     }
@@ -140,6 +142,8 @@ public final class AppStore {
     /// previous). `@ObservationIgnored`, read imperatively; persisted so the order survives a relaunch.
     @ObservationIgnored public internal(set) var sessionRecency = RecencyStack<UUID>()
 
+    /// The window's Back/Forward history; in memory only, and observed so the menu and buttons follow it.
+    public internal(set) var navigationHistory = NavigationHistory()
     /// The latest undoable session/workspace close; the hidden items live in `pendingCloseRecords`, this
     /// observed summary is the host-free state the app target presents.
     public var pendingCloseSummary: PendingCloseSummary?
@@ -329,10 +333,10 @@ public final class AppStore {
     /// somewhere else is what made `workspace.select --target <empty>` a lie. Nil for an unknown id or the root,
     /// which is not a workspace. Backs `workspace.select` and `navigateWorkspace`.
     @discardableResult
-    public func selectWorkspace(_ workspaceID: UUID) -> WorkspaceStep? {
+    public func selectWorkspace(_ workspaceID: UUID, recordsHistory: Bool = true) -> WorkspaceStep? {
         guard let workspace = namedWorkspaceIndex(of: workspaceID).map({ workspaces[$0] }) else { return nil }
         if let first = workspace.sessions.first {
-            let indicator = selectSession(first.id)
+            let indicator = selectSession(first.id, recordsHistory: recordsHistory)
             freshWorkspaceID = nil
             return WorkspaceStep(workspaceID: workspaceID, indicator: indicator)
         }
@@ -420,7 +424,7 @@ public final class AppStore {
                            name: String? = nil, wait: Bool = false, at index: Int? = nil, select: Bool = true,
                            remoteHost: String? = nil, remoteSessionID: String? = nil, tint: SidebarTint? = nil,
                            parentID: UUID? = nil,
-                           content: SessionContent = .terminal) -> Session? {
+                           content: SessionContent = .terminal, recordsHistory: Bool = true) -> Session? {
         guard let wsIndex = workspaces.firstIndex(where: { $0.id == workspaceID }) else { return nil }
         // both reach a custom command's expansion — cwd through initialCwd, name through customName — so
         // both are sanitized here. See TerminalText.
@@ -442,6 +446,7 @@ public final class AppStore {
         // ahead of the selection, so a consumer hears of the session before it hears it was selected
         emitSessionCreated(session, workspace: workspaceID)
         if select {
+            if recordsHistory { navigationHistory.record(to: session.id, from: selectedSessionID) }
             selectedSessionID = session.id
             disableFocusIfSelectionOutsideSet(session.id) // a control-driven add into another workspace must reveal it
             recordRecency()
@@ -457,10 +462,12 @@ public final class AppStore {
     /// it, so it resets to idle on BOTH the session moved to and the one moved from; a non-`autoReset` one
     /// (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane.
     @discardableResult
-    public func selectSession(_ sessionID: UUID?, sidebarSelection selectionIDs: [UUID]? = nil) -> AgentIndicator? {
+    public func selectSession(_ sessionID: UUID?, sidebarSelection selectionIDs: [UUID]? = nil,
+                              recordsHistory: Bool = true) -> AgentIndicator? {
         if let sessionID, session(withID: sessionID) == nil { return nil }
         let destinationIndicator = sessionID.flatMap { session(withID: $0)?.agentIndicator }
         let previous = selectedSessionID
+        if recordsHistory, let sessionID { navigationHistory.record(to: sessionID, from: previous) }
         selectedSessionID = sessionID
         if let selectionIDs {
             setSidebarSelection(selectionIDs)
@@ -539,6 +546,7 @@ public final class AppStore {
         removed.discardInfo()
         WatermarkStorage.removeAllRenderedText(sessionID: sessionID) // drop any rendered .text PNG; the session is gone
         sessionRecency.remove(sessionID)
+        pruneHistory([sessionID])
         if wasActive {
             selectedSessionID = closeReselectionTarget(after: location, removing: sessionID)
             replaceSidebarSelection(with: selectedSessionID)
@@ -584,6 +592,7 @@ public final class AppStore {
             WatermarkStorage.removeAllRenderedText(sessionID: session.id) // drop any rendered .text PNG; the session is gone
             sessionRecency.remove(session.id)
         }
+        pruneHistory(workspace.sessions.map(\.id))
         dropFocusMember(workspaceID) // a marked root is gone; the filter goes with the last member
         workspaces.remove(at: index)
         forgetFreshWorkspace(workspaceID)
@@ -633,11 +642,12 @@ public final class AppStore {
     /// focus filter is applied, else all). `next`/`previous` move one and WRAP WITHIN that set, never leaking
     /// across the filter; `first`/`last` jump to its ends; with no/invalid selection `next`/`previous` land
     /// on the first session; `position` selects that place or no-ops past the end (`navigationError`
-    /// says why). No-op on an empty list. Routes through `selectSession`, inheriting recency,
+    /// says why); `back`/`forward` step through `navigationHistory`. No-op on an empty list.
+    /// Routes through `selectSession`, inheriting recency,
     /// badge clearing, persistence and workspace derivation. Targets are always in-set, so nav never triggers
     /// `disableFocusIfSelectionOutsideSet` — that stays the safety net for an explicit cross-set select.
     @discardableResult
-    public func navigateSession(_ direction: SessionNavigation) -> AgentIndicator? {
+    public func navigateSession(_ direction: SessionNavigation, recordsHistory: Bool = true) -> AgentIndicator? {
         let sessions = navigableSessions
         let ids = sessions.map(\.id)
         guard let first = ids.first, let last = ids.last else { return nil }
@@ -658,8 +668,10 @@ public final class AppStore {
         case .position(let position):
             guard ids.indices.contains(position - 1) else { return nil }
             target = ids[position - 1]
+        case .back, .forward:
+            return navigateHistory(forward: direction == .forward)
         }
-        return selectSession(target)
+        return selectSession(target, recordsHistory: recordsHistory)
     }
 
     /// The error for a `position` past the end of `navigableSessions`; nil for any other direction.
@@ -676,7 +688,7 @@ public final class AppStore {
     /// silently rewrite where a keystroke lands. Nil with nowhere to step, which `canStepWorkspaces`
     /// decides. Backs `next_workspace`/`previous_workspace` and `workspace.go`.
     @discardableResult
-    public func navigateWorkspace(_ direction: WorkspaceNavigation) -> WorkspaceStep? {
+    public func navigateWorkspace(_ direction: WorkspaceNavigation, recordsHistory: Bool = true) -> WorkspaceStep? {
         guard canStepWorkspaces else { return nil }
         let ids = visibleWorkspaces.filter { !$0.isRoot }.map(\.id)
         let target: UUID
@@ -688,7 +700,7 @@ public final class AppStore {
             // keystroke enters the set rather than no-opping, mirroring `navigateSession`'s fallback.
             target = direction == .next ? ids[0] : ids[ids.count - 1]
         }
-        return selectWorkspace(target)
+        return selectWorkspace(target, recordsHistory: recordsHistory)
     }
 
     /// The next/previous session needing attention (`blocked`/`completed`, plus `active` under

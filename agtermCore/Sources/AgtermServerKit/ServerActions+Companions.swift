@@ -32,7 +32,8 @@ extension ServerActions {
                 }
             }
             guard case .success(let copy) = store.duplicateAsCompanion(of: source.id, left: left, right: right, axis: source.splitAxis,
-                                                                       ratio: source.splitRatio, select: false) else {
+                                                                       ratio: source.splitRatio, select: false,
+                                                                       recordsHistory: false) else {
                 return ControlResponse(ok: false, error: "could not create companion")
             }
             if let refusal = startCopy(copy) { return ControlResponse(ok: false, error: refusal) }
@@ -128,7 +129,7 @@ extension ServerActions {
     public func convertToCompanion(_ target: String?, window: String?) -> ControlResponse {
         withSession(target, window: window) { session in
             let selected = store.selectedSessionID
-            switch store.convertToCompanion(session.id) {
+            switch store.convertToCompanion(session.id, recordsHistory: false) {
             case .failure(let refusal):
                 return ControlResponse(ok: false, error: refusal.message)
             case .success(let parent):

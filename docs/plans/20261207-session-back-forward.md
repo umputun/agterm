@@ -151,27 +151,30 @@
   select/go store paths, plus any other site the audit finds
 - Modify: app-side control callers: `ControlServer+SessionActions.swift`, `ControlServer+WorkspaceCommands.swift`,
   `ControlServer+SurfaceIO.swift`, `ControlServer+RemoteActions.swift`, `ControlServer+AttachedForward.swift`
-- Modify: `agtermCore/Tests/agtermCoreTests/AppStoreTests.swift`
+- Create: `agtermCore/Sources/agtermCore/AppStore+NavigationHistory.swift`,
+  `agtermCore/Tests/agtermCoreTests/AppStoreNavigationHistoryTests.swift` (store tests; `AppStoreTests.swift` is near its limit)
 
-- [ ] add `NavigationHistory` with `record(to:from:)`, truncate, cap, back/forward
+- [x] add `NavigationHistory` with `record(to:from:)`, truncate, cap, back/forward
       target search that skips ids outside a valid set, index move and id removal
-- [ ] add `back`/`forward` to `SessionNavigation` and its wire init; handle them in `navigateSession` using
+- [x] add `back`/`forward` to `SessionNavigation` and its wire init; handle them in `navigateSession` using
       `navigableSessions` as the valid set; return nil without selecting when no target exists
-- [ ] add `recordsHistory` to `selectSession` and to the shared paths that select on a caller's behalf
+- [x] add `recordsHistory` to `selectSession` and to the shared paths that select on a caller's behalf
       (remote catalog `selectWhenShown` immediate and deferred, workspace select/go, Recent Closed reopen,
       undo), recording the direct `selectedSessionID` writes of a GUI reopen/undo
-- [ ] creation records at `addSession(select:)`; GUI paths keep the default and control paths pass `false`:
+- [x] creation records at `addSession(select:)`; GUI paths keep the default and control paths pass `false`:
       `AppActions` New Session, Open Directory and Duplicate, the workspace row menu and "+" helper in
       `WorkspaceSidebar+ContextMenu`, New Companion and Duplicate as Companion (`AppActions+Companions`,
       `AppStore+Companions`), an attached row's companion attach (`ControlServer+RemoteCompanions`,
       `ControlServer+Zmx`, recording in the store resolved after SSH), and remote-window creation through
       `selectWhenShown`
-- [ ] prune history in `removeSession`, `removeWorkspace` and at the start of every pending close
-- [ ] audit every `selectSession` caller and every direct `selectedSessionID` write, classify each by its
+- [x] prune history in `removeSession`, `removeWorkspace` and at the start of every pending close
+- [x] audit every `selectSession` caller and every direct `selectedSessionID` write, classify each by its
       initiating action, and list the classification in the commit message
-- [ ] check the `agterm-linux` fork (clone to `/tmp`, `fork:true` search) for exhaustive switches over
+- [x] check the `agterm-linux` fork (clone to `/tmp`, `fork:true` search) for exhaustive switches over
       `SessionNavigation`; note the result in this plan
-- [ ] tests: `NavigationHistoryTests` (record appends from and to, reselecting the current session is a
+      - result: the fork has no switch over `SessionNavigation`; its `Palette.swift` `paletteRun` switch over
+        `PaletteCommand` has no `default`, so Task 3's new palette commands need a fork follow-up there
+- [x] tests: `NavigationHistoryTests` (record appends from and to, reselecting the current session is a
       no-op, from equal to the cursor entry is not duplicated, truncation after back, cap trim, Back and
       Forward both skip the current id and unreachable entries, removal before/at/after index); store tests
       (user select records, an automatic select alone records nothing, restore A then click B then Back
@@ -183,7 +186,7 @@
       session and a session hidden by flagged view without widening, a soft close then undo of the same id
       gets a fresh entry only, GUI reopen records both rebuilt and live, back/forward still push Ctrl-Tab
       recency)
-- [ ] run `swift test --filter NavigationHistoryTests` and the touched `AppStoreTests` - must pass
+- [x] run `swift test --filter NavigationHistoryTests` and the touched `AppStoreTests` - must pass
 
 ### Task 2: Control API and CLI
 

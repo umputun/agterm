@@ -20,7 +20,7 @@ extension ControlServer {
     /// reopenAttached shows an attached row's session here again: attached anew while its origin still lists it,
     /// otherwise after the origin reopens its own entry for it. The entry leaves only once every session is attached,
     /// so an unreachable origin, a refusal or a partial attach keeps it for another try.
-    func reopenAttached(_ id: UUID, window: String?) async -> ControlResponse {
+    func reopenAttached(_ id: UUID, window: String?, recordsHistory: Bool = false) async -> ControlResponse {
         guard let item = library.remoteRecentClosedItems.first(where: { $0.id == id }) else {
             return ControlResponse(ok: false, error: "no recent item \(id.uuidString)")
         }
@@ -43,18 +43,26 @@ extension ControlServer {
             case .reopened(let reopened): sessions = reopened
             }
         }
-        return await reattach(sessions, item: item, window: pinned)
+        return await reattach(sessions, item: item, window: pinned, recordsHistory: recordsHistory)
     }
 
     /// undoOriginClose undoes a terminate of attached rows on their origin, then attaches the sessions it brought back
-    /// into `window`. An origin past its grace refuses, and the rows stay in Recent Closed.
-    func undoOriginClose(_ undo: AttachedUndo, window: String) async -> ControlResponse {
+    /// into `window`. An origin past its grace refuses, and the rows stay in Recent Closed. With `recordsHistory` only
+    /// the last session this Mac attaches again is selected, as the action's one Back/Forward visit; the origin's
+    /// receipt also names group members never attached here, which have no entry and are skipped.
+    func undoOriginClose(_ undo: AttachedUndo, window: String, recordsHistory: Bool = false) async -> ControlResponse {
         let reply = await originCommand(undo.host, ["session", "undo", "--target", undo.undoID])
         guard reply.ok else { return reply }
+        let entry = { (session: String) in
+            self.library.remoteRecentClosedItems.first { $0.host == undo.host && $0.originSessionID == session }
+        }
+        let lastAttached = undo.sessions.last { entry($0) != nil }
         var last = reply
         for session in undo.sessions {
-            guard let item = library.remoteRecentClosedItems.first(where: { $0.host == undo.host && $0.originSessionID == session }) else { continue }
-            last = await reattach([session], item: item, window: window)
+            guard let item = entry(session) else { continue }
+            let visit = session == lastAttached
+            last = await reattach([session], item: item, window: window, select: !recordsHistory || visit,
+                                  recordsHistory: recordsHistory && visit)
             guard last.ok else { return last }
         }
         return last
@@ -84,8 +92,10 @@ extension ControlServer {
     }
 
     /// reattach attaches `sessions` from the entry's origin, parent first, once the origin lists them all, then puts
-    /// the entry's own row back in its workspace when this window still has it.
-    private func reattach(_ sessions: [String], item: RemoteRecentClosedItem, window: String?) async -> ControlResponse {
+    /// the entry's own row back in its workspace when this window still has it. `select` and `recordsHistory` apply to
+    /// the entry's own session; a row brought along selects only when nothing records.
+    private func reattach(_ sessions: [String], item: RemoteRecentClosedItem, window: String?, select: Bool = true,
+                          recordsHistory: Bool) async -> ControlResponse {
         let host = item.host
         let deadline = Date().addingTimeInterval(Self.originReopenBudget)
         var tree: ControlRemoteTree
@@ -114,7 +124,10 @@ extension ControlServer {
             }
             let target = destination(for: session, tree: tree, host: host) ?? window
             let root = session == item.originSessionID ? rootPlacement(item, window: target) : nil
-            let reply = await attachRemoteSession(host: host, session: session, window: root?.window ?? target, workspace: root?.workspace)
+            let own = session == item.originSessionID
+            let reply = await attachRemoteSession(host: host, session: session, window: root?.window ?? target, workspace: root?.workspace,
+                                                  select: own ? select : select && !recordsHistory,
+                                                  recordsHistory: own && recordsHistory)
             guard reply.ok else { return reply }
             if session == item.originSessionID {
                 shown = reply.result?.id.flatMap(UUID.init(uuidString:)) ?? shownRow(session, host: host)

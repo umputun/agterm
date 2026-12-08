@@ -137,7 +137,8 @@ private final class RefusingDuplicator: CompanionDuplicating {
     static let reason = "right pane: the foreground program cannot be copied; nothing was created"
     private(set) var requests: [UUID] = []
 
-    func duplicateCompanion(of id: UUID, in _: AppStore, select _: Bool) -> Result<Session, CompanionDuplicateFailure> {
+    func duplicateCompanion(of id: UUID, in _: AppStore, select _: Bool,
+                            recordsHistory _: Bool) -> Result<Session, CompanionDuplicateFailure> {
         requests.append(id)
         return .failure(CompanionDuplicateFailure(message: Self.reason))
     }
@@ -155,15 +156,15 @@ private final class HudRecorder: RemoteAttaching {
     func remoteTree(host _: String?) async -> ControlResponse { ControlResponse(ok: false, error: "not scripted") }
     func remoteOrigin(host _: String) async -> RemoteOrigin { .unanswered }
 
-    func attachRemoteSession(host _: String, session _: String, window _: String?) async -> ControlResponse {
+    func attachRemoteSession(host _: String, session _: String, window _: String?, recordsHistory _: Bool) async -> ControlResponse {
         ControlResponse(ok: false, error: "not scripted")
     }
 
-    func attachRemoteGroup(host _: String, session _: String, window _: String?) async -> ControlResponse {
+    func attachRemoteGroup(host _: String, session _: String, window _: String?, recordsHistory _: Bool) async -> ControlResponse {
         ControlResponse(ok: false, error: "not scripted")
     }
 
-    func createRemoteCompanion(_: RemoteCompanionRequest, of _: UUID, in _: AppStore, select _: Bool,
+    func createRemoteCompanion(_: RemoteCompanionRequest, of _: UUID, in _: AppStore, selection _: AttachSelection,
                                progress _: (String) -> Void) async -> ControlResponse {
         ControlResponse(ok: false, error: "not scripted")
     }
@@ -171,7 +172,7 @@ private final class HudRecorder: RemoteAttaching {
     func remoteSessionOrigin(host _: String) async -> RemoteSessionOrigin { .failed("not scripted") }
 
     func createRemoteSession(_: RemoteSessionCreate, origin _: RemoteSessionCreate.Origin, destination _: RemoteSessionDestination,
-                             progress _: (String) -> Void) async -> ControlResponse {
+                             recordsHistory _: Bool, progress _: (String) -> Void) async -> ControlResponse {
         ControlResponse(ok: false, error: "not scripted")
     }
 
@@ -184,7 +185,9 @@ private final class HudRecorder: RemoteAttaching {
 
     func hudGeneration(session _: String) -> Int? { opened.isEmpty ? nil : opened.count }
     func attachedRoute(_: ControlRequest) -> RemoteRoute? { nil }
-    func runRemoteRoute(_: RemoteRoute) async -> ControlResponse { ControlResponse(ok: false) }
-    func reopenAttached(_: UUID, window _: String?) async -> ControlResponse { ControlResponse(ok: false) }
-    func undoOriginClose(_: AttachedUndo, window _: String) async -> ControlResponse { ControlResponse(ok: false) }
+    func runRemoteRoute(_: RemoteRoute, recordsHistory _: Bool) async -> ControlResponse { ControlResponse(ok: false) }
+    func reopenAttached(_: UUID, window _: String?, recordsHistory _: Bool) async -> ControlResponse { ControlResponse(ok: false) }
+    func undoOriginClose(_: AttachedUndo, window _: String, recordsHistory _: Bool) async -> ControlResponse {
+        ControlResponse(ok: false)
+    }
 }
