@@ -303,7 +303,8 @@ paths:
   returns to the last recorded visit. Recording is opt-out at the mutation seam (`recordsHistory` on
   `selectSession`, `addSession(select:)` and the reopen/undo rebuilds), defaulting on; every control caller
   passes false, as do auto-follow and the store's own reselections, so an agent's selects never add steps.
-  GUI create, reopen and undo record once from the selection they replace, including in a remote window.
+  GUI create, reopen and undo record once from the selection they replace; in a remote window only create does,
+  since its reopen and undo never select.
   The step itself selects without recording and moves the cursor, through `navigatePlain`; closes prune.
   `PaletteContext.canGoBack`/`canGoForward` are the enablement terms, and `session.go --to back|forward` the
   control twin.

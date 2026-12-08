@@ -155,6 +155,8 @@ struct KeymapFormatterTests {
             next_attention_session      ctrl+opt+down
             first_session               -
             last_session                -
+            session_back                cmd+[
+            session_forward             cmd+]
             quick_terminal              ctrl+`
             session_palette             ctrl+p
             command_palette             ctrl+shift+p

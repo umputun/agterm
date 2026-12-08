@@ -52,7 +52,7 @@ extension AppActions {
             }
             RemoteAttachHud(attacher: remoteAttacher, session: id.uuidString, window: windowID.uuidString,
                             action: "Duplicate as Companion").fail(failure.message)
-        case .success(let copy):
+        case .success:
             store.noteUserActivity()
             focusActiveSession()
         }

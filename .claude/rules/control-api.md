@@ -486,8 +486,10 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   renders even in every toolbar mode. Only a drag captures the live divider; `session.resize`, the
   double-click reset and the first-layout seed set the value directly. A shown split therefore always
   reports a ratio, so absence means no split or one never shown, never "at the default".
-- `session.go --to next|prev|first|last|next-attention|prev-attention|N` operates on current selection in
+- `session.go --to next|prev|first|last|next-attention|prev-attention|back|forward|N` operates on current selection in
   the placement store, wraps within filtered scope, and returns selected ID. It has no target.
+  `back`/`forward` step the window's `navigationHistory` instead, never wrap, and answer `AppStore.navigationError`'s
+  no-target text at either end; [[menu-actions]] owns what records.
   `N` is a 1-based place in `navigableSessions`, so a collapsed workspace's sessions count; past the end
   is `AppStore.navigationError`, never a wrap. The
   attention steps include `active` while the window's `attentionIncludesActive` tree field is true.
