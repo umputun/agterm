@@ -1435,6 +1435,30 @@ struct KeymapTests {
         #expect(keymap.commands.first?.shortcut == "")
     }
 
+    @Test func existingCmdBracketBuiltinBindingsAreNotBrokenBySessionHistoryDefaults() {
+        let (keymap, diagnostics) = parseKeymap("map cmd+[ focus_left_pane\nmap cmd+] focus_right_pane")
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.equivalent(for: .focusLeftPane) == Chord(mods: [.command], key: "["))
+        #expect(keymap.equivalent(for: .focusRightPane) == Chord(mods: [.command], key: "]"))
+        #expect(keymap.equivalent(for: .sessionBack) == nil)
+        #expect(keymap.equivalent(for: .sessionForward) == nil)
+        #expect(keymap.builtinUnbound.isSuperset(of: [.sessionBack, .sessionForward]))
+    }
+
+    @Test func existingCmdBracketCustomCommandsAreNotBrokenBySessionHistoryDefaults() {
+        let (keymap, diagnostics) = parseKeymap("command \"Prev\" cmd+[ echo prev\ncommand \"Next\" cmd+] echo next")
+        #expect(diagnostics.isEmpty)
+        #expect(keymap.commands.map(\.shortcut) == ["cmd+[", "cmd+]"])
+        #expect(keymap.equivalent(for: .sessionBack) == nil)
+        #expect(keymap.equivalent(for: .sessionForward) == nil)
+    }
+
+    @Test func anExplicitSessionBackMapKeepsTheChordOverAnOldCommandOnIt() {
+        let (keymap, _) = parseKeymap("map cmd+[ session_back\ncommand \"Old binding\" cmd+[ echo ok")
+        #expect(keymap.equivalent(for: .sessionBack) == Chord(mods: [.command], key: "["))
+        #expect(keymap.commands.first?.shortcut == "")
+    }
+
     @Test func toggleOverlayShipsOnCmdShiftJAndCanBeRemapped() {
         #expect(parseKeymap("").keymap.equivalent(for: .toggleOverlay) == Chord(mods: [.command, .shift], key: "j"))
 

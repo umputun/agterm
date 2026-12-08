@@ -479,8 +479,9 @@ public final class RemoteCatalogActions {
     /// send runs a prepared operation on the server and answers with the server's reply, the created ids and errors
     /// included. It is refused, sending nothing, while the window is not connected or the same action on the same row
     /// is still pending. `selectingCreated` selects the row it created once the window shows it, unless the selection
-    /// moved after the operation was asked for.
-    public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false) async -> ControlResponse {
+    /// moved after the operation was asked for; `recordsHistory` says whether that select is a user move.
+    public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false,
+                     recordsHistory: Bool = true) async -> ControlResponse {
         let operation = prepared.operation
         guard !stopped, mirror.state == .connected else { return ControlResponse(ok: false, error: "\(host) is not connected") }
         if entries.values.contains(where: { $0.operation.key == operation.key && $0.holdsRepeat }) {
@@ -514,7 +515,7 @@ public final class RemoteCatalogActions {
             settle(opID, reply.result?.receipt)
             if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit) }
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
-                mirror.selectWhenShown(id, from: prepared.selection)
+                mirror.selectWhenShown(id, from: prepared.selection, recordsHistory: recordsHistory)
             }
             if case .newWorkspace(_, true, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.collapseWhenShown(id)

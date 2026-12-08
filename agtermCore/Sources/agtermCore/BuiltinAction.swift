@@ -24,6 +24,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
     case previousSession = "previous_session", nextSession = "next_session"
     case previousAttentionSession = "previous_attention_session", nextAttentionSession = "next_attention_session"
     case firstSession = "first_session", lastSession = "last_session"
+    case sessionBack = "session_back", sessionForward = "session_forward"
     case quickTerminal = "quick_terminal", sessionPalette = "session_palette", commandPalette = "command_palette"
     case customCommandPalette = "custom_command_palette", showAttention = "show_attention"
     case dashboard = "dashboard"
@@ -71,6 +72,8 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .nextSession: return Chord(mods: [.command, .option], key: "down")
         case .previousAttentionSession: return Chord(mods: [.control, .option], key: "up")
         case .nextAttentionSession: return Chord(mods: [.control, .option], key: "down")
+        case .sessionBack: return Chord(mods: [.command], key: "[")
+        case .sessionForward: return Chord(mods: [.command], key: "]")
         case .renameWindow, .deleteWindow, .renameWorkspace, .deleteWorkspace, .renameSession, .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion,
              .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,

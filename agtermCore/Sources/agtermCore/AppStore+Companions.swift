@@ -76,11 +76,12 @@ extension AppStore {
     #if !os(iOS)
     /// addCompanion creates a companion after the parent's last one; a companion target means its parent.
     @discardableResult
-    public func addCompanion(to targetID: UUID, options: CompanionOptions = CompanionOptions()) -> Result<Session, CompanionRefusal> {
+    public func addCompanion(to targetID: UUID, options: CompanionOptions = CompanionOptions(),
+                             recordsHistory: Bool = true) -> Result<Session, CompanionRefusal> {
         companionSlot(for: targetID, cwd: options.cwd).flatMap { slot in
             addSession(toWorkspace: slot.workspace, cwd: slot.cwd, command: options.command, name: options.name,
                        wait: options.wait, at: slot.index, select: options.select, tint: options.tint,
-                       parentID: slot.parent).map(Result.success) ?? .failure(.noSuchSession)
+                       parentID: slot.parent, recordsHistory: recordsHistory).map(Result.success) ?? .failure(.noSuchSession)
         }
     }
     #endif
@@ -88,7 +89,7 @@ extension AppStore {
     /// convertToCompanion nests a local top-level session and its companions under a fresh session opened in its
     /// slot and focused cwd, then selects the converted session. Returns the fresh parent.
     @discardableResult
-    public func convertToCompanion(_ id: UUID) -> Result<Session, ConvertRefusal> {
+    public func convertToCompanion(_ id: UUID, recordsHistory: Bool = true) -> Result<Session, ConvertRefusal> {
         guard let session = session(withID: id), let location = location(ofSession: id) else { return .failure(.noSuchSession) }
         guard session.parentID == nil else { return .failure(.alreadyCompanion) }
         guard session.remoteHost == nil else { return .failure(.remoteSession) }
@@ -97,7 +98,7 @@ extension AppStore {
         guard let parent = addSession(toWorkspace: workspaces[location.workspaceIndex].id, cwd: session.focusedCwd,
                                       at: location.sessionIndex, select: false) else { return .failure(.noSuchSession) }
         group.forEach { $0.parentID = parent.id }
-        if selectedSessionID != id { selectSession(id) }
+        if selectedSessionID != id { selectSession(id, recordsHistory: recordsHistory) }
         scheduleTreeChanged()
         save()
         return .success(parent)
@@ -132,7 +133,7 @@ extension AppStore {
         for session in workspaces.flatMap(\.sessions) where session.parentID == parentID {
             session.parentID = session.id == targetID ? nil : targetID
         }
-        if selectedSessionID != selected { selectSession(selected) }
+        if selectedSessionID != selected { selectSession(selected, recordsHistory: false) }
         scheduleTreeChanged()
         save()
     }
@@ -166,8 +167,9 @@ extension AppStore {
 
     private func addPage(_ overlay: HtmlOverlay, in slot: SessionSlot, name: String?, select: Bool,
                          backgroundColor: String?) -> Result<Session, CompanionRefusal> {
+        // only control creates page rows
         guard let page = addSession(toWorkspace: slot.workspace, cwd: slot.cwd, name: name, at: slot.index, select: select,
-                                    parentID: slot.parent, content: .page) else {
+                                    parentID: slot.parent, content: .page, recordsHistory: false) else {
             return .failure(.noSuchSession)
         }
         if let failure = openHtmlOverlay(page.id, pane: nil, overlay: overlay, sizePercent: nil,
@@ -186,11 +188,11 @@ extension AppStore {
     @discardableResult
     public func duplicateAsCompanion(of sourceID: UUID, left: DuplicateReplay.Plan, right: DuplicateReplay.Plan?,
                                      axis: SplitAxis = .leftRight, ratio: Double? = nil,
-                                     select: Bool = true) -> Result<Session, CompanionRefusal> {
+                                     select: Bool = true, recordsHistory: Bool = true) -> Result<Session, CompanionRefusal> {
         companionSlot(for: sourceID, cwd: left.workingDirectory).flatMap { slot in
             guard let source = session(withID: sourceID),
                   let copy = addSession(toWorkspace: slot.workspace, cwd: slot.cwd, at: slot.index,
-                                        select: select, parentID: slot.parent) else {
+                                        select: select, parentID: slot.parent, recordsHistory: recordsHistory) else {
                 return .failure(.noSuchSession)
             }
             if let right {

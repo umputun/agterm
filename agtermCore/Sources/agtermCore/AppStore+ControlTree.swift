@@ -153,7 +153,9 @@ extension AppStore {
                            pickPending: pickPending(), askPending: askPending(), app: app, liveReset: liveReset,
                            indexUnsaved: indexUnsaved ? true : nil, snapshotUnsaved: snapshotUnsaved ? true : nil,
                            linkOpenMode: linkOpenMode?.rawValue,
-                           sidebarDensity: sidebarDensity?.rawValue)
+                           sidebarDensity: sidebarDensity?.rawValue,
+                           canGoBack: headless ? nil : canNavigateHistory(.back),
+                           canGoForward: headless ? nil : canNavigateHistory(.forward))
     }
 
     /// The tree's `paneOverlays`: the panes covered by their own overlay, omitted when neither is.

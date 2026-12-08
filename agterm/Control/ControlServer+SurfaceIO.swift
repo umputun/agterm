@@ -510,7 +510,7 @@ extension ControlServer {
         // open/needle/navigate need the bar + highlights visible, so select the target (which also realizes
         // a never-shown surface). The OPEN uses the search target — a covering scratch wins, mirroring
         // `AppActions.searchTarget()`, else the focused pane; the factory pins it as `searchSurface`.
-        store.selectSession(id)
+        store.selectSession(id, recordsHistory: false)
         // `onScreenSurface` is the shared pane-vs-scratch resolution, also used by `session.text`.
         var openSurface = session.onScreenSurface as? GhosttySurfaceView
         if openSurface == nil {
@@ -652,7 +652,7 @@ extension ControlServer {
         if let surface = store.session(withID: id)?.surface as? GhosttySurfaceView, surface.injectAsUserInput(text: text) {
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
-        if select { store.selectSession(id) }
+        if select { store.selectSession(id, recordsHistory: false) }
         // a queued pane is granted now, so the poll waits only for libghostty, never for the pane's turn.
         (store.session(withID: id)?.surface as? GhosttySurfaceView)?.expediteSpawn()
         for _ in 0..<12 {

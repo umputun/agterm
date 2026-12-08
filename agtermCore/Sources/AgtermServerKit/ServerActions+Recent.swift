@@ -43,7 +43,7 @@ extension ServerActions {
     public func undoClose(_ undoID: String) -> ControlResponse {
         guard let id = UUID(uuidString: undoID) else { return ControlResponse(ok: false, error: "invalid undo id: \(undoID)") }
         let history = recentClosed?.load() ?? []
-        guard store.undoPendingClose(id) else { return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable) }
+        guard store.undoPendingClose(id, recordsHistory: false) else { return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable) }
         guard isDurable(keeping: history) else { return ControlResponse(ok: false, error: Self.notSaved) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
     }
@@ -133,7 +133,7 @@ extension ServerActions {
             if let refusal = reopenRecent(parentItem.id, into: &reopen) { return refusal }
         }
         let before = Set(store.workspaces.flatMap(\.sessions).map(\.id))
-        guard store.restoreRecentClosed(item) else { return ControlResponse(ok: false, error: "could not reopen \(id.uuidString)") }
+        guard store.restoreRecentClosed(item, recordsHistory: false) else { return ControlResponse(ok: false, error: "could not reopen \(id.uuidString)") }
         reopen.entries.append(id)
         let rebuilt = store.workspaces.flatMap(\.sessions).filter { !before.contains($0.id) && $0.daemonBackedPanes.isEmpty }
         reopen.rebuilt += rebuilt.map(\.id)

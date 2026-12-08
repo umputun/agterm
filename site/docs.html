@@ -669,7 +669,7 @@ agtermctl session overlay open --html report.html --page</code></pre>
 <h3 id="terminals-quick">Quick terminal</h3>
 <p>One throwaway shell for the whole app, tied to no session or window.</p>
 <ul>
-<li>It appears in a floating panel on the screen and Space you are on, in the active session's directory, sized to 90% of that screen up to a comfortable maximum. <strong>Settings ▸ Interface</strong> can make the size a plain share of the screen instead, worth doing on a large display where the built-in maximum is the smaller of the two.</li>
+<li>It appears in a floating panel on the screen and Space you are on, in the active session's directory, sized to 90% of that screen up to a comfortable maximum. <strong>Settings ▸ General ▸ Quick terminal size</strong> can make the size a plain share of the screen instead, worth doing on a large display where the built-in maximum is the smaller of the two.</li>
 <li>Bind <code>global-hotkey</code> in <code>keymap.conf</code> to summon agterm with it from any app.</li>
 <li>Press the key again or click away to dismiss it; its shell stays alive. A panel opened by <code>agtermctl quick show</code> stays put on click-away, so a script can drive it.</li>
 <li>It is not restored across launches.</li>
@@ -774,6 +774,10 @@ agtermctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-siz
 <td>previous, next session that needs attention</td>
 </tr>
 <tr>
+<td>⌘[ ⌘]</td>
+<td>back, forward through the sessions you visited</td>
+</tr>
+<tr>
 <td>Ctrl-Tab</td>
 <td>recent-session switcher</td>
 </tr>
@@ -787,6 +791,13 @@ The action palette over a split session. Attach Remote is greyed out: listed, bu
 </figure>
 <p><strong>Palettes.</strong> Type to filter, arrows or Ctrl-J/Ctrl-K to move, Enter to run, Esc to close. The action palette lists every action. One the menus currently disable, such as Rename Session with no session or Focus Workspace with no workspace, still shows and matches what you type, greyed out and doing nothing when chosen, so the palette stays a complete index. Rows that could never apply are left out: Delete Workspace with one workspace left, Focus Right Pane with no split.</p>
 <p><strong>Ctrl-Tab</strong> walks the recently used sessions: hold Ctrl and tap Tab (Shift-Tab goes back, Esc cancels), release Ctrl to switch. A single tap flips straight back to the session you came from. The order survives a relaunch. The title-bar clock button opens the same recent list for the mouse.</p>
+<p><strong>Back and Forward</strong> (⌘[ and ⌘], also in the Navigate menu and the action palette) work like a browser's. Back returns to the session you were on before your last move, and Forward steps to the next available visit. Every move of your own counts: a sidebar click, the palettes, Ctrl-Tab, next and previous, attention navigation, a new or reopened session. It records the session you leave, even one an agent switched to, and a move after Back clears Forward, as in a browser. A selection made through <code>agtermctl</code>, by auto-follow, or after a close or a filter change adds no step of its own. Each window keeps its own list of up to 50 visits, which starts empty at launch. Closed sessions drop out of it, and sessions hidden by the flagged view or the workspace filter are skipped until they show again. For the mouse, turn on the <strong>Back and forward</strong> title-bar buttons in <a href="#settings-interface">Settings ▸ Interface</a>.</p>
+<figure>
+<img src="/assets/docs-back-forward.webp" alt="Title bar with the sidebar toggle followed by the Back and Forward pair in one pill, then the db shell session name" width="680" height="165" loading="lazy">
+<figcaption>
+Back and Forward after the sidebar toggle, both available after a step back.
+</figcaption>
+</figure>
 <p><strong>Dock menu.</strong> Right-clicking agterm's Dock icon offers New Session, New Window, Quick Terminal, Dashboard, recent sessions and sessions needing attention, all for the last-active window. They stay with that window even if another one comes forward while the menu is open. New Window belongs to no window and is always available.</p>
 <h3 id="navigation-close">Where you land after a close</h3>
 <p>Closing the session you are in returns you to the session you most recently worked in, not to the row next to it.</p>
@@ -1273,6 +1284,7 @@ A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
 <li><strong>Open links in</strong>: the browser, or a session overlay at full size, 95%, 75% or 50%, for a ⌘-clicked web link (see <a href="#links">links</a>).</li>
 <li>Whether clicking a workspace row folds and unfolds it (on by default). The disclosure triangle, the row's icon and the row's right-click Collapse/Expand Workspace always do.</li>
 <li><strong>Flagged view layout</strong> for every window: a flat list with or without each row's workspace name, or a workspace tree. The tree shares each workspace's fold state with the ordinary tree.</li>
+<li><strong>Quick terminal size</strong>: the quick terminal's share of the screen (<a href="#terminals-quick">Quick terminal</a>).</li>
 <li>Where a new session opens: your home directory (default), the current session's directory, or a folder you pick; and whether New Session adds it at the end of the workspace or right after the current session.</li>
 <li><strong>Restore mode</strong>: fresh shells, re-run commands, or Live sessions (<a href="#restore">Restore &amp; persistence</a>).</li>
 <li>An optional confirmation before closing a session.</li>
@@ -1298,13 +1310,14 @@ The Appearance tab.
 <p><strong>Reduce Transparency and Reduce Motion.</strong> With macOS Reduce Transparency on, translucent windows, palettes and switchers show opaque and unblurred; your saved opacity and blur are kept and come back when it is off. <strong>Ignore Reduce Transparency</strong> (off by default) keeps the window's opacity and blur anyway; palettes and switchers stay opaque. Reduce Motion keeps status colors and glyphs but stops their pulsing in the sidebar and the dashboard.</p>
 <h3 id="settings-interface">Interface</h3>
 <figure>
-<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles, including Session progress" width="360" height="559" loading="lazy">
+<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles, including Back and forward" width="360" height="559" loading="lazy">
 <figcaption>
-The Interface tab: title-bar and sidebar controls, plus the quick terminal's size. A toggle for a button shows that button's icon.
+The Interface tab: title-bar and sidebar controls. A toggle for a button shows that button's icon.
 </figcaption>
 </figure>
-<p>Turn individual controls in the title bar and the sidebar on or off. All are on by default except <strong>Workspace name</strong>, <strong>Custom commands</strong> and <strong>Hide overlays</strong>.</p>
+<p>Turn individual controls in the title bar and the sidebar on or off. All are on by default except <strong>Back and forward</strong>, <strong>Workspace name</strong>, <strong>Custom commands</strong> and <strong>Hide overlays</strong>.</p>
 <ul>
+<li><strong>Back and forward</strong> puts the <a href="#navigation">Back and Forward</a> buttons right after the sidebar toggle. Each stays in place and is dimmed while it has no session to go to.</li>
 <li><strong>Workspace name</strong> shows before the session name, cut to 24 characters.</li>
 <li><strong>Hide overlays</strong> stays in place and is dimmed while the session has no overlay to hide.</li>
 <li><strong>Update available</strong> appears only while a background check has found a new version (<a href="#install-updates">Updates</a>).</li>
@@ -1314,7 +1327,6 @@ The Interface tab: title-bar and sidebar controls, plus the quick terminal's siz
 <li><strong>Session progress</strong> is the <a href="#notifications-progress">progress bar</a> under a session's name.</li>
 <li><strong>Session info</strong>: where a session's <a href="#status-info">info line</a> shows: Always, Flagged (the flagged view only) or Off.</li>
 <li><strong>Active window only</strong> (off by default) shows the sidebar only in the frontmost window and hides it in the others, so the sidebar moves with focus.</li>
-<li><strong>Quick Terminal ▸ Size</strong>: the quick terminal's share of the screen (<a href="#terminals-quick">Quick terminal</a>).</li>
 </ul>
 <h3 id="settings-notifications">Notifications</h3>
 <p>Banners, the unseen-count badge, the Dock icon bounce (off, once, or until focused), the notification sound (None by default), the title-bar attention indicator, and <strong>Badge reset</strong>: when typing in a session clears its badge (on the first key, on Enter, or never). See <a href="#notifications">Notifications</a>.</p>
@@ -1393,6 +1405,7 @@ toggle_sidebar   toggle_flag   toggle_flagged_view   toggle_overlay
 focus_left_pane   focus_right_pane   focus_workspace   toggle_workspace_filter
 toggle_workspace_collapse
 previous_session   next_session   first_session   last_session
+session_back   session_forward
 previous_workspace   next_workspace
 previous_window   next_window
 previous_attention_session   next_attention_session
@@ -1790,7 +1803,7 @@ agtermctl session new --command &quot;zsh -lc &#39;make test&#39;&quot; --wait  
 <pre class="bash"><code>agtermctl session new --parent active --command &#39;tail -f build.log&#39; --name logs   # under the current session</code></pre>
 <p><code>session collapse</code> folds it under its parent.</p>
 <p><strong>Step, reorder, relocate</strong></p>
-<pre class="bash"><code>agtermctl session go --to next             # next | prev | first | last
+<pre class="bash"><code>agtermctl session go --to next             # next | prev | first | last | back | forward
 agtermctl session move --to up             # up | down | top | bottom
 agtermctl session move &quot;$ws&quot;               # into another workspace
 agtermctl session move --after 9f3c        # after an anchor, in the anchor&#39;s workspace

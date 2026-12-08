@@ -182,8 +182,12 @@ extension ControlServer {
         await attachRemoteSession(host: host, session: session, window: window, workspace: nil)
     }
 
-    func attachRemoteSession(host: String, session: String, window: String?,
-                             workspace target: ControlAttachWorkspace?) async -> ControlResponse {
+    func attachRemoteSession(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse {
+        await attachRemoteSession(host: host, session: session, window: window, workspace: nil, recordsHistory: recordsHistory)
+    }
+
+    func attachRemoteSession(host: String, session: String, window: String?, workspace target: ControlAttachWorkspace?,
+                             select: Bool = true, recordsHistory: Bool = false) async -> ControlResponse {
         let discovery = await remoteTree(host: host)
         guard discovery.ok, let tree = discovery.result?.remote else { return discovery }
         // by id only: remote session names are mutable and deliberately non-unique across workspaces, and
@@ -196,19 +200,24 @@ extension ControlServer {
         case .failure(let response): return response
         case .success(let (_, resolved)): store = resolved
         }
-        if remote.content == "page" { return await attachRemotePageRow(remote, tree: tree, host: host, in: store, workspace: target) }
+        if remote.content == "page" {
+            return await attachRemotePageRow(remote, tree: tree, host: host, in: store, workspace: target,
+                                             select: select, recordsHistory: recordsHistory)
+        }
         // a companion joins its parent's group when exactly one row here shows that parent, else it stands alone
         let parents = remote.parent == nil ? [] : attachedParentRows(of: remote, tree: tree, host: host, in: store)
         if parents.count == 1, let parent = parents.first, let workspace = store.workspace(forSession: parent.id)?.id {
             return attach(remote, from: tree, host: host,
-                          placement: RemotePlacement(store: store, workspace: workspace, parent: parent.id))
+                          placement: RemotePlacement(store: store, workspace: workspace, parent: parent.id, select: select,
+                                                     recordsHistory: recordsHistory))
         }
         switch attachWorkspace(target, in: store) {
         case .failure(let response): return response
         case .success(let destination):
             // created only now: discovery and lookup can no longer refuse, only a payload agterm cannot address
             guard let workspace = destination.workspace(in: store) else { return Self.workspaceNotCreated }
-            return attach(remote, from: tree, host: host, placement: RemotePlacement(store: store, workspace: workspace))
+            return attach(remote, from: tree, host: host,
+                          placement: RemotePlacement(store: store, workspace: workspace, select: select, recordsHistory: recordsHistory))
         }
     }
 
@@ -259,6 +268,8 @@ extension ControlServer {
         let workspace: UUID
         var parent: UUID?
         var select = true
+        /// recordsHistory makes a selecting placement a Back/Forward visit, for a GUI action.
+        var recordsHistory = false
         /// index is the row's place in the workspace; nil appends it.
         var index: Int?
         /// claimLead is the user asking for the session here; a row the origin's membership brought in takes no lead.
@@ -297,7 +308,7 @@ extension ControlServer {
         guard let created = store.addSession(toWorkspace: placement.workspace, cwd: NSHomeDirectory(),
                                              command: primary, name: remote.name, wait: true, at: placement.index,
                                              select: placement.select, remoteHost: host, remoteSessionID: remote.id,
-                                             parentID: placement.parent) else {
+                                             parentID: placement.parent, recordsHistory: placement.recordsHistory) else {
             return ControlResponse(ok: false, error: "could not create the session")
         }
         if let split {

@@ -47,7 +47,9 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.editFlaggedSessions.rawValue == "edit_flagged_sessions")
         #expect(BuiltinAction.editFocusedWorkspaces.rawValue == "edit_focused_workspaces")
         #expect(BuiltinAction.newRootSession.rawValue == "new_root_session")
-        #expect(BuiltinAction.allCases.count == 60)
+        #expect(BuiltinAction.sessionBack.rawValue == "session_back")
+        #expect(BuiltinAction.sessionForward.rawValue == "session_forward")
+        #expect(BuiltinAction.allCases.count == 62)
     }
 
     @Test func rejectsUnknownName() {
@@ -137,6 +139,8 @@ struct BuiltinActionTests {
             .nextAttentionSession: Chord(mods: [.control, .option], key: "down"),
             .firstSession: nil,
             .lastSession: nil,
+            .sessionBack: Chord(mods: [.command], key: "["),
+            .sessionForward: Chord(mods: [.command], key: "]"),
             .quickTerminal: Chord(mods: [.control], key: "`"),
             .sessionPalette: Chord(mods: [.control], key: "p"),
             .commandPalette: Chord(mods: [.control, .shift], key: "p"),

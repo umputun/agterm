@@ -8,7 +8,7 @@ extension AppActions {
     func openAttachedRecent(_ id: UUID) {
         guard uiActionsEnabled, let remoteAttacher else { return }
         Task { @MainActor in
-            let reply = await remoteAttacher.reopenAttached(id, window: nil)
+            let reply = await remoteAttacher.reopenAttached(id, window: nil, recordsHistory: true)
             guard !reply.ok else { return }
             NotificationManager.shared.notifyCommandFailure(name: "Reopen Last Closed Item", detail: reply.error ?? "not reopened")
         }
@@ -28,7 +28,7 @@ extension AppActions {
               newest.initiated > (store.pendingCloseSummary?.closedAt ?? .distantPast),
               let undo = library.takeAttachedUndo(window: window) else { return false }
         Task { @MainActor in
-            let reply = await remoteAttacher.undoOriginClose(undo, window: window.uuidString)
+            let reply = await remoteAttacher.undoOriginClose(undo, window: window.uuidString, recordsHistory: true)
             guard !reply.ok else { return }
             NotificationManager.shared.notifyCommandFailure(name: "Reopen Closed Item", detail: reply.error ?? "not undone")
         }

@@ -173,16 +173,16 @@ final class AppActions {
     /// NOT `uiActionsEnabled` gated: an external OS command, like a socket command, must land through a modal
     /// zoom/dashboard. Returns true once the folder is settled, created or refused by a remote window; false keeps
     /// it queued, so the delegate's drain retries until a store resolves.
-    func openSession(atDirectory directory: String) -> Bool {
+    func openSession(atDirectory directory: String, recordsHistory: Bool = true) -> Bool {
         if store?.remoteActions != nil {
             NotificationManager.shared.notifyCommandFailure(name: "Open Directory", detail: "a remote window shows only its server's sessions")
             return true
         }
         guard let store, let workspaceID = store.currentWorkspaceID,
-              let session = store.addSession(toWorkspace: workspaceID, cwd: directory)
+              let session = store.addSession(toWorkspace: workspaceID, cwd: directory, recordsHistory: recordsHistory)
         else { return false }
         store.noteUserActivity()
-        store.selectSession(session.id)
+        store.selectSession(session.id, recordsHistory: recordsHistory)
         focusActiveSession()
         return true
     }

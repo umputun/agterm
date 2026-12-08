@@ -312,6 +312,48 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         XCTAssertTrue(library.remoteRecentClosedItems.isEmpty)
     }
 
+    func testAGuiUndoRecordsTheLastSessionItAttachesWhenTheOriginAlsoClosedAMemberNeverAttachedHere() async throws {
+        let listed = tree(sessions: session("origin-1"))
+        let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1", "origin-2"], undoID: "u1")),
+                                     ok(ControlResult(id: "u1")), listed, listed])
+        let (server, store) = try makeServer(runner)
+        try await terminate(try attachedRow(in: store), server, undoable: true)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        let window = try XCTUnwrap(library.windowID(for: store))
+        let undo = try XCTUnwrap(library.takeAttachedUndo(window: window))
+        XCTAssertEqual(undo.sessions, ["origin-1", "origin-2"])
+        XCTAssertEqual(store.navigationHistory.entries, [origin])
+
+        let reply = await server.undoOriginClose(undo, window: window.uuidString, recordsHistory: true)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        let shown = try XCTUnwrap(shownRow("origin-1", in: store)).id
+        XCTAssertEqual(store.selectedSessionID, shown)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, shown])
+    }
+
+    func testAGuiUndoWhoseSecondAttachFailsEndsOnTheRowItDidAttach() async throws {
+        let listed = tree(sessions: session("origin-1") + "," + session("origin-2"))
+        let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1", "origin-2"], undoID: "u1")),
+                                     ok(ControlResult(id: "u1")), listed, listed])
+        let (server, store) = try makeServer(runner)
+        let first = try attachedRow(in: store)
+        _ = try attachedRow(in: store, origin: "origin-2")
+        try await terminate(first, server, undoable: true)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        let window = try XCTUnwrap(library.windowID(for: store))
+        let undo = try XCTUnwrap(library.takeAttachedUndo(window: window))
+        XCTAssertEqual(undo.sessions, ["origin-1", "origin-2"])
+
+        let reply = await server.undoOriginClose(undo, window: window.uuidString, recordsHistory: true)
+
+        XCTAssertFalse(reply.ok)
+        XCTAssertNil(shownRow("origin-2", in: store))
+        let shown = try XCTUnwrap(shownRow("origin-1", in: store)).id
+        XCTAssertEqual(store.selectedSessionID, shown)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, shown])
+    }
+
     func testCommandZInAnotherWindowLeavesThisWindowsOriginUndoAlone() async throws {
         let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1"], undoID: "u1"))])
         let (server, store) = try makeServer(runner)
@@ -395,6 +437,49 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         XCTAssertNil(library.remoteRecentClosedItems.first { $0.id == entry.id })
     }
 
+    func testAGuiReopenKeepsTheSessionsTheOriginBringsBackWithTheTopLevelRow() async throws {
+        let listing = tree(sessions: session("origin-1") + "," + session("origin-2"))
+        let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""),
+                                     reopened("r1", sessions: ["origin-1", "origin-2"]), listing, listing, listing])
+        let (server, store) = try makeServer(runner)
+        let root = try XCTUnwrap(store.rootWorkspace).id
+        try await terminate(try attachedRow(in: store, workspace: root), server)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        XCTAssertNotEqual(store.currentWorkspaceID, root)
+        let entry = try XCTUnwrap(library.remoteRecentClosedItems.first)
+
+        let reply = await server.reopenAttached(entry.id, window: nil, recordsHistory: true)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        let first = try XCTUnwrap(shownRow("origin-1", in: store)).id
+        let second = try XCTUnwrap(shownRow("origin-2", in: store)).id
+        XCTAssertEqual(store.workspace(forSession: first)?.id, root)
+        XCTAssertEqual(store.workspace(forSession: second)?.id, root)
+        XCTAssertEqual(store.selectedSessionID, second)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, second])
+    }
+
+    func testAGuiReopenOfAParentWithItsCompanionEndsOnTheCompanionAsItsOneVisit() async throws {
+        let listing = tree(sessions: session("origin-1") + "," + pageRow("page-1", parent: "origin-1"))
+        let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""),
+                                     reopened("r1", sessions: ["origin-1", "page-1"]), listing, listing, listing,
+                                     pageAttach("page-1", parent: "origin-1")])
+        let (server, store) = try makeServer(runner)
+        server.pageLauncher = FakePageLauncher()
+        try await terminate(try attachedRow(in: store), server)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        let entry = try XCTUnwrap(library.remoteRecentClosedItems.first)
+
+        let reply = await server.reopenAttached(entry.id, window: nil, recordsHistory: true)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        let page = try XCTUnwrap(shownRow("page-1", in: store)).id
+        XCTAssertEqual(store.selectedSessionID, page)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, page])
+        store.navigateSession(.back)
+        XCTAssertEqual(store.selectedSessionID, origin)
+    }
+
     func testAPageRootReopensAtTopLevelAndAFailedPageAttachKeepsItsEntry() async throws {
         let listing = tree(sessions: pageRow("page-root", parent: nil))
         let refused = RemoteCommandResult(status: 1, stdout: #"{"ok":false,"error":"page is gone"}"#, stderr: "")
@@ -452,10 +537,10 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         return (server, try XCTUnwrap(library.activeStore))
     }
 
-    private func attachedRow(in store: AppStore, workspace: UUID? = nil) throws -> Session {
+    private func attachedRow(in store: AppStore, workspace: UUID? = nil, origin: String = "origin-1") throws -> Session {
         let workspace = try XCTUnwrap(workspace ?? store.currentWorkspaceID)
         let row = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox"))
-        store.bindRemote(RemoteBinding(remoteSessionID: "origin-1", daemonsByLocalPane: [row.paneIdentity: ZmxSupport.daemonName(for: UUID())],
+        store.bindRemote(RemoteBinding(remoteSessionID: origin, daemonsByLocalPane: [row.paneIdentity: ZmxSupport.daemonName(for: UUID())],
                                        presentationVersion: 1,
                                        origin: RemoteBinding.Origin(host: "buildbox", endpoint: Self.endpoint, sessionName: "c")),
                          forSession: row.id)

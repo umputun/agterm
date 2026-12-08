@@ -76,7 +76,7 @@ extension ControlServer {
     /// undoClose undoes the pending close `undoID` in whichever window holds it; one already final is refused.
     func undoClose(_ undoID: String) -> ControlResponse {
         guard let id = UUID(uuidString: undoID) else { return ControlResponse(ok: false, error: "invalid undo id: \(undoID)") }
-        guard library.undoPendingClose(id) else { return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable) }
+        guard library.undoPendingClose(id, recordsHistory: false) else { return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
     }
 

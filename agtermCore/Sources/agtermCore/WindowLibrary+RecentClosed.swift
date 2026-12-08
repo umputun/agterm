@@ -52,8 +52,8 @@ extension WindowLibrary {
     }
 
     /// undoPendingClose undoes the pending close `id` in the open store holding it; false when none does.
-    public func undoPendingClose(_ id: UUID) -> Bool {
-        openStores().contains { $0.undoPendingClose(id) }
+    public func undoPendingClose(_ id: UUID, recordsHistory: Bool = true) -> Bool {
+        openStores().contains { $0.undoPendingClose(id, recordsHistory: recordsHistory) }
     }
 
     @discardableResult
@@ -79,21 +79,30 @@ extension WindowLibrary {
 
     /// `reopenRecentClosedReportingWindow` plus whether the entry left the list. That is read from the
     /// reloaded list rather than the restore's coverage, because a failed write keeps the entry on disk.
-    public func reopenRecentClosedOutcome(_ itemID: UUID, into targetStore: AppStore? = nil) -> RecentClosedReopen? {
+    public func reopenRecentClosedOutcome(_ itemID: UUID, into targetStore: AppStore? = nil,
+                                          recordsHistory: Bool = true) -> RecentClosedReopen? {
+        // a reopen that brings its parent back first selects twice, possibly before its store is known
+        let origins = Dictionary(openStores().map { (ObjectIdentifier($0), $0.selectedSessionID) }, uniquingKeysWith: { first, _ in first })
+        guard let reopen = reopenRecentClosedUnrecorded(itemID, into: targetStore) else { return nil }
+        if recordsHistory, let store = store(for: reopen.window) { store.recordVisit(from: origins[ObjectIdentifier(store)] ?? nil) }
+        return reopen
+    }
+
+    private func reopenRecentClosedUnrecorded(_ itemID: UUID, into targetStore: AppStore?) -> RecentClosedReopen? {
         refreshRecentClosedItems()
         guard let item = recentClosedItems.first(where: { $0.id == itemID }) else { return nil }
         // a lone companion reopens only under its parent: a live one, or the entry holding the parent reopened
         // first, the parent's own or its removed workspace's
         if let parentID = item.session?.snapshot.parentID, openStores().allSatisfy({ $0.session(withID: parentID) == nil }) {
             guard let parentItem = recentClosedItems.first(where: { $0.restoresSession(parentID) }),
-                  reopenRecentClosedOutcome(parentItem.id, into: targetStore) != nil else { return nil }
+                  reopenRecentClosedUnrecorded(parentItem.id, into: targetStore) != nil else { return nil }
             refreshRecentClosedItems()
         }
         guard let item = recentClosedItems.first(where: { $0.id == itemID }),
               let store = restoreDestination(for: item, requested: targetStore),
               let windowID = windowID(for: store)
         else { return nil }
-        let outcome = store.restoreRecentClosed(item, occupiedElsewhere: sessionIDsHeld(outside: store))
+        let outcome = store.restoreRecentClosed(item, occupiedElsewhere: sessionIDsHeld(outside: store), recordsHistory: false)
         guard outcome.restored else { return nil }
         if outcome.complete { recentClosedStore.remove(itemID) }
         refreshRecentClosedItems()
@@ -139,7 +148,7 @@ extension WindowLibrary {
               let item = recentClosedItems(inWindow: window).first(where: { $0.id == itemID }) else { return .failure(.notFound) }
         guard !recentClosedItemLacksParent(itemID) else { return .failure(.lacksParent) }
         guard !reopensElsewhere(item, than: store) else { return .failure(.elsewhere) }
-        guard let outcome = reopenRecentClosedOutcome(itemID, into: store) else { return .failure(.failed) }
+        guard let outcome = reopenRecentClosedOutcome(itemID, into: store, recordsHistory: false) else { return .failure(.failed) }
         return .success(outcome)
     }
 

@@ -132,6 +132,7 @@ extension AppStore {
         let companions = companions(of: sessionID)
         if !companions.isEmpty { return softCloseSessions([sessionID] + companions.map(\.id), grace: grace) }
         guard let location = location(ofSession: sessionID) else { return false }
+        pruneHistory([sessionID]) // an undo brings the id back with a fresh entry only
         let workspace = workspaces[location.workspaceIndex]
         let wasActive = selectedSessionID == sessionID
         let session = workspace.sessions[location.sessionIndex]
@@ -201,6 +202,7 @@ extension AppStore {
             }
         }
         guard !closes.isEmpty else { return false }
+        pruneHistory(closes.map(\.session.id))
         for close in closes { close.session.clearPendingRestoreOverrides() } // same undo hazard as the singular close
 
         let previousSelection = selectedSessionID
@@ -264,6 +266,7 @@ extension AppStore {
     @discardableResult
     public func softRemoveWorkspace(_ workspaceID: UUID, grace: TimeInterval = AppStore.pendingCloseGraceInterval) -> Bool {
         guard let index = namedWorkspaceIndex(of: workspaceID) else { return false }
+        pruneHistory(workspaces[index].sessions.map(\.id))
         for session in workspaces[index].sessions {
             releaseLeavingSession(session)
             closeTimedHud(session)
@@ -311,7 +314,11 @@ extension AppStore {
 
     /// Undo the latest pending close, or a specific pending-close record when `id` is supplied.
     @discardableResult
-    public func undoPendingClose(_ id: UUID? = nil, selecting sessionID: UUID? = nil) -> Bool {
+    public func undoPendingClose(_ id: UUID? = nil, selecting sessionID: UUID? = nil, recordsHistory: Bool = true) -> Bool {
+        recordingVisit(recordsHistory) { undoPendingCloseUnrecorded(id, selecting: sessionID) }
+    }
+
+    private func undoPendingCloseUnrecorded(_ id: UUID?, selecting sessionID: UUID?) -> Bool {
         let closeID = id ?? pendingCloseSummary?.id
         guard let closeID, let record = pendingCloseRecords.removeValue(forKey: closeID) else { return false }
         pendingCloseTasks.removeValue(forKey: closeID)?.cancel()

@@ -29,6 +29,9 @@ public struct PaletteContext: Sendable, Equatable {
     /// not the store: window stepping is app-global, so this is the one term here that outlives the frontmost
     /// window's own state.
     public let canStepWindows: Bool
+    /// Whether Back/Forward has a reachable target in the frontmost window's history (`AppStore.canNavigateHistory`).
+    public let canGoBack: Bool
+    public let canGoForward: Bool
     public let activeSessionHasSplit: Bool
     public let activeSplitAxis: SplitAxis?
     public let hasPendingClose: Bool
@@ -84,6 +87,8 @@ public struct PaletteContext: Sendable, Equatable {
                 activeWorkspaceCollapsed: Bool = false,
                 canStepWorkspaces: Bool = false,
                 canStepWindows: Bool = false,
+                canGoBack: Bool = false,
+                canGoForward: Bool = false,
                 activeSessionHasSplit: Bool = false,
                 activeSplitAxis: SplitAxis? = nil,
                 hasPendingClose: Bool = false,
@@ -126,6 +131,8 @@ public struct PaletteContext: Sendable, Equatable {
         self.activeWorkspaceCollapsed = activeWorkspaceCollapsed
         self.canStepWorkspaces = canStepWorkspaces
         self.canStepWindows = canStepWindows
+        self.canGoBack = canGoBack
+        self.canGoForward = canGoForward
         self.activeSessionHasSplit = activeSessionHasSplit
         self.activeSplitAxis = activeSplitAxis
         self.hasPendingClose = hasPendingClose
@@ -149,7 +156,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case previousSession, nextSession, previousAttentionSession, nextAttentionSession
     case previousWorkspace, nextWorkspace
     case previousWindow, nextWindow
-    case firstSession, lastSession, showAttention
+    case firstSession, lastSession, sessionBack, sessionForward, showAttention
     case toggleSplit, toggleHorizontalSplit, closeSplit, swapPanes, toggleScratch, toggleOverlay, toggleTerminalZoom
     case toggleSidebar, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, toggleFullscreen
@@ -205,6 +212,10 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .previousWindow, .nextWindow:
             // same rule one level up: a single open window has nowhere to step to
             return context.canStepWindows
+        case .sessionBack:
+            return context.canGoBack
+        case .sessionForward:
+            return context.canGoForward
         case .attachRemote, .attachRemoteAttention, .newRemoteSession:
             return context.hasRemotes && context.hasCurrentWorkspace
         case .openRemoteWindow:
@@ -321,6 +332,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .nextWindow: return "Next Window"
         case .firstSession: return "First Session"
         case .lastSession: return "Last Session"
+        case .sessionBack: return "Back"
+        case .sessionForward: return "Forward"
         case .showAttention: return "Show Attention"
         case .toggleSplit: return "Toggle Vertical Split"
         case .toggleHorizontalSplit: return "Toggle Horizontal Split"
@@ -395,6 +408,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleWorkspaceCollapse: return .toggleWorkspaceCollapse
         case .firstSession: return .firstSession
         case .lastSession: return .lastSession
+        case .sessionBack: return .sessionBack
+        case .sessionForward: return .sessionForward
         case .showAttention: return .showAttention
         case .toggleSplit: return .toggleSplit
         case .toggleHorizontalSplit: return .toggleHorizontalSplit

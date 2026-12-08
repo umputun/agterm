@@ -92,7 +92,7 @@ extension ControlServer {
     /// createRemoteCompanion asks the origin of `rowID`, a remote row, to create a companion under its session,
     /// waits for the origin to report it attachable, then attaches it under the row's group here. Creation is
     /// never retried and never falls back to a local session; one created but not attached is named.
-    func createRemoteCompanion(_ request: RemoteCompanionRequest, of rowID: UUID, in store: AppStore, select: Bool,
+    func createRemoteCompanion(_ request: RemoteCompanionRequest, of rowID: UUID, in store: AppStore, selection: AttachSelection,
                                progress: (String) -> Void = { _ in }) async -> ControlResponse {
         guard let row = store.session(withID: rowID), let host = row.remoteHost,
               let origin = row.remotePresentation?.binding.remoteSessionID else {
@@ -154,7 +154,7 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "\(host) created a companion but did not name it")
         }
         progress("attaching the companion…")
-        let pending = CreatedCompanion(id: created, host: host, parent: parentID, select: select, tint: request.tint)
+        let pending = CreatedCompanion(id: created, host: host, parent: parentID, selection: selection, tint: request.tint)
         let outcome: CompanionAttach
         if case .page = request {
             outcome = await attachOriginPage(pending, endpoint: tree.endpoint)
@@ -175,7 +175,7 @@ extension ControlServer {
         let id: String
         let host: String
         let parent: UUID
-        let select: Bool
+        let selection: AttachSelection
         let tint: SidebarTint?
     }
 
@@ -190,7 +190,8 @@ extension ControlServer {
         let parent = library.store(forSession: pending.parent)?.session(withID: pending.parent)?.remotePresentation?.binding
         let presentation = PagePresentation(version: parent?.presentationVersion, headless: parent?.originHeadless == true)
         let attached = await attachRemotePage(pending.id, origin: origin, presentation: presentation,
-                                              at: .companion(of: pending.parent), select: pending.select)
+                                              at: .companion(of: pending.parent), select: pending.selection.selects,
+                                              recordsHistory: pending.selection.records)
         return attached.ok ? .attached(attached) : .failed(attached.error ?? "attach failed")
     }
 
@@ -244,13 +245,14 @@ extension ControlServer {
     /// attachRemotePage asks `origin.host` for one attachment of its page session `originSession` and shows it at
     /// `spot` here. The page stays that Mac's: closing the row here ends only this attachment's channel.
     func attachRemotePage(_ originSession: String, origin binding: RemoteBinding.Origin, presentation: PagePresentation,
-                          at spot: RemotePageSpot, select: Bool, companions: [String]? = nil) async -> ControlResponse {
+                          at spot: RemotePageSpot, select: Bool, recordsHistory: Bool = false,
+                          companions: [String]? = nil) async -> ControlResponse {
         switch await requestRemotePage(originSession, host: binding.host) {
         case .refused(let reason), .tooOld(let reason), .unanswered(let reason), .interrupted(let reason):
             return ControlResponse(ok: false, error: reason)
         case .page(let page, let parent):
             let source = RemotePageOrigin(session: originSession, binding: binding, presentation: presentation, companions: companions)
-            let placed = placeRemotePage(page, from: source, at: spot, select: select)
+            let placed = placeRemotePage(page, from: source, at: spot, select: select, recordsHistory: recordsHistory)
             if placed.ok, case .companion = spot, let parent, pageChannelOpen(placed) {
                 library.markOriginCompanionsHandled([originSession], parent: parent, host: binding.host, endpoint: binding.endpoint)
             }
@@ -301,7 +303,7 @@ extension ControlServer {
 
     /// placeRemotePage shows `page`, handed over by `source`'s host, at `spot` here.
     func placeRemotePage(_ page: PresentationPage, from source: RemotePageOrigin, at spot: RemotePageSpot,
-                         select: Bool) -> ControlResponse {
+                         select: Bool, recordsHistory: Bool = false) -> ControlResponse {
         let (originSession, binding, presentation) = (source.session, source.binding, source.presentation)
         let host = binding.host
         if case .url(let text) = page.source, HtmlSource.isLoopback(text) {
@@ -323,7 +325,7 @@ extension ControlServer {
             // the parent may have joined another group during that wait too
             let root = holder.session(withID: parentID)?.parentID ?? parentID
             switch holder.addReplicaPageCompanion(to: root, page: page, select: select,
-                                                  remoteSessionID: originSession) {
+                                                  remoteSessionID: originSession, recordsHistory: recordsHistory) {
             case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
             case .success(let created): (store, row, parent) = (holder, created, root)
             }
@@ -337,7 +339,7 @@ extension ControlServer {
                 return ControlResponse(ok: false, error: "the window or workspace to attach into was closed")
             }
             switch holder.addReplicaPageRoot(toWorkspace: workspace, host: host, name: binding.sessionName, page: page,
-                                             select: select, remoteSessionID: originSession) {
+                                             select: select, remoteSessionID: originSession, recordsHistory: recordsHistory) {
             case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
             case .success(let created): (store, row, parent) = (holder, created, nil)
             }
@@ -407,8 +409,9 @@ extension ControlServer {
 
     /// attachRemotePageRow attaches a page `zmx tree` listed: a top-level page as a row of `workspace` (nil is `store`'s
     /// current one), a page companion under the one row here showing its parent.
-    func attachRemotePageRow(_ remote: ControlRemoteSession, tree: ControlRemoteTree, host: String,
-                             in store: AppStore, workspace target: ControlAttachWorkspace?) async -> ControlResponse {
+    func attachRemotePageRow(_ remote: ControlRemoteSession, tree: ControlRemoteTree, host: String, in store: AppStore,
+                             workspace target: ControlAttachWorkspace?, select: Bool = true,
+                             recordsHistory: Bool = false) async -> ControlResponse {
         let origin = RemoteBinding.Origin(host: host, endpoint: tree.endpoint, sessionName: remote.name)
         guard remote.parent != nil else {
             let workspace: AttachDestination
@@ -417,8 +420,8 @@ extension ControlServer {
             case .success(let destination): workspace = destination
             }
             return await attachRemotePage(remote.id, origin: origin, presentation: PagePresentation(tree),
-                                          at: .root(store: store, workspace: workspace), select: true,
-                                          companions: remote.companions?.map(\.id))
+                                          at: .root(store: store, workspace: workspace), select: select,
+                                          recordsHistory: recordsHistory, companions: remote.companions?.map(\.id))
         }
         let rows = attachedParentRows(of: remote, tree: tree, host: host, in: store)
         guard rows.count == 1, let parent = rows.first else {
@@ -427,7 +430,7 @@ extension ControlServer {
                 : "more than one row here shows the page's parent")
         }
         return await attachRemotePage(remote.id, origin: origin, presentation: PagePresentation(tree),
-                                      at: .companion(of: parent.id), select: true)
+                                      at: .companion(of: parent.id), select: select, recordsHistory: recordsHistory)
     }
 
     private func attachCreatedCompanion(_ pending: CreatedCompanion) async -> CompanionAttach {
@@ -436,7 +439,8 @@ extension ControlServer {
                   let workspace = store.workspace(forSession: pending.parent)?.id else { return nil }
             // a parent moved under another session during the wait takes the companion into that group, never a grandchild
             let root = store.session(withID: pending.parent)?.parentID ?? pending.parent
-            return RemotePlacement(store: store, workspace: workspace, parent: root, select: pending.select)
+            return RemotePlacement(store: store, workspace: workspace, parent: root, select: pending.selection.selects,
+                                   recordsHistory: pending.selection.records)
         }
         if case .attached(let attached) = outcome, let tint = pending.tint, let id = attached.result?.id.flatMap(UUID.init(uuidString:)) {
             library.store(forSession: id)?.setTint(tint, forSession: id)
@@ -446,11 +450,12 @@ extension ControlServer {
 
     /// attachCreated attaches `created`, a session the origin of attached row `row` just made, beside the row: after
     /// it, or at its slot when `atSlot`, so the row can move under it.
-    func attachCreated(_ created: String, host: String, beside row: UUID, atSlot: Bool) async -> ControlResponse {
+    func attachCreated(_ created: String, host: String, beside row: UUID, atSlot: Bool,
+                       recordsHistory: Bool) async -> ControlResponse {
         let outcome = await attachWhenListed(created, host: host, closed: "its row here was closed") { [library] in
             guard let store = library.store(forSession: row), let location = store.sessionLocation(ofSession: row) else { return nil }
             return RemotePlacement(store: store, workspace: location.workspace, select: !atSlot,
-                                   index: atSlot ? location.index : location.index + 1)
+                                   recordsHistory: recordsHistory && !atSlot, index: atSlot ? location.index : location.index + 1)
         }
         switch outcome {
         case .attached(let response): return response

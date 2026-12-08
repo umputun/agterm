@@ -110,9 +110,9 @@ paths:
   global-Ghostty-config toggle and its hint close Sessions, since a third section made the tab scroll.
   Appearance holds Terminal and Window. Interface groups `InterfaceElement`s two per row, the Multiple Windows
   toggle filling the half-cell the Sidebar section's odd element count leaves, so an even count needs a new home
-  for it; the Session info picker (`sessionInfoDisplay`, owned by [[sidebar]]) takes the section's last row, plus the
-  quick terminal's panel size, which sits there rather than under Appearance's Window because the panel belongs
-  to no window.
+  for it; the Session info picker (`sessionInfoDisplay`, owned by [[sidebar]]) takes the section's last row.
+  The tab is full at 540x750: the quick terminal's panel size moved to General's Sessions section to make room
+  for `backForward`; the tab must still fit without scrolling (`testInterfaceTabFitsWithTheHiddenByDefaultToggles`).
   Notifications holds banner/badge/badge reset/attention/bounce/sound. Agent Status holds colors/shapes, sound,
   status reset, Navigation (attention-includes-active, attention-across-windows, auto-follow), and Reset,
   and must not scroll:
@@ -282,7 +282,7 @@ paths:
   "Restart to update?"; the alert's "Don't ask again" box writes false only when Quit is chosen, and its
   text names Settings ▸ General as where to turn it back on.
 - `hiddenInterfaceElements` stores raw names and preserves unknown values while toggling known ones; empty
-  maps nil. Titlebar cases are `sidebarToggle`, `workspaceName`, `sessionName`, `windowName`, `remoteHost`,
+  maps nil. Titlebar cases are `sidebarToggle`, `backForward`, `workspaceName`, `sessionName`, `windowName`, `remoteHost`,
   `sessionContext`, `recentSessions`, `scratch`, `split`, `dashboard`, `quickTerminal`, `customCommands`,
   `overlayToggle`, `updates`;
   sidebar cases are `newWorkspace`, `newSession`, `flaggedView`, `focusFilter`, and row-level
@@ -290,7 +290,7 @@ paths:
   `sessionProgress`, which hides only the row's progress bar ([[control-api]] Progress).
   The two icon toggles show the glyph their rows
   draw, so they share it with `focusFilter` and `quickTerminal`.
-  A `hiddenByDefault` case (`workspaceName`, `customCommands` and `overlayToggle`) is governed by
+  A `hiddenByDefault` case (`backForward`, `workspaceName`, `customCommands` and `overlayToggle`) is governed by
   `shownInterfaceElements` instead, the same shape with the opposite sense, and its name in the hidden list is ignored. Attention
   has its separate default-off setting.
   `updates` is the one state-shown control (CLAUDE.md): its button sits at the far right outside the group counts and
@@ -323,7 +323,7 @@ paths:
   `effectiveFlaggedViewLayout` and mirrored to `GhosttyApp.flaggedViewLayout`. App-wide, never per window.
   Every sidebar Coordinator picks it up on `.agtermAppearanceChanged`, and only one showing the flagged view
   rebuilds. The picker sits at the bottom of the General tab's Sessions section: the Interface tab is full at
-  540x750, and one more row pushes the quick-terminal Size off the bottom. A grouped Form scrolls, so an
+  540x750. A grouped Form scrolls, so an
   overflowing tab still reports every control hittable, and its last text can sit inside the window while
   the section's bottom inset does not; `assertGeneralTabFits` in `SettingsUITests` scrolls the tab and
   requires the closing hint not to move.

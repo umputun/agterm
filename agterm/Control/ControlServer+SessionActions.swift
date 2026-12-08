@@ -74,7 +74,7 @@ extension ControlServer: ControlActions {
             // both overlay kinds run in the per-session eager deck whatever is active, so opening never
             // needs an implicit select — this is `--follow`, a no-op when the target is already active.
             if options.follow {
-                store.selectSession(id)
+                store.selectSession(id, recordsHistory: false)
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
@@ -118,7 +118,7 @@ extension ControlServer: ControlActions {
         if options.persistent {
             _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: options.backgroundColor)
         }
-        if options.follow { store.selectSession(id) }
+        if options.follow { store.selectSession(id, recordsHistory: false) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
     }
 
@@ -305,7 +305,7 @@ extension ControlServer: ControlActions {
     /// (primary) `tree.cwd` when the source is a split focused off its primary.
     func duplicateSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            guard let session = store.duplicateSession(id) else {
+            guard let session = store.duplicateSession(id, recordsHistory: false) else {
                 return ControlResponse(ok: false, error: "could not duplicate session")
             }
             if store === library.activeStore { actions.focusActiveSession() }
@@ -315,7 +315,7 @@ extension ControlServer: ControlActions {
 
     func selectSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.selectSession(id)
+            store.selectSession(id, recordsHistory: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -324,7 +324,7 @@ extension ControlServer: ControlActions {
         // relative nav acts on the store's current selection: no session target, just the frontmost/`--window` store.
         resolver.resolvePlacementStore(window) { store in
             if let error = store.navigationError(direction) { return ControlResponse(ok: false, error: error) }
-            store.navigateSession(direction)
+            store.navigateSession(direction, recordsHistory: false)
             guard let id = store.selectedSessionID else {
                 return ControlResponse(ok: false, error: "no session to navigate")
             }
@@ -436,7 +436,7 @@ extension ControlServer: ControlActions {
                 store.replaceScratch(id, emitVisibility: !respawningVisible)
                 session.scratchCommand = command
             }
-            if want, follow, store.selectedSessionID != id { store.selectSession(id) }
+            if want, follow, store.selectedSessionID != id { store.selectSession(id, recordsHistory: false) }
             if want != session.scratchActive {
                 store.toggleScratch(id, emitVisibility: !respawningVisible)
             }

@@ -337,9 +337,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let coldTarget { actions.takeFrontmost(coldTarget) }
         NSApp.activate()
         let beforeCount = pendingOpenDirectories.count
-        while let directory = pendingOpenDirectories.first, actions.openSession(atDirectory: directory) {
-            pendingOpenDirectories.removeFirst()
+        // one Back step for the whole batch: folders queued while a window was still loading were never shown apart
+        let drain = {
+            while let directory = self.pendingOpenDirectories.first, actions.openSession(atDirectory: directory, recordsHistory: false) {
+                self.pendingOpenDirectories.removeFirst()
+            }
         }
+        if let store = actions.store { store.recordingVisit(true, drain) } else { drain() }
         // raise the window the session landed in: `NSApp.activate()` only fronts the app, so a minimized
         // last-active window would stay in the Dock. `raise` deminiaturizes + makes key, a frontmost no-op.
         if pendingOpenDirectories.count < beforeCount, let windowID = library?.activeWindowID {

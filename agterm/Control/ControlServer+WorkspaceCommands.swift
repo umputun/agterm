@@ -27,7 +27,7 @@ extension ControlServer {
         // selecting a workspace selects its first session (workspace rows are not selectable on
         // their own); an empty workspace just clears nothing and reports the workspace id.
         resolver.resolveNamedWorkspace(target, window: window) { store, id in
-            store.selectWorkspace(id)
+            store.selectWorkspace(id, recordsHistory: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -35,7 +35,7 @@ extension ControlServer {
     func goWorkspace(window: String?, direction: WorkspaceNavigation) -> ControlResponse {
         // relative nav acts on the store's current workspace: no target, just the frontmost/`--window` store.
         resolver.resolvePlacementStore(window) { store in
-            guard let step = store.navigateWorkspace(direction) else {
+            guard let step = store.navigateWorkspace(direction, recordsHistory: false) else {
                 return ControlResponse(ok: false, error: "no other workspace to navigate to")
             }
             return ControlResponse(ok: true, result: ControlResult(id: step.workspaceID.uuidString))

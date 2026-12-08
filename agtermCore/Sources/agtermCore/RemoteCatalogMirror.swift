@@ -81,7 +81,7 @@ public final class RemoteCatalogMirror {
     private var chunks = CatalogChunks()
     private var helloEpoch: String?
     private let pool: SshConnectionPool?
-    private var pendingSelection: (id: UUID, from: UUID?)?
+    private var pendingSelection: (id: UUID, from: UUID?, recordsHistory: Bool)?
     private var pendingCollapse: Set<UUID> = []
     private var windowViewApplied = false
     /// openClaim is set for a window the user just opened: the rows of its first snapshot take the lead.
@@ -177,14 +177,14 @@ public final class RemoteCatalogMirror {
     }
 
     /// selectWhenShown selects row `id` once the catalog brings it, unless the selection has moved from `baseline`,
-    /// the one it had when the row was asked for.
-    public func selectWhenShown(_ id: UUID, from baseline: UUID?) {
+    /// the one it had when the row was asked for. `recordsHistory` is the asking action's, kept for the deferred select.
+    public func selectWhenShown(_ id: UUID, from baseline: UUID?, recordsHistory: Bool = true) {
         guard let store, store.selectedSessionID == baseline else { return }
         guard store.session(withID: id) == nil else {
-            store.selectSession(id)
+            store.selectSession(id, recordsHistory: recordsHistory)
             return
         }
-        pendingSelection = (id, baseline)
+        pendingSelection = (id, baseline, recordsHistory)
     }
 
     /// claimLeadWhenShown takes the lead of a row this Mac created on a Mac origin, now or once the catalog brings it.
@@ -333,7 +333,7 @@ public final class RemoteCatalogMirror {
     private func selectRow() {
         guard let store, store.selectedSessionID.flatMap(store.session(withID:)) == nil else { return }
         let saved = viewState.selectedSessionID.flatMap(store.session(withID:))
-        if let target = saved ?? store.displayWorkspaces.flatMap(\.sessions).first { store.selectSession(target.id) }
+        if let target = saved ?? store.displayWorkspaces.flatMap(\.sessions).first { store.selectSession(target.id, recordsHistory: false) }
     }
 
     private func setState(_ next: State) {
@@ -393,7 +393,7 @@ public final class RemoteCatalogMirror {
         }
         if let pending = pendingSelection, store.session(withID: pending.id) != nil {
             pendingSelection = nil
-            if store.selectedSessionID == pending.from { store.selectSession(pending.id) }
+            if store.selectedSessionID == pending.from { store.selectSession(pending.id, recordsHistory: pending.recordsHistory) }
         }
         selectRow()
         // a pane the catalog dropped gives its channel back; the attaches above leased the ones it lists

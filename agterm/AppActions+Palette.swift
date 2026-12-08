@@ -33,6 +33,8 @@ extension AppActions {
             activeWorkspaceCollapsed: activeStore?.isCurrentWorkspaceCollapsed == true,
             canStepWorkspaces: activeStore?.canStepWorkspaces == true,
             canStepWindows: library.canStepWindows,
+            canGoBack: activeStore?.canNavigateHistory(.back) == true,
+            canGoForward: activeStore?.canNavigateHistory(.forward) == true,
             activeSessionHasSplit: activeStore?.activeSession?.hasSplit == true,
             activeSplitAxis: activeStore?.activeSession?.splitAxis,
             hasPendingClose: activeStore?.pendingCloseSummary != nil || activeStore?.remoteActions?.undoIDs.isEmpty == false
@@ -106,6 +108,8 @@ extension AppActions {
         case .nextWindow: selectNextWindow()
         case .firstSession: selectFirstSession()
         case .lastSession: selectLastSession()
+        case .sessionBack: selectSessionBack()
+        case .sessionForward: selectSessionForward()
         case .showAttention: openAttentionPalette()
         case .toggleSplit: toggleSplit()
         case .toggleHorizontalSplit: toggleHorizontalSplit()

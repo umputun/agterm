@@ -28,6 +28,8 @@ struct PaletteCatalogTests {
             "Next Window",
             "First Session",
             "Last Session",
+            "Back",
+            "Forward",
             "Show Attention",
             "Toggle Vertical Split",
             "Toggle Horizontal Split",
@@ -76,7 +78,7 @@ struct PaletteCatalogTests {
     }
 
     @Test func catalogHasTheExpectedStaticCommandCount() {
-        #expect(PaletteCommand.allCases.count == 68)
+        #expect(PaletteCommand.allCases.count == 70)
     }
 
     @Test func idsRoundTripThroughRawValue() {
@@ -191,6 +193,17 @@ struct PaletteCatalogTests {
         }
     }
 
+    @Test func historyStepsEnableOnTheirOwnDirection() {
+        #expect(PaletteCommand.sessionBack.isEnabled(in: PaletteContext(canGoBack: true)))
+        #expect(!PaletteCommand.sessionBack.isEnabled(in: PaletteContext(canGoForward: true)))
+        #expect(PaletteCommand.sessionForward.isEnabled(in: PaletteContext(canGoForward: true)))
+        #expect(!PaletteCommand.sessionForward.isEnabled(in: PaletteContext(canGoBack: true)))
+        #expect(PaletteCommand.sessionBack.isVisible(in: PaletteContext()), "still listed, just inert")
+        #expect(!PaletteCommand.sessionBack.isEnabled(in: PaletteContext(canGoBack: true, pickerActive: true)))
+        #expect(PaletteCommand.sessionBack.builtinAction == .sessionBack)
+        #expect(PaletteCommand.sessionForward.builtinAction == .sessionForward)
+    }
+
     @Test(arguments: [PaletteCommand.deleteWorkspace, .renameWorkspace, .toggleWorkspaceCollapse])
     func workspaceOnlyCommandsDisableOnTheRoot(_ command: PaletteCommand) {
         let named = PaletteContext(canRemoveWorkspace: true, sidebarShowsWorkspaceTree: true, hasCurrentWorkspace: true)
@@ -246,6 +259,7 @@ struct PaletteCatalogTests {
                                              sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                              canStepWorkspaces: true,
                                              canStepWindows: true,
+                                             canGoBack: true, canGoForward: true,
                                              activeSessionHasSplit: true, hasPendingClose: true,
                                              hasRecentClosed: true, hasActiveSession: true, hasSessions: true,
                                              hasCurrentWorkspace: true, hasRemotes: true, activeSessionHasOverlay: true,
@@ -301,6 +315,7 @@ struct PaletteCatalogTests {
                                      sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                      canStepWorkspaces: true,
                                      canStepWindows: true,
+                                     canGoBack: true, canGoForward: true,
                                      activeSessionHasSplit: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: false, hasSessions: true,
                                      hasCurrentWorkspace: true, hasRemotes: true, activeSessionHasOverlay: true,
@@ -455,6 +470,7 @@ struct PaletteCatalogTests {
                                      sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                      canStepWorkspaces: true,
                                      canStepWindows: true,
+                                     canGoBack: true, canGoForward: true,
                                      activeSessionHasSplit: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: true, hasSessions: true,
                                      hasCurrentWorkspace: false, hasRemotes: true, activeSessionHasOverlay: true,
@@ -472,6 +488,7 @@ struct PaletteCatalogTests {
                                      sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                      canStepWorkspaces: true,
                                      canStepWindows: true,
+                                     canGoBack: true, canGoForward: true,
                                      activeSessionHasSplit: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: true,
                                      hasCurrentWorkspace: true, terminalZoomActive: true)
@@ -486,6 +503,7 @@ struct PaletteCatalogTests {
                                      sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                      canStepWorkspaces: true,
                                      canStepWindows: true,
+                                     canGoBack: true, canGoForward: true,
                                      activeSessionHasSplit: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: true,
                                      hasCurrentWorkspace: true, pickerActive: true)
@@ -502,6 +520,7 @@ struct PaletteCatalogTests {
                                      sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                      canStepWorkspaces: true,
                                      canStepWindows: true,
+                                     canGoBack: true, canGoForward: true,
                                      activeSessionHasSplit: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: true,
                                      hasCurrentWorkspace: true, pickerActive: controller.modalPending)
@@ -519,6 +538,7 @@ struct PaletteCatalogTests {
                                      sidebarShowsWorkspaceTree: true, sidebarShowsWorkspaceRows: true, hasMarkedWorkspaces: true,
                                      canStepWorkspaces: true,
                                      canStepWindows: true,
+                                     canGoBack: true, canGoForward: true,
                                      activeSessionHasSplit: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: true,
                                      hasCurrentWorkspace: true, dashboardOpen: true)

@@ -94,10 +94,11 @@ struct Session: ParsableCommand {
 
     struct Go: RequestCommand {
         static let configuration = CommandConfiguration(commandName: "go",
-            abstract: "Navigate sessions: next|prev|first|last|next-attention|prev-attention|N.")
+            abstract: "Navigate sessions: next|prev|first|last|next-attention|prev-attention|back|forward|N.")
         @Option(name: .long, help: """
             Direction: next, prev, first, last, next-attention, prev-attention (attention = blocked/completed, \
-            plus active when enabled in Settings), or a 1-based position N in the sidebar order.
+            plus active when enabled in Settings), back, forward (the window's visit history), or a 1-based \
+            position N in the sidebar order.
             """) var to: String
         @OptionGroup var options: ClientOptions
 

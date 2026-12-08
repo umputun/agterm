@@ -22,13 +22,13 @@ extension ControlServer {
         case .success(let resolved): (store, id) = resolved
         }
         if store.session(withID: id)?.remoteHost != nil {
-            return await createRemoteCompanion(.terminal(options), of: id, in: store, select: options.select)
+            return await createRemoteCompanion(.terminal(options), of: id, in: store, selection: AttachSelection(select: options.select))
         }
         return createLocalCompanion(id, in: store, options: options)
     }
 
     private func createLocalCompanion(_ id: UUID, in store: AppStore, options: CompanionOptions) -> ControlResponse {
-        switch store.addCompanion(to: id, options: options) {
+        switch store.addCompanion(to: id, options: options, recordsHistory: false) {
         case .failure:
             return ControlResponse(ok: false, error: "could not create companion")
         case .success(let companion):
@@ -60,7 +60,7 @@ extension ControlServer {
             if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
                 return ControlResponse(ok: false, error: "session.companion.page: \(failure)")
             }
-            return await createRemoteCompanion(.page(options), of: id, in: store, select: options.follow)
+            return await createRemoteCompanion(.page(options), of: id, in: store, selection: AttachSelection(select: options.follow))
         }
         return resolver.resolveSession(target, window: window) { store, id in
             guard let page = options.page else { return ControlResponse(ok: false, error: "a page companion needs --html or --url") }
@@ -115,7 +115,7 @@ extension ControlServer {
         case .failure(let response): return response
         case .success(let resolved): (store, id) = resolved
         }
-        switch store.convertToCompanion(id) {
+        switch store.convertToCompanion(id, recordsHistory: false) {
         case .failure(let refusal):
             return ControlResponse(ok: false, error: refusal.message)
         case .success(let parent):
@@ -186,7 +186,7 @@ extension ControlServer {
         case .success(let resolved): (store, id) = resolved
         }
         if store.session(withID: id)?.remoteHost != nil {
-            return await createRemoteCompanion(.duplicate, of: id, in: store, select: select)
+            return await createRemoteCompanion(.duplicate, of: id, in: store, selection: AttachSelection(select: select))
         }
         switch duplicateCompanion(of: id, in: store, select: select) {
         case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
@@ -198,7 +198,8 @@ extension ControlServer {
 
     /// duplicateCompanion plans every pane of the source before creating anything, so one refused pane
     /// leaves the tree as it was.
-    func duplicateCompanion(of id: UUID, in store: AppStore, select: Bool) -> Result<Session, CompanionDuplicateFailure> {
+    func duplicateCompanion(of id: UUID, in store: AppStore, select: Bool,
+                            recordsHistory: Bool = false) -> Result<Session, CompanionDuplicateFailure> {
         guard let source = store.session(withID: id) else { return .failure(.init(message: "no such session")) }
         guard source.remoteHost == nil else { return .failure(.init(message: "companions of a remote session are not supported yet")) }
         guard source.content == .terminal else { return .failure(.init(message: "a page session has no terminal to duplicate")) }
@@ -235,7 +236,7 @@ extension ControlServer {
             }
         }
         return store.duplicateAsCompanion(of: id, left: left, right: right, axis: source.splitAxis,
-                                          ratio: source.splitRatio, select: select)
+                                          ratio: source.splitRatio, select: select, recordsHistory: recordsHistory)
             .mapError { _ in CompanionDuplicateFailure(message: "could not create companion") }
     }
 

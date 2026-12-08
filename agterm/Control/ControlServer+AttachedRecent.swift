@@ -20,7 +20,7 @@ extension ControlServer {
     /// reopenAttached shows an attached row's session here again: attached anew while its origin still lists it,
     /// otherwise after the origin reopens its own entry for it. The entry leaves only once every session is attached,
     /// so an unreachable origin, a refusal or a partial attach keeps it for another try.
-    func reopenAttached(_ id: UUID, window: String?) async -> ControlResponse {
+    func reopenAttached(_ id: UUID, window: String?, recordsHistory: Bool = false) async -> ControlResponse {
         guard let item = library.remoteRecentClosedItems.first(where: { $0.id == id }) else {
             return ControlResponse(ok: false, error: "no recent item \(id.uuidString)")
         }
@@ -43,18 +43,26 @@ extension ControlServer {
             case .reopened(let reopened): sessions = reopened
             }
         }
-        return await reattach(sessions, item: item, window: pinned)
+        var attached: UUID?
+        defer { if recordsHistory { visitAttached(attached) } }
+        return await reattach(sessions, item: item, window: pinned, select: !recordsHistory, attached: &attached)
     }
 
     /// undoOriginClose undoes a terminate of attached rows on their origin, then attaches the sessions it brought back
-    /// into `window`. An origin past its grace refuses, and the rows stay in Recent Closed.
-    func undoOriginClose(_ undo: AttachedUndo, window: String) async -> ControlResponse {
+    /// into `window`. An origin past its grace refuses, and the rows stay in Recent Closed. The origin's receipt also
+    /// names group members never attached here, which have no entry and are skipped.
+    func undoOriginClose(_ undo: AttachedUndo, window: String, recordsHistory: Bool = false) async -> ControlResponse {
         let reply = await originCommand(undo.host, ["session", "undo", "--target", undo.undoID])
         guard reply.ok else { return reply }
+        let entry = { (session: String) in
+            self.library.remoteRecentClosedItems.first { $0.host == undo.host && $0.originSessionID == session }
+        }
+        var attached: UUID?
+        defer { if recordsHistory { visitAttached(attached) } }
         var last = reply
         for session in undo.sessions {
-            guard let item = library.remoteRecentClosedItems.first(where: { $0.host == undo.host && $0.originSessionID == session }) else { continue }
-            last = await reattach([session], item: item, window: window)
+            guard let item = entry(session) else { continue }
+            last = await reattach([session], item: item, window: window, select: !recordsHistory, attached: &attached)
             guard last.ok else { return last }
         }
         return last
@@ -84,8 +92,11 @@ extension ControlServer {
     }
 
     /// reattach attaches `sessions` from the entry's origin, parent first, once the origin lists them all, then puts
-    /// the entry's own row back in its workspace when this window still has it.
-    private func reattach(_ sessions: [String], item: RemoteRecentClosedItem, window: String?) async -> ControlResponse {
+    /// the entry's own row back in its workspace when this window still has it. `attached` follows the last row it
+    /// attached, even when a later one fails: a GUI reopen or undo attaches unselected and visits that row once at the
+    /// end, so the action adds one Back/Forward step and still ends where a selecting attach would.
+    private func reattach(_ sessions: [String], item: RemoteRecentClosedItem, window: String?, select: Bool,
+                          attached: inout UUID?) async -> ControlResponse {
         let host = item.host
         let deadline = Date().addingTimeInterval(Self.originReopenBudget)
         var tree: ControlRemoteTree
@@ -112,10 +123,14 @@ extension ControlServer {
                 if session == item.originSessionID { shown = row }
                 continue
             }
-            let target = destination(for: session, tree: tree, host: host) ?? window
+            let parentWindow = destination(for: session, tree: tree, host: host)
+            let target = parentWindow ?? window
             let root = session == item.originSessionID ? rootPlacement(item, window: target) : nil
-            let reply = await attachRemoteSession(host: host, session: session, window: root?.window ?? target, workspace: root?.workspace)
+            let follow = select || parentWindow != nil ? nil : workspace(of: attached, window: target)
+            let reply = await attachRemoteSession(host: host, session: session, window: root?.window ?? target,
+                                                  workspace: root?.workspace ?? follow, select: select)
             guard reply.ok else { return reply }
+            attached = reply.result?.id.flatMap(UUID.init(uuidString:)) ?? attached
             if session == item.originSessionID {
                 shown = reply.result?.id.flatMap(UUID.init(uuidString:)) ?? shownRow(session, host: host)
                 reopened = true
@@ -133,6 +148,27 @@ extension ControlServer {
         library.removeRemoteRecentClosed(item.id)
         let open = ControlRecentOpen(item: ControlRecentItem(item), window: windowID.uuidString, complete: true)
         return ControlResponse(ok: true, result: ControlResult(id: shown.uuidString, recentOpen: open))
+    }
+
+    /// visitAttached focuses the row as a selecting attach does: a page only in the frontmost window, through the focus
+    /// path that waits for its web view to mount.
+    private func visitAttached(_ id: UUID?) {
+        guard let id, let store = library.store(forSession: id), let row = store.session(withID: id) else { return }
+        store.selectSession(id)
+        if row.content != .page {
+            actions.focusSplitPane(row, wantSplit: row.splitFocused)
+        } else if store === library.activeStore {
+            actions.focusActiveSession()
+        }
+    }
+
+    /// workspace is where an unselected attach puts the next standalone row: with the last attached row in `window`, as a
+    /// selecting attach would by making that row's workspace current. It is fixed before the ssh wait, so a workspace
+    /// picked during it cannot split the group.
+    private func workspace(of attached: UUID?, window: String?) -> ControlAttachWorkspace? {
+        guard let attached, let store = library.store(forSession: attached), library.windowID(for: store)?.uuidString == window,
+              let workspace = store.workspace(forSession: attached) else { return nil }
+        return .id(workspace.id.uuidString)
     }
 
     /// rootPlacement pins a top-level row's reopen to one window and that window's top-level sessions, resolved together:

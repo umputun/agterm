@@ -177,6 +177,27 @@ final class WindowLibraryRecentClosedTests {
         #expect(library.recentClosedItems.isEmpty)
     }
 
+    // regression: the parent reopened on the way recorded a visit of its own, so Back stopped on it
+    @Test func reopeningACompanionWithItsClosedParentRecordsOneVisit() throws {
+        let library = WindowLibrary(directory: directory)
+        let store = try #require(library.activeStore)
+        let workspace = store.addWorkspace(name: "project")
+        let start = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/start"))
+        let parent = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/project"))
+        let companion = try store.addCompanion(to: parent.id).get()
+        store.closeSession(companion.id)
+        store.closeSession(parent.id)
+        store.selectSession(start.id, recordsHistory: false)
+        let before = store.navigationHistory.entries
+        let companionEntry = try #require(library.recentClosedItems.first { $0.session?.snapshot.id == companion.id })
+
+        #expect(library.reopenRecentClosedOutcome(companionEntry.id)?.complete == true)
+
+        #expect(before.last == start.id)
+        #expect(store.selectedSessionID == companion.id)
+        #expect(store.navigationHistory.entries == before + [companion.id])
+    }
+
     @Test func aLoneCompanionOfAParentInARemovedWorkspaceReopensThatWorkspaceFirst() throws {
         let library = WindowLibrary(directory: directory)
         let store = try #require(library.activeStore)

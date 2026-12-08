@@ -250,7 +250,7 @@ extension ControlServer {
     }
 
     /// runAttached sends the plan to its origins and applies what they did here.
-    func runAttached(_ plan: AttachedPlan) async -> ControlResponse {
+    func runAttached(_ plan: AttachedPlan, recordsHistory: Bool = false) async -> ControlResponse {
         defer { refreshWindowCache() }
         switch plan {
         case .terminate(let terminate):
@@ -258,7 +258,7 @@ extension ControlServer {
         case .forward(let forward, let origin, let row, let then, let attaches):
             let outcome = await runOnOrigin(forward, origin: origin, attaches: attaches)
             guard case .done(let reply) = outcome else { return Self.failure(outcome) }
-            return await follow(then, reply: reply, origin: origin, row: row)
+            return await follow(then, reply: reply, origin: origin, row: row, recordsHistory: recordsHistory)
         }
     }
 
@@ -277,12 +277,13 @@ extension ControlServer {
         }
     }
 
-    private func follow(_ then: AttachedFollowUp, reply: ControlResponse, origin: AttachedOrigin, row: UUID) async -> ControlResponse {
+    private func follow(_ then: AttachedFollowUp, reply: ControlResponse, origin: AttachedOrigin, row: UUID,
+                        recordsHistory: Bool) async -> ControlResponse {
         switch then {
         case .none:
             return ControlResponse(ok: true, result: localResult(reply.result, row: row))
         case .select:
-            if let store = library.store(forSession: row) { store.selectSession(row) }
+            if let store = library.store(forSession: row) { store.selectSession(row, recordsHistory: recordsHistory) }
             return ControlResponse(ok: true, result: ControlResult(id: row.uuidString))
         case .moveUnder(let parent, let index):
             guard let store = library.store(forSession: row) else {
@@ -308,7 +309,8 @@ extension ControlServer {
             guard let created, UUID(uuidString: created) != nil else {
                 return ControlResponse(ok: false, error: "\(origin.host) did it but did not name the session it created")
             }
-            let attached = await attachCreated(created, host: origin.host, beside: row, atSlot: then == .nestUnderCreated)
+            let attached = await attachCreated(created, host: origin.host, beside: row, atSlot: then == .nestUnderCreated,
+                                               recordsHistory: recordsHistory)
             guard attached.ok, let local = attached.result?.id.flatMap(UUID.init(uuidString:)) else {
                 return ControlResponse(ok: false, error: "created session \(created) on \(origin.host) but could not attach it: "
                                        + "\(attached.error ?? "attach failed"); `agtermctl zmx attach \(origin.host) \(created)` attaches it")

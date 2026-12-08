@@ -2,16 +2,20 @@ import Foundation
 
 extension AppStore {
     @discardableResult
-    public func restoreRecentClosed(_ item: RecentClosedItem) -> Bool {
-        restoreRecentClosed(item, occupiedElsewhere: []).restored
+    public func restoreRecentClosed(_ item: RecentClosedItem, recordsHistory: Bool = true) -> Bool {
+        restoreRecentClosed(item, occupiedElsewhere: [], recordsHistory: recordsHistory).restored
     }
 
     /// Restore `item` into this store, treating `occupiedElsewhere` as session ids another open window
     /// already holds: they are never rebuilt here, because a second object under one id makes every
     /// id-keyed lookup answer with whichever window sorts first.
     @discardableResult
-    func restoreRecentClosed(_ item: RecentClosedItem,
-                             occupiedElsewhere: Set<UUID>) -> RecentClosedRestore {
+    func restoreRecentClosed(_ item: RecentClosedItem, occupiedElsewhere: Set<UUID>,
+                             recordsHistory: Bool = true) -> RecentClosedRestore {
+        recordingVisit(recordsHistory) { restoreRecentClosedUnrecorded(item, occupiedElsewhere: occupiedElsewhere) }
+    }
+
+    private func restoreRecentClosedUnrecorded(_ item: RecentClosedItem, occupiedElsewhere: Set<UUID>) -> RecentClosedRestore {
         switch item.kind {
         case .session:
             guard let recent = item.session else { return .failed }
@@ -112,10 +116,10 @@ extension AppStore {
 
     private func restoreOrSelectExistingRecentSession(_ recent: RecentClosedSession) -> Bool {
         if let pendingID = pendingCloseID(containingSessionID: recent.snapshot.id) {
-            return undoPendingClose(pendingID, selecting: recent.snapshot.id)
+            return undoPendingClose(pendingID, selecting: recent.snapshot.id, recordsHistory: false)
         }
         guard session(withID: recent.snapshot.id) != nil else { return false }
-        selectSession(recent.snapshot.id)
+        selectSession(recent.snapshot.id, recordsHistory: false)
         return true
     }
 
@@ -129,7 +133,7 @@ extension AppStore {
         // undo drops its own record, so the loop drains them; and falling through matters, since returning an
         // undo's result would report success while the caller deletes the entry holding the unrestored sessions.
         while let pendingID = pendingCloseID(forWorkspaceID: recent.snapshot.id, sessionIDs: sessionIDs) {
-            undoPendingClose(pendingID)
+            undoPendingClose(pendingID, recordsHistory: false)
         }
         if let index = workspaces.firstIndex(where: { $0.id == recent.snapshot.id }) {
             // reopening a session first rebuilds this workspace as a shell holding only that session, so
@@ -148,7 +152,7 @@ extension AppStore {
             let target = recent.selectedSessionID.flatMap { id in
                 workspaces[index].sessions.contains { $0.id == id } ? id : nil
             } ?? workspaces[index].sessions.first?.id
-            if let target { selectSession(target) }
+            if let target { selectSession(target, recordsHistory: false) }
             save()
             return true
         }
@@ -160,7 +164,7 @@ extension AppStore {
         // the rebuild path runs and restores the remainder.
         guard sessionIDs.allSatisfy({ placed.contains($0) }) else { return false }
         if let existingSession = workspaces.flatMap(\.sessions).first(where: { sessionIDs.contains($0.id) }) {
-            selectSession(existingSession.id)
+            selectSession(existingSession.id, recordsHistory: false)
             return true
         }
         return false
