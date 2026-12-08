@@ -378,12 +378,24 @@ struct ControlDispatcherTests {
         ))
         let missingName = await dispatcher.dispatch(ControlRequest(cmd: .sessionRename, target: "session"))
 
-        let usage = ControlResponse(ok: false, error: "session.go requires --to next|prev|first|last|next-attention|prev-attention|N")
+        let usage = ControlResponse(ok: false, error: "session.go requires --to next|prev|first|last|next-attention|prev-attention|back|forward|N")
         #expect(missingDirection == usage)
         #expect(badDirection == usage)
         #expect(zeroPosition == usage)
         #expect(missingName == ControlResponse(ok: false, error: "session.rename requires a name"))
         #expect(actions.calls.isEmpty)
+    }
+
+    @Test func sessionGoRoutesHistoryDirections() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        let back = await dispatcher.dispatch(ControlRequest(cmd: .sessionGo, args: ControlArgs(window: "win", to: "back")))
+        let forward = await dispatcher.dispatch(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "forward")))
+
+        #expect(back == ControlResponse(ok: true))
+        #expect(forward == ControlResponse(ok: true))
+        #expect(actions.calls == [.sessionGo(window: "win", .back), .sessionGo(window: nil, .forward)])
     }
 
     @Test func sessionGoRoutesAPosition() async {

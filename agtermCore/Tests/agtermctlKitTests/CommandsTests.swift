@@ -507,24 +507,15 @@ struct CommandsTests {
         #expect(validationMessage(["session", "resize", "--split-ratio", "1e999"])?.contains("finite") == true)
     }
 
-    @Test func sessionGoNext() throws {
-        let expected = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next"))
-        #expect(try request(["session", "go", "--to", "next"]) == expected)
-    }
-
-    @Test func sessionGoPrev() throws {
-        let expected = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "prev"))
-        #expect(try request(["session", "go", "--to", "prev"]) == expected)
+    @Test(arguments: ["next", "prev", "3", "back", "forward"])
+    func sessionGoDirection(to: String) throws {
+        let expected = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: to))
+        #expect(try request(["session", "go", "--to", to]) == expected)
     }
 
     @Test func sessionGoWithWindow() throws {
         let expected = ControlRequest(cmd: .sessionGo, args: ControlArgs(window: "w1", to: "last"))
         #expect(try request(["session", "go", "--to", "last", "--window", "w1"]) == expected)
-    }
-
-    @Test func sessionGoPosition() throws {
-        let expected = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "3"))
-        #expect(try request(["session", "go", "--to", "3"]) == expected)
     }
 
     @Test func sessionGoRequiresToFails() {

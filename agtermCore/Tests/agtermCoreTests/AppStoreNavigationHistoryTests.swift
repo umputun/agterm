@@ -193,6 +193,32 @@ struct AppStoreNavigationHistoryTests {
         #expect(store.sessionRecency.items.first == ids[1])
     }
 
+    @Test func historyStepWithoutTargetNamesItsDirection() {
+        let (store, ids, _) = makeTree()
+        #expect(store.navigationError(.back) == "no session to go back to")
+        #expect(store.navigationError(.forward) == "no session to go forward to")
+        store.selectSession(ids[1])
+        #expect(store.navigationError(.back) == nil)
+    }
+
+    @Test func treeReportsHistoryReachabilityRightAfterAUserSelection() {
+        let (store, ids, _) = makeTree()
+        #expect(store.controlTree().canGoBack == false)
+        #expect(store.controlTree().canGoForward == false)
+        store.selectSession(ids[1])
+        #expect(store.controlTree().canGoBack == true)
+        #expect(store.controlTree().canGoForward == false)
+        store.navigateSession(.back)
+        #expect(store.controlTree().canGoBack == false)
+        #expect(store.controlTree().canGoForward == true)
+    }
+
+    @Test func headlessTreeOmitsHistoryReachability() {
+        let (store, _) = makeHeadlessSession(split: false)
+        #expect(store.controlTree().canGoBack == nil)
+        #expect(store.controlTree().canGoForward == nil)
+    }
+
     @Test func historyWireValues() {
         #expect(SessionNavigation(wire: "back") == .back)
         #expect(SessionNavigation(wire: "forward") == .forward)

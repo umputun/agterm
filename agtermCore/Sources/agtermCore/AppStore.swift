@@ -674,8 +674,16 @@ public final class AppStore {
         return selectSession(target, recordsHistory: recordsHistory)
     }
 
-    /// The error for a `position` past the end of `navigableSessions`; nil for any other direction.
+    /// The error for a `position` past the end of `navigableSessions`, or for a history step with no
+    /// reachable target; nil for any other direction.
     public func navigationError(_ direction: SessionNavigation) -> String? {
+        switch direction {
+        case .back, .forward:
+            guard !canNavigateHistory(direction) else { return nil }
+            return "no session to go \(direction == .back ? "back" : "forward") to"
+        default:
+            break
+        }
         guard case .position(let position) = direction else { return nil }
         let count = navigableSessions.count
         guard position > count else { return nil }

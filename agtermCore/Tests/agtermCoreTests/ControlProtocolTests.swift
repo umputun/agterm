@@ -260,17 +260,20 @@ struct ControlProtocolTests {
         #expect(try JSONDecoder().decode(ControlTree.self, from: absentData).askPending == nil)
     }
 
-    @Test func controlTreeSnapshotUnsavedRoundTripsAndOmitsWhenNil() throws {
-        let populated = ControlTree(workspaces: [], snapshotUnsaved: true)
+    @Test func controlTreeTopLevelFlagsRoundTripAndOmitWhenNil() throws {
+        let populated = ControlTree(workspaces: [], snapshotUnsaved: true, canGoBack: true, canGoForward: false)
         let data = try JSONEncoder().encode(populated)
         let fields = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(fields["snapshotUnsaved"] as? Bool == true)
+        #expect(fields["canGoBack"] as? Bool == true)
+        #expect(fields["canGoForward"] as? Bool == false)
         #expect(try JSONDecoder().decode(ControlTree.self, from: data) == populated)
 
         let absentData = try JSONEncoder().encode(ControlTree(workspaces: []))
         let absent = try #require(try JSONSerialization.jsonObject(with: absentData) as? [String: Any])
-        #expect(absent["snapshotUnsaved"] == nil)
-        #expect(try JSONDecoder().decode(ControlTree.self, from: Data(#"{"workspaces":[]}"#.utf8)).snapshotUnsaved == nil)
+        #expect(absent["snapshotUnsaved"] == nil && absent["canGoBack"] == nil && absent["canGoForward"] == nil)
+        let decoded = try JSONDecoder().decode(ControlTree.self, from: Data(#"{"workspaces":[]}"#.utf8))
+        #expect(decoded.snapshotUnsaved == nil && decoded.canGoBack == nil && decoded.canGoForward == nil)
     }
 
     @Test func controlArgsDistinguishesEmptyItemsFromAbsentItems() throws {
@@ -1604,20 +1607,12 @@ struct ControlProtocolTests {
         #expect(decoded.args?.pane == "right")
     }
 
-    @Test func sessionGoRoundTripsWithDirection() throws {
-        let request = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next"))
+    @Test(arguments: [("next", SessionNavigation.next), ("next-attention", .nextAttention), ("back", .back), ("forward", .forward)])
+    func sessionGoRoundTripsWithDirection(wire: String, direction: SessionNavigation) throws {
+        let request = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: wire))
         let decoded = try roundTrip(request)
         #expect(decoded == request)
-        #expect(decoded.cmd == .sessionGo)
-        #expect(decoded.args?.to == "next")
-    }
-
-    @Test func sessionGoRoundTripsWithAttentionDirection() throws {
-        let request = ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next-attention"))
-        let decoded = try roundTrip(request)
-        #expect(decoded == request)
-        #expect(decoded.args?.to == "next-attention")
-        #expect(SessionNavigation(wire: decoded.args!.to!) == .nextAttention)
+        #expect(SessionNavigation(wire: try #require(decoded.args?.to)) == direction)
     }
 
     @Test func workspaceGoRoundTripsWithDirection() throws {

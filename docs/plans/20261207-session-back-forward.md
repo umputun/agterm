@@ -198,12 +198,12 @@
 - Modify: `agtermCore/Tests/agtermCoreTests/ControlDispatcherTests.swift`,
   `ControlProtocolTests.swift`, `agtermCore/Tests/agtermctlKitTests/CommandsTests.swift`
 
-- [ ] accept `--to back|forward` in `session.go` dispatch and the CLI help; `goSession` answers `ok: false`
+- [x] accept `--to back|forward` in `session.go` dispatch and the CLI help; `goSession` answers `ok: false`
       with a clear error when history has no reachable target
-- [ ] add top-level `canGoBack`/`canGoForward` to `ControlTree`, built live from the window's store
-- [ ] tests: wire parsing, dispatcher success and no-target error, tree encode/decode with the fields,
+- [x] add top-level `canGoBack`/`canGoForward` to `ControlTree`, built live from the window's store
+- [x] tests: wire parsing, dispatcher success and no-target error, tree encode/decode with the fields,
       tree read-back right after a store-level user selection, CLI argument pass-through
-- [ ] run the touched suites - must pass
+- [x] run the touched suites - must pass
 
 ### Task 3: Keys, menu, palette, title-bar buttons, actions, end-to-end
 
