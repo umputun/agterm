@@ -65,6 +65,7 @@ struct RemotePresentationClientTests {
         var warnings: [String] = []
         var leads: Set<UUID> = []
         var viewed: Set<UUID> = []
+        var inUse: Bool?
         var ends = 0
         var acks = 0
     }
@@ -122,6 +123,7 @@ struct RemotePresentationClientTests {
             leadDevices: { recorder.leadDevices.append($0) },
             leads: { recorder.leads },
             viewed: { recorder.viewed },
+            inUse: { recorder.inUse },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
@@ -379,6 +381,43 @@ struct RemotePresentationClientTests {
         client.tick()
 
         #expect(viewReports(transport.links.last) == [[pane], [pane], []])
+    }
+
+    @Test func theInUseStateIsReportedOnChangeAndRepeatedOnlyWhileTheMacIsInUse() {
+        let client = makeClient()
+        client.start()
+        connect(client, kinds: [PresentationHub.viewReportKind])
+
+        client.tick()
+        recorder.inUse = true
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(RemotePresentationClient.viewRefresh - 1)
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(1)
+        client.tick()
+        recorder.inUse = false
+        client.tick()
+        clock.now = clock.now.addingTimeInterval(RemotePresentationClient.viewRefresh)
+        client.tick()
+
+        let reports = (transport.links.last?.sent ?? []).compactMap { if case .viewReport(let report) = $0.body { report } else { nil } }
+        #expect(reports == [PresentationViewReport(panes: [], inUse: true), PresentationViewReport(panes: [], inUse: true),
+                            PresentationViewReport(panes: [], inUse: false)])
+    }
+
+    @Test func aReconnectReportsTheInUseStateAgain() {
+        let client = makeClient()
+        client.start()
+        recorder.inUse = true
+        connect(client, kinds: [PresentationHub.viewReportKind])
+        transport.close("exit 255")
+        client.retryNow()
+        client.tick()
+        connect(client, kinds: [PresentationHub.viewReportKind])
+
+        #expect(transport.links.count == 2)
+        let reports = (transport.links.last?.sent ?? []).compactMap { if case .viewReport(let report) = $0.body { report.inUse } else { nil } }
+        #expect(reports == [true])
     }
 
     @Test(arguments: [true, false])

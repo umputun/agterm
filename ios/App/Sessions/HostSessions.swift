@@ -181,7 +181,6 @@ final class HostSessions {
         var environment = PaneEnvironment(
             attach: { [link] argv, grid, output, end in link.attach(argv, grid: grid, onStart: {}, onOutput: output, onEnd: end) },
             transport: link.transport(.presentation),
-            run: { [link] argv, deadline in await link.run(argv, deadline: deadline) },
             lookup: { [weak self] fresh in await self?.lookup(id, window: window, fresh: fresh) ?? .unknown },
             connected: { [link] in link.state == .connected },
             sleep: sleep)

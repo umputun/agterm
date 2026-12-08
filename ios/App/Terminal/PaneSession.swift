@@ -25,8 +25,6 @@ struct PaneEnvironment {
     var attach: @MainActor (_ argv: [String], _ grid: PtyGrid, _ output: @escaping @MainActor (Data) -> Void,
                             _ end: @escaping @MainActor (AttachEnd) -> Void) -> PaneAttach
     var transport: RemotePresentationTransport
-    /// run runs one command within `deadline`; a cancelled one that was not sent yet never runs.
-    var run: @MainActor (_ argv: [String], _ deadline: TimeInterval) async -> (status: Int32, stdout: String)
     /// lookup reads the session's catalog row; `fresh` waits for a snapshot taken after the call.
     var lookup: @MainActor (_ fresh: Bool) async -> CatalogLookup
     var connected: @MainActor () -> Bool
@@ -67,8 +65,6 @@ final class PaneSession {
         let kind: agterm.Host.Kind
     }
 
-    /// handBack bounds the whole leave: the withdrawal, the Mac's takeover and its follower report.
-    static let handBack: TimeInterval = 3
     static let quiet: TimeInterval = 0.5
     /// openDeadline bounds a first open; past it the session goes back to the list with the reason.
     static let openDeadline: TimeInterval = 10
@@ -126,7 +122,6 @@ final class PaneSession {
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var grid: PtyGrid?
     private var leaving: Task<Void, Never>?
-    @ObservationIgnored private var follower: Once<Void>?
     @ObservationIgnored private var sent: Set<PresentationClearReason> = []
     /// askCount fences an ask's expiry against the ask that replaced it.
     @ObservationIgnored private var askCount = 0
@@ -265,8 +260,8 @@ final class PaneSession {
         panes = session.panes
     }
 
-    /// switchPane leaves the shown pane, handing it back, and opens the other one. A target that stopped or went away
-    /// during the hand-back keeps the shown pane selected, attached without a claim: it was just handed back.
+    /// switchPane leaves the shown pane and opens the other one. A target that stopped or went away during the leave
+    /// keeps the shown pane selected, attached without a claim: it was just left.
     func switchPane(to identity: UUID) async {
         guard identity != pane.identity, runningPane(identity) != nil else { return }
         intent += 1
@@ -321,8 +316,8 @@ final class PaneSession {
         await leave()
     }
 
-    /// leave closes input and withdraws the lead, then asks a Mac to take back a pane the phone still leads and waits
-    /// for that within `handBack`, and ends the attach and the stream. agterm-server has no Mac to hand back to.
+    /// leave hands nothing to the Mac: the daemon reports the pane unowned, a Mac attached to it takes it without a
+    /// claim, and the phone's next reclaim takes it back unless the Mac was typed into or clicked meanwhile.
     private func leave() async {
         if let leaving { return await leaving.value }
         acknowledged = nil
@@ -345,23 +340,6 @@ final class PaneSession {
         withdrawing = true
         client?.refreshLeads()
         dropAsk(refuse: true)
-        if host.kind == .mac, tracker?.role == .leader, attach != nil, let argv = handBackCommand() {
-            let once = Once<Void>()
-            follower = once
-            let handBack = Task { [env] in
-                let result = await env.run(argv, Self.handBack)
-                let accepted = result.status == 0
-                    && (try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)))?.ok == true
-                if !accepted { once.fire(()) }
-            }
-            Task { [env] in
-                await env.sleep(Self.handBack)
-                once.fire(())
-            }
-            await once.wait()
-            handBack.cancel()
-            follower = nil
-        }
         endAttach()
         client?.stop()
         client = nil
@@ -371,13 +349,6 @@ final class PaneSession {
         withdrawing = false
         judging = false
         leaving = nil
-    }
-
-    private func handBackCommand() -> [String]? {
-        let arguments = ["session", "lead"] + RemoteSession.optionArgument("--pane-id", pane.identity.uuidString)
-            + RemoteSession.optionArgument("--target", sessionID.uuidString)
-            + RemoteSession.optionArgument("--window", window?.uuidString)
-        return try? RemoteSession.controlCommand(host: host.address, arguments: arguments)
     }
 
     private func effects() -> RemotePresentationEffects {
@@ -449,7 +420,7 @@ final class PaneSession {
     }
 
     /// typable is the leading attach ready and live on a pane the host knows is shown, with no card over it and no
-    /// hand-back under way.
+    /// leave under way.
     private var typable: Bool {
         ready && ask == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
             && acknowledged == pane.identity
@@ -545,8 +516,8 @@ final class PaneSession {
             syncInput()
         case .role(.leader):
             becameLeader(count)
-        case .role(let role):
-            lostLead(role)
+        case .role:
+            lostLead()
         }
     }
 
@@ -565,16 +536,13 @@ final class PaneSession {
         }
     }
 
-    /// lostLead closes input; during a leave only a follower report confirms the Mac took the pane.
-    private func lostLead(_ role: ZmxLeadRole) {
+    /// lostLead closes input and shows the pane taken back, unless the phone is leaving it.
+    private func lostLead() {
         closeInput()
         screen.replies = nil
         client?.refreshLeads()
         dropAsk(refuse: true)
-        if let follower {
-            if role == .follower { follower.fire(()) }
-            return
-        }
+        guard leaving == nil else { return }
         phase = .takenBack
     }
 
@@ -633,7 +601,6 @@ final class PaneSession {
         let dropped = tracker?.state.reclaimAfterDrop
         attach = nil
         endAttach()
-        follower?.fire(())
         guard leaving == nil else { return }
         switch end {
         case .refused(let reason):

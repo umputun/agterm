@@ -116,7 +116,8 @@ public struct PhonePushBook: Sendable {
 }
 
 /// PhonePush sends the paired phones one alert per waiting episode of a session: from its first held question or first
-/// turn into `blocked` until it has no hold and is not blocked. Only this host's own statuses and holds reach it.
+/// turn into `blocked` until it has no hold and is not blocked. Only this host's own statuses and holds reach it. While
+/// a Mac is in use the alert waits, and goes out once none is, if the episode still runs.
 @MainActor
 public final class PhonePush {
     /// Target is the pane an alert points the phone at, built by the store while the session is live and no phone has
@@ -155,17 +156,22 @@ public final class PhonePush {
     static let blockedLife = 600
     /// nameLimit is the relay's cap on a name, in UTF-16 units.
     static let nameLimit = 64
-    /// inFlightLimit bounds alerts being sent; an episode past it goes unannounced.
+    /// inFlightLimit bounds alerts being sent; an episode arriving past it goes unannounced, one held back waits.
     static let inFlightLimit = 8
+    /// awayCheck is how often episodes waiting for the user to leave every Mac look again.
+    static let awayCheck: Duration = .seconds(5)
 
     private struct Episode {
         var blocked: Bool
         let generation: Int
+        /// waitsForAway rebuilds the target of an alert held back while a Mac was in use.
+        var waitsForAway: (@MainActor () -> Target?)?
     }
 
     private var episodes: [UUID: Episode] = [:]
     private var generation = 0
     private var inFlight = 0
+    private var awayWatch: Task<Void, Never>?
     private let book: PhonePushBook
     private let phones: AuthorizedPhones
     private let hostName: String
@@ -180,7 +186,11 @@ public final class PhonePush {
     /// paneQuiet is the host's check that nobody views a session's pane; a host whose check waits on I/O does that
     /// off the main actor.
     public var paneQuiet: @MainActor (UUID, UUID) async -> Bool = { _, _ in false }
-    /// settled runs after each new episode's alert is sent or dropped; tests wait on it.
+    /// away is the host's check that no Mac is in use: neither this one, when it is a Mac, nor one viewing its sessions.
+    public var away: @MainActor () -> Bool = { true }
+    /// pause waits between away checks; tests replace it.
+    var pause: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    /// settled runs after each alert attempt is sent or dropped, never for one waiting on `away`; tests wait on it.
     var settled: (() -> Void)?
 
     public init(book: PhonePushBook, phones: AuthorizedPhones, hostName: String, now: @escaping () -> Date = Date.init,
@@ -192,9 +202,9 @@ public final class PhonePush {
         self.now = now
     }
 
-    /// waiting is a hold or a `blocked` status in `session`. The first of an episode alerts the phones when `target`
-    /// builds one both before and after the host's `paneQuiet`, for the same pane, and the episode is still the same.
-    /// An episode past `inFlightLimit` goes unannounced, so a burst starts no unbounded view checks.
+    /// waiting is a hold or a `blocked` status in `session`. The first of an episode alerts the phones when no Mac is
+    /// in use and `target` builds one both before and after the host's `paneQuiet`, for the same pane, and the episode is
+    /// still the same. An episode arriving past `inFlightLimit` goes unannounced, so a burst starts no unbounded view checks.
     func waiting(_ session: UUID, blocked: Bool, target: @escaping @MainActor () -> Target?) {
         if var episode = episodes[session] {
             episode.blocked = episode.blocked || blocked
@@ -202,15 +212,50 @@ public final class PhonePush {
             return
         }
         generation += 1
-        let episode = generation
-        episodes[session] = Episode(blocked: blocked, generation: episode)
+        episodes[session] = Episode(blocked: blocked, generation: generation)
+        attempt(session, target: target)
+    }
+
+    private func attempt(_ session: UUID, target: @escaping @MainActor () -> Target?) {
+        guard let episode = episodes[session]?.generation else { return }
+        guard away() else { return waitForAway(session, target: target) }
         guard inFlight < Self.inFlightLimit else { return }
         inFlight += 1
         Task { @MainActor [weak self] in
             guard let self else { return }
-            guard let first = target(), await paneQuiet(session, first.pane), episodes[session]?.generation == episode,
-                  let current = target(), current.pane == first.pane, let window = windowOf(session) else { return release() }
+            guard let first = target() else { return release() }
+            let quiet = await paneQuiet(session, first.pane)
+            guard episodes[session]?.generation == episode, let current = target(), current.pane == first.pane,
+                  let window = windowOf(session) else { return release() }
+            guard away() else {
+                inFlight -= 1
+                return waitForAway(session, target: target)
+            }
+            guard quiet else { return release() }
             announce(current, window: window)
+        }
+    }
+
+    /// waitForAway holds `session`'s alert until no Mac is in use, checking every `awayCheck` while any alert waits.
+    private func waitForAway(_ session: UUID, target: @escaping @MainActor () -> Target?) {
+        episodes[session]?.waitsForAway = target
+        guard awayWatch == nil else { return }
+        awayWatch = Task { @MainActor [weak self] in
+            while let pause = self?.pause {
+                await pause(Self.awayCheck)
+                guard let self, !Task.isCancelled else { return }
+                let waiting = episodes.compactMap { id, episode in episode.waitsForAway.map { (id, episode.generation, $0) } }
+                if waiting.isEmpty {
+                    awayWatch = nil
+                    return
+                }
+                guard away() else { continue }
+                for (id, _, target) in waiting.sorted(by: { $0.1 < $1.1 }) {
+                    guard inFlight < Self.inFlightLimit else { break }
+                    episodes[id]?.waitsForAway = nil
+                    attempt(id, target: target)
+                }
+            }
         }
     }
 

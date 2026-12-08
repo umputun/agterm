@@ -169,7 +169,7 @@ final class HostsModel {
     /// backgroundTask asks UIKit for the time `work` needs; when it runs out first, `finish` runs anyway.
     static func backgroundTask(_ work: @escaping @MainActor () async -> Void, _ finish: @escaping @MainActor () -> Void) {
         let done = Once<Void>()
-        let task = UIApplication.shared.beginBackgroundTask(withName: "agterm.handback") { done.fire(()) }
+        let task = UIApplication.shared.beginBackgroundTask(withName: "agterm.leave") { done.fire(()) }
         Task { @MainActor in
             Task { @MainActor in
                 await work()

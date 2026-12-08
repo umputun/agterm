@@ -379,9 +379,12 @@ public struct PresentationLeadReport: Codable, Equatable, Sendable {
 /// replaces the last, and the origin forgets one older than `PresentationHub.viewLife`.
 public struct PresentationViewReport: Codable, Equatable, Sendable {
     public var panes: [UUID]
+    /// inUse is whether the viewer's Mac is in use at all, whatever it shows; nil from a viewer that does not say.
+    public var inUse: Bool?
 
-    public init(panes: [UUID]) {
+    public init(panes: [UUID], inUse: Bool? = nil) {
         self.panes = panes
+        self.inUse = inUse
     }
 }
 

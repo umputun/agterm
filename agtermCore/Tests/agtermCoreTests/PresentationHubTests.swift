@@ -215,6 +215,44 @@ struct PresentationHubTests {
         #expect(!hub.viewed(session: Self.session, pane: other))
     }
 
+    @Test func aMacInUseReportCountsForEverySessionForViewLifeUntilAnotherReplacesIt() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.viewReportKind], mode: .mirror)
+        let id = try hub.subscribe(session: Self.session, hello: hello, sink: sink) { Self.empty }
+        let report = { (inUse: Bool?) in
+            hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(PresentationViewReport(panes: [], inUse: inUse))),
+                        from: id)
+        }
+
+        #expect(!hub.viewerInUse())
+        report(true)
+        #expect(hub.viewerInUse())
+        clock.now = clock.now.addingTimeInterval(PresentationHub.viewLife - 1)
+        #expect(hub.viewerInUse())
+        clock.now = clock.now.addingTimeInterval(1)
+        #expect(!hub.viewerInUse())
+        report(true)
+        report(nil)
+        #expect(!hub.viewerInUse())
+        report(true)
+        report(false)
+        #expect(!hub.viewerInUse())
+        report(true)
+        hub.unsubscribe(id)
+        #expect(!hub.viewerInUse())
+    }
+
+    @Test func anInUseReportFromAPhoneCountsForNothing() throws {
+        let hub = makeHub()
+        let sink = Sink()
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.viewReportKind], mode: .presenter, device: "iphone")
+        let id = try hub.subscribe(session: Self.session, hello: hello, sink: sink) { Self.empty }
+        hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(PresentationViewReport(panes: [], inUse: true))),
+                    from: id)
+        #expect(!hub.viewerInUse())
+    }
+
     @Test func aViewReportFromAViewerNotListingTheKindCountsForNothing() throws {
         let hub = makeHub()
         let sink = Sink()

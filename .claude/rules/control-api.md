@@ -317,7 +317,12 @@ until it has no hold and is not blocked, and only its first event alerts, when t
 session, no phone has the pane open) both before and after the host's `paneQuiet`, for the same pane. `paneQuiet` and the
 Mac's hold admission count an attached Mac as viewing only through `view.report`: its tick reports the origin panes it
 shows while in use, repeated every `viewRefresh` and honored for `PresentationHub.viewLife`, since an attached Mac keeps
-every row's stream and daemon open. A blocked alert
+every row's stream and daemon open.
+Delivery alone also waits on `PhonePush.away`: the host's own `macInUse` on a Mac, and on both hosts
+`PresentationHub.viewerInUse`, the `inUse` a desktop viewer's `view.report` carries whatever it shows (repeated while
+true, sent false on the change, ignored from a phone). An alert held back that way is attempted again every `awayCheck`
+while its episode runs, rebuilding the target. Hold admission stays per pane: refusing a hold while the user works
+elsewhere would return the question to Claude, where no later alert can reach it. A blocked alert
 lives `blockedLife` at APNs, a question's until its deadline. An `unregistered` answer clears that registration only
 while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own status and holds, never an agent's name.
 

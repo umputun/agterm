@@ -25,6 +25,7 @@ extension ServerActions {
             let window = catalog.id
             push.windowOf = { _ in window }
             push.paneQuiet = { [weak self] session, pane in self?.paneQuiet(session: session, pane: pane) ?? false }
+            push.away = { [weak self] in self?.streams.presentationHub.viewerInUse() != true }
             store.phonePush = push
         }
     }

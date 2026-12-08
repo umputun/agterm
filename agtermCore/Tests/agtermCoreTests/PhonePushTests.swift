@@ -50,6 +50,33 @@ struct PhonePushTests {
         func open() { opened = true }
     }
 
+    @MainActor
+    final class Ticks {
+        var waiting = 0
+        private var released = 0
+
+        func wait() async {
+            waiting += 1
+            let mine = waiting
+            var attempts = 0
+            while released < mine, attempts < 6000 {
+                attempts += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+
+        func pass() async -> Bool {
+            let target = waiting
+            released = target
+            var attempts = 0
+            while waiting == target, attempts < 6000 {
+                attempts += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            return waiting > target
+        }
+    }
+
     static let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI= agterm-phone"
     static let key2 = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBM5WeA4dtj5H4TbeSx+FRmhKUls9WK/PlvaiY8nGm3v48YqWoCW3ObHMW+/kQ2VYQT5aSH0epkUm2DkjKLIhEFQ= agterm-phone"
 
@@ -205,6 +232,132 @@ struct PhonePushTests {
 
         #expect(await settled.next())
         #expect(await relay.alerts.count == 2)
+    }
+
+    private func macInUse(_ ticks: Ticks) -> () -> Void {
+        var inUse = true
+        push.away = { !inUse }
+        push.pause = { _ in await ticks.wait() }
+        return { inUse = false }
+    }
+
+    @Test func aBlockWhileAMacIsInUseAlertsOnceNoMacIs() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        let session = try session()
+        block(session)
+        block(session)
+        #expect(await ticks.pass())
+        #expect(await relay.alerts.isEmpty)
+
+        leave()
+        _ = await ticks.pass()
+        #expect(await settled.next())
+        let alerts = await relay.alerts
+        #expect(alerts.count == 1)
+        #expect(alerts.first?.session == session.id.uuidString.lowercased())
+        #expect(alerts.first?.question == nil)
+    }
+
+    @Test func aHoldWhileAMacIsInUseAlertsWithItsQuestionOnceNoMacIs() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        let session = try session()
+        let pending = ask()
+        hold(pending, in: session)
+        #expect(await ticks.pass())
+
+        leave()
+        _ = await ticks.pass()
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.question) == [pending.id])
+    }
+
+    @Test func anEpisodeThatEndsWhileAMacIsInUseNeverAlerts() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        let (ended, waiting) = (try session("ended"), try session("waiting"))
+        block(ended)
+        block(waiting)
+        #expect(await ticks.pass())
+        host.setAgentIndicator(AgentIndicator(status: .idle), forSession: ended.id)
+
+        leave()
+        #expect(await ticks.pass())
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.sessionName) == [waiting.displayName])
+    }
+
+    @Test func aHeldBackAlertStillChecksThePaneWhenNoMacIsInUse() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        let session = try session()
+        block(session)
+        #expect(await ticks.pass())
+        #expect(held.open(viewer: "phone-1", pane: session.paneIdentity))
+
+        leave()
+        _ = await ticks.pass()
+        #expect(await settled.next())
+        #expect(await relay.alerts.isEmpty)
+    }
+
+    @Test func aHeldBackBlockAlertsThePaneBlockedOnceNoMacIsInUse() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        let session = try session()
+        host.toggleSplit(session.id)
+        let split = try #require(session.splitPaneIdentity)
+        block(session)
+        block(session, pane: .right)
+        #expect(await ticks.pass())
+
+        leave()
+        _ = await ticks.pass()
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.pane) == [split.uuidString.lowercased()])
+    }
+
+    @Test(arguments: [true, false])
+    func aMacInUseByTheTimeThePaneIsCheckedHoldsTheAlertBack(viewingThePane: Bool) async throws {
+        try enroll()
+        let ticks = Ticks()
+        var (inUse, checked) = (false, false)
+        push.away = { !inUse }
+        push.pause = { _ in await ticks.wait() }
+        push.paneQuiet = { _, _ in
+            if checked { return true }
+            (inUse, checked) = (true, true)
+            return !viewingThePane
+        }
+        block(try session())
+        #expect(await ticks.pass())
+        #expect(await relay.alerts.isEmpty)
+
+        inUse = false
+        _ = await ticks.pass()
+        #expect(await settled.next())
+        #expect(await relay.alerts.count == 1)
+    }
+
+    @Test func moreHeldBackAlertsThanCanGoAtOnceAllGoOnceNoMacIsInUse() async throws {
+        try enroll()
+        let ticks = Ticks()
+        let leave = macInUse(ticks)
+        for index in 0...PhonePush.inFlightLimit { block(try session("s\(index)")) }
+        #expect(await ticks.pass())
+
+        leave()
+        #expect(await ticks.pass())
+        for _ in 0..<PhonePush.inFlightLimit { #expect(await settled.next()) }
+        #expect(await ticks.pass())
+        #expect(await settled.next())
+        #expect(await relay.alerts.count == PhonePush.inFlightLimit + 1)
     }
 
     @Test func aViewedPaneOrOneAPhoneHasOpenSendsNothing() async throws {

@@ -41,7 +41,7 @@ extension AppStore {
 
     /// notePhoneWaiting tells the phone push that `pane` waits on the user. Only this host's live terminal sessions
     /// count, in their primary or split pane: never a scratch pane or a row mirroring another host. The alert points
-    /// at the session's held question and its pane when there is one.
+    /// at the session's held question and its pane when there is one, else at the pane blocked when it is built.
     func notePhoneWaiting(_ session: Session, pane: UUID, blocked: Bool) {
         guard let push = phonePush, Self.pushes(pane, in: session) else { return }
         let id = session.id
@@ -49,10 +49,19 @@ extension AppStore {
             guard let self, let session = self.session(withID: id) else { return nil }
             let hold = heldQuestions?.held.first { $0.session == id }
             if let hold, hold.ask.expired(at: Date()) { return nil }
-            let target = hold?.pane ?? pane
+            let target = hold?.pane ?? Self.blockedPane(of: session) ?? pane
             guard Self.pushes(target, in: session), heldQuestions?.phoneOpen(pane: target) != true else { return nil }
             return PhonePush.Target(session: id, pane: target, sessionName: session.displayName, question: hold?.ask.id,
                                     expires: hold?.ask.deadline)
+        }
+    }
+
+    private static func blockedPane(of session: Session) -> UUID? {
+        guard session.agentIndicator.status == .blocked else { return nil }
+        switch session.agentIndicator.normalizedPane(hasSplit: session.hasSplit) ?? .left {
+        case .left: return session.paneIdentity
+        case .right: return session.splitPaneIdentity
+        default: return nil
         }
     }
 

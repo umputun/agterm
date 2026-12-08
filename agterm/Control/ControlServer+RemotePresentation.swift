@@ -196,6 +196,7 @@ extension ControlServer {
                 let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
                 return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
             },
+            inUse: { Self.macInUse() },
             ended: { [weak self] in
                 guard let self else { return }
                 stopRemotePresentation(id)

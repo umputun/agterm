@@ -70,9 +70,11 @@ extension ControlServer {
     }
 
     /// wired has `push` alert the paired phones for a pane the phone list could take over: the check a held question
-    /// passes, read from the session's store, and no attached Mac reporting the pane in view.
+    /// passes, read from the session's store, and no attached Mac reporting the pane in view. Nothing goes out while
+    /// this Mac or an attached one is in use.
     func wired(_ push: PhonePush) -> PhonePush {
         push.held = heldBook
+        push.away = { [weak self] in !Self.macInUse() && self?.presentationHub.viewerInUse() != true }
         push.windowOf = { [weak self] id in self?.library.windowID(forSession: id) }
         push.paneQuiet = { [weak self] id, pane in
             guard let self, let store = library.store(forSession: id), let session = store.session(withID: id),
