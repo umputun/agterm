@@ -5,6 +5,7 @@ import Observation
 /// and wrap, `first`/`last` jump to a tree end, `nextAttention`/`previousAttention` step (wrapping) through
 /// only the sessions needing attention — status `blocked` or `completed`, plus `active` under
 /// `AppStore.attentionIncludesActive`. `position` jumps to a 1-based place in that list and never wraps.
+/// `back`/`forward` step the window's `navigationHistory` instead of the list.
 public enum SessionNavigation: Sendable, Hashable {
     case next, previous, first, last, nextAttention, previousAttention, back, forward
     case position(Int)

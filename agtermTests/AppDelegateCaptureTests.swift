@@ -420,12 +420,17 @@ final class AppDelegateCaptureTests: XCTestCase {
         XCTAssertEqual(fixture.back.selectedSessionID, linked.id)
     }
 
-    func testColdLaunchFolderWaitsForEveryWindowThenLandsInTheLaunchWindow() throws {
+    func testColdLaunchFoldersWaitForEveryWindowThenLandInTheLaunchWindowAsOneBackStep() throws {
         let fixture = try LinkFixture()
         defer { fixture.tearDown() }
-        let folder = fixture.state.appendingPathComponent("folder", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folders = try ["one", "two"].map { name in
+            let url = fixture.state.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url.path
+        }
         let frontCount = fixture.front.workspaces[0].sessions.count
+        let origin = try XCTUnwrap(fixture.front.workspaces[0].sessions.first).id
+        fixture.front.selectSession(origin, recordsHistory: false)
         let reopened = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled, .closable],
                                 backing: .buffered, defer: false)
         reopened.isReleasedWhenClosed = false
@@ -433,7 +438,7 @@ final class AppDelegateCaptureTests: XCTestCase {
         WindowRegistry.shared.retire(fixture.frontID, window: fixture.hostFront)
         WindowRegistry.shared.register(fixture.frontID, window: reopened)
 
-        fixture.delegate.queueOpenDirectories([folder.path], cold: true)
+        fixture.delegate.queueOpenDirectories(folders, cold: true)
         XCTAssertEqual(fixture.front.workspaces[0].sessions.count, frontCount)
         fixture.library.frontmostWindowID = fixture.backID
         WindowRegistry.shared.markPresented(fixture.frontID, window: reopened)
@@ -441,8 +446,11 @@ final class AppDelegateCaptureTests: XCTestCase {
 
         let deadline = Date(timeIntervalSinceNow: 10)
         while fixture.front.workspaces[0].sessions.count == frontCount, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
-        XCTAssertEqual(fixture.front.workspaces[0].sessions.last?.effectiveCwd, folder.path)
+        let last = try XCTUnwrap(fixture.front.workspaces[0].sessions.last)
+        XCTAssertEqual(last.effectiveCwd, folders[1])
         XCTAssertEqual(fixture.library.frontmostWindowID, fixture.frontID)
+        XCTAssertEqual(fixture.front.navigationHistory.entries, [origin, last.id])
+        XCTAssertTrue(fixture.back.navigationHistory.entries.isEmpty)
     }
 
     func testColdLaunchFolderLandsInTheLaunchWindowWhileTheFrontmostOneHasNoWorkspace() throws {
@@ -462,6 +470,26 @@ final class AppDelegateCaptureTests: XCTestCase {
 
         XCTAssertEqual(fixture.front.workspaces[0].sessions.count, frontCount + 1)
         XCTAssertEqual(fixture.library.frontmostWindowID, fixture.frontID)
+    }
+
+    func testFoldersOpenedInOneDrainTakeOneBackStep() throws {
+        let fixture = try LinkFixture()
+        defer { fixture.tearDown() }
+        let folders = try ["one", "two"].map { name in
+            let url = fixture.state.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url.path
+        }
+        let origin = try XCTUnwrap(fixture.front.workspaces[0].sessions.first).id
+        fixture.front.selectSession(origin, recordsHistory: false)
+        WindowRegistry.shared.markPresented(fixture.frontID, window: fixture.hostFront)
+        WindowRegistry.shared.markPresented(fixture.backID, window: fixture.hostBack)
+
+        fixture.delegate.queueOpenDirectories(folders, cold: false)
+
+        let last = try XCTUnwrap(fixture.front.selectedSessionID)
+        XCTAssertEqual(fixture.front.session(withID: last)?.effectiveCwd, folders[1])
+        XCTAssertEqual(fixture.front.navigationHistory.entries, [origin, last])
     }
 
     func testColdLaunchFolderForAnEmptyRemoteLaunchWindowIsRefusedThere() throws {

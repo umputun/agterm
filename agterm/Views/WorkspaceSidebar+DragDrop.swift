@@ -141,8 +141,10 @@ extension WorkspaceSidebar.Coordinator {
             return false
         }
         var created = false
-        for url in drop.urls {
-            created = store.addSession(toWorkspace: drop.workspaceID, cwd: url.path) != nil || created
+        store.recordingVisit(true) {
+            for url in drop.urls {
+                created = store.addSession(toWorkspace: drop.workspaceID, cwd: url.path, recordsHistory: false) != nil || created
+            }
         }
         guard created else { return false }
         store.noteUserActivity()

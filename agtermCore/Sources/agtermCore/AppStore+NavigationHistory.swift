@@ -20,7 +20,7 @@ extension AppStore {
     /// selection after it. A body that selects more than once (an undo then a reselect) still records once,
     /// so it must select with `recordsHistory: false` itself.
     @discardableResult
-    func recordingVisit<T>(_ records: Bool, _ body: () -> T) -> T {
+    public func recordingVisit<T>(_ records: Bool, _ body: () -> T) -> T {
         let origin = selectedSessionID
         let result = body()
         if records { recordVisit(from: origin) }

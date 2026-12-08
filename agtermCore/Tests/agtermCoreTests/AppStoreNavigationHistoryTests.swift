@@ -19,6 +19,16 @@ struct AppStoreNavigationHistoryTests {
         #expect(store.navigationHistory.entries == [ids[1], ids[2]])
     }
 
+    @Test func severalSessionsAddedInOneVisitTakeOneBackStep() {
+        let (store, ids, workspace) = makeTree()
+        let added = store.recordingVisit(true) {
+            (0..<3).compactMap { store.addSession(toWorkspace: workspace, cwd: "/n\($0)", recordsHistory: false)?.id }
+        }
+        #expect(store.navigationHistory.entries == [ids[0], added[2]])
+        store.navigateSession(.back)
+        #expect(store.selectedSessionID == ids[0])
+    }
+
     @Test func backFromFirstUserMoveReturnsToRestoredSelection() {
         let (store, ids, _) = makeTree()
         store.selectSession(ids[1])

@@ -123,10 +123,12 @@ extension ControlServer {
                 if session == item.originSessionID { shown = row }
                 continue
             }
-            let target = destination(for: session, tree: tree, host: host) ?? window
+            let parentWindow = destination(for: session, tree: tree, host: host)
+            let target = parentWindow ?? window
             let root = session == item.originSessionID ? rootPlacement(item, window: target) : nil
-            let reply = await attachRemoteSession(host: host, session: session, window: root?.window ?? target, workspace: root?.workspace,
-                                                  select: select)
+            let follow = select || parentWindow != nil ? nil : workspace(of: attached, window: target)
+            let reply = await attachRemoteSession(host: host, session: session, window: root?.window ?? target,
+                                                  workspace: root?.workspace ?? follow, select: select)
             guard reply.ok else { return reply }
             attached = reply.result?.id.flatMap(UUID.init(uuidString:)) ?? attached
             if session == item.originSessionID {
@@ -158,6 +160,15 @@ extension ControlServer {
         } else if store === library.activeStore {
             actions.focusActiveSession()
         }
+    }
+
+    /// workspace is where an unselected attach puts the next standalone row: with the last attached row in `window`, as a
+    /// selecting attach would by making that row's workspace current. It is fixed before the ssh wait, so a workspace
+    /// picked during it cannot split the group.
+    private func workspace(of attached: UUID?, window: String?) -> ControlAttachWorkspace? {
+        guard let attached, let store = library.store(forSession: attached), library.windowID(for: store)?.uuidString == window,
+              let workspace = store.workspace(forSession: attached) else { return nil }
+        return .id(workspace.id.uuidString)
     }
 
     /// rootPlacement pins a top-level row's reopen to one window and that window's top-level sessions, resolved together:

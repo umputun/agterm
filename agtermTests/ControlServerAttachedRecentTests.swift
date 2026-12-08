@@ -437,6 +437,28 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         XCTAssertNil(library.remoteRecentClosedItems.first { $0.id == entry.id })
     }
 
+    func testAGuiReopenKeepsTheSessionsTheOriginBringsBackWithTheTopLevelRow() async throws {
+        let listing = tree(sessions: session("origin-1") + "," + session("origin-2"))
+        let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""),
+                                     reopened("r1", sessions: ["origin-1", "origin-2"]), listing, listing, listing])
+        let (server, store) = try makeServer(runner)
+        let root = try XCTUnwrap(store.rootWorkspace).id
+        try await terminate(try attachedRow(in: store, workspace: root), server)
+        let origin = try XCTUnwrap(store.selectedSessionID)
+        XCTAssertNotEqual(store.currentWorkspaceID, root)
+        let entry = try XCTUnwrap(library.remoteRecentClosedItems.first)
+
+        let reply = await server.reopenAttached(entry.id, window: nil, recordsHistory: true)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        let first = try XCTUnwrap(shownRow("origin-1", in: store)).id
+        let second = try XCTUnwrap(shownRow("origin-2", in: store)).id
+        XCTAssertEqual(store.workspace(forSession: first)?.id, root)
+        XCTAssertEqual(store.workspace(forSession: second)?.id, root)
+        XCTAssertEqual(store.selectedSessionID, second)
+        XCTAssertEqual(store.navigationHistory.entries, [origin, second])
+    }
+
     func testAGuiReopenOfAParentWithItsCompanionEndsOnTheCompanionAsItsOneVisit() async throws {
         let listing = tree(sessions: session("origin-1") + "," + pageRow("page-1", parent: "origin-1"))
         let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""),

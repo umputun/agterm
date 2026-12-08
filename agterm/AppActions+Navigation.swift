@@ -5,7 +5,7 @@ import AppKit
 /// attention-only session walk. Split out for the swiftlint size limit. Each level delegates its arithmetic
 /// to the host-free step its control twin also calls, so menu, palette and `agtermctl` cannot drift.
 extension AppActions {
-    /// Step the selection prev/next/first/last in the sidebar's flattened visual order, through shared
+    /// Step the selection prev/next/first/last in the sidebar's flattened visual order, or back/forward through history, via shared
     /// `navigateSession` so GUI, palette and control can't drift, then `selectSession`
     /// (recency/badge/persist/workspace) and first responder into the moved-to session's focused pane. Notes
     /// the manual nav as user activity for the full idle grace against auto-follow; control `session.go`
