@@ -66,11 +66,7 @@ extension WindowContentView {
                 Spacer().frame(width: 12)
             }
             if shows(.backForward) {
-                HStack(spacing: 14) {
-                    historyButton(back: true).labelStyle(.iconOnly)
-                    historyButton(back: false).labelStyle(.iconOnly)
-                }
-                .padding(.trailing, 14)
+                historyPair.padding(.trailing, 14)
             }
             titleLabel
                 // the title text falls through to the drag/zoom layer behind it, so double-click zooms and
@@ -148,8 +144,7 @@ extension WindowContentView {
         .accessibilityIdentifier("sidebar-toggle-button")
     }
 
-    /// Back or Forward through the sessions this window visited. Dimmed by hand like the clock: the pinned
-    /// `chromeText` tint defeats SwiftUI's disabled dimming. Zoom and the dashboard swap in a bar without it.
+    /// Back or Forward through the sessions this window visited. Zoom and the dashboard swap in a bar without it.
     private func historyButton(back: Bool) -> some View {
         let enabled = !pick.modalPending && store.canNavigateHistory(back ? .back : .forward)
         let title = back ? "Back" : "Forward"
@@ -158,11 +153,26 @@ extension WindowContentView {
         } label: {
             Label(title, systemImage: back ? "chevron.left" : "chevron.right")
         }
+        .buttonStyle(HistoryButtonStyle(tint: chromeText, leading: back))
         .toolTip(helpHint(title, back ? .sessionBack : .sessionForward), isShown: titlebarTipsShown)
-        .foregroundStyle(chromeText)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
         .accessibilityIdentifier(back ? "back-button" : "forward-button")
+    }
+
+    /// The Back/Forward pair as one segmented pill, so it reads as a single control rather than two glyphs.
+    private var historyPair: some View {
+        let height = HistoryButtonStyle.size.height
+        let shape = RoundedRectangle(cornerRadius: HistoryButtonStyle.radius)
+        return HStack(spacing: 0) {
+            historyButton(back: true)
+            Rectangle().fill(chromeText.opacity(0.2)).frame(width: 1, height: height - 6).allowsHitTesting(false)
+            historyButton(back: false)
+        }
+        .labelStyle(.iconOnly)
+        .imageScale(.small)
+        .background(shape.fill(chromeText.opacity(0.08)).frame(height: height).allowsHitTesting(false))
+        .overlay(shape.strokeBorder(chromeText.opacity(0.15), lineWidth: 0.5).frame(height: height)
+            .allowsHitTesting(false))
     }
 
     private var splitButton: some View {
@@ -368,6 +378,41 @@ struct TitlebarLabel: View {
             ),
             mode: toolbarMode
         )
+    }
+}
+
+/// HistoryButtonStyle draws one half of the Back/Forward pill in the theme's text color, which a plain style
+/// would keep at full strength whether disabled or pressed. Its hit area is taller than the drawn half.
+private struct HistoryButtonStyle: ButtonStyle {
+    static let size = CGSize(width: 22, height: 18)
+    static let radius: CGFloat = 4
+    static let hitHeight: CGFloat = 24
+    let tint: Color
+    let leading: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HistoryButton(configuration: configuration, tint: tint, leading: leading)
+    }
+}
+
+private struct HistoryButton: View {
+    let configuration: ButtonStyleConfiguration
+    let tint: Color
+    let leading: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
+
+    var body: some View {
+        let radius = HistoryButtonStyle.radius
+        let half = UnevenRoundedRectangle(topLeadingRadius: leading ? radius : 0, bottomLeadingRadius: leading ? radius : 0,
+                                          bottomTrailingRadius: leading ? 0 : radius, topTrailingRadius: leading ? 0 : radius)
+        configuration.label
+            .foregroundStyle(tint.opacity(isEnabled ? 1 : 0.35))
+            .frame(width: HistoryButtonStyle.size.width, height: HistoryButtonStyle.size.height)
+            .background(half.fill(tint.opacity(isEnabled ? (configuration.isPressed ? 0.22 : hovered ? 0.1 : 0) : 0)))
+            .frame(height: HistoryButtonStyle.hitHeight)
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
     }
 }
 
