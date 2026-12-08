@@ -349,7 +349,11 @@ const liftRefusal = () => {
   const open = blocking();
   if (!open.length) for (const c of document.querySelectorAll('.agent-note.missing')) c.classList.remove('missing');
   if (!blocked) return;
-  if (open.length) { submitBtn.textContent = open.length + ' unanswered'; return; }
+  if (open.length) {
+    for (const n of open) cardOf.get(n.id).classList.add('missing');
+    submitBtn.textContent = open.length + ' unanswered';
+    return;
+  }
   clearTimeout(blocked);
   blocked = null;
   submitBtn.innerHTML = submitLabel;
