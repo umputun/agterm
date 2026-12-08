@@ -362,7 +362,8 @@ Status; no command sets it, and `session go` stays in its window either way),
 window's sidebar is currently shown — the read side of the write-only `sidebar` command, so a script
 can restore it, e.g. a tmux-style zoom that hides the sidebar and must re-show it only when it was
 visible before), `sidebarMode` (`tree` or `flagged` — the sidebar view mode, the read side of
-`sidebar mode`), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide, the read side of `browser links`),
+`sidebar mode`), `canGoBack`/`canGoForward` (whether `session go --to back|forward` has a session to go to; live,
+omitted by an agterm-server host), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide, the read side of `browser links`),
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
@@ -708,13 +709,16 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
 - `session rename <name> [--target] [--window W]`.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
-- `session go --to next|prev|first|last|next-attention|prev-attention|N [--window W]` — move the
+- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
   flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
   else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
   first→last); first/last jump to the ends of that set; next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
-  `attentionIncludesActive: true`), wrapping, always within the addressed window. A number `N` selects the
+  `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the
+  window's Back/Forward history (Cmd-[ / Cmd-]), skipping closed and filtered-out ones, and error
+  `no session to go back to` / `no session to go forward to` at the end; a control select adds no step of its own,
+  but the user's next move records the session it leaves, wherever it came from, and clears Forward. A number `N` selects the
   Nth session of that set in sidebar order, 1-based, sessions in a collapsed workspace included; past the end it
   errors `no session at position N: M navigable` and leaves the selection alone. Returns the newly selected id.
 - `session move <workspace> [--target] [--window W]` — relocate the session to another workspace
@@ -2431,7 +2435,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
-`first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
+`first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 

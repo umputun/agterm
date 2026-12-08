@@ -68,8 +68,8 @@
   buttons. One Settings > Interface toggle for the pair, `InterfaceElement.backForward`, hidden by default.
   When shown, a button that cannot act stays visible and dimmed by hand, as the sidebar footer's toggles
   are, because the explicit `chromeText` foreground defeats SwiftUI's disabled dimming. "Cannot act" is
-  the action's own gate for this window (picker, terminal zoom, dashboard, as the overlay toggle beside it
-  reads them) plus `canNavigateHistory`. Interface toggles
+  a pending picker plus `canNavigateHistory`; terminal zoom and the dashboard swap in their exit-only title
+  bars, which omit the Back/Forward pair. Interface toggles
   have no control command; the buttons run the same action as the menu, which `session.go` covers.
 - Settings > Interface is full at 540x750: the Quick Terminal Size picker moves to the General tab
   (Eugene's pick), as the flagged-layout picker did, so the 15th title-bar toggle fits.
@@ -224,8 +224,8 @@
 - [x] `AppActions` back/forward: `noteUserActivity`, `navigateSession(.back/.forward)`, then the same
       focus/reveal handling as `navigatePlain`
 - [x] title-bar pair after the sidebar toggle in both sidebar states, shown only when
-      `InterfaceElement.backForward` is on, hand-dimmed and disabled on the action's window gate plus
-      `canNavigateHistory`, tooltips through
+      `InterfaceElement.backForward` is on, hand-dimmed and disabled on a pending picker plus
+      `canNavigateHistory` (zoom and dashboard bars carry none), tooltips through
       `helpHint` with the actions' chords, accessibility ids `back-button`/`forward-button`
 - [x] move the Quick Terminal Size picker to the General tab; the Interface and General no-scroll checks in
       `SettingsUITests` pass with the new toggle in place
@@ -249,13 +249,13 @@
   `.claude/rules/control-api.md` (tree top-level read-back list), `.claude/rules/menu-actions.md`
   (history rule: browser-like, the unrecorded call sites, creation paths)
 
-- [ ] document Back/Forward, the rule in user terms (Back returns to the session you were on before your
+- [x] document Back/Forward, the rule in user terms (Back returns to the session you were on before your
       last move; agent and scripted selects add no steps of their own), per-window scope, no persistence,
       the title-bar buttons and their Interface toggle
-- [ ] verify every Overview and Decisions item is implemented
-- [ ] run gates once: `cd agtermCore && swift test`, `make test-app`, `make test-ios` (agtermCore changed),
+- [x] verify every Overview and Decisions item is implemented
+- [x] run gates once: `cd agtermCore && swift test`, `make test-app`, `make test-ios` (agtermCore changed),
       `make lint`
-- [ ] revert `agtermCore/Package.resolved`, move this plan to `docs/plans/completed/`
+- [x] revert `agtermCore/Package.resolved`, move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 *Informational, no checkboxes*

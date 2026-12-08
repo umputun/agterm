@@ -14,6 +14,7 @@ final class ScreenshotUITests: ControlAPITestCase {
         if name.contains("testKeymapEditor"), let shownConfigDir { settings["configDirectory"] = shownConfigDir }
         // banners land outside the window capture and on the desktop of whoever runs the shots
         if name.contains("testNotifications") { settings["notificationsEnabled"] = false }
+        if name.contains("testBackForwardTitleBar") { settings["shownInterfaceElements"] = ["backForward"] }
         return settings
     }
 
@@ -1100,6 +1101,24 @@ final class ScreenshotUITests: ControlAPITestCase {
         try readyFrame()
         guard reporting() else { return XCTFail("a staged report was gone before the capture") }
         try capture("progress-bars", size: heroSize)
+    }
+
+    func testBackForwardTitleBar() throws {
+        let seeded = try activeSessionID()
+        try ctl("window", "move", "active", "--x", "40", "--y", "40")
+        try sizeWindow(heroSize)
+        try nameSeededWorkspace(seeded, "agterm")
+        try row("api server", in: "agterm", select: true)
+        try ctl("session", "close", "--target", seeded)
+        try row("db shell", in: "agterm")
+        let last = try XCTUnwrap(UUID(uuidString: row("release notes", in: "agterm")))
+        for _ in 0 ..< 2 { app.typeKey(.downArrow, modifierFlags: [.command, .option]) }
+        XCTAssertTrue(pollActiveSessionID(last, timeout: 10), "two Next Session moves reach the last row")
+        app.typeKey("[", modifierFlags: .command)
+        guard poll(until: app.buttons["back-button"].isEnabled && app.buttons["forward-button"].isEnabled, timeout: 10)
+        else { return XCTFail("the pair never showed both directions enabled") }
+        try readyFrame()
+        try capture("back-forward", size: heroSize)
     }
 
     /// A shell loop repeating one OSC 9;4 report inside the 15 s lifetime, so the bar outlives staging.
