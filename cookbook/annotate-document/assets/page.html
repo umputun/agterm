@@ -228,7 +228,7 @@
       const el = key === 'file' ? null : findBlock(key);
       return el ? placeAfter(el, ed, lastCard(key) || el) : document.getElementById('file-slot').appendChild(ed);
     },
-    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); },
+    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); liftRefusal(); },
     done: () => renderNote(key),
   });
 

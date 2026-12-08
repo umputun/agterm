@@ -598,7 +598,7 @@ html, body { overflow: hidden; }
     saved: () => notes.has(key),
     counted: () => notes.has(key),
     place: (ed) => slotOf(key).querySelector('.mine').replaceChildren(ed) || ed,
-    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); },
+    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); liftRefusal(); },
     done: () => renderNote(key),
   });
 

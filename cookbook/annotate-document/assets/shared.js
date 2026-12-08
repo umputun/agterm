@@ -60,6 +60,7 @@ const spanText = (n) => (n.lines.length ? label(n.lines[0], n.lines[1]) : null);
 const isAnswer = (a) => !!a.none || a.picks.length > 0 || a.text.trim() !== '';
 const hasAnswer = (n) => answers.has(n.id) && isAnswer(answers.get(n.id));
 const unanswered = () => agentNotes.filter((n) => n.kind === 'question' && !hasAnswer(n));
+const blocking = () => (notes.has('file') ? [] : unanswered());
 const saveAnswers = () => {
   try { localStorage.setItem(answersKey, JSON.stringify(Array.from(answers.entries()))); } catch (e) { /* storage is optional */ }
 };
@@ -151,6 +152,7 @@ const buildCard = (n) => {
     cardAnswered(n);
     saveAnswers();
     updateAgentCount();
+    liftRefusal();
   };
   const inputs = [];
   let allBtn = null;
@@ -283,7 +285,9 @@ const buildCard = (n) => {
 // with agent notes the result is json, so a reply can never be read as one of the user's notes
 const result = () => {
   const own = noteKeys().map((k) => ({lines: k === 'file' ? null : keyLines(k), text: notes.get(k)}));
-  const replies = agentNotes.filter(hasAnswer).map((n) => {
+  const open = new Set(unanswered());
+  const replies = agentNotes.filter((n) => open.has(n) || hasAnswer(n)).map((n) => {
+    if (open.has(n)) return {id: n.id, lines: spanText(n), picks: [], text: 'no choice yet, see the file note', deferred: true};
     const a = answers.get(n.id);
     return {id: n.id, lines: spanText(n), picks: a.picks, text: a.text.replace(/\s+$/, ''), ...(a.none && {none: true})};
   });
@@ -306,7 +310,7 @@ const refuseSubmit = (open) => {
   for (const n of open) cardOf.get(n.id).classList.add('missing');
   clearTimeout(blocked);
   submitBtn.textContent = open.length + ' unanswered';
-  blocked = setTimeout(() => { submitBtn.innerHTML = submitLabel; }, 3000);
+  blocked = setTimeout(() => { blocked = null; submitBtn.innerHTML = submitLabel; }, 3000);
   const first = cardOf.get(open[0].id);
   reveal(first, 'center');
   const choice = first.querySelector('input');
@@ -316,7 +320,7 @@ const refuseSubmit = (open) => {
 const submit = () => {
   if (submitBtn.disabled) return;
   if (editing) editing.commit();
-  const open = unanswered();
+  const open = blocking();
   if (open.length) { refuseSubmit(open); return; }
   const value = agentNotes.length ? result() : output();
   agterm.request('session.overlay.submit', {args: {value}}).then(clearSaved).catch(showError);
@@ -333,11 +337,22 @@ const disarmSubmit = () => {
 const keySubmit = () => {
   if (submitBtn.disabled) return;
   disarmCancel();
-  if (unanswered().length) { disarmSubmit(); submit(); return; }
+  if (blocking().length) { disarmSubmit(); submit(); return; }
   if (submitArmed || !(notes.size + agentNotes.filter(hasAnswer).length)) { disarmSubmit(); submit(); return; }
   clearTimeout(blocked);
+  blocked = null;
   submitBtn.textContent = 'Press ⌘↵ again';
   submitArmed = setTimeout(disarmSubmit, 3000);
+};
+// a refusal's outlines and count must not outlive what blocked the submit
+const liftRefusal = () => {
+  const open = blocking();
+  if (!open.length) for (const c of document.querySelectorAll('.agent-note.missing')) c.classList.remove('missing');
+  if (!blocked) return;
+  if (open.length) { submitBtn.textContent = open.length + ' unanswered'; return; }
+  clearTimeout(blocked);
+  blocked = null;
+  submitBtn.innerHTML = submitLabel;
 };
 const cancelBtn = document.getElementById('cancel-btn');
 const cancelLabel = cancelBtn.innerHTML;
