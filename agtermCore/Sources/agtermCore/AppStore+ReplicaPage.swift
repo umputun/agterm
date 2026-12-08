@@ -193,8 +193,7 @@ extension AppStore {
 
     /// replicaPageState is what the page `localID` shows now, as the origin reads it back, nil once it is gone.
     public func replicaPageState(_ localID: UUID, appliedSeq: Int) -> PresentationPageState? {
-        guard let slot = htmlOverlaySlot(localID), let page = slot.pane.map({ slot.session.paneOverlay($0)?.html })
-                ?? slot.session.htmlOverlay, let origin = page.replicaOf else { return nil }
+        guard let slot = htmlOverlaySlot(localID), let page = htmlOverlay(withID: localID), let origin = page.replicaOf else { return nil }
         return PresentationPageState(page: origin.uuidString, title: page.current?.title, address: page.current?.page,
                                      load: page.loadState, error: page.loadError,
                                      canGoBack: page.current?.canGoBack ?? false,

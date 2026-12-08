@@ -6,10 +6,11 @@ import agtermCore
 private struct ShownPage: View {
     let store: AppStore
     let session: Session
+    var isActive = false
 
     var body: some View {
         if let page = session.htmlOverlay {
-            HtmlOverlayView(store: store, session: session, overlay: page, backgroundColor: nil, isActive: false,
+            HtmlOverlayView(store: store, session: session, overlay: page, backgroundColor: nil, isActive: isActive,
                             visible: true, toolTipsShown: true, hideShown: false, foreground: .white, background: .black)
         }
     }
@@ -46,6 +47,48 @@ final class HtmlOverlayViewTests: HtmlPageTestCase {
 
             try await waitFor("the reload loaded the file") { row.htmlOverlay?.loadState == .loaded }
             try await waitFor("the reload's title, \(shape)") { row.htmlOverlay?.current?.title == "later" }
+        }
+    }
+
+    func testAViewerWhoseReloadFailsGivesItsDocumentNoKeysAndClosesOnACancel() async throws {
+        let file = pages.appendingPathComponent("a.txt")
+        let edits = [#selector(NSText.cut(_:)), #selector(NSText.copy(_:)), #selector(NSText.paste(_:)), #selector(NSText.selectAll(_:))]
+        for (key, code, modifiers) in [("\u{1b}", UInt16(53), NSEvent.ModifierFlags()), (".", UInt16(47), .command)] {
+            let overlay = try openText("a.txt", "alpha\n")
+            let window = CancelRecordingWindow()
+            _ = try host(NSHostingView(rootView: ShownPage(store: store, session: session, isActive: true)), in: window)
+            defer {
+                window.orderOut(nil)
+                store.closeHtmlOverlay(overlay.id)
+            }
+            window.makeKeyAndOrderFront(nil)
+            try await waitFor("the viewer loaded") { self.current?.loadState == .loaded }
+            let page = try XCTUnwrap(registry.existing(overlay.id))
+            try await waitFor("the viewer took the keyboard") { page.webView.holdsFocus }
+
+            try FileManager.default.removeItem(at: file)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the reload failed") { self.current?.loadState == .failed }
+            try sendKey("w", keyCode: 13, to: window)
+            let wrapped = try await page.webView.evaluateJavaScript("document.body.classList.contains('agterm-wrapped')") as? Bool
+            XCTAssertEqual(wrapped, false, key)
+            XCTAssertEqual(current?.textWrap, false, key)
+            XCTAssertFalse(edits.contains { page.webView.validateUserInterfaceItem(NSMenuItem(title: "", action: $0, keyEquivalent: "")) }, key)
+
+            try "alpha\n".write(to: file, atomically: true, encoding: .utf8)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the file loaded again") { self.current?.loadState == .loaded }
+            XCTAssertTrue(page.webView.validateUserInterfaceItem(NSMenuItem(title: "", action: #selector(NSText.selectAll(_:)), keyEquivalent: "")))
+            try sendKey("w", keyCode: 13, to: window)
+            try await waitFor("w wrapped the loaded viewer") { self.current?.textWrap == true }
+
+            try FileManager.default.removeItem(at: file)
+            XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+            try await waitFor("the second reload failed") { self.current?.loadState == .failed }
+            try sendKey(key, keyCode: code, modifiers: modifiers, to: window)
+
+            XCTAssertEqual(window.cancels, 0, key)
+            try await waitFor("the viewer closed on \(key)") { self.store.htmlOverlaySlot(overlay.id) == nil }
         }
     }
 

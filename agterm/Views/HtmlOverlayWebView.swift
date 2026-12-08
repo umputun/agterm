@@ -12,11 +12,14 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var viewer = false
+    /// loadFailed reads the model live: a failed page's keys are agterm's, see `control-api.md`
+    var loadFailed: (() -> Bool)?
     /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
     var fileDrop: HtmlOverlayFileDrop?
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
     private var menuPaste: HtmlOverlayMenuPaste?
     private var dropsEnabled = true
+    private var droppedKeys = Set<UInt16>()
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, which SwiftUI
     /// opacity does not do; a rejecting `draggingEntered` would still swallow the drop.
@@ -33,8 +36,8 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // a web view answers AppKit's drag-destination lookup for any point in its frame, whatever types it has
-    // registered, so parking them is not enough: an off-screen page declines here and AppKit moves on to the
-    // views stacked beneath it; the selector is absent from the headers, so forwarding uses the base IMP
+    // registered, so parking them is not enough: an off-screen page declines here and AppKit moves on to the views
+    // stacked beneath it; the selector is absent from the headers, so forwarding uses the base IMP
     @objc(_hitTest:dragTypes:) func dragDestination(at point: UnsafeMutablePointer<NSPoint>, types: NSSet) -> NSView? {
         let selector = #selector(dragDestination(at:types:))
         guard dropsEnabled, let method = class_getInstanceMethod(WKWebView.self, selector) else { return nil }
@@ -70,19 +73,23 @@ final class HtmlOverlayWebView: WKWebView {
 
     // a dropped or pasted file reaches the page's script with its contents, so a drag or paste carrying files
     // is refused while text and links still go through; in a terminal the same paste gives only a path. An
-    // accepting page takes what a pane would take as files or an image, and hands its script only their paths
+    // accepting page takes what a pane would take as files or an image, and hands its script only their paths.
+    // A failed page refuses every drop rather than declining the lookup, which would hand it to the terminal behind
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
         return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
         return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
     }
 
     // the drag pasteboard is gone once this returns, so the offer and the point are read here
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if loadFailed?() == true { return false }
         if let fileDrop, accepts(sender.draggingPasteboard) {
             return fileDrop.take(GhosttyCallbacks.pasteOffer(sender.draggingPasteboard), kind: .drop, point: pagePoint(sender))
         }
@@ -159,20 +166,42 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a viewer steps back one layer per press, so a held cancel's repeats never reach the page
         if viewer, event.isARepeat, Self.cancels(event) { return }
-        super.keyDown(with: event)
+        guard loadFailed?() == true else {
+            droppedKeys.remove(event.keyCode)
+            return super.keyDown(with: event)
+        }
+        droppedKeys.insert(event.keyCode)
+        if Self.cancels(event, bare: true) { cancelOperation(nil) }
     }
 
-    // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page drops it
+    // a release is dropped when the last press of its key was
+    override func keyUp(with event: NSEvent) {
+        if droppedKeys.remove(event.keyCode) == nil { super.keyUp(with: event) }
+    }
+
+    // the stock Edit items (cut, copy, paste, select all, spelling) act on the first responder, so a failed page disables them
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        loadFailed?() != true && super.validateUserInterfaceItem(item)
+    }
+
+    // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if viewer, event.isARepeat, Self.cancels(event), window?.firstResponder === self { return true }
-        return super.performKeyEquivalent(with: event)
+        let failed = loadFailed?() == true
+        guard Self.cancels(event), window?.firstResponder === self else {
+            return failed ? false : super.performKeyEquivalent(with: event)
+        }
+        if viewer, event.isARepeat { return true }
+        guard failed else { return super.performKeyEquivalent(with: event) }
+        guard Self.cancels(event, bare: true) else { return false }
+        cancelOperation(nil)
+        return true
     }
 
-    // the two chords AppKit sends as cancelOperation:
-    private static func cancels(_ event: NSEvent) -> Bool {
-        if event.keyCode == 53 { return true }
-        return event.charactersIgnoringModifiers == "."
-            && event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+    // the two chords AppKit sends as cancelOperation:; `bare` leaves out an Esc with a modifier held, which a loaded page ignores
+    private static func cancels(_ event: NSEvent, bare: Bool = false) -> Bool {
+        let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == 53 { return !bare || held.isEmpty }
+        return event.charactersIgnoringModifiers == "." && held == .command
     }
 
     // an Esc the page leaves unhandled comes back from WebKit as cancelOperation:; it never goes up the responder

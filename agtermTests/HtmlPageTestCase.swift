@@ -107,9 +107,9 @@ class HtmlPageTestCase: XCTestCase {
         }
     }
 
-    func host(_ view: NSView) throws -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
-                              backing: .buffered, defer: false)
+    func host(_ view: NSView, in window: NSWindow? = nil) throws -> NSWindow {
+        let window = window ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                                        backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         view.frame = try XCTUnwrap(window.contentView).bounds
         window.contentView?.addSubview(view)
@@ -142,13 +142,18 @@ class HtmlPageTestCase: XCTestCase {
         try sendKey("\u{1b}", keyCode: 53, to: window, repeating: repeating)
     }
 
+    func keyEvent(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow,
+                  type: NSEvent.EventType = .keyDown, repeating: Bool = false) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+            isARepeat: repeating && type == .keyDown, keyCode: keyCode))
+    }
+
     func sendKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [], to window: NSWindow,
                  repeating: Bool = false) throws {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = try XCTUnwrap(NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
-                isARepeat: repeating && type == .keyDown, keyCode: keyCode))
+            let event = try keyEvent(characters, keyCode: keyCode, modifiers: modifiers, in: window, type: type, repeating: repeating)
             // NSApplication offers a ⌘ chord as a key equivalent before the window dispatches it, and on macOS 26
             // NSWindow.sendEvent turns an unclaimed ⌘. straight into cancelOperation: without a keyDown
             if type == .keyDown, modifiers.contains(.command), window.performKeyEquivalent(with: event) { continue }
@@ -245,5 +250,19 @@ final class HeldNavigationDelegate: NSObject, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
         page.webViewWebContentProcessDidTerminate(view)
+    }
+}
+
+/// CancelRecordingWindow counts what reaches the window's own cancelOperation:, which on macOS 26 takes a
+/// full-screen window out of full screen (#753).
+final class CancelRecordingWindow: NSWindow {
+    private(set) var cancels = 0
+
+    convenience init() {
+        self.init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        cancels += 1
     }
 }

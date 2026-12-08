@@ -221,17 +221,8 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
     }
 
     func testAnOffScreenPageLeavesTheDropToTheViewBeneathIt() throws {
-        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let (window, content, beneath) = try dropFixture()
         defer { window.orderOut(nil) }
-        let content = NSView(frame: frame)
-        window.contentView = content
-        let beneath = NSView(frame: content.bounds)
-        beneath.registerForDraggedTypes([.fileURL])
-        content.addSubview(beneath)
-        XCTAssertTrue(try dropTarget(in: content) === beneath)
-
         let view = registry.page(for: try open(), store: store).webView
         view.frame = content.bounds
         content.addSubview(view)
@@ -246,6 +237,26 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertTrue(try dropTarget(in: content) === view)
         view.setDropsEnabled(false)
         XCTAssertTrue(try dropTarget(in: content) === beneath)
+    }
+
+    func testAFailedPageStaysTheDropTargetAndRefusesEveryDrop() async throws {
+        let (window, content, _) = try dropFixture()
+        defer { window.orderOut(nil) }
+        let overlay = try open(file: "later.html")
+        let view = registry.page(for: overlay, store: store).webView
+        view.frame = content.bounds
+        content.addSubview(view)
+        let text = testPasteboard { $0.setString("words", forType: .string) }
+        try await waitFor("the missing file failed") { self.current?.loadState == .failed }
+        XCTAssertTrue(try dropTarget(in: content) === view)
+        XCTAssertEqual(view.draggingEntered(FakeDrag(text, over: view)), [])
+        XCTAssertEqual(view.draggingUpdated(FakeDrag(text, over: view)), [])
+
+        try write("later.html", "later")
+        XCTAssertNil(registry.reload(overlay.id, target: .current, store: store))
+        try await waitFor("the file loaded") { self.current?.loadState == .loaded }
+        XCTAssertTrue(try dropTarget(in: content) === view)
+        XCTAssertNotEqual(view.draggingEntered(FakeDrag(text, over: view)), [])
     }
 
     func testAnAuthoredBodyBackgroundFillsTheCanvasAndAnUnstyledPageStaysTransparent() async throws {
@@ -1811,6 +1822,19 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
     private func write(_ name: String, _ body: String) throws {
         try "<!doctype html><html><body>\(body)</body></html>"
             .write(to: pages.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    private func dropFixture() throws -> (NSWindow, NSView, NSView) {
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: frame)
+        window.contentView = content
+        let beneath = NSView(frame: content.bounds)
+        beneath.registerForDraggedTypes([.fileURL])
+        content.addSubview(beneath)
+        XCTAssertTrue(try dropTarget(in: content) === beneath)
+        return (window, content, beneath)
     }
 
     // the drag-destination lookup AppKit runs, private and so reached through its implementation
