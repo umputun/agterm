@@ -611,6 +611,7 @@ final class ControlServerAskTests: XCTestCase {
 
     func testAHoldNeedsAPairedPhoneAndAWindowThePhoneListServes() throws {
         let session = try XCTUnwrap(library.activeStore?.activeSession)
+        server.macActivity = { MacActivity(displayAsleep: false, screenLocked: true, idleSeconds: 0) }
         server.phonePaired = { true }
         server.originLiveActive = { true }
         XCTAssertTrue(server.mayHoldQuestion(session, pane: session.paneIdentity))
@@ -622,9 +623,54 @@ final class ControlServerAskTests: XCTestCase {
         XCTAssertFalse(server.mayHoldQuestion(session, pane: session.paneIdentity))
     }
 
+    func testNoHoldWhileAnyMacIsInUseWhicheverSessionItShows() throws {
+        server.attachPresentationHub()
+        let store = try XCTUnwrap(library.activeStore)
+        let hidden = try XCTUnwrap(store.addSession(toWorkspace: store.addWorkspace(name: "hold").id, cwd: "/tmp"))
+        var activity = MacActivity(displayAsleep: false, screenLocked: false, idleSeconds: 0)
+        server.macActivity = { activity }
+        server.phonePaired = { true }
+        server.originLiveActive = { true }
+        XCTAssertFalse(server.mayHoldQuestion(hidden, pane: hidden.paneIdentity))
+
+        activity = MacActivity(displayAsleep: true, screenLocked: false, idleSeconds: 0)
+        XCTAssertTrue(server.mayHoldQuestion(hidden, pane: hidden.paneIdentity))
+
+        let sink = PresenterSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try server.presentationHub.subscribe(session: hidden.id, hello: hello, sink: sink) {
+            PresentationSnapshot(status: nil, hud: nil)
+        }
+        defer { server.presentationHub.unsubscribe(viewer) }
+        let report = PresentationViewReport(panes: [], inUse: true)
+        server.presentationHub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .viewReport(report)), from: viewer)
+        XCTAssertFalse(server.mayHoldQuestion(hidden, pane: hidden.paneIdentity))
+    }
+
+    func testTheSweepHandsBackAHoldOnceTheMacIsInUse() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let hidden = try XCTUnwrap(store.addSession(toWorkspace: store.addWorkspace(name: "hold").id, cwd: "/tmp"))
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        var locked = true
+        server.macActivity = { MacActivity(displayAsleep: false, screenLocked: locked, idleSeconds: 0) }
+        server.phonePaired = { true }
+        server.originLiveActive = { true }
+        let ask = makeTerminalAsk()
+        server.heldBook.hold(ask, session: hidden.id, pane: hidden.paneIdentity, window: windowID)
+        defer { server.heldBook.held.forEach { server.heldBook.cancel($0.ask.id) } }
+
+        server.sweepHeldQuestions()
+        XCTAssertEqual(server.heldBook.held.map(\.ask.id), [ask.id])
+        locked = false
+        server.sweepHeldQuestions()
+        XCTAssertTrue(server.heldBook.held.isEmpty)
+        XCTAssertEqual(server.heldBook.result(ask.id)?.result.result, .cancelled)
+    }
+
     func testTheSweepHandsBackAHoldOnceItsSessionItsWindowOrEveryPhoneIsGone() throws {
         let session = try XCTUnwrap(library.activeStore?.activeSession)
         let windowID = try XCTUnwrap(library.activeWindowID)
+        server.macActivity = { MacActivity(displayAsleep: false, screenLocked: true, idleSeconds: 0) }
         server.phonePaired = { true }
         server.originLiveActive = { true }
         let kept = makeTerminalAsk()
@@ -800,14 +846,14 @@ final class ControlServerAskTests: XCTestCase {
         var activity = MacActivity(displayAsleep: false, screenLocked: false, idleSeconds: 600)
         server.macActivity = { activity }
 
-        XCTAssertTrue(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertTrue(server.paneViewed(session, pane: session.paneIdentity))
         server.settingsModel.setMacIdleMinutes(5)
-        XCTAssertFalse(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertFalse(server.paneViewed(session, pane: session.paneIdentity))
         activity.idleSeconds = 10
-        XCTAssertTrue(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertTrue(server.paneViewed(session, pane: session.paneIdentity))
         server.settingsModel.setMacIdleMinutes(nil)
         activity.screenLocked = true
-        XCTAssertFalse(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertFalse(server.paneViewed(session, pane: session.paneIdentity))
     }
 
     func testAPaneInAWindowUnderAnotherWindowIsNotShown() {

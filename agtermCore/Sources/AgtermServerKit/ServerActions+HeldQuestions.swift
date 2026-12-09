@@ -1,8 +1,8 @@
 import Foundation
 import agtermCore
 
-/// agterm-server holds an agent question for the phone list while a phone is paired and no terminal is attached to the
-/// pane; an attach that arrives while it is held hands it back to the terminal.
+/// agterm-server holds an agent question for the phone list while a phone is paired, no attached Mac is in use and no
+/// terminal is attached to the pane; either arriving while it is held hands it back to the terminal.
 extension ServerActions {
     static let heldSweepInterval: Duration = .seconds(2)
     static let listingLife: TimeInterval = 5
@@ -48,9 +48,8 @@ extension ServerActions {
         }
     }
 
-    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back those whose session closed, whose phone was
-    /// removed, or whose pane a terminal attached to. It lists the daemons once, off the main actor, since that waits on
-    /// zmx while hook polls and phone answers need the main actor.
+    /// sweepHeldQuestions lists the daemons once, off the main actor, since that waits on zmx while hook polls and phone
+    /// answers need the main actor.
     func sweepHeldQuestions() async {
         guard let book = store.heldQuestions else { return }
         book.sweep()
@@ -68,9 +67,9 @@ extension ServerActions {
         phonePaired() && !streams.presentationHub.viewed(session: session, pane: pane)
     }
 
-    /// mayHoldQuestion is a paired phone and no client on the pane's daemon, judged on the observer's listing so
-    /// `ask.agent` never waits on zmx. A listing older than `listingLife` counts as attached, so a stalled `zmx list`
-    /// holds nothing.
+    /// mayHoldQuestion is a paired phone, no attached Mac in use and no client on the pane's daemon, judged on the
+    /// observer's listing so `ask.agent` never waits on zmx. A listing older than `listingLife` counts as attached, so a
+    /// stalled `zmx list` holds nothing.
     func mayHoldQuestion(pane: UUID) -> Bool {
         guard let listing = panes.listing, Date().timeIntervalSince(listing.at) < Self.listingLife else { return false }
         return mayHold(pane: pane, listed: listing.records)
@@ -78,7 +77,7 @@ extension ServerActions {
 
     /// mayHold judges `pane` on `listed`; an unreadable listing counts as attached.
     private func mayHold(pane: UUID, listed: [ZmxSessionRecord]?) -> Bool {
-        guard phonePaired(), let listed else { return false }
+        guard phonePaired(), streams.presentationHub.viewerInUse() != true, let listed else { return false }
         return listed.first { $0.name == panes.daemonName(for: pane) }?.clients == 0
     }
 }

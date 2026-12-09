@@ -106,22 +106,6 @@ struct AgentQuestionTests {
         #expect(host.cancels.isEmpty)
     }
 
-    @Test func thePayloadNamesTheTranscriptAndEachQuestionCarriesTheExcerpt() throws {
-        var object = try #require(try JSONSerialization.jsonObject(with: Data(Self.twoQuestions.utf8)) as? [String: Any])
-        #expect(AgentQuestionCall(payload: Data(Self.twoQuestions.utf8))?.transcript == nil)
-        object["transcript_path"] = "/t.jsonl"
-        object["prompt_id"] = "p"
-        var call = try #require(AgentQuestionCall(payload: try JSONSerialization.data(withJSONObject: object)))
-        #expect(call.transcript == AgentTranscript.Anchor(path: "/t.jsonl", toolUseID: "t", promptID: "p"))
-
-        call.context = "Two hosts can run it."
-        let host = Host([Self.picked("1"), Self.picked("0"), ControlAskResult(result: .answered, id: "send", label: "Send", index: 1)])
-        _ = AgentQuestionRunner(call: call, place: .init(session: "session", paneID: "pane"),
-                                environment: .init(send: host.send, now: { Date() }, parent: { 10 }, pause: { _ in })).run()
-
-        #expect(host.opens.map(\.context) == Array(repeating: "Two hosts can run it.", count: 3))
-    }
-
     @Test func multiSelectLabelsAndOtherTextJoinInClaudesOwnEncoding() throws {
         let host = Host([Self.picked("0", "1", text: "the cookbook index")])
         let options: [[String: Any]] = [["label": "README"], ["label": "site docs"]]

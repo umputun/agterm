@@ -195,7 +195,7 @@ public final class AppStore {
     /// Where agents' questions wait for the phone list, one book per host like the hub; nil keeps them off the list.
     @ObservationIgnored public var heldQuestions: HeldQuestions?
     /// mayHoldQuestion says whether a pane's agent question may wait for the list: a phone that takes list questions
-    /// is paired and nobody views the pane. The host answers false when it cannot tell.
+    /// is paired and nobody is at a Mac or attached to the pane. The host answers false when it cannot tell.
     @ObservationIgnored public var mayHoldQuestion: ((Session, UUID) -> Bool)?
     /// Where this host's waiting sessions alert the paired phones, one per host like the held book; nil sends nothing.
     @ObservationIgnored public var phonePush: PhonePush?

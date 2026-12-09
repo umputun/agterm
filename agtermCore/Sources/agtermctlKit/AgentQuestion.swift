@@ -19,10 +19,6 @@ struct AgentQuestionCall {
     static let maxQuestions = 4
 
     let questions: [Question]
-    /// transcript is where the call's turn is recorded, nil when the payload does not name the file, call and prompt.
-    let transcript: AgentTranscript.Anchor?
-    /// context is an excerpt of the text Claude wrote in the call's turn, sent with each question.
-    var context: String?
     private let input: [String: Any]
 
     /// Nil for another tool, a subagent's call, and a call the asks cannot carry whole.
@@ -36,12 +32,6 @@ struct AgentQuestionCall {
         guard parsed.count == raw.count, Set(parsed.map(\.text)).count == parsed.count else { return nil }
         questions = parsed
         self.input = input
-        if let path = object["transcript_path"] as? String, let call = object["tool_use_id"] as? String,
-           let prompt = object["prompt_id"] as? String {
-            transcript = AgentTranscript.Anchor(path: path, toolUseID: call, promptID: prompt)
-        } else {
-            transcript = nil
-        }
     }
 
     private static func question(_ raw: [String: Any]) -> Question? {
@@ -79,8 +69,8 @@ struct AgentQuestionCall {
     }
 }
 
-/// AgentQuestionRunner holds a call's questions, one ask at a time, for a paired phone's list while nobody views
-/// the pane.
+/// AgentQuestionRunner holds a call's questions, one ask at a time, for a paired phone's list while nobody is at a
+/// Mac.
 final class AgentQuestionRunner: @unchecked Sendable {
     struct Place {
         let session: String
@@ -169,7 +159,6 @@ final class AgentQuestionRunner: @unchecked Sendable {
                                defaultButton: button.id, title: title)
         args.paneID = place.paneID
         args.cancelButton = Self.declineID
-        args.context = call.context
         return args
     }
 
@@ -263,12 +252,12 @@ final class AgentQuestionRunner: @unchecked Sendable {
 }
 
 /// `agent-question` is the PreToolUse hook Help ▸ Install Agent Status Hooks gives Claude Code's AskUserQuestion. It prints
-/// the answer a paired phone gave while nobody viewed the pane, or nothing, which leaves the question to Claude. It
+/// the answer a paired phone gave while nobody was at a Mac, or nothing, which leaves the question to Claude. It
 /// always exits 0.
 struct AgentQuestion: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "agent-question",
-        abstract: "Hold Claude Code's question for a paired phone while nobody views its pane (a PreToolUse hook, payload on stdin).",
+        abstract: "Hold Claude Code's question for a paired phone while nobody is at a Mac (a PreToolUse hook, payload on stdin).",
         shouldDisplay: false
     )
 
@@ -288,8 +277,7 @@ struct AgentQuestion: ParsableCommand {
               AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile),
               let payload = BoundedInput.read(from: STDIN_FILENO, limit: ControlWire.maxRequestLineBytes,
                                               until: Date().addingTimeInterval(Self.callSeconds)),
-              var call = AgentQuestionCall(payload: payload) else { return }
-        call.context = call.transcript.flatMap { AgentTranscript.excerpt($0) }
+              let call = AgentQuestionCall(payload: payload) else { return }
         let client = SocketClient(path: options.socketPath(), callTimeout: Self.callSeconds)
         let runner = AgentQuestionRunner(call: call, place: place, environment: .init(send: client.send))
         var sources: [DispatchSourceSignal] = []

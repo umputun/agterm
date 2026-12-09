@@ -29,7 +29,7 @@ extension AppStore {
         return holdAgentAsk(ask, in: session, pane: pane, window: window)
     }
 
-    /// holdAgentAsk keeps `ask` for the phone list while nobody views `pane`, and reserves nothing otherwise.
+    /// holdAgentAsk keeps `ask` for the phone list while `mayHoldQuestion` allows it, and reserves nothing otherwise.
     func holdAgentAsk(_ ask: PendingAsk, in session: Session, pane: UUID, window: WindowInfo.ID) -> AgentAskOpening {
         guard let held = heldQuestions, session.content == .terminal, session.remoteHost == nil, !ask.expired(at: Date()),
               CatalogQuestion.fits(ask, pane: pane, in: session),

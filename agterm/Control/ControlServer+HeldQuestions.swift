@@ -49,15 +49,14 @@ extension ControlServer {
         }
     }
 
-    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back any whose pane came into view, so waking,
-    /// unlocking or touching the Mac with the pane on screen returns the question to Claude.
+    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back any `mayHoldQuestion` no longer admits, so
+    /// waking, unlocking or touching a Mac returns the question to Claude.
     func sweepHeldQuestions() {
         heldBook.sweep()
         guard !heldBook.held.isEmpty else { return }
-        let phones = phonePaired()
         for hold in heldBook.held {
             let session = library.store(forSession: hold.session)?.session(withID: hold.session)
-            if phones, let session, servesWindow(of: session), !paneInView(session, pane: hold.pane) { continue }
+            if let session, mayHoldQuestion(session, pane: hold.pane) { continue }
             heldBook.cancel(hold.ask.id)
         }
     }
@@ -72,7 +71,7 @@ extension ControlServer {
     /// this Mac or an attached one is in use.
     func wired(_ push: PhonePush) -> PhonePush {
         push.held = heldBook
-        push.away = { [weak self] in self.map { !$0.macInUse() && $0.presentationHub.viewerInUse() != true } ?? true }
+        push.away = { [weak self] in self?.macsAway() ?? true }
         push.windowOf = { [weak self] id in self?.library.windowID(forSession: id) }
         push.paneQuiet = { [weak self] id, pane in
             guard let self, let store = library.store(forSession: id), let session = store.session(withID: id),
@@ -83,12 +82,11 @@ extension ControlServer {
     }
 
     func mayHoldQuestion(_ session: Session, pane: UUID) -> Bool {
-        phonePaired() && servesWindow(of: session) && !paneInView(session, pane: pane)
+        phonePaired() && macsAway() && servesWindow(of: session) && !presentationHub.viewed(session: session.id, pane: pane)
     }
 
-    /// paneInView is the pane shown on this Mac in use, or reported shown by an attached Mac.
-    func paneInView(_ session: Session, pane: UUID) -> Bool {
-        paneViewed(session, pane: pane) || presentationHub.viewed(session: session.id, pane: pane)
+    func macsAway() -> Bool {
+        !macInUse() && presentationHub.viewerInUse() != true
     }
 
     /// servesWindow is whether the phone list can reach `session`: the same check a catalog subscription makes.
