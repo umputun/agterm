@@ -76,6 +76,8 @@ paths:
   when the question cannot be held. It posts `blocked` itself after the first admission, since no status hook runs while it
   holds. It is the one generated Claude entry outside `claudeHooks`: the merge finds it by its script path and leaves
   every other `PreToolUse` entry alone. Esc in Claude's terminal SIGTERMs it, and Claude records the question declined.
+  Claude Code writes the `tool_use`, and the text before it in that response, to `transcript_path` only after the hook
+  returns (measured on 2.1.341), so the hook cannot read the question's preamble there.
 - `agent-owner.sh` holds the worker walk the Claude, Codex, agy and Copilot adapters source
   (Codex after its watcher entry, before any token or status write); its `is_agent` list must keep every
   hook-driven agent and the `AGTERM_AGENT_RE` default, which `ClaudeStatusHookTests` pins.
