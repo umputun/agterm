@@ -235,6 +235,10 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.5ch; }
 }
+@media (max-width: 620px) {
+  :root:not([data-style="terminal"]) header .key { display: none; }
+  :root:not([data-style="terminal"]) header button { padding: 0 6px; }
+}
 [data-style="terminal"] { --rail: calc(var(--digits, 3) * 7.2px + 28px); }
 [data-style="terminal"] #sheet { min-height: calc(100vh - 22px); }
 [data-style="terminal"] .toc-panel { top: 15vh; }
