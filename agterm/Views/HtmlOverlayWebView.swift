@@ -171,7 +171,7 @@ final class HtmlOverlayWebView: WKWebView {
             return super.keyDown(with: event)
         }
         droppedKeys.insert(event.keyCode)
-        if Self.cancels(event, failed: true) { cancelOperation(nil) }
+        if Self.cancels(event, failed: true) { onCancel?() }
     }
 
     // a release is dropped when the last press of its key was
@@ -192,13 +192,12 @@ final class HtmlOverlayWebView: WKWebView {
         }
         if viewer, event.isARepeat { return true }
         guard failed else { return super.performKeyEquivalent(with: event) }
-        cancelOperation(nil)
+        onCancel?()
         return true
     }
 
-    // the two chords AppKit sends as cancelOperation:; a failed page acts on them itself, so it takes Esc only bare,
-    // which a loaded page ignores, and ⌘. by what the key types with ⌘ held: on Dvorak - QWERTY ⌘ the plain table
-    // puts "." on the E key, so `charactersIgnoringModifiers` would close the page on ⌘E
+    // the two chords AppKit sends as cancelOperation:; a failed page handles bare Esc and reads ⌘. from the Command table,
+    // since layouts like Dvorak - QWERTY ⌘ put period on a different key in that table
     private static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if event.keyCode == 53 { return !failed || held.isEmpty }
@@ -206,9 +205,10 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // an Esc the page leaves unhandled comes back from WebKit as cancelOperation:; it never goes up the responder
-    // chain, where the window's own handler takes a full-screen window out of full screen
+    // chain, where the window's own handler takes a full-screen window out of full screen. macOS 26 can also send an
+    // unclaimed ⌘. here without a keyDown, so a failed page relies on its own key checks
     override func cancelOperation(_ sender: Any?) {
-        onCancel?()
+        if loadFailed?() != true { onCancel?() }
     }
 
     override func mouseDown(with event: NSEvent) {

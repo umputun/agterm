@@ -1207,7 +1207,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   A failed page (`HtmlOverlayWebView.loadFailed`) routes its keys itself: WebKit with no web content process claims
   every key equivalent and drops every key, and a document kept under the error is not what the user sees.
   Key equivalents go to the menu, which finds the stock Edit items disabled, a bare Esc and a focused `⌘.` go
-  straight to `onCancel`, and every other key is dropped with its release. The page stays the drag target and
+  straight to `onCancel`, and every other key is dropped with its release. A failed page matches `⌘.` by the
+  character produced with Command held and consumes `cancelOperation:` without closing. The page stays the drag target and
   refuses every drop, so none reaches the terminal behind it. The document gets no key, edit or drop, and neither
   cancel reaches the window's `cancelOperation:`.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
