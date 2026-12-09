@@ -1368,6 +1368,18 @@ struct RemotePresentationClientTests {
         #expect(await pending.value == (.refused(RenameError.unconfirmed), []))
     }
 
+    @Test func aRenameAnsweredJustBeforeItsTimeIsUpIsAccepted() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "api")
+        let sent = try #require(sentRenames().last)
+        clock.now += RemotePresentationClient.renameTimeout - 1
+        client.tick()
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "api")), rev: 3))
+
+        #expect(await pending.value == (.accepted, ["api"]))
+    }
+
     @Test func aRenameOutstandingWhenTheLinkDropsIsRefusedAsUnconfirmed() async {
         let client = presenter()
         let pending = await renaming(client, to: "api")
@@ -1468,6 +1480,15 @@ struct RemotePresentationClientTests {
         #expect(await store.renameSession(preStream.id, to: "web", origin: nil) == nil)
         #expect(page.customName == "doc")
         #expect(preStream.customName == "web")
+        #expect(sentRenames().isEmpty)
+    }
+
+    @Test func aConnectedOriginWithoutTheNameKindRenamesLocally() async throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+
+        #expect(await store.renameSession(row.id, to: "web", origin: presenter(kinds: ["status"])) == nil)
+        #expect(row.customName == "web")
         #expect(sentRenames().isEmpty)
     }
 

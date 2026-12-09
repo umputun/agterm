@@ -2598,12 +2598,13 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - A rename of an attached terminal row goes through `AppStore.renameSession(_:to:origin:)`: local for a page, an
   observer, a pre-stream binding, or a connected origin without the kind; refused `notConnected` with no client or
   with a stream that is connecting or failed, checked before the kind, and `notPresenter` unless this Mac presents
-  or leads a pane; else `RemotePresentationClient.rename` sends the sanitized, trimmed name, refusing one over
+  or leads the primary or split pane (`originLeads` has no scratch); else `RemotePresentationClient.rename` sends the sanitized, trimmed name, refusing one over
   `PresentationRename.maxNameScalars` rather than cutting it, and waits `renameTimeout`. A confirmed result runs
   `applyAcceptedRename` in the frame handler before the waiter resumes, so a `name` frame right behind it still
   wins; only that acceptance clears a local alias. A timeout or a dropped link is `RenameError.unconfirmed`,
   never a failure: the origin may have applied it. `session.rename` is in `waitsOnNetwork`; the sidebar shows a refusal in
-  `showActionRefusal`'s timed HUD and the edited row reloads to the model's name.
+  `showActionRefusal`'s timed HUD while the session is still selected, else as `notifyCommandFailure`, and the
+  edited row reloads to the model's name.
 - A mirrored HUD carries the origin's REMAINING time, and the viewer counts that down on its own clock.
   The two expiries are not synchronized, so the panels can close a moment apart; the origin's withdrawal
   frame closes the viewer's early. A mirrored HUD yields to a HUD or program overlay this Mac's own caller

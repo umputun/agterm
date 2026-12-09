@@ -512,11 +512,11 @@ public struct PresentationRename: Codable, Equatable, Sendable {
 
     /// wireName is `name` as a frame carries it, `""` for none: cut to `maxNameScalars`, since the control socket takes a
     /// name far past the frame cap and a frame that cannot be encoded drops the viewer.
-    public static func wireName(_ name: String?) -> String {
+    static func wireName(_ name: String?) -> String {
         String(String.UnicodeScalarView((name ?? "").unicodeScalars.prefix(maxNameScalars)))
     }
 
-    public static let maxNameScalars = 1024
+    static let maxNameScalars = 1024
 }
 
 /// PresentationRenameResult answers one rename to the viewer that sent it: the session's manual name after it, `""`

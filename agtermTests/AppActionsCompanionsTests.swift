@@ -58,6 +58,25 @@ final class AppActionsCompanionsTests: XCTestCase {
         XCTAssertTrue(huds.renames.isEmpty)
     }
 
+    func testARenameRefusedAfterAnotherSessionIsSelectedOpensNoHudOverTheHiddenSession() async throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.activeSession)
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        let other = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/tmp", select: false))
+        store.bindRemote(RemoteBinding(remoteSessionID: "s1", daemonsByLocalPane: [:], presentationVersion: 1), forSession: session.id)
+        huds.renameRefusal = RenameError.notConnected
+        huds.whileRenaming = { store.selectSession(other.id) }
+
+        actions.renameSession(session.id, to: "api", in: store)
+        let deadline = Date().addingTimeInterval(5)
+        while huds.renames.isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        await Task.yield()
+
+        XCTAssertEqual(huds.renames.map(\.1), ["api"])
+        XCTAssertEqual(store.selectedSessionID, other.id)
+        XCTAssertTrue(huds.opened.isEmpty)
+    }
+
     func testConvertToCompanionNestsTheSessionUnderAFreshParentAndKeepsItSelected() throws {
         let store = try XCTUnwrap(library.activeStore)
         let session = try XCTUnwrap(store.activeSession)
@@ -164,6 +183,7 @@ final class HudRecorder: RemoteAttaching {
     private(set) var opened: [Opened] = []
     private(set) var renames: [(UUID, String)] = []
     var renameRefusal: String?
+    var whileRenaming: (() -> Void)?
 
     func remoteTree(host _: String?) async -> ControlResponse { ControlResponse(ok: false, error: "not scripted") }
     func remoteOrigin(host _: String) async -> RemoteOrigin { .unanswered }
@@ -205,6 +225,7 @@ final class HudRecorder: RemoteAttaching {
 
     func renameSession(_ id: UUID, to name: String, in _: AppStore) async -> String? {
         renames.append((id, name))
+        whileRenaming?()
         return renameRefusal
     }
 }

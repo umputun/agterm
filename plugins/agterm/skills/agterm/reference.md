@@ -2756,7 +2756,7 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
 
 - An attached terminal session shows its manual name on the origin, the last one received kept across a dropped
   stream and a relaunch. `session rename` here (or the sidebar rename) renames it on the origin, so other attached
-  Macs follow unless they gave the session a label of their own; a blank name clears it there. This Mac must present the session or lead one of its panes,
+  Macs follow unless they gave the session a label of their own; a blank name clears it there. This Mac must present the session or lead its primary or split pane,
   else it errors `another Mac presents this session`. Other errors: `the origin of this session is not connected`
   (no live stream), `the origin did not confirm the rename` (no answer in 10 s or the link dropped; it may still
   have applied), `the session is closing on its origin`, and the 1024 code point limit. A label given here that

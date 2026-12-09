@@ -61,13 +61,16 @@ extension ControlServer: RemoteAttaching {
 
 extension AppActions {
     /// renameSession renames `id` from the sidebar. A remote row's rename may wait on its origin, so it runs in a task and
-    /// shows a refusal over the row; every other row renames at once.
+    /// shows a refusal over the row, or as a notification once another session is selected; every other row renames at once.
     func renameSession(_ id: UUID, to name: String, in store: AppStore) {
         guard let remoteAttacher, store.session(withID: id)?.remotePresentation != nil else {
             return store.renameSession(id, to: name)
         }
         Task { @MainActor [weak self] in
             guard let reason = await remoteAttacher.renameSession(id, to: name, in: store) else { return }
+            guard store.selectedSessionID == id else {
+                return NotificationManager.shared.notifyCommandFailure(name: "Rename Session", detail: reason)
+            }
             self?.showActionRefusal(reason, action: "Rename Session", over: id, in: store)
         }
     }
