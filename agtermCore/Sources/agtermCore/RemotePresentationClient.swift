@@ -14,6 +14,15 @@ public protocol RemotePresentationTransport: AnyObject {
               onClose: @escaping @MainActor (String) -> Void) -> RemotePresentationLink
 }
 
+/// OriginRename is what became of a rename asked of a session's origin.
+public enum OriginRename: Equatable, Sendable {
+    /// local: the origin takes no renames, so the session is renamed on this Mac as before.
+    case local
+    case refused(String)
+    /// accepted: the origin applied it, and `RemotePresentationEffects.renamed` already recorded its name here.
+    case accepted
+}
+
 /// What a client does with what arrives. The app supplies these, since showing a HUD or a notification
 /// needs AppKit.
 public struct RemotePresentationEffects {
@@ -78,6 +87,9 @@ public struct RemotePresentationEffects {
     public var ended: @MainActor () -> Void
     /// acked reports the origin's answer to `RemotePresentationClient.ping`.
     public var acked: @MainActor () -> Void
+    /// renamed reports the origin accepted this Mac's rename, with its manual name after it, `""` for none; the client
+    /// calls it before `rename` returns, in stream order with the frames around the answer.
+    public var renamed: @MainActor (String) -> Void
     public var warn: @MainActor (String) -> Void
 
     public init(status: @escaping @MainActor (PresentationStatus?) -> Void,
@@ -116,6 +128,7 @@ public struct RemotePresentationEffects {
                 inUse: @escaping @MainActor () -> Bool? = { nil },
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
+                renamed: @escaping @MainActor (String) -> Void = { _ in },
                 warn: @escaping @MainActor (String) -> Void) {
         self.status = status
         self.snapshotStatus = snapshotStatus
@@ -153,6 +166,7 @@ public struct RemotePresentationEffects {
         self.inUse = inUse
         self.ended = ended
         self.acked = acked
+        self.renamed = renamed
         self.warn = warn
     }
 }
@@ -200,6 +214,11 @@ public final class RemotePresentationClient {
     private var sentViewsAt: Date?
     /// heldPanes are the origin panes whose question waits on the phone list, as the current link last said.
     private var heldPanes: Set<UUID> = []
+    /// renames are the renames sent on the current link and not answered yet, by request id.
+    private var renames: [Int: (deadline: Date, done: CheckedContinuation<OriginRename, Never>)] = [:]
+    private var lastRename = 0
+
+    static let renameTimeout: TimeInterval = 10
 
     /// observerKinds are all an observer asks for: an origin's companion membership, the session's end, and a view
     /// report saying whether this Mac is in use.
@@ -297,8 +316,42 @@ public final class RemotePresentationClient {
         return true
     }
 
+    /// rename asks the origin to set its manual name to `name`. It answers `local` when the origin takes no renames, so
+    /// the caller renames here, and is refused while the stream is not up or another Mac presents the session.
+    public func rename(_ name: String) async -> OriginRename {
+        guard presentationVersion != nil, !observer else { return .local }
+        guard let link, connection == .connected else { return .refused(RenameError.notConnected) }
+        guard originKinds.contains(PresentationHub.nameKind) else { return .local }
+        guard mode == .presenter || claimsLead else { return .refused(RenameError.notPresenter) }
+        let canonical = TerminalText.sanitized(name).trimmedOrNil ?? ""
+        guard canonical.unicodeScalars.count <= PresentationRename.maxNameScalars else { return .refused(RenameError.tooLong) }
+        lastRename += 1
+        let id = lastRename
+        let deadline = now().addingTimeInterval(Self.renameTimeout)
+        return await withCheckedContinuation { done in
+            renames[id] = (deadline, done)
+            send(.rename(PresentationRename(id: id, name: canonical)), on: link)
+        }
+    }
+
+    private func finishRename(_ result: PresentationRenameResult) {
+        guard let pending = renames.removeValue(forKey: result.id) else { return }
+        if let error = result.error { return pending.done.resume(returning: .refused(error)) }
+        effects.renamed(result.name ?? "")
+        pending.done.resume(returning: .accepted)
+    }
+
+    // an unanswered rename may still have been applied, so it is refused as unconfirmed, never as failed
+    private func expireRenames(before cutoff: Date) {
+        for (id, pending) in renames where pending.deadline <= cutoff {
+            renames[id] = nil
+            pending.done.resume(returning: .refused(RenameError.unconfirmed))
+        }
+    }
+
     /// Reconnects when a retry is due and drops a link that has gone quiet.
     public func tick() {
+        expireRenames(before: now())
         guard running else { return }
         if link != nil, now().timeIntervalSince(lastFrameAt) > Self.staleAfter {
             fail("no frames for \(Int(Self.staleAfter)) seconds")
@@ -387,6 +440,7 @@ public final class RemotePresentationClient {
         case .status(let status): effects.status(status)
         case .context(let context): effects.context(context)
         case .name(let name): effects.name(name)
+        case .renameResult(let result): finishRename(result)
         case .info(let info): effects.info(info)
         case .layout(let layout): applyLayout(layout)
         case .hud(let hud): effects.hud(hud)
@@ -442,7 +496,7 @@ public final class RemotePresentationClient {
             }
         case .ack: effects.acked()
         case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
-             .rename, .renameResult,
+             .rename,
              .overlayClosed, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:
             break
@@ -513,6 +567,7 @@ public final class RemotePresentationClient {
     }
 
     private func dropLink() {
+        expireRenames(before: .distantFuture)
         link?.stop()
         link = nil
         originKinds = []

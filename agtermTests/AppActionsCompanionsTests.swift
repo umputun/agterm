@@ -48,6 +48,16 @@ final class AppActionsCompanionsTests: XCTestCase {
         XCTAssertEqual(opened.spec.hideAfter, AppActions.remoteAttachErrorSeconds)
     }
 
+    func testRenamingASessionThatIsNotRemoteHappensAtOnceWithoutTheAttacher() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.activeSession)
+
+        actions.renameSession(session.id, to: "api", in: store)
+
+        XCTAssertEqual(session.customName, "api")
+        XCTAssertTrue(huds.renames.isEmpty)
+    }
+
     func testConvertToCompanionNestsTheSessionUnderAFreshParentAndKeepsItSelected() throws {
         let store = try XCTUnwrap(library.activeStore)
         let session = try XCTUnwrap(store.activeSession)
@@ -144,7 +154,7 @@ private final class RefusingDuplicator: CompanionDuplicating {
     }
 }
 
-private final class HudRecorder: RemoteAttaching {
+final class HudRecorder: RemoteAttaching {
     struct Opened {
         let session: String?
         let window: String?
@@ -152,6 +162,8 @@ private final class HudRecorder: RemoteAttaching {
     }
 
     private(set) var opened: [Opened] = []
+    private(set) var renames: [(UUID, String)] = []
+    var renameRefusal: String?
 
     func remoteTree(host _: String?) async -> ControlResponse { ControlResponse(ok: false, error: "not scripted") }
     func remoteOrigin(host _: String) async -> RemoteOrigin { .unanswered }
@@ -189,5 +201,10 @@ private final class HudRecorder: RemoteAttaching {
     func reopenAttached(_: UUID, window _: String?, recordsHistory _: Bool) async -> ControlResponse { ControlResponse(ok: false) }
     func undoOriginClose(_: AttachedUndo, window _: String, recordsHistory _: Bool) async -> ControlResponse {
         ControlResponse(ok: false)
+    }
+
+    func renameSession(_ id: UUID, to name: String, in _: AppStore) async -> String? {
+        renames.append((id, name))
+        return renameRefusal
     }
 }

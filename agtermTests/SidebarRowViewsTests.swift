@@ -431,6 +431,31 @@ final class SidebarRowViewsTests: XCTestCase {
         await drainRenameCallback()
     }
 
+    func testARefusedOriginRenameShowsTheReasonAndPutsTheRowsNameBack() async throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.activeSession)
+        store.bindRemote(RemoteBinding(remoteSessionID: "s1", daemonsByLocalPane: [:], presentationVersion: 1), forSession: session.id)
+        let huds = HudRecorder()
+        huds.renameRefusal = RenameError.notConnected
+        actions.remoteAttacher = huds
+        buildSidebar(for: store)
+        let shown = session.displayName
+        let field = try beginRename(sessionNode(session.id))
+        field.stringValue = "renamed"
+
+        try endRename(field)
+        let deadline = Date().addingTimeInterval(5)
+        while huds.opened.isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        await drainRenameCallback()
+
+        XCTAssertEqual(huds.renames.map(\.1), ["renamed"])
+        XCTAssertNil(session.customName)
+        XCTAssertEqual(huds.opened.first?.spec.message.contains(RenameError.notConnected), true)
+        let row = outline.row(forItem: try sessionNode(session.id))
+        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView)
+        XCTAssertEqual(cell.textField?.stringValue, shown)
+    }
+
     func testARepeatRenameRequestKeepsTheOpenEdit() async throws {
         let store = try XCTUnwrap(library.activeStore)
         let session = try XCTUnwrap(store.activeSession)

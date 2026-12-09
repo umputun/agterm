@@ -44,15 +44,34 @@ protocol RemoteAttaching: AnyObject {
     func runRemoteRoute(_ route: RemoteRoute, recordsHistory: Bool) async -> ControlResponse
     func reopenAttached(_ id: UUID, window: String?, recordsHistory: Bool) async -> ControlResponse
     func undoOriginClose(_ undo: AttachedUndo, window: String, recordsHistory: Bool) async -> ControlResponse
+    /// renameSession renames `id` in `store`, through its origin when it is attached from another host; nil when done,
+    /// else why it was refused.
+    func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String?
 }
 
 extension ControlServer: RemoteAttaching {
     func hudGeneration(session: String) -> Int? {
         library.allOpenSessions().first { $0.id.uuidString == session && $0.hudActive }?.overlaySlotGeneration
     }
+
+    func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String? {
+        await store.renameSession(id, to: name, origin: remoteClients[id])
+    }
 }
 
 extension AppActions {
+    /// renameSession renames `id` from the sidebar. A remote row's rename may wait on its origin, so it runs in a task and
+    /// shows a refusal over the row; every other row renames at once.
+    func renameSession(_ id: UUID, to name: String, in store: AppStore) {
+        guard let remoteAttacher, store.session(withID: id)?.remotePresentation != nil else {
+            return store.renameSession(id, to: name)
+        }
+        Task { @MainActor [weak self] in
+            guard let reason = await remoteAttacher.renameSession(id, to: name, in: store) else { return }
+            self?.showActionRefusal(reason, action: "Rename Session", over: id, in: store)
+        }
+    }
+
     /// forwardAttached sends a GUI action on a row attached from another host to its origin, showing the ssh wait and a
     /// failure in a HUD over the row; false when `id` is not such a row, which then runs here as before.
     func forwardAttached(_ request: ControlRequest, row id: UUID, in store: AppStore, action: String) -> Bool {

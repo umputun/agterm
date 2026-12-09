@@ -216,7 +216,7 @@ public struct ControlDispatcher {
             guard let name = request.args?.name else {
                 return ControlResponse(ok: false, error: "session.rename requires a name")
             }
-            return actions.renameSession(request.target, window: request.args?.window, name: name)
+            return await actions.renameSession(request.target, window: request.args?.window, name: name)
         case .sessionReveal:
             return actions.revealSession(request.target, window: request.args?.window)
         case .sessionMove:

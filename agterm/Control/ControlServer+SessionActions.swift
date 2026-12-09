@@ -332,9 +332,11 @@ extension ControlServer: ControlActions {
         }
     }
 
-    func renameSession(_ target: String?, window: String?, name: String) -> ControlResponse {
-        resolver.resolveSession(target, window: window) { store, id in
-            store.renameSession(id, to: name)
+    func renameSession(_ target: String?, window: String?, name: String) async -> ControlResponse {
+        switch resolver.resolveSessionTarget(target, window: window) {
+        case .failure(let response): return response
+        case .success(let (store, id)):
+            if let reason = await renameSession(id, to: name, in: store) { return ControlResponse(ok: false, error: reason) }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }

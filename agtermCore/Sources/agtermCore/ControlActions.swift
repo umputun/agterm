@@ -46,7 +46,7 @@ public protocol ControlActions {
     func terminateSessions(_ targets: [String], window: String?, undoable: Bool) -> ControlResponse
     /// undoClose undoes the pending close an undoable close answered as `undoID`; the default refuses.
     func undoClose(_ undoID: String) -> ControlResponse
-    func renameSession(_ target: String?, window: String?, name: String) -> ControlResponse
+    func renameSession(_ target: String?, window: String?, name: String) async -> ControlResponse
     func revealSession(_ target: String?, window: String?) -> ControlResponse
     func createWorkspace(window: String?, name: String?, collapsed: Bool) -> ControlResponse
     /// createWorkspace with a creation tint; the default keeps tintless hosts working and refuses a tint.

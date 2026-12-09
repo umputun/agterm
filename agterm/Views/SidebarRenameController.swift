@@ -50,10 +50,13 @@ final class SidebarRenameController: NSObject, NSTextFieldDelegate {
 
     /// remote sends a rename in a remote window to its server, answering whether it did.
     private let remote: (RemoteOperation) -> Bool
+    /// renameSession renames a session on this Mac, through its origin when it is attached from another host.
+    private let renameSession: (UUID, String) -> Void
 
-    init(store: AppStore, remote: @escaping (RemoteOperation) -> Bool) {
+    init(store: AppStore, remote: @escaping (RemoteOperation) -> Bool, renameSession: @escaping (UUID, String) -> Void) {
         self.store = store
         self.remote = remote
+        self.renameSession = renameSession
         super.init()
     }
 
@@ -140,7 +143,7 @@ final class SidebarRenameController: NSObject, NSTextFieldDelegate {
         switch node.kind {
         case .session:
             if remote(.renameSession(node.id, name: newValue)) { return }
-            store.renameSession(node.id, to: newValue)
+            renameSession(node.id, newValue)
         case .workspace:
             if remote(.renameWorkspace(node.id, name: newValue)) { return }
             store.renameWorkspace(node.id, to: newValue)

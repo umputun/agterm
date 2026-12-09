@@ -183,4 +183,5 @@ public enum RenameError {
     public static let notConnected = "the origin of this session is not connected"
     public static let unconfirmed = "the origin did not confirm the rename"
     public static let closing = "the session is closing on its origin"
+    public static let tooLong = "a session name sent to its origin is limited to \(PresentationRename.maxNameScalars) Unicode code points"
 }

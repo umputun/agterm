@@ -35,6 +35,16 @@ extension AppStore {
         if shown != session.displayName { scheduleTreeChanged() }
     }
 
+    /// applyAcceptedRename records a rename the origin accepted from this Mac: its name replaces any local one here.
+    public func applyAcceptedRename(_ name: String, forSession id: UUID) {
+        guard let session = session(withID: id), session.mirrorsOriginName else { return }
+        let shown = session.displayName
+        session.mirroredName = TerminalText.sanitized(name).trimmedOrNil ?? ""
+        session.customName = nil
+        save()
+        if shown != session.displayName { scheduleTreeChanged() }
+    }
+
     /// applyRemoteInfo records the origin's info line, kept even while a local line hides it; one that does not
     /// parse here reads as none.
     public func applyRemoteInfo(_ info: PresentationInfo?, forSession id: UUID) {

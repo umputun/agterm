@@ -190,15 +190,15 @@ close or undo grace gets a `renameResult` error, not silence. `renameSession` sa
 - Modify: `agterm/Views/SidebarRenameController.swift`
 - Modify: matching core and hosted tests
 
-- [ ] the async entry decides local, refused or sent as in Technical Details; the client commits a matching
+- [x] the async entry decides local, refused or sent as in Technical Details; the client commits a matching
       result in its frame handler before the waiter resumes
-- [ ] `session rename` and the sidebar rename use it; `session.rename` runs on the network worker; the sidebar
+- [x] `session rename` and the sidebar rename use it; `session.rename` runs on the network worker; the sidebar
       shows a refusal through the existing notice
-- [ ] tests: accepted rename drops the alias and shows the canonical name; blank sends `""`; rejected and
+- [x] tests: accepted rename drops the alias and shows the canonical name; blank sends `""`; rejected and
       unanswered change nothing; pre-stream and older origins rename locally; connecting, failed and
       mirror-only are refused with their reasons; control read-back after the call; result A then name B leaves
       B; a timed-out rename keeps the alias; a second socket command answers while a rename reply is withheld
-- [ ] run core tests and the targeted hosted tests - must pass before task 4
+- [x] run core tests and the targeted hosted tests - must pass before task 4
 
 ### Task 4: Docs, verification and gates
 

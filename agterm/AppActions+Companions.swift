@@ -81,7 +81,7 @@ extension AppActions {
                            action: "Convert to Companion") { return }
         switch store.convertToCompanion(id) {
         case .failure(let refusal):
-            showCompanionRefusal(refusal.message, action: "Convert to Companion", over: id, in: store)
+            showActionRefusal(refusal.message, action: "Convert to Companion", over: id, in: store)
         case .success:
             store.noteUserActivity()
             focusActiveSession()
@@ -107,7 +107,7 @@ extension AppActions {
                            action: "Move Companion") { return }
         switch store.moveCompanion(id, under: parentID, at: index) {
         case .failure(let refusal):
-            showCompanionRefusal(refusal.message, action: "Move Companion", over: id, in: store)
+            showActionRefusal(refusal.message, action: "Move Companion", over: id, in: store)
         case .success:
             store.noteUserActivity()
         }
@@ -118,7 +118,7 @@ extension AppActions {
     func promoteCompanion(_ id: UUID, to promotion: CompanionPromotion, in store: AppStore) {
         let action = "Make Top-Level Session"
         if case .failure(let refusal) = store.canPromoteCompanion(id, to: promotion) {
-            return showCompanionRefusal(refusal.message, action: action, over: id, in: store)
+            return showActionRefusal(refusal.message, action: action, over: id, in: store)
         }
         let placement = store.promotionPlacement(of: id, promotion)
         if store.remoteActions != nil {
@@ -139,7 +139,7 @@ extension AppActions {
     }
 
     // a refusal shows in a timed HUD over the session, falling back to a notification when there is no window for it
-    private func showCompanionRefusal(_ message: String, action: String, over id: UUID, in store: AppStore) {
+    func showActionRefusal(_ message: String, action: String, over id: UUID, in store: AppStore) {
         guard let remoteAttacher, let windowID = library.windowID(for: store) else {
             return NotificationManager.shared.notifyCommandFailure(name: action, detail: message)
         }
