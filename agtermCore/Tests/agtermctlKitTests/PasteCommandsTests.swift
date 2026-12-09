@@ -65,8 +65,11 @@ struct PasteCommandsTests {
         process.arguments = ["paste", "receive"]
         process.environment = ["HOME": dir.url.path, "XDG_CACHE_HOME": dir.url.appendingPathComponent("cache").path]
         process.standardInput = try FileHandle(forReadingFrom: bundle)
-        let out = Pipe()
-        process.standardOutput = out
+        let outURL = dir.url.appendingPathComponent("out"), errURL = dir.url.appendingPathComponent("err")
+        FileManager.default.createFile(atPath: outURL.path, contents: nil)
+        FileManager.default.createFile(atPath: errURL.path, contents: nil)
+        process.standardOutput = try FileHandle(forWritingTo: outURL)
+        process.standardError = try FileHandle(forWritingTo: errURL)
         try process.run()
         let clock = ContinuousClock(), started = clock.now
         while process.isRunning, clock.now - started < .seconds(30) { Thread.sleep(forTimeInterval: 0.01) }
@@ -75,10 +78,12 @@ struct PasteCommandsTests {
             kill(process.processIdentifier, SIGKILL)
             process.waitUntilExit()
         }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        let data = try Data(contentsOf: outURL)
+        let stderr = String(decoding: try Data(contentsOf: errURL), as: UTF8.self)
 
         let reply = try JSONDecoder().decode(PasteStaging.Reply.self, from: data)
-        let path = try #require(reply.paths?.first)
+        let path = try #require(reply.paths?.first,
+                                "exit \(process.terminationStatus), error: \(reply.error ?? "none"), stderr: \(stderr)")
         #expect(process.terminationStatus == 0)
         #expect(path.hasPrefix(dir.url.path + "/cache/agterm/paste/"))
         #expect(path.hasSuffix("/0/shot.png"))
