@@ -309,14 +309,16 @@ the read side of `font --pane`; each omitted when that pane isn't realized. `fon
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
 `font --pane left` writes); only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
-of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, pendingMessages?, remote?}` where `kind` is
+of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
 Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
 `device` is `iphone` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
 stable token, the value `--pane-id` takes; it follows the terminal through a swap and is omitted for an
 overlay or a pane whose surface is not created yet. In Live mode a split hidden since a relaunch reports it
 while its program runs. That id names the pane even before its surface exists: `msg` and `zmx kill --pane-id` reach it,
-and a command that needs a surface refuses it until the surface exists. `pendingMessages` counts the messages waiting in the
+and a command that needs a surface refuses it until the surface exists. `originPaneID` is, on a left or right pane
+of a session attached from another Mac, that Mac's id for the pane (the one its daemon and its `zmx tree` entry are
+named after); omitted otherwise, a server window's `paneID` already being the server's. `pendingMessages` counts the messages waiting in the
 pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
 next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
 takes its next ask without it. `lead` is `leader`, `follower`
@@ -862,7 +864,7 @@ error keeps those names for compatibility.
   read the program from `tree`'s `foreground`/`splitForeground`. Live sessions mode, a local pane or a row of
   an agterm-server window (its server restarts it; an Ended row there takes `--command` on the left pane), or a
   session attached from another host (that host restarts it, and this pane follows the new shell; an agterm there too
-  old for it refuses), no scratch. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
+  old for it refuses), no scratch. A confirmed restart of a remote pane this window shows makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
   4096 bytes. Clears that pane's status, ask, HUD and pane overlay; keeps its restore pin. A
   background or disowned job of the old shell is not ended. An error naming the old shell's pid means its
   daemon kill was confirmed. If the old foreground job survives SIGKILL or the pane cannot be rebuilt, the

@@ -31,6 +31,9 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     public let pendingMessages: Int?
     /// remote is true when this pane's next ask, overlay or page goes to an attached Mac, omitted otherwise.
     public let remote: Bool?
+    /// originPaneID is the origin's id for a left or right pane of a row attached from another host, the id its
+    /// daemon is named after there; omitted for a local pane and a server window's row.
+    public let originPaneID: String?
 
     public init(id: String, kind: String, active: Bool, visible: Bool) {
         self.init(id: id, kind: kind, active: active, visible: visible, backedByZmx: nil)
@@ -38,7 +41,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
 
     public init(id: String, kind: String, active: Bool, visible: Bool, backedByZmx: Bool?,
                 lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil,
-                paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil) {
+                paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil, originPaneID: String? = nil) {
         self.id = id
         self.kind = kind
         self.active = active
@@ -51,6 +54,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
         self.paneID = paneID
         self.pendingMessages = pendingMessages
         self.remote = remote
+        self.originPaneID = originPaneID
     }
 }
 

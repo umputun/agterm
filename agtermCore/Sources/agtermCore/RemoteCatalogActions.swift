@@ -334,7 +334,7 @@ public struct PreparedRemoteOperation: Equatable, Sendable {
     let selection: UUID?
     /// attachesPane is the operation's own, false for a restart of a pane this window does not lay out, which no
     /// terminal would attach to release.
-    let attachesPane: Bool
+    public let attachesPane: Bool
 }
 
 /// RemotePreparation is `RemoteCatalogActions.prepare`'s answer: an operation ready to send, or the refusal to report.
