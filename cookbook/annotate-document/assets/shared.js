@@ -304,13 +304,20 @@ const output = () => {
 };
 
 const submitBtn = document.getElementById('submit-btn');
-const submitLabel = submitBtn.innerHTML;
+const submitKey = submitBtn.querySelector('.key').outerHTML;
+const restSubmit = () => {
+  const n = blocking().length;
+  submitBtn.classList.toggle('held', n > 0);
+  submitBtn.innerHTML = 'Submit' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
+  if (n) submitBtn.setAttribute('aria-label', 'Submit, ' + n + ' unanswered'); else submitBtn.removeAttribute('aria-label');
+};
 let blocked = null;
 const refuseSubmit = (open) => {
   for (const n of open) cardOf.get(n.id).classList.add('missing');
   clearTimeout(blocked);
   submitBtn.textContent = open.length + ' unanswered';
-  blocked = setTimeout(() => { blocked = null; submitBtn.innerHTML = submitLabel; }, 3000);
+  submitBtn.removeAttribute('aria-label');
+  blocked = setTimeout(() => { blocked = null; restSubmit(); }, 3000);
   const first = cardOf.get(open[0].id);
   reveal(first, 'center');
   const choice = first.querySelector('input');
@@ -332,7 +339,7 @@ const disarmSubmit = () => {
   if (!submitArmed) return;
   clearTimeout(submitArmed);
   submitArmed = null;
-  submitBtn.innerHTML = submitLabel;
+  restSubmit();
 };
 const keySubmit = () => {
   if (submitBtn.disabled) return;
@@ -348,7 +355,7 @@ const keySubmit = () => {
 const liftRefusal = () => {
   const open = blocking();
   if (!open.length) for (const c of document.querySelectorAll('.agent-note.missing')) c.classList.remove('missing');
-  if (!blocked) return;
+  if (!blocked) { if (!submitArmed) restSubmit(); return; }
   if (open.length) {
     for (const n of open) cardOf.get(n.id).classList.add('missing');
     submitBtn.textContent = open.length + ' unanswered';
@@ -356,7 +363,7 @@ const liftRefusal = () => {
   }
   clearTimeout(blocked);
   blocked = null;
-  submitBtn.innerHTML = submitLabel;
+  restSubmit();
 };
 const cancelBtn = document.getElementById('cancel-btn');
 const cancelLabel = cancelBtn.innerHTML;

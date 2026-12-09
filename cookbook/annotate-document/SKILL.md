@@ -247,7 +247,8 @@ Tab, while a plain letter key still reaches the page as its shortcut when no edi
 keyboard back to the page without cancelling, and `⌘↵` is the submit chord. Using a card saves the user's open
 note editor first. The Inbox button (`i`) counts the open questions and lists every card in its kind's color for
 search by text, open questions first, then answered ones (dimmed), remarks and changes, and choosing one opens
-its editor; `u` jumps to the next open question. Every submit path (the button, `q`, `⌘↵`) is refused while a
-question is unanswered and no file note is saved: the button shows how many and the first one gets focus. A saved
+its editor; `u` jumps to the next open question. While a question is unanswered and no file note is saved, Submit
+is dimmed and carries a red count of the open questions in place of its `⌘↵` hint. A submit attempt (the button,
+`q` or `⌘↵`) is refused then: it outlines the open cards and focuses the first. A saved
 file note lets the page submit with questions open, each returned as a `deferred` reply. Answered cards count as notes for
 the second-press `⌘↵` and the discard confirm, and a theme change discards them like notes.
