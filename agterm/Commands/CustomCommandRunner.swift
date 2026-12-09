@@ -115,6 +115,10 @@ final class CustomCommandRunner {
             // returning nil consumes the event (it never reaches the terminal); event passes it through.
             return self.handleKeyEvent(event, in: NSApp.keyWindow) ? nil : event
         }
+        DisabledMenuChord.isDisabledMenuChord = { [weak self] chord in
+            guard let self else { return false }
+            return DisabledMenuChord.swallows(chord, keymap: settings.keymap, mainMenu: NSApp.mainMenu)
+        }
         keymapObserver = NotificationCenter.default.addObserver(
             forName: .agtermKeymapChanged, object: nil, queue: .main
         ) { [weak self] _ in
@@ -160,6 +164,7 @@ final class CustomCommandRunner {
     func stop() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
+        DisabledMenuChord.reset()
         if let keymapObserver { NotificationCenter.default.removeObserver(keymapObserver) }
         keymapObserver = nil
         if let menuActionObserver { NotificationCenter.default.removeObserver(menuActionObserver) }
@@ -221,6 +226,7 @@ final class CustomCommandRunner {
         }
         // a release may have occurred outside the app; a fresh press starts new ownership for this key.
         consumedKeyCodes.remove(event.keyCode)
+        DisabledMenuChord.forget(event.keyCode)
         guard let keyWindow else { return false }
         let consumed = handleKeyDown(event, in: keyWindow)
         if consumed { consumedKeyCodes.insert(event.keyCode) }
@@ -320,13 +326,7 @@ final class CustomCommandRunner {
     }
 
     private func chord(from event: NSEvent) -> Chord? {
-        // shift stays out so the base key comes back UNSHIFTED (shift+/ → "/"), matching how the keymap spells
-        // `shift+<base>`; `charactersIgnoringModifiers` keeps shift, and `.lowercased()` undoes that only for
-        // letters. Command goes in when held: a layout's Command table can differ from its plain one
-        // (Dvorak - QWERTY ⌘ types QWERTY, Lithuanian digits), and the menu matches through it, so without
-        // it a `cmd+` chord fires on another key than the same chord on a `map` line.
-        event.keymapChord(produced: event.characters(byApplyingModifiers: event.modifierFlags.intersection(.command))
-            ?? event.charactersIgnoringModifiers)
+        event.menuChord
     }
 
     private func startLeaderTimer(_ interval: TimeInterval = CustomCommandRunner.leaderTimeout) {
