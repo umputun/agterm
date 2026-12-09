@@ -473,7 +473,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">surfaces</span> reports its own value, its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">paneID</span> (the stable token <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> takes, which follows the terminal through a swap
                 and is omitted for an overlay or a pane whose surface is not created yet; in Live mode a split hidden since a relaunch reports it while its program runs), its
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">originPaneID</span> (on a left or right pane of a session attached from another Mac, that Mac's id for the pane, the one its daemon is named after; omitted otherwise), its
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">originPaneID</span> (on a left or right pane of a session attached from another host, that host's id for the pane; its daemon is <span style="font-family: &quot;Fragment Mono&quot;, monospace">agterm-</span> and that id lowercased without hyphens; omitted otherwise), its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pendingMessages</span> (messages waiting in the pane's <a href="#msg" style="color: #b4cdf2">msg</a> mailbox, omitted at zero), its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">device</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">iphone</span> while a phone leads the pane, omitted for a Mac and while this Mac leads it), its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote</span> (on an origin session, true when the pane's next overlay opens on an attached Mac; an iPhone leading the pane takes its next <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask</span> without it, see <a href="#remote" style="color: #b4cdf2">remote sessions</a>), and its
@@ -1822,7 +1822,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">splitForeground</span>. Requires Live sessions
                 mode and a local pane, or a row of an agterm-server window, which its server restarts; there an Ended row takes
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--command</span> on the left pane. A row attached from another host is restarted there and this pane follows
-                the new shell; on a confirmed restart of a pane this window shows, from either kind of remote row, this Mac takes the pane's lead; an agterm there too old for it refuses. The scratch terminal is refused. A pane id that does not resolve is an error even beside
+                the new shell; an agterm there too old for it refuses. On a confirmed restart of a pane this window lays out, from either kind of remote row, this Mac takes the pane's lead. The scratch terminal is refused. A pane id that does not resolve is an error even beside
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane</span>.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">LINE</span> is one shell line of at most 4096
                 bytes. The pane's status and any ask, HUD or pane overlay anchored to it are cleared; its restore pin is kept.

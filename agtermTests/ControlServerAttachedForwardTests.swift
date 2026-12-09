@@ -260,6 +260,51 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertTrue(reattached.isEmpty)
     }
 
+    func testARestartWhosePaneStopsBeingLaidOutBeforeTheReplyTakesNoLead() async throws {
+        let receipt = ControlRestartReceipt(paneID: originRight.uuidString, oldPid: 10, newPid: 11)
+        let runner = ScriptedRunner([ok(ControlResult(id: "origin-1", restart: receipt))])
+        let (server, store) = try makeServer(runner)
+        let row = try attachedRow(in: store, split: true)
+        row.splitFocused = false
+        try connect(row, server: server, kinds: ["layout", PresentationHub.restartRespawnKind])
+        _ = try mountViews(row)
+        runner.beforeCall = { _ in await MainActor.run { row.isSplit = false } }
+        var reattached: [GhosttySurfaceView] = []
+        PaneLead.reattach = { view, _ in reattached.append(view) }
+        defer { PaneLead.reattach = nil }
+
+        let reply = try await run(server, ControlRequest(cmd: .sessionRestart, target: row.id.uuidString,
+                                                         args: ControlArgs(command: "codex", pane: "right")))
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertTrue(line(runner, 0).contains("--attach-pending"), line(runner, 0))
+        XCTAssertTrue(reattached.isEmpty)
+    }
+
+    func testARestartOfAPaneWaitingToReconnectDropsTheWaitSoItKeepsTheClaim() async throws {
+        let receipt = ControlRestartReceipt(paneID: originRight.uuidString, oldPid: 10, newPid: 11)
+        let runner = ScriptedRunner([ok(ControlResult(id: "origin-1", restart: receipt))])
+        let (server, store) = try makeServer(runner)
+        let row = try attachedRow(in: store, split: true)
+        try connect(row, server: server, kinds: ["layout", PresentationHub.restartRespawnKind])
+        let (_, right) = try mountViews(row)
+        let split = try XCTUnwrap(row.splitPaneIdentity)
+        RemoteReconnectBook.shared.wait(pane: split, session: row.id, host: "mac2", cover: true, now: Date())
+        defer { RemoteReconnectBook.shared.cancel(pane: split) }
+        var reattached: [(view: GhosttySurfaceView, claim: Bool)] = []
+        PaneLead.reattach = { reattached.append(($0, $1)) }
+        defer { PaneLead.reattach = nil }
+
+        let reply = try await run(server, ControlRequest(cmd: .sessionRestart, target: row.id.uuidString,
+                                                         args: ControlArgs(command: "codex", pane: "right")))
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertFalse(RemoteReconnectBook.shared.waiting(pane: split))
+        XCTAssertEqual(reattached.count, 1)
+        XCTAssertTrue(reattached.first?.view === right)
+        XCTAssertEqual(reattached.first?.claim, true)
+    }
+
     func testConvertMakesTheParentOnTheOriginAndNestsTheRowUnderItHere() async throws {
         let runner = ScriptedRunner([ok(ControlResult(id: "origin-1", parent: created)), tree(sessions: session(created))])
         let (server, store) = try makeServer(runner)

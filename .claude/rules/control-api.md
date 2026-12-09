@@ -2872,7 +2872,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
     agterm-server refuses `windows`; receipts stay on the window-scoped `catalog.op`.
   - Lead (`site/docs.html#remote-sessions-lead`): claimed on a user's open (`WindowLibrary.takeOpenClaim`), for rows
     the viewer creates, reopens or undoes (`RemoteOperation.claimedRows`) and for the new pane of a split it adds
-    (`claimSplitWhenShown`), never on reconnect or relaunch; a pane reported before its claim is reattached with it
+    (`claimSplitWhenShown`) and for a pane it restarts (`leadRestartedPane`), never on reconnect or relaunch; a pane reported before its claim is reattached with it
     (`ZmxLeadBook.claimOnReport`).
 - Under musl every `ServerProcess` spawn re-execs the server as `CleanExec`, which closes inherited
   descriptors in the single-threaded child: musl has no closefrom file action, and Foundation opens files

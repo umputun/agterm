@@ -494,6 +494,26 @@ final class ControlServerRemoteActionsTests: XCTestCase {
         XCTAssertEqual(reattached.first?.claim, true)
     }
 
+    func testARestartOfAPaneTheWindowDoesNotLayOutTakesNoLead() async throws {
+        let entry = catalogSession(split: true)
+        try open([entry])
+        let row = try XCTUnwrap(remoteStore.session(withID: entry.id))
+        row.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": entry.panes[0].identity.uuidString])
+        row.splitSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": entry.panes[1].identity.uuidString])
+        row.isSplit = false
+        row.splitFocused = false
+        var reattached: [GhosttySurfaceView] = []
+        PaneLead.reattach = { view, _ in reattached.append(view) }
+        defer { PaneLead.reattach = nil }
+        runner.restartedPane = entry.panes[1].identity
+
+        let reply = try await send(.sessionRestart, target: entry.id.uuidString, args: ControlArgs(command: "codex", pane: "right"))
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertEqual(row.splitPaneIdentity, entry.panes[1].identity)
+        XCTAssertTrue(reattached.isEmpty)
+    }
+
     func testTerminateOfACatalogRowClosesItOnTheServerAndRestoreIsRefused() async throws {
         let entry = catalogSession()
         try open([entry])
