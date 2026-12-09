@@ -105,7 +105,7 @@ paths:
   contract, so freeing it risks a crash and the rare leak is accepted.
 - `.agtermAppearanceChanged` is required because terminal color is not observable; it updates
   `terminalColor`, quick-terminal backing, title/window appearance, and non-observable chrome mirrors.
-- Settings is a 540x750 six-tab SwiftUI scene with explicit selection defaulting General, preventing
+- Settings is a 540x750 seven-tab SwiftUI scene with explicit selection defaulting General, preventing
   `com_apple_SwiftUI_Settings_selectedTabIndex` persistence. General holds Mouse and Sessions; the
   global-Ghostty-config toggle and its hint close Sessions, since a third section made the tab scroll.
   Appearance holds Terminal and Window. Interface groups `InterfaceElement`s two per row, the Multiple Windows
@@ -117,7 +117,8 @@ paths:
   status reset, Navigation (attention-includes-active, attention-across-windows, auto-follow), and Reset,
   and must not scroll:
   `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout and its mode,
-  config directory, diagnostics, and Reload.
+  config directory, diagnostics, and Reload. Phones holds the paired phones, Add Phone…, Remove and the Alerts
+  inactivity timer, and must not scroll (`testPhonesInactivityTimerPersistsAndTheTabFits`).
 - Every Settings label carries a one-line `.help` on its label `Text`, never on the control: a Toggle or
   Picker takes the trailing-label form, a slider or stepper row its own `Text`, an `InterfaceElement` its
   `help`. A button whose caption is the action gets none. A new control adds its label's help.
@@ -358,6 +359,11 @@ paths:
   click; nothing renders from it. Its picker sits in the General tab's Mouse section, and
   `testLinkOpenModePickerPersists` runs the same fit check. The control catalog carries it as
   `browser.links` ([[control-api]]).
+- `macIdleMinutes` is the Settings ▸ Phones inactivity timer, nil = off, read through `effectiveMacIdleMinutes`, which
+  resolves any value outside `MacActivity.idleChoices` to off. Off leaves away to the lock and display sleep, since a Mac
+  kept awake never sleeps its display. `ControlServer.macInUse` reads it on every check, so no mirror exists; it
+  decides phone alert deferral and hold admission alike. Deliberate control exemption, like `newSessionDirectory`: no
+  command sets or reads it.
 - `htmlOverlayZoom` is the one page zoom every HTML overlay shows at, nil = 1, stepped only by the font
   commands through `SettingsModel.stepHtmlOverlayZoom`, which saves and mirrors to `HtmlOverlayRegistry`
   without `persistAndApply`: nothing else renders it, so a keypress must not broadcast an appearance change.

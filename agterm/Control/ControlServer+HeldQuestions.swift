@@ -3,8 +3,6 @@ import CoreGraphics
 import agtermCore
 
 extension ControlServer {
-    /// macIdleLimit is how long without keyboard or mouse input the Mac stops counting as watched.
-    static let macIdleLimit: TimeInterval = 120
     static let heldSweepInterval: UInt64 = 2_000_000_000
 
     var heldQuestions: HeldQuestions? { heldBook }
@@ -99,8 +97,6 @@ extension ControlServer {
         return (try? library.originCatalogStore(window: window.uuidString, liveActive: originLiveActive()).get()) != nil
     }
 
-    /// paneViewed is the pane shown while the Mac is in use: display awake, screen unlocked and input within
-    /// `macIdleLimit`.
     func paneViewed(_ session: Session, pane: UUID) -> Bool {
         paneShown(session, pane: pane) && macInUse()
     }
@@ -116,11 +112,17 @@ extension ControlServer {
         return !ZmxLeadBook.shared.covered(pane: pane)
     }
 
-    static func readMacInUse() -> Bool {
-        guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return false }
+    /// macInUse is this Mac's activity judged with the Settings ▸ Phones inactivity timer, read on every call.
+    func macInUse() -> Bool {
+        macActivity().inUse(idleMinutes: settingsModel.settings.effectiveMacIdleMinutes)
+    }
+
+    static func readMacActivity() -> MacActivity {
         let state = CGSessionCopyCurrentDictionary() as? [String: Any]
-        guard state?["CGSSessionScreenIsLocked"] as? Bool != true else { return false }
-        guard let anyInput = CGEventType(rawValue: ~0) else { return true }
-        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < macIdleLimit
+        let idle = CGEventType(rawValue: ~0).map {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
+        }
+        return MacActivity(displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0,
+                           screenLocked: state?["CGSSessionScreenIsLocked"] as? Bool == true, idleSeconds: idle)
     }
 }

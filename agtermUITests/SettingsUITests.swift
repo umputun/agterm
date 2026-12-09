@@ -231,6 +231,31 @@ final class SettingsUITests: XCTestCase {
                        "a refused code should write no keys file")
     }
 
+    func testPhonesInactivityTimerPersistsAndTheTabFits() throws {
+        let picker = settingsControl(tab: "Phones", control: "settings-phones-idle")
+        let window = app.windows.containing(.any, identifier: "settings-phones-idle").firstMatch
+        XCTAssertLessThanOrEqual(picker.frame.maxY, window.frame.maxY, "the inactivity timer should be on screen")
+        let before = picker.frame.minY
+        picker.scroll(byDeltaX: 0, deltaY: -80)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(picker.frame.minY, before, accuracy: 0.5, "the Phones tab should not scroll")
+        try window.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "settings-phones-idle.png"))
+
+        picker.click()
+        let five = app.menuItems["5 minutes"]
+        XCTAssertTrue(five.waitForExistence(timeout: 5), "the timer should offer '5 minutes'")
+        five.click()
+        XCTAssertTrue(poll { self.settingsObject()?["macIdleMinutes"] as? Int == 5 },
+                      "selecting '5 minutes' should persist macIdleMinutes=5 to settings.json")
+
+        picker.click()
+        let off = app.menuItems["Off"]
+        XCTAssertTrue(off.waitForExistence(timeout: 5), "the timer should offer 'Off'")
+        off.click()
+        XCTAssertTrue(poll { self.settingsObject()?["macIdleMinutes"] == nil },
+                      "the default 'Off' should remove macIdleMinutes from settings.json")
+    }
+
     func testDockBouncePickerPersists() throws {
         let picker = settingsControl(tab: "Notifications", control: "settings-dock-bounce")
 
