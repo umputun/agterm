@@ -377,6 +377,18 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   failures and the summary. Read the raw job log first.
 - **Fix.** Already on master in 4ebd6e52 (#966), which shortened those lines.
 
+### `PasteCommandsTests.theInstalledCommandStagesUnderTheXDGCacheFolderAndPrintsTheReply` on Linux
+
+- **Symptom.** `Expectation failed: (reply.paths → nil).first → nil` at the `#require` on the reply's paths, with
+  no other issue: the spawned `agtermctl paste receive` exited inside the 30 s bound and printed an error reply.
+- **Runs.** Job 148073892048 (run 48236808799, aeac7e6b on master), 1 of 30 consecutive master runs.
+- **Cause, not found.** The test discarded the reply's error text. In CI's `swift:6.3.2-noble` image, as an
+  unprivileged user with CI's packages, the suite alone passed 20 of 20 runs and the whole package 15 of 15.
+  Source inspection found no Linux test that changes the umask, rlimits, working directory or environment of
+  the test process, or that touches the fixture.
+- **Change.** The test writes the child's stdout and stderr to fixture files. When a decoded reply has no
+  staged path, the assertion reports the exit status, the reply's error and stderr.
+
 ### Pre-merge runs of the `linux-remote-server` branch (#949)
 
 - **Runs.** Jobs 129484718181, 129507459737, 129526370375 and 129569809198 (runs 42712267063, 42718862438,
