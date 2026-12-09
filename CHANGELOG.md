@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.46.1 - 2026-12-09
+
+### Improved
+
+- **Back and Forward through the sessions you visited.** ⌘[ and ⌘] work like a browser's back and forward, and the Navigate menu and the action palette have both. Settings ▸ Interface ▸ Back and forward adds two title-bar buttons after the sidebar toggle. `agtermctl session go --to back|forward` steps a window's history and `agtermctl tree --json` reports `canGoBack` and `canGoForward`. A keymap that already binds `cmd+[` or `cmd+]` keeps those chords. Quick terminal size moved from Settings ▸ Interface to General #1182 @umputun
+- **Phone alerts wait while you use a Mac.** A session waiting on you alerted the phone whenever nobody viewed its own pane, so working in another session at the Mac still sent alerts. Alerts now wait while this Mac or any Mac attached to its sessions is in use, and go out once none is, if the session still waits. A Mac counts as away when it locks or its display sleeps. Settings ▸ Phones ▸ Inactivity timer, off by default, also counts 2, 5, 10 or 30 minutes without keyboard or mouse input as away, for alerts and for whether a Mac holds a question for the phone. Update agterm-server so alerts from its sessions also wait while an attached Mac is in use #1186 #1190 @umputun
+- a pane restarted in a session attached from another Mac or in an agterm-server window is led by this Mac again when the Mac still shows that pane once the restart completes, and `agtermctl tree --json` reports a mapped pane's `originPaneID`, so a script can find its daemon in `agtermctl zmx tree HOST` #1191 @umputun
+- iPhone app: the recent filter also keeps busy sessions, any status but idle, completed included, besides those whose status changed within the selected 5-minute, 15-minute or one-hour range #1193 @umputun
+- `annotate-document` cookbook recipe: ⌘-click opens a web link in the rendered view after agterm asks, and a saved file note lets the page submit with questions still open, so the agent asks them again with more context #1187 @umputun
+
+### Bug Fixes
+
+- **A page that failed to load swallowed menu shortcuts.** A restored file page whose file was gone, or a page whose web process ended, took the key chords, so the palette and session navigation did nothing in that window. Esc and `⌘.` still close such a page, and `⌘.` now matches the key that types "." with ⌘ held, so ⌘E on Dvorak - QWERTY ⌘ no longer closes it #1176 @pavel-alay #1188 @umputun
+- iPhone app: the keyboard offers every enabled layout again, Russian included, and shows its language switch key. A drag scrolls a fullscreen program such as Claude Code. With ctrl latched the keyboard switches to Latin letters #1192 @umputun
+- iPhone app: closing a pane on the phone no longer makes the Mac claim it, so returning to the app takes the pane back unless the Mac was used in the meantime #1186 @umputun
+- `annotate-document` cookbook recipe: undoing a pick while Submit showed the unanswered count left the outlines out of step with it @umputun
+
 ## v0.46.0 - 2026-12-07
 
 ### New Features
