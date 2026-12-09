@@ -171,7 +171,7 @@ final class HtmlOverlayWebView: WKWebView {
             return super.keyDown(with: event)
         }
         droppedKeys.insert(event.keyCode)
-        if Self.cancels(event, bare: true) { cancelOperation(nil) }
+        if Self.cancels(event, failed: true) { onCancel?() }
     }
 
     // a release is dropped when the last press of its key was
@@ -187,27 +187,28 @@ final class HtmlOverlayWebView: WKWebView {
     // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let failed = loadFailed?() == true
-        guard Self.cancels(event), window?.firstResponder === self else {
+        guard Self.cancels(event, failed: failed), window?.firstResponder === self else {
             return failed ? false : super.performKeyEquivalent(with: event)
         }
         if viewer, event.isARepeat { return true }
         guard failed else { return super.performKeyEquivalent(with: event) }
-        guard Self.cancels(event, bare: true) else { return false }
-        cancelOperation(nil)
+        onCancel?()
         return true
     }
 
-    // the two chords AppKit sends as cancelOperation:; `bare` leaves out an Esc with a modifier held, which a loaded page ignores
-    private static func cancels(_ event: NSEvent, bare: Bool = false) -> Bool {
+    // the two chords AppKit sends as cancelOperation:; a failed page handles bare Esc and reads ⌘. from the Command table,
+    // since layouts like Dvorak - QWERTY ⌘ put period on a different key in that table
+    private static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if event.keyCode == 53 { return !bare || held.isEmpty }
-        return event.charactersIgnoringModifiers == "." && held == .command
+        if event.keyCode == 53 { return !failed || held.isEmpty }
+        return held == .command && (failed ? event.characters : event.charactersIgnoringModifiers) == "."
     }
 
     // an Esc the page leaves unhandled comes back from WebKit as cancelOperation:; it never goes up the responder
-    // chain, where the window's own handler takes a full-screen window out of full screen
+    // chain, where the window's own handler takes a full-screen window out of full screen. macOS 26 can also send an
+    // unclaimed ⌘. here without a keyDown, so a failed page relies on its own key checks
     override func cancelOperation(_ sender: Any?) {
-        onCancel?()
+        if loadFailed?() != true { onCancel?() }
     }
 
     override func mouseDown(with event: NSEvent) {

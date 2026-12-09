@@ -159,6 +159,40 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
 
+    func testAFailedViewerMatchesCommandPeriodByWhatTheKeyTypesWithCommandHeld() async throws {
+        let (overlay, _, window) = try await failedViewer()
+        defer { window.orderOut(nil) }
+        let commandE = { (repeating: Bool) in
+            try self.keyEvent("e", keyCode: 14, modifiers: .command, in: window, repeating: repeating, ignoringModifiers: ".")
+        }
+        let commandPeriod = { (repeating: Bool) in
+            try self.keyEvent(".", keyCode: 47, modifiers: .command, in: window, repeating: repeating, ignoringModifiers: "v")
+        }
+
+        XCTAssertFalse(window.performKeyEquivalent(with: try commandE(true)))
+        XCTAssertFalse(window.performKeyEquivalent(with: try commandE(false)))
+        window.sendEvent(try commandE(false))
+        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
+
+        XCTAssertTrue(window.performKeyEquivalent(with: try commandPeriod(true)))
+        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
+        XCTAssertTrue(window.performKeyEquivalent(with: try commandPeriod(false)))
+        XCTAssertEqual(window.cancels, 0)
+        try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
+    }
+
+    func testAFailedViewerClosesOnlyOnItsOwnKeysAndSwallowsAnAppKitCancel() async throws {
+        let (overlay, page, window) = try await failedViewer()
+        defer { window.orderOut(nil) }
+
+        page.webView.cancelOperation(nil)
+        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
+        XCTAssertEqual(window.cancels, 0)
+
+        try sendEscape(to: window)
+        XCTAssertNil(store.htmlOverlaySlot(overlay.id))
+    }
+
     func testAModifiedEscapeLeavesAShownQuery() async throws {
         let (_, page, window) = try await shownViewer("a.txt", "alpha\nbeta\nalpha\n")
         defer { window.orderOut(nil) }
