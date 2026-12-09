@@ -441,7 +441,11 @@ final class PaneSession {
         let open = typable
         guard open != screen.open else { return }
         let count = attachCount
-        screen.openInput(open ? { [weak self] in self?.typed($0, count) } : nil)
+        guard open else {
+            screen.closeInput()
+            return
+        }
+        screen.openInput(typed: { [weak self] in self?.typed($0, count) }, gesture: { [weak self] in _ = self?.deliver($0, count) })
     }
 
     private func presentation(_ state: RemotePresentationConnection) {
@@ -573,14 +577,19 @@ final class PaneSession {
     }
 
     private func typed(_ data: Data, _ count: Int) {
-        // a key event already under way when typing closed, or delivered to an attach since replaced, reaches nothing
-        guard typable, count == attachCount else { return }
-        attach?.send(data)
+        guard deliver(data, count) else { return }
         switch data {
         case Data([0x03]): clearStatus(.interrupt, again: true)
         case Data([0x0D]): clearStatus(.submit)
         default: clearStatus(.key)
         }
+    }
+
+    private func deliver(_ data: Data, _ count: Int) -> Bool {
+        // an event already under way when input closed, or delivered to an attach since replaced, reaches nothing
+        guard typable, count == attachCount else { return false }
+        attach?.send(data)
+        return true
     }
 
     /// clearStatus lets the host's reset rule decide on the status, once per reason for each open unless `again`.
@@ -593,7 +602,7 @@ final class PaneSession {
     private func closeInput() {
         awaitingOutput = false
         ready = false
-        screen.openInput(nil)
+        screen.closeInput()
     }
 
     private func ended(_ end: AttachEnd, _ count: Int) {

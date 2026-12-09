@@ -9,6 +9,8 @@ import Observation
 final class TerminalInput {
     /// send is nil while input is closed; nothing typed then is kept for later.
     @ObservationIgnored var send: ((Data) -> Void)?
+    /// gesture carries a drag the program takes; open and closed with `send`, but never counted as typing.
+    @ObservationIgnored var gesture: ((Data) -> Void)?
     /// ctrlLatched makes the next typed letter a control chord; the key row's ctrl shows and sets this one value.
     var ctrlLatched = false
     /// refused is told when a paste is not sent, so the view can say why.
@@ -42,6 +44,14 @@ final class TerminalInput {
             return
         }
         if !bytes.isEmpty { send(bytes) }
+    }
+
+    /// scroll sends a drag of `delta` rows to the program when its modes take it, and answers whether they did; false
+    /// leaves the drag to the local viewport, as does closed input.
+    func scroll(_ delta: Int, at cell: TerminalSelection.Point) -> Bool {
+        guard let gesture, let bytes = terminal()?.scrollInput(delta, at: cell) else { return false }
+        if !bytes.isEmpty { gesture(bytes) }
+        return true
     }
 
     private func encoded(_ key: PaneKey) -> Data {

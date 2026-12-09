@@ -51,16 +51,22 @@ final class TerminalScreen {
         redraw()
     }
 
-    /// openInput lets typed input reach `send`; nil closes it, and what is typed while closed is dropped.
-    func openInput(_ send: ((Data) -> Void)?) {
-        input.send = send.map { send in
-            { [weak self] data in
-                self?.terminal.scrollToBottom()
-                self?.redraw()
-                send(data)
-            }
+    /// openInput lets typed input reach `typed` and a drag the program takes reach `gesture`; only typing returns the
+    /// viewport to the bottom. Until it opens, typing is dropped and a drag scrolls locally.
+    func openInput(typed: @escaping (Data) -> Void, gesture: @escaping (Data) -> Void) {
+        input.send = { [weak self] data in
+            self?.terminal.scrollToBottom()
+            self?.redraw()
+            typed(data)
         }
-        open = send != nil
-        if send == nil { input.ctrlLatched = false }
+        input.gesture = gesture
+        open = true
+    }
+
+    func closeInput() {
+        input.send = nil
+        input.gesture = nil
+        open = false
+        input.ctrlLatched = false
     }
 }

@@ -115,6 +115,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         let rows = Int(moved / canvas.cell.height)
         guard rows != 0 else { return }
         dragged += CGFloat(rows) * canvas.cell.height
+        if screen?.input.scroll(-rows, at: canvas.point(at: pan.location(in: canvas))) == true { return }
         terminal.scroll(-rows)
         canvas.setNeedsDisplay()
     }
@@ -197,7 +198,7 @@ final class KeyInputView: UIView, UIKeyInput {
     var smartQuotesType: UITextSmartQuotesType = .no
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
-    var keyboardType: UIKeyboardType = .asciiCapable
+    var keyboardType: UIKeyboardType = .default
 
     // a hardware Escape never arrives as a press while a text input is first responder
     override var keyCommands: [UIKeyCommand]? {

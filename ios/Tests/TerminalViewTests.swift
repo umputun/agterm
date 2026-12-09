@@ -70,6 +70,10 @@ struct TerminalViewTests {
         #expect(TerminalHost(defaults: store).canvas.size == 9)
     }
 
+    @Test func theKeyboardOffersEveryLayoutTheUserEnabled() {
+        #expect(KeyInputView().keyboardType == .default)
+    }
+
     @Test func aTapAsksForTheKeyboardUnlessItClearsASelection() {
         let host = TerminalHost()
         var asked = 0

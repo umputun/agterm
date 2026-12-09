@@ -97,4 +97,45 @@ struct VTerminalTests {
         #expect(!frame.wraps[1])
         #expect(frame.cursor == VTFrame.Cursor(x: 2, y: 1))
     }
+
+    private func terminal(_ modes: String) -> VTerminal {
+        let terminal = VTerminal(cols: 20, rows: 5)
+        terminal.feed(Data(modes.utf8))
+        return terminal
+    }
+
+    @Test func aDragUnderMouseTrackingIsOneWheelPressPerRowAtTheTouchedCellEvenWithAlternateScroll() {
+        let tracked = terminal("\u{1b}[?1049h\u{1b}[?1007h\u{1b}[?1000h\u{1b}[?1006h")
+        let cell = TerminalSelection.Point(x: 3, y: 1)
+
+        #expect(tracked.scrollInput(-2, at: cell).map(text) == "\u{1b}[<64;4;2M\u{1b}[<64;4;2M")
+        #expect(tracked.scrollInput(1, at: cell).map(text) == "\u{1b}[<65;4;2M")
+    }
+
+    @Test func aPixelReportPlacesTheWheelInsideTheTouchedCellOfTheTerminalsOwnCellSize() {
+        let tracked = terminal("\u{1b}[?1000h\u{1b}[?1016h")
+
+        #expect(tracked.scrollInput(-1, at: TerminalSelection.Point(x: 3, y: 1)).map(text) == "\u{1b}[<64;28;24M")
+    }
+
+    @Test func aWheelTheTrackingModeCannotReportIsSwallowedRatherThanScrolledLocally() {
+        let x10 = terminal("\u{1b}[?1049h\u{1b}[?9h")
+
+        #expect(x10.scrollInput(-1, at: TerminalSelection.Point(x: 0, y: 0)) == Data())
+    }
+
+    @Test func theAlternateScreenWithoutTrackingTakesArrowsThatFollowTheCursorKeysMode() {
+        let alternate = terminal("\u{1b}[?1049h")
+        let cell = TerminalSelection.Point(x: 0, y: 0)
+
+        #expect(alternate.scrollInput(-2, at: cell).map(text) == "\u{1b}[A\u{1b}[A")
+        #expect(alternate.scrollInput(1, at: cell).map(text) == "\u{1b}[B")
+        alternate.feed(Data("\u{1b}[?1h".utf8))
+        #expect(alternate.scrollInput(-1, at: cell).map(text) == "\u{1b}OA")
+    }
+
+    @Test(arguments: ["", "\u{1b}[?1049h\u{1b}[?1007l"])
+    func withoutTrackingOrAlternateScrollTheDragStaysLocal(modes: String) {
+        #expect(terminal(modes).scrollInput(-1, at: TerminalSelection.Point(x: 0, y: 0)) == nil)
+    }
 }
