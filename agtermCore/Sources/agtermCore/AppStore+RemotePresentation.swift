@@ -23,6 +23,18 @@ extension AppStore {
         if previous != session.effectiveContext { scheduleTreeChanged() }
     }
 
+    /// applyRemoteName records the origin's manual name of an attached terminal session, saved and kept while a local
+    /// name hides it; nil, from an origin that predates names, forgets one recorded earlier.
+    public func applyRemoteName(_ name: String?, forSession id: UUID) {
+        guard let session = session(withID: id), session.mirrorsOriginName else { return }
+        let shown = session.displayName, local = session.customName, mirrored = session.mirroredName
+        session.mirroredName = name.map { TerminalText.sanitized($0).trimmedOrNil ?? "" }
+        session.dropCopiedName()
+        guard local != session.customName || mirrored != session.mirroredName else { return }
+        save()
+        if shown != session.displayName { scheduleTreeChanged() }
+    }
+
     /// applyRemoteInfo records the origin's info line, kept even while a local line hides it; one that does not
     /// parse here reads as none.
     public func applyRemoteInfo(_ info: PresentationInfo?, forSession id: UUID) {
@@ -387,5 +399,20 @@ extension Session {
         guard let host = remoteHost, remotePresentation?.originEnded != true else { return nil }
         if ended { return "Ended on \(host)" }
         return remoteConnection?.rowNotice(host: host)
+    }
+
+    /// mirrorsOriginName is whether the session is a terminal attached from another host, the only kind whose name
+    /// follows its origin; page rows and a server window's rows keep their own naming.
+    var mirrorsOriginName: Bool {
+        guard content == .terminal, let binding = remotePresentation?.binding else { return false }
+        return !binding.catalogOwned && binding.origin != nil
+    }
+
+    /// dropCopiedName clears a `customName` that is only the label attach copied from the origin, once the origin's
+    /// own name is known; a different `customName` is a local alias and stays.
+    func dropCopiedName() {
+        guard mirroredName != nil, let label = remotePresentation?.binding.origin?.sessionName,
+              customName != nil, customName == TerminalText.sanitized(label).trimmedOrNil else { return }
+        customName = nil
     }
 }

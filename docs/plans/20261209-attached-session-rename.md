@@ -103,6 +103,8 @@ publishes the new `name` frame to every subscriber. Nothing changes on the Mac u
   A session whose copy was already dropped by a newer origin that is later rolled back shows automatic naming
   (the Mac's terminal title or folder), the same as an older-origin blank rename; it is not restored to the
   attach label.
+- that retirement needs an origin that still speaks the stream. One rolled back past the stream never connects, so
+  the restored session keeps its cached name and refuses renames as not connected until it is attached again.
 
 **Rename on the viewer.** One async store-side entry used by `session rename` and the sidebar:
 - local rename, as today: the session is not eligible; the binding is pre-stream (`connection == .unsupported`);
@@ -167,16 +169,16 @@ close or undo grace gets a `renameResult` error, not silence. `renameSession` sa
 - Modify: `agterm/Control/ControlServer+RemotePresentation.swift`
 - Modify: matching tests in `agtermCore/Tests`
 
-- [ ] add `Session.mirroredName` and the `displayName` order above
-- [ ] apply the `name` frame and snapshot field to eligible sessions only, kept across drops and saved as
+- [x] add `Session.mirroredName` and the `displayName` order above
+- [x] apply the `name` frame and snapshot field to eligible sessions only, kept across drops and saved as
       `originName`, with `tree.changed` on a shown change
-- [ ] drop a copied `customName` once a name is confirmed, at apply and at restore; retire a saved name when
+- [x] drop a copied `customName` once a name is confirmed, at apply and at restore; retire a saved name when
       the origin turns out older
-- [ ] tests: display order per state, frame and snapshot apply, kept across a drop, saved while an alias hides
+- [x] tests: display order per state, frame and snapshot apply, kept across a drop, saved while an alias hides
       it, restore with and without `originName`, copied versus different saved names, an unnamed origin
       following the title, an older origin keeping today's label and blank-rename clear, a rolled-back origin
       leaving automatic naming, page sessions and remote-window rows unchanged
-- [ ] run core tests - must pass before task 3
+- [x] run core tests - must pass before task 3
 
 ### Task 3: A rename on the Mac goes to the origin
 

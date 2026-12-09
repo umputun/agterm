@@ -11,7 +11,7 @@ extension AppStore {
             session.attachedOrigin.map {
                 AttachedSessionSnapshot(index: index, session: attachedSessionSnapshot(session), origin: $0,
                                         followedCompanions: session.followedCompanions.isEmpty ? nil : session.followedCompanions.sorted(),
-                                        companionsBaselined: session.companionsBaselined ? true : nil)
+                                        companionsBaselined: session.companionsBaselined ? true : nil, originName: session.mirroredName)
             }
         }
         return rows.isEmpty ? nil : rows
@@ -61,6 +61,11 @@ extension AppStore {
         session.awaitsOriginCheck = true
         session.followedCompanions = Set(saved.followedCompanions ?? [])
         session.companionsBaselined = saved.companionsBaselined == true
+        // a pre-stream binding never hears from its origin again, so a name saved under a later build is dropped
+        if session.mirrorsOriginName, binding.presentationVersion != nil {
+            session.mirroredName = saved.originName
+            session.dropCopiedName()
+        }
         guard !page else {
             // a Mac's page row has no full stream (a root only observes membership), so its row says it waits for the
             // page until the origin hands it over

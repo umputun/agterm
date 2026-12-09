@@ -303,6 +303,59 @@ struct AppStoreAttachedRestoreTests {
         #expect(broken.attached == nil)
         #expect(broken.sessions.map(\.id) == [local.id])
     }
+
+    private func relaunchedRow(customName: String?, originName: String?, version: Int? = 1) throws -> Session {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        row.customName = customName
+        var snapshot = store.snapshot()
+        snapshot.workspaces[0].attached?[0].originName = originName
+        snapshot.workspaces[0].attached?[0].origin.presentationVersion = version
+        let restored = makeStore()
+        restored.restore(from: snapshot, launchRestore: true)
+        return try #require(restored.session(withID: row.id))
+    }
+
+    @Test func theOriginsNameIsSavedWhileALocalAliasHidesIt() throws {
+        let persistence = PersistenceStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("agterm-tests-\(UUID().uuidString)"))
+        let store = AppStore(persistence: persistence)
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        row.customName = "mine"
+        store.save()
+        store.applyRemoteName("api", forSession: row.id)
+
+        let restored = makeStore()
+        restored.restore(from: persistence.load(), launchRestore: true)
+        let back = try #require(restored.session(withID: row.id))
+
+        #expect(back.mirroredName == "api")
+        #expect(back.displayName == "mine")
+    }
+
+    @Test func aSavedOriginNameReplacesTheCopiedLabelAndKeepsADifferentOne() throws {
+        let copied = try relaunchedRow(customName: "o1", originName: "api")
+        let alias = try relaunchedRow(customName: "mine", originName: "api")
+
+        #expect(copied.customName == nil)
+        #expect(copied.displayName == "api")
+        #expect(alias.customName == "mine")
+        #expect(alias.mirroredName == "api")
+    }
+
+    @Test func aRowSavedWithoutAnOriginNameKeepsItsLabel() throws {
+        let back = try relaunchedRow(customName: "o1", originName: nil)
+
+        #expect(back.mirroredName == nil)
+        #expect(back.displayName == "o1")
+    }
+
+    @Test func aPreStreamRowDropsASavedOriginName() throws {
+        let back = try relaunchedRow(customName: "o1", originName: "api", version: nil)
+
+        #expect(back.mirroredName == nil)
+        #expect(back.displayName == "o1")
+    }
 }
 
 private struct LegacyWorkspace: Decodable {

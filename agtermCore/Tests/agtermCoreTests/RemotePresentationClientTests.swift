@@ -37,6 +37,7 @@ struct RemotePresentationClientTests {
         var snapshotStatuses: [PresentationStatus?] = []
         var huds: [PresentationHud?] = []
         var contexts: [String?] = []
+        var names: [String?] = []
         var notifies: [PresentationNotify] = []
         var messages: [PresentationMessage] = []
         var mails: [PresentationMail?] = []
@@ -93,6 +94,7 @@ struct RemotePresentationClientTests {
             notify: { recorder.notifies.append($0) },
             connection: { recorder.connections.append($0) },
             context: { recorder.contexts.append($0) },
+            name: { recorder.names.append($0) },
             mode: { recorder.modes.append($0) },
             askRequest: {
                 recorder.asks.append($0)
@@ -569,6 +571,17 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.context(nil), rev: 3))
 
         #expect(recorder.contexts == ["PR #517", "PR #518", nil])
+    }
+
+    @Test func theSnapshotsNameIsAppliedThenEachChangeAndAnOlderOriginsSnapshotSendsNone() {
+        let client = makeClient()
+        client.start()
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, name: "api"))
+        transport.deliver(line(.name(""), rev: 2))
+        transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
+
+        #expect(recorder.names == ["api", "", nil])
     }
 
     @Test func aSnapshotsRespawnsAreASeedAndAFramesAreNot() {

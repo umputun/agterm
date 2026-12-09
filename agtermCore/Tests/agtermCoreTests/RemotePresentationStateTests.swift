@@ -1208,4 +1208,80 @@ struct RemotePresentationStateTests {
         #expect(session.unseenCount == 0)
         #expect((originSession.unseenCount == 0) == cleared)
     }
+
+    private func labelledRow(_ name: String? = "o1", page: Bool = false, catalogOwned: Bool = false) throws -> (AppStore, Session) {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id, page: page, catalogOwned: catalogOwned)
+        row.customName = name
+        return (store, row)
+    }
+
+    @Test func aConfirmedNameReplacesTheCopiedLabel() throws {
+        let (store, row) = try labelledRow()
+
+        store.applyRemoteName("api", forSession: row.id)
+
+        #expect(row.customName == nil)
+        #expect(row.mirroredName == "api")
+        #expect(row.displayName == "api")
+    }
+
+    @Test func aLocalAliasHidesTheOriginsNameWhichIsStillRecorded() throws {
+        let (store, row) = try labelledRow("mine")
+
+        store.applyRemoteName("api", forSession: row.id)
+
+        #expect(row.displayName == "mine")
+        #expect(row.mirroredName == "api")
+    }
+
+    @Test func anUnnamedOriginSessionFollowsTheTitleThenTheFolder() throws {
+        let (store, row) = try labelledRow()
+
+        store.applyRemoteName("", forSession: row.id)
+        #expect(row.customName == nil)
+        #expect(row.displayName == "a")
+        row.oscTitle = "vim"
+        #expect(row.displayName == "vim")
+    }
+
+    @Test func anOlderOriginKeepsTheLabelAndABlankRenameStillClearsIt() throws {
+        let (store, row) = try labelledRow()
+
+        store.applyRemoteName(nil, forSession: row.id)
+        #expect(row.displayName == "o1")
+        store.renameSession(row.id, to: " ")
+
+        #expect(row.mirroredName == nil)
+        #expect(row.displayName == "a")
+    }
+
+    @Test func aRolledBackOriginLeavesAutomaticNaming() throws {
+        let (store, row) = try labelledRow()
+        store.applyRemoteName("api", forSession: row.id)
+
+        store.applyRemoteName(nil, forSession: row.id)
+
+        #expect(row.mirroredName == nil)
+        #expect(row.displayName == "a")
+    }
+
+    @Test func theOriginsNameOutlivesAStreamDrop() throws {
+        let (store, row) = try labelledRow()
+        store.applyRemoteName("api", forSession: row.id)
+
+        store.setRemoteConnection(.failed("gone"), forSession: row.id)
+
+        #expect(row.displayName == "api")
+    }
+
+    @Test(arguments: [(true, false), (false, true)])
+    func pageAndServerWindowRowsKeepTheirNaming(page: Bool, catalogOwned: Bool) throws {
+        let (store, row) = try labelledRow(page: page, catalogOwned: catalogOwned)
+
+        store.applyRemoteName("api", forSession: row.id)
+
+        #expect(row.mirroredName == nil)
+        #expect(row.customName == "o1")
+    }
 }
