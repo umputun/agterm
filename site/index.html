@@ -358,30 +358,6 @@
         position: relative;
         padding-top: 96px;
       }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 32px;
-        padding: 6px 12px;
-        border-radius: var(--r-s);
-        font-size: 13px;
-        font-weight: 500;
-        letter-spacing: 0.02em;
-        color: var(--sea-hi);
-        background: linear-gradient(180deg, rgba(180, 205, 242, 0.12), rgba(180, 205, 242, 0.05));
-        box-shadow:
-          inset 0 0 0 1px var(--sea-a28),
-          var(--rim);
-      }
-      .badge::before {
-        content: "";
-        width: 6px;
-        height: 6px;
-        border-radius: 2px;
-        background: var(--sea);
-        box-shadow: 0 0 4px rgba(180, 205, 242, 0.4);
-      }
       h1 {
         font-family: var(--serif);
         font-weight: 500;
@@ -626,39 +602,6 @@
       }
 
       /* ===== section heads ===== */
-      .eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 20px;
-        font-size: 13px;
-        font-weight: 600;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--sea);
-      }
-      .eyebrow::before {
-        content: "";
-        width: 24px;
-        height: 1px;
-        background: linear-gradient(90deg, transparent, var(--sea));
-      }
-      .eyebrow i {
-        font-style: normal;
-        font-family: var(--mono);
-        font-weight: 400;
-        letter-spacing: 0;
-        color: var(--teal);
-      }
-      .eyebrow.warm {
-        color: var(--blocked);
-      }
-      .eyebrow.warm::before {
-        background: linear-gradient(90deg, transparent, var(--blocked));
-      }
-      .eyebrow.warm i {
-        color: #b98a48;
-      }
       h2 {
         font-family: var(--serif);
         font-weight: 500;
@@ -817,6 +760,16 @@
           inset 0 -2px 0 rgba(9, 16, 28, 0.35),
           0 0 0 1px rgba(180, 205, 242, 0.18),
           0 2px 4px rgba(9, 16, 28, 0.35);
+      }
+      .glyph {
+        flex: none;
+        display: inline-grid;
+        place-items: center;
+        min-width: 32px;
+        height: 32px;
+        font-size: 20px;
+        line-height: 1;
+        color: var(--sea);
       }
       .surfaces-grid {
         display: grid;
@@ -1644,13 +1597,12 @@
 
       <!-- ===== HERO ===== -->
       <div class="wrap hero">
-        <div><span class="badge">native macOS · libghostty</span></div>
         <h1>A simply good terminal. <span class="l2">Full control API.</span></h1>
         <p class="lede">
           agterm organizes sessions into named workspaces. The bundled
           <code>agtermctl</code> drives all of it over
           a local socket: build layouts, type into any pane and read its text back, open overlays, dashboards, native pickers, and question dialogs.
-          Running many AI coding agents at once is the obvious use, and far from the only one.
+          Running many AI coding agents at once is the obvious use.
         </p>
 
         <div class="install-row">
@@ -1705,7 +1657,6 @@
 
       <!-- ===== FEATURES ===== -->
       <div id="features" class="wrap section">
-        <div class="eyebrow"><i>//</i> features</div>
         <h2>A small structure, and a command for every part of it.</h2>
         <p class="intro">
           Workspaces and sessions are the whole model, and there is nothing to learn beyond them. Everything they hold is also an
@@ -1769,7 +1720,7 @@
               Agent status at a glance
             </h3>
             <p>
-              Each agent reports its state onto its sidebar row as a tinted glyph — active, blocked, or completed — so a screen of
+              Each agent shows its state as a tinted glyph beside its session in the sidebar (active, blocked, or completed), so a screen of
               concurrent agents shows which one needs you. Wiring is automatic for Claude Code, Codex, Pi, OpenCode, Antigravity CLI, and GitHub Copilot CLI.
             </p>
           </div>
@@ -1784,7 +1735,7 @@
               </svg>
             </div>
             <h3>
-              A surface built for flow
+              Splits, overlays and fast switching
             </h3>
             <p>
               Split a session, pin companions under it, drop a scratch terminal over it, or run a program in a floating overlay
@@ -1818,7 +1769,7 @@
               </svg>
             </div>
             <h3>
-              A terminal first
+              Themes, keys and restore
             </h3>
             <p>
               With nothing scripted at all it handles everyday multi-project work: 512 bundled themes, a live-preview theme picker,
@@ -1831,7 +1782,6 @@
 
       <!-- ===== SESSIONS THAT SURVIVE ===== -->
       <div class="wrap section">
-        <div class="eyebrow"><i>//</i> sessions that survive</div>
         <h2>Close the app, keep the work.</h2>
         <p class="intro">
           A pane's process does not have to live inside agterm. Live sessions keep it running while the app restarts, the same
@@ -1876,17 +1826,16 @@
 
       <!-- ===== SURFACES ===== -->
       <div class="wrap section">
-        <div class="eyebrow"><i>//</i> surfaces</div>
         <h2>One session, many surfaces.</h2>
         <p class="intro">
-          A session is never just one shell. Split it, pin companions under it, drop a terminal over it, or float a program on top
-          — every extra surface is always a keystroke away and stays alive when hidden, so nothing you started ever gets lost.
+          A session is never just one shell. Split it, pin companions under it, drop a terminal over it, or float a program on
+          top. Every extra surface stays alive while hidden.
         </p>
 
         <div class="surfaces-grid">
           <div class="card surf">
             <div class="head-row">
-              <span class="key">⌘D</span>
+              <kbd class="key">⌘D</kbd>
               <h3>
                 Split panes
               </h3>
@@ -1899,20 +1848,20 @@
 
           <div class="card surf">
             <div class="head-row">
-              <span class="key">⌘J</span>
+              <kbd class="key">⌘J</kbd>
               <h3>
                 Scratch terminal
               </h3>
             </div>
             <p>
               A per-session third shell that covers the session full-screen. Opens in its directory, always available, and just
-              hidden — toggle it back and the same shell is waiting.
+              hidden: toggle it back and the same shell is waiting.
             </p>
           </div>
 
           <div class="card surf">
             <div class="head-row">
-              <span class="key">⌃`</span>
+              <kbd class="key">⌃`</kbd>
               <h3>
                 Quick terminal
               </h3>
@@ -1920,13 +1869,13 @@
             <p>
               One scratch shell for the whole app, in a floating panel at 90% of whichever screen has focus. Give it a
               system-wide hotkey and it drops onto the Space you are on from any application, opening in the active session's
-              directory — dismiss it with the same key or by clicking away.
+              directory. Dismiss it with the same key or by clicking away.
             </p>
           </div>
 
           <div class="card surf">
             <div class="head-row">
-              <span class="key">⧉</span>
+              <span class="glyph" aria-hidden="true">⧉</span>
               <h3>
                 Overlays
               </h3>
@@ -1939,7 +1888,7 @@
 
           <div class="card surf">
             <div class="head-row">
-              <span class="key">▦</span>
+              <kbd class="key">⇧⌘G</kbd>
               <h3>
                 Dashboard
               </h3>
@@ -1953,7 +1902,7 @@
 
           <div class="card surf">
             <div class="head-row">
-              <span class="key">↳</span>
+              <span class="glyph" aria-hidden="true">↳</span>
               <h3>
                 Companions
               </h3>
@@ -1967,14 +1916,14 @@
           <div class="card surfaces-wide">
             <div>
               <div class="head-row">
-                <span class="key">⌥⌘N</span>
+                <kbd class="key">⌥⌘N</kbd>
                 <h3>
                   Windows keep contexts apart
                 </h3>
               </div>
               <p>
                 A window is a top-level bundle of workspaces and sessions, each in its own on-screen macOS window. Keep a library of
-                them — "work" on one screen, "personal" on another — and open one per display. The set open at quit reopens next
+                them, "work" on one screen and "personal" on another, and open one per display. The set open at quit reopens next
                 launch, frames restored.
               </p>
             </div>
@@ -2191,10 +2140,9 @@
       <div class="wrap section">
         <div class="panel">
           <div class="panel-text">
-            <div class="eyebrow warm"><i>//</i> not just for agents</div>
-            <h2>A genuinely good terminal, first.</h2>
+            <h2>Everyday terminal work.</h2>
             <p>
-              None of this is limited to agents. agterm is built on Ghostty's engine, the
+              agterm is built on Ghostty's engine, the
               same fast, GPU-accelerated rendering and VT parsing, and handles everyday multi-project work with nothing scripted
               at all. The workspaces, palettes, and keyboard-first navigation help just as much whether you're running coding
               agents or juggling a dozen shells.
@@ -2207,7 +2155,7 @@
                 512 bundled themes
               </div>
               <p>
-                A live-preview picker applies each theme as you browse — Enter commits, Esc reverts.
+                A live-preview picker applies each theme as you browse: Enter commits, Esc reverts.
               </p>
             </div>
             <div class="mini">
@@ -2216,7 +2164,7 @@
                 Fully rebindable
               </div>
               <p>
-                Every action has a shortcut, and a kitty-flavored keymap.conf rebinds any of them.
+                Bind built-in actions and custom commands in a kitty-flavored keymap.conf.
               </p>
             </div>
             <div class="mini">
@@ -2244,12 +2192,11 @@
       <!-- ===== SCRIPTING ===== -->
       <div id="scripting" class="wrap section">
         <div class="script-head">
-          <div class="eyebrow"><i>//</i> agtermctl</div>
-          <h2>Every ability, scriptable.</h2>
+          <h2>Script agterm with agtermctl.</h2>
           <p>
             Almost everything you can do in agterm by hand,
             <span class="mono">agtermctl</span> can do over a
-            local socket — no hidden UI-only actions. That turns the terminal into something you program around your own flow: a
+            local socket. That turns the terminal into something you program around your own flow: a
             script or an agent builds and steers its own layout, and you extend the app's behavior without ever touching its
             source. What people have built on it lives in the
             <a href="https://github.com/umputun/agterm/tree/master/cookbook">cookbook</a>: complete
@@ -2311,7 +2258,7 @@
               Capture output
             </div>
             <p>
-              Read back the visible content or scrollback of any session or pane — feed it straight to a script or agent.
+              Read back the visible content or scrollback of any session or pane, ready for a script or agent.
             </p>
           </div>
           <div class="cap">
@@ -2319,7 +2266,7 @@
               Reload config live
             </div>
             <p>
-              Apply keymap.conf, hooks.conf and ghostty.conf changes on the fly — no restart needed.
+              Apply keymap.conf, hooks.conf and ghostty.conf changes without a restart.
             </p>
           </div>
         </div>
@@ -2347,16 +2294,14 @@
         </div>
         <p class="after">
           Bind any of it to a key or the action palette through
-          <span class="mono">keymap.conf</span> — with the focused
-          session's directory and selection passed in as tokens. Between the socket and custom commands, you shape the terminal
-          around <em>your</em> workflow instead of adapting to the app's.
+          <span class="mono">keymap.conf</span>, with the focused
+          session's directory and selection passed in as tokens.
         </p>
         <a href="/docs#agtermctl" class="arrow-link">full agtermctl reference →</a>
       </div>
 
       <!-- ===== INSTALL ===== -->
       <div id="install" class="wrap section">
-        <div class="eyebrow"><i>//</i> install</div>
         <h2 style="margin-bottom: 48px">Get agterm.</h2>
 
         <div class="inst">
@@ -2399,7 +2344,7 @@
         </div>
         <p class="fine">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.5l5.5 2.4v3.9c0 3.3-2.4 5.4-5.5 6.7-3.1-1.3-5.5-3.4-5.5-6.7V3.9z" stroke="#7ece8f" stroke-width="1.3" stroke-linejoin="round"></path><path d="M5.6 8l1.7 1.7 3.2-3.4" stroke="#7ece8f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-          Signed and notarized for Apple Silicon (arm64) Macs on macOS 14+ — opens without any Gatekeeper workaround.
+          Signed and notarized for Apple Silicon (arm64) Macs on macOS 14+, so it opens without a Gatekeeper workaround.
         </p>
       </div>
 
@@ -2410,7 +2355,7 @@
             A terminal you can pick up and drive.
           </h2>
           <p>
-            Open source. Native. Built on Ghostty's terminal engine.
+            agterm is open source and native to macOS, built on Ghostty's terminal engine.
           </p>
           <div class="btns">
             <a href="https://github.com/umputun/agterm" class="btn pri">View on GitHub ↗</a>
@@ -2434,7 +2379,7 @@
               <span>agterm</span>
             </div>
             <p>
-              Terminal for agentic flow. Embeds libghostty, the terminal engine from
+              Embeds libghostty, the terminal engine from
               <a href="https://ghostty.org">Ghostty</a> (MIT).
             </p>
           </div>
@@ -2461,7 +2406,7 @@
         </div>
         <div class="wrap foot-bottom">
           <div>
-            <span>agterm.com · terminal for agentic flow</span
+            <span>agterm.com</span
             ><span>by <a href="https://github.com/umputun">Umputun</a></span>
           </div>
         </div>
