@@ -26,6 +26,8 @@ public struct RemotePresentationEffects {
     public var sound: @MainActor (PresentationSound) -> Void
     public var connection: @MainActor (RemotePresentationConnection) -> Void
     public var context: @MainActor (String?) -> Void
+    /// name carries the origin's manual name, `""` for none; a snapshot sends it too, nil from an origin that predates it.
+    public var name: @MainActor (String?) -> Void
     /// info carries the origin's sidebar info line, nil for none; a snapshot sends it too.
     public var info: @MainActor (PresentationInfo?) -> Void
     public var layout: @MainActor (PresentationLayout) -> Void
@@ -84,6 +86,7 @@ public struct RemotePresentationEffects {
                 notify: @escaping @MainActor (PresentationNotify) -> Void,
                 connection: @escaping @MainActor (RemotePresentationConnection) -> Void,
                 context: @escaping @MainActor (String?) -> Void = { _ in },
+                name: @escaping @MainActor (String?) -> Void = { _ in },
                 info: @escaping @MainActor (PresentationInfo?) -> Void = { _ in },
                 mode: @escaping @MainActor (PresentationMode) -> Void = { _ in },
                 askRequest: @escaping @MainActor (PresentationAsk) -> Bool = { _ in false },
@@ -121,6 +124,7 @@ public struct RemotePresentationEffects {
         self.sound = sound
         self.connection = connection
         self.context = context
+        self.name = name
         self.info = info
         self.layout = layout
         self.mode = mode
@@ -371,6 +375,7 @@ public final class RemotePresentationClient {
             effects.snapshotStatus(snapshot.status)
             effects.hud(snapshot.hud)
             effects.context(snapshot.context)
+            effects.name(snapshot.name)
             effects.info(snapshot.info)
             effects.mail(snapshot.mail)
             effects.companions(snapshot.companions)
@@ -381,6 +386,7 @@ public final class RemotePresentationClient {
             snapshot.progress?.forEach(effects.progress)
         case .status(let status): effects.status(status)
         case .context(let context): effects.context(context)
+        case .name(let name): effects.name(name)
         case .info(let info): effects.info(info)
         case .layout(let layout): applyLayout(layout)
         case .hud(let hud): effects.hud(hud)
@@ -436,6 +442,7 @@ public final class RemotePresentationClient {
             }
         case .ack: effects.acked()
         case .presenterAcquire, .leadReport, .viewReport, .handBack, .linkClick, .statusClear, .statusSeen, .askResolve, .askRejected, .pickResolve, .pickRejected, .overlayRejected,
+             .rename, .renameResult,
              .overlayClosed, .unknown,
              .pageRejected, .pageClosed, .pageState, .pageResult:
             break

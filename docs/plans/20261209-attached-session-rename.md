@@ -106,7 +106,7 @@ publishes the new `name` frame to every subscriber. Nothing changes on the Mac u
 
 **Rename on the viewer.** One async store-side entry used by `session rename` and the sidebar:
 - local rename, as today: the session is not eligible; the binding is pre-stream (`connection == .unsupported`);
-  or the stream is connected and the origin's hello did not agree `rename`.
+  or the stream is connected and the origin's hello did not agree the `name` capability.
 - refused "the origin of this session is not connected": the stream is connecting or failed.
 - refused "another Mac presents this session": connected and capable, but this Mac is neither the presenter
   nor a lead of one of its panes (the rule `sendToOrigin` already applies).
@@ -123,7 +123,7 @@ publishes the new `name` frame to every subscriber. Nothing changes on the Mac u
   resolved as it is for `session.paste`. The sidebar starts the rename in a task and shows a refusal through
   the existing refusal notice.
 
-**Origin side.** The hub negotiates `name`, `rename` and `renameResult` like other kinds. `rename` is accepted
+**Origin side.** One negotiated capability, `name`, covers the `name`, `rename` and `rename.result` kinds. `rename` is accepted
 only from the presenter or a pane lead, the rule the existing upstream frames use; a frame dropped during a
 close or undo grace gets a `renameResult` error, not silence. `renameSession` sanitizes as today, publishes
 `name` on a real change, and the result carries the session's manual name after the call.
@@ -145,16 +145,16 @@ close or undo grace gets a `renameResult` error, not silence. `renameSession` sa
 - Modify: `agtermCore/Sources/agtermCore/AppStore+Presentation.swift`
 - Modify: `agtermCore/Sources/AgtermServerKit/ServerStreams.swift`
 - Modify: `agterm/Control/ControlServer+Ask.swift`
-- Modify: matching tests in `agtermCore/Tests` and the hosted Mac-origin test
+- Modify: matching tests in `agtermCore/Tests` (no hosted harness drives `receivePresenterFrame`; the Mac handler is a thin call into `applyPresenterRename`, covered in core)
 
-- [ ] add `name` (downstream), `rename` (upstream) and `renameResult` (downstream, to the sender) kinds and the
-      optional `name` snapshot field; negotiate them in the hub
-- [ ] `renameSession` publishes `name` on a real change; the snapshot carries the manual name
-- [ ] agterm-server and the Mac origin apply `rename` from the presenter or a pane lead and answer with
+- [x] add `name` (downstream), `rename` (upstream) and `renameResult` (downstream, to the sender) kinds and the
+      optional `name` snapshot field; negotiated as the one `name` capability, whose snapshot field a viewer without it never gets, and cut to a length a frame always fits
+- [x] `renameSession` publishes `name` on a real change; the snapshot carries the manual name
+- [x] agterm-server and the Mac origin apply `rename` from the presenter or a pane lead and answer with
       `renameResult`, an error for a frame they cannot apply
-- [ ] tests: codec round trips and an older peer skipping the kinds, snapshot with and without `name`, publish on
+- [x] tests: codec round trips and an older peer skipping the kinds, snapshot with and without `name`, publish on
       change only, accepted rename with the canonical name, same-value rename, refusal from a mirror-only sender
-- [ ] run core tests - must pass before task 2
+- [x] run core tests - must pass before task 2
 
 ### Task 2: Attached terminal sessions show the origin's name
 

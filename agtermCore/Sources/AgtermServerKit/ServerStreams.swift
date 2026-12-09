@@ -176,6 +176,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
             store.applyPresenterClear(clear, forSession: sessionID, reset: ServerActions.macDefaults.effectiveStatusReset)
         case .statusSeen(let seen):
             store.applyPresenterSeen(seen, forSession: sessionID, badgeReset: ServerActions.macDefaults.effectiveBadgeReset)
+        case .rename(let rename):
+            presentationHub.send(.renameResult(store.applyPresenterRename(rename, forSession: sessionID)), toOwner: sender)
         default:
             break
         }

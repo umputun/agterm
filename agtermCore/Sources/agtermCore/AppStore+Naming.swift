@@ -12,6 +12,17 @@ extension AppStore {
         session.customName = renamed
         scheduleTreeChanged()
         save()
+        presentationHub?.publish(.name(PresentationRename.wireName(renamed)), session: sessionID)
+    }
+
+    /// applyPresenterRename renames `sessionID` for a viewer's `rename` and answers with the manual name it ends up with,
+    /// a same-value rename included, or why it was not applied.
+    public func applyPresenterRename(_ rename: PresentationRename, forSession sessionID: UUID) -> PresentationRenameResult {
+        guard let session = session(withID: sessionID) else {
+            return PresentationRenameResult(id: rename.id, error: RenameError.closing)
+        }
+        renameSession(sessionID, to: rename.name)
+        return PresentationRenameResult(id: rename.id, name: PresentationRename.wireName(session.customName))
     }
 
     /// Renames a workspace. Blank and same-value names are structural no-ops.
