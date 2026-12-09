@@ -188,7 +188,13 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 /// KeyInputView takes the keyboard and hands every key to the input as its own write.
 @MainActor
 final class KeyInputView: UIView, UIKeyInput {
-    var input: TerminalInput?
+    var input: TerminalInput? {
+        didSet {
+            oldValue?.latchChanged = {}
+            input?.latchChanged = { [weak self] in self?.offerLetters() }
+            offerLetters()
+        }
+    }
     var hasText: Bool { true }
     override var canBecomeFirstResponder: Bool { true }
 
@@ -208,6 +214,14 @@ final class KeyInputView: UIView, UIKeyInput {
     }
 
     @objc private func escaped() { input?.key(.escape) }
+
+    // the latch accepts only ASCII letters, so a latched ctrl swaps in a Latin layout for its one letter
+    private func offerLetters() {
+        let type: UIKeyboardType = input?.ctrlLatched == true ? .asciiCapable : .default
+        guard keyboardType != type else { return }
+        keyboardType = type
+        if isFirstResponder { reloadInputViews() }
+    }
 
     func insertText(_ text: String) { input?.insert(text) }
 

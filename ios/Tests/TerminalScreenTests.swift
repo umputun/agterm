@@ -38,6 +38,20 @@ struct TerminalScreenTests {
         #expect(!screen.input.ctrlLatched)
     }
 
+    @Test func closingInputHandsADragBackToTheLocalScrollback() {
+        let screen = TerminalScreen()
+        screen.feed(Data("\u{1b}[?1000h\u{1b}[?1006h".utf8))
+        var gestures: [String] = []
+        let cell = TerminalSelection.Point(x: 0, y: 0)
+
+        screen.openInput(typed: { _ in }, gesture: { gestures.append(String(decoding: $0, as: UTF8.self)) })
+        #expect(screen.input.scroll(-1, at: cell))
+        screen.closeInput()
+        #expect(!screen.input.scroll(-1, at: cell))
+
+        #expect(gestures == ["\u{1b}[<64;1;1M"])
+    }
+
     @Test func typingReturnsTheViewportToTheBottom() {
         let screen = TerminalScreen(cols: 10, rows: 3)
         screen.feed(Data((1...20).map { "line\($0)" }.joined(separator: "\r\n").utf8))

@@ -64,6 +64,17 @@ struct VTerminalTests {
         #expect(text(replies[0]).hasPrefix("\u{1b}[?"))
     }
 
+    @Test func sizeReportsUseTheCellTheWheelUses() {
+        let terminal = VTerminal(cols: 20, rows: 5)
+        var replies: [String] = []
+        terminal.onReply = { replies.append(String(decoding: $0, as: UTF8.self)) }
+
+        terminal.feed(Data("\u{1b}[14t\u{1b}[16t\u{1b}[18t\u{1b}[?2048h".utf8))
+        terminal.resize(cols: 30, rows: 4)
+
+        #expect(replies == ["\u{1b}[4;80;160t", "\u{1b}[6;16;8t", "\u{1b}[8;5;20t", "\u{1b}[48;5;20;80;160t", "\u{1b}[48;4;30;64;240t"])
+    }
+
     @Test func concealedCellsAreMarkedUntilTheReset() {
         let terminal = VTerminal(cols: 20, rows: 2)
 

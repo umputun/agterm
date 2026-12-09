@@ -11,8 +11,11 @@ final class TerminalInput {
     @ObservationIgnored var send: ((Data) -> Void)?
     /// gesture carries a drag the program takes; open and closed with `send`, but never counted as typing.
     @ObservationIgnored var gesture: ((Data) -> Void)?
-    /// ctrlLatched makes the next typed letter a control chord; the key row's ctrl shows and sets this one value.
-    var ctrlLatched = false
+    /// ctrlLatched makes the next typed letter a to z a control chord; the key row's ctrl shows and sets this one value.
+    var ctrlLatched = false {
+        didSet { if ctrlLatched != oldValue { latchChanged() } }
+    }
+    @ObservationIgnored var latchChanged: () -> Void = {}
     /// refused is told when a paste is not sent, so the view can say why.
     @ObservationIgnored var refused: () -> Void = {}
     @ObservationIgnored private let terminal: () -> VTerminal?
@@ -25,8 +28,10 @@ final class TerminalInput {
     func insert(_ text: String) {
         if ctrlLatched, text.count == 1, let letter = text.first, letter.isLetter {
             ctrlLatched = false
-            key(.ctrl(letter))
-            return
+            if letter.isASCII {
+                key(.ctrl(letter))
+                return
+            }
         }
         for write in Self.writes(text, enter: encoded(.enter)) { send?(write) }
     }

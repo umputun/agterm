@@ -60,7 +60,8 @@ final class VTerminal {
     private var rowCells: GhosttyRenderStateRowCells?
     private var encoder: GhosttyKeyEncoder?
     private var mouse: GhosttyMouseEncoder?
-    // the cell size libghostty-vt is told on resize; wheel positions use it too, so a pixel report (1016) is the touched cell
+    // the one cell size a program learns, from resize and size reports; wheel positions use it so a pixel report (1016) is the
+    // touched cell
     private static let cellPixels = (width: 8, height: 16)
 
     init(cols: Int, rows: Int) {
@@ -87,6 +88,14 @@ final class VTerminal {
             me.onTitle?(title.ptr.map { String(decoding: UnsafeBufferPointer(start: $0, count: title.len), as: UTF8.self) } ?? "")
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, unsafeBitCast(titled, to: UnsafeRawPointer.self))
+        let sized: GhosttyTerminalSizeFn = { _, userdata, size in
+            guard let userdata, let size else { return false }
+            let me = Unmanaged<VTerminal>.fromOpaque(userdata).takeUnretainedValue()
+            size.pointee = GhosttySizeReportSize(rows: UInt16(me.rows), columns: UInt16(me.cols), cell_width: UInt32(VTerminal.cellPixels.width),
+                                                 cell_height: UInt32(VTerminal.cellPixels.height))
+            return true
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SIZE, unsafeBitCast(sized, to: UnsafeRawPointer.self))
     }
 
     deinit {

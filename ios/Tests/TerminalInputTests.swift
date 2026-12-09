@@ -42,6 +42,31 @@ struct TerminalInputTests {
         #expect(!input.ctrlLatched)
     }
 
+    @Test(arguments: [("c", "\u{3}"), ("C", "\u{3}"), ("с", "с"), ("é", "é")])
+    func aLatchedCtrlChordsOnlyASCIILettersAndTypesAnyOtherLetter(letter: String, sent: String) {
+        let writes = Box()
+        let input = input(VTerminal(cols: 20, rows: 5), writes)
+
+        input.ctrlLatched = true
+        input.insert(letter)
+
+        #expect(writes.items == [sent])
+        #expect(!input.ctrlLatched)
+    }
+
+    @Test func theLatchReportsOnlyAnActualChange() {
+        let input = TerminalInput { nil }
+        var changes = 0
+        input.latchChanged = { changes += 1 }
+
+        input.ctrlLatched = false
+        input.ctrlLatched = true
+        input.ctrlLatched = true
+        input.ctrlLatched = false
+
+        #expect(changes == 2)
+    }
+
     @Test func nothingIsSentOrKeptWhileInputIsClosed() {
         let writes = Box()
         let input = input(VTerminal(cols: 20, rows: 5), writes)
