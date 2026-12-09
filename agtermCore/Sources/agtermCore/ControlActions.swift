@@ -272,7 +272,7 @@ public protocol ControlActions {
     /// openAsk lets the host resolve a validated dialog's window and session or pane anchor.
     func openAsk(_ ask: PendingAsk, target: String?, window: String?,
                  placement: ControlAskPlacement, follow: Bool) -> ControlResponse
-    /// openAgentAsk holds an agent's own question for the phone list while nobody views its pane, and opens nothing
+    /// openAgentAsk holds an agent's own question for the phone list while nobody is at a Mac, and opens nothing
     /// otherwise.
     func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?,
                       placement: ControlAskPlacement, token: String?) -> ControlResponse

@@ -1178,7 +1178,7 @@ from a file on the host or a URL, which a Mac's remote window shows as a page ro
 `agtermctl server install HOST`, run on the Mac, installs or upgrades the server release matching that app's own
 bundle (reference.md "server").
 The agterm iPhone app is one more viewer of the same streams: paired with `phone pair`, it lists a host's sessions
-and leads one pane at a time; Claude's own questions in a pane nobody views wait on its list (`ask open --agent-question`).
+and leads one pane at a time; Claude's own questions wait on its list while no Mac is in use (`ask open --agent-question`).
 A session that turns `blocked` or holds a question for the phone, while nobody views its pane, alerts the phone once per
 wait, held back while the host or an attached Mac is in use (`HOST: SESSION needs you`) through agterm's push relay; `phone list --json` shows `push` per phone.
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`

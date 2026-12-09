@@ -40,6 +40,23 @@ struct ServerActionsHeldQuestionsTests {
         #expect(harness.actions.mayHoldQuestion(pane: session.paneIdentity) == holds)
     }
 
+    @Test func noPaneIsHeldWhileAnAttachedMacIsInUseAndTheSweepHandsOneBack() async throws {
+        let session = try newSession()
+        harness.actions.phonePaired = { true }
+        attached(session, clients: 0)
+        let hub = try #require(harness.store.presentationHub)
+        let mac = MacSink()
+        let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let viewer = try hub.subscribe(session: session.id, hello: hello, sink: mac) { PresentationSnapshot(status: nil, hud: nil) }
+        let (opened, id) = openAgent(session)
+        #expect(opened.ok)
+
+        hub.receive(PresentationFrame(gen: mac.gen, rev: 0, body: .viewReport(PresentationViewReport(panes: [], inUse: true))), from: viewer)
+        #expect(!harness.actions.mayHoldQuestion(pane: session.paneIdentity))
+        await harness.actions.sweepHeldQuestions()
+        #expect(harness.actions.heldQuestions?.result(id)?.result.result == .cancelled)
+    }
+
     @Test func admissionReadsTheObserversListingWithoutListingTheDaemons() throws {
         let session = try newSession()
         harness.actions.phonePaired = { true }
