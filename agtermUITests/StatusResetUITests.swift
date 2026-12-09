@@ -36,6 +36,14 @@ final class StatusResetUITests: ControlAPITestCase {
         XCTAssertTrue(pollStatus(sid, equals: nil, timeout: 8), "a bare Return should clear completed under On Enter")
     }
 
+    // a fresh launch has no history, so Navigate ▸ Forward is disabled and its chord takes no menu action.
+    func testDefaultKeepsCompletedThroughAGreyedOutMenuChord() throws {
+        let sid = try markCompleted()
+        focusTerminal()
+        app.typeKey("]", modifierFlags: .command)
+        XCTAssertTrue(statusHolds(sid, equals: "completed", for: 2), "a disabled menu chord is not typing")
+    }
+
     func testDisabledKeepsCompletedThroughReturn() throws {
         let sid = try markCompleted()
         try type("true\n", into: sid)

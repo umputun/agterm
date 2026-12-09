@@ -152,6 +152,13 @@ paths:
   picker alone, since their menu items are disabled over the dashboard. The key is
   consumed either way: the gate lives inside each action, so the runner cannot see the outcome, and passing
   a leader's last chord through after swallowing its prefix would type a stray character into the terminal.
+- AppKit runs no action for a disabled menu item's key equivalent, but the press still reaches the focused pane's
+  `keyDown` (`StatusResetUITests`).
+  `DisabledMenuChord` swallows it there, with its repeats and release, when it is a built-in's Command chord that
+  a disabled agterm item carries (`ControlServer.menuDisables`).
+  Forwarded, it was typing: it cleared a blocked glyph under Status reset "first key" and reached the program.
+  Control and Option chords stay terminal input, and the menu-less `undo_close` and `toggle_fullscreen` are never
+  matched to another item, so ⌘Z with nothing to undo still reaches the program.
 - Fire with a focused `GhosttySurfaceView`, or in an agterm terminal window whose focus is not an `NSText`
   field editor, including a zero-session window. Pass through text fields and auxiliary windows;
   `WindowRegistry.contains(keyWindow)` gates no-surface dispatch.

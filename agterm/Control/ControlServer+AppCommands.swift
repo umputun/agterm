@@ -185,9 +185,19 @@ extension ControlServer {
     /// Every menu-bar item carrying a key equivalent, in the same kitty syntax the keymap uses so a caller can
     /// compare the lists. Only the app target reads `NSApp.mainMenu`, so this is `keymap.list`'s app-side half.
     @MainActor
-    private static func liveMenuKeyEquivalents() -> [ControlKeymapMenuItem] {
-        (NSApp.mainMenu?.items ?? []).flatMap { topItem in
+    private static func liveMenuKeyEquivalents(in mainMenu: NSMenu? = NSApp.mainMenu) -> [ControlKeymapMenuItem] {
+        (mainMenu?.items ?? []).flatMap { topItem in
             topItem.submenu.map { collectKeyEquivalents(in: $0, menu: topItem.title) } ?? []
+        }
+    }
+
+    /// Whether a disabled agterm menu-bar item, at any depth, carries `chord` as its key equivalent. SwiftUI drops a
+    /// disabled item's action, so agterm's own report `menuAction:` or none, while a stock item keeps its selector.
+    @MainActor
+    static func menuDisables(_ chord: Chord, in mainMenu: NSMenu?) -> Bool {
+        let wanted = chord.displayString
+        return liveMenuKeyEquivalents(in: mainMenu).contains {
+            $0.chord == wanted && $0.enabled == false && ($0.selector == nil || $0.selector == "menuAction:")
         }
     }
 

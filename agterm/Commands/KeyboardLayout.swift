@@ -42,4 +42,15 @@ extension NSEvent {
         else { return nil }
         return Chord(mods: mods, key: key)
     }
+
+    /// The keymap chord this key-down spells, read the way the menu matches a key equivalent. Shift stays out
+    /// so the base key comes back UNSHIFTED (shift+/ → "/"), matching how the keymap spells `shift+<base>`;
+    /// `charactersIgnoringModifiers` keeps shift, and `.lowercased()` undoes that only for letters. Command goes
+    /// in when held: a layout's Command table can differ from its plain one (Dvorak - QWERTY ⌘ types QWERTY,
+    /// Lithuanian digits), and the menu matches through it, so without it a `cmd+` chord fires on another key
+    /// than the same chord on a `map` line.
+    var menuChord: Chord? {
+        keymapChord(produced: characters(byApplyingModifiers: modifierFlags.intersection(.command))
+            ?? charactersIgnoringModifiers)
+    }
 }
