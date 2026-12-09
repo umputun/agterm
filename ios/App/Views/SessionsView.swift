@@ -34,7 +34,7 @@ struct SessionsView: View {
                 Menu {
                     Picker("Show", selection: $within) {
                         Text("All sessions").tag(Int?.none)
-                        ForEach(Self.spans, id: \.self) { Text("Changed in the last \(Self.span($0))").tag(Int?.some($0)) }
+                        ForEach(Self.spans, id: \.self) { Text("Busy or changed in the last \(Self.span($0))").tag(Int?.some($0)) }
                     }
                 } label: {
                     Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
@@ -117,7 +117,7 @@ struct SessionsView: View {
                 Section {
                     if sessions.reportsChangeTimes != false {
                         HStack {
-                            Label("Changed in the last \(Self.span(within))", systemImage: "clock")
+                            Label("Busy or changed in the last \(Self.span(within))", systemImage: "clock")
                             Spacer()
                             Button("Show all") { self.within = nil }
                         }
@@ -187,7 +187,7 @@ struct SessionsView: View {
             let shown = narrowing.map { narrowing in catalogs.filter { shows($0, narrowing) } } ?? catalogs
             if let narrowing, shown.isEmpty, !catalogs.isEmpty {
                 if narrowing.query.isEmpty {
-                    Section { Text("Nothing changed in the last \(Self.span(within ?? 0)).").foregroundStyle(.secondary) }
+                    Section { Text("Nothing busy or changed in the last \(Self.span(within ?? 0)).").foregroundStyle(.secondary) }
                         .accessibilityIdentifier("sessions-filter-empty")
                 } else {
                     ContentUnavailableView.search(text: narrowing.query)
