@@ -82,16 +82,11 @@ extension ControlServer {
     }
 
     func mayHoldQuestion(_ session: Session, pane: UUID) -> Bool {
-        phonePaired() && macsAway() && servesWindow(of: session) && !paneInView(session, pane: pane)
+        phonePaired() && macsAway() && servesWindow(of: session) && !presentationHub.viewed(session: session.id, pane: pane)
     }
 
     func macsAway() -> Bool {
         !macInUse() && presentationHub.viewerInUse() != true
-    }
-
-    /// paneInView is the pane shown on this Mac in use, or reported shown by an attached Mac.
-    func paneInView(_ session: Session, pane: UUID) -> Bool {
-        paneViewed(session, pane: pane) || presentationHub.viewed(session: session.id, pane: pane)
     }
 
     /// servesWindow is whether the phone list can reach `session`: the same check a catalog subscription makes.

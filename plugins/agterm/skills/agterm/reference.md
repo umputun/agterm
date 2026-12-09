@@ -2005,8 +2005,8 @@ GUI pane selectors require it. Terminal asks can coexist with GUI asks and picks
 `--window W` selects the window; `--follow` raises it without changing session selection.
 `--timeout SECONDS` (at most 86400) cancels the dialog unanswered after that long.
 `--agent-question` (`ask.agent`) asks as an agent's own question (`--pane` or `--pane-id`, terminal style, no
-`--follow`): it is held for a paired iPhone's NEEDS YOU list while no Mac is in use and the pane is not open on a phone, and
-otherwise fails `not presented` with nothing opened. With `--no-block` it prints `{"id":"…","token":"…"}`;
+`--follow`): it is held for a paired iPhone's NEEDS YOU list while no Mac is in use, the pane is not open on a phone and,
+on agterm-server, no Mac or terminal is attached to it, and otherwise fails `not presented` with nothing opened. With `--no-block` it prints `{"id":"…","token":"…"}`;
 `--agent-token TOKEN` passes that token with the same call's next question, which is then held by the same rule; a
 token this host never issued fails `not presented`. An agterm too old for it opens nothing and fails, printing
 `the running app is too old for agent questions` without `--json`.

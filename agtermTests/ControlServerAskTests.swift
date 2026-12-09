@@ -846,14 +846,14 @@ final class ControlServerAskTests: XCTestCase {
         var activity = MacActivity(displayAsleep: false, screenLocked: false, idleSeconds: 600)
         server.macActivity = { activity }
 
-        XCTAssertTrue(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertTrue(server.paneViewed(session, pane: session.paneIdentity))
         server.settingsModel.setMacIdleMinutes(5)
-        XCTAssertFalse(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertFalse(server.paneViewed(session, pane: session.paneIdentity))
         activity.idleSeconds = 10
-        XCTAssertTrue(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertTrue(server.paneViewed(session, pane: session.paneIdentity))
         server.settingsModel.setMacIdleMinutes(nil)
         activity.screenLocked = true
-        XCTAssertFalse(server.paneInView(session, pane: session.paneIdentity))
+        XCTAssertFalse(server.paneViewed(session, pane: session.paneIdentity))
     }
 
     func testAPaneInAWindowUnderAnotherWindowIsNotShown() {
