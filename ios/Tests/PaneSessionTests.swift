@@ -876,6 +876,17 @@ struct PaneSessionTests {
         #expect(harness.pane.asking == identity(harness))
     }
 
+    @Test func aDragSentToTheProgramReachesThePaneAndClearsNoStatus() async {
+        let harness = Harness()
+        await harness.live()
+        harness.attach.print("\u{1b}[?1049h\u{1b}[?1000h\u{1b}[?1006h")
+
+        #expect(harness.pane.screen.input.scroll(-1, at: TerminalSelection.Point(x: 2, y: 3)))
+
+        #expect(harness.attach.sent.last == Data("\u{1b}[<64;3;4M".utf8))
+        #expect(harness.clears == [.select])
+    }
+
     @Test func aRefusedPtyFailsWithTheReasonAndRetryAttachesAgain() async {
         let harness = Harness()
         harness.pane.open()

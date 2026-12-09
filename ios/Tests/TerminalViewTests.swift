@@ -70,6 +70,25 @@ struct TerminalViewTests {
         #expect(TerminalHost(defaults: store).canvas.size == 9)
     }
 
+    @Test func theKeyboardOffersEveryLayoutTheUserEnabled() {
+        #expect(KeyInputView().keyboardType == .default)
+    }
+
+    @Test func aLatchedCtrlOffersLatinLettersUntilItIsUsed() {
+        let keys = KeyInputView()
+        let input = TerminalInput { nil }
+        input.ctrlLatched = true
+        keys.input = input
+        #expect(keys.keyboardType == .asciiCapable)
+
+        input.ctrlLatched = false
+        #expect(keys.keyboardType == .default)
+        input.ctrlLatched = true
+        #expect(keys.keyboardType == .asciiCapable)
+        keys.input = nil
+        #expect(keys.keyboardType == .default)
+    }
+
     @Test func aTapAsksForTheKeyboardUnlessItClearsASelection() {
         let host = TerminalHost()
         var asked = 0

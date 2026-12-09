@@ -59,6 +59,10 @@ final class VTerminal {
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var rowCells: GhosttyRenderStateRowCells?
     private var encoder: GhosttyKeyEncoder?
+    private var mouse: GhosttyMouseEncoder?
+    // the one cell size a program learns, from resize and size reports; wheel positions use it so a pixel report (1016) is the
+    // touched cell
+    private static let cellPixels = (width: 8, height: 16)
 
     init(cols: Int, rows: Int) {
         self.cols = cols
@@ -68,6 +72,7 @@ final class VTerminal {
         ghostty_render_state_row_iterator_new(nil, &rowIterator)
         ghostty_render_state_row_cells_new(nil, &rowCells)
         ghostty_key_encoder_new(nil, &encoder)
+        ghostty_mouse_encoder_new(nil, &mouse)
         // the Mac's Ghostty clusters graphemes; off, a skin tone or a flag splits over cells and shifts later columns
         var cluster = GhosttyTerminalModeConfig()
         cluster.mode = ghostty_mode_new(2027, false)
@@ -83,9 +88,18 @@ final class VTerminal {
             me.onTitle?(title.ptr.map { String(decoding: UnsafeBufferPointer(start: $0, count: title.len), as: UTF8.self) } ?? "")
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, unsafeBitCast(titled, to: UnsafeRawPointer.self))
+        let sized: GhosttyTerminalSizeFn = { _, userdata, size in
+            guard let userdata, let size else { return false }
+            let me = Unmanaged<VTerminal>.fromOpaque(userdata).takeUnretainedValue()
+            size.pointee = GhosttySizeReportSize(rows: UInt16(me.rows), columns: UInt16(me.cols), cell_width: UInt32(VTerminal.cellPixels.width),
+                                                 cell_height: UInt32(VTerminal.cellPixels.height))
+            return true
+        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SIZE, unsafeBitCast(sized, to: UnsafeRawPointer.self))
     }
 
     deinit {
+        ghostty_mouse_encoder_free(mouse)
         ghostty_key_encoder_free(encoder)
         ghostty_render_state_row_cells_free(rowCells)
         ghostty_render_state_row_iterator_free(rowIterator)
@@ -103,7 +117,7 @@ final class VTerminal {
     func resize(cols: Int, rows: Int) {
         self.cols = cols
         self.rows = rows
-        ghostty_terminal_resize(terminal, UInt16(cols), UInt16(rows), 8, 16)
+        ghostty_terminal_resize(terminal, UInt16(cols), UInt16(rows), UInt32(Self.cellPixels.width), UInt32(Self.cellPixels.height))
     }
 
     /// scroll moves the viewport by `delta` rows; negative scrolls back into history.
@@ -126,6 +140,39 @@ final class VTerminal {
         var screen = GHOSTTY_TERMINAL_SCREEN_PRIMARY
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen)
         return screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
+    }
+
+    /// scrollInput gives what a drag of `delta` rows sends the program, routed as the Mac's Ghostty routes a wheel: nil
+    /// for a local scroll, and empty data when the program owns the drag but its mode reports nothing.
+    func scrollInput(_ delta: Int, at cell: TerminalSelection.Point) -> Data? {
+        var tracking = false
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking)
+        if tracking { return Data(repeatElement(wheel(up: delta < 0, at: cell), count: abs(delta)).joined()) }
+        guard alternateScreen, mode(1007) else { return nil }
+        return Data(repeatElement(encode(delta < 0 ? .up : .down), count: abs(delta)).joined())
+    }
+
+    private func wheel(up: Bool, at cell: TerminalSelection.Point) -> Data {
+        let (width, height) = Self.cellPixels
+        var size = GhosttyMouseEncoderSize()
+        size.size = MemoryLayout<GhosttyMouseEncoderSize>.size
+        size.screen_width = UInt32(cols * width)
+        size.screen_height = UInt32(rows * height)
+        size.cell_width = UInt32(width)
+        size.cell_height = UInt32(height)
+        ghostty_mouse_encoder_setopt_from_terminal(mouse, terminal)
+        ghostty_mouse_encoder_setopt(mouse, GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &size)
+        var event: GhosttyMouseEvent?
+        ghostty_mouse_event_new(nil, &event)
+        defer { ghostty_mouse_event_free(event) }
+        ghostty_mouse_event_set_action(event, GHOSTTY_MOUSE_ACTION_PRESS)
+        ghostty_mouse_event_set_button(event, up ? GHOSTTY_MOUSE_BUTTON_FOUR : GHOSTTY_MOUSE_BUTTON_FIVE)
+        ghostty_mouse_event_set_position(event, GhosttyMousePosition(x: Float(cell.x * width + width / 2),
+                                                                     y: Float(cell.y * height + height / 2)))
+        var buffer = [CChar](repeating: 0, count: 64)
+        var written = 0
+        guard ghostty_mouse_encoder_encode(mouse, event, &buffer, buffer.count, &written) == GHOSTTY_SUCCESS else { return Data() }
+        return Data(buffer[0..<written].map { UInt8(bitPattern: $0) })
     }
 
     private func mode(_ number: UInt16) -> Bool {
