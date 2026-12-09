@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Claude Code Stop hook: record where an agterm pane's Claude transcript lives.
+"""Claude Code Stop or Codex SessionStart hook: record an agterm pane's transcript.
 
 `annotate.py replies` hands the path to plannotator-tui, which reads the transcript fresh when the
-chord fires. Only the path is kept: a hook runs when a turn ends, so a copy of the message would be
-stale the moment one is missed, while the transcript keeps whatever Claude actually wrote.
+chord fires. The path stays useful as the agent adds replies to the transcript.
 
 The file is keyed by session AND pane because a split session shares one session id while running an
 agent in each pane.
@@ -13,9 +12,13 @@ A hook that raises shows an error in the session, so every failure here is swall
 
 import json
 import os
+import re
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
+
+PANE_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def cache_dir() -> Path:
@@ -23,11 +26,19 @@ def cache_dir() -> Path:
     return Path(override) if override else Path.home() / ".cache" / "agterm-annotate"
 
 
-def main() -> int:
+def main(codex=False) -> int:
     session = os.environ.get("AGTERM_SESSION_ID")
     if not session:
         return 0
-    pane = os.environ.get("AGTERM_PANE") or "left"
+    if codex:
+        pane = os.environ.get("AGTERM_PANE_ID", "").lower()
+        # The resume wrapper sets this for interactive Codex and clears it in its tool shells.
+        if not os.environ.get("CODEX_AGTERM_TAB") or not PANE_ID.fullmatch(pane):
+            return 0
+        filename = f"codex-{pane}.json"
+    else:
+        pane = os.environ.get("AGTERM_PANE") or "left"
+        filename = f"{session}.{pane}.json"
 
     try:
         payload = json.load(sys.stdin)
@@ -48,13 +59,18 @@ def main() -> int:
     try:
         target = cache_dir()
         target.mkdir(parents=True, exist_ok=True)
-        (target / f"{session}.{pane}.json").write_text(
-            json.dumps(record, indent=2), encoding="utf-8"
-        )
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target, delete=False) as pending:
+            path = Path(pending.name)
+            try:
+                json.dump(record, pending, indent=2)
+                pending.close()
+                path.replace(target / filename)
+            finally:
+                path.unlink(missing_ok=True)
     except OSError:
         return 0
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(codex=sys.argv[1:] == ["codex"]))

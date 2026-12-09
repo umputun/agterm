@@ -135,11 +135,12 @@ def remote_script():
 class Agt:
     """agtermctl against the instance and session the chord came from."""
 
-    def __init__(self, sid=None, pane=None, socket=None, window=""):
-        self.window = window
+    def __init__(self, sid=None, pane=None, socket=None, window=None):
+        self.window = (os.environ.get("AGT_WINDOW_ID") or "") if window is None else window
         self.socket = (os.environ.get("AGT_SOCKET") or "") if socket is None else socket
         self.sid = (os.environ.get("AGT_SESSION_ID") or "") if sid is None else sid
         self.pane = (os.environ.get("AGT_PANE") or "left") if pane is None else pane
+        self.pane_id = (os.environ.get("AGT_PANE_ID") or "") if pane is None else ""
 
     def run(self, *args, stdin=None):
         cmd = [AGTERMCTL, *args]
@@ -159,11 +160,11 @@ class Agt:
         No read-back exposes a scratch pane's foreground, so it is unknown and treated as live, as
         is a pane whose process macOS will not show (agterm then omits both fields).
         """
-        key = {"left": "foreground", "right": "splitForeground"}.get(self.pane)
+        keys = {"left": "foreground", "right": "splitForeground"}
         # tree answers for the frontmost window unless told which, and a session in another window
         # would read as unknown
         res = self.run("tree", "--json", *(["--window", self.window] if self.window else []))
-        if key is None or res.returncode != 0:
+        if self.pane not in keys or res.returncode != 0:
             return None
         try:
             tree = json.loads(res.stdout)["result"]["tree"]
@@ -173,6 +174,16 @@ class Agt:
             for node in workspace.get("sessions", []):
                 if node.get("id") != self.sid:
                     continue
+                panes = {surface["id"].rsplit(":", 1)[-1]: surface["paneID"]
+                         for surface in node.get("surfaces", []) if surface.get("id") and surface.get("paneID")}
+                if self.pane_id and panes:
+                    role = next((role for role in keys if panes.get(role) == self.pane_id), None)
+                    if role is None:
+                        return None
+                    self.pane = role
+                elif not self.pane_id:
+                    self.pane_id = panes.get(self.pane, "")
+                key = keys[self.pane]
                 if node.get(key):
                     return node[key]
                 return [] if node.get(key + "Shell") else None
@@ -182,6 +193,17 @@ class Agt:
 def runs_claude(foreground):
     """Whether the foreground argv is Claude Code; an unknown foreground (None) is not."""
     return bool(foreground) and any(CLAUDE_FG_MATCH.search(arg) for arg in foreground)
+
+
+def reply_host(foreground):
+    return "codex" if foreground and os.path.basename(foreground[0]) == "codex" else "claude"
+
+
+def recorded_codex(foreground):
+    """The resume wrapper clears its registration marker from Codex's child shells."""
+    return reply_host(foreground) == "codex" and any(
+        arg.startswith("shell_environment_policy.set.CODEX_AGTERM_TAB=") for arg in foreground
+    )
 
 
 def fail(agt, message):
@@ -207,18 +229,38 @@ def capture_pane(agt, room):
     return str(path)
 
 
-def transcript_for(agt):
-    """The Claude transcript the Stop hook (save-transcript-path.py) recorded for this pane."""
-    pointer = CACHE / f"{agt.sid}.{agt.pane}.json"
+def transcript_for(agt, foreground):
+    """Read the transcript path for the agent the shortcut opened."""
+    if reply_host(foreground) == "codex":
+        pane = agt.pane_id.lower()
+        if not recorded_codex(foreground) or not SESSION_ID.fullmatch(pane):
+            return ""
+        pointer = CACHE / f"codex-{pane}.json"
+    else:
+        pointer = CACHE / f"{agt.sid}.{agt.pane}.json"
     try:
-        path = json.loads(pointer.read_text(encoding="utf-8")).get("transcript_path") or ""
+        record = json.loads(pointer.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
-    return path if os.path.isfile(path) else ""
+    path = record.get("transcript_path") if isinstance(record, dict) else None
+    return path if isinstance(path, str) and os.path.isfile(path) else ""
 
 
-def deliver(agt, text, submit):
-    """Paste through the clipboard, the one bracketed-paste route agterm has, and put it back."""
+def deliver(agt, text, submit, stable=False):
+    """Paste by pane ID for Codex, or through the clipboard for older agterm versions."""
+    if stable:
+        if not agt.pane_id:
+            return "the destination pane has no stable ID"
+        target = ["--target", agt.sid, "--pane-id", agt.pane_id]
+        if agt.window:
+            target += ["--window", agt.window]
+        result = agt.run("session", "paste", "--stdin", *target, stdin=text)
+        if result.returncode == 0 and submit:
+            time.sleep(SETTLE_SECONDS)
+            result = agt.run("session", "type", "--stdin", *target, stdin="\n")
+        if result.returncode:
+            return (result.stderr or result.stdout).strip() or f"agtermctl exited {result.returncode}"
+        return ""
     held = subprocess.run(["pbpaste"], capture_output=True, text=True, check=False).stdout
     try:
         subprocess.run(["pbcopy"], input=text, text=True, check=True)
@@ -251,9 +293,9 @@ def viewer_env(label, foreground, outbox):
     }
 
 
-def replies_env(transcript):
+def replies_env(transcript, host="claude"):
     return {
-        "PLANNOTATOR_TUI_HOST": "claude",
+        "PLANNOTATOR_TUI_HOST": host,
         "PLANNOTATOR_TUI_SESSION": transcript,
         "PLANNOTATOR_TUI_NEWEST": "1",
     }
@@ -324,7 +366,11 @@ class Remote:
         window = answer.get("window") or "-"
         if window != "-" and not SESSION_ID.match(window):
             raise RemoteError(f"{host} named no usable window: {window}")
-        return cls(host, session, pane, answer.get("foreground"), answer.get("transcript") or "", window)
+        foreground = answer.get("foreground")
+        transcript = answer.get("transcript") or ""
+        if reply_host(foreground) == "codex" and answer.get("transcript_host") != "codex":
+            transcript = ""
+        return cls(host, session, pane, foreground, transcript, window)
 
     def viewer_command(self):
         return shlex.join(self.ssh_argv(self.host, ["serve", self.session, self.pane, self.window], tty=True))
@@ -356,8 +402,13 @@ def locate(daemon):
         for pane in node.get("panes", []):
             if pane.get("daemon") == daemon and pane.get("pane") in ("left", "right"):
                 agt = Agt(sid=node["id"], pane=pane["pane"], socket="", window=node.get("windowID") or "")
-                print(json.dumps({"session": agt.sid, "pane": agt.pane, "window": agt.window or "-",
-                                  "foreground": agt.foreground(), "transcript": transcript_for(agt)}))
+                foreground = agt.foreground()
+                host = reply_host(foreground)
+                answer = {"session": agt.sid, "pane": agt.pane, "window": agt.window or "-",
+                          "foreground": foreground, "transcript": transcript_for(agt, foreground)}
+                if host == "codex":
+                    answer["transcript_host"] = host
+                print(json.dumps(answer))
                 return 0
     print(json.dumps({}))
     return 0
@@ -366,31 +417,38 @@ def locate(daemon):
 def serve(session, pane, window):
     """Run on the Mac a session runs on, under the ssh terminal of the overlay on the other one."""
     agt = checked(session, pane, window)
-    transcript = transcript_for(agt)
+    foreground = agt.foreground()
+    host = reply_host(foreground)
+    transcript = transcript_for(agt, foreground)
     if not transcript or not PLANNOTATOR_TUI:
-        print("No Claude transcript on record for this pane." if PLANNOTATOR_TUI else "plannotator-tui is not installed here.")
+        name = "Codex" if host == "codex" else "Claude"
+        print(f"No {name} transcript on record for this pane." if PLANNOTATOR_TUI else "plannotator-tui is not installed here.")
         time.sleep(3)
         return 1
     room = remote_room(session, pane)
     room.mkdir(parents=True, exist_ok=True)
     outbox = room / "outbox.jsonl"
     outbox.unlink(missing_ok=True)
-    env = {**os.environ, **viewer_env(f"{pane} pane", agt.foreground(), outbox), **replies_env(transcript)}
+    env = {**os.environ, **viewer_env(f"{pane} pane", foreground, outbox), **replies_env(transcript, host)}
     log(f"--- serve session={session} pane={pane}")
     os.execve(PLANNOTATOR_TUI, [PLANNOTATOR_TUI, "herdr", "pane"], env)
     return 1
 
 
 def take(session, pane, window):
-    """Run on the Mac a session runs on: the viewer's last send, and whether Claude still runs there.
+    """Run on the Mac a session runs on: the viewer's last send and which agent still runs there.
 
-    Whether to submit at all is the chord's Mac's SUBMIT, so this answers only the Claude check.
+    The chord's Mac uses its own SUBMIT setting and can check whether Codex still shows the same thread.
     """
     agt = checked(session, pane, window)
     outbox = remote_room(session, pane) / "outbox.jsonl"
     notes, sends = last_send(outbox)
     outbox.unlink(missing_ok=True)
-    print(json.dumps({"notes": notes, "sends": sends, "claude": notes is not None and runs_claude(agt.foreground())}))
+    foreground = agt.foreground() if notes is not None else None
+    answer = {"notes": notes, "sends": sends, "claude": runs_claude(foreground)}
+    if reply_host(foreground) == "codex":
+        answer["codex_transcript"] = transcript_for(agt, foreground)
+    print(json.dumps(answer))
     return 0
 
 
@@ -455,6 +513,9 @@ def review(agt, mode, room):
         remote = None
     # The agent of an attached pane runs on the other Mac; here the pane only runs the ssh to it.
     foreground = remote.foreground if remote else agt.foreground()
+    agent = reply_host(foreground)
+    codex_reply = mode == "replies" and agent == "codex"
+    name = "Codex" if agent == "codex" else "Claude"
     label = f"{agt.pane} pane"
     outbox = room / "outbox.jsonl"
     env = viewer_env(label, foreground, outbox)
@@ -474,15 +535,17 @@ def review(agt, mode, room):
     elif remote:
         if not remote.transcript:
             log(f"no transcript on record for this pane on {host}")
-            agt.notify(f"This pane has no Claude transcript on record on {host} yet. It registers when Claude finishes a reply.")
+            agt.notify(f"This pane has no {name} transcript on record on {host} yet.")
             return 0
     else:
-        transcript = transcript_for(agt)
+        transcript = transcript_for(agt, foreground)
         if not transcript:
             log("no transcript on record for this pane")
-            agt.notify("This pane has no Claude transcript on record yet. It registers when Claude finishes a reply.")
+            hint = ("Start Codex through the wrapper with the annotation hook installed."
+                    if agent == "codex" else "It registers when Claude finishes a reply.")
+            agt.notify(f"This pane has no {name} transcript on record yet. {hint}")
             return 0
-        env.update(replies_env(transcript))
+        env.update(replies_env(transcript, agent))
 
     if mode == "replies" and remote:
         command = remote.viewer_command()
@@ -511,9 +574,10 @@ def review(agt, mode, room):
         except RemoteError as err:
             return fail(agt, str(err))
         notes, sends = taken.get("notes"), taken.get("sends") or 0
-        # This Mac's SUBMIT decides; that Mac, read again after the viewer closed, says whether
-        # Claude still runs there.
-        submit = notes is not None and SUBMIT[mode] and bool(taken.get("claude"))
+        codex_running = bool(taken.get("codex_transcript"))
+        same_agent = (taken.get("codex_transcript") == remote.transcript
+                      if agent == "codex" else bool(taken.get("claude")))
+        submit = notes is not None and SUBMIT[mode] and same_agent
     else:
         # ⌘W on the overlay kills the viewer before it reports anything; that is a dismissal.
         if res.returncode != 0 and not outbox.exists() and "no overlay result" not in said:
@@ -522,20 +586,35 @@ def review(agt, mode, room):
         # Read again: the viewer can stay open for minutes, and Claude may have exited meanwhile. A
         # Return sent to the shell left behind would run the notes, and their quoted "> " lines would
         # truncate files.
-        submit = notes is not None and SUBMIT[mode] and runs_claude(agt.foreground())
+        submit = False
+        codex_running = False
+        if notes is not None and (SUBMIT[mode] or codex_reply):
+            current = agt.foreground()
+            if codex_reply:
+                current_transcript = transcript_for(agt, current) if reply_host(current) == "codex" else ""
+                codex_running = bool(current_transcript)
+                submit = SUBMIT[mode] and current_transcript == transcript
+            else:
+                submit = runs_claude(current)
 
     if notes is None:
         log("closed without sending")
         return 0
     CACHE.mkdir(parents=True, exist_ok=True)
     # A blind paste can be swallowed when the agent's focus is elsewhere; keep a recovery copy.
-    (CACHE / "last-notes.md").write_text(notes, encoding="utf-8")
+    saved = CACHE / "last-notes.md"
+    saved.write_text(notes, encoding="utf-8")
     # An attached pane takes the paste here and its ssh carries it to the other Mac.
-    failure = deliver(agt, notes, submit)
+    if codex_reply:
+        if not codex_running:
+            return fail(agt, f"Codex left the {label}. The notes are in {saved}.")
+        failure = deliver(agt, notes, submit, stable=True)
+    else:
+        failure = deliver(agt, notes, submit)
     if failure:
         return fail(agt, f"Could not paste the notes ({failure}). They are in {CACHE / 'last-notes.md'}.")
     if SUBMIT[mode] and not submit:
-        agt.notify(f"Could not confirm Claude runs in the {label}, so the notes were pasted unsent.")
+        agt.notify(f"Could not confirm the same {name} session in the {label}, so the notes were pasted unsent.")
     log(f"delivered {sends} send(s), {len(notes)} chars, submit={submit}" + (f", from {host}" if remote else ""))
     return 0
 

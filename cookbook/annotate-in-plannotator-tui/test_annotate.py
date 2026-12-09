@@ -53,6 +53,113 @@ class RunsClaude(unittest.TestCase):
         self.assertTrue(annotate.runs_claude(["sh", "/usr/local/bin/mywrapper"]))
 
 
+class CodexReplies(unittest.TestCase):
+    session = "10101010-1010-1010-1010-101010101010"
+    pane = "20202020-2020-2020-2020-202020202020"
+    split_pane = "30303030-3030-3030-3030-303030303030"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.cache = self.root / "cache"
+        self.env = {**os.environ, "AGTERM_SESSION_ID": self.session, "AGTERM_PANE_ID": self.pane,
+                    "AGTERM_PANE": "left", "CODEX_AGTERM_TAB": self.session,
+                    "AGTERM_ANNOTATE_DIR": str(self.cache)}
+        self.annotate = load(AGTERM_ANNOTATE_DIR=str(self.cache), AGT_SESSION_HOST="")
+        self.agt = mock.Mock(sid=self.session.upper(), pane="left", pane_id=self.pane.upper())
+        self.agt.foreground.return_value = ["/opt/bin/codex", "--no-daemon", "-c",
+                                            'shell_environment_policy.set.CODEX_AGTERM_TAB=""']
+        patcher = mock.patch.object(self.annotate, "deliver", return_value="")
+        self.deliver = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.overlay = ""
+
+    def transcript(self, name):
+        path = self.root / f"{name}.jsonl"
+        path.touch()
+        return path
+
+    def hook(self, transcript, *args, **env):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT.with_name("save-transcript-path.py")), *args],
+            env={**self.env, **env}, input=json.dumps({"transcript_path": transcript}),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def register(self, transcript, **env):
+        self.hook(str(transcript), "codex", **env)
+
+    def review(self, during_overlay=lambda: None):
+        def overlay(*args):
+            self.overlay = args[3]
+            during_overlay()
+            (self.root / "outbox.jsonl").write_text('"my notes"\n', encoding="utf-8")
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+        self.agt.run.side_effect = overlay
+        return self.annotate.review(self.agt, "replies", self.root)
+
+    def test_selects_codex_transcript_by_pane_id_after_a_split_promotion(self):
+        main = self.transcript("main")
+        split = self.transcript("split")
+        self.register(main)
+        self.register(split, AGTERM_PANE="right", AGTERM_PANE_ID=self.split_pane)
+        self.agt.pane_id = self.split_pane.upper()
+        self.assertEqual(self.review(), 0)
+        self.assertIn("PLANNOTATOR_TUI_HOST=codex", self.overlay)
+        self.assertIn(f"PLANNOTATOR_TUI_SESSION={split}", self.overlay)
+        self.deliver.assert_called_once_with(self.agt, "my notes", True, stable=True)
+
+    def test_missing_codex_mapping_does_not_open_an_old_claude_reply(self):
+        self.hook(str(self.transcript("claude")), AGTERM_SESSION_ID=self.agt.sid)
+        self.assertEqual(self.review(), 0)
+        self.agt.run.assert_not_called()
+        self.assertIn("Codex", self.agt.notify.call_args.args[0])
+
+    def test_nested_or_transcriptless_codex_cannot_replace_the_live_record(self):
+        main = self.transcript("main")
+        nested = self.transcript("nested")
+        self.register(main)
+        self.register(nested, CODEX_AGTERM_TAB="")
+        self.hook(None, "codex")
+        self.assertEqual(self.review(), 0)
+        self.assertIn(f"PLANNOTATOR_TUI_SESSION={main}", self.overlay)
+
+    def test_a_thread_switch_leaves_notes_at_the_prompt(self):
+        main = self.transcript("main")
+        new = self.transcript("new")
+        self.register(main)
+        self.assertEqual(self.review(lambda: self.register(new)), 0)
+        self.deliver.assert_called_once_with(self.agt, "my notes", False, stable=True)
+
+    def test_codex_exit_saves_notes_without_paste(self):
+        self.register(self.transcript("main"))
+        self.assertEqual(self.review(lambda: setattr(self.agt.foreground, "return_value", [])), 1)
+        self.deliver.assert_not_called()
+        self.assertEqual((self.cache / "last-notes.md").read_text(encoding="utf-8"), "my notes")
+
+    def test_codex_without_the_wrapper_cannot_open_an_old_thread(self):
+        self.register(self.transcript("main"))
+        self.agt.foreground.return_value = ["/opt/bin/codex"]
+        self.assertEqual(self.review(), 0)
+        self.agt.run.assert_not_called()
+        self.agt.notify.assert_called_once()
+
+    def test_codex_delivery_pastes_and_submits_by_pane_id(self):
+        annotate = load()
+        agt = mock.Mock(sid=self.session, pane_id=self.pane, window="")
+        agt.run.return_value = subprocess.CompletedProcess([], 0)
+        with mock.patch.object(annotate.time, "sleep"):
+            self.assertEqual(annotate.deliver(agt, "my notes", True, stable=True), "")
+        target = ["--target", self.session, "--pane-id", self.pane]
+        self.assertEqual(agt.run.call_args_list, [
+            mock.call("session", "paste", "--stdin", *target, stdin="my notes"),
+            mock.call("session", "type", "--stdin", *target, stdin="\n"),
+        ])
+
+
 class SecondPress(unittest.TestCase):
     def test_a_held_lock_says_where_it_is(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -201,6 +308,17 @@ class Attached(unittest.TestCase):
             self.assertIn("session paste", said)
             self.assertNotIn("session type", said)
 
+    def test_attached_codex_submits_to_the_same_thread(self):
+        located = json.loads(self.LOCATED)
+        located.update(foreground=["codex"], transcript_host="codex")
+        taken = json.dumps({"notes": "my notes", "sends": 1, "codex_transcript": "/x.jsonl"})
+        with tempfile.TemporaryDirectory() as tmp:
+            result, said = self.run_chord(tmp, "replies", self.far(json.dumps(located), taken),
+                                          ["ssh", DAEMON], {"AGT_PANE_ID": "codex-pane"})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("session paste --stdin --target S1 --pane-id codex-pane", said)
+            self.assertIn("session type --stdin --target S1 --pane-id codex-pane", said)
+
     def test_this_macs_submit_setting_wins_over_the_other_mac(self):
         # SUBMIT["replies"] = False is how a user stops reply notes at the prompt; Claude running
         # over there must not override it.
@@ -257,11 +375,14 @@ class Attached(unittest.TestCase):
 class OnTheOtherMac(unittest.TestCase):
     """The helper modes, run where the session runs, against a fake agtermctl."""
 
-    def helper(self, tmp, *argv, foreground=("claude",)):
+    def helper(self, tmp, *argv, foreground=("claude",), pane_id=""):
         tmp = Path(tmp)
         zmx = json.dumps({"result": {"remote": {"sessions": [
             {"id": ORIGIN, "windowID": WINDOW, "panes": [{"pane": "left", "daemon": DAEMON}]}]}}})
-        tree = json.dumps({"result": {"tree": {"workspaces": [{"sessions": [{"id": ORIGIN, "foreground": list(foreground)}]}]}}})
+        node = {"id": ORIGIN, "foreground": list(foreground)}
+        if pane_id:
+            node["surfaces"] = [{"id": f"surface:{ORIGIN}:left", "paneID": pane_id.upper()}]
+        tree = json.dumps({"result": {"tree": {"workspaces": [{"sessions": [node]}]}}})
         (tmp / "zmx.json").write_text(zmx, encoding="utf-8")
         (tmp / "tree.json").write_text(tree, encoding="utf-8")
         ctl = tmp / "agtermctl"
@@ -289,6 +410,19 @@ class OnTheOtherMac(unittest.TestCase):
     def test_locate_of_an_unknown_daemon_is_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.helper(tmp, "locate", "agterm-" + "cd" * 16), {})
+
+    def test_locate_reads_the_codex_record_on_the_origin_mac(self):
+        pane_id = "30303030-3030-3030-3030-303030303030"
+        with tempfile.TemporaryDirectory() as tmp:
+            transcript = Path(tmp) / "codex.jsonl"
+            transcript.touch()
+            cache = Path(tmp) / "cache"
+            cache.mkdir()
+            (cache / f"codex-{pane_id}.json").write_text(json.dumps({"transcript_path": str(transcript)}), encoding="utf-8")
+            foreground = ("codex", "--no-daemon", "-c", 'shell_environment_policy.set.CODEX_AGTERM_TAB=""')
+            located = self.helper(tmp, "locate", DAEMON, foreground=foreground, pane_id=pane_id)
+            self.assertEqual(located["transcript_host"], "codex")
+            self.assertEqual(located["transcript"], str(transcript))
 
     def test_take_hands_over_the_last_send_once(self):
         with tempfile.TemporaryDirectory() as tmp:
