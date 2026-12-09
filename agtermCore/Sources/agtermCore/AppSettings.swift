@@ -555,6 +555,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Whether the first-launch pointer at the Help menu extras has been shown; nil/false = not yet.
     /// Written once, by the launch that shows it. See `FirstRunWelcome`.
     public var welcomeShown: Bool?
+    /// macIdleMinutes is how long without keyboard or mouse input this Mac counts as away for the phone, nil for no
+    /// inactivity timer; read it through `effectiveMacIdleMinutes`.
+    public var macIdleMinutes: Int?
 
     public init(fontFamily: String? = nil, fontSize: Double? = nil, theme: String? = nil,
                 darkTheme: String? = nil, followSystemAppearance: Bool? = nil,
@@ -585,7 +588,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 autoHideSidebarInactiveWindows: Bool? = nil, flaggedViewLayout: String? = nil,
                 linkOpenMode: String? = nil, terminalInputSource: String? = nil,
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
-                sidebarDensity: String? = nil, inputSourceMode: String? = nil) {
+                sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil) {
+        self.macIdleMinutes = macIdleMinutes
         self.inputSourceMode = inputSourceMode
         self.sessionInfoDisplay = sessionInfoDisplay
         self.sidebarDensity = sidebarDensity
@@ -809,6 +813,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         guard let quickTerminalSizePercent,
               QuickTerminalMetrics.sizePercentChoices.contains(quickTerminalSizePercent) else { return nil }
         return quickTerminalSizePercent
+    }
+
+    /// effectiveMacIdleMinutes is the inactivity timer, nil for none, which a stored value outside
+    /// `MacActivity.idleChoices` also resolves to.
+    public var effectiveMacIdleMinutes: Int? {
+        guard let macIdleMinutes, MacActivity.idleChoices.contains(macIdleMinutes) else { return nil }
+        return macIdleMinutes
     }
 
     /// The resolved sidebar row-text size, clamped. The single read point.

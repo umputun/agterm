@@ -318,7 +318,8 @@ session, no phone has the pane open) both before and after the host's `paneQuiet
 Mac's hold admission count an attached Mac as viewing only through `view.report`: its tick reports the origin panes it
 shows while in use, repeated every `viewRefresh` and honored for `PresentationHub.viewLife`, since an attached Mac keeps
 every row's stream and daemon open.
-Delivery alone also waits on `PhonePush.away`: the host's own `macInUse` on a Mac, and on both hosts
+Delivery alone also waits on `PhonePush.away`: the host's own `macInUse` on a Mac (`MacActivity` with the
+`macIdleMinutes` setting, read on every check), and on both hosts
 `PresentationHub.viewerInUse`, the `inUse` a desktop viewer's `view.report` carries whatever it shows (repeated while
 true, sent false on the change, ignored from a phone). An alert held back that way is attempted again every `awayCheck`
 while its episode runs, rebuilding the target. Hold admission stays per pane: refusing a hold while the user works

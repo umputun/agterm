@@ -116,12 +116,13 @@ final class PhonesSettings {
     }
 }
 
-/// Phones tab: the phones allowed to reach this Mac over ssh, Add Phone… and Remove.
 struct PhonesSettingsView: View {
+    let model: SettingsModel
     @State private var settings: PhonesSettings
     @State private var adding = false
 
-    init(settings: @autoclosure @escaping () -> PhonesSettings = PhonesSettings.live()) {
+    init(model: SettingsModel, settings: @autoclosure @escaping () -> PhonesSettings = PhonesSettings.live()) {
+        self.model = model
         _settings = State(wrappedValue: settings())
     }
 
@@ -169,10 +170,28 @@ struct PhonesSettingsView: View {
                 }
                 .font(.caption)
             }
+            Section {
+                Picker(selection: idleMinutes) {
+                    Text("Off").tag(Int?.none)
+                    ForEach(MacActivity.idleChoices, id: \.self) { minutes in
+                        Text("\(minutes) minutes").tag(Int?.some(minutes))
+                    }
+                } label: {
+                    Text("Inactivity timer")
+                        .help("Also count this Mac as away after this long without keyboard or mouse input. Off leaves it to the lock and display sleep")
+                }
+                .accessibilityIdentifier("settings-phones-idle")
+            } header: {
+                Text("Alerts")
+            }
         }
         .formStyle(.grouped)
         .task { await settings.refresh() }
         .sheet(isPresented: $adding) { AddPhoneSheet(settings: settings) }
+    }
+
+    private var idleMinutes: Binding<Int?> {
+        Binding(get: { model.settings.effectiveMacIdleMinutes }, set: { model.setMacIdleMinutes($0) })
     }
 
     private static let sharingSettings = URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension")!

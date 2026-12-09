@@ -411,6 +411,18 @@ struct AppSettingsTests {
         #expect(!json.contains("interfaceFontSize"))
     }
 
+    @Test func macIdleMinutesDefaultsOffAndResolvesOnlyOfferedChoices() throws {
+        #expect(AppSettings().effectiveMacIdleMinutes == nil)
+        let json = String(decoding: try JSONEncoder().encode(AppSettings()), as: UTF8.self)
+        #expect(!json.contains("macIdleMinutes"))
+        for minutes in MacActivity.idleChoices {
+            let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(AppSettings(macIdleMinutes: minutes)))
+            #expect(decoded.effectiveMacIdleMinutes == minutes)
+        }
+        #expect(AppSettings(macIdleMinutes: 3).effectiveMacIdleMinutes == nil)
+        #expect(AppSettings(macIdleMinutes: 0).effectiveMacIdleMinutes == nil)
+    }
+
     @Test func quickTerminalSizePercentRoundTripsAndDefaultsNil() throws {
         #expect(AppSettings().quickTerminalSizePercent == nil)
         let json = String(decoding: try JSONEncoder().encode(AppSettings()), as: UTF8.self)

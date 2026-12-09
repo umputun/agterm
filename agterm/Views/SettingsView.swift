@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: "com.umputun.agterm", category: "Settings
 /// (font/theme/cursor + window translucency + mute), Interface (per-element title-bar and sidebar chrome
 /// visibility), Notifications (banner / badge / attention toggles), Agent Status (sidebar glyph colors and
 /// shapes + blocked sound + auto-follow), Key Mapping (config directory + keymap diagnostics + Reload), and
-/// Phones (the phone keys in `~/.ssh/authorized_keys`).
+/// Phones (paired phones and the inactivity timer).
 /// Throughout, a control's binding maps its DEFAULT value back to nil so `settings.json` stays minimal.
 struct SettingsView: View {
     let model: SettingsModel
@@ -39,7 +39,7 @@ struct SettingsView: View {
             KeyMappingSettingsView(model: model)
                 .tabItem { Label("Key Mapping", systemImage: "keyboard") }
                 .tag(Tab.keyMapping)
-            PhonesSettingsView()
+            PhonesSettingsView(model: model)
                 .tabItem { Label("Phones", systemImage: "iphone") }
                 .tag(Tab.phones)
         }
