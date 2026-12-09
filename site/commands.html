@@ -1464,7 +1464,14 @@
                 agtermctl session rename &lt;name&gt; [--target T] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.rename</div>
-              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">Set the session's custom sidebar label.</p>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Set the session's custom sidebar label. A terminal session attached from another Mac or agterm-server
+                is renamed there, and the reply waits for its answer. That needs a connected stream and this Mac
+                presenting the session or leading one of its panes; a name over 1024 Unicode code points is refused,
+                and no answer within 10 seconds reports the rename unconfirmed, though it may have applied. A page
+                session and a session attached before the stream existed keep the label on this Mac, as does a
+                connected origin too old to take renames.
+              </p>
             </div>
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">

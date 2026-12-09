@@ -210,12 +210,12 @@ close or undo grace gets a `renameResult` error, not silence. `renameSession` sa
 - Modify: `plugins/agterm/skills/agterm/SKILL.md` (only if its rename or remote section states the old rule)
 - Modify: `ARCHITECTURE.md` (only if it lists what the stream mirrors)
 
-- [ ] every surface listing what the stream mirrors includes the name; `session rename` says where an attached
+- [x] every surface listing what the stream mirrors includes the name; `session rename` says where an attached
       session's rename goes and when it is refused
-- [ ] verify each decision in the table above against the code and tests
-- [ ] gates once: `swift test`, `make test-app`, `make lint`, `make test-ios` (agtermCore changes);
+- [x] verify each decision in the table above against the code and tests
+- [x] gates once: `swift test`, `make test-app`, `make lint`, `make test-ios` (agtermCore changes);
       revert `agtermCore/Package.resolved` before committing
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 

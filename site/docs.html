@@ -938,6 +938,10 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <td>a context set here wins over the mirrored one; clearing it here shows the other Mac's again</td>
 </tr>
 <tr>
+<td>session name</td>
+<td>a terminal session, from another Mac or agterm-server, shows its manual name there; renaming it here renames it there, and a blank name brings back the automatic one; a label you gave it here before stays until a rename here is accepted, unless it is the name the session was attached under (<a href="/commands#session">when a rename is refused</a>)</td>
+</tr>
+<tr>
 <td>sidebar info line, <code>notify</code> notifications, HUD</td>
 <td>a timed HUD closes on this Mac's own count of the time left, so the two can close a moment apart</td>
 </tr>
@@ -946,7 +950,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <p>What stays local: local panes, the divider ratio and keyboard focus. A HUD or overlay opened by a program on this Mac is never replaced by a mirrored one. A terminal notification (OSC 9/777) is not mirrored: it already arrives in the pane's output and shows here once.</p>
 <ul>
 <li>A page session uses its page channel instead and mirrors none of this.</li>
-<li>The stream needs only <code>agtermctl</code> on the other Mac's ssh PATH. An agterm there from before context mirroring mirrors everything but the context; one too old for the stream reads <code>unsupported</code> and the attach still works.</li>
+<li>The stream needs only <code>agtermctl</code> on the other Mac's ssh PATH. An agterm there from before context mirroring mirrors everything but the context; a connected one from before name mirroring keeps a rename here on this Mac only; one too old for the stream reads <code>unsupported</code> and the attach still works.</li>
 <li><code>agtermctl tree --json</code> reports the stream as the row's <code>presentation</code>. <code>connected</code> means mirroring works; it says nothing about the panes' own ssh connections.</li>
 <li>An older other Mac leaves the layout alone.</li>
 </ul>
@@ -984,7 +988,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <p><code>pbcopy</code> on the other Mac fills that Mac's clipboard, not yours. <a href="/commands#clipboard"><code>agtermctl clipboard set</code></a> sends the text through the pane, asking every terminal attached to it to set its clipboard, this Mac's included; each applies its own <code>clipboard-write</code> setting. It needs no terminal, so an agent's shell tool can use it.</p>
 <p>Files and screenshots you paste or drop into an attached pane are copied to the other Mac, as <a href="#terminals-paste">Paste and drop</a> describes.</p>
 <h3 id="remote-sessions-disconnect">When the connection drops</h3>
-<p><strong>The presentation stream.</strong> Mirrored status, context and HUD clear here and return on reconnect. Retries run after 1, 2, 4, 8, 16, then 30 seconds, every 5 minutes after eight failures in a row, and never stop; waking the Mac or a network change retries at once. While it is down:</p>
+<p><strong>The presentation stream.</strong> Mirrored status, context and HUD clear here and return on reconnect; the last manual name received stays, across a relaunch too. Retries run after 1, 2, 4, 8, 16, then 30 seconds, every 5 minutes after eight failures in a row, and never stop; waking the Mac or a network change retries at once. While it is down:</p>
 <ul>
 <li>the row says so and names the host;</li>
 <li>a notification raised over there is never shown here;</li>
