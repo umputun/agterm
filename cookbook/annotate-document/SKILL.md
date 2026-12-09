@@ -28,7 +28,7 @@ The page opens as a floating panel over this session and the script waits for it
 (default 95) for documents, plans and anything long. Pass `--fit` instead for a short draft such as a commit
 message, a comment or a short PR body: the panel opens at a size estimated from the text.
 The width follows the draft's longest line within 60..100 columns, plain text and markdown alike, and the
-height follows the wrapped rows plus one spare. agterm limits each side to 80% of the session, and anything
+height follows the wrapped rows plus one spare, and any `--notes` cards. agterm limits each side to 80% of the session, and anything
 taller, a wide table or an opened note scrolls. The estimate is for agterm's HTML page zoom of 1.0; agterm
 reports the zoom only once a page is open, so at any other zoom the panel resizes once right after it
 opens, to the estimate times the zoom. A zoom changed while the page is up does not resize it. `--pane left|right` puts the page over one
@@ -117,9 +117,8 @@ The agent pins its own notes to lines of the document under review with `--notes
 user's opinion would help with ("not sure about this, did it because ..."), and for the follow-up after a
 review (see Process). A question he can answer from the question alone stays in the chat or in Claude Code's own
 question dialog. Questions about code elsewhere go in a context document the agent writes under a `mktemp -d`
-directory (the excerpts, each labelled with its path and line range), with the notes pinned to it. `--notes`
-cannot be combined with `--fit`, and a draft review never takes it: it stays plain, so an empty stdout keeps
-meaning a clean draft.
+directory (the excerpts, each labelled with its path and line range), with the notes pinned to it. When reviewing a
+draft before posting, omit `--notes` so empty stdout still means a clean draft.
 
 A context document is laid out per question: a heading, then a short context of two to four lines that is enough
 to understand what is being asked, then the question, then the detailed context. The details say in prose what
@@ -247,7 +246,9 @@ Tab, while a plain letter key still reaches the page as its shortcut when no edi
 keyboard back to the page without cancelling, and `⌘↵` is the submit chord. Using a card saves the user's open
 note editor first. The Inbox button (`i`) counts the open questions and lists every card in its kind's color for
 search by text, open questions first, then answered ones (dimmed), remarks and changes, and choosing one opens
-its editor; `u` jumps to the next open question. Every submit path (the button, `q`, `⌘↵`) is refused while a
-question is unanswered and no file note is saved: the button shows how many and the first one gets focus. A saved
+its editor; `u` jumps to the next open question. While a question has no saved answer and no file note is saved,
+Submit is dimmed and carries a red count of the open questions in place of its `⌘↵` hint. The button saves any
+open editor first. A submit attempt (the button, `q` or `⌘↵`) that still finds questions unanswered and no saved
+file note is refused: the page stays open, outlines the unanswered cards, and focuses the first. A saved
 file note lets the page submit with questions open, each returned as a `deferred` reply. Answered cards count as notes for
 the second-press `⌘↵` and the discard confirm, and a theme change discards them like notes.

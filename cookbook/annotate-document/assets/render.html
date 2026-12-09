@@ -872,6 +872,7 @@ html, body { overflow: hidden; }
     } catch (e) { /* storage is optional */ }
     for (const k of notes.keys()) renderNote(k);
     updateCount();
+    restSubmit();
     // notes appear, close and toggle through the float layer's markup; class is the only attribute that moves them
     new MutationObserver(schedule).observe(floatEl, {childList: true, subtree: true, attributeFilter: ['class']});
     const ro = new ResizeObserver(schedule);

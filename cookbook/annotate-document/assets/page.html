@@ -452,6 +452,7 @@
   } catch (e) { /* storage is optional */ }
   for (const k of notes.keys()) renderNote(k);
   updateCount();
+  restSubmit();
   layout();
   if (document.fonts) document.fonts.ready.then(layout);
 })();

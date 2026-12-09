@@ -20,7 +20,7 @@ Claude Code can also ask you things on the page. It pins three kinds of cards to
 - A remark is a doubt or a reason Claude Code wants you to see. You can reply to it.
 - A change says what Claude Code edited after your last review. You can reply to it too.
 
-Submit is refused while a question has no answer, unless you saved a file note: then each open question comes back as deferred, and the agent asks it again with any context the note asks for. `i` lists every card and `u` jumps to the next open question. In a rendered review, an element's box shows one line per card until you click it or jump to it; when the box hides something, the first click only opens it. Your answers and notes come back together as one JSON object; a page without cards returns the records below.
+While a question has no saved answer and no file note is saved, Submit is dimmed with a red count of the open questions. Submit saves any open editor first. If questions are still unanswered and there is still no saved file note, the page stays open, outlines the unanswered cards, and moves to the first. With a file note saved, the page submits and each open question comes back as deferred, and the agent asks it again with any context the note asks for. `i` lists every card and `u` jumps to the next open question. In a rendered review, an element's box shows one line per card until you click it or jump to it; when the box hides something, the first click only opens it. Your answers and notes come back together as one JSON object; a page without cards returns the records below.
 
 Notes come back in this shape, one record per note:
 
@@ -98,7 +98,7 @@ It opens the page with `session overlay open --html FILE --chromeless --js` on t
 
 Every `agtermctl` call passes `--socket "$AGTERM_SOCKET"` when that variable is set. `agtermctl` never reads it, so without the flag a session running on a custom control socket would send its commands to the default one and fail to find its own session.
 
-`--fit` estimates the panel from the text: the longest line within 60 to 100 columns for plain text and markdown alike, one row per wrapped line, and one spare row. The numbers are measured at an HTML page zoom of 1.0. agterm reports the zoom only for an open page, in `tree --json`'s `htmlOverlays[].zoom`, so after opening the script reads it with `tree --window "$AGTERM_WINDOW_ID"` and resizes the panel once when it is not 1.0. Without `--window`, `tree` reports only the frontmost window, and a review opened in a background window would miss its page and keep the unscaled size.
+`--fit` estimates the panel from the text: the longest line within 60 to 100 columns for plain text and markdown alike, one row per wrapped line, and one spare row. With `--notes` it adds each card's height, counting its text and option rows at about 80% of the draft's width. The numbers are measured at an HTML page zoom of 1.0. agterm reports the zoom only for an open page, in `tree --json`'s `htmlOverlays[].zoom`, so after opening the script reads it with `tree --window "$AGTERM_WINDOW_ID"` and resizes the panel once when it is not 1.0. Without `--window`, `tree` reports only the frontmost window, and a review opened in a background window would miss its page and keep the unscaled size.
 
 The page takes its colors from the `--agterm-*` variables agterm gives every page, so it follows the terminal theme. It also reads `sidebarBackgroundShift` from agterm's `settings.json`, under `AGTERM_STATE_DIR` or `~/Library/Application Support/agterm`, to match the sidebar's tint.
 

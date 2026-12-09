@@ -55,6 +55,11 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary .key { color: color-mix(in srgb, contrast-color(var(--accent)) 70%, transparent); }
 button.primary:hover, header button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
 header button.primary { background: var(--accent); }
+header button.primary.held { background: color-mix(in srgb, var(--accent) 25%, var(--bar)); color: var(--fg); }
+header button.primary.held:hover { background: color-mix(in srgb, var(--accent) 35%, var(--bar)); }
+header button.primary .open { display: inline-block; min-width: 1.5em; margin-left: 6px; padding: 0 4px; border-radius: 8px;
+  line-height: 16px; font-weight: 700; text-align: center; color: contrast-color(var(--bad)); background: var(--bad); }
+header button.primary.held .key { display: none; }
 button.danger { color: var(--bad); }
 
 #sheet { position: relative; }
@@ -220,6 +225,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] header button:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] header button:disabled { background: transparent; }
 [data-style="terminal"] header button.primary { font-weight: 700; background: transparent; }
+[data-style="terminal"] header button.primary.held { font-weight: 400; color: var(--bar-fg); }
 [data-style="terminal"] header button.primary:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] button .key { margin-left: 1ch; }
 /* a narrow header needs the room for Submit, and the s key still works */
@@ -227,7 +233,11 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 @media (max-width: 710px) { :is(#notes-btn, #float-btn) { display: none; } }
 @media (max-width: 740px) {
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
-  [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.75ch; }
+  [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.5ch; }
+}
+@media (max-width: 620px) {
+  :root:not([data-style="terminal"]) header .key { display: none; }
+  :root:not([data-style="terminal"]) header button { padding: 0 6px; }
 }
 [data-style="terminal"] { --rail: calc(var(--digits, 3) * 7.2px + 28px); }
 [data-style="terminal"] #sheet { min-height: calc(100vh - 22px); }
