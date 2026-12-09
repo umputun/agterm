@@ -72,6 +72,12 @@ FIT_BASE_WIDTH = 170
 FIT_COLUMN_WIDTH = 8.4
 FIT_BASE_HEIGHT = 132
 FIT_ROW_HEIGHT = 18.9
+# agent cards under --fit, an upper bound over cards measured in a browser at 60 columns; card text wraps at ~80%
+# of the draft's columns
+FIT_CARD_HEIGHT = 60
+FIT_CARD_ROW_HEIGHT = 20
+FIT_OPTION_HEIGHT = 28
+FIT_MULTI_HEIGHT = 56
 # the refusal's wording after this prefix differs between agterm releases
 POINTS_REFUSED = "--width/--height are not supported for an overlay"
 
@@ -582,11 +588,26 @@ def fit_rows(source: str, columns: int) -> int:
     return sum(max(1, math.ceil(len(line) / columns)) for line in fit_lines(source))
 
 
-def fit_size(source: str) -> tuple[int, int]:
-    """Return the overlay (width, height) in points for a short draft; agterm clamps each to 80% of the session."""
+def fit_cards(cards: list[dict], columns: int) -> int:
+    """Estimate the points the agent's cards add to a short draft at columns."""
+    wrap = max(1, int(columns * 0.8))
+    total = 0
+    for card in cards:
+        total += FIT_CARD_HEIGHT + FIT_CARD_ROW_HEIGHT * (fit_rows(card.get("text", ""), wrap) - 1)
+        for opt in card.get("options", []):
+            total += FIT_OPTION_HEIGHT * fit_rows(f"{opt.get('label', '')} {opt.get('description') or ''}".strip(), wrap)
+        if card.get("multi"):
+            total += FIT_MULTI_HEIGHT
+    return total
+
+
+def fit_size(source: str, cards: list[dict] | None = None) -> tuple[int, int]:
+    """Return the overlay (width, height) in points for a short draft and its agent cards; agterm clamps each to
+    80% of the session."""
     cols = fit_columns(source)
     width = math.ceil(FIT_BASE_WIDTH + FIT_COLUMN_WIDTH * cols)
-    return width, math.ceil(FIT_BASE_HEIGHT + FIT_ROW_HEIGHT * fit_rows(source, cols))
+    height = FIT_BASE_HEIGHT + FIT_ROW_HEIGHT * fit_rows(source, cols) + fit_cards(cards or [], cols)
+    return width, math.ceil(height)
 
 
 def page_zoom(page_id: str) -> float:
@@ -754,7 +775,8 @@ def review(file: Path, opts: ReviewOptions) -> int:
     if opts.pane:
         cmd += ["--pane", opts.pane]
     elif points:
-        width, height = fit_size(file.read_text(encoding="utf-8"))
+        cards = json.loads(opts.notes.read_text(encoding="utf-8")) if opts.notes else []
+        width, height = fit_size(file.read_text(encoding="utf-8"), cards)
         cmd += ["--size-percent", "95", "--width", str(width), "--height", str(height)]
     else:
         cmd += ["--size-percent", str(opts.size)]
@@ -813,7 +835,7 @@ def main() -> int:
     p_review.add_argument("--output", type=Path, help="backup file for the outcome, read when the waiter gave up")
     p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
     p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
-    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text")
+    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text and agent cards")
     p_review.add_argument("--notes", type=Path, help="agent notes file (JSON) pinned to the document; the result becomes JSON")
     p_review.add_argument("--render", action="store_true", help="review an .html file as the rendered page instead of its source")
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
@@ -827,9 +849,6 @@ def main() -> int:
     args = parser.parse_args()
     if args.cmd == "review" and args.fit and (args.size is not None or args.pane):
         print("webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane", file=sys.stderr)
-        return 1
-    if args.cmd == "review" and args.fit and args.notes:
-        print("webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes", file=sys.stderr)
         return 1
     if args.cmd == "review" and args.fit and args.render:
         print("webrev: --fit sizes a short text draft and cannot be combined with --render", file=sys.stderr)
