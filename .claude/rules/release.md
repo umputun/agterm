@@ -34,6 +34,7 @@ paths:
   any later update. `sign_update` may ask for keychain access on its first use.
 - `packaging/agterm.rb` declares `auto_updates true`: Sparkle updates a brew copy in place, and `brew upgrade` acts
   only when the installed bundle's version is older than the tap's, then installs the same notarized DMG.
+  When changing Sparkle or the cask, verify upgrade behavior with both installers.
 - Before writing or committing a release section, put the exact `CHANGELOG.md` text in a temp file and
   pass it through the `draft-approval` skill's `draft-review.sh`; address annotations and get explicit
   chat approval. `release.sh:70-85` publishes that text as the GitHub release body.
