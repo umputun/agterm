@@ -63,6 +63,29 @@ struct RemotePresentationStateTests {
         #expect(ZmxSupport.paneIdentity(fromDaemonName: "agterm-notes") == nil)
     }
 
+    @Test func anAttachedRowsPanesReadBackTheOriginPaneTheyShow() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let row = try addAttachedRow(to: store, workspace: ws.id, split: true)
+        let local = try #require(store.addSession(toWorkspace: ws.id, cwd: "/tmp"))
+        store.toggleSplit(local.id)
+        let catalog = try addAttachedRow(to: store, workspace: ws.id, split: true, catalogOwned: true)
+        let binding = try #require(row.remotePresentation?.binding)
+        let split = try #require(row.splitPaneIdentity)
+
+        let sessions = store.controlTree().workspaces.flatMap(\.sessions)
+        func surfaces(_ session: Session) -> [ControlSurfaceNode] { sessions.first { $0.id == session.id.uuidString }?.surfaces ?? [] }
+        func origin(_ local: UUID) -> String? {
+            binding.daemon(forLocalPane: local).flatMap(ZmxSupport.paneIdentity(fromDaemonName:))?.uuidString
+        }
+        #expect(surfaces(row).first { $0.kind == "left" }?.originPaneID == origin(row.paneIdentity))
+        #expect(surfaces(row).first { $0.kind == "right" }?.originPaneID == origin(split))
+        #expect(origin(split) != nil)
+        #expect(surfaces(local).count == 2)
+        #expect(surfaces(local).allSatisfy { $0.originPaneID == nil })
+        #expect(surfaces(catalog).allSatisfy { $0.originPaneID == nil })
+    }
+
     @Test func theBindingMapsEachRemotePaneToItsLocalOne() throws {
         let (_, session) = try attached()
 

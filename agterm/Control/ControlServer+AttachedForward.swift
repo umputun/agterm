@@ -258,7 +258,11 @@ extension ControlServer {
         case .forward(let forward, let origin, let row, let then, let attaches):
             let outcome = await runOnOrigin(forward, origin: origin, attaches: attaches)
             guard case .done(let reply) = outcome else { return Self.failure(outcome) }
-            return await follow(then, reply: reply, origin: origin, row: row, recordsHistory: recordsHistory)
+            let response = await follow(then, reply: reply, origin: origin, row: row, recordsHistory: recordsHistory)
+            if reply.ok, let pane = response.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) {
+                leadRestartedPane(pane, session: row)
+            }
+            return response
         }
     }
 

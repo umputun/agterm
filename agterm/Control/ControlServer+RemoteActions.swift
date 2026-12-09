@@ -118,6 +118,11 @@ extension ControlServer {
             if case .newPage = prepared.operation, reply.ok, let page = reply.result?.pageID.flatMap(UUID.init(uuidString:)) {
                 forwardedPages[page] = actions.mirror.host
             }
+            // a catalog row's pane carries the server's own pane id, so the receipt names it as this Mac does
+            if case .restart(let id, _, _) = prepared.operation, reply.ok,
+               let pane = reply.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) {
+                leadRestartedPane(pane, session: id)
+            }
             return reply
         case .recent(let actions, let clear):
             return clear ? await actions.clearRecent() : await actions.listRecent()

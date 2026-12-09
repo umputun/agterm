@@ -29,6 +29,7 @@ final class ControlServerRemoteActionsTests: XCTestCase {
         private var results: [String] = []
         var created: UUID?
         var createdPage: UUID?
+        var restartedPane: UUID?
         private var renameHold: (entered: @Sendable () -> Void, release: AsyncStream<Void>)?
 
         func holdRenames(entered: @escaping @Sendable () -> Void) -> AsyncStream<Void>.Continuation {
@@ -82,6 +83,9 @@ final class ControlServerRemoteActionsTests: XCTestCase {
                 var result = ControlResult(id: line.contains("session new") ? created?.uuidString : nil,
                                            pageID: line.contains("session overlay open") ? createdPage?.uuidString : nil)
                 result.receipt = CatalogReceipt(opID: opID, epoch: "e1", outcome: .applied, rev: rev)
+                if line.contains("session restart"), let pane = restartedPane {
+                    result.restart = ControlRestartReceipt(paneID: pane.uuidString, oldPid: 10, newPid: 11)
+                }
                 return RemoteCommandResult(status: 0, stdout: Self.json(ControlResponse(ok: true, result: result)), stderr: "")
             }
         }
@@ -462,6 +466,52 @@ final class ControlServerRemoteActionsTests: XCTestCase {
         XCTAssertTrue(runner.operations[3].contains("zmx kill --target \(id) --pane left --force"))
         XCTAssertTrue(runner.operations[4].contains("session new --parent \(id) --command=make --wait"))
         XCTAssertNil(remoteStore.session(withID: entry.id)?.parentID)
+    }
+
+    func testARestartTheServerConfirmsTakesTheLeadOfThatPaneAndAnUnconfirmedOneDoesNot() async throws {
+        let quiet = catalogSession(name: "quiet")
+        let entry = catalogSession()
+        try open([quiet, entry])
+        let quietRow = try XCTUnwrap(remoteStore.session(withID: quiet.id))
+        let row = try XCTUnwrap(remoteStore.session(withID: entry.id))
+        quietRow.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": quietRow.paneIdentity.uuidString])
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": row.paneIdentity.uuidString])
+        row.surface = view
+        var reattached: [(view: GhosttySurfaceView, claim: Bool)] = []
+        PaneLead.reattach = { reattached.append(($0, $1)) }
+        defer { PaneLead.reattach = nil }
+        let restart = ControlArgs(command: "codex", pane: "left")
+
+        let unconfirmed = try await send(.sessionRestart, target: quiet.id.uuidString, args: restart)
+        runner.restartedPane = entry.panes[0].identity
+        let confirmed = try await send(.sessionRestart, target: entry.id.uuidString, args: restart)
+
+        XCTAssertTrue(unconfirmed.ok, unconfirmed.error ?? "")
+        XCTAssertTrue(confirmed.ok, confirmed.error ?? "")
+        XCTAssertEqual(row.paneIdentity, entry.panes[0].identity)
+        XCTAssertEqual(reattached.count, 1)
+        XCTAssertTrue(reattached.first?.view === view)
+        XCTAssertEqual(reattached.first?.claim, true)
+    }
+
+    func testARestartOfAPaneTheWindowDoesNotLayOutTakesNoLead() async throws {
+        let entry = catalogSession(split: true)
+        try open([entry])
+        let row = try XCTUnwrap(remoteStore.session(withID: entry.id))
+        row.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": entry.panes[0].identity.uuidString])
+        row.splitSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["AGTERM_PANE_ID": entry.panes[1].identity.uuidString])
+        row.isSplit = false
+        row.splitFocused = false
+        var reattached: [GhosttySurfaceView] = []
+        PaneLead.reattach = { view, _ in reattached.append(view) }
+        defer { PaneLead.reattach = nil }
+        runner.restartedPane = entry.panes[1].identity
+
+        let reply = try await send(.sessionRestart, target: entry.id.uuidString, args: ControlArgs(command: "codex", pane: "right"))
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertEqual(row.splitPaneIdentity, entry.panes[1].identity)
+        XCTAssertTrue(reattached.isEmpty)
     }
 
     func testTerminateOfACatalogRowClosesItOnTheServerAndRestoreIsRefused() async throws {
