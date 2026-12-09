@@ -233,7 +233,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 @media (max-width: 710px) { :is(#notes-btn, #float-btn) { display: none; } }
 @media (max-width: 740px) {
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
-  [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.75ch; }
+  [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.5ch; }
 }
 [data-style="terminal"] { --rail: calc(var(--digits, 3) * 7.2px + 28px); }
 [data-style="terminal"] #sheet { min-height: calc(100vh - 22px); }
