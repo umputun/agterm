@@ -86,6 +86,10 @@ paths:
   It covers push alerts too: the relay enrolls ad-hoc builds (category 5, `push-relay/src/index.js`).
   An "Unable to Verify App" that a retry does not clear was once a stuck Secure Enclave attestation,
   fixed by restarting the phone.
+- A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
+  `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
+  `Failed to Use Accounts` means Xcode's App Store Connect sign-in lapsed;
+  Eugene signs in again in Xcode ▸ Settings ▸ Accounts.
 - The phone pairs with a Debug instance through a private sshd: a `/tmp` fixture with its own host key and
   `AuthorizedKeysFile`, `SetEnv AGTERM_STATE_DIR=<state> AGTERM_SSH_FIXTURE=<fixture>`, listening on loopback
   and the LAN address on port 2422 (Docker holds 2222).
