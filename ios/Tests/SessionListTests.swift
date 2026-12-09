@@ -70,13 +70,15 @@ struct SessionListTests {
         #expect(list.workspaces[0].rows.map(\.window) == [window, window])
     }
 
-    @Test func changedKeepsRecentRowsAParentForARecentCompanionAndDropsQuietWorkspaces() {
+    private func session(_ name: String, at seconds: Double?, parent: UUID? = nil, status: AgentStatus? = nil,
+                         ended: Bool = false) -> CatalogSession {
+        var session = Make.session(name, parent: parent, status: status, ended: ended)
+        session.fields.statusSince = seconds
+        return session
+    }
+
+    @Test func theFilterKeepsIdleRowsChangedSinceTheCutoffAParentForARecentCompanionAndDropsQuietWorkspaces() {
         let cutoff = Date(timeIntervalSince1970: 1_000)
-        func session(_ name: String, at seconds: Double?, parent: UUID? = nil) -> CatalogSession {
-            var session = Make.session(name, parent: parent, status: .blocked)
-            session.fields.statusSince = seconds
-            return session
-        }
         let parent = session("parent", at: 500)
         let snapshot = Make.snapshot([
             Make.workspace("a", [parent, session("companion", at: 1_200, parent: parent.id), session("old", at: 999), session("edge", at: 1_000)]),
@@ -85,13 +87,31 @@ struct SessionListTests {
         ])
         let list = SessionList.build(snapshot)
 
-        let changed = list.changed(since: cutoff)
+        let kept = list.keeping(SessionList.Narrowing(cutoff: cutoff, query: "").keeps)
 
-        #expect(changed.workspaces.map(\.name) == ["a", "c"])
-        #expect(changed.workspaces[0].rows.map(\.name) == ["parent", "companion", "edge"])
-        #expect(changed.workspaces[0].rows.map { $0.changed(since: cutoff) } == [false, true, true])
-        #expect(changed.workspaces[0].rows[1].statusSince == Date(timeIntervalSince1970: 1_200))
-        #expect(changed.needsYou == list.needsYou)
+        #expect(kept.workspaces.map(\.name) == ["a", "c"])
+        #expect(kept.workspaces[0].rows.map(\.name) == ["parent", "companion", "edge"])
+        #expect(kept.workspaces[0].rows.map { $0.changed(since: cutoff) } == [false, true, true])
+        #expect(kept.workspaces[0].rows[1].statusSince == Date(timeIntervalSince1970: 1_200))
+    }
+
+    @Test func theFilterKeepsEveryBusyRowHoweverLongAgoItsStatusChanged() {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let snapshot = Make.snapshot([
+            Make.workspace("w", [session("working", at: 10, status: .active), session("waiting", at: 10, status: .blocked),
+                                 session("done", at: nil, status: .completed), session("gone", at: 10, status: .completed, ended: true),
+                                 session("quiet", at: 10)]),
+            Make.workspace("idle", [session("asleep", at: 10)]),
+        ])
+        let list = SessionList.build(snapshot)
+
+        let kept = list.keeping(SessionList.Narrowing(cutoff: cutoff, query: "").keeps)
+
+        #expect(kept.workspaces.map(\.name) == ["w"])
+        #expect(kept.workspaces[0].rows.map(\.name) == ["working", "waiting", "done", "gone"])
+        #expect(kept.workspaces[0].rows.allSatisfy { !$0.changed(since: cutoff) })
+        #expect(kept.needsYou.map(\.name) == ["waiting"])
+        #expect(kept.needsYou == list.needsYou)
     }
 
     @Test func rowsAndWorkspacesCarryTheirTintAsTheSidebarReadsItAndAFlag() {

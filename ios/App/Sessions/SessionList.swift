@@ -27,6 +27,8 @@ struct SessionList: Equatable {
         /// changed is whether the status took its value at or after `cutoff`; an unknown time is not recent.
         func changed(since cutoff: Date) -> Bool { statusSince.map { $0 >= cutoff } ?? false }
 
+        func isBusyOrChanged(since cutoff: Date) -> Bool { (status.map { $0.state != .idle } ?? false) || changed(since: cutoff) }
+
         /// matches is whether the name or context line holds `query`, ignoring case and diacritics.
         func matches(_ query: String) -> Bool {
             name.localizedStandardContains(query) || context?.localizedStandardContains(query) == true
@@ -48,7 +50,7 @@ struct SessionList: Equatable {
         let query: String
 
         func keeps(_ row: Row) -> Bool {
-            if let cutoff, !row.changed(since: cutoff) { return false }
+            if let cutoff, !row.isBusyOrChanged(since: cutoff) { return false }
             return query.isEmpty || row.matches(query)
         }
     }
@@ -66,11 +68,6 @@ struct SessionList: Equatable {
         }
         let needsYou = snapshot.workspaces.flatMap(\.sessions).filter(waits).map { row($0, depth: 0, window: window) }
         return SessionList(needsYou: needsYou, workspaces: workspaces)
-    }
-
-    /// changed keeps the workspace rows whose status changed at or after `cutoff`.
-    func changed(since cutoff: Date) -> SessionList {
-        keeping { $0.changed(since: cutoff) }
     }
 
     /// keeping keeps the workspace rows `keep` accepts, and a parent row for any companion kept, so the companion stays
