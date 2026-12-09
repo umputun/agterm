@@ -18,8 +18,11 @@ paths:
   accent `#b4cdf2`, agterm's status colours unchanged (`--idle` stays `#6d8688`; `--fg4` is text, not status). Newsreader for h1/h2 and the wordmark, Hanken Grotesk for prose and UI, Fragment Mono for code.
   The index page's inline `<style>` owns its tokens (`:root`); docs and commands carry the same values inline.
 - The owner rejected a flattened restyle as bland and primitive. Dark only, never near-black (no ground
-  darker than `#182234`); keep every icon, accent highlight, status dot, window chrome and section label;
+  darker than `#182234`); keep every icon, accent highlight, status dot and window chrome;
   glow and gradients stay subtle, and headline text is solid colour, never a gradient.
+- The landing page has no eyebrow label above a heading and no pill above the H1. A keycap
+  (`<kbd class="key">`) shows only a real default shortcut, checked against `BuiltinAction.defaultChord`;
+  a descriptive symbol is a `.glyph` icon, never a keycap.
 - Browsers cache `style.css` for 4 hours, so a page change that depends on a `style.css` change bumps the
   `?v=` on its `<link>` in every page, or cached visitors get new HTML with old CSS.
 - Hero images must match the fixed `1187 / 696` ratio, about 1.70:1; capture dense dashboards at that
