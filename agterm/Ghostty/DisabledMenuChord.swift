@@ -15,7 +15,8 @@ enum DisabledMenuChord {
     static func consumes(_ event: NSEvent) -> Bool {
         if event.type == .keyUp { return swallowedKeyCodes.remove(event.keyCode) != nil }
         guard event.type == .keyDown else { return false }
-        if event.isARepeat { return swallowedKeyCodes.contains(event.keyCode) }
+        // a menu action can disable its item before the first repeat reaches the pane
+        if event.isARepeat, swallowedKeyCodes.contains(event.keyCode) { return true }
         // a fresh press proves an earlier release went elsewhere
         swallowedKeyCodes.remove(event.keyCode)
         guard let chord = event.menuChord, isDisabledMenuChord?(chord) == true else { return false }
