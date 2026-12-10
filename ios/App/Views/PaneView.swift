@@ -8,6 +8,7 @@ struct PaneView: View {
     let pane: PaneSession
     let sessions: HostSessions
     @State private var keyboard = false
+    @State private var compose = ComposeSlot()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,7 +24,7 @@ struct PaneView: View {
                     .accessibilityIdentifier("pane-reconnecting")
             }
             ZStack {
-                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen,
+                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
                              showKeyboard: { if pane.inputOpen { keyboard = true } },
                              zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
                 .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
@@ -45,6 +46,14 @@ struct PaneView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button { compose.start(pane: pane.pane.identity) } label: {
+                    Image(systemName: "square.and.pencil")
+                }
+                .accessibilityLabel("Compose")
+                .accessibilityIdentifier("pane-compose")
+                .disabled(!pane.inputOpen)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Close", action: close)
                 } label: {
@@ -53,6 +62,11 @@ struct PaneView: View {
                 .accessibilityIdentifier("pane-menu")
             }
         }
+        .sheet(item: $compose.open) { draft in
+            ComposeSheet(draft: Binding(get: { compose.open ?? draft }, set: { compose.open = $0 }), pane: pane)
+        }
+        // the ask's card sits under the sheet, so the sheet gives way and keeps the draft for when compose opens again
+        .onChange(of: pane.ask == nil) { _, clear in if !clear { compose.yield() } }
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
