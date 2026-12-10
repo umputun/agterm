@@ -510,7 +510,7 @@ def parse_note(nid: str, item: object, count: int) -> AgentNote:
         for opt in item["options"]:
             if not isinstance(opt, dict):
                 raise bad("each option must be an object")
-            if extra := sorted(set(opt) - {"label", "description", "recommended"}):
+            if extra := sorted(set(opt) - {"label", "description", "recommended", "checked"}):
                 raise bad(f"unknown option key {extra[0]}")
             label, desc = opt.get("label"), opt.get("description", "")
             if not isinstance(label, str) or not label.strip():
@@ -524,12 +524,18 @@ def parse_note(nid: str, item: object, count: int) -> AgentNote:
                 raise bad("option recommended must be true or false")
             if rec and any(o.get("recommended") for o in options):
                 raise bad("only one option can be recommended")
-            options.append({"label": label, "description": desc, **({"recommended": True} if rec else {})})
+            checked = opt.get("checked", False)
+            if not isinstance(checked, bool):
+                raise bad("option checked must be true or false")
+            options.append({"label": label, "description": desc, **({"recommended": True} if rec else {}),
+                            **({"checked": True} if checked else {})})
     multi = item.get("multi", False)
     if "multi" in item and not options:
         raise bad("multi needs options")
     if not isinstance(multi, bool):
         raise bad("multi must be true or false")
+    if not multi and any(o.get("checked") for o in options):
+        raise bad("checked needs multi")
     return AgentNote(nid, kind, text, span, options, multi)
 
 
