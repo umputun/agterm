@@ -258,6 +258,7 @@ struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
     @State private var repeater: KeyRepeat?
+    @State private var pasteRefused = false
 
     var body: some View {
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
@@ -274,7 +275,7 @@ struct KeyRow: View {
                 .accessibilityIdentifier("key-ctrl")
                 button("⇧tab") { screen.input.key(.shiftTab) }
                 button("paste", system: "doc.on.clipboard") {
-                    if let text = UIPasteboard.general.string { screen.input.paste(text) }
+                    if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
                 }
             }
             GridRow {
@@ -292,10 +293,10 @@ struct KeyRow: View {
         .onAppear { repeater = repeater ?? KeyRepeat(send: { [screen] in screen.input.key($0) }, isOpen: { [screen] in screen.open }) }
         .onDisappear { repeater?.stop() }
         .onChange(of: screen.open) { if !screen.open { repeater?.stop() } }
-        .alert("Not pasted", isPresented: Binding(get: { screen.pasteRefused }, set: { screen.pasteRefused = $0 })) {
+        .alert("Not pasted", isPresented: $pasteRefused) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("The text has line breaks, and the program here did not ask for a paste, so each line would run as typed.")
+            Text(PasteOutcome.refusal)
         }
     }
 

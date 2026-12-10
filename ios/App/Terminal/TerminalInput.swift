@@ -16,8 +16,6 @@ final class TerminalInput {
         didSet { if ctrlLatched != oldValue { latchChanged() } }
     }
     @ObservationIgnored var latchChanged: () -> Void = {}
-    /// refused is told when a paste is not sent, so the view can say why.
-    @ObservationIgnored var refused: () -> Void = {}
     @ObservationIgnored private let terminal: () -> VTerminal?
 
     init(terminal: @escaping () -> VTerminal?) {
@@ -42,13 +40,13 @@ final class TerminalInput {
         send?(bytes)
     }
 
-    func paste(_ text: String) {
-        guard let send, let terminal = terminal() else { return }
-        guard let bytes = terminal.paste(text) else {
-            refused()
-            return
-        }
+    /// paste writes `text` as one paste and answers whether it went out.
+    @discardableResult
+    func paste(_ text: String) -> PasteOutcome {
+        guard let send, let terminal = terminal() else { return .closed }
+        guard let bytes = terminal.paste(text) else { return .refused }
         if !bytes.isEmpty { send(bytes) }
+        return .sent
     }
 
     /// scroll sends a drag of `delta` rows to the program when its modes take it, and answers whether they did; false
@@ -79,4 +77,12 @@ final class TerminalInput {
         if !run.isEmpty { writes.append(Data(run.utf8)) }
         return writes
     }
+}
+
+enum PasteOutcome {
+    case sent
+    case closed
+    case refused
+
+    static let refusal = "The text has line breaks, and the program here did not ask for a paste, so each line would run as typed."
 }

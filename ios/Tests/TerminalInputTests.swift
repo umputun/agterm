@@ -74,7 +74,7 @@ struct TerminalInputTests {
         input.send = nil
 
         input.insert("lost\n")
-        input.paste("lost")
+        #expect(input.paste("lost") == .closed)
         input.send = send
         input.insert("kept")
 
@@ -84,13 +84,27 @@ struct TerminalInputTests {
     @Test func anUnsafePasteSendsNothingAndSaysSo() {
         let writes = Box()
         let input = input(VTerminal(cols: 20, rows: 5), writes)
-        var refusals = 0
-        input.refused = { refusals += 1 }
 
-        input.paste("ls\nrm x")
-
+        #expect(input.paste("ls\nrm x") == .refused)
         #expect(writes.items.isEmpty)
-        #expect(refusals == 1)
+    }
+
+    @Test func linesPastedIntoAProgramThatAskedForAPasteGoOutAsOnePaste() {
+        let writes = Box()
+        let terminal = VTerminal(cols: 20, rows: 5)
+        terminal.feed(Data("\u{1b}[?2004h".utf8))
+        let input = input(terminal, writes)
+
+        #expect(input.paste("one\ntwo") == .sent)
+        #expect(writes.items == ["\u{1b}[200~one\ntwo\u{1b}[201~"])
+    }
+
+    @Test func aPasteOnOneLineIsSent() {
+        let writes = Box()
+        let input = input(VTerminal(cols: 20, rows: 5), writes)
+
+        #expect(input.paste("ls -la") == .sent)
+        #expect(writes.items == ["ls -la"])
     }
 
     @Test func aDragTheProgramTakesGoesOutAsAGestureAndOneItLeavesStaysLocal() {

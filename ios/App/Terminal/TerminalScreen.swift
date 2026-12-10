@@ -9,8 +9,6 @@ final class TerminalScreen {
     private(set) var terminal: VTerminal
     /// open is whether typed input reaches the pane.
     private(set) var open = false
-    /// pasteRefused is set when the last paste had line breaks the program did not ask to take as a paste.
-    var pasteRefused = false
     @ObservationIgnored let input: TerminalInput
     /// redraw is the view's, told after every change to the terminal's contents.
     @ObservationIgnored var redraw: () -> Void = {}
@@ -30,7 +28,6 @@ final class TerminalScreen {
         var current: () -> VTerminal? = { nil }
         input = TerminalInput { current() }
         current = { [weak self] in self?.terminal }
-        input.refused = { [weak self] in self?.pasteRefused = true }
     }
 
     /// reset starts a fresh terminal at the attach's grid, keeping the callbacks.

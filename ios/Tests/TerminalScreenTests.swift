@@ -68,9 +68,7 @@ struct TerminalScreenTests {
         let screen = TerminalScreen()
         screen.openInput(typed: { _ in }, gesture: { _ in })
 
-        screen.input.paste("a\nb")
-
-        #expect(screen.pasteRefused)
+        #expect(screen.input.paste("a\nb") == .refused)
     }
 
     @Test func aDragSentToTheProgramLeavesTheViewportWhereItIs() {

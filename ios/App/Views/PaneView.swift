@@ -8,6 +8,8 @@ struct PaneView: View {
     let pane: PaneSession
     let sessions: HostSessions
     @State private var keyboard = false
+    @State private var compose = ComposeSlot()
+    @State private var copiedPane: UUID?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,7 +25,7 @@ struct PaneView: View {
                     .accessibilityIdentifier("pane-reconnecting")
             }
             ZStack {
-                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen,
+                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
                              showKeyboard: { if pane.inputOpen { keyboard = true } },
                              zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
                 .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
@@ -45,6 +47,17 @@ struct PaneView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    compose.start(pane: pane.pane.identity)
+                    if copiedPane == pane.pane.identity { copiedPane = nil }
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                }
+                .accessibilityLabel("Compose")
+                .accessibilityIdentifier("pane-compose")
+                .disabled(!pane.inputOpen)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Close", action: close)
                 } label: {
@@ -53,6 +66,14 @@ struct PaneView: View {
                 .accessibilityIdentifier("pane-menu")
             }
         }
+        .sheet(item: $compose.open) { draft in
+            // a text update must not reopen a dismissed sheet or reach another pane's draft
+            ComposeSheet(draft: Binding(get: { compose.open ?? draft }, set: { new in
+                if compose.open?.id == draft.id { compose.open?.text = new.text }
+            }), pane: pane)
+        }
+        // a card sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
+        .onChange(of: pane.ask != nil || card != nil) { _, covered in if covered { compose.yield() } }
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
@@ -100,9 +121,10 @@ struct PaneView: View {
         case .takenBack:
             PaneCard(title: "\(pane.name) is in use on the Mac", action: "Take back", close: close) { pane.takeBack() }
         case .gone:
-            PaneCard(title: "\(pane.name) ended on \(pane.host.name)", close: close)
+            PaneCard(title: "\(pane.name) ended on \(pane.host.name)", action: draftCopy, close: close, run: copyDraft)
         case .needsUpdate:
-            PaneCard(title: "Update agterm on \(pane.host.name) to use this session from the phone", close: close)
+            PaneCard(title: "Update agterm on \(pane.host.name) to use this session from the phone", action: draftCopy, close: close,
+                     run: copyDraft)
         case .unknown:
             PaneCard(title: "Could not tell whether \(pane.name) is still running", action: "Retry", close: close) { pane.retry() }
         case .failed(let reason):
@@ -110,6 +132,18 @@ struct PaneView: View {
         default:
             nil
         }
+    }
+
+    // a pane that cannot come back never reopens compose, so its card is the only way to the draft set aside for it
+    private var draftCopy: String? {
+        guard let draft = compose.saved(for: pane.pane.identity) else { return nil }
+        return copiedPane == draft.pane ? "Copied" : "Copy draft"
+    }
+
+    private func copyDraft() {
+        guard let draft = compose.saved(for: pane.pane.identity) else { return }
+        UIPasteboard.general.string = draft.text
+        copiedPane = draft.pane
     }
 
     private func close() {
