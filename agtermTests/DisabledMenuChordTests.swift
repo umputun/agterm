@@ -5,11 +5,12 @@ import agtermCore
 
 @MainActor
 final class DisabledMenuChordTests: XCTestCase {
-    private static let rightBracket: UInt16 = 30
-    private static let leftBracket: UInt16 = 33
+    private static let f5Key: UInt16 = 96
+    private static let f6Key: UInt16 = 97
     private static let aKey: UInt16 = 0
     private static let forward = Chord(mods: [.command], key: "]")
-    private static let back = Chord(mods: [.command], key: "[")
+    private static let commandF5 = Chord(mods: [.command], key: "f5")
+    private static let commandF6 = Chord(mods: [.command], key: "f6")
 
     private var priorUsesUserKeyEquivalents = true
 
@@ -18,7 +19,7 @@ final class DisabledMenuChordTests: XCTestCase {
         try await super.setUp()
         priorUsesUserKeyEquivalents = NSMenuItem.usesUserKeyEquivalents
         NSMenuItem.usesUserKeyEquivalents = false
-        DisabledMenuChord.isDisabledMenuChord = { $0 == Self.forward || $0 == Self.back }
+        DisabledMenuChord.isDisabledMenuChord = { $0 == Self.commandF5 || $0 == Self.commandF6 }
     }
 
     override func tearDown() async throws {
@@ -34,12 +35,12 @@ final class DisabledMenuChordTests: XCTestCase {
                                        charactersIgnoringModifiers: characters, isARepeat: repeating, keyCode: code))
     }
 
-    private func forward(_ type: NSEvent.EventType, repeating: Bool = false) throws -> NSEvent {
-        try key(type, code: Self.rightBracket, characters: "]", repeating: repeating)
+    private func f5(_ type: NSEvent.EventType, repeating: Bool = false) throws -> NSEvent {
+        try key(type, code: Self.f5Key, characters: "\u{F708}", repeating: repeating, flags: [.command, .function])
     }
 
-    private func back(_ type: NSEvent.EventType) throws -> NSEvent {
-        try key(type, code: Self.leftBracket, characters: "[")
+    private func f6(_ type: NSEvent.EventType) throws -> NSEvent {
+        try key(type, code: Self.f6Key, characters: "\u{F709}", flags: [.command, .function])
     }
 
     private func menuBar(_ key: String, mods: NSEvent.ModifierFlags = .command, enabled: Bool,
@@ -58,25 +59,25 @@ final class DisabledMenuChordTests: XCTestCase {
     }
 
     func testADisabledMenuChordIsSwallowedUntilReleased() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyDown)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyDown, repeating: true)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyUp)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyUp)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyUp)))
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
     }
 
     func testOverlappingSwallowedKeysEachKeepTheirRelease() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyDown)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try back(.keyDown)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try back(.keyUp)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyDown, repeating: true)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyUp)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f6(.keyDown)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f6(.keyUp)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyUp)))
     }
 
     func testAFreshPressIsJudgedAfreshAfterAReleaseWentElsewhere() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyDown)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
         DisabledMenuChord.isDisabledMenuChord = { _ in false }
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyDown)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyUp)))
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyDown)))
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
     }
 
     func testTypingReachesTheProgram() throws {
@@ -86,8 +87,8 @@ final class DisabledMenuChordTests: XCTestCase {
 
     func testNothingIsSwallowedBeforeTheAppInstallsTheLookup() throws {
         DisabledMenuChord.reset()
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyDown)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyUp)))
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyDown)))
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
     }
 
     func testSwallowsOnlyABuiltinChordWhoseMenuItemIsDisabled() {
@@ -129,9 +130,17 @@ final class DisabledMenuChordTests: XCTestCase {
     }
 
     func testAFreshPressElsewhereDropsOwnership() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try forward(.keyDown)))
-        DisabledMenuChord.forget(Self.rightBracket)
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyDown, repeating: true)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try forward(.keyUp)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
+        DisabledMenuChord.forget(Self.f5Key)
+        DisabledMenuChord.isDisabledMenuChord = { _ in false }
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
+        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
+    }
+
+    // regression: holding cmd+] at the last forward step let the repeats clear the destination's status
+    func testARepeatWhosePressRanTheItemIsSwallowedOnceTheItemIsDisabled() throws {
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
+        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyUp)))
     }
 }
