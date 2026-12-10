@@ -4,8 +4,8 @@
 `annotate.py replies` hands the path to plannotator-tui, which reads the transcript fresh when the
 chord fires. The path stays useful as the agent adds replies to the transcript.
 
-The file is keyed by session AND pane because a split session shares one session id while running an
-agent in each pane.
+Claude's Stop hook writes by session ID and pane role after each turn. Codex's SessionStart hook
+writes by stable pane ID on the conversation's first turn.
 
 A hook that raises shows an error in the session, so every failure here is swallowed.
 """
@@ -42,7 +42,7 @@ def main(codex=False) -> int:
 
     try:
         payload = json.load(sys.stdin)
-    except Exception:  # noqa: BLE001 - a Stop hook must never fail a turn, whatever arrives on stdin
+    except Exception:  # noqa: BLE001 - the hook must never fail a turn, whatever arrives on stdin
         return 0
     if not isinstance(payload, dict):
         return 0

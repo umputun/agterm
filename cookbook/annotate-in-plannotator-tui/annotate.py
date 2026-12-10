@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Annotate a pane's output or Claude's newest reply in plannotator-tui, then hand the notes back.
+"""Annotate pane output or a Claude Code or Codex reply in plannotator-tui, then hand the notes back.
 
 Bound to two chords in ~/.config/agterm/keymap.conf:
 
     annotate.py pane      the selection when there is one, else the pane's last LINES lines
-    annotate.py replies   Claude's newest reply in this pane; `p` in the viewer picks an older one
+    annotate.py replies   the newest agent reply in this pane; `p` picks an older one
 
 Scrolling back, selecting old output and pressing the pane chord is how anything far up the
 scrollback gets annotated: the selection is reviewed exactly as made.
@@ -15,11 +15,11 @@ So this starts the viewer's pane entrypoint (`plannotator-tui herdr pane`) in a 
 overlay with HERDR_BIN_PATH pointing at plannotator-host.py beside this file, which answers those
 calls for agterm. The viewer's Send (`E`, or `S` to send and close) lands in the host script's
 outbox, and once the overlay closes this script pastes the last send into the pane the chord came
-from. Pane notes arrive unsent, so they can be edited first; reply notes are submitted, but only
-while Claude still runs in that pane.
+from. Pane notes arrive unsent. With SUBMIT enabled, reply notes are submitted while Claude
+still runs there or the Codex transcript on record still matches.
 
 A session attached from another Mac (`zmx attach`, File > Attach Remote...) runs its programs on
-that Mac, so Claude's transcript, the Stop hook's record of it and Claude itself are all there. For
+that Mac, so the agent, its transcript and its hook's record are all there. For
 such a pane the replies chord runs the viewer on the other Mac over ssh, inside the overlay here,
 and this script asks its copy there three things through the modes below. The recipe must be
 installed on both Macs at the same path under the home directory (or AGTERM_ANNOTATE_REMOTE names
@@ -27,10 +27,10 @@ the path there):
 
     annotate.py locate DAEMON                which session, pane and window run that zmx daemon, as JSON
     annotate.py serve SESSION PANE WINDOW    the viewer for that pane's newest reply, on this terminal
-    annotate.py take SESSION PANE WINDOW     the last send of that viewer, and whether Claude runs there
+    annotate.py take SESSION PANE WINDOW     the last send and the reply destination's state
 
-WINDOW is the window's id, or "-" when unknown. Whether reply notes are submitted is still this
-Mac's SUBMIT setting; the far side only says whether Claude still runs in the pane.
+WINDOW is the window's id, or "-" when unknown. The Mac that opens the overlay uses its own
+SUBMIT setting and the other Mac's report of Claude's foreground or Codex's recorded transcript.
 
 Runs as an agterm custom command: the runner exports AGT_SESSION_ID, AGT_PANE, AGT_SELECTION,
 AGT_SESSION_HOST and AGT_SOCKET, keeps stdout on /dev/null and starts it with the app's PATH, so
@@ -62,10 +62,11 @@ OVERLAY_TINT = "#3a2c1e"
 # `session paste` returns once agterm has run the paste, while the agent is still reading the
 # bytes; a Return sent at once can submit half of a long paste.
 SETTLE_SECONDS = 0.4
-# Reply notes are submitted only when an argv element of the pane's foreground matches this, the
+# Claude reply notes are submitted only when an argv element of the pane's foreground matches this, the
 # same test agent-reset uses. Anything else, a shell left after Claude exited included, gets them
 # pasted unsent. Override it for a wrapper launcher, e.g. CLAUDE_FG_MATCH='(^|/)(claude|mywrapper)$'.
 CLAUDE_FG_MATCH = re.compile(os.environ.get("CLAUDE_FG_MATCH") or r"(^|/)claude$")
+INTERPRETER_RE = re.compile(r"node|bun|deno|python[0-9.]*|ruby|perl|sh|bash|zsh")
 
 HERE = Path(os.path.realpath(__file__)).parent
 HOST = HERE / "plannotator-host.py"
@@ -196,11 +197,16 @@ def runs_claude(foreground):
 
 
 def reply_host(foreground):
-    return "codex" if foreground and os.path.basename(foreground[0]) == "codex" else "claude"
+    if not foreground:
+        return "claude"
+    name = os.path.basename(foreground[0])
+    if INTERPRETER_RE.fullmatch(name) and len(foreground) > 1 and not foreground[1].startswith("-"):
+        name = os.path.basename(foreground[1])
+    return "codex" if name == "codex" else "claude"
 
 
 def recorded_codex(foreground):
-    """The resume wrapper clears its registration marker from Codex's child shells."""
+    """Whether Codex has the resume launcher's child-shell environment override."""
     return reply_host(foreground) == "codex" and any(
         arg.startswith("shell_environment_policy.set.CODEX_AGTERM_TAB=") for arg in foreground
     )
@@ -436,10 +442,7 @@ def serve(session, pane, window):
 
 
 def take(session, pane, window):
-    """Run on the Mac a session runs on: the viewer's last send and which agent still runs there.
-
-    The chord's Mac uses its own SUBMIT setting and can check whether Codex still shows the same thread.
-    """
+    """Return the last send, whether Claude still runs, and the Codex transcript on record."""
     agt = checked(session, pane, window)
     outbox = remote_room(session, pane) / "outbox.jsonl"
     notes, sends = last_send(outbox)
@@ -532,20 +535,17 @@ def review(agt, mode, room):
             "PLANNOTATOR_TUI_TERMINAL_PANE": label,
             "PLANNOTATOR_TUI_TERMINAL_LINES": str(LINES),
         })
-    elif remote:
-        if not remote.transcript:
-            log(f"no transcript on record for this pane on {host}")
-            agt.notify(f"This pane has no {name} transcript on record on {host} yet.")
-            return 0
     else:
-        transcript = transcript_for(agt, foreground)
+        transcript = remote.transcript if remote else transcript_for(agt, foreground)
         if not transcript:
-            log("no transcript on record for this pane")
-            hint = ("Start Codex through the wrapper with the annotation hook installed."
+            where = f" on {host}" if remote else ""
+            log(f"no transcript on record for this pane{where}")
+            hint = ("Run plain codex through the launcher with the annotation hook installed, then finish a turn."
                     if agent == "codex" else "It registers when Claude finishes a reply.")
-            agt.notify(f"This pane has no {name} transcript on record yet. {hint}")
+            agt.notify(f"This pane has no {name} transcript on record{where} yet. {hint}")
             return 0
-        env.update(replies_env(transcript, agent))
+        if not remote:
+            env.update(replies_env(transcript, agent))
 
     if mode == "replies" and remote:
         command = remote.viewer_command()

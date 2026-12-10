@@ -112,11 +112,28 @@ class CodexReplies(unittest.TestCase):
         self.assertIn(f"PLANNOTATOR_TUI_SESSION={split}", self.overlay)
         self.deliver.assert_called_once_with(self.agt, "my notes", True, stable=True)
 
+    def test_node_wrapped_codex_opens_its_transcript_and_submits_notes(self):
+        codex = self.transcript("codex")
+        self.register(codex)
+        self.hook(str(self.transcript("claude")), AGTERM_SESSION_ID=self.agt.sid)
+        self.agt.foreground.return_value = ["/opt/bin/node", *self.agt.foreground.return_value]
+        self.assertEqual(self.review(), 0)
+        self.assertIn("PLANNOTATOR_TUI_HOST=codex", self.overlay)
+        self.assertIn(f"PLANNOTATOR_TUI_SESSION={codex}", self.overlay)
+        self.deliver.assert_called_once_with(self.agt, "my notes", True, stable=True)
+
+    def test_codex_as_an_argument_does_not_select_the_codex_reader(self):
+        for foreground in (["node", "/opt/bin/claude", "codex"],
+                           ["node", "--require=/opt/bin/codex"], ["vim", "/opt/bin/codex"], ["node"]):
+            with self.subTest(foreground=foreground):
+                self.assertEqual(self.annotate.reply_host(foreground), "claude")
+
     def test_missing_codex_mapping_does_not_open_an_old_claude_reply(self):
         self.hook(str(self.transcript("claude")), AGTERM_SESSION_ID=self.agt.sid)
         self.assertEqual(self.review(), 0)
         self.agt.run.assert_not_called()
-        self.assertIn("Codex", self.agt.notify.call_args.args[0])
+        self.assertIn("Run plain codex", self.agt.notify.call_args.args[0])
+        self.assertIn("finish a turn", self.agt.notify.call_args.args[0])
 
     def test_nested_or_transcriptless_codex_cannot_replace_the_live_record(self):
         main = self.transcript("main")
