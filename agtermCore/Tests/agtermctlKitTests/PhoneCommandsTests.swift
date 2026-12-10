@@ -421,6 +421,48 @@ struct PhoneCommandsTests {
                                           "its key is still in \(file.path) on a line agterm did not write, so it can still log in"])
     }
 
+    @Test func pairChecksThePolicyOfTheNamedSshdAndConfig() throws {
+        let program = keys.appendingPathComponent("sshd").path
+        let config = keys.appendingPathComponent("sshd_config").path
+        FileManager.default.createFile(atPath: program, contents: Data(), attributes: [.posixPermissions: 0o755])
+        FileManager.default.createFile(atPath: config, contents: Data())
+        let custom = identity(forceCommand: "/usr/libexec/sftp-server")
+        let system = identity()
+        let queried = Locked([String]())
+        let host = HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
+            guard argv[0].hasSuffix("sshd") else { return system.run(argv) }
+            queried.withLock { $0.append(argv.prefix(3).joined(separator: " ")) }
+            return argv[0] == program ? custom.run(["sshd"] + argv.dropFirst(3)) : system.run(argv)
+        }
+        let forced = refusal { _ = try pair(["--sshd", program, "--sshd-config", config], identity: host) { _ in } }
+        #expect(forced == "no pairing code: sshd runs ForceCommand /usr/libexec/sftp-server for me, which would replace the pairing login's own command")
+        #expect(!queried.withLock { $0 }.isEmpty)
+        #expect(queried.withLock { $0 }.allSatisfy { $0 == "\(program) -f \(config)" })
+    }
+
+    @Test func pairWithOnlyAConfigChecksThatConfigThroughTheDefaultSshd() throws {
+        let config = keys.appendingPathComponent("sshd_config").path
+        FileManager.default.createFile(atPath: config, contents: Data())
+        let custom = identity(forceCommand: "/usr/libexec/sftp-server")
+        let system = identity()
+        let queried = Locked([String]())
+        let host = HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
+            guard argv[0].hasSuffix("sshd") else { return system.run(argv) }
+            queried.withLock { $0.append(argv.prefix(3).joined(separator: " ")) }
+            return argv.dropFirst().first == "-f" ? custom.run(["sshd"] + argv.dropFirst(3)) : system.run(argv)
+        }
+        let forced = refusal { _ = try pair(["--sshd-config", config], identity: host) { _ in } }
+        #expect(forced == "no pairing code: sshd runs ForceCommand /usr/libexec/sftp-server for me, which would replace the pairing login's own command")
+        #expect(!queried.withLock { $0 }.isEmpty)
+        #expect(queried.withLock { $0 }.allSatisfy { $0 == "sshd -f \(config)" })
+    }
+
+    @Test(arguments: [["--sshd", "sshd"], ["--sshd", "/nonexistent/sshd"], ["--sshd-config", "sshd_config"],
+                      ["--sshd-config", "/nonexistent/sshd_config"]])
+    func pairRefusesARelativeOrMissingSshdOrConfig(_ arguments: [String]) {
+        #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
+    }
+
     @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"]])
     func pairRefusesABadPortAddressOrExtraArguments(_ arguments: [String]) {
         #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }

@@ -3039,7 +3039,7 @@ same four ssh options, the same installer-owned execution settings and the same 
 own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
-- `phone pair [--address HOST] [--port PORT] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
+- `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
   it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y`; any
   other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
   defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
@@ -3050,7 +3050,11 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
   OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
-  the code's command and refuse it tunnels. A phone that already lists the host leaves the code unused; one that
+  the code's command and refuse it tunnels. For an ssh server other than the system one (Homebrew's OpenSSH, Remote
+  Login off), `--sshd` names its program by absolute path and `--sshd-config` the config it runs with, by default that
+  server's own; every check reads that config, so it must be the one the server runs, with no `-o` overriding it, and `--port` is needed when the
+  port comes from `-p` or a `ListenAddress`. Settings ▸ Phones keeps its own choice (Use a non-standard ssh server), which the command does
+  not read. A phone that already lists the host leaves the code unused; one that
   removed the host while this host kept its key pairs again with the same entry, and the code ends.
 - `phone list [--json]` lists the entries agterm wrote: name, paired date, id; `--json` adds `push`, true while the
   phone has given this host a registration for alerts.

@@ -256,6 +256,59 @@ final class SettingsUITests: XCTestCase {
                       "the default 'Off' should remove macIdleMinutes from settings.json")
     }
 
+    func testPhonesNonStandardSshdPersistsBlocksAddPhoneUntilValidAndTheTabFits() throws {
+        let toggle = settingsControl(tab: "Phones", control: "settings-phones-sshd-enabled")
+        toggle.click()
+        let server = { self.settingsObject()?["pairingSshd"] as? [String: Any] }
+        XCTAssertTrue(poll { server()?["enabled"] as? Bool == true }, "the toggle should persist pairingSshd.enabled")
+        let problem = app.staticTexts["settings-phones-sshd-problem"].firstMatch
+        let add = app.buttons["settings-phones-add"].firstMatch
+        let problemText = { problem.exists ? problem.value as? String : nil }
+        XCTAssertTrue(poll { problemText() == "choose the sshd program" }, "an unset program should be reported")
+        XCTAssertFalse(add.isEnabled, "Add Phone should wait for a usable sshd")
+
+        app.terminate()
+        let seeded = #"{ "pairingSshd": { "enabled": true, "program": "/usr/sbin/sshd" } }"#
+        try Data(seeded.utf8).write(to: stateDir.appendingPathComponent("settings.json"))
+        app.launchForUITest()
+        XCTAssertTrue(app.staticTexts["session-row"].firstMatch.waitForHittable(timeout: 20), "seeded session should be hittable")
+        let toggleAgain = settingsControl(tab: "Phones", control: "settings-phones-sshd-enabled")
+        XCTAssertTrue(poll { add.isEnabled && !problem.exists }, "an executable program should allow Add Phone")
+
+        let port = app.textFields["settings-phones-sshd-port"].firstMatch
+        port.click()
+        port.typeKey("x", modifierFlags: [])
+        XCTAssertTrue(poll { server()?["port"] as? String == "x" }, "malformed port text should persist as typed")
+        XCTAssertTrue(poll { problemText() == "the port must be 1 to 65535" }, "a malformed port should be reported")
+        XCTAssertFalse(add.isEnabled, "Add Phone should wait for a valid port")
+        port.typeKey("a", modifierFlags: .command)
+        port.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(poll { server()?["port"] as? String == "" }, "clearing the port should persist an empty override")
+        XCTAssertTrue(poll { add.isEnabled && !problem.exists }, "an empty port should take the config's")
+        port.typeKey("2", modifierFlags: [])
+        let unanswered = app.staticTexts["settings-phones-sshd-unanswered"].firstMatch
+        XCTAssertTrue(poll { (unanswered.exists ? unanswered.value as? String : nil)?.hasSuffix(" port 2.") == true },
+                      "a port nothing answers on should be reported beside the fields")
+        for key in ["2", "2", "2"] { port.typeKey(key, modifierFlags: []) }
+        XCTAssertTrue(poll { server()?["port"] as? String == "2222" }, "the report should leave the port field focused")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "settings-phones-remote-login").firstMatch.exists,
+                       "the Remote Login banner should stay away from a non-standard server")
+
+        let picker = app.descendants(matching: .any).matching(identifier: "settings-phones-idle").firstMatch
+        let window = app.windows.containing(.any, identifier: "settings-phones-idle").firstMatch
+        XCTAssertLessThanOrEqual(picker.frame.maxY, window.frame.maxY, "the inactivity timer should stay on screen")
+        let before = picker.frame.minY
+        picker.scroll(byDeltaX: 0, deltaY: -80)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(picker.frame.minY, before, accuracy: 0.5, "the Phones tab should not scroll with the sshd fields shown")
+        try window.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "settings-phones-sshd.png"))
+
+        toggleAgain.click()
+        XCTAssertTrue(poll { server()?["enabled"] as? Bool == false && server()?["program"] as? String == "/usr/sbin/sshd" },
+                      "turning it off should keep the fields and clear enabled")
+        XCTAssertTrue(poll { !port.exists && add.isEnabled }, "turning it off should hide the fields and keep Add Phone on")
+    }
+
     func testDockBouncePickerPersists() throws {
         let picker = settingsControl(tab: "Notifications", control: "settings-dock-bounce")
 
