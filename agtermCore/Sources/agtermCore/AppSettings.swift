@@ -558,7 +558,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// macIdleMinutes is how long without keyboard or mouse input this Mac counts as away for the phone, nil for no
     /// inactivity timer; read it through `effectiveMacIdleMinutes`.
     public var macIdleMinutes: Int?
-    /// pairingSshd is the non-standard ssh server Add Phone pairs through, nil for the system sshd.
+    /// pairingSshd is the non-standard ssh server Add Phone pairs through, nil for the system sshd; read it through
+    /// `resolved`, since a disabled entry keeps its fields.
     public var pairingSshd: PairingSshd?
 
     public init(fontFamily: String? = nil, fontSize: Double? = nil, theme: String? = nil,
@@ -590,8 +591,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 autoHideSidebarInactiveWindows: Bool? = nil, flaggedViewLayout: String? = nil,
                 linkOpenMode: String? = nil, terminalInputSource: String? = nil,
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
-                sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil) {
+                sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil,
+                pairingSshd: PairingSshd? = nil) {
         self.macIdleMinutes = macIdleMinutes
+        self.pairingSshd = pairingSshd
         self.inputSourceMode = inputSourceMode
         self.sessionInfoDisplay = sessionInfoDisplay
         self.sidebarDensity = sidebarDensity

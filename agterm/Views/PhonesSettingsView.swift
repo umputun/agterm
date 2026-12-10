@@ -256,10 +256,8 @@ struct PhonesSettingsView: View {
             }
             .accessibilityIdentifier("settings-phones-sshd-enabled")
             if server.enabled {
-                pathRow("Program", field: \.program, unset: "Not set", in: "/opt/homebrew/sbin",
-                        help: "The sshd that serves the port phones dial")
-                pathRow("Config", field: \.config, unset: "sshd's own", in: "/opt/homebrew/etc/ssh",
-                        help: "The config file that sshd runs with, if it is started with -f")
+                pathRow(.program)
+                pathRow(.config)
                 TextField(text: serverField(\.port), prompt: Text("from config")) {
                     Text("Port").help("The port phones dial, when sshd takes it from -p or a ListenAddress")
                 }
@@ -290,37 +288,64 @@ struct PhonesSettingsView: View {
         Binding(get: { server[keyPath: field] }, set: { model.setPairingSshd(field: field, to: $0) })
     }
 
-    private func pathRow(_ label: String, field: WritableKeyPath<PairingSshd, String>, unset: String, in directory: String,
-                         help: String) -> some View {
-        let path = server[keyPath: field]
+    private struct PathField {
+        static var program: PathField {
+            PathField(label: "Program", field: \.program, unset: "Not set", reset: "Clear", directory: "/opt/homebrew/sbin",
+                      help: "The sshd that serves the port phones dial")
+        }
+        static var config: PathField {
+            PathField(label: "Config", field: \.config, unset: "sshd's own", reset: "Use Default", directory: "/opt/homebrew/etc/ssh",
+                      help: "The config file that sshd runs with, if it is started with -f")
+        }
+
+        let label: String
+        let field: WritableKeyPath<PairingSshd, String>
+        let unset: String
+        let reset: String
+        let directory: String
+        let help: String
+    }
+
+    private func pathRow(_ row: PathField) -> some View {
+        let path = server[keyPath: row.field]
+        let id = "settings-phones-sshd-\(row.label.lowercased())"
         return LabeledContent {
             HStack {
-                Text(path.isEmpty ? unset : path)
+                Text(path.isEmpty ? row.unset : path)
                     .font(.system(size: 12).monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                     .foregroundStyle(path.isEmpty ? .secondary : .primary)
-                    .accessibilityIdentifier("settings-phones-sshd-\(label.lowercased())")
-                Button("Clear") { model.setPairingSshd(field: field, to: "") }.disabled(path.isEmpty)
-                Button("Choose…") { chooseFile(for: field, in: directory) }
+                    .accessibilityIdentifier(id)
+                Button("Choose…") { chooseFile(for: row) }
+                if !path.isEmpty {
+                    Button(row.reset) { model.setPairingSshd(field: row.field, to: "") }
+                        .accessibilityIdentifier("\(id)-reset")
+                }
             }
         } label: {
-            Text(label).help(help)
+            Text(row.label).help(row.help)
         }
     }
 
-    private func chooseFile(for field: WritableKeyPath<PairingSshd, String>, in directory: String) {
+    private func chooseFile(for row: PathField) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        let current = server[keyPath: field]
-        panel.directoryURL = URL(fileURLWithPath: current.isEmpty ? directory : (current as NSString).deletingLastPathComponent)
+        let current = server[keyPath: row.field]
+        panel.directoryURL = URL(fileURLWithPath: current.isEmpty ? row.directory : (current as NSString).deletingLastPathComponent)
         panel.prompt = "Choose"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.setPairingSshd(field: field, to: url.path)
+        guard url.path != current else {
+            // an equal value saves nothing new, so the tab's task does not rerun, and the file may have been repaired since
+            settings.select(server)
+            Task { await settings.refresh() }
+            return
+        }
+        model.setPairingSshd(field: row.field, to: url.path)
     }
 
     private var idleMinutes: Binding<Int?> {

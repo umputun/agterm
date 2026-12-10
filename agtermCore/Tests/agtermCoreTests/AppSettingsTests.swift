@@ -425,8 +425,7 @@ struct AppSettingsTests {
 
     @Test func pairingSshdIsAbsentByDefaultAndRoundTripsAsEntered() throws {
         #expect(!String(decoding: try JSONEncoder().encode(AppSettings()), as: UTF8.self).contains("pairingSshd"))
-        var settings = AppSettings()
-        settings.pairingSshd = PairingSshd(enabled: true, program: "/opt/homebrew/sbin/sshd", config: "", port: "22x")
+        let settings = AppSettings(pairingSshd: PairingSshd(enabled: true, program: "/opt/homebrew/sbin/sshd", config: "", port: "22x"))
         let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(decoded.pairingSshd == settings.pairingSshd)
         let partial = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"pairingSshd":{"enabled":true},"macIdleMinutes":5}"#.utf8))

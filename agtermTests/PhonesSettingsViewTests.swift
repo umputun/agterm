@@ -210,6 +210,40 @@ struct PhonesSettingsViewTests {
         #expect(settings.pairing() == nil)
     }
 
+    @Test func addPhoneChecksThePolicyOfTheChosenConfig() async throws {
+        let program = root.appendingPathComponent("sshd").path
+        let config = root.appendingPathComponent("sshd_config").path
+        FileManager.default.createFile(atPath: program, contents: Data(), attributes: [.posixPermissions: 0o755])
+        FileManager.default.createFile(atPath: config, contents: Data())
+        let queried = ScanLog()
+        let identity = HostIdentity(user: "me", home: root.appendingPathComponent("home").path,
+                                    keyDirectory: root.appendingPathComponent("keys").path) { argv in
+            switch argv[0] {
+            case program:
+                queried.add(argv.prefix(3).joined(separator: " "))
+                let forced = argv.prefix(3) == [program, "-f", config] ? "forcecommand /usr/libexec/sftp-server\n" : ""
+                return .init(status: 0, stdout: Data("port 2200\nauthorizedkeysfile .ssh/authorized_keys\npermittunnel no\n\(forced)".utf8))
+            case "ssh-keyscan": return .init(status: 0, stdout: Data("host \(Self.hostKey)\n".utf8))
+            case "ssh-keygen": return .init(status: 0, stdout: Data("256 SHA256:hostfp root@host (ED25519)\n".utf8))
+            default: return nil
+            }
+        }
+        let settings = PhonesSettings(store: AuthorizedPhones(file: file), identity: identity, redeemer: "/opt/agterm/agtermctl",
+                                      invites: LiveInvites())
+        settings.select(PairingSshd(enabled: true, program: program, config: config))
+        let model = AddPhoneModel(settings: settings, identity: try #require(settings.pairing()).identity, poll: .milliseconds(10))
+
+        await model.show(address: "mac.local", port: 2200)
+
+        guard case .refused(let reason) = model.step else {
+            Issue.record("expected a refusal, got \(model.step)")
+            return
+        }
+        #expect(reason.contains("ForceCommand /usr/libexec/sftp-server"))
+        #expect(!queried.lines.isEmpty)
+        #expect(queried.lines.allSatisfy { $0 == "\(program) -f \(config)" })
+    }
+
     @Test func addPhoneRefusesAProgramThatWentAwayAfterTheTabChecked() async throws {
         let program = root.appendingPathComponent("sshd").path
         FileManager.default.createFile(atPath: program, contents: Data(), attributes: [.posixPermissions: 0o755])

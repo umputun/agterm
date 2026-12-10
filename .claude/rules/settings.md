@@ -365,7 +365,7 @@ paths:
   kept awake never sleeps its display. `ControlServer.macInUse` reads it on every check, so no mirror exists; it
   decides phone alert deferral and hold admission alike. Deliberate control exemption, like `newSessionDirectory`: no
   command sets or reads it.
-- `pairingSshd` is the Phones tab's non-standard ssh server choice (`PairingSshd`), nil for the system sshd; it stores
+- `pairingSshd` is the Phones tab's non-standard ssh server choice (`PairingSshd`), nil or disabled for the system sshd; it stores
   the fields as entered and `resolved` validates them, so an invalid entry shows its problem and disables Add Phone.
   `PhonesSettings.select` takes each save through the tab's `.task(id:)`, validates it at once and drops any probe
   still running; the probe follows once the edit settles (400 ms), so typing a port dials none of its prefixes.
