@@ -25,7 +25,7 @@ struct ComposeDraft: Identifiable {
     }
 }
 
-/// ComposeSlot is the sheet's draft and, per pane, the drafts an ask set aside until compose opens on that pane again.
+/// ComposeSlot is the sheet's draft and, per pane, the drafts a card set aside until compose opens on that pane again.
 struct ComposeSlot {
     var open: ComposeDraft?
     private(set) var setAside: [UUID: ComposeDraft] = [:]

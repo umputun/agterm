@@ -63,10 +63,13 @@ struct PaneView: View {
             }
         }
         .sheet(item: $compose.open) { draft in
-            ComposeSheet(draft: Binding(get: { compose.open ?? draft }, set: { compose.open = $0 }), pane: pane)
+            // a text update must not reopen a dismissed sheet or reach another pane's draft
+            ComposeSheet(draft: Binding(get: { compose.open ?? draft }, set: { new in
+                if compose.open?.id == draft.id { compose.open?.text = new.text }
+            }), pane: pane)
         }
-        // the ask's card sits under the sheet, so the sheet gives way and keeps the draft for when compose opens again
-        .onChange(of: pane.ask == nil) { _, clear in if !clear { compose.yield() } }
+        // a card sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
+        .onChange(of: pane.ask != nil || card != nil) { _, covered in if covered { compose.yield() } }
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
