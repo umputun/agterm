@@ -467,7 +467,8 @@ class TestNotes(unittest.TestCase):
             {"kind": "question", "text": "cache where?", "lines": "2-3",
              "options": [{"label": "sqlite", "description": "survives restarts", "recommended": True},
                          {"label": "memory", "recommended": False}]},
-            {"kind": "question", "text": "which?", "lines": "1", "options": [{"label": "a"}, {"label": "b"}], "multi": True},
+            {"kind": "question", "text": "which?", "lines": "1", "options": [{"label": "a", "checked": True}, {"label": "b", "checked": False}],
+             "multi": True},
             {"kind": "remark", "text": "not sure about 5s", "lines": "4"},
             {"kind": "change", "text": "dropped task 4", "lines": None},
             {"kind": "question", "text": "split it?", "lines": "1-4"},
@@ -480,6 +481,7 @@ class TestNotes(unittest.TestCase):
             self.assertEqual(got[0], webrev.AgentNote("A1", "question", "cache where?", [2, 3], [
                 {"label": "sqlite", "description": "survives restarts", "recommended": True}, {"label": "memory", "description": ""}]))
             self.assertEqual((got[1].lines, got[1].multi), ([1, 1], True))
+            self.assertEqual(got[1].options, [{"label": "a", "description": "", "checked": True}, {"label": "b", "description": ""}])
             self.assertEqual((got[2].kind, got[2].lines, got[2].options, got[2].multi), ("remark", [4, 4], [], False))
             self.assertEqual((got[3].kind, got[3].lines), ("change", []))
             for src in ("a\nb\nc\nd\n", "a\nb\nc\nd"):
@@ -524,6 +526,8 @@ class TestNotes(unittest.TestCase):
             (json.dumps([{**q, "options": [{"label": "a", "recommended": "yes"}]}]), "A1: option recommended must be true or false"),
             (json.dumps([{**q, "options": [{"label": "a", "recommended": True}, {"label": "b", "recommended": True}]}]),
              "A1: only one option can be recommended"),
+            (json.dumps([{**q, "options": [{"label": "a", "checked": 1}], "multi": True}]), "A1: option checked must be true or false"),
+            (json.dumps([{**q, "options": [{"label": "a", "checked": True}]}]), "A1: checked needs multi"),
         ]
         with tempfile.TemporaryDirectory() as d:
             doc = Path(d) / "a.md"

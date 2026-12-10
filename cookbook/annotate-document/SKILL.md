@@ -133,7 +133,7 @@ The file is a non-empty JSON array; each note has only these keys:
 | `kind` | `question` (must be answered before the page submits, unless the user saved a file note), `remark` or `change` (an optional reply) |
 | `text` | non-blank; shown as plain text |
 | `lines` | required: `"N"` or `"N-M"` in the document, or `null` for the whole file |
-| `options` | questions only, non-empty: objects with `label` (non-blank, distinct), optional `description`, and optional `recommended: true` on at most one |
+| `options` | questions only, non-empty: objects with `label` (non-blank, distinct), optional `description`, optional `recommended: true` on at most one, and optional `checked: true` (with `multi` only) to preselect it |
 | `multi` | `true` or `false`, only with `options`: checkboxes instead of radio buttons |
 
 ```json
@@ -149,8 +149,10 @@ line when no block covers that line. Color marks the kind (question red, remark 
 question takes one of its choices or the user's own answer (with `multi`, any choices plus an answer, a "none
 of these" box the page adds itself, so never list one as an option, and a "select all" link that toggles every
 option); a remark or a change takes an optional reply; the user's own notes work as usual around the cards.
-Mark the agent's pick with `recommended`, list it first and give the reason in its description: the page tags
-it and preselects nothing.
+Mark the agent's pick with `recommended`, list it first and give the reason in its description: `recommended`
+only adds a tag and ticks nothing. A `checked` option starts ticked on a first load, which makes it the answer if
+the user submits without touching the card; a box he cleared stays cleared over a reload only while the page keeps
+its storage, so a reload after taking the lead back ticks the defaults again.
 
 The result is JSON:
 
@@ -251,4 +253,5 @@ Submit is dimmed and carries a red count of the open questions in place of its `
 open editor first. A submit attempt (the button, `q` or `⌘↵`) that still finds questions unanswered and no saved
 file note is refused: the page stays open, outlines the unanswered cards, and focuses the first. A saved
 file note lets the page submit with questions open, each returned as a `deferred` reply. Answered cards count as notes for
-the second-press `⌘↵` and the discard confirm, and a theme change discards them like notes.
+the second-press `⌘↵` and the discard confirm, except a card the user has not changed since it opened with its
+`checked` options, and a theme change discards them like notes.

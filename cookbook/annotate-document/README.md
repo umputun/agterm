@@ -16,7 +16,7 @@ The same page reviews a draft before it leaves the machine. Ask "review this dra
 
 Claude Code can also ask you things on the page. It pins three kinds of cards to lines of the document:
 
-- A question has options to pick from or takes your own answer. A multi-choice question lets you select several options or "none of these".
+- A question has options to pick from or takes your own answer. A multi-choice question lets you select several options or "none of these", and can arrive with some options already ticked, so submitting it untouched accepts them.
 - A remark is a doubt or a reason Claude Code wants you to see. You can reply to it.
 - A change says what Claude Code edited after your last review. You can reply to it too.
 
@@ -120,7 +120,7 @@ The draft review is instructions to Claude Code, nothing more. Nothing stops a p
 
 An agterm before 0.40.0 refuses point sizes for a session shown on another Mac; `--fit` then opens the panel at 95% of the session instead of fitting it to the text.
 
-A page in a session shared with another Mac can open on the other Mac. If the review is not visible here, check the other Mac and finish it there. Taking the lead back moves the page here since agterm 0.43.0, but it reloads without its unsent notes.
+A page in a session shared with another Mac can open on the other Mac. If the review is not visible here, check the other Mac and finish it there. Taking the lead back moves the page here since agterm 0.43.0, but it reloads without its unsent notes, and a multi-choice question that arrived with options ticked has them ticked again.
 
 When `AGTERM_WINDOW_ID` is missing or stale, `tree` can miss the session, and then `--fit` does not correct its size for the zoom and a lost blocked status is not restored. The review itself works.
 

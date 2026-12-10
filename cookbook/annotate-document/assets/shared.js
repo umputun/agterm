@@ -47,28 +47,51 @@ const save = () => {
   try { localStorage.setItem(storeKey, JSON.stringify(Array.from(notes.entries()))); } catch (e) { /* storage is optional */ }
 };
 const clearSaved = () => {
-  try { localStorage.removeItem(storeKey); localStorage.removeItem(storeKey + ':answers'); } catch (e) { /* storage is optional */ }
+  try {
+    for (const k of [storeKey, storeKey + ':answers', storeKey + ':seeded']) localStorage.removeItem(k);
+  } catch (e) { /* storage is optional */ }
 };
 
 const agentNotes = data.agent_notes || [];
 const answers = new Map();
 const answersKey = storeKey + ':answers';
+const seededKey = storeKey + ':seeded';
 const cardOf = new Map();
 const openerOf = new Map();
 let usedCard = null;
 const spanText = (n) => (n.lines.length ? label(n.lines[0], n.lines[1]) : null);
 const isAnswer = (a) => !!a.none || a.picks.length > 0 || a.text.trim() !== '';
 const hasAnswer = (n) => answers.has(n.id) && isAnswer(answers.get(n.id));
+// ids still holding their checked options as seeded: an answer, but nothing the user entered to confirm or discard
+const seeded = new Set();
+const userAnswered = (n) => hasAnswer(n) && !seeded.has(n.id);
 const unanswered = () => agentNotes.filter((n) => n.kind === 'question' && !hasAnswer(n));
 const blocking = () => (notes.has('file') ? [] : unanswered());
 const saveAnswers = () => {
-  try { localStorage.setItem(answersKey, JSON.stringify(Array.from(answers.entries()))); } catch (e) { /* storage is optional */ }
+  try {
+    localStorage.setItem(answersKey, JSON.stringify(Array.from(answers.entries())));
+    localStorage.setItem(seededKey, JSON.stringify(Array.from(seeded)));
+  } catch (e) { /* storage is optional */ }
 };
 
+// checked options are the answer only on a first load; once anything is saved, the saved answers win,
+// so options the user cleared stay cleared across a reload
 const restoreAnswers = () => {
+  let saved = null;
+  try { saved = localStorage.getItem(answersKey); } catch (e) { /* storage is optional */ }
+  if (saved === null) {
+    for (const n of agentNotes) {
+      const picks = n.options.filter((o) => o.checked).map((o) => o.label);
+      if (!picks.length) continue;
+      answers.set(n.id, {picks, text: ''});
+      seeded.add(n.id);
+    }
+    return;
+  }
   try {
     const ids = new Set(agentNotes.map((n) => n.id));
-    for (const [k, v] of JSON.parse(localStorage.getItem(answersKey) || '[]')) if (ids.has(k)) answers.set(k, v);
+    for (const [k, v] of JSON.parse(saved)) if (ids.has(k)) answers.set(k, v);
+    for (const k of JSON.parse(localStorage.getItem(seededKey) || '[]')) if (answers.has(k)) seeded.add(k);
   } catch (e) { /* storage is optional */ }
 };
 
@@ -145,6 +168,8 @@ const buildCard = (n) => {
   const get = () => answers.get(n.id) || {picks: [], text: ''};
   const set = (patch) => {
     const next = {...get(), ...patch};
+    // committing a reply editor stores its text even when unchanged, which is not the user changing the card
+    if (JSON.stringify(next) !== JSON.stringify(get())) seeded.delete(n.id);
     if (isAnswer(next)) answers.set(n.id, next); else answers.delete(n.id);
     disarmSubmit();
     disarmCancel();
@@ -170,7 +195,7 @@ const buildCard = (n) => {
     placeholder: n.kind === 'question' ? 'your answer' : 'reply',
     value: () => get().text,
     saved: () => get().text !== '',
-    counted: () => hasAnswer(n),
+    counted: () => userAnswered(n),
     place: (ed) => { reply.replaceChildren(ed); return ed; },
     store: (v) => set(n.multi || !v.trim() ? {text: v} : {text: v, picks: []}),
     draft: (v) => showPicks(v),
@@ -345,7 +370,7 @@ const keySubmit = () => {
   if (submitBtn.disabled) return;
   disarmCancel();
   if (blocking().length) { disarmSubmit(); submit(); return; }
-  if (submitArmed || !(notes.size + agentNotes.filter(hasAnswer).length)) { disarmSubmit(); submit(); return; }
+  if (submitArmed || !(notes.size + agentNotes.filter(userAnswered).length)) { disarmSubmit(); submit(); return; }
   clearTimeout(blocked);
   blocked = null;
   submitBtn.textContent = 'Press ⌘↵ again';
@@ -379,7 +404,7 @@ const cancel = () => {
   disarmSubmit();
   // js dialogs are refused in the overlay, so a second click or esc confirms discarding notes
   const draft = editing && !editing.counted() && editing.ta.value.trim() ? 1 : 0;
-  const pending = notes.size + draft + agentNotes.filter(hasAnswer).length;
+  const pending = notes.size + draft + agentNotes.filter(userAnswered).length;
   if (pending && !cancelArmed) {
     cancelBtn.textContent = 'Discard ' + pending + (pending === 1 ? ' note?' : ' notes?');
     cancelBtn.classList.add('danger');
