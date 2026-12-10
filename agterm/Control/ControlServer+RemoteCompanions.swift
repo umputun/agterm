@@ -306,7 +306,7 @@ extension ControlServer {
                          select: Bool, recordsHistory: Bool = false) -> ControlResponse {
         let (originSession, binding, presentation) = (source.session, source.binding, source.presentation)
         let host = binding.host
-        if case .url(let text) = page.source, HtmlSource.isLoopback(text) {
+        if case .url(let text) = page.source, HtmlSource.namesLoopback(text) {
             return ControlResponse(ok: false, error: "a page on \(host)'s loopback cannot be shown on this Mac")
         }
         // the other Mac's browser profile says nothing about this one's

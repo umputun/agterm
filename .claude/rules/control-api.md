@@ -897,8 +897,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   and keeps the keyboard; its keys are in the Esc bullet below.
 - A page gets its own `WKWebsiteDataStore.nonPersistent()`, set before the web view exists, so browser
   storage lives exactly as long as the overlay and is shared with no other. `NSAllowsLocalNetworking` in
-  Info.plist lets plain http reach local addresses (not only loopback, and for file pages too); public
-  http stays subject to ATS.
+  Info.plist lets plain http reach local addresses (not only loopback, and for file pages too), and its
+  `localhost` exception domain adds `*.localhost`; public http stays subject to ATS.
 - A URL page opened with `--persistent` (`HtmlOverlay.persistent`, read back as `persistent`) uses ONE saved
   store shared by every such page, `WKWebsiteDataStore(forIdentifier:)`. File pages and a program refuse the
   flag. `BrowserProfile` keeps the store's UUID in `<stateDir>/browser-profile`, created on first use:
@@ -924,8 +924,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `page`, as it does for every other page. A blank document is named `about:blank`. New-window requests stay confirmed-external and a URL page still gets no bridge.
 - A clicked terminal link follows `LinkPolicy.route` through `LinkOpener.shared`, which the app points at
   the setting and at `ControlServer.openLinkOverlay`. `route` sends plain http to the overlay only for a
-  host ATS exempts (unqualified, `.local`, a loopback, private or link-local IP literal): the store would
+  host ATS exempts (unqualified, `.local`, `*.localhost`, a loopback, private or link-local IP literal): the store would
   accept any other and the load would then fail, with no refusal for the browser fallback to act on.
+  `*.localhost` goes to the browser on macOS 14 and 15, which may need DNS or `/etc/hosts` to resolve it.
   Explicit `--url` is not narrowed. That opens `--url --browse --js --navigation
   --persistent` on the click's owning session at the mode's `sizePercent` (full size for `overlay`), without
   selecting it, and returns false, sending
@@ -976,10 +977,12 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   and `.failed`, so a reload or a new stream cannot change or answer the click; only the path that retires the
   click from `RemoteOpeners`' book reports or launches. Under a HUD, cover or zoom a booked click goes
   `snapshotOnly`, which forbids a page fallback, so the click cannot replace the panel.
-- A web link to an exact loopback host, clicked in a program running on another host (a remote pane, a scratch on
+- A web link to a loopback host (`HtmlSource.namesLoopback`: an exact host or a `*.localhost` name),
+  clicked in a program running on another host (a remote pane, a scratch on
   its origin, an overlay running an origin job: `linkClickRemoteSession`), opens the local end of a forward to that
   host, never this Mac's loopback. `LinkOpener.loopback` asks `ControlServer.forwardLoopback`, and the browser or
-  overlay opens once the forward answers, with path, query and fragment kept. `LinkForwards` shares one forward per
+  overlay opens once the forward answers, with path, query and fragment kept. A `*.localhost` name stays in the URL
+  while both ssh ends use `localhost`, since ssh need not resolve it. `LinkForwards` shares one forward per
   host and port: on a remote window's pool until the window closes, else in its own ssh until the last attached row
   using it is released. Each waiting click opens its own address, a row that goes away gets nothing, and a failed
   forward is refused on the row as `RemoteLinkRefusal.forwardFailed`, which never travels. It is no
@@ -1228,7 +1231,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   reading it from `tree` must treat it as untrusted. `--chromeless` (`HtmlOverlay.chromeless`) drops the strip.
   A URL page's strip is the only statement of whose content it is, so a URL page may drop it only on an
   exact loopback host (`HtmlSource.isLoopback`: 127.0.0.1, ::1, localhost, never a range or alias, shared by
-  the CLI and the dispatcher), never with `--browse`, and its frames are then held to its own origin by
+  the CLI and the dispatcher; the remote paths use the wider `namesLoopback`), never with `--browse`, and its
+  frames are then held to its own origin by
   `HtmlNavigationPolicy`. A loopback port can still forward remote content, so this narrows what the page
   can show, never proves who wrote it. It is refused with
   `--navigation`, whose buttons live in the strip, and closes through the Command-W ladder, which
@@ -2852,6 +2856,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   taken instead, so the server sends `""` for an unnamed session, never nil.
 - A loopback URL page on an origin, agterm-server or a Mac, opens through `PooledForward` on the row's ssh master, or
   a standalone `RemotePortForward`, only for a presenter listing `PresentationHub.pageForwardKind`.
+  A plain `.url` page naming `*.localhost` comes from an origin predating that name and is refused
+  (`showReplicaPage`), since it would load this Mac's own server.
 - The server keeps page rows: `session.page`, `session.companion.page` and `session.companion.page.attach` are
   served, the page rows take operation receipts, and a loopback URL is refused
   (`OverlayHtmlError.serverLoopbackRow`), since a page row has no forward path.

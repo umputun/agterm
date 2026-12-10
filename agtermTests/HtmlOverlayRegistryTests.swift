@@ -338,7 +338,9 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
     func testAUrlPageLoadsOverPlainHttpOnEveryLoopbackName() async throws {
         let v4 = try await serve(.ipv4(.loopback), ["/": .init(body: "<title>v4</title>")])
         let v6 = try await serve(.ipv6(.loopback), ["/": .init(body: "<title>v6</title>")])
-        for (address, title) in [("http://127.0.0.1:\(v4)/", "v4"), ("http://localhost:\(v4)/", "v4"), ("http://[::1]:\(v6)/", "v6")] {
+        var pages = [("http://127.0.0.1:\(v4)/", "v4"), ("http://localhost:\(v4)/", "v4"), ("http://[::1]:\(v6)/", "v6")]
+        if #available(macOS 26, *) { pages.append(("http://app.localhost:\(v4)/", "v4")) }
+        for (address, title) in pages {
             _ = registry.page(for: try openURL(address), store: store)
             try await waitFor("\(address) loaded") { self.current?.loadState == .loaded && self.current?.current?.title == title }
             XCTAssertTrue(store.closeOverlay(session.id))

@@ -179,7 +179,7 @@ extension ServerActions {
         withSession(target, window: window) { session in
             guard let page = options.page else { return ControlResponse(ok: false, error: OverlayHtmlError.pageSessionNeedsPage) }
             // a page row has no forward path, so the server's loopback would load on the viewing Mac
-            if case .url(let url) = page, HtmlSource.isLoopback(url.absoluteString) {
+            if case .url(let url) = page, HtmlSource.namesLoopback(url.absoluteString) {
                 return ControlResponse(ok: false, error: OverlayHtmlError.serverLoopbackRow)
             }
             let overlay = HtmlOverlay(pageRow: page, options: options)

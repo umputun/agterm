@@ -449,6 +449,19 @@ struct LinkPolicyTests {
         #expect(route == (overlay ? .overlay(url, session: Self.session, sizePercent: nil) : .browser(url)))
     }
 
+    @Test(arguments: [("app.localhost", true), ("A.B.LOCALHOST", true), ("app.localhost.", false), ("localhost.example.com", false), ("notlocalhost.com", false)])
+    func aLocalhostNameLoadsPlainHttpOnlyWhereTheSystemResolvesIt(_ host: String, _ name: Bool) {
+        #expect(LinkPolicy.loadsPlainHTTP(host: host, localhostNames: true) == name)
+        #expect(!LinkPolicy.loadsPlainHTTP(host: host, localhostNames: false))
+    }
+
+    @available(macOS 26, *)
+    @Test func overlayModeTakesALocalhostName() throws {
+        let url = try #require(URL(string: "http://app.localhost:3000/a"))
+        #expect(LinkPolicy.route(for: url.absoluteString, mode: .overlay, origin: .pane(Self.session), localHosts: Self.localHosts)
+            == .overlay(url, session: Self.session, sizePercent: nil))
+    }
+
     @Test(arguments: [LinkPolicy.ClickOrigin.hud, .programOverlay, .quick])
     func overlayModeKeepsSessionlessOriginsInTheBrowser(_ origin: LinkPolicy.ClickOrigin) throws {
         let url = try #require(URL(string: "https://example.com"))

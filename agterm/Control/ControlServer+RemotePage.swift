@@ -31,6 +31,10 @@ extension ControlServer {
     func showReplicaPage(_ page: PresentationPage, forSession id: UUID) -> String? {
         guard let store = library.store(forSession: id), let session = store.session(withID: id) else { return "no such session" }
         if case .forwarded(let address) = page.source { return showForwardedPage(page, address: address, in: store, session: session) }
+        // an older origin hands this over without a forward, so it would load this Mac's own server
+        if case .url(let address) = page.source, HtmlSource.isLocalhostName(address) {
+            return "a localhost name needs a forward"
+        }
         var page = page
         var argv: [String]?
         let pool = page.source.usesChannel ? catalogPool(forSession: id) : nil

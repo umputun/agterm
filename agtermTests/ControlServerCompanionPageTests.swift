@@ -169,6 +169,8 @@ final class ControlServerCompanionPageTests: XCTestCase {
         let loopback = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .url(try XCTUnwrap(URL(string: "http://localhost:3000/"))))).get()
         XCTAssertEqual(server.attachCompanionPage(loopback.id.uuidString, window: nil).error,
                        "a page on this Mac's loopback cannot be shown on another Mac")
+        let named = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .url(try XCTUnwrap(URL(string: "http://app.localhost:3000/"))))).get()
+        XCTAssertEqual(server.attachCompanionPage(named.id.uuidString, window: nil).error, PageAttachmentBook.loopbackRefusal)
     }
 
     func testAnAcceptingPageIsHandedOnlyToAViewerThatDeclaresIt() throws {

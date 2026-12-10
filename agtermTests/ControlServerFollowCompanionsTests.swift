@@ -214,7 +214,10 @@ final class ControlServerFollowCompanionsTests: XCTestCase {
         let loopback = page(source: .url("http://127.0.0.1:3000"), persistent: false)
         let saved = page(source: .url("https://app.example.com"), persistent: true)
 
+        let named = page(source: .url("http://app.localhost:3000"), persistent: false)
+
         XCTAssertEqual(ControlServer.pageRefusal(loopback, profileFailure: { nil }), .handled)
+        XCTAssertEqual(ControlServer.pageRefusal(named, profileFailure: { nil }), .handled)
         XCTAssertEqual(ControlServer.pageRefusal(saved, profileFailure: { BrowserClearError.clearing }), .retry)
         XCTAssertEqual(ControlServer.pageRefusal(saved, profileFailure: { "the browser profile id is unreadable" }), .handled)
         XCTAssertNil(ControlServer.pageRefusal(saved, profileFailure: { nil }))

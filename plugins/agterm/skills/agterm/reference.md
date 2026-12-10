@@ -1299,8 +1299,10 @@ error keeps those names for compatibility.
   server must be reachable from the agterm the command reaches, where `localhost` points: this Mac from a local
   session, the host from a session agterm-server or another Mac runs, whose page the Mac showing it reaches through
   an ssh forward (a page session or page companion on a loopback URL is still refused there). Plain http works for
-  local addresses (localhost, `.local`, private and link-local IP addresses); use https for public hosts and IP
-  addresses outside those ranges, including Tailscale's 100.x addresses. Pass `--js` for web
+  local addresses (localhost, `*.localhost`, `.local`, loopback, private and link-local IP addresses); use https for public
+  hosts and IP addresses outside those ranges, including Tailscale's 100.x addresses. A `*.localhost` name such as
+  `http://app.localhost:3000/` resolves by itself on macOS 26 and later; macOS 14 and 15 need DNS or `/etc/hosts`
+  to know it. Pass `--js` for web
   apps that require client-side JavaScript; without it only the static markup renders. The page is pinned to
   its origin: same-origin navigations and redirects load in place; a clicked link elsewhere, or a clicked
   link's redirect elsewhere, goes through the confirmation above and leaves the page loaded; a redirect to another
@@ -2498,9 +2500,9 @@ click opened (`clicked` in `htmlOverlays`) that was hidden on this Mac with â‡§â
 replaces it and shows the new page, and a clicked picture, markdown, HTML or text file does the same. A page that is only out
 of sight under a newer pane overlay, or one the presenting Mac shows, is not replaced.
 A plain `http` link uses the overlay
-only for a host the page could load: an unqualified name such as `localhost`, a `.local` name, or an IP
-address; `http` to any other host name opens in the browser. `mailto`, `ftp` and `file` links are
-unaffected. The setting is the one in Settings > General > Open links in. App-global; refuses a target or
+only for a host the page could load: an unqualified name such as `localhost`, a `*.localhost` name on macOS 26
+and later, a `.local` name, or a loopback, private or link-local IP address; `http` to any other host opens in
+the browser. `mailto`, `ftp` and `file` links are unaffected. The setting is the one in Settings > General > Open links in. App-global; refuses a target or
 `--window`. Read back `linkOpenMode` at the top of `tree --json`. No event reports a change.
 
 ## config

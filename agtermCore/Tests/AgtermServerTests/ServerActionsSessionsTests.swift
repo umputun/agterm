@@ -450,6 +450,8 @@ struct ServerActionsSessionsTests {
 
         #expect(root == ControlResponse(ok: false, error: OverlayHtmlError.serverLoopbackRow))
         #expect(companion == ControlResponse(ok: false, error: OverlayHtmlError.serverLoopbackRow))
+        let named = await pageRow(.sessionPage, target: anchor.id.uuidString, url: "http://app.localhost:3000/")
+        #expect(named == ControlResponse(ok: false, error: OverlayHtmlError.serverLoopbackRow))
         #expect(harness.store.workspaces.flatMap(\.sessions).count == count)
     }
 

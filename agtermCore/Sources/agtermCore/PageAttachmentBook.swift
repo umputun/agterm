@@ -58,7 +58,7 @@ public final class PageAttachmentBook {
             return ControlResponse(ok: false, error: Self.contentRefusal)
         }
         // a loopback address names the host's own server, which the other Mac would never reach
-        if case .url(let url) = overlay.source, HtmlSource.isLoopback(url.absoluteString) {
+        if case .url(let url) = overlay.source, HtmlSource.namesLoopback(url.absoluteString) {
             return ControlResponse(ok: false, error: Self.loopbackRefusal)
         }
         HtmlOverlayReleases.shared.onServedRelease = { [weak self] page in self?.end(page) }

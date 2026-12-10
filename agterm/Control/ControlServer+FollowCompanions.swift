@@ -281,7 +281,7 @@ extension ControlServer {
     /// pageRefusal is what a handed-over page this Mac cannot show now comes to, nil for one it can: a loopback page and
     /// a profile store it cannot hold are final, a clear in progress ends without a word from the origin and is retried.
     static func pageRefusal(_ page: PresentationPage, profileFailure: () -> String?) -> FollowOutcome? {
-        if case .url(let text) = page.source, HtmlSource.isLoopback(text) { return .handled }
+        if case .url(let text) = page.source, HtmlSource.namesLoopback(text) { return .handled }
         guard page.persistent, let failure = profileFailure() else { return nil }
         return failure == BrowserClearError.clearing ? .retry : .handled
     }

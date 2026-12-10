@@ -74,7 +74,7 @@ extension ControlServer {
     }
 
     private func catalogPageRefusal(_ page: PresentationPage, host: String) -> String? {
-        if case .url(let text) = page.source, HtmlSource.isLoopback(text) {
+        if case .url(let text) = page.source, HtmlSource.namesLoopback(text) {
             return "a page on \(host)'s loopback cannot be shown on this Mac"
         }
         // the server's page names no browser profile; the one used is this Mac's
