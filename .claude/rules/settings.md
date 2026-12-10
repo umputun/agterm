@@ -117,8 +117,9 @@ paths:
   status reset, Navigation (attention-includes-active, attention-across-windows, auto-follow), and Reset,
   and must not scroll:
   `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout and its mode,
-  config directory, diagnostics, and Reload. Phones holds the paired phones, Add Phone…, Remove and the Alerts
-  inactivity timer, and must not scroll (`testPhonesInactivityTimerPersistsAndTheTabFits`).
+  config directory, diagnostics, and Reload. Phones holds the paired phones, Add Phone…, Remove, the non-standard ssh server
+  section and the Alerts inactivity timer, and must not scroll, the sshd fields shown included
+  (`testPhonesInactivityTimerPersistsAndTheTabFits`, `testPhonesNonStandardSshdPersistsBlocksAddPhoneUntilValidAndTheTabFits`).
 - Every Settings label carries a one-line `.help` on its label `Text`, never on the control: a Toggle or
   Picker takes the trailing-label form, a slider or stepper row its own `Text`, an `InterfaceElement` its
   `help`. A button whose caption is the action gets none. A new control adds its label's help.
@@ -364,6 +365,14 @@ paths:
   kept awake never sleeps its display. `ControlServer.macInUse` reads it on every check, so no mirror exists; it
   decides phone alert deferral and hold admission alike. Deliberate control exemption, like `newSessionDirectory`: no
   command sets or reads it.
+- `pairingSshd` is the Phones tab's non-standard ssh server choice (`PairingSshd`), nil for the system sshd; it stores
+  the fields as entered and `resolved` validates them, so an invalid entry shows its problem and disables Add Phone.
+  `PhonesSettings.select` takes each save through the tab's `.task(id:)`, validates it at once and drops any probe
+  still running; the probe follows once the edit settles (400 ms), so typing a port dials none of its prefixes.
+  Add Phone resolves it again (`pairing()`), so a program or config gone since the probe is refused, and the sheet
+  and its invites keep that one identity.
+  `phone pair` never reads it and takes `--sshd`/`--sshd-config` instead, so a GUI edit cannot change what a script
+  pairs through. Deliberate control exemption, like `macIdleMinutes`.
 - `htmlOverlayZoom` is the one page zoom every HTML overlay shows at, nil = 1, stepped only by the font
   commands through `SettingsModel.stepHtmlOverlayZoom`, which saves and mirrors to `HtmlOverlayRegistry`
   without `persistAndApply`: nothing else renders it, so a keypress must not broadcast an appearance change.

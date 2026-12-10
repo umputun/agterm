@@ -7,21 +7,38 @@ import SwiftUI
 /// here, pairing codes and removal. Every file edit and ssh probe runs off the main actor.
 @MainActor @Observable
 final class PhonesSettings {
+    struct Endpoint: Equatable, Sendable {
+        let address: String
+        let port: Int
+    }
+
+    /// Pairing is the sshd one Add Phone sheet pairs through, resolved once when it opens; a nil port takes the one
+    /// that sshd reports.
+    struct Pairing: Identifiable {
+        let id = UUID()
+        let identity: HostIdentity
+        let port: Int?
+    }
+
     private(set) var phones: [AuthorizedPhone] = []
-    /// unansweredPort is sshd's port when no ssh server answered on it at 127.0.0.1, nil when one did.
-    private(set) var unansweredPort: Int?
+    /// unanswered is the endpoint the tab checked when no ssh server answered there, nil when one did.
+    private(set) var unanswered: Endpoint?
+    /// setupProblem is why the chosen non-standard sshd cannot be used, as of the last check; Add Phone stays off.
+    private(set) var setupProblem: String?
     /// note is the last failure or warning the tab shows, nil when there is none.
     var note: String?
+    private var server = PairingSshd()
 
     let store: AuthorizedPhones
-    let identity: HostIdentity
+    let system: HostIdentity
     /// redeemer is the bundled agtermctl a pairing login runs; nil in a build without it.
     let redeemer: String?
     let invites: LiveInvites
+    private var refreshes = 0
 
     init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared) {
         self.store = store
-        self.identity = identity
+        self.system = identity
         self.redeemer = redeemer
         self.invites = invites
     }
@@ -32,14 +49,47 @@ final class PhonesSettings {
                               redeemer: CLIInstaller.bundledTool?.resolvingSymlinksInPath().path)
     }
 
+    var usesSystemSshd: Bool { !server.enabled }
+
+    /// select takes a newly saved server choice and validates it; the last probe's result goes with the old choice, and
+    /// the next `refresh` probes the new one.
+    func select(_ server: PairingSshd) {
+        self.server = server
+        refreshes += 1
+        unanswered = nil
+        _ = pairing()
+    }
+
+    /// pairing resolves the chosen sshd for one sheet; nil, with `setupProblem` set, when it cannot be used.
+    func pairing() -> Pairing? {
+        switch server.resolved {
+        case .system:
+            setupProblem = nil
+            return Pairing(identity: system, port: nil)
+        case .custom(let selection):
+            setupProblem = nil
+            return Pairing(identity: system.serving(sshd: selection.program, config: selection.config), port: selection.port)
+        case .invalid(let problem):
+            setupProblem = problem
+            return nil
+        }
+    }
+
     func refresh() async {
-        let (store, identity) = (store, identity)
+        refreshes += 1
+        let (store, pairing, onLoopback, refresh) = (store, pairing(), usesSystemSshd, refreshes)
+        let (identity, port) = (pairing?.identity, pairing?.port)
         let (listed, unanswered) = await Self.offMain {
             let listed = Result { try store.list() }
-            let port = identity.config()?.ports.first ?? 22
-            return (listed, identity.answers(address: "127.0.0.1", port: port) ? nil : Optional(port))
+            guard let identity else { return (listed, Endpoint?.none) }
+            // the system sshd is checked on loopback; a non-standard one where the add sheet starts, which may be
+            // the only address it listens on
+            let endpoint = Endpoint(address: onLoopback ? "127.0.0.1" : identity.addresses().first ?? "127.0.0.1",
+                                    port: port ?? identity.config()?.ports.first ?? 22)
+            return (listed, identity.answers(address: endpoint.address, port: endpoint.port) ? nil : endpoint)
         }
-        unansweredPort = unanswered
+        guard refresh == refreshes else { return }
+        self.unanswered = unanswered
         switch listed {
         case .success(let list): phones = list
         case .failure(let error): note = Self.message(error)
@@ -58,15 +108,14 @@ final class PhonesSettings {
         }
     }
 
-    /// endpointChoices are the addresses a phone could dial and sshd's own port, which the code view starts from.
-    func endpointChoices() async -> (addresses: [String], port: Int) {
-        let identity = identity
-        return await Self.offMain { (identity.addresses(), identity.config()?.ports.first ?? 22) }
+    func endpointChoices(for pairing: Pairing) async -> (addresses: [String], port: Int) {
+        let (identity, port) = (pairing.identity, pairing.port)
+        return await Self.offMain { (identity.addresses(), port ?? identity.config()?.ports.first ?? 22) }
     }
 
-    func invite(address: String, port: Int) async -> HostIdentity.Invitation {
+    func invite(address: String, port: Int, through identity: HostIdentity) async -> HostIdentity.Invitation {
         guard let redeemer else { return .refused("\(CLIInstall.toolName) is not bundled in this build") }
-        let (store, identity) = (store, identity)
+        let store = store
         let invitation = await Self.offMain { identity.invite(address: address, port: port, store: store, redeemer: redeemer) }
         if case .issued(_, let invite) = invitation { invites.hold(invite.id, in: store) }
         return invitation
@@ -119,7 +168,7 @@ final class PhonesSettings {
 struct PhonesSettingsView: View {
     let model: SettingsModel
     @State private var settings: PhonesSettings
-    @State private var adding = false
+    @State private var adding: PhonesSettings.Pairing?
 
     init(model: SettingsModel, settings: @autoclosure @escaping () -> PhonesSettings = PhonesSettings.live()) {
         self.model = model
@@ -128,10 +177,11 @@ struct PhonesSettingsView: View {
 
     var body: some View {
         Form {
-            if let port = settings.unansweredPort {
+            // a non-standard server reports this in its own footer: inserting a section here takes focus from the port field
+            if settings.usesSystemSshd, let endpoint = settings.unanswered {
                 Section {
                     HStack {
-                        Text("No ssh server answers at 127.0.0.1 port \(String(port)).")
+                        Text(Self.unansweredText(endpoint))
                         Spacer()
                         Button("Open Sharing Settings…") { NSWorkspace.shared.open(Self.sharingSettings) }
                     }
@@ -155,7 +205,8 @@ struct PhonesSettingsView: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Add Phone…") { adding = true }
+                    Button("Add Phone…") { adding = settings.pairing() }
+                        .disabled(settings.setupProblem != nil)
                         .accessibilityIdentifier("settings-phones-add")
                 }
             } header: {
@@ -170,6 +221,7 @@ struct PhonesSettingsView: View {
                 }
                 .font(.caption)
             }
+            sshServerSection
             Section {
                 Picker(selection: idleMinutes) {
                     Text("Off").tag(Int?.none)
@@ -186,12 +238,97 @@ struct PhonesSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .task { await settings.refresh() }
-        .sheet(isPresented: $adding) { AddPhoneSheet(settings: settings) }
+        .task(id: model.settings.pairingSshd) {
+            settings.select(model.settings.pairingSshd ?? PairingSshd())
+            // each keystroke in the port field saves, and a probe per prefix would dial ports the user never meant
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await settings.refresh()
+        }
+        .sheet(item: $adding) { AddPhoneSheet(settings: settings, pairing: $0) }
+    }
+
+    private var sshServerSection: some View {
+        Section {
+            Toggle(isOn: serverField(\.enabled)) {
+                Text("Use a non-standard ssh server")
+                    .help("Pair through an sshd other than the one Remote Login runs, such as Homebrew's OpenSSH")
+            }
+            .accessibilityIdentifier("settings-phones-sshd-enabled")
+            if server.enabled {
+                pathRow("Program", field: \.program, unset: "Not set", in: "/opt/homebrew/sbin",
+                        help: "The sshd that serves the port phones dial")
+                pathRow("Config", field: \.config, unset: "sshd's own", in: "/opt/homebrew/etc/ssh",
+                        help: "The config file that sshd runs with, if it is started with -f")
+                TextField(text: serverField(\.port), prompt: Text("from config")) {
+                    Text("Port").help("The port phones dial, when sshd takes it from -p or a ListenAddress")
+                }
+                .accessibilityIdentifier("settings-phones-sshd-port")
+            }
+        } header: {
+            Text("Non-standard ssh server")
+        } footer: {
+            if server.enabled {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let problem = settings.setupProblem {
+                        Text(problem).foregroundStyle(.red).accessibilityIdentifier("settings-phones-sshd-problem")
+                    }
+                    if let endpoint = settings.unanswered {
+                        Text(Self.unansweredText(endpoint)).accessibilityIdentifier("settings-phones-sshd-unanswered")
+                    }
+                    Text("Pairing checks this config's settings, so it must be the one the server runs.")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
+            }
+        }
+    }
+
+    private var server: PairingSshd { model.settings.pairingSshd ?? PairingSshd() }
+
+    private func serverField<Value>(_ field: WritableKeyPath<PairingSshd, Value>) -> Binding<Value> {
+        Binding(get: { server[keyPath: field] }, set: { model.setPairingSshd(field: field, to: $0) })
+    }
+
+    private func pathRow(_ label: String, field: WritableKeyPath<PairingSshd, String>, unset: String, in directory: String,
+                         help: String) -> some View {
+        let path = server[keyPath: field]
+        return LabeledContent {
+            HStack {
+                Text(path.isEmpty ? unset : path)
+                    .font(.system(size: 12).monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .foregroundStyle(path.isEmpty ? .secondary : .primary)
+                    .accessibilityIdentifier("settings-phones-sshd-\(label.lowercased())")
+                Button("Clear") { model.setPairingSshd(field: field, to: "") }.disabled(path.isEmpty)
+                Button("Choose…") { chooseFile(for: field, in: directory) }
+            }
+        } label: {
+            Text(label).help(help)
+        }
+    }
+
+    private func chooseFile(for field: WritableKeyPath<PairingSshd, String>, in directory: String) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        let current = server[keyPath: field]
+        panel.directoryURL = URL(fileURLWithPath: current.isEmpty ? directory : (current as NSString).deletingLastPathComponent)
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.setPairingSshd(field: field, to: url.path)
     }
 
     private var idleMinutes: Binding<Int?> {
         Binding(get: { model.settings.effectiveMacIdleMinutes }, set: { model.setMacIdleMinutes($0) })
+    }
+
+    private static func unansweredText(_ endpoint: PhonesSettings.Endpoint) -> String {
+        "No ssh server answers at \(endpoint.address) port \(endpoint.port)."
     }
 
     private static let sharingSettings = URL(string: "x-apple.systempreferences:com.apple.Sharing-Settings.extension")!
@@ -248,11 +385,13 @@ final class AddPhoneModel {
     @ObservationIgnored private var live: PairingInvite?
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private let settings: PhonesSettings
+    @ObservationIgnored private let identity: HostIdentity
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let poll: Duration
 
-    init(settings: PhonesSettings, now: @escaping () -> Date = Date.init, poll: Duration = .seconds(1)) {
+    init(settings: PhonesSettings, identity: HostIdentity, now: @escaping () -> Date = Date.init, poll: Duration = .seconds(1)) {
         self.settings = settings
+        self.identity = identity
         self.now = now
         self.poll = poll
     }
@@ -271,7 +410,7 @@ final class AddPhoneModel {
             if live?.id == previous.id { live = nil }
         }
         guard mine == attempt else { return }
-        switch await settings.invite(address: address, port: port) {
+        switch await settings.invite(address: address, port: port, through: identity) {
         case let .issued(code, invite):
             guard mine == attempt else {
                 _ = await settings.cancelInvite(invite)
@@ -330,6 +469,7 @@ final class AddPhoneModel {
 /// used it. Closing it before then removes the code's login.
 private struct AddPhoneSheet: View {
     let settings: PhonesSettings
+    let pairing: PhonesSettings.Pairing
     @Environment(\.dismiss) private var dismiss
     @State private var model: AddPhoneModel
     @State private var addresses: [String] = []
@@ -337,9 +477,10 @@ private struct AddPhoneSheet: View {
     @State private var port = 22
     @State private var attempt = 0
 
-    init(settings: PhonesSettings) {
+    init(settings: PhonesSettings, pairing: PhonesSettings.Pairing) {
         self.settings = settings
-        _model = State(wrappedValue: AddPhoneModel(settings: settings))
+        self.pairing = pairing
+        _model = State(wrappedValue: AddPhoneModel(settings: settings, identity: pairing.identity))
     }
 
     var body: some View {
@@ -366,7 +507,7 @@ private struct AddPhoneSheet: View {
         .padding(20)
         .frame(width: 400)
         .task {
-            let choices = await settings.endpointChoices()
+            let choices = await settings.endpointChoices(for: pairing)
             addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
             port = choices.port
             address = addresses[0]
@@ -392,7 +533,7 @@ private struct AddPhoneSheet: View {
                 .labelsHidden()
                 .fixedSize()
                 .accessibilityIdentifier("settings-phones-address")
-                Text("port \(String(port)) as \(settings.identity.user)")
+                Text("port \(String(port)) as \(pairing.identity.user)")
             }
             statusLine.font(.callout).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }

@@ -374,6 +374,12 @@ final class SettingsModel {
     /// Persist that the first-run welcome has been shown, so it never appears again on this state directory.
     func setWelcomeShown(_ value: Bool?) { settings.welcomeShown = value; try? save() }
     func setMacIdleMinutes(_ value: Int?) { settings.macIdleMinutes = value; try? save() }
+    func setPairingSshd<Value>(field: WritableKeyPath<PairingSshd, Value>, to value: Value) {
+        var server = settings.pairingSshd ?? PairingSshd()
+        server[keyPath: field] = value
+        settings.pairingSshd = server == PairingSshd() ? nil : server
+        try? save()
+    }
     /// Persist the user-idle auto-follow timeout (nil = off) and push it into every open window's `AppStore`
     /// (a newly opened window seeds itself via `applyWindowSettings(to:)`).
     func setAutoFollowAttention(_ value: String?) {

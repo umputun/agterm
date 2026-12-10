@@ -61,17 +61,29 @@ public struct HostIdentity: Sendable {
     public let user: String
     public let home: String
     let keyDirectory: String
+    /// sshd is the program every sshd query runs: the system one by default, or an absolute path.
+    let sshd: String
     /// sshdConfig is the config file every sshd query reads instead of sshd's own; nil reads sshd's own.
     let sshdConfig: String?
+    /// listenedOnly offers a phone only the addresses sshd's config listens on, for the debug fixture's private sshd.
+    let listenedOnly: Bool
     let run: Run
 
-    public init(user: String, home: String, keyDirectory: String = "/etc/ssh", sshdConfig: String? = nil,
-                run: @escaping Run = HostIdentity.runBounded) {
+    public init(user: String, home: String, keyDirectory: String = "/etc/ssh", sshd: String = "sshd",
+                sshdConfig: String? = nil, listenedOnly: Bool = false, run: @escaping Run = HostIdentity.runBounded) {
         self.user = user
         self.home = home
         self.keyDirectory = keyDirectory
+        self.sshd = sshd
         self.sshdConfig = sshdConfig
+        self.listenedOnly = listenedOnly
         self.run = run
+    }
+
+    /// serving is this identity reading its settings from `sshd` with `config`, nil for that sshd's own default.
+    public func serving(sshd: String, config: String?) -> HostIdentity {
+        HostIdentity(user: user, home: home, keyDirectory: keyDirectory, sshd: sshd, sshdConfig: config,
+                     listenedOnly: listenedOnly, run: run)
     }
 
     /// current is this user from the password database, which is the home sshd uses whatever `HOME` says.
@@ -82,7 +94,7 @@ public struct HostIdentity: Sendable {
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.hasPrefix("/") {
             return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
-                                sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"))
+                                sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"), listenedOnly: true)
         }
         #endif
         guard let entry = getpwuid(getuid()) else { return HostIdentity(user: user, home: NSHomeDirectory()) }
@@ -97,7 +109,7 @@ public struct HostIdentity: Sendable {
     /// address: the client's address and name are unknown here, and sshd refuses a rule that needs them, which leaves
     /// the global settings.
     public func config(address: String? = nil, port: Int? = nil) -> Config? {
-        let global = query(["sshd", "-G"])
+        let global = query(["-G"])
         return matchedConfig(address: address, port: port ?? global?.ports.first ?? 22) ?? global
     }
 
@@ -106,7 +118,7 @@ public struct HostIdentity: Sendable {
     func matchedConfig(address: String?, port: Int) -> Config? {
         var spec = "user=\(user),lport=\(port)"
         if let address, Self.isNumeric(address) { spec += ",laddr=\(address)" }
-        return query(["sshd", "-G", "-T", "-C", spec])
+        return query(["-G", "-T", "-C", spec])
     }
 
     /// keysFileRefusal says why adding to `file` would not let a phone in: sshd reads other files for this user. Nil when
@@ -140,7 +152,7 @@ public struct HostIdentity: Sendable {
     /// addresses are what a phone could dial: the Tailscale name when Tailscale answers, the host name, then this host's
     /// interface addresses other than loopback and link-local.
     public func addresses() -> [String] {
-        if sshdConfig != nil {
+        if listenedOnly {
             var listened: [String] = []
             for host in config()?.listenAddresses ?? [] where !["0.0.0.0", "::"].contains(host) && !listened.contains(host) {
                 listened.append(host)
@@ -183,9 +195,8 @@ public struct HostIdentity: Sendable {
         return Set(presented.compactMap { Self.publicKey(Array($0.dropFirst())) })
     }
 
-    private func query(_ argv: [String]) -> Config? {
-        var argv = argv
-        if let sshdConfig { argv.insert(contentsOf: ["-f", sshdConfig], at: 1) }
+    private func query(_ arguments: [String]) -> Config? {
+        let argv = [sshd] + (sshdConfig.map { ["-f", $0] } ?? []) + arguments
         guard let output = run(argv), output.status == 0 else { return nil }
         return Self.parseConfig(output.stdout)
     }
