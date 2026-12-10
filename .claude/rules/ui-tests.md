@@ -191,3 +191,9 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   tccd logged no `-67034`. `automationmodetool` with no argument says whether Automation Mode needs
   authentication. When that request is in the log (subsystem `com.apple.LocalAuthentication`), ask Eugene to be at the
   keyboard for the retry; the next run with him there passed.
+- A multi-display placement report is reproduced here, never handed to Eugene.
+  `CGConfigureDisplayOrigin` with `CGCompleteDisplayConfiguration(.forSession)` stacks the two displays or
+  changes which one is main for the login session only; restore it afterwards.
+  A `CGEvent` click at the control's AX frame, with `CGWindowListCopyWindowInfo` samples of the Debug pid's
+  layer-101 windows, shows where a menu opens and whether it moves.
+  Computer-use full-screen screenshots failed there with `CU screenshot backstop` (#1203, 2026-12-10).
