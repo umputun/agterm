@@ -91,6 +91,8 @@ C-boundary concurrency before changing the bridge.
 - A check that needs another app in front when an open event reaches a Debug instance (a URL or a Finder
   open) runs from a companion of this session in the live agterm, typed with `session type` and read with
   `session text`, never handed to Eugene.
+- With the phone leading a pane, run `agtermctl session lead --target <id> --socket <isolated>` on the Mac to show the
+  phone's take-back card; `session type` sends input without taking the lead.
 - Put nontrivial work in an isolated worktree and remove it after merge. See the build section for artifact
   links and cleanup.
 - Comments and docs are liabilities kept short. Keep only non-obvious constraints, rejected alternatives,
@@ -121,6 +123,8 @@ C-boundary concurrency before changing the bridge.
   - `scripts/test-ios.sh`: iPhone app tests on a simulator plus an unsigned device build; `scripts/setup-ios.sh` builds its
     libghostty-vt.
   - `make prep|build|run|release|deploy|test|test-app|test-ios|lint|clean`; `make dist VERSION=x.y.z [PUBLISH=1]`.
+- Text written into the phone's compose editor through accessibility in Device Hub does not reach its SwiftUI binding
+  until a real keystroke arrives; one arrow key after the write synced it.
 - `make lint` runs strict SwiftLint from the root. Root limits are 200-column lines, 1000-line source
   files, and 800-line types; test configs raise file/type limits to 2000 and inherit all other rules.
   Disabled/tuned rules reflect deliberate conventions. Zero findings are required.
