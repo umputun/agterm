@@ -141,6 +141,8 @@ public final class Session: Identifiable {
     /// Ephemeral origin context, observed independently of the stream's bookkeeping.
     public internal(set) var mirroredContext: String?
     public var effectiveContext: String? { context ?? mirroredContext }
+    /// mirroredName is the origin's manual name of an attached terminal session; `AppStore.applyRemoteName` owns it.
+    public internal(set) var mirroredName: String?
 
     /// info is the local sidebar info line (`session.info`), runtime-only; clearing reveals any mirrored info.
     public internal(set) var info: SessionInfo?
@@ -618,15 +620,10 @@ public final class Session: Identifiable {
         self.remoteSessionID = remoteSessionID
     }
 
-    /// The sidebar label: a non-blank `customName` (a manual rename) wins; else the focused pane's non-blank
-    /// terminal title; else the basename of `focusedCwd`, falling back to `initialCwd`. Name and title are
-    /// both trimmed, so a whitespace-only value falls through — `AppStore.renameSession` clears a blank name
-    /// to nil, so one can only arrive via a hand-edited snapshot.
-    ///
-    /// Basename pins: root `/` → `/` (free from `lastPathComponent`); a trailing slash is ignored (`/a/b/` →
-    /// `b`); an empty path → `~`, the home shorthand, since no sensible component exists.
+    /// displayName falls back to the basename of `focusedCwd`: `/` stays `/`, a trailing slash is ignored, an empty path is `~`.
     public var displayName: String {
         if let trimmed = customName?.trimmedOrNil { return trimmed }
+        if let mirrored = mirroredName?.trimmedOrNil { return mirrored }
         if content == .page, let identity = htmlOverlay?.identity.trimmedOrNil { return identity }
         if let title = focusedOscTitle?.trimmedOrNil { return title }
         let path = focusedCwd

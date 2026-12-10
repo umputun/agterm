@@ -598,7 +598,9 @@ struct AppStoreRemoteLayoutTests {
         try hub.subscribe(session: session.id, hello: PresentationHubTests.hello, sink: late) {
             store.presentationSnapshot(forSession: session.id)
         }
-        #expect(late.frames.last?.body == .snapshot(store.presentationSnapshot(forSession: session.id)))
+        var expected = store.presentationSnapshot(forSession: session.id)
+        expected.name = nil
+        #expect(late.frames.last?.body == .snapshot(expected))
         #expect(store.presentationSnapshot(forSession: session.id).layout?.panes == [session.paneIdentity])
     }
 

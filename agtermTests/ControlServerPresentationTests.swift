@@ -411,4 +411,52 @@ final class ControlServerPresentationTests: XCTestCase {
 
         XCTAssertNil(next ?? nil)
     }
+
+    private final class Presenter: PresentationSink {
+        var frames: [PresentationFrame] = []
+        func offer(_ frame: PresentationFrame) -> Bool {
+            frames.append(frame)
+            return true
+        }
+        func close(_: PresentationHub.CloseReason) {}
+    }
+
+    private func subscribePresenter(to session: Session, on server: ControlServer) throws -> (Presenter, PresentationHub.SubscriberID, Int) {
+        server.attachPresentationHub()
+        let presenter = Presenter()
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.nameKind], mode: .presenter)
+        let id = try server.presentationHub.subscribe(session: session.id, hello: hello, sink: presenter) {
+            PresentationSnapshot(status: nil, hud: nil)
+        }
+        let gen = presenter.frames[0].gen
+        server.presentationHub.receive(PresentationFrame(gen: gen, rev: 0, body: .presenterAcquire), from: id)
+        return (presenter, id, gen)
+    }
+
+    private func renameResults(_ presenter: Presenter) -> [PresentationRenameResult] {
+        presenter.frames.compactMap { if case .renameResult(let result) = $0.body { result } else { nil } }
+    }
+
+    func testAPresentersRenameSetsTheManualNameAndAnswersItsSender() throws {
+        let (server, store, session) = try makeServer()
+        let (presenter, id, gen) = try subscribePresenter(to: session, on: server)
+
+        server.presentationHub.receive(PresentationFrame(gen: gen, rev: 1, body: .rename(PresentationRename(id: 7, name: "api"))),
+                                       from: id)
+
+        XCTAssertEqual(store.session(withID: session.id)?.customName, "api")
+        XCTAssertEqual(renameResults(presenter), [PresentationRenameResult(id: 7, name: "api")])
+    }
+
+    func testARenameOfASessionInItsCloseGraceIsRefusedAsClosing() throws {
+        let (server, store, session) = try makeServer()
+        let (presenter, id, gen) = try subscribePresenter(to: session, on: server)
+        XCTAssertTrue(store.softCloseSession(session.id, grace: 60))
+        defer { store.finalizeAllPendingCloses() }
+
+        server.presentationHub.receive(PresentationFrame(gen: gen, rev: 1, body: .rename(PresentationRename(id: 8, name: "api"))),
+                                       from: id)
+
+        XCTAssertEqual(renameResults(presenter), [PresentationRenameResult(id: 8, error: RenameError.closing)])
+    }
 }

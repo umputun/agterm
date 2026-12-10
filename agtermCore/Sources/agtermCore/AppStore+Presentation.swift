@@ -24,7 +24,7 @@ extension AppStore {
                                     layout: presentationLayout(of: session), info: session.info.map(Self.presentationInfo),
                                     mail: presentationMail(forSession: id),
                                     companions: self.session(withID: id).flatMap(presentationCompanions(of:)),
-                                    progress: presentationProgress(of: session, now: now))
+                                    progress: presentationProgress(of: session, now: now), name: PresentationRename.wireName(session.customName))
     }
 
     /// presentationInfo is the wire form of a local info line; the origin mirrors only its own line, never a mirror.

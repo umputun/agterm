@@ -184,6 +184,12 @@ extension ControlServer {
 
     /// Applies what viewer `sender` of a session sent about work it was handed.
     func receivePresenterFrame(_ body: PresentationFrame.Body, forSession sessionID: UUID, from sender: Int) {
+        if case .rename(let rename) = body {
+            let result = library.store(forSession: sessionID)?.applyPresenterRename(rename, forSession: sessionID)
+                ?? PresentationRenameResult(id: rename.id, error: RenameError.closing)
+            presentationHub.send(.renameResult(result), toOwner: sender)
+            return
+        }
         guard let store = library.store(forSession: sessionID) else { return }
         switch body {
         case .askResolve(let answer):

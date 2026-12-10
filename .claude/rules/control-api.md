@@ -2588,6 +2588,23 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   LOCAL line's source, markdown flag and configured `hideAfter` in the `info` frame and the snapshot. The
   viewer parses the source again and arms no timer: expiry is the origin's, and its clear reaches the
   viewer as a nil frame. Stream end clears only the mirror.
+- The origin's manual name lands in `Session.mirroredName` (nil while no origin name is cached, `""` for none),
+  which `displayName` reads after a local `customName`, terminal rows only (`mirrorsOriginName`). Unlike context
+  it survives stream end and is saved for restore (`AttachedSessionSnapshot.originName`), since a row named
+  nothing in between would fall back to its title.
+  One negotiated kind, `PresentationHub.nameKind`, covers the `name` frame, `snapshot.name`, `rename` and
+  `rename.result`; the hub strips `snapshot.name` for a viewer without it. Once a name arrives, `dropCopiedName`
+  clears a `customName` equal to the attach label.
+- A rename of an attached terminal row goes through `AppStore.renameSession(_:to:origin:)`: local for a page, an
+  observer, a pre-stream binding, or a connected origin without the kind; refused `notConnected` with no client or
+  with a stream that is connecting or failed, checked before the kind, and `notPresenter` unless this Mac presents
+  or leads the primary or split pane (`originLeads` has no scratch); else `RemotePresentationClient.rename` sends the sanitized, trimmed name, refusing one over
+  `PresentationRename.maxNameScalars` rather than cutting it, and waits `renameTimeout`. A confirmed result runs
+  `applyAcceptedRename` in the frame handler before the waiter resumes, so a `name` frame right behind it still
+  wins; only that acceptance clears a local alias. A timeout or a dropped link is `RenameError.unconfirmed`,
+  never a failure: the origin may have applied it. `session.rename` is in `waitsOnNetwork`; the sidebar shows a refusal in
+  `showActionRefusal`'s timed HUD while the session is still selected, else as `notifyCommandFailure`, and the
+  edited row reloads to the model's name.
 - A mirrored HUD carries the origin's REMAINING time, and the viewer counts that down on its own clock.
   The two expiries are not synchronized, so the panels can close a moment apart; the origin's withdrawal
   frame closes the viewer's early. A mirrored HUD yields to a HUD or program overlay this Mac's own caller

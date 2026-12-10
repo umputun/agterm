@@ -152,6 +152,7 @@ extension ControlServer {
             context: { [weak self] context in
                 self?.library.store(forSession: id)?.applyRemoteContext(context, forSession: id)
             },
+            name: { [weak self] name in self?.library.store(forSession: id)?.applyRemoteName(name, forSession: id) },
             info: { [weak self] info in self?.library.store(forSession: id)?.applyRemoteInfo(info, forSession: id) },
             mode: { [weak self] mode in self?.library.store(forSession: id)?.setRemoteMode(mode, forSession: id) },
             askRequest: { [weak self] ask in self?.showReplicaAsk(ask, forSession: id) ?? false },
@@ -206,6 +207,7 @@ extension ControlServer {
                 agtermApp.closeEndedRemoteRow(store: store, sessionID: id, library: library)
             },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
+            renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
             warn: { reason in
                 remoteLogger.warning("presentation stream for \(id, privacy: .public): \(reason, privacy: .public)")
             })

@@ -93,8 +93,11 @@ public final class PresentationHub {
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
-                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind]
+                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind]
                                         + pageKinds + pickKinds
+    /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
+    /// `rename.result`.
+    public static let nameKind = "name"
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
@@ -252,6 +255,7 @@ public final class PresentationHub {
         let devices = leadDevices(of: session)
         if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
         if let panes = heldPanes[session], subscriber.kinds.contains(Self.heldQuestionKind) { state.heldPanes = PresentationHeldPanes(panes) }
+        if !subscriber.kinds.contains(Self.nameKind) { state.name = nil }
         // presenter is offered only to a viewer that asked for it, so a slice-1 viewer stays a mirror
         let answer = PresentationHello(version: version, kinds: kinds, mode: hello.mode)
         for body in [.hello(answer), .snapshot(state)] + held where takes(body, subscriber) {
@@ -368,6 +372,7 @@ public final class PresentationHub {
         case .companions(let companions): subscriber.kinds.contains(Self.companionsKind) && subscriber.companions != companions
         case .progress: subscriber.kinds.contains(Self.progressKind)
         case .heldPanes: subscriber.kinds.contains(Self.heldQuestionKind)
+        case .name: subscriber.kinds.contains(Self.nameKind)
         default: true
         }
     }
@@ -459,6 +464,13 @@ public final class PresentationHub {
             onPresenterFrame?(subscriber.session, id.generation, frame.body)
         case .linkClick, .statusClear, .statusSeen:
             guard grant.holder(of: subscriber.session) == id || !subscriber.leads.isEmpty else { return }
+            onPresenterFrame?(subscriber.session, id.generation, frame.body)
+        case .rename(let rename):
+            guard subscriber.kinds.contains(Self.nameKind) else { return }
+            guard grant.holder(of: subscriber.session) == id || !subscriber.leads.isEmpty else {
+                send(.renameResult(PresentationRenameResult(id: rename.id, error: RenameError.notPresenter)), to: id)
+                return
+            }
             onPresenterFrame?(subscriber.session, id.generation, frame.body)
         default: break
         }

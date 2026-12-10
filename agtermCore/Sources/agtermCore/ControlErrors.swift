@@ -176,3 +176,12 @@ public enum OverlayPointError {
 public enum ControlNotify {
     public static let bannersOffNote = "badge updated, but \"Show notification banners\" is off, so no banner was posted"
 }
+
+/// RenameError is why a rename of an attached session was refused, by the viewer or by its origin.
+public enum RenameError {
+    public static let notPresenter = "another Mac presents this session"
+    public static let notConnected = "the origin of this session is not connected"
+    public static let unconfirmed = "the origin did not confirm the rename"
+    public static let closing = "the session is closing on its origin"
+    public static let tooLong = "a session name sent to its origin is limited to \(PresentationRename.maxNameScalars) Unicode code points"
+}

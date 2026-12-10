@@ -851,6 +851,8 @@ private final class FakeAttacher: RemoteAttaching {
         ControlResponse(ok: false)
     }
 
+    func renameSession(_: UUID, to _: String, in _: AppStore) async -> String? { nil }
+
     func answerTree(_ response: ControlResponse, call: Int = 0) {
         trees[call].resume(returning: response)
     }

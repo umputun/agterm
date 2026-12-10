@@ -1947,4 +1947,16 @@ struct ServerStreamsTests {
         #expect(session.agentIndicator.status == .idle)
         #expect(session.unseenCount == 0)
     }
+
+    @Test func aPresentersRenameSetsTheManualNameAndAnswersItsSender() async throws {
+        let session = try newSession()
+        let viewer = try await presenter(for: session)
+        defer { viewer.disconnect() }
+
+        try viewer.send(.rename(PresentationRename(id: 9, name: " api\u{7} ")))
+        let result = await offPool { viewer.first { if case .renameResult = $0 { true } else { false } } }
+
+        #expect(result == .renameResult(PresentationRenameResult(id: 9, name: "api")))
+        #expect(session.customName == "api")
+    }
 }

@@ -12,6 +12,36 @@ extension AppStore {
         session.customName = renamed
         scheduleTreeChanged()
         save()
+        presentationHub?.publish(.name(PresentationRename.wireName(renamed)), session: sessionID)
+    }
+
+    /// renameSession(_:to:origin:) renames an attached terminal session through `origin`, its presentation client, and
+    /// any other session here. Nil when done, else why it was refused, with nothing changed.
+    public func renameSession(_ sessionID: UUID, to name: String, origin: RemotePresentationClient?) async -> String? {
+        guard let session = session(withID: sessionID), session.mirrorsOriginName,
+              session.remotePresentation?.binding.presentationVersion != nil else {
+            renameSession(sessionID, to: name)
+            return nil
+        }
+        // the client goes when the origin ends, while the session can still show until ssh exits
+        guard let origin else { return RenameError.notConnected }
+        switch await origin.rename(name) {
+        case .local:
+            renameSession(sessionID, to: name)
+            return nil
+        case .refused(let reason): return reason
+        case .accepted: return nil
+        }
+    }
+
+    /// applyPresenterRename renames `sessionID` for a viewer's `rename` and answers with the manual name it ends up with,
+    /// a same-value rename included, or why it was not applied.
+    public func applyPresenterRename(_ rename: PresentationRename, forSession sessionID: UUID) -> PresentationRenameResult {
+        guard let session = session(withID: sessionID) else {
+            return PresentationRenameResult(id: rename.id, error: RenameError.closing)
+        }
+        renameSession(sessionID, to: rename.name)
+        return PresentationRenameResult(id: rename.id, name: PresentationRename.wireName(session.customName))
     }
 
     /// Renames a workspace. Blank and same-value names are structural no-ops.

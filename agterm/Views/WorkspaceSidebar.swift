@@ -220,9 +220,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         init(store: AppStore, actions: AppActions) {
             self.store = store
             self.actions = actions
-            self.renameController = SidebarRenameController(store: store) { [weak actions] operation in
+            self.renameController = SidebarRenameController(store: store, remote: { [weak actions] operation in
                 actions?.performRemote(operation, in: store) ?? false
-            }
+            }, renameSession: { [weak actions] in actions?.renameSession($0, to: $1, in: store) })
             super.init()
             // seed from the live mirror (SettingsModel applies the persisted size before any sidebar is
             // built) so the first appearanceChanged doesn't rebuild for no change.

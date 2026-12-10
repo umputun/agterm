@@ -1170,4 +1170,68 @@ struct PresentationHubTests {
         for case .pendingChunk(let chunk) in sink.bodies { batch.add(chunk) }
         return try batch.commit()
     }
+
+    static let nameHello = PresentationHello(version: 1, kinds: [PresentationHub.nameKind], mode: .presenter)
+
+    @Test func theNameReachesOnlyAViewerListingTheKind() throws {
+        let hub = makeHub()
+        let named = Sink()
+        let older = Sink()
+        try hub.subscribe(session: Self.session, hello: Self.nameHello, sink: named) { Self.empty }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: older) { Self.empty }
+
+        hub.publish(.name("api"), session: Self.session)
+
+        #expect(named.bodies.last == .name("api"))
+        #expect(!older.bodies.contains(.name("api")))
+    }
+
+    @Test func theSnapshotNameReachesOnlyAViewerListingTheKind() throws {
+        let hub = makeHub()
+        let named = Sink()
+        let older = Sink()
+        let snapshot = PresentationSnapshot(status: nil, hud: nil, name: "api")
+        try hub.subscribe(session: Self.session, hello: Self.nameHello, sink: named) { snapshot }
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: older) { snapshot }
+
+        #expect(named.bodies.contains(.snapshot(snapshot)))
+        #expect(older.bodies.contains(.snapshot(PresentationSnapshot(status: nil, hud: nil))))
+    }
+
+    @Test func aPaneLeadsRenameReachesTheHost() throws {
+        let hub = makeHub()
+        var received: [PresentationFrame.Body] = []
+        hub.onPresenterFrame = { _, _, body in received.append(body) }
+        let hello = PresentationHello(version: 1, kinds: [PresentationHub.nameKind, PresentationHub.leadReportKind], mode: .mirror)
+        let sink = Sink()
+        let lead = try hub.subscribe(session: Self.session, hello: hello, sink: sink) { Self.empty }
+        let rename = PresentationFrame.Body.rename(PresentationRename(id: 3, name: "api"))
+
+        hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .leadReport(PresentationLeadReport(leaders: [UUID()]))), from: lead)
+        hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 1, body: rename), from: lead)
+
+        #expect(received == [rename])
+    }
+
+    @Test func onlyThePresentersRenameReachesTheHostAndAMirrorIsRefused() throws {
+        let hub = makeHub()
+        var received: [PresentationFrame.Body] = []
+        hub.onPresenterFrame = { _, _, body in received.append(body) }
+        let presenterSink = Sink()
+        let presenter = try hub.subscribe(session: Self.session, hello: Self.nameHello, sink: presenterSink) { Self.empty }
+        hub.receive(PresentationFrame(gen: presenterSink.frames[0].gen, rev: 0, body: .presenterAcquire), from: presenter)
+        let mirrorSink = Sink()
+        let mirror = try hub.subscribe(session: Self.session, hello: Self.nameHello, sink: mirrorSink) { Self.empty }
+        let olderSink = Sink()
+        let older = try hub.subscribe(session: Self.session, hello: Self.hello, sink: olderSink) { Self.empty }
+        let rename = PresentationFrame.Body.rename(PresentationRename(id: 7, name: "api"))
+
+        hub.receive(PresentationFrame(gen: mirrorSink.frames[0].gen, rev: 1, body: rename), from: mirror)
+        hub.receive(PresentationFrame(gen: olderSink.frames[0].gen, rev: 1, body: rename), from: older)
+        hub.receive(PresentationFrame(gen: presenterSink.frames[0].gen, rev: 1, body: rename), from: presenter)
+
+        #expect(received == [rename])
+        #expect(mirrorSink.bodies.last == .renameResult(PresentationRenameResult(id: 7, error: RenameError.notPresenter)))
+        #expect(!olderSink.bodies.contains { if case .renameResult = $0 { true } else { false } })
+    }
 }

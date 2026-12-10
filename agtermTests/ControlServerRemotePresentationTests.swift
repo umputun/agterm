@@ -1595,4 +1595,67 @@ final class ControlServerRemotePresentationTests: XCTestCase {
         wait(for: [met], timeout: 10)
         XCTAssertEqual(last, expected, script)
     }
+
+    private struct NamedOrigin {
+        let server: ControlServer
+        let store: AppStore
+        let session: Session
+        let transport: FakePresentationTransport
+    }
+
+    private func namedOrigin(presenter: Bool) throws -> NamedOrigin {
+        let fix = try fixture()
+        let endpoint = ControlZmxEndpoint(executable: "/zmx", socketDirectory: "/tmp/zmx")
+        fix.store.bindRemote(RemoteBinding(remoteSessionID: "s1",
+                                           daemonsByLocalPane: [fix.session.paneIdentity: ZmxSupport.daemonName(for: UUID())],
+                                           presentationVersion: 1,
+                                           origin: RemoteBinding.Origin(host: "buildbox", endpoint: endpoint, sessionName: "s1")),
+                             forSession: fix.session.id)
+        fix.session.customName = "mine"
+        let transport = FakePresentationTransport()
+        fix.server.remoteTransport = transport
+        fix.server.startRemotePresentation(for: fix.session)
+        try transport.feed(.hello(PresentationHello(version: 1, kinds: ["status", PresentationHub.nameKind],
+                                                    mode: presenter ? .presenter : .mirror)))
+        try transport.feed(.snapshot(PresentationSnapshot(status: nil, hud: nil, name: "")))
+        if presenter { try transport.feed(.presenterGranted) }
+        return NamedOrigin(server: fix.server, store: fix.store, session: fix.session, transport: transport)
+    }
+
+    private func sentRenames(_ transport: FakePresentationTransport) -> [PresentationRename] {
+        transport.links.last?.sent.compactMap { if case .rename(let rename) = $0 { rename } else { nil } } ?? []
+    }
+
+    func testSessionRenameWaitsForTheOriginWhileTheSocketServesOthersAndReadsBackItsName() async throws {
+        let fix = try namedOrigin(presenter: true)
+        fix.server.start()
+        let path = try XCTUnwrap(fix.server.boundSocketPath)
+        let id = fix.session.id.uuidString
+
+        let reply = ControlSocketTestClient.offThread {
+            ControlSocketTestClient.roundTrip(ControlRequest(cmd: .sessionRename, target: id, args: ControlArgs(name: "api")), at: path)
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while sentRenames(fix.transport).isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        let sent = try XCTUnwrap(sentRenames(fix.transport).last)
+        let probe = await ControlSocketTestClient.offThread { ControlSocketTestClient.roundTrip(ControlRequest(cmd: .windowList), at: path) }.value
+        try fix.transport.feed(.renameResult(PresentationRenameResult(id: sent.id, name: "api")))
+        let answer = await reply.value
+
+        XCTAssertEqual(probe?.ok, true, "a second command is answered while the rename waits")
+        XCTAssertEqual(answer?.ok, true, answer?.error ?? "no reply")
+        XCTAssertNil(fix.session.customName)
+        XCTAssertEqual(fix.store.controlTree().workspaces.flatMap(\.sessions).first { $0.id == id }?.name, "api")
+    }
+
+    func testSessionRenameFromAMirrorIsRefusedAndKeepsTheLocalName() async throws {
+        let fix = try namedOrigin(presenter: false)
+
+        let reply = await fix.server.renameSession(fix.session.id.uuidString, window: nil, name: "api")
+
+        XCTAssertEqual(reply.ok, false)
+        XCTAssertEqual(reply.error, RenameError.notPresenter)
+        XCTAssertEqual(fix.session.customName, "mine")
+        XCTAssertTrue(sentRenames(fix.transport).isEmpty)
+    }
 }

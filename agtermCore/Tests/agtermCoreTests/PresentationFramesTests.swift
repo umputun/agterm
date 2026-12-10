@@ -638,4 +638,27 @@ struct PresentationFramesTests {
         #expect(decoded.autoReset == true)
         #expect(older.autoReset == nil)
     }
+
+    @Test func nameAndRenameFramesRoundTrip() throws {
+        let bodies: [PresentationFrame.Body] = [.name("api"), .name(""), .rename(PresentationRename(id: 4, name: "api")),
+                                                .renameResult(PresentationRenameResult(id: 4, name: "api")),
+                                                .renameResult(PresentationRenameResult(id: 5, error: RenameError.notPresenter))]
+        for body in bodies {
+            let frame = PresentationFrame(gen: 1, rev: 2, body: body)
+
+            #expect(try PresentationCodec.decode(PresentationCodec.encode(frame).dropLast()) == frame)
+        }
+    }
+
+    @Test func aSnapshotCarriesTheManualNameAndAnOlderOriginsLacksIt() throws {
+        let named = PresentationFrame(gen: 1, rev: 1, body: .snapshot(PresentationSnapshot(status: nil, hud: nil, name: "")))
+        let older = Data(#"{"kind":"snapshot","gen":1,"rev":1,"snapshot":{}}"#.utf8)
+
+        #expect(try PresentationCodec.decode(PresentationCodec.encode(named).dropLast()) == named)
+        guard case .snapshot(let snapshot) = try PresentationCodec.decode(older).body else {
+            Issue.record("not a snapshot")
+            return
+        }
+        #expect(snapshot.name == nil)
+    }
 }

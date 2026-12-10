@@ -11,14 +11,17 @@ public struct AttachedSessionSnapshot: Codable, Equatable, Sendable {
     /// followedCompanions and companionsBaselined are `Session`'s, nil for an empty set and an unbaselined row.
     public var followedCompanions: [String]?
     public var companionsBaselined: Bool?
+    /// originName is `Session.mirroredName`, nil when no origin name is cached.
+    public var originName: String?
 
     public init(index: Int, session: SessionSnapshot, origin: AttachedOriginSnapshot, followedCompanions: [String]? = nil,
-                companionsBaselined: Bool? = nil) {
+                companionsBaselined: Bool? = nil, originName: String? = nil) {
         self.index = index
         self.session = session
         self.origin = origin
         self.followedCompanions = followedCompanions
         self.companionsBaselined = companionsBaselined
+        self.originName = originName
     }
 }
 

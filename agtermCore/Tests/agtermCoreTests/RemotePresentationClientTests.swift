@@ -37,6 +37,7 @@ struct RemotePresentationClientTests {
         var snapshotStatuses: [PresentationStatus?] = []
         var huds: [PresentationHud?] = []
         var contexts: [String?] = []
+        var names: [String?] = []
         var notifies: [PresentationNotify] = []
         var messages: [PresentationMessage] = []
         var mails: [PresentationMail?] = []
@@ -68,6 +69,9 @@ struct RemotePresentationClientTests {
         var inUse: Bool?
         var ends = 0
         var acks = 0
+        var renamed: [String] = []
+        var onRenamed: ((String) -> Void)?
+        var onName: ((String?) -> Void)?
     }
 
     final class Clock { var now = Date(timeIntervalSince1970: 1_789_000_000) }
@@ -93,6 +97,7 @@ struct RemotePresentationClientTests {
             notify: { recorder.notifies.append($0) },
             connection: { recorder.connections.append($0) },
             context: { recorder.contexts.append($0) },
+            name: { recorder.names.append($0); recorder.onName?($0) },
             mode: { recorder.modes.append($0) },
             askRequest: {
                 recorder.asks.append($0)
@@ -126,6 +131,7 @@ struct RemotePresentationClientTests {
             inUse: { recorder.inUse },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
+            renamed: { recorder.renamed.append($0); recorder.onRenamed?($0) },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
                                         transport: transport, effects: effects, now: { clock.now }, observer: observer, activeMirror: activeMirror,
@@ -569,6 +575,17 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.context(nil), rev: 3))
 
         #expect(recorder.contexts == ["PR #517", "PR #518", nil])
+    }
+
+    @Test func theSnapshotsNameIsAppliedThenEachChangeAndAnOlderOriginsSnapshotSendsNone() {
+        let client = makeClient()
+        client.start()
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, name: "api"))
+        transport.deliver(line(.name(""), rev: 2))
+        transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
+
+        #expect(recorder.names == ["api", "", nil])
     }
 
     @Test func aSnapshotsRespawnsAreASeedAndAFramesAreNot() {
@@ -1264,5 +1281,223 @@ struct RemotePresentationClientTests {
 
         #expect(recorder.connections.last == .connected)
         #expect(recorder.statuses.last == .some(Self.blocked))
+    }
+
+    private func sentRenames() -> [PresentationRename] {
+        transport.links.last?.sent.compactMap { if case .rename(let rename) = $0.body { rename } else { nil } } ?? []
+    }
+
+    private func presenter(kinds: [String] = ["status", PresentationHub.nameKind]) -> RemotePresentationClient {
+        let client = makeClient()
+        client.start()
+        connect(client, mode: .presenter, kinds: kinds)
+        transport.deliver(line(.presenterGranted, rev: 2))
+        return client
+    }
+
+    private func renaming(_ client: RemotePresentationClient, to name: String) async -> Task<(OriginRename, [String]), Never> {
+        let before = sentRenames().count
+        let recorder = recorder
+        let task = Task { (await client.rename(name), recorder.renamed) }
+        for _ in 0..<1000 where sentRenames().count == before { await Task.yield() }
+        return task
+    }
+
+    @Test func anAcceptedRenameRecordsTheOriginsNameBeforeTheCallerResumes() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "  api  ")
+        let sent = try #require(sentRenames().last)
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "api")), rev: 3))
+
+        #expect(sent.name == "api")
+        #expect(await pending.value == (.accepted, ["api"]))
+    }
+
+    @Test func aNameLongerThanAFrameCarriesIsRefusedAndNotSent() async {
+        let client = presenter()
+        let long = String(repeating: "a", count: PresentationRename.maxNameScalars + 1)
+
+        #expect(await client.rename(long) == .refused(RenameError.tooLong))
+        #expect(sentRenames().isEmpty)
+    }
+
+    // the raw name was cut to the frame limit before trimming, so leading blanks turned a rename into a clear
+    @Test func aNameIsTrimmedBeforeItsLengthIsChecked() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: String(repeating: " ", count: PresentationRename.maxNameScalars) + "api")
+        let sent = try #require(sentRenames().last)
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "api")), rev: 3))
+
+        #expect(sent.name == "api")
+        #expect(await pending.value == (.accepted, ["api"]))
+    }
+
+    @Test func aBlankRenameSendsAnEmptyNameAndAnAcceptedNoneRecordsEmpty() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "")
+        let sent = try #require(sentRenames().last)
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "")), rev: 3))
+
+        #expect(sent.name == "")
+        #expect(await pending.value == (.accepted, [""]))
+    }
+
+    @Test func aRenameTheOriginRefusesRecordsNothing() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "api")
+        let sent = try #require(sentRenames().last)
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, error: RenameError.closing)), rev: 3))
+
+        #expect(await pending.value == (.refused(RenameError.closing), []))
+    }
+
+    @Test func anUnansweredRenameIsRefusedAsUnconfirmedOnceItsTimeIsUp() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "api")
+        clock.now += RemotePresentationClient.renameTimeout - 1
+        client.tick()
+        clock.now += 1
+        transport.deliver(line(.status(nil), rev: 3))
+
+        client.tick()
+
+        #expect(await pending.value == (.refused(RenameError.unconfirmed), []))
+    }
+
+    @Test func aRenameAnsweredJustBeforeItsTimeIsUpIsAccepted() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "api")
+        let sent = try #require(sentRenames().last)
+        clock.now += RemotePresentationClient.renameTimeout - 1
+        client.tick()
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "api")), rev: 3))
+
+        #expect(await pending.value == (.accepted, ["api"]))
+    }
+
+    @Test func aRenameOutstandingWhenTheLinkDropsIsRefusedAsUnconfirmed() async {
+        let client = presenter()
+        let pending = await renaming(client, to: "api")
+
+        transport.close("ssh exited")
+
+        #expect(await pending.value == (.refused(RenameError.unconfirmed), []))
+    }
+
+    @Test func aLateResultForAnExpiredRenameIsIgnored() async throws {
+        let client = presenter()
+        let pending = await renaming(client, to: "api")
+        let sent = try #require(sentRenames().last)
+        clock.now += RemotePresentationClient.renameTimeout
+        transport.deliver(line(.status(nil), rev: 3))
+        client.tick()
+        _ = await pending.value
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "api")), rev: 4))
+
+        #expect(recorder.renamed.isEmpty)
+    }
+
+    @Test func renamesStayLocalForAPreStreamOriginOrOneWithoutTheNameKind() async {
+        let preStream = makeClient(version: nil)
+        preStream.start()
+
+        #expect(await preStream.rename("api") == .local)
+        #expect(await presenter(kinds: ["status"]).rename("api") == .local)
+        #expect(sentRenames().isEmpty)
+    }
+
+    @Test func aRenameIsRefusedWhileTheStreamIsNotUp() async {
+        let client = makeClient()
+        client.start()
+        let connecting = await client.rename("api")
+        transport.close("ssh exited")
+
+        #expect(connecting == .refused(RenameError.notConnected))
+        #expect(await client.rename("api") == .refused(RenameError.notConnected))
+    }
+
+    @Test func aMirrorThatLeadsNoPaneIsRefusedAsNotThePresenter() async {
+        let client = makeClient()
+        client.start()
+        connect(client, kinds: ["status", PresentationHub.nameKind])
+
+        #expect(await client.rename("api") == .refused(RenameError.notPresenter))
+        #expect(sentRenames().isEmpty)
+    }
+
+    @Test func anAcceptedRenameDropsTheAliasAndANameFrameRightBehindItWins() async throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        row.customName = "mine"
+        recorder.onRenamed = { store.applyAcceptedRename($0, forSession: row.id) }
+        recorder.onName = { store.applyRemoteName($0, forSession: row.id) }
+        let client = presenter()
+        let pending = Task { await store.renameSession(row.id, to: "api", origin: client) }
+        for _ in 0..<1000 where sentRenames().isEmpty { await Task.yield() }
+        let sent = try #require(sentRenames().last)
+
+        transport.deliver(line(.renameResult(PresentationRenameResult(id: sent.id, name: "api")), rev: 3))
+        transport.deliver(line(.name("web"), rev: 4))
+
+        #expect(await pending.value == nil)
+        #expect(row.customName == nil)
+        #expect(row.displayName == "web")
+    }
+
+    @Test func aRefusedRenameKeepsTheAliasAndNamesTheReason() async throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        row.customName = "mine"
+        let client = makeClient()
+        client.start()
+
+        #expect(await store.renameSession(row.id, to: "api", origin: client) == RenameError.notConnected)
+        #expect(row.customName == "mine")
+        #expect(row.mirroredName == nil)
+    }
+
+    @Test func aStreamSessionWhoseClientIsGoneIsRefused() async throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+
+        #expect(await store.renameSession(row.id, to: "api", origin: nil) == RenameError.notConnected)
+        #expect(row.customName == nil)
+    }
+
+    @Test func pageAndPreStreamSessionsRenameLocally() async throws {
+        let store = makeStore()
+        let page = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "pages").id, page: true)
+        let preStream = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id, version: nil)
+        let client = presenter()
+
+        #expect(await store.renameSession(page.id, to: "doc", origin: client) == nil)
+        #expect(await store.renameSession(preStream.id, to: "web", origin: nil) == nil)
+        #expect(page.customName == "doc")
+        #expect(preStream.customName == "web")
+        #expect(sentRenames().isEmpty)
+    }
+
+    @Test func aConnectedOriginWithoutTheNameKindRenamesLocally() async throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+
+        #expect(await store.renameSession(row.id, to: "web", origin: presenter(kinds: ["status"])) == nil)
+        #expect(row.customName == "web")
+        #expect(sentRenames().isEmpty)
+    }
+
+    @Test func anAcceptedNameIsSanitizedAsANameFrameIs() throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+
+        store.applyAcceptedRename(" a\u{1B}b ", forSession: row.id)
+
+        #expect(row.mirroredName == TerminalText.sanitized(" a\u{1B}b ").trimmedOrNil)
     }
 }
