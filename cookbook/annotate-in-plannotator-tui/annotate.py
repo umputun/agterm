@@ -196,13 +196,17 @@ def runs_claude(foreground):
     return bool(foreground) and any(CLAUDE_FG_MATCH.search(arg) for arg in foreground)
 
 
-def reply_host(foreground):
+def foreground_program(foreground):
     if not foreground:
-        return "claude"
+        return ""
     name = os.path.basename(foreground[0])
     if INTERPRETER_RE.fullmatch(name) and len(foreground) > 1 and not foreground[1].startswith("-"):
-        name = os.path.basename(foreground[1])
-    return "codex" if name == "codex" else "claude"
+        return os.path.basename(foreground[1])
+    return name
+
+
+def reply_host(foreground):
+    return "codex" if foreground_program(foreground) == "codex" else "claude"
 
 
 def recorded_codex(foreground):
@@ -287,7 +291,7 @@ def viewer_env(label, foreground, outbox):
         "HERDR_ENV": "1",
         "HERDR_BIN_PATH": str(HOST),
         "PLANNOTATOR_TUI_DELIVER_TO": label,
-        "PLANNOTATOR_TUI_DELIVER_AGENT": os.path.basename(foreground[0]) if foreground else "",
+        "PLANNOTATOR_TUI_DELIVER_AGENT": foreground_program(foreground),
         # The overlay is tinted dark. Naming the theme skips the startup query to the terminal,
         # which swallows a key typed into its window.
         "PLANNOTATOR_TUI_THEME": "dark",

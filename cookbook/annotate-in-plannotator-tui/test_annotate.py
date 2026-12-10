@@ -119,6 +119,7 @@ class CodexReplies(unittest.TestCase):
         self.agt.foreground.return_value = ["/opt/bin/node", *self.agt.foreground.return_value]
         self.assertEqual(self.review(), 0)
         self.assertIn("PLANNOTATOR_TUI_HOST=codex", self.overlay)
+        self.assertIn("PLANNOTATOR_TUI_DELIVER_AGENT=codex", self.overlay)
         self.assertIn(f"PLANNOTATOR_TUI_SESSION={codex}", self.overlay)
         self.deliver.assert_called_once_with(self.agt, "my notes", True, stable=True)
 
