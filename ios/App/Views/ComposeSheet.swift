@@ -39,6 +39,11 @@ struct ComposeSlot {
         setAside[open.pane] = open
         self.open = nil
     }
+
+    func saved(for pane: UUID) -> ComposeDraft? {
+        guard let draft = setAside[pane], !draft.text.isEmpty else { return nil }
+        return draft
+    }
 }
 
 /// ComposeSheet edits text for the pane with the keyboard's dictation, and Insert pastes it without a Return.

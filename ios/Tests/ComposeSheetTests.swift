@@ -45,4 +45,23 @@ struct ComposeSheetTests {
 
         #expect(slot.open?.text == "draft")
     }
+
+    @Test func onlyATextSetAsideForThePaneCanBeRecovered() {
+        let pane = UUID(), other = UUID()
+        var slot = ComposeSlot()
+        #expect(slot.saved(for: pane) == nil)
+
+        slot.start(pane: pane)
+        slot.yield()
+        #expect(slot.saved(for: pane) == nil)
+
+        slot.start(pane: pane)
+        slot.open?.text = "draft"
+        slot.yield()
+        #expect(slot.saved(for: pane)?.text == "draft")
+        #expect(slot.saved(for: other) == nil)
+
+        slot.start(pane: pane)
+        #expect(slot.saved(for: pane) == nil)
+    }
 }

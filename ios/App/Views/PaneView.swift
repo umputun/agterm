@@ -9,6 +9,7 @@ struct PaneView: View {
     let sessions: HostSessions
     @State private var keyboard = false
     @State private var compose = ComposeSlot()
+    @State private var copiedPane: UUID?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -46,7 +47,10 @@ struct PaneView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { compose.start(pane: pane.pane.identity) } label: {
+                Button {
+                    compose.start(pane: pane.pane.identity)
+                    if copiedPane == pane.pane.identity { copiedPane = nil }
+                } label: {
                     Image(systemName: "square.and.pencil")
                 }
                 .accessibilityLabel("Compose")
@@ -117,9 +121,10 @@ struct PaneView: View {
         case .takenBack:
             PaneCard(title: "\(pane.name) is in use on the Mac", action: "Take back", close: close) { pane.takeBack() }
         case .gone:
-            PaneCard(title: "\(pane.name) ended on \(pane.host.name)", close: close)
+            PaneCard(title: "\(pane.name) ended on \(pane.host.name)", action: draftCopy, close: close, run: copyDraft)
         case .needsUpdate:
-            PaneCard(title: "Update agterm on \(pane.host.name) to use this session from the phone", close: close)
+            PaneCard(title: "Update agterm on \(pane.host.name) to use this session from the phone", action: draftCopy, close: close,
+                     run: copyDraft)
         case .unknown:
             PaneCard(title: "Could not tell whether \(pane.name) is still running", action: "Retry", close: close) { pane.retry() }
         case .failed(let reason):
@@ -127,6 +132,18 @@ struct PaneView: View {
         default:
             nil
         }
+    }
+
+    // a pane that cannot come back never reopens compose, so its card is the only way to the draft set aside for it
+    private var draftCopy: String? {
+        guard let draft = compose.saved(for: pane.pane.identity) else { return nil }
+        return copiedPane == draft.pane ? "Copied" : "Copy draft"
+    }
+
+    private func copyDraft() {
+        guard let draft = compose.saved(for: pane.pane.identity) else { return }
+        UIPasteboard.general.string = draft.text
+        copiedPane = draft.pane
     }
 
     private func close() {
