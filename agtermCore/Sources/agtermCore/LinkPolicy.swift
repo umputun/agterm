@@ -70,10 +70,15 @@ public enum LinkPolicy {
     /// markdownExtensions lists the local file extensions rendered as Markdown.
     public static let markdownExtensions: Set<String> = ["md", "markdown"]
 
+    /// resolvesLocalhostNames: older macOS leaves `app.localhost` to DNS, where a browser may resolve it itself.
+    static let resolvesLocalhostNames: Bool = if #available(macOS 26, *) { true } else { false }
+
     /// loadsPlainHTTP says whether a web view of this app can load plain http from `host`: an unqualified or
-    /// `.local` name, or a loopback, private or link-local IP literal. ATS can refuse any other literal, even
-    /// one reached through a tunnel, so those open in the browser.
-    static func loadsPlainHTTP(host: String) -> Bool {
+    /// `.local` name, one under `localhost` when `localhostNames`, or a loopback, private or link-local IP literal.
+    /// ATS can refuse any other literal, even one reached through a tunnel, so those open in the browser.
+    static func loadsPlainHTTP(host: String, localhostNames: Bool = resolvesLocalhostNames) -> Bool {
+        // ATS blocks a trailing-dot spelling, so it is matched before the dot is dropped
+        if localhostNames, host.lowercased().hasSuffix(".localhost") { return true }
         let host = normalizedHost(host)
         guard !host.isEmpty else { return false }
         if host.hasSuffix(".local") || !host.contains(where: { $0 == "." || $0 == ":" }) { return true }

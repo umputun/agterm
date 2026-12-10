@@ -110,7 +110,7 @@ extension AppStore {
     /// handedSource is how `overlay` travels to another Mac: a loopback URL is reached through that Mac's own forward to
     /// this host. Nil for a page that cannot be handed over.
     static func handedSource(_ overlay: HtmlOverlay, imagePixels: ImagePixels?) -> PresentationPageSource? {
-        if case .url(let url) = overlay.source, HtmlSource.isLoopback(url.absoluteString) { return .forwarded(url.absoluteString) }
+        if case .url(let url) = overlay.source, HtmlSource.namesLoopback(url.absoluteString) { return .forwarded(url.absoluteString) }
         return presentationSource(overlay.source, imagePixels: imagePixels)
     }
 

@@ -363,11 +363,12 @@ struct AppStoreRemotePageTests {
         #expect(command.points == OverlayPointSize(width: 900, height: 300))
     }
 
-    @Test func aLoopbackUrlGoesToAPresenterThatForwardsIt() throws {
+    @Test(arguments: ["http://127.0.0.1:8080/app?x=1", "http://app.localhost:8080/app?x=1"])
+    func aLoopbackUrlGoesToAPresenterThatForwardsIt(_ address: String) throws {
         let (session, _) = try origin()
-        #expect(open(session, try url("http://127.0.0.1:8080/app?x=1")) == .opened)
+        #expect(open(session, try url(address)) == .opened)
         let request = try #require(presenter.bodies.compactMap { if case .pageRequest(let r) = $0 { r } else { nil } }.first)
-        #expect(request.source == .forwarded("http://127.0.0.1:8080/app?x=1"))
+        #expect(request.source == .forwarded(address))
     }
 
     @Test func aLoopbackUrlStaysOnThisMacForAPresenterThatCannotForwardIt() throws {

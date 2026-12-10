@@ -548,6 +548,29 @@ struct HtmlOverlayTests {
         #expect(HtmlSource.isLoopback(text) == loopback)
     }
 
+    @Test(arguments: [
+        ("http://app.localhost:3000/", true),
+        ("https://a.b.LOCALHOST/", true),
+        ("http://localhost/", false),
+        ("http://127.0.0.1/", false),
+        ("http://notlocalhost/", false),
+        ("http://localhost.example.com/", false),
+        ("http://app.localhost.example.com/", false),
+        ("ftp://app.localhost/", false),
+        ("app.localhost", false),
+    ])
+    func isLocalhostNameMatchesOnlyNamesUnderLocalhost(_ text: String, _ name: Bool) {
+        #expect(HtmlSource.isLocalhostName(text) == name)
+    }
+
+    @Test(arguments: [
+        ("http://app.localhost:3000/", true), ("http://localhost/", true), ("http://127.0.0.1/", true), ("http://[::1]/", true),
+        ("http://127.0.0.2/", false), ("http://app.local/", false), ("http://example.com/", false),
+    ])
+    func namesLoopbackTakesTheExactHostsAndTheirNames(_ text: String, _ loopback: Bool) {
+        #expect(HtmlSource.namesLoopback(text) == loopback)
+    }
+
     @Test func sessionWideOpenReplacesAHudAndClearsThePriorResult() throws {
         #expect(store.openOverlay(session.id, command: "true"))
         store.recordOverlayExit(session.id, code: 3)

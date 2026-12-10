@@ -303,6 +303,27 @@ final class ControlServerRemotePageTests: XCTestCase {
         XCTAssertTrue(fix.server.replicaPages.isEmpty)
     }
 
+    func testALocalhostNameSentAsAPlainUrlIsRefused() throws {
+        let fix = try fixture()
+
+        try fix.transport.feed(.pageRequest(page(.url("http://app.localhost:3000/"))))
+
+        XCTAssertNil(fix.session.htmlOverlay)
+        XCTAssertTrue(fix.forwards.launches.isEmpty)
+        XCTAssertEqual(fix.transport.sent.compactMap { if case .pageRejected(let change) = $0 { change.page } else { nil } },
+                       [Self.origin.uuidString])
+    }
+
+    func testAForwardedLocalhostNameTunnelsThroughLocalhost() throws {
+        let fix = try fixture()
+
+        _ = try present(fix, page(.forwarded("http://app.localhost:3000/a")))
+
+        let port = try XCTUnwrap(fix.forwards.localPort)
+        XCTAssertTrue(try XCTUnwrap(fix.forwards.launches.first?.last).hasSuffix("'-L' 'localhost:\(port):localhost:3000' 'buildbox'"))
+        XCTAssertEqual(fix.session.htmlOverlay?.source, .url(try XCTUnwrap(URL(string: "http://app.localhost:\(port)/a"))))
+    }
+
     func testFinderAndBrowserAreRefusedOnAFileReplicaButBrowserOpensAUrlReplica() throws {
         let browser = Browser()
         HtmlOverlayRegistry.shared.browser = browser

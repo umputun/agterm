@@ -93,6 +93,16 @@ public enum HtmlSource: Equatable, Sendable {
         guard let url = webURL(text), let host = HtmlOrigin(url)?.host else { return false }
         return ["127.0.0.1", "::1", "localhost"].contains(host)
     }
+
+    /// isLocalhostName says whether `text` is a web URL whose host is a name under `localhost`, such as `app.localhost`.
+    public static func isLocalhostName(_ text: String) -> Bool {
+        guard let url = webURL(text), let host = HtmlOrigin(url)?.host else { return false }
+        return host.hasSuffix(".localhost")
+    }
+
+    /// namesLoopback says whether `text` names the loopback of the host it is opened on. `isLoopback` stays narrower
+    /// for `--chromeless`.
+    public static func namesLoopback(_ text: String) -> Bool { isLoopback(text) || isLocalhostName(text) }
 }
 
 /// ReplicaContent is the kind of page a replica's origin opened: an HTML file it loads as is, or a picture,

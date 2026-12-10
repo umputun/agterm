@@ -407,12 +407,14 @@ final class ControlServerRemoteCompanionsTests: XCTestCase {
     func testALoopbackPageIsRefusedBeforeTheOriginIsAsked() async throws {
         let runner = ScriptedRunner([])
         let (server, store, row) = try makeServer(runner)
-        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
-                                                       page: .url(try XCTUnwrap(URL(string: "http://localhost:3000/"))))
+        for address in ["http://localhost:3000/", "http://app.localhost:3000/"] {
+            let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil,
+                                                           page: .url(try XCTUnwrap(URL(string: address))))
 
-        let reply = await server.createPageCompanion(row.id.uuidString, window: nil, options: options)
+            let reply = await server.createPageCompanion(row.id.uuidString, window: nil, options: options)
 
-        XCTAssertEqual(reply.error, "a loopback page cannot be a companion of a remote session")
+            XCTAssertEqual(reply.error, "a loopback page cannot be a companion of a remote session", address)
+        }
         XCTAssertTrue(runner.invocations.isEmpty)
         XCTAssertTrue(store.companions(of: row.id).isEmpty)
     }

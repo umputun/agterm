@@ -54,7 +54,7 @@ extension ControlServer {
         if case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window),
            store.session(withID: id)?.remoteHost != nil {
             // the page would load the origin's loopback here, where nothing answers for it
-            if case .url(let url) = options.page, HtmlSource.isLoopback(url.absoluteString) {
+            if case .url(let url) = options.page, HtmlSource.namesLoopback(url.absoluteString) {
                 return ControlResponse(ok: false, error: "a loopback page cannot be a companion of a remote session")
             }
             if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {

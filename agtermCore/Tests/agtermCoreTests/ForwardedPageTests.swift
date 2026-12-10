@@ -8,6 +8,8 @@ struct ForwardedPageTests {
         ("http://127.0.0.1/", "127.0.0.1", 80, "127.0.0.1:5001:127.0.0.1:80", "http://127.0.0.1:5001/"),
         ("https://localhost/", "localhost", 443, "localhost:5001:localhost:443", "https://localhost:5001/"),
         ("http://[::1]:3000/a", "::1", 3000, "[::1]:5001:[::1]:3000", "http://[::1]:5001/a"),
+        ("http://App.localhost:3000/a?x=1", "localhost", 3000, "localhost:5001:localhost:3000", "http://App.localhost:5001/a?x=1"),
+        ("https://a.b.localhost/", "localhost", 443, "localhost:5001:localhost:443", "https://a.b.localhost:5001/"),
     ])
     func aLoopbackPageKeepsItsHostAndTakesTheLocalPort(_ text: String, host: String, port: Int, spec: String, local: String) throws {
         let page = try #require(ForwardedPage(text))
