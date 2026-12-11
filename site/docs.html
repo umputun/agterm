@@ -2612,7 +2612,7 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 <p><strong>Where it writes</strong></p>
 <ul>
 <li>The scripts go to <code>~/.config/agterm/agent-status/</code>, with the bundled <code>agtermctl</code>'s absolute path baked in, so they work without the CLI on your PATH.</li>
-<li>A marker-guarded line for the shell integration goes into <code>~/.zshrc</code>, <code>~/.bashrc</code> and <code>~/.config/fish/config.fish</code> (fish only when that directory exists). Open a new terminal for it to take effect.</li>
+<li>A marker-guarded line for the shell integration goes into <code>~/.zshrc</code>, <code>~/.bashrc</code> and <code>~/.config/fish/config.fish</code> (fish only when that directory exists). Open a new terminal for it to take effect. A file that cannot be read as UTF-8 text is left alone, and the result names it.</li>
 <li>The Claude Code hooks are merged into <code>~/.claude/settings.json</code>, the six Codex hooks into <code>~/.codex/config.toml</code>, and the agy hooks into <code>~/.gemini/config/hooks.json</code>. Before changing any of them, the installer saves a copy beside it with a <code>.bak</code> suffix. The Copilot CLI hooks get a file of their own, <code>~/.copilot/hooks/agterm-status.json</code>, under <code>COPILOT_HOME</code> when your login shell sets it.</li>
 <li>Running it again upgrades agterm-managed integrations and otherwise changes nothing.</li>
 </ul>

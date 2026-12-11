@@ -102,8 +102,12 @@ public struct AgentHooksFiles {
         /// interruptSkipped is a merge that left no agterm `Interrupt` entry: no readable version of 2.1.101 or later,
         /// and none from an earlier install.
         public let interruptSkipped: Bool
+        /// rcSkipped is the shell config files left alone because they could not be read, relative to the home.
+        public let rcSkipped: [String]
 
-        public var isWarning: Bool { settingsSkipped || codex.isWarning || pi.isWarning || agy.isWarning || copilot.isWarning }
+        public var isWarning: Bool {
+            settingsSkipped || !rcSkipped.isEmpty || codex.isWarning || pi.isWarning || agy.isWarning || copilot.isWarning
+        }
     }
 
     public let source: URL
@@ -138,13 +142,13 @@ public struct AgentHooksFiles {
         try bakeToolPath()
         let writesInterrupt = AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: claudeVersion)
         let claude = try mergeClaudeSettings(writesInterrupt: writesInterrupt)
-        try appendShellRC()
+        let rcSkipped = try appendShellRC()
         let codex = try mergeCodexConfig(jqAvailable: jqAvailable)
         let pi = try installPiExtension()
         let agy = mergeAgyHooks()
         let copilot = installCopilotHooks()
         return Outcome(settingsSkipped: claude.skipped, codex: codex, pi: pi, agy: agy, copilot: copilot,
-                       interruptSkipped: !claude.skipped && !claude.holdsInterrupt)
+                       interruptSkipped: !claude.skipped && !claude.holdsInterrupt, rcSkipped: rcSkipped)
     }
 
     private func copyScripts() throws {
@@ -215,18 +219,26 @@ public struct AgentHooksFiles {
         return (false, holdsInterrupt)
     }
 
-    private func appendShellRC() throws {
+    private func appendShellRC() throws -> [String] {
+        var skipped: [String] = []
         for name in [".zshrc", ".bashrc", ".config/fish/config.fish"] {
             let rc = home.appendingPathComponent(name)
             let fish = name.hasSuffix(".fish")
             if fish, !FileManager.default.fileExists(atPath: rc.deletingLastPathComponent().path) { continue }
-            let existing = (try? String(contentsOf: rc, encoding: .utf8)) ?? ""
+            let existing: String
+            do {
+                existing = try Self.readExisting(at: rc) ?? ""
+            } catch {
+                skipped.append(name)
+                continue
+            }
             let scriptName = fish ? AgentHooksInstall.fishIntegrationRelativePath : AgentHooksInstall.integrationRelativePath
             let result = AgentHooksInstall.appendShellRC(existing: existing, scriptDir: destination.path, scriptName: scriptName)
             guard result.changed else { continue }
             let mode = AgentHooksInstall.posixMode(ofFile: (Self.symlinkTarget(of: rc) ?? rc).path)
             try writePreservingSymlink(result.contents, to: rc, posixMode: mode)
         }
+        return skipped
     }
 
     // an unmarked same-named extension is user-owned and left alone; no backup, the extension carries no user state
@@ -407,6 +419,16 @@ extension AgentHooksFiles.Outcome {
         guard interruptSkipped else { return "Claude Code hooks merged into ~/.claude/settings.json." }
         return "Claude Code hooks merged into ~/.claude/settings.json; the interrupt hook was not added, since it needs "
             + "Claude Code 2.1.101 or later on your PATH. Run this again after upgrading Claude Code or putting it on PATH."
+    }
+
+    /// rcText is the one-line report of the shell integration's source line.
+    public var rcText: String {
+        if rcSkipped.isEmpty {
+            return "The source line is in ~/.zshrc and ~/.bashrc (and ~/.config/fish/config.fish if ~/.config/fish exists)."
+        }
+        let names = rcSkipped.map { "~/" + $0 }.joined(separator: ", ")
+        return "The source line was NOT added to \(names), which couldn't be read as UTF-8 text and was left untouched. "
+            + "Check the file's permissions and encoding, then run this again."
     }
 }
 
