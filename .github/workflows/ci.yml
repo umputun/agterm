@@ -188,7 +188,7 @@ jobs:
 
   coverage:
     name: Coverage upload
-    needs: [changes, test]
+    needs: [changes, test, hosted]
     if: needs.changes.outputs.swift == 'true' && needs.changes.outputs.full == 'true'
     # the coveralls action installs its reporter via a brew tap on macOS (now blocked
     # by homebrew's tap-trust gate); on linux it downloads a binary, so upload here
@@ -197,18 +197,44 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
-        # the upload side is best-effort; if the artifact never landed, don't fail
-        # this job either — the coveralls submit below is already continue-on-error
+        # the upload side is best-effort; if an artifact never landed, don't fail this job either
         continue-on-error: true
         with:
-          name: coverage-lcov
-      - name: submit coverage to coveralls
+          pattern: coverage-*
+          merge-multiple: true
+      # coveralls adds both files up into one number, so a lone file would publish a wrong one
+      - name: check for both coverage files
+        id: files
+        run: '[ -s coverage.lcov ] && [ -s coverage-hosted.lcov ] && echo "both=true" >> "$GITHUB_OUTPUT" || echo "::warning::coverage files missing"'
+      - name: submit the core tests to coveralls
+        id: core
+        if: steps.files.outputs.both == 'true'
         continue-on-error: true
         uses: coverallsapp/github-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           file: coverage.lcov
           format: lcov
+          flag-name: core tests
+          parallel: true
+      - name: submit the app-hosted tests to coveralls
+        id: hosted
+        if: steps.core.outcome == 'success'
+        continue-on-error: true
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: coverage-hosted.lcov
+          format: lcov
+          flag-name: app-hosted tests
+          parallel: true
+      - name: publish the combined coverage
+        if: steps.hosted.outcome == 'success'
+        continue-on-error: true
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          parallel-finished: true
 
   linux:
     name: Linux core tests
@@ -587,6 +613,7 @@ jobs:
             -scheme agtermTests \
             -destination 'platform=macOS' \
             -derivedDataPath build/DerivedData \
+            -enableCodeCoverage YES \
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
       - name: Save the helper build
         if: github.event_name == 'push' && steps.helpers.outputs.cache-hit != 'true'
@@ -614,7 +641,21 @@ jobs:
             -project agterm.xcodeproj \
             -scheme agtermTests \
             -destination 'platform=macOS' \
-            -derivedDataPath build/DerivedData
+            -derivedDataPath build/DerivedData \
+            -enableCodeCoverage YES
+      - name: export lcov
+        continue-on-error: true
+        run: |
+          xcrun llvm-cov export build/DerivedData/Build/Products/Debug/agterm.app/Contents/MacOS/agterm.debug.dylib \
+            -instr-profile build/DerivedData/Build/ProfileData/*/Coverage.profdata \
+            -format=lcov "$GITHUB_WORKSPACE/agtermCore/Sources" \
+            | sed "s|SF:$GITHUB_WORKSPACE/|SF:|" > coverage-hosted.lcov
+      - name: upload lcov artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-hosted-lcov
+          path: coverage-hosted.lcov
       - name: upload hosted hang diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

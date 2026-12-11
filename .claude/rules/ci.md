@@ -166,4 +166,5 @@ paths:
   changing this path. Core and hosted tests still gate their own jobs.
 - CI runs `agtermTests` against the real `TEST_HOST`, with launch-time state/config/socket isolation and
   `AGTERM_HOSTED_TESTS=1` to suppress shells and the control server. It does not run `agtermUITests`.
-  The badge reports only `agtermCore` coverage.
+  The badge is the `agtermCore` lines run by the core or the app-hosted tests: Coveralls merges the two uploads
+  (`parallel`, then `parallel-finished`), and the app target's own code is left out.
