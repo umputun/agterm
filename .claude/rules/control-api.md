@@ -1262,13 +1262,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Each admitted request calls its reply closure exactly once; a page its command closed never sees it.
 - `HtmlBridge` speaks the wire protocol only (`{cmd, target, args}`, dotted names, typed fields) and
   fills only what a page left out: its session for session-targeted commands (the `session.` names bar
-  `new`, `go`, `undo`, `close.checked` and `overlay.job.run`, plus `notify`, the `font.*` trio, `keymap.run` and a non-GUI
-  `ask.open`), its pane
+  `new`, `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
+  the `font.*` trio, `keymap.run` and a non-GUI `ask.open` or `ask.agent`), its pane
   for its own overlay commands, its window as `target` for the window-object commands and as `args.window`
   otherwise. An explicit target, `active`, window or batch resolves as over the socket; `zmx.attach`,
-  `zmx.attach.group`, `dashboard` and `recent.open` keep their ids and still land in the page's window, and `hooks.*`, which
-  refuse any window, and `browser.clear`, `browser.links`, `recent.list` and `recent.clear` get none. `sidebar` and `sidebar.mode` read no window, so a page drives the frontmost one.
-  `zmx.present`, `session.overlay.job.run`, `session.overlay.page.serve` and `zmx.reset` are refused: a stream hand-off and post-reply work do not fit one request and reply.
+  `zmx.attach.group`, `dashboard` and `recent.open` keep their ids and get the page's window when they name none, and `hooks.*`, which
+  refuse any window, and `browser.clear`, `browser.links`, `recent.list`, `recent.clear` and `update.check` get none.
+  `sidebar` and `sidebar.mode` read no window, so a page drives the frontmost one.
+  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
+  `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;
