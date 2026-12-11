@@ -516,7 +516,6 @@ public final class AppStore {
     public func closeSessionChecked(_ sessionID: UUID, expectCompanions: Set<UUID>) -> Result<CheckedSessionClose, CheckedSessionClose.Refusal> {
         guard !isRemoteWindow else { return .failure(.remoteSession) }
         guard let session = session(withID: sessionID) else { return .failure(.missingSession) }
-        // A partly restored workspace can place a companion apart from its parent.
         let liveSessions = workspaces.lazy.flatMap(\.sessions)
         let companions = Array(liveSessions.filter { $0.parentID == sessionID })
         guard session.remoteHost == nil, companions.allSatisfy({ $0.remoteHost == nil }) else { return .failure(.remoteSession) }

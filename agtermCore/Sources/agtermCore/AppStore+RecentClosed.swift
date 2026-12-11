@@ -93,7 +93,7 @@ extension AppStore {
             // fallback. the undo path keeps the selection for the same reason.
             let restoredSelection = recent.selectedSessionID.flatMap { sessionID in
                 workspace.sessions.contains { $0.id == sessionID } ? sessionID : nil
-            } ?? workspace.sessions.first?.id
+            } ?? workspaces[index].sessions.first?.id
             if let restoredSelection {
                 selectedSessionID = restoredSelection
                 replaceSidebarSelection(with: restoredSelection)

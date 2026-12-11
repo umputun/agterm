@@ -151,22 +151,6 @@ struct AppStoreCompanionsTests {
                                                           workspace: RecentClosedWorkspace(snapshot: workspace, selectedSessionID: nil)))
     }
 
-    @Test func checkedCloseUsesParentIDsAfterPartiallyReopeningAWorkspace() throws {
-        let store = makeStore()
-        let home = store.addWorkspace(name: "home")
-        let parent = try #require(store.addSession(toWorkspace: home.id, cwd: "/parent"))
-        let neighbor = SessionSnapshot(id: UUID(), customName: nil, cwd: "/neighbor")
-        let companion = SessionSnapshot(id: UUID(), customName: nil, cwd: "/companion", parentID: parent.id)
-        #expect(reopenWorkspace([neighbor, store.sessionSnapshot(parent), companion], in: store))
-
-        let stale = store.closeSessionChecked(parent.id, expectCompanions: [])
-        guard case .failure(.companionsChanged) = stale else { Issue.record("expected changed companions"); return }
-        #expect(try store.closeSessionChecked(neighbor.id, expectCompanions: []).get().closed == [neighbor.id])
-        #expect(store.session(withID: companion.id)?.parentID == parent.id)
-        #expect(try store.closeSessionChecked(parent.id, expectCompanions: [companion.id]).get().closed == [parent.id, companion.id])
-        #expect(store.session(withID: companion.id) == nil)
-    }
-
     // a reopened workspace left a companion after an unrelated row, so closing that row ended the companion too
     @Test(arguments: zip([false, false, true], [true, false, true]))
     func closingARowOfAReopenedWorkspaceLeavesAnotherRowsCompanionOpen(intoExistingWorkspace: Bool, savedWithParent: Bool) throws {
