@@ -1289,20 +1289,22 @@ error keeps those names for compatibility.
   fieldset covers are skipped; a key with two values or a file input is refused).
   `data-agterm-into="<selector>"` shows `result.text`, else the result's JSON, or the error, as text. A
   `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
-  result or rejects with the error. What the page leaves out comes from where it sits NOW: a session
-  command (every `session.*` name except `new`, `remote.new`, `go`, `undo`, `close.checked`,
-  `overlay.job.run` and `overlay.page.serve`, plus `notify`, `font.*`, `keymap.run` and a non-GUI
-  `ask.open` or `ask.agent`) gets the page's session, and a `session.overlay.*` command other than `open`,
-  `result`, `copy` and `text` also gets its pane; a `window.*` command that takes a window gets it as
-  target; anything else gets `--window`, except the app-global `hooks.*`, `browser.*`, `recent list`,
-  `recent clear` and `update.check`, which get none. An explicit target, `active`, window or
-  batch is used as given, and `zmx.attach`, `dashboard` and `recent open` keep their ids and still land in
-  the page's window. `session.close.checked` needs a local page and explicit full UUIDs in `target` and
+  result or rejects with the error. What the page leaves out comes from where it sits NOW. A request with no
+  target, targets or window gets defaults: a session command (every `session.*` name except `new`,
+  `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
+  `font.*`, `keymap.run` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
+  `session.overlay.*` command other than `open`, `result`, `copy` and `text` without `--pane` also gets the
+  page's pane when the page sits on one;
+  `window.close|select|rename|delete|resize|move|zoom|fullscreen|minimize` get the page's window as target;
+  anything else gets `--window`, except the app-global `hooks.*`, `browser.*`, `recent list`, `recent clear`
+  and `update.check`, which get none. An explicit target, `active`, window or batch is used as given.
+  `zmx.attach`, `zmx.attach.group`, `dashboard` and `recent open` keep their ids and get the page's window
+  when they name none. `session.close.checked` needs a local page and explicit full UUIDs in `target` and
   `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
-  defaults to `--current`. `sidebar` and `sidebar.mode` act on the
-  frontmost window. Refused from a page: `zmx.present`, `zmx.reset`, `session.overlay.job.run`,
-  `session.overlay.page.serve`, `session.companion.page.attach`, and any
-  request from a frame. Escape outside text you put in a page: it can run commands.
+  defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
+  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
+  `session.companion.page.attach`, and any request from a frame. Escape outside text you put in a page: it
+  can run commands.
 - `session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
   (`http://localhost:5173/`) or a docs page. Everything above for `--html` applies, except that URL must be
