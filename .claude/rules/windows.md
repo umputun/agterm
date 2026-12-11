@@ -174,7 +174,6 @@ session drag are out of scope.
   the flag alone does not exclude the header from the window server's title-bar drag region (#856).
   Double-click reads live `AppleActionOnDoubleClick`: Zoom/Fill zooms, Minimize miniaturizes,
   Do Nothing does nothing, and an absent key defaults to Zoom.
-  `AGTERM_UITEST_DOUBLECLICK_ACTION` overrides via environment because launch arguments hit FB11763863.
   Decorative titlebar regions disable hit testing; buttons remain above them.
 - `window.fullscreen` uses `toggleFullScreen`, a distinct native Space. GUI surfaces are the palette,
   `BuiltinAction.toggleFullscreen` with Ctrl-Command-F through the key monitor, AppKit's own injected

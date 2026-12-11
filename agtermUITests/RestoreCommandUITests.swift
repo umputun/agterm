@@ -52,9 +52,7 @@ final class RestoreCommandUITests: XCTestCase {
 
         app.launchForUITest()
         XCTAssertTrue(app.staticTexts["session-row"].firstMatch.waitForExistence(timeout: 20), "restored session row")
-        // the assertions below pass on a LIGHT launch too (no conditional mismatch, so no surface rebuild),
-        // so confirm the forced side actually took or the test proves nothing. The bare `debug.appearance`
-        // reads `lastAppliedIsDark`, which the dark launch's own seeding reload flips — debounced, so poll.
+        // a light launch passes the assertions below too, so the dark side must have taken
         XCTAssertTrue(poll { self.appliedAppearance() == "dark" }, "the launch under test must be dark")
         let probe = try XCTUnwrap(writeEnvProbe(), "the restored pane's shell should answer the env probe")
         let fields = probe.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
@@ -211,7 +209,6 @@ final class RestoreCommandUITests: XCTestCase {
         try? Data(json.utf8).write(to: stateDir.appendingPathComponent("settings.json"))
     }
 
-    /// The side the app last applied, from the XCUITest-only bare `debug.appearance`, nil when unreadable.
     private func appliedAppearance() -> String? {
         guard let response = try? sendCommand(#"{"cmd":"debug.appearance"}"#) else { return nil }
         return (response["result"] as? [String: Any])?["text"] as? String

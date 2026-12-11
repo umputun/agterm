@@ -7,16 +7,11 @@ import agtermCore
 enum WelcomeAlert {
     private static var presented = false
 
-    /// Suppressed under XCUITest, since every test launches on a fresh isolated state directory and would
-    /// otherwise open a modal before its first assertion.
-    static var isSuppressedForUITest: Bool {
-        ContentView.isUITestLaunch && ProcessInfo.processInfo.environment["AGTERM_UITEST_SHOW_WELCOME"] == nil
-    }
-
     /// Show the welcome once per process, marking it shown before any installer runs so a cancelled or
-    /// failed install cannot bring it back on the next launch.
+    /// failed install cannot bring it back on the next launch. Never under XCUITest, where the modal would
+    /// block the test.
     static func presentOnce(settingsModel: SettingsModel) {
-        guard !presented, !isSuppressedForUITest else { return }
+        guard !presented, !ContentView.isUITestLaunch else { return }
         presented = true
         settingsModel.setWelcomeShown(true)
         // hop out of the caller's Task before the nested modal loop: started from inside the scene's

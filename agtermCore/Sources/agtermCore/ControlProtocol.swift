@@ -180,10 +180,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// sessionOverlayPageServe is a viewer's helper claiming a handed-over page by its single-use token; after an
     /// ok reply the connection carries page channel frames.
     case sessionOverlayPageServe = "session.overlay.page.serve"
-    /// UI-TEST-ONLY: forces the app-level appearance (`light`|`dark` via `args.name`) so an XCUITest can
-    /// simulate a macOS light/dark flip; with NO name it READS the side the last config feed applied, so a
-    /// test can assert the flip drove the reload. Refused outside an XCUITest launch, and EXEMPT from the
-    /// four-point keep-in-sync: no CLI subcommand, absent from the catalog/skill.
+    /// UI-TEST-ONLY: reads the appearance side the last config feed applied. Refused outside an XCUITest
+    /// launch, and EXEMPT from the four-point keep-in-sync: no CLI subcommand, absent from the catalog/skill.
     case debugAppearance = "debug.appearance"
 }
 

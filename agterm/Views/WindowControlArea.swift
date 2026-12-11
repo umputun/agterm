@@ -42,16 +42,10 @@ struct WindowControlArea: View {
         /// the macOS default (Zoom), so an untouched system reads `nil` here and still zooms. Read live on
         /// each double-click, so a setting change needs no relaunch. "Fill" maps to `zoom`, the closest
         /// standard NSWindow action (true Fill uses the newer window-tiling APIs); zoom matches the
-        /// `window.zoom` control command, while the plain green button does native full screen. The UITest
-        /// env override `AGTERM_UITEST_DOUBLECLICK_ACTION` takes precedence so the gesture tests are
-        /// hermetic regardless of the host's setting; it rides the environment because launch arguments
-        /// trip the macOS 15+ no-window-at-launch bug (FB11763863, see `ui-tests.md`). Production never
-        /// sets it and falls through to the live system default.
+        /// `window.zoom` control command, while the plain green button does native full screen.
         private func performTitlebarDoubleClickAction() {
             guard let window else { return }
-            let action = ProcessInfo.processInfo.environment["AGTERM_UITEST_DOUBLECLICK_ACTION"]
-                ?? UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
-            switch action {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
             case "Minimize":
                 window.performMiniaturize(nil)
             case "None":

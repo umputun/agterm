@@ -86,12 +86,8 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   The marker directory goes into `launchEnvironment["M"]`, and `ControlAPITestCase.keyboardTTY(to:)` types it.
 - One launch covers a whole flow: a step that starts where another test ends joins that test instead of
   repeating its launch and setup.
-- XCUITest-only `debug.appearance light|dark` sets
-  `NSApp.appearance` and posts `.agtermSystemAppearanceChanged`; production uses app-level KVO.
-  Refuse the command outside XCUITest and exempt it from keep-in-sync. Set a starting side, assert the
-  echoed response, and poll the bare form's last-applied side. To catch a zoom-clearing misroute, sample
-  `fontSize` continuously: current libghostty `update_config` does not reset runtime zoom, so CELL_SIZE
-  can repersist it about 0.4 seconds after a brief nil.
+- A launch's appearance side comes from `AGTERM_UITEST_FORCE_APPEARANCE`; poll `debug.appearance` for the
+  side the app last applied.
 - For OSC titles, type literal `printf '\\033]2;TITLE\\007'; cat`; let the session shell expand escapes.
   `cat` prevents the next prompt from clearing the title. Raw ESC/BEL bytes can trigger line-editor
   keystrokes. Read display name from the `session-row` static text's value, and subtitle from
