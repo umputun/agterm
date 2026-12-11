@@ -177,9 +177,9 @@ extension AppStore {
         }
     }
 
+    // ungrouped: `placeReopenedCompanions` regroups after resolving links, which a regroup here would clear first
     func workspace(from snapshot: WorkspaceSnapshot) -> Workspace {
-        Workspace(id: snapshot.id, name: snapshot.name,
-                  sessions: Self.regroupedCompanions(snapshot.sessions.map { session(from: $0) }),
+        Workspace(id: snapshot.id, name: snapshot.name, sessions: snapshot.sessions.map { session(from: $0) },
                   isExpanded: !(snapshot.collapsed ?? false), tint: snapshot.tint, isRoot: snapshot.root == true)
     }
 

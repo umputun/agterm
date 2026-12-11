@@ -145,23 +145,42 @@ struct AppStoreCompanionsTests {
         #expect(g.order == before)
     }
 
-    @Test func checkedCloseUsesParentIDsAfterPartiallyReopeningAWorkspace() throws {
+    private func reopenWorkspace(id: UUID = UUID(), _ sessions: [SessionSnapshot], in store: AppStore) -> Bool {
+        let workspace = WorkspaceSnapshot(id: id, name: "reopened", sessions: sessions)
+        return store.restoreRecentClosed(RecentClosedItem(kind: .workspace, title: workspace.name, subtitle: nil,
+                                                          workspace: RecentClosedWorkspace(snapshot: workspace, selectedSessionID: nil)))
+    }
+
+    // a reopened workspace left a companion after an unrelated row, so closing that row ended the companion too
+    @Test(arguments: zip([false, false, true], [true, false, true]))
+    func closingARowOfAReopenedWorkspaceLeavesAnotherRowsCompanionOpen(intoExistingWorkspace: Bool, savedWithParent: Bool) throws {
+        let store = makeStore()
+        let home = store.addWorkspace(name: "home")
+        let parent = try #require(store.addSession(toWorkspace: home.id, cwd: "/parent"))
+        let neighbor = try #require(store.addSession(toWorkspace: home.id, cwd: "/neighbor"))
+        let companion = SessionSnapshot(id: UUID(), customName: nil, cwd: "/companion", parentID: parent.id)
+        let snapshots = [store.sessionSnapshot(neighbor)] + (savedWithParent ? [store.sessionSnapshot(parent)] : []) + [companion]
+        if !intoExistingWorkspace { store.closeSession(neighbor.id) }
+        #expect(reopenWorkspace(id: intoExistingWorkspace ? home.id : UUID(), snapshots, in: store))
+
+        store.closeSession(neighbor.id)
+
+        #expect(store.companions(of: parent.id).map(\.id) == [companion.id])
+    }
+
+    @Test func reopeningASessionEntryLeavesAnotherRowsSavedCompanionWithItsParent() throws {
         let store = makeStore()
         let home = store.addWorkspace(name: "home")
         let parent = try #require(store.addSession(toWorkspace: home.id, cwd: "/parent"))
         let neighbor = SessionSnapshot(id: UUID(), customName: nil, cwd: "/neighbor")
         let companion = SessionSnapshot(id: UUID(), customName: nil, cwd: "/companion", parentID: parent.id)
-        let workspace = WorkspaceSnapshot(id: UUID(), name: "reopened", sessions: [neighbor, store.sessionSnapshot(parent), companion])
-        let item = RecentClosedItem(kind: .workspace, title: workspace.name, subtitle: nil,
-                                    workspace: RecentClosedWorkspace(snapshot: workspace, selectedSessionID: nil))
-        #expect(store.restoreRecentClosed(item))
+        let entry = RecentClosedSession(workspaceID: home.id, workspaceName: home.name, workspaceIndex: 0, sessionIndex: 1,
+                                        snapshot: neighbor, companions: [companion])
+        #expect(store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "neighbor", subtitle: nil, session: entry)))
 
-        let stale = store.closeSessionChecked(parent.id, expectCompanions: [])
-        guard case .failure(.companionsChanged) = stale else { Issue.record("expected changed companions"); return }
-        #expect(try store.closeSessionChecked(neighbor.id, expectCompanions: []).get().closed == [neighbor.id])
-        #expect(store.session(withID: companion.id)?.parentID == parent.id)
-        #expect(try store.closeSessionChecked(parent.id, expectCompanions: [companion.id]).get().closed == [parent.id, companion.id])
-        #expect(store.session(withID: companion.id) == nil)
+        store.closeSession(neighbor.id)
+
+        #expect(store.companions(of: parent.id).map(\.id) == [companion.id])
     }
 
     @Test func checkedCloseLeavesAnUndoableCompanionOfAConvertedParentParked() throws {

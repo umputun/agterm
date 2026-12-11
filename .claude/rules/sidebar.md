@@ -334,7 +334,8 @@ paths:
   (`lastRevealedParent`), so a companion moved under a folded parent or into another workspace stays in view.
 - Companion rows keep the `session-row` identifier with accessibility label `companion`; the value stays the name.
 - Convert to Companion, a companion move, a promotion and a parent's close can change a `parentID` after creation. A recorded parent can therefore be
-  a companion by the time its child reopens: both restore paths resolve it through `groupRoot(of:)`, and Recent
+  a companion by the time its child reopens: both session restore paths and a workspace reopen resolve it through
+  `groupRoot(of:)` (`placeReopenedCompanions` joins a companion to a parent open elsewhere), and Recent
   Closed's `restoresSession` finds a parent inside a closed group or workspace, not only as an entry's root.
   A group hard close finalizes the parked companions of every member, not only of the closed parent.
 - `session.collapse`/`.expand` mirror the workspace pair: `AppActions.setSessionExpanded` persists, then posts

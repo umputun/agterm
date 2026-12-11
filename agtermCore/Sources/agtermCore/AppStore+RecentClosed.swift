@@ -47,13 +47,16 @@ extension AppStore {
             let insertAt = insertionIndex(for: session, near: recent.sessionIndex, in: workspaces[index].sessions)
             workspaces[index].sessions.insert(session, at: insertAt)
             emitSessionCreated(session, workspace: workspaces[index].id)
+            var companions: [Session] = []
             for snapshot in recent.companions ?? [] where self.session(withID: snapshot.id) == nil && !occupiedElsewhere.contains(snapshot.id) {
                 let companion = self.session(from: snapshot)
                 let sessions = workspaces[index].sessions
                 guard let parent = sessions.firstIndex(where: { $0.id == session.id }) else { break }
                 workspaces[index].sessions.insert(companion, at: Self.groupEnd(from: parent, in: sessions))
-                emitSessionCreated(companion, workspace: workspaces[index].id)
+                companions.append(companion)
             }
+            placeReopenedCompanions(inWorkspace: index)
+            emitReopenedSessionsCreated(companions)
             openRestoredPages([recent.snapshot] + (recent.companions ?? []))
             appendFlaggedArrivals()
             selectedSessionID = session.id
@@ -77,8 +80,10 @@ extension AppStore {
             workspace.sessions.removeAll { taken.contains($0.id) }
             // persistent Open Recent appends, like most editors' recent-project flow: a reopen brings the
             // workspace back without reshuffling current workspaces.
-            workspaces.insert(workspace, at: namedEndIndex)
-            for session in workspace.sessions { emitSessionCreated(session, workspace: workspace.id) }
+            let index = namedEndIndex
+            workspaces.insert(workspace, at: index)
+            placeReopenedCompanions(inWorkspace: index)
+            emitReopenedSessionsCreated(workspace.sessions)
             openRestoredPages(recent.snapshot.sessions)
             appendFlaggedArrivals()
             if workspace.sessions.isEmpty { scheduleTreeChanged() }
@@ -91,7 +96,7 @@ extension AppStore {
             // fallback. the undo path keeps the selection for the same reason.
             let restoredSelection = recent.selectedSessionID.flatMap { sessionID in
                 workspace.sessions.contains { $0.id == sessionID } ? sessionID : nil
-            } ?? workspace.sessions.first?.id
+            } ?? workspaces[index].sessions.first?.id
             if let restoredSelection {
                 selectedSessionID = restoredSelection
                 replaceSidebarSelection(with: restoredSelection)
@@ -100,6 +105,33 @@ extension AppStore {
             }
             save()
             return workspaceRestoreOutcome(recent, occupiedElsewhere: occupiedElsewhere)
+        }
+    }
+
+    // links resolve against the live tree before the regroup, which would otherwise drop one naming a parent
+    // outside this workspace; a lone reopened companion joins its parent the same way
+    private func placeReopenedCompanions(inWorkspace index: Int) {
+        for session in workspaces[index].sessions {
+            guard let recorded = session.parentID else { continue }
+            let root = groupRoot(of: recorded)
+            guard let parent = location(ofSession: root),
+                  workspaces[parent.workspaceIndex].sessions[parent.sessionIndex].parentID == nil else {
+                session.parentID = nil
+                continue
+            }
+            session.parentID = root
+            guard parent.workspaceIndex != index else { continue }
+            workspaces[index].sessions.removeAll { $0 === session }
+            let sessions = workspaces[parent.workspaceIndex].sessions
+            workspaces[parent.workspaceIndex].sessions.insert(session, at: Self.groupEnd(from: parent.sessionIndex, in: sessions))
+        }
+        workspaces[index].sessions = Self.regroupedCompanions(workspaces[index].sessions)
+    }
+
+    private func emitReopenedSessionsCreated(_ sessions: [Session]) {
+        for session in sessions {
+            guard let location = location(ofSession: session.id) else { continue }
+            emitSessionCreated(session, workspace: workspaces[location.workspaceIndex].id)
         }
     }
 
@@ -145,12 +177,13 @@ extension AppStore {
                 .union(occupiedElsewhere)
             let missing = recent.snapshot.sessions.filter { !taken.contains($0.id) }.map { session(from: $0) }
             workspaces[index].sessions.append(contentsOf: missing)
-            for session in missing { emitSessionCreated(session, workspace: workspaces[index].id) }
+            placeReopenedCompanions(inWorkspace: index)
+            emitReopenedSessionsCreated(missing)
             openRestoredPages(recent.snapshot.sessions)
             appendFlaggedArrivals()
             if recent.focusMember == true { markFocusMember(workspaces[index].id) } // before the reselect, as above
             let target = recent.selectedSessionID.flatMap { id in
-                workspaces[index].sessions.contains { $0.id == id } ? id : nil
+                (workspaces[index].sessions + missing).contains { $0.id == id } ? id : nil
             } ?? workspaces[index].sessions.first?.id
             if let target { selectSession(target, recordsHistory: false) }
             save()

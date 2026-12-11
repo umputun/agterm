@@ -528,7 +528,7 @@ Two parents, each with its companions indented under it; the blocked <code>logs<
 <li>Drop a top-level session on another top-level session's row to make it that session's companion, in any workspace of the window; its own companions come with it. A drop between rows still reorders. From a script: <code>agtermctl session move --target SID --parent PARENT</code>.</li>
 <li>Drop a companion on a workspace row, or between top-level sessions, to make it a top-level session there; a workspace picked in <strong>Move to</strong> does the same, at the end. From a script: <code>agtermctl session move --target SID --top-level [WORKSPACE | --after X | --before X]</code>, which with no destination puts it right after its former group.</li>
 <li>Moving the parent carries its companions.</li>
-<li>Closing a companion closes only it. Closing the parent closes the group, and one Reopen Closed Item brings it all back.</li>
+<li>Closing a companion closes only it. Closing the parent closes the group, and one Reopen Closed Item brings it all back. A reopened workspace puts a companion whose parent is already open elsewhere in the window back under that parent.</li>
 <li>While a parent has companions, its shell exiting starts a fresh shell in the same directory instead of closing the session; one that exits again within 2 seconds closes the group. A Mac viewing that session attaches to the new shell.</li>
 <li>Flat lists (the ⌃P palette, the Ctrl-Tab switcher, the Dock menu and the Attach Remote picker) label a companion <code>parent › child</code>; the tree, rename and Copy Name keep the bare name.</li>
 </ul>
