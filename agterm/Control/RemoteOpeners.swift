@@ -38,7 +38,7 @@ final class RemoteOpeners {
     }
 
     func accept(_ snapshot: PresentationLinkSnapshot, connection: UUID,
-                session: UUID) -> (entry: PendingOpenerClicks.Entry, rule: FileOpener, line: Int?)? {
+                session: UUID) -> (entry: PendingOpenerClicks.Entry, rule: FileOpener)? {
         defer { prune() }
         return book.accept(snapshot, connection: connection, session: session)
     }

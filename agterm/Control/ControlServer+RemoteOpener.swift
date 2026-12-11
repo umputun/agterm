@@ -10,7 +10,7 @@ extension ControlServer {
     /// arrive; an offer for no booked click, another stream or another name is dropped.
     func receiveLinkSnapshot(_ snapshot: PresentationLinkSnapshot, forSession id: UUID) {
         guard let connection = remoteConnectionIDs[id],
-              let (_, rule, line) = remoteOpeners.accept(snapshot, connection: connection, session: id) else { return }
+              let (entry, rule) = remoteOpeners.accept(snapshot, connection: connection, session: id) else { return }
         let click = snapshot.click
         guard let host = library.store(forSession: id)?.session(withID: id)?.remoteHost else { return failOpener(click, session: id) }
         let pool = catalogPool(forSession: id)
@@ -34,7 +34,7 @@ extension ControlServer {
             channel.start(argv, launcher: launcher)
         }
         Task { @MainActor [weak self] in
-            await self?.copySnapshot(snapshot, opener: (rule, line), channel: channel, session: id, host: host)
+            await self?.copySnapshot(snapshot, opener: (rule, entry.line), channel: channel, session: id, host: host)
         }
     }
 

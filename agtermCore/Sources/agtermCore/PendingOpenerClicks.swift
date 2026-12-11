@@ -19,6 +19,8 @@ public final class PendingOpenerClicks {
         public let rules: [FileOpener]
         let created: Date
         fileprivate var accepted: Date?
+        /// line is the one the click gave the accepted snapshot's name.
+        public fileprivate(set) var line: Int?
         public var inFlight: Bool { accepted != nil }
     }
 
@@ -58,17 +60,18 @@ public final class PendingOpenerClicks {
     }
 
     /// accept takes the one snapshot a booked click may get: from its own connection and session, within the window,
-    /// for one of its candidate names within its page's cap, and only once. It returns the entry, now in flight, the
-    /// rule the name picks and the line the click gave that name.
+    /// for one of its candidate names within its page's cap, and only once. It returns the entry, now in flight, and
+    /// the rule the name picks.
     public func accept(_ snapshot: PresentationLinkSnapshot, connection: UUID,
-                       session: UUID) -> (entry: Entry, rule: FileOpener, line: Int?)? {
+                       session: UUID) -> (entry: Entry, rule: FileOpener)? {
         expire()
         guard snapshot.isAcceptable, var entry = entries[snapshot.click], !entry.inFlight, entry.connection == connection,
               entry.session == session, let candidate = entry.candidates.first(where: { $0.path == snapshot.name }),
               let rule = entry.rules.opener(forFile: snapshot.name) else { return nil }
         entry.accepted = now()
+        entry.line = candidate.line
         entries[snapshot.click] = entry
-        return (entry, rule, candidate.line)
+        return (entry, rule)
     }
 
     /// retire removes a click for its spawn, a failure or a refusal naming it.
