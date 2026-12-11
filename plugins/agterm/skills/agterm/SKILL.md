@@ -755,9 +755,9 @@ the batch in one step. Mail is in memory only and is dropped when the pane close
 Custom commands opt into a failure panel with `command "Build" [chord] --error-hud ./build.sh`, placed
 with `--error-position POS` and `--error-pane left|right`; see
 [keymap.conf format](reference.md#keymapconf-format) for the parsing rules and defaults.
-An `open *.md,Makefile <shell...>` line runs the user's own program, with the file in `$AGT_PATH`, when such a
-file is ⌘-clicked, a remote session's file copied here first; the same section owns its gate and limits, and
-each run emits `opener.run`.
+An `open *.md,Makefile <shell...>` line runs the user's own program, with the file in `$AGT_PATH` and
+the clicked line in `$AGT_LINE`, when such a file is ⌘-clicked, a remote session's file copied here first;
+the same section owns its gate and limits, and each run emits `opener.run`.
 
 **hooks** — `hooks reload` — re-read `hooks.conf` (prints the parse-diagnostic count); `hooks list` — every `on <kind> <shell...>` line with its running pid and elapsed seconds, pending and dropped counts, last failure, and a retired marker for a removed line whose script still runs. A hook gets the event JSON on stdin plus `AGT_EVENT_KIND`, `AGT_EVENT_STATUS`, `AGT_EVENT_HOST`, `AGT_SESSION_ID`, `AGT_WORKSPACE_ID`, `AGT_WINDOW_ID` and `AGT_SOCKET`; one process per line at a time with a 256-deep queue behind it. Both commands are app-global and refuse a target or `--window`.
 

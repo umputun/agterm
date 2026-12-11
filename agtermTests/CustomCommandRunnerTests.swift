@@ -259,13 +259,13 @@ final class CustomCommandRunnerTests: XCTestCase {
         fix.session.surface = primary
         fix.session.splitSurface = split
         let out = stateDir.appendingPathComponent("opener-\(UUID().uuidString).txt")
-        let rule = openerRule(#"printf '%s|%s|%s|%s|{AGT_SESSION_NAME}' "$AGT_PATH" "$AGT_PANE" "$AGT_SESSION_ID" "$PWD" > "# + out.path)
+        let rule = openerRule(#"printf '%s|%s|%s|%s|{AGT_SESSION_NAME}' "$AGT_PATH:$AGT_LINE" "$AGT_PANE" "$AGT_SESSION_ID" "$PWD" > "# + out.path)
 
-        XCTAssertNil(fix.runner.runOpener(rule, path: "/tmp/a b.md", surface: split))
+        XCTAssertNil(fix.runner.runOpener(rule, location: .init(path: "/tmp/a b.md", line: 12), surface: split))
         wait { FileManager.default.fileExists(atPath: out.path) && ((try? String(contentsOf: out, encoding: .utf8)) ?? "").hasSuffix("}") }
 
         let written = try String(contentsOf: out, encoding: .utf8)
-        XCTAssertEqual(written, "/tmp/a b.md|right|\(fix.session.id.uuidString)|\(NSHomeDirectory())|{AGT_SESSION_NAME}")
+        XCTAssertEqual(written, "/tmp/a b.md:12|right|\(fix.session.id.uuidString)|\(NSHomeDirectory())|{AGT_SESSION_NAME}")
         let event = try XCTUnwrap(openerEvents().last)
         XCTAssertEqual(event.session, fix.session.id.uuidString)
         XCTAssertEqual(event.payload.path, "/tmp/a b.md")
@@ -284,7 +284,7 @@ final class CustomCommandRunnerTests: XCTestCase {
         fix.session.surface = primary
         let out = stateDir.appendingPathComponent("opener-closed-\(UUID().uuidString).txt")
 
-        XCTAssertEqual(fix.runner.runOpener(openerRule(": > " + out.path), path: "/tmp/a.md", surface: closed),
+        XCTAssertEqual(fix.runner.runOpener(openerRule(": > " + out.path), location: .init(path: "/tmp/a.md"), surface: closed),
                        "the clicked pane is gone")
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 

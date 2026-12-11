@@ -10,7 +10,7 @@ extension ControlServer {
     /// arrive; an offer for no booked click, another stream or another name is dropped.
     func receiveLinkSnapshot(_ snapshot: PresentationLinkSnapshot, forSession id: UUID) {
         guard let connection = remoteConnectionIDs[id],
-              let (_, rule) = remoteOpeners.accept(snapshot, connection: connection, session: id) else { return }
+              let (entry, rule) = remoteOpeners.accept(snapshot, connection: connection, session: id) else { return }
         let click = snapshot.click
         guard let host = library.store(forSession: id)?.session(withID: id)?.remoteHost else { return failOpener(click, session: id) }
         let pool = catalogPool(forSession: id)
@@ -34,12 +34,12 @@ extension ControlServer {
             channel.start(argv, launcher: launcher)
         }
         Task { @MainActor [weak self] in
-            await self?.copySnapshot(snapshot, rule: rule, channel: channel, session: id, host: host)
+            await self?.copySnapshot(snapshot, opener: (rule, entry.line), channel: channel, session: id, host: host)
         }
     }
 
-    private func copySnapshot(_ snapshot: PresentationLinkSnapshot, rule: FileOpener, channel: RemotePageChannel,
-                              session id: UUID, host: String) async {
+    private func copySnapshot(_ snapshot: PresentationLinkSnapshot, opener: (rule: FileOpener, line: Int?),
+                              channel: RemotePageChannel, session id: UUID, host: String) async {
         let click = snapshot.click
         let openers = remoteOpeners
         var data = Data()
@@ -64,7 +64,8 @@ extension ControlServer {
         guard case .success(let path) = staged else { return failOpener(click, session: id) }
         let surface = openers.surface(for: click)
         guard openers.finish(click), let surface else { return staging.remove(path) }
-        if openers.launch(rule, URL(fileURLWithPath: path), surface, host) != nil { staging.remove(path) }
+        let location = LinkPolicy.LinkLocation(path: path, line: opener.line)
+        if openers.launch(opener.rule, location, surface, host) != nil { staging.remove(path) }
     }
 
     /// failOpener reports a click whose snapshot could not be copied, once, by whichever path retires it first.

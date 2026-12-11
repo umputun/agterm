@@ -528,20 +528,23 @@ final class CustomCommandRunner {
 
     /// runOpener runs an `open` rule on the file a ⌘-click named, with the clicked pane's context. The shell text
     /// runs as written: the context, terminal-derived values included, reaches it only as `$AGT_*` environment,
-    /// with `$AGT_PATH` the file, and it starts in HOME. Returns why it did not start, nil once it has.
+    /// with `$AGT_PATH` the file and `$AGT_LINE` its line or empty, and it starts in HOME. Returns why it did not start,
+    /// nil once it has.
     @discardableResult
-    func runOpener(_ opener: FileOpener, path: String, surface: GhosttySurfaceView, host: String? = nil) -> String? {
+    func runOpener(_ opener: FileOpener, location: LinkPolicy.LinkLocation, surface: GhosttySurfaceView,
+                   host: String? = nil) -> String? {
         guard let (session, store, pane) = clickedPane(surface) else {
             logger.notice("open rule \"\(opener.command.name, privacy: .public)\": the clicked pane is gone; nothing run")
             return "the clicked pane is gone"
         }
         let context = self.context(for: session, in: store, selectionSurface: nil, pane: pane)
         var environment = context.environment()
-        environment["AGT_PATH"] = path
+        environment["AGT_PATH"] = location.path
+        environment["AGT_LINE"] = location.line.map(String.init) ?? ""
         let refusal = launch(opener.command, line: opener.command.command, environment: environment,
                              cwd: NSHomeDirectory(), sessionID: context.sessionID)
         if refusal == nil {
-            store.emitOpenerRun(session: session, pane: pane.rawValue, path: path,
+            store.emitOpenerRun(session: session, pane: pane.rawValue, path: location.path,
                                 selector: opener.command.name, host: host)
         }
         return refusal

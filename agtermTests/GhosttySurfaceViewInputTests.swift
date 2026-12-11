@@ -74,7 +74,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
     }
 
     private final class OpenerRuns {
-        var runs: [(FileOpener, URL, GhosttySurfaceView)] = []
+        var runs: [(FileOpener, LinkPolicy.LinkLocation, GhosttySurfaceView)] = []
     }
 
     private func recordOpeners(regular: Bool? = true) -> OpenerRuns {
@@ -199,7 +199,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         let absolute = URL(fileURLWithPath: "/tmp").appendingPathComponent(name)
         for file in [temp, absolute] { XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: Data("x".utf8))) }
         defer { for file in [temp, absolute] { try? FileManager.default.removeItem(at: file) } }
-        for text in [absolute.path, "file://\(absolute.path)", "example ./\(name)"] {
+        for text in [absolute.path, "file://\(absolute.path)", "example ./\(name):12"] {
             let fixture = try LinkClickFixture(printing: text)
             defer { fixture.close() }
             let followed = recordLinks(mode: .overlay, overlayOpens: true)
@@ -208,7 +208,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
             fixture.move(flags: .command)
             fixture.click(flags: .command)
             fixture.wait { !runs.runs.isEmpty || !followed.markdowns.isEmpty }
-            XCTAssertEqual(runs.runs.count, 1, "\(text): \(fixture.geometry)")
+            XCTAssertEqual(runs.runs.map(\.1.line), [text.hasSuffix(":12") ? 12 : nil], "\(text): \(fixture.geometry)")
             XCTAssertTrue(followed.markdowns.isEmpty, text)
         }
         let fixture = try LinkClickFixture(printing: #"\033]8;;file://"# + absolute.path + #"\033\\example osc8 link\033]8;;\033\\"#)

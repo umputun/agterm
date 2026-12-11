@@ -23,7 +23,7 @@ final class RemoteOpeners {
     var staging = OpenerStaging()
     /// launch runs a rule on a staged copy with the clicked pane's context, naming the host the file came from, and
     /// returns why it did not start, nil once it has.
-    var launch: (FileOpener, URL, GhosttySurfaceView, String) -> String? = { _, _, _, _ in "no runner" }
+    var launch: (FileOpener, LinkPolicy.LinkLocation, GhosttySurfaceView, String) -> String? = { _, _, _, _ in "no runner" }
     private var surfaces: [UUID: WeakSurface] = [:]
     private var transfers: [UUID: Transfer] = [:]
 

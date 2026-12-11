@@ -14,6 +14,7 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
     private struct Run {
         let rule: String
         let path: String
+        let line: Int?
         let surface: GhosttySurfaceView
         let host: String
     }
@@ -50,13 +51,14 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
     func testAnOfferedFileIsCopiedHereAndItsRuleRunsOnTheCopyWithTheOriginsHost() async throws {
         let body = Data(String(repeating: "# notes\n", count: 40).utf8)
         let fix = try connected(files: ["notes.md": body], chunkSize: 64)
-        let click = try book(fix, "./notes.md")
+        let click = try book(fix, "./notes.md:12")
 
         try offer(fix, click: click, name: "notes.md", size: body.count)
         try await waitUntil { !fix.launches.runs.isEmpty }
 
         let run = try XCTUnwrap(fix.launches.runs.first)
         XCTAssertEqual(run.rule, "*.md")
+        XCTAssertEqual(run.line, 12)
         XCTAssertEqual(run.host, "buildbox")
         XCTAssertTrue(run.surface === fix.surface)
         XCTAssertTrue(run.path.hasPrefix(fix.staging.path + "/"))
@@ -109,8 +111,8 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
         openers.now = { clock.now }
         openers.rules = { parseKeymap("open *.md mdview").0.openers }
         openers.staging = OpenerStaging(root: staging, now: { Date() })
-        openers.launch = { rule, file, surface, host in
-            launches.runs.append(Run(rule: rule.command.name, path: file.path, surface: surface, host: host))
+        openers.launch = { rule, location, surface, host in
+            launches.runs.append(Run(rule: rule.command.name, path: location.path, line: location.line, surface: surface, host: host))
             return launches.refusal
         }
         let transport = FakePresentationTransport()
