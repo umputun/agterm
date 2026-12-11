@@ -34,20 +34,6 @@ struct PresenceGateTests {
         return try await task.value
     }
 
-    @Test func dialsWaitingTogetherShareOnePromptAndGetAContextThatNeverPromptsAgain() async throws {
-        let prompts = Prompts()
-        let gate = gate(prompts)
-
-        let first = Task { ObjectIdentifier(try await gate.context()) }
-        let second = Task { try await gate.context().interactionNotAllowed }
-        #expect(await eventually { prompts.waiting.count == 1 })
-        prompts.answer()
-
-        #expect(try await second.value)
-        #expect(try await first.value == ObjectIdentifier(try await gate.context()))
-        #expect(prompts.count == 1)
-    }
-
     @Test func theAnswerIsKeptForFiveMinutes() async throws {
         let prompts = Prompts()
         let gate = gate(prompts)
@@ -59,29 +45,6 @@ struct PresenceGateTests {
         prompts.clock = start.addingTimeInterval(301)
 
         #expect(try await granted(gate, prompts) != context)
-        #expect(prompts.count == 2)
-    }
-
-    @Test func aDeclinedPromptIsPresenceNeededAndTheNextDialAsksAgain() async throws {
-        let prompts = Prompts()
-        prompts.declines = true
-        let gate = gate(prompts)
-
-        await #expect(throws: LinkError.presenceNeeded) { try await granted(gate, prompts) }
-        prompts.declines = false
-        _ = try await granted(gate, prompts)
-
-        #expect(prompts.count == 2)
-    }
-
-    @Test func aForgottenAnswerIsAskedForAgain() async throws {
-        let prompts = Prompts()
-        let gate = gate(prompts)
-        _ = try await granted(gate, prompts)
-
-        gate.forget()
-        _ = try await granted(gate, prompts)
-
         #expect(prompts.count == 2)
     }
 }

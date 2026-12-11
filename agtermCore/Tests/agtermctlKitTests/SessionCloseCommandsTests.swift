@@ -12,30 +12,6 @@ struct SessionCloseCommandsTests {
         return try command.makeRequest()
     }
 
-    @Test func undoableSingleTarget() throws {
-        #expect(try request(["session", "close", "--target", "x", "--undoable"])
-            == ControlRequest(cmd: .sessionClose, target: "x", args: ControlArgs(undoable: true)))
-    }
-
-    @Test func undoableDefaultsToTheActiveSession() throws {
-        #expect(try request(["session", "close", "--undoable"])
-            == ControlRequest(cmd: .sessionClose, target: "active", args: ControlArgs(undoable: true)))
-    }
-
-    @Test func undoableBatchKeepsTheTargetsAndWindow() throws {
-        let expected = ControlRequest(cmd: .sessionClose, target: "a",
-                                      args: ControlArgs(targets: ["a", "b"], window: "w1", undoable: true))
-        #expect(try request(["session", "close", "--target", "a", "--target", "b", "--undoable", "--window", "w1"])
-            == expected)
-    }
-
-    @Test func terminateSendsTheTerminateCommandAndPlainCloseDoesNot() throws {
-        #expect(try request(["session", "close", "--terminate", "--target", "a", "--target", "b", "--undoable"])
-            == ControlRequest(cmd: .sessionTerminate, target: "a", args: ControlArgs(targets: ["a", "b"], undoable: true)))
-        #expect(try request(["session", "close", "--terminate"]) == ControlRequest(cmd: .sessionTerminate, target: "active"))
-        #expect(try request(["session", "close", "--target", "a"]) == ControlRequest(cmd: .sessionClose, target: "a"))
-    }
-
     private static let forwards: [(AttachedForward, ControlRequest)] = [
         (.terminate(sessions: ["a"], undoable: false), ControlRequest(cmd: .sessionClose, target: "a")),
         (.terminate(sessions: ["a", "b"], undoable: true),

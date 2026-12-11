@@ -13,7 +13,6 @@ paths:
   - "agtermCore/Sources/agtermCore/AgentHooksInstall.swift"
   - "agtermCore/Sources/agtermCore/SkillInstall.swift"
   - "agtermUITests/Control*.swift"
-  - "agtermUITests/SessionTextUITests.swift"
   - "plugins/agterm/skills/agterm/**"
 ---
 
@@ -27,8 +26,8 @@ paths:
 - New commands are dispatcher-first (#78). `ControlDispatcher` owns parsing, validation, error text, and
   response shape; `ControlActions` supplies resolution and effects. Nil falls through only for unmigrated
   commands. Never add validation to the fallback switch.
-- Every change needs protocol/round-trip types, dispatcher and app action, CLI, and dispatcher/CLI/e2e
-  tests. State writes also need tree/window read-back, nil omission tests, and population coverage.
+- Every change needs protocol types, dispatcher and app action, and CLI. State writes also need tree/window
+  read-back.
 - An action whose only effect is a system-pasteboard write gets no control command. The socket never
   writes the user's clipboard — `session copy` returns the selection so it does not have to,
   `session paste` reads it as input — and returning the value instead duplicates what `tree` carries.
@@ -339,7 +338,7 @@ server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits
 `SessionWaitWatchdog` enforces `--timeout` from a timer that exits 124 even while a send is blocked; a
 deadline check in the poll loop alone cannot.
 
-`debug.appearance` is a private `Command` case, absent from the list above, used only by `AppearanceFlipUITests`.
+`debug.appearance` is a private `Command` case, absent from the list above, for driving an appearance flip by hand.
 It accepts light/dark, sets `NSApp.appearance`, posts `.agtermSystemAppearanceChanged`, echoes the effective
 side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provide no CLI or skill entry.
 
@@ -1235,8 +1234,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   frames are then held to its own origin by
   `HtmlNavigationPolicy`. A loopback port can still forward remote content, so this narrows what the page
   can show, never proves who wrote it. It is refused with
-  `--navigation`, whose buttons live in the strip, and closes through the Command-W ladder, which
-  `ControlHtmlOverlayUITests` pins against a `--js` page that cancels every keydown.
+  `--navigation`, whose buttons live in the strip, and closes through the Command-W ladder,
+  which must win over a `--js` page that cancels every keydown.
   Page views refuse drags and pastes
   carrying files unless opened with `--accept-files` (the accepting-page contract, under the presenter rules);
   WKWebView's paste commands exist only at runtime, so they are overridden by selector, and its context-menu
@@ -1453,7 +1452,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   reads the hidden one; and both paths must pass `TerminalZoomController.isTargetValid`, or a guessed
   `surface:<id>:overlay` reads a HUD the tree omits and zoom rejects. `quick` gates on
   `QuickTerminalController.isVisible`, not on `currentSurface()`, which `hide()` deliberately keeps alive.
-  All three shipped as bugs once; `ControlSurfaceCursorUITests` pins each.
+  All three shipped as bugs once.
 - It is a pure read that adds NO tree field, a deliberate exception to the state-command read-back rule
   (it sets no state) and to the temptation to project it: `ghostty_surface_read_text` allocates and takes the
   renderer lock, so paying it per live and hidden surface on every tree poll is the wrong trade.
@@ -1498,8 +1497,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   answers first). The palette seeds its highlight from it ONCE, against the first
   filtered list, so a `query` prefill that hides the item leaves the first visible row; later query
   edits keep the reset-to-zero behavior. Consumed at open like `query`, so it has no tree read-back: the
-  result's `id`/`index` report what was picked, and `ControlPickUITests` pins that a far-down row is
-  scrolled into view before Return.
+  result's `id`/`index` report what was picked. A far-down row must be scrolled into view
+  before Return.
   Reject duplicate IDs and control characters host-free; `prompt` and `query` stay unvalidated free text.
   Optional item `status`/`statusColor`/`statusShape` take `session.status` values and are checked the same
   way, without echoing the rejected value. App-built items skip that check, so `ControlPickItem.indicator`

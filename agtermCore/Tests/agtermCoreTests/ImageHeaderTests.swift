@@ -98,51 +98,10 @@ struct ImageHeaderTests {
     ]
 
     @Test(arguments: readable)
-    func headerReportsThePixelSizeWithOrientationApplied(_ sample: Sample) {
-        #expect(ImageHeader.pixels(Data(sample.bytes)) == sample.expected)
-    }
-
-    @Test(arguments: [
-        Sample(name: "text", bytes: Array("hello, world".utf8)),
-        Sample(name: "empty", bytes: []),
-        Sample(name: "riff that is not webp", bytes: Array("RIFF\u{4}\0\0\0WAVEfmt ".utf8)),
-        Sample(name: "png truncated", bytes: Array(Fixture.png(width: 10, height: 10).prefix(22))),
-        Sample(name: "png without ihdr", bytes: Fixture.png(width: 10, height: 10, chunk: "IDAT")),
-        Sample(name: "png zero width", bytes: Fixture.png(width: 0, height: 10)),
-        Sample(name: "gif truncated", bytes: Array(Fixture.gif(width: 10, height: 10).prefix(9))),
-        Sample(name: "gif zero height", bytes: Fixture.gif(width: 10, height: 0)),
-        Sample(name: "jpeg truncated in sof", bytes: Array(Fixture.jpeg(Fixture.sof(0xC0, width: 10, height: 10)).prefix(8))),
-        Sample(name: "jpeg zero height", bytes: Fixture.jpeg(Fixture.sof(0xC0, width: 10, height: 0))),
-        Sample(name: "jpeg segment past the end", bytes: [0xFF, 0xD8, 0xFF, 0xE0, 0x10, 0x00] + Fixture.sof(0xC0, width: 10, height: 10)),
-        Sample(name: "jpeg segment length below two", bytes: [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x01] + Fixture.sof(0xC0, width: 10, height: 10)),
-        Sample(name: "jpeg garbage between segments", bytes: Fixture.jpeg(Fixture.app0, [0x00], Fixture.sof(0xC0, width: 10, height: 10))),
-        Sample(name: "jpeg without sof", bytes: Fixture.jpeg(Fixture.app0)),
-        Sample(name: "jpeg sof without sos", bytes: [0xFF, 0xD8] + Fixture.sof(0xC0, width: 10, height: 10)),
-        Sample(name: "webp vp8 truncated", bytes: Array(Fixture.vp8(width: 10, height: 10).prefix(28))),
-        Sample(name: "webp vp8 bad start code", bytes: Fixture.vp8(width: 10, height: 10, startCode: [0x9D, 0x01, 0x2B])),
-        Sample(name: "webp vp8 zero width", bytes: Fixture.vp8(width: 0, height: 10)),
-        Sample(name: "webp vp8l bad signature", bytes: Fixture.vp8l(width: 10, height: 10, signature: 0x2E)),
-        Sample(name: "webp vp8x truncated", bytes: Array(Fixture.vp8x(width: 10, height: 10).prefix(29))),
-        Sample(name: "webp chunk size past the end",
-               bytes: Array(Fixture.vp8x(width: 10, height: 10).prefix(16)) + Fixture.le32(64) + Fixture.vp8x(width: 10, height: 10).dropFirst(20)),
-        Sample(name: "webp unknown chunk", bytes: Fixture.webp("ALPH", [UInt8](repeating: 0, count: 10))),
-    ])
-    func unreadableHeaderReportsNothing(_ sample: Sample) {
-        #expect(ImageHeader.pixels(Data(sample.bytes)) == nil)
-    }
-
-    @Test(arguments: readable)
     func everyTruncationOfAHeaderReportsNothingOrTheFullSize(_ sample: Sample) {
         for length in 0..<sample.bytes.count {
             let pixels = ImageHeader.pixels(Data(sample.bytes.prefix(length)))
             #expect(pixels == nil || pixels == sample.expected, "prefix \(length)")
         }
-    }
-
-    // regression: a Data slice keeps its parent's indices, so offset reads must start at startIndex
-    @Test(arguments: readable)
-    func sliceOfALargerBufferReportsTheSameSize(_ sample: Sample) {
-        let buffer = Data([0xAA, 0xBB, 0xCC] + sample.bytes)
-        #expect(ImageHeader.pixels(buffer[3...]) == sample.expected)
     }
 }

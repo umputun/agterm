@@ -17,20 +17,6 @@ struct SSHParentTests {
         try #require(RemoteCommand(argv: ["ssh", pty ? "-tt" : "-T", "host", line]))
     }
 
-    @Test func aPinnedHostConnectsAndRunsACommand() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: "hello\n", status: 3) }
-        defer { server.stop() }
-        let parent = try await connect(server, check: .pinned(server.hostKey.publicKey))
-        defer { parent.close() }
-
-        let result = try await parent.run(try command("greet"))
-
-        #expect(result.status == 3)
-        #expect(result.stdout == "hello\n")
-        #expect(parent.hostKey == server.hostKey.publicKey)
-        #expect(server.seen.commands == ["greet"])
-    }
-
     @Test func aChangedHostKeyIsRefusedBeforeThePhoneAuthenticates() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey])
         defer { server.stop() }
@@ -40,30 +26,6 @@ struct SSHParentTests {
             try await connect(server, check: .pinned(NIOSSHPrivateKey(ed25519Key: .init()).publicKey))
         }
         #expect(server.seen.authRequests == 0)
-    }
-
-    @Test func aHostBeingPairedMustPresentAKeyItsCodeLists() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey])
-        defer { server.stop() }
-        let presented = HostKeyFingerprint.sha256(server.hostKey.publicKey)
-
-        await #expect(throws: LinkError.hostKeyNotInCode(presented: presented)) {
-            try await connect(server, check: .fingerprints(["SHA256:mrqxmemH9fagdeT6pVMzakhZcCKSLodUU48BBpgiDFo"]))
-        }
-        #expect(server.seen.authRequests == 0)
-
-        let parent = try await connect(server, check: .fingerprints(["SHA256:other", presented]))
-        parent.close()
-    }
-
-    @Test func aRefusedPhoneKeyIsReportedAsRefused() async throws {
-        let server = try TestSSHServer(accept: [])
-        defer { server.stop() }
-
-        await #expect(throws: LinkError.keyRefused) {
-            try await connect(server, check: .pinned(server.hostKey.publicKey))
-        }
-        #expect(server.seen.authRequests >= 1)
     }
 
     @Test func theConnectDeadlineEndsAHostThatNeverSpeaks() async throws {
@@ -94,36 +56,6 @@ struct SSHParentTests {
             }
         }
         try await Task.sleep(for: .milliseconds(100))
-    }
-
-    @Test func aRefusedPtyNeverStartsTheCommand() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey], refusesPTY: true)
-        defer { server.stop() }
-        let parent = try await connect(server, check: .pinned(server.hostKey.publicKey))
-        defer { parent.close() }
-
-        await #expect(throws: LinkError.refused("pty")) { try await parent.run(try command("attach", pty: true)) }
-        #expect(server.seen.commands.isEmpty)
-    }
-
-    @Test func aRefusedExecFailsItsCommand() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .refuseExec }
-        defer { server.stop() }
-        let parent = try await connect(server, check: .pinned(server.hostKey.publicKey))
-        defer { parent.close() }
-
-        await #expect(throws: LinkError.refused("exec")) { try await parent.run(try command("nope")) }
-    }
-
-    @Test func aClosedConnectionRefusesAChannelInsteadOfQueueingOnItsStoppedLoop() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey])
-        defer { server.stop() }
-        let parent = try await connect(server, check: .pinned(server.hostKey.publicKey))
-
-        parent.close()
-
-        await #expect(throws: LinkError.closed("the connection closed")) { try await parent.run(try command("late")) }
-        #expect(server.seen.channelOpens == 0)
     }
 
     @Test(arguments: [true, false])

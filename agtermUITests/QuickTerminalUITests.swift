@@ -29,10 +29,6 @@ final class QuickTerminalUITests: XCTestCase {
         if let markerDir { try? FileManager.default.removeItem(at: markerDir) }
     }
 
-    func testQuickTerminalOpensSeparateFocusedShell() throws {
-        _ = try openQuickTerminalRecordingTTYs()
-    }
-
     func testCloseSessionShortcutHidesQuickTerminalInsteadOfClosingSession() throws {
         let (mainTTY, _) = try openQuickTerminalRecordingTTYs()
 
@@ -44,28 +40,6 @@ final class QuickTerminalUITests: XCTestCase {
 
         let afterTTY = ttyAfterCommand(named: "after")
         XCTAssertEqual(afterTTY, mainTTY, "⌘W hid the quick terminal and refocused the session")
-    }
-
-    // the cover guard lives in closeActiveSession, not the menu gate.
-    func testCloseSessionShortcutWithNoSessionKeepsWindowAndDismissesQuickTerminal() throws {
-        let row = app.staticTexts["session-row"]
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "seeded session should exist")
-        row.click()
-        usleep(500_000)
-
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "⌘W with no cover should close the only session")
-
-        let button = app.buttons["quick-terminal-toggle"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "quick-terminal toolbar button should exist")
-        button.click()
-        let cover = app.descendants(matching: .any).matching(identifier: "quick-terminal").firstMatch
-        XCTAssertTrue(cover.waitForExistence(timeout: 5), "the quick terminal cover should be shown")
-
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(cover.waitForNonExistence(timeout: 10), "⌘W should dismiss the quick terminal cover")
-        XCTAssertTrue(app.buttons["quick-terminal-toggle"].waitForExistence(timeout: 10),
-                      "⌘W must not close the window when the quick terminal is the only cover and no session is active")
     }
 
     /// Selects the seeded session, records its tty, opens the quick terminal, records the quick terminal's

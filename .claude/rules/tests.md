@@ -19,8 +19,7 @@ A newly understood flake gets its entry there, and a rule here only when it show
   and UI stay, each with a bound.
 - Size a wall-clock bound for the operation on the slow runner, as a ceiling for a pathological slowdown,
   never a latency target: the near-cap page render went to 30 s and the shell-exit wait to 60 s. When a known
-  failure could otherwise pass the wait or hide behind its timeout, assert it by name beside the wait, as
-  `aShellThatExitsClosesItsSession` does with `!session.ended`.
+  failure could otherwise pass the wait or hide behind its timeout, assert it by name beside the wait.
 - Wait for the state you assert, never for time or for layout luck: a page title read before it arrived and a
   width a runner's 17 px scroll bar never allows failed only on CI.
 - A blocking call in a test (a socket read, `poll`, a semaphore) runs on a plain `Thread`, as `offPool` does, never

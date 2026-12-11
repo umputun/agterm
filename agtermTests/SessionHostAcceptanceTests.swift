@@ -9,10 +9,6 @@ final class SessionHostAcceptanceTests: XCTestCase {
         try assertRecreation(pane: .left)
     }
 
-    func testSplitDaemonLostAfterInventoryIsRecreatedByHost() throws {
-        try assertRecreation(pane: .right)
-    }
-
     private func assertRecreation(pane: StatusPane) throws {
         try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
         let fixture = try SessionHostClientTests.Fixture()

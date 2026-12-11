@@ -504,23 +504,11 @@ jobs:
         run: scripts/test-ios.sh
 
   hosted:
-    name: App-hosted tests (${{ matrix.shard }})
+    name: App-hosted tests
     needs: changes
     if: needs.changes.outputs.swift == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-26
     timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    # two lists balanced by measured class time; shard 3 runs every class not named here, so a new one
-    # always runs. The fish login seam step needs SessionHostFishSeamTests' shard.
-    env:
-      HOSTED_SHARD1: TextPageRenderingTests AskDialogViewTests CustomCommandRunnerTests
-      HOSTED_SHARD2: >-
-        SessionHostFishSeamTests HtmlOverlayRegistryTests SessionHostClientTests TextPageBridgeTests
-        MarkdownPageRenderingTests GhosttySurfaceViewInputTests ControlServerRemotePresentationTests
-        AppActionsRemoteCatalogTests
     steps:
       - uses: actions/checkout@v7
       - name: Read pinned helper revisions
@@ -554,7 +542,7 @@ jobs:
           key: zmx-v2-${{ steps.revisions.outputs.zmx }}-${{ steps.revisions.outputs.zmx_target }}-${{ steps.revisions.outputs.zig_formula }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
       - name: Install xcodegen
         run: brew install xcodegen
-      # The zsh plain-login seam needs zsh here; the fish seam switches the runner shell below.
+      # the account's login shell decides what panes start; the last step switches it to fish
       - name: Give the runner account a zsh login shell
         run: sudo dscl . -create "/Users/$(id -un)" UserShell /bin/zsh
       - name: Install fish
@@ -603,13 +591,13 @@ jobs:
             -derivedDataPath build/DerivedData \
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
       - name: Save the helper build
-        if: github.event_name == 'push' && steps.helpers.outputs.cache-hit != 'true' && matrix.shard == 1
+        if: github.event_name == 'push' && steps.helpers.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: agtermCore/.build/helpers
           key: ${{ steps.helpers.outputs.cache-primary-key }}
       - name: Save the compilation cache
-        if: github.event_name == 'push' && steps.cas.outputs.cache-hit != 'true' && matrix.shard == 1
+        if: github.event_name == 'push' && steps.cas.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: build/cas
@@ -624,29 +612,21 @@ jobs:
           WATCHDOG_RUNNER: '^${{ github.workspace }}/build/DerivedData/Build/Products/Debug/agterm\.app/Contents/MacOS/agterm( |$)'
           DIAG_DIR: ${{ github.workspace }}/hosted-test-hang
         run: |
-          selection=()
-          case "${{ matrix.shard }}" in
-            1) for c in $HOSTED_SHARD1; do selection+=("-only-testing:agtermTests/$c"); done ;;
-            2) for c in $HOSTED_SHARD2; do selection+=("-only-testing:agtermTests/$c"); done ;;
-            *) for c in $HOSTED_SHARD1 $HOSTED_SHARD2; do selection+=("-skip-testing:agtermTests/$c"); done ;;
-          esac
           scripts/watchdog.sh xcodebuild test-without-building \
             -project agterm.xcodeproj \
             -scheme agtermTests \
             -destination 'platform=macOS' \
-            -derivedDataPath build/DerivedData \
-            "${selection[@]}"
+            -derivedDataPath build/DerivedData
       - name: upload hosted hang diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: hosted-test-hang-${{ matrix.shard }}
+          name: hosted-test-hang
           path: |
             hosted-test-hang
             build/DerivedData/Logs/Test
           if-no-files-found: ignore
       - name: Plain fish login shell seam
-        if: matrix.shard == 2
         env:
           TEST_RUNNER_AGTERM_REQUIRE_FISH_LOGIN_SHELL: "1"
           TEST_RUNNER_AGTERM_REQUIRE_FISH: "1"

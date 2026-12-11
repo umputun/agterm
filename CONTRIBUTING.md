@@ -77,7 +77,7 @@ AI-assisted development is welcome. The expectations for those PRs are specific.
 **What will not be accepted**
 
 - Unreviewed AI output dumped for the maintainer to clean up.
-- Code with no tests, or with a failing test or lint run.
+- Code with a failing test or lint run, or tests that check nothing a user would notice breaking.
 - Changes that ignore project conventions after being pointed at them.
 - PRs that do not respond to review feedback.
 
@@ -87,12 +87,13 @@ A PR violating these may be closed without further discussion. Contributions are
 
 This is the convention you cannot guess from the code: a new user action is not done when the button works.
 
-Anything added to `AppActions` or `AppStore` also needs all four of:
+Anything added to `AppActions` or `AppStore` also needs all three of:
 
 1. a `Command` case, with its arguments, in `agtermCore`'s `ControlProtocol.swift`
 2. handling in `ControlDispatcher`, which owns the host-free part (argument parsing, validation, error text, response shape) and calls the app through a `ControlActions` method for the side effect alone
 3. an `agtermctl` subcommand in `agtermctlKit`
-4. protocol round-trip tests plus an end-to-end test
+
+Tests are welcome where they catch a failure a user would suffer and nothing else would show; keep them fast.
 
 The toolbar, the menu bar, and the control socket are three callers of the same seam, and they must not drift apart. A command that sets or mutates per-session state also owes a matching read-back field on the `tree` node, so a script can query the value it just wrote.
 

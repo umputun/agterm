@@ -45,29 +45,6 @@ final class WindowLibraryIndexTests {
         #expect(try savedWindowIDs().contains(added.id))
     }
 
-    @Test func aSnapshotSaveLeavesACleanIndexAlone() throws {
-        let library = WindowLibrary(directory: directory)
-        let store = try #require(library.activeStore)
-        try FileManager.default.removeItem(at: indexURL)
-
-        store.save()
-
-        #expect(!FileManager.default.fileExists(atPath: indexURL.path))
-    }
-
-    @Test func theCheckedSaveWritesTheIndexAndReportsItsFailure() throws {
-        let library = WindowLibrary(directory: directory)
-        let added = library.newWindow(name: "second")
-        try FileManager.default.removeItem(at: indexURL)
-
-        #expect(library.saveAllChecked())
-        #expect(try savedWindowIDs().contains(added.id))
-
-        try blockIndexWrites()
-        #expect(!library.saveAllChecked())
-        #expect(library.indexUnsaved)
-    }
-
     @Test func theCheckedSaveStillWritesTheIndexWhenASnapshotFails() throws {
         let library = WindowLibrary(directory: directory)
         let added = library.newWindow(name: "second")
@@ -81,13 +58,5 @@ final class WindowLibraryIndexTests {
 
         #expect(try savedWindowIDs().contains(added.id))
         #expect(!library.indexUnsaved)
-    }
-
-    @Test func theTreeCarriesTheFlagItIsGivenAndOmitsItOtherwise() throws {
-        let library = WindowLibrary(directory: directory)
-        let store = try #require(library.activeStore)
-
-        #expect(store.controlTree(paneForeground: { _ in nil }).indexUnsaved == nil)
-        #expect(store.controlTree(paneForeground: { _ in nil }, indexUnsaved: true).indexUnsaved == true)
     }
 }

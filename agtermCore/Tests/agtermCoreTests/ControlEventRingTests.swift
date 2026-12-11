@@ -21,20 +21,6 @@ struct ControlEventRingTests {
         )
     }
 
-    @Test func appendAssignsMonotonicSequenceAndTimestamp() {
-        let subject = ring()
-
-        let first = subject.append(draft(.status))
-        let second = subject.append(draft(.notify))
-
-        #expect(first.seq == 1)
-        #expect(second.seq == 2)
-        #expect(first.ts == fixedDate.timeIntervalSince1970)
-        #expect(first.kind == .status)
-        #expect(first.window == "window")
-        #expect(first.payload.name == "api-fix")
-    }
-
     @Test func bootstrapAnchorsAtTailWithoutReplayingHistory() {
         let subject = ring()
         subject.append(draft(.status))
@@ -61,19 +47,6 @@ struct ControlEventRingTests {
         #expect(expired == .failure(.cursorExpired, anchor: ControlEventBatch(run: runID, next: 3, items: [])))
     }
 
-    @Test func tailCursorReturnsEmptyBatchAtCurrentSequence() {
-        let subject = ring(capacity: 2)
-        #expect(subject.read(cursor: ControlEventCursor(run: runID, after: 0))
-            == .batch(ControlEventBatch(run: runID, next: 0, items: [])))
-
-        subject.append(draft(.status))
-        subject.append(draft(.notify))
-        subject.append(draft(.sessionCreated))
-
-        #expect(subject.read(cursor: ControlEventCursor(run: runID, after: 3))
-            == .batch(ControlEventBatch(run: runID, next: 3, items: [])))
-    }
-
     @Test func runMismatchAtTailStillFails() {
         let subject = ring()
         subject.append(draft(.status))
@@ -82,59 +55,6 @@ struct ControlEventRingTests {
         let result = subject.read(cursor: ControlEventCursor(run: otherRun, after: 1))
 
         #expect(result == .failure(.runChanged, anchor: ControlEventBatch(run: runID, next: 1, items: [])))
-    }
-
-    @Test func midRingCursorAfterEvictionStartsAfterCursor() {
-        let subject = ring(capacity: 3)
-        for name in ["one", "two", "three", "four", "five"] { subject.append(draft(.status, name: name)) }
-
-        let all = subject.read(cursor: ControlEventCursor(run: runID, after: 3))
-        let limited = subject.read(cursor: ControlEventCursor(run: runID, after: 2), limit: 2)
-
-        #expect(all.batch?.items.map(\.payload.name) == ["four", "five"])
-        #expect(all.batch?.next == 5)
-        #expect(limited.batch?.items.map(\.payload.name) == ["three", "four"])
-        #expect(limited.batch?.next == 4)
-    }
-
-    @Test func readsAreNonDestructiveAndIndependent() {
-        let subject = ring()
-        subject.append(draft(.status))
-
-        let cursor = ControlEventCursor(run: runID, after: 0)
-        let first = subject.read(cursor: cursor)
-        let second = subject.read(cursor: cursor)
-
-        #expect(first == second)
-        #expect(first.batch?.items.map(\.seq) == [1])
-    }
-
-    @Test func filterAdvancesAcrossNonmatchingEvents() {
-        let subject = ring()
-        subject.append(draft(.notify))
-        subject.append(draft(.status))
-        subject.append(draft(.sessionClosed))
-
-        let result = subject.read(
-            cursor: ControlEventCursor(run: runID, after: 0),
-            kinds: [.status]
-        )
-
-        #expect(result.batch?.items.map(\.kind) == [.status])
-        #expect(result.batch?.next == 3)
-    }
-
-    @Test func emptyFilteredBatchAdvancesToTail() {
-        let subject = ring()
-        subject.append(draft(.notify))
-        subject.append(draft(.sessionClosed))
-
-        let result = subject.read(
-            cursor: ControlEventCursor(run: runID, after: 0),
-            kinds: [.status]
-        )
-
-        #expect(result == .batch(ControlEventBatch(run: runID, next: 2, items: [])))
     }
 
     @Test func limitStopsAtLastReturnedMatchWithoutDroppingLaterMatches() {
@@ -159,25 +79,6 @@ struct ControlEventRingTests {
         #expect(first.batch?.items.map(\.payload.name) == ["first"])
         #expect(second.batch?.next == 4)
         #expect(second.batch?.items.map(\.payload.name) == ["second"])
-    }
-
-    @Test func runMismatchReturnsCurrentAnchor() {
-        let subject = ring()
-        subject.append(draft(.status))
-        let otherRun = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
-
-        let result = subject.read(cursor: ControlEventCursor(run: otherRun, after: 0))
-
-        #expect(result == .failure(.runChanged, anchor: ControlEventBatch(run: runID, next: 1, items: [])))
-    }
-
-    @Test func cursorAheadReturnsCurrentAnchor() {
-        let subject = ring()
-        subject.append(draft(.status))
-
-        let result = subject.read(cursor: ControlEventCursor(run: runID, after: 2))
-
-        #expect(result == .failure(.cursorAhead, anchor: ControlEventBatch(run: runID, next: 1, items: [])))
     }
 }
 

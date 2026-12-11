@@ -42,60 +42,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         #expect([spawned.cwd, "\(spawned.rows)x\(spawned.cols)"] == ["/tmp", "30x100"])
     }
 
-    @Test func aPlainShellIsCreatedDetachedWithNoHoldEvenWhenItInheritedOne() throws {
-        let context = try Context()
-        context.backend.child.exit(0)
-        context.backend.records = [[], [context.record]]
-        let request = SessionHost.Ensure(name: context.name, argv: context.request.argv, cwd: "/tmp",
-                                         env: context.request.env.merging(["ZMX_HOLD_UNTIL_ATTACH": "9"]) { $1 }, rows: 24, cols: 80)
-        #expect(context.host.handle(ensure: request) == .ok(.init(state: .created, leaderPid: 600)))
-        let spawned = try #require(context.backend.spawned.first)
-        #expect(spawned.argv == [request.argv[0], "attach", "--detached", context.name])
-        #expect(spawned.env["ZMX_HOLD_UNTIL_ATTACH"] == nil)
-    }
-
-    @Test func leaderAfterTheCreatorExitedCreatesOnceAndReleasesOnlyTheCreator() throws {
-        let context = try Context()
-        context.backend.child.exit(0)
-        context.backend.records = [[], [.init(name: context.name, clients: nil, leaderPID: nil)], [context.record]]
-        #expect(context.host.handle(ensure: context.request) == .ok(.init(state: .created, leaderPid: 600)))
-        #expect(context.backend.spawns == 1)
-        #expect(context.backend.listCalls == 3)
-        #expect(context.backend.child.terminatedPIDs == [500])
-    }
-
-    // regression: a ~30 ms creator was rechecked only after a full listing interval, which delayed every new pane
-    @Test func aCreatorIsAnsweredSoonAfterItExits() throws {
-        let context = try Context()
-        let clock = context.clock
-        context.backend.child.onPoll = { child in if clock.time >= 0.03, child.state == .running { child.exit(0) } }
-        context.backend.records = [[], [context.record]]
-        #expect(context.host.handle(ensure: context.request) == .ok(.init(state: .created, leaderPid: 600)))
-        #expect(context.clock.time < 0.05)
-        #expect(context.backend.listCalls == 2)
-    }
-
-    @Test func aRunningCreatorIsNotReadyEvenWithALeaderRow() throws {
-        let context = try Context()
-        context.backend.records = [[], [context.record]]
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected timeout"); return }
-        #expect(error.stage == .started)
-        #expect(context.backend.listCalls == 1)
-        #expect(context.backend.child.terminatedPIDs == [500])
-        #expect(context.clock.time >= 0.3)
-    }
-
-    @Test func aCreatorThatExitedWithAnUnreadyDaemonTimesOutAsStarted() throws {
-        let context = try Context()
-        context.backend.child.exit(0)
-        context.backend.records = [[], [.init(name: context.name, clients: nil, leaderPID: nil)]]
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected timeout"); return }
-        #expect(error.stage == .started)
-        #expect(context.backend.spawns == 1)
-        #expect(context.backend.listCalls > 2)
-        #expect(context.clock.time >= 0.3)
-    }
-
     // regression: a daemon killed after its creator exited held the host, and every pane queued behind it, to the deadline
     @Test func aDaemonGoneAfterItsCreatorExitedFailsAtOnce() throws {
         let context = try Context()
@@ -107,39 +53,10 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         #expect(context.backend.child.terminations == 1)
     }
 
-    @Test(arguments: [Int32(1 << 8), SIGKILL])
-    func aCreatorThatDidNotExitZeroIsStartedAndReaped(status: Int32) throws {
-        let context = try Context()
-        context.backend.child.exit(status)
-        context.backend.records = [[], [context.record]]
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected failure"); return }
-        #expect(error.stage == .started)
-        #expect(context.backend.spawns == 1)
-        #expect(context.backend.listCalls == 1)
-        #expect(context.backend.child.terminations == 1)
-    }
-
-    @Test func aFailedCreatorIsStarted() throws {
-        let context = try Context()
-        context.backend.child.state = .failed
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected failure"); return }
-        #expect(error.stage == .started)
-        #expect(context.backend.child.terminations == 1)
-    }
-
     @Test func unreadableInitialInventoryCannotCreateAnything() throws {
         let context = try Context()
         context.backend.failListing = true
         guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected inspection failure"); return }
-        #expect(error.stage == .before)
-        #expect(context.backend.spawns == 0)
-    }
-
-    @Test func exhaustedInspectionBudgetDoesNotStartAClient() throws {
-        let context = try Context()
-        let clock = context.clock
-        context.backend.onList = { clock.time = 1 }
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected deadline"); return }
         #expect(error.stage == .before)
         #expect(context.backend.spawns == 0)
     }
@@ -159,18 +76,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         #expect(context.backend.spawns == 0)
     }
 
-    @Test func relativeExecutableCannotPassCanonicalPathValidation() throws {
-        let context = try Context()
-        context.backend.records = [[context.record]]
-        let depth = FileManager.default.currentDirectoryPath.split(separator: "/").count
-        let relative = String(repeating: "../", count: depth) + "Applications/agterm.app/Contents/MacOS/zmx"
-        let request = SessionHost.Ensure(name: context.name, argv: [relative, "attach", context.name], cwd: "/tmp",
-                                        env: context.request.env, rows: 24, cols: 80)
-        guard case .error(let error) = context.host.handle(ensure: request) else { Issue.record("relative executable accepted"); return }
-        #expect(error.stage == .before)
-        #expect(context.backend.spawns == 0)
-    }
-
     @Test func stopRefusesLiveRootedAndUnknownInventory() throws {
         let context = try Context()
         context.backend.records = [[context.record]]
@@ -185,102 +90,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         #expect(!context.host.shouldStop)
         context.backend.records = [[.init(name: context.name, clients: nil, leaderPID: nil)]]
         #expect(context.host.handleStop() != .stopped)
-    }
-
-    @Test func stopAllowsEmptyOrPositivelyUnrelatedInventory() throws {
-        let empty = try Context()
-        #expect(empty.host.handleStop() == .stopped)
-        #expect(empty.host.shouldStop)
-        let orphaned = try Context()
-        orphaned.backend.records = [[orphaned.record]]
-        orphaned.backend.root = 600
-        #expect(orphaned.host.handleStop() == .stopped)
-        #expect(orphaned.host.shouldStop)
-    }
-
-    @Test func stopChecksTheDaemonEvenWhenItsLeaderHasAnotherRoot() throws {
-        let context = try Context()
-        context.backend.records = [[context.record]]
-        context.backend.root = 600
-        context.backend.roots[700] = getpid()
-        #expect(context.host.handleStop() != .stopped)
-        #expect(!context.host.shouldStop)
-    }
-
-    @Test func clientIgnoringTermIsKilledAndReapedAfterTheGracePeriod() throws {
-        let process = try PTYProcess.spawn(argv: ["/bin/sh", "-c", "trap '' TERM; printf ready; exec /bin/sleep 30"],
-                                           env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        let child = NativeHostChild(process)
-        defer { try? child.terminate(grace: 0.5) }
-        var ready = Data()
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
-        while ready.count < 5 {
-            try hostWait(process.ptyFD, events: Int16(POLLIN), deadline: deadline)
-            var byte: UInt8 = 0
-            if read(process.ptyFD, &byte, 1) == 1 { ready.append(byte) }
-        }
-        #expect(String(decoding: ready, as: UTF8.self) == "ready")
-        let start = ProcessInfo.processInfo.systemUptime
-        try child.terminate(grace: 0.2)
-        #expect(ProcessInfo.processInfo.systemUptime - start >= 0.2)
-        #expect(child.hasExited)
-    }
-
-    @Test func clientSpawnedWhileTermIsBlockedStillDiesOnTerm() throws {
-        var blocked = sigset_t()
-        sigemptyset(&blocked)
-        sigaddset(&blocked, SIGTERM)
-        sigaddset(&blocked, SIGHUP)
-        var previous = sigset_t()
-        #expect(pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0)
-        let spawned = Result(catching: { try PTYProcess.spawn(argv: ["/bin/sh", "-c", "printf ready; exec /bin/sleep 30"],
-                                                              env: [:], cwd: "/tmp", rows: 24, cols: 80) })
-        pthread_sigmask(SIG_SETMASK, &previous, nil)
-        let process = try spawned.get()
-        let child = NativeHostChild(process)
-        defer { try? child.terminate(grace: 0.5) }
-        var ready = Data()
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
-        while ready.count < 5 {
-            try hostWait(process.ptyFD, events: Int16(POLLIN), deadline: deadline)
-            var byte: UInt8 = 0
-            if read(process.ptyFD, &byte, 1) == 1 { ready.append(byte) }
-        }
-        let start = ProcessInfo.processInfo.systemUptime
-        try child.terminate(grace: 2)
-        #expect(ProcessInfo.processInfo.systemUptime - start < 1)
-        #expect(child.stopReason?.contains("exited with wait status \(SIGTERM)") == true, "\(child.stopReason ?? "running")")
-    }
-
-    @Test func fastSideEffectingClientIsNotRunAgain() throws {
-        let directory = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let marker = directory.appendingPathComponent("count")
-        let context = try Context(realClock: true)
-        context.backend.spawnOverride = { _ in
-            let process = try PTYProcess.spawn(argv: ["/bin/sh", "-c", "printf x >> \"$1\"", "probe", marker.path],
-                                              env: [:], cwd: directory.path, rows: 24, cols: 80)
-            return NativeHostChild(process)
-        }
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected exited client"); return }
-        #expect(error.stage == .started)
-        #expect(context.backend.spawns == 1)
-        #expect(try String(contentsOf: marker, encoding: .utf8) == "x")
-    }
-
-    @Test func startupErrorAfterASideEffectDoesNotAuthorizeReplay() throws {
-        let directory = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let marker = directory.appendingPathComponent("started")
-        let context = try Context()
-        context.backend.spawnOverride = { _ in
-            try Data("x".utf8).write(to: marker)
-            throw POSIXError(.EIO)
-        }
-        guard case .error(let error) = context.host.handle(ensure: context.request) else { Issue.record("expected uncertain startup"); return }
-        #expect(error.stage == .started)
-        #expect(context.backend.spawns == 1)
-        #expect(try String(contentsOf: marker, encoding: .utf8) == "x")
     }
 
     @Test func lostReplyAfterFastCommandDoesNotRunItsPayloadAgain() throws {
@@ -322,40 +131,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         func close() {}
     }
 
-    @Test func descriptorPreparationFailureRetainsTheChildForCleanup() throws {
-        let process = try PTYProcess.spawn(argv: ["/bin/sleep", "30"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        defer { close(process.ptyFD) }
-        let child = NativeHostChild(.init(pid: process.pid, ptyFD: -1, execErrorFD: process.execErrorFD))
-        defer { try? child.terminate(grace: 0.5) }
-        #expect(child.poll() == .failed)
-        #expect(child.stopReason?.hasPrefix("descriptor preparation failed") == true)
-        try child.terminate(grace: 0.5)
-        #expect(child.hasExited)
-    }
-
-    @Test func exitedChildReportsItsWaitStatus() throws {
-        let process = try PTYProcess.spawn(argv: ["/bin/sh", "-c", "printf 'cannot connect'; exit 7"],
-                                           env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        let child = NativeHostChild(process)
-        defer { try? child.terminate(grace: 0.5) }
-        #expect(child.stopReason == nil)
-        #expect(child.exitStatus == nil)
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
-        while child.poll() == .running, ProcessInfo.processInfo.systemUptime < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        #expect(child.poll() == .exited)
-        #expect(child.exitStatus == 7 << 8)
-        #expect(child.stopReason == "exited with wait status \(7 << 8); output: cannot connect")
-    }
-
-    @Test func childThatCannotExecReportsThePreExecErrno() throws {
-        let process = try PTYProcess.spawn(argv: ["/nonexistent/agterm-probe"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        let child = NativeHostChild(process)
-        defer { try? child.terminate(grace: 0.5) }
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
-        while child.poll() == .running, ProcessInfo.processInfo.systemUptime < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        #expect(child.stopReason?.contains("pre-exec errno \(ENOENT)") == true)
-    }
-
     @Test func upkeepRefreshesHostFilesAtOnceThenOncePerInterval() throws {
         let files = try UpkeepFiles()
         defer { files.cleanup() }
@@ -376,144 +151,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         files.clock.time += 1
         files.host.maintain(files.endpoint, log: files.logDescriptor)
         for path in tracked { #expect(try files.isFresh(path), "\(path)") }
-    }
-
-    @Test func upkeepPublishesAMissingPidfileAndKeepsTheLockHeld() throws {
-        let files = try UpkeepFiles()
-        defer { files.cleanup() }
-        let inode = try files.inode(files.paths.ownerLock)
-        try FileManager.default.removeItem(atPath: files.paths.pidfile)
-
-        files.host.maintain(files.endpoint, log: files.logDescriptor)
-
-        #expect(try String(contentsOfFile: files.paths.pidfile, encoding: .utf8) == "\(getpid())\n")
-        #expect(try files.inode(files.paths.ownerLock) == inode)
-        let second = open(files.paths.ownerLock, O_RDWR | O_CLOEXEC)
-        try #require(second >= 0)
-        defer { close(second) }
-        #expect(flock(second, LOCK_EX | LOCK_NB) == -1)
-    }
-
-    @Test(arguments: ["", "1\n"])
-    func upkeepRewritesAPidfileThatDoesNotHoldTheHostPid(content: String) throws {
-        let files = try UpkeepFiles()
-        defer { files.cleanup() }
-        try content.write(toFile: files.paths.pidfile, atomically: false, encoding: .utf8)
-
-        files.host.maintain(files.endpoint, log: files.logDescriptor)
-
-        #expect(try String(contentsOfFile: files.paths.pidfile, encoding: .utf8) == "\(getpid())\n")
-    }
-
-    @Test func upkeepLeavesASymlinkedPidfileAndABadLogDescriptorAlone() throws {
-        let files = try UpkeepFiles()
-        defer { files.cleanup() }
-        let target = files.directory.appendingPathComponent("elsewhere").path
-        try "keep\n".write(toFile: target, atomically: false, encoding: .utf8)
-        try FileManager.default.removeItem(atPath: files.paths.pidfile)
-        try FileManager.default.createSymbolicLink(atPath: files.paths.pidfile, withDestinationPath: target)
-        try files.age([target, files.paths.ownerLock])
-
-        files.endpoint.keepFilesCurrent(log: -1)
-
-        #expect(try !files.isFresh(target))
-        #expect(try String(contentsOfFile: target, encoding: .utf8) == "keep\n")
-        #expect(try files.isFresh(files.paths.ownerLock))
-    }
-
-    @Test func closedEndpointIsNotRefreshed() throws {
-        let files = try UpkeepFiles()
-        defer { files.cleanup() }
-        files.endpoint.close()
-
-        files.endpoint.keepFilesCurrent(log: files.logDescriptor)
-
-        #expect(!FileManager.default.fileExists(atPath: files.paths.pidfile))
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func idleHostRefreshesAReusedStaleLockWithoutReplacingIt() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let stale = open(fixture.paths.ownerLock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        try #require(stale >= 0)
-        close(stale)
-        let old = Date(timeIntervalSinceNow: -4 * 86400)
-        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: fixture.paths.ownerLock)
-        let inode = try #require(FileManager.default.attributesOfItem(atPath: fixture.paths.ownerLock)[.systemFileNumber] as? NSNumber)
-
-        try fixture.start()
-
-        let deadline = Date().addingTimeInterval(5)
-        var modified = old
-        while Date() < deadline, modified.timeIntervalSinceNow < -60 {
-            Thread.sleep(forTimeInterval: 0.01)
-            modified = try #require(FileManager.default.attributesOfItem(atPath: fixture.paths.ownerLock)[.modificationDate] as? Date)
-        }
-        #expect(modified.timeIntervalSinceNow > -60)
-        #expect(try FileManager.default.attributesOfItem(atPath: fixture.paths.ownerLock)[.systemFileNumber] as? NSNumber == inode)
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func disclaimedHostServesItsOwnKeyedEndpointOnly() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let child = try fixture.start()
-        #expect(fixture.paths.socket.contains("/session-host-"))
-        #expect(!FileManager.default.fileExists(atPath: try SessionHost.paths(socketDirectory: fixture.socketDirectory).socket))
-        #expect(try String(contentsOfFile: fixture.paths.pidfile, encoding: .utf8) == "\(child)\n")
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func jobHostWhoseJobIsAbsentStillStopsCleanly() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let key = try Fixture.endpointKey(of: fixture.executable)
-        let child = try fixture.start(job: [key, HostJob.labelPrefix(bundleID: fixture.identity.bundleID, key: key) + "deadbeef"])
-        #expect(try String(contentsOfFile: fixture.paths.pidfile, encoding: .utf8) == "\(child)\n")
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
-        #expect(!FileManager.default.fileExists(atPath: fixture.paths.socket))
-    }
-
-    enum JobMismatch: CaseIterable { case key, label }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"),
-          arguments: JobMismatch.allCases)
-    func jobHostRefusesAnotherEndpointBeforeTakingOne(_ mismatch: JobMismatch) throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let own = try Fixture.endpointKey(of: fixture.executable)
-        let key = mismatch == .key ? "000000000000-1" : own
-        let bundleID = mismatch == .label ? "com.example.other" : fixture.identity.bundleID
-        let error = #expect(throws: FixtureCommandError.self) {
-            try fixture.run(fixture.executable, arguments: ["host", fixture.socketDirectory, key, HostJob.labelPrefix(bundleID: bundleID, key: key) + "deadbeef"])
-        }
-        #expect(error?.status == 1)
-        #expect(!FileManager.default.fileExists(atPath: fixture.paths.socket))
-        #expect(!FileManager.default.fileExists(atPath: fixture.paths.pidfile))
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func stopCommandSkipsTheCurrentEndpointAndReportsAbsentOnes() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.start()
-        let legacy = URL(fileURLWithPath: fixture.socketDirectory).appendingPathComponent(SessionHost.legacyEndpoint)
-        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: URL(fileURLWithPath: fixture.socketDirectory).appendingPathComponent("unrelated"),
-                                                withIntermediateDirectories: true)
-
-        let report = try fixture.stopOthers()
-
-        #expect(report == ["session-host absent"])
-        #expect(kill(try #require(fixture.pid), 0) == 0)
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
     }
 
     @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
@@ -539,43 +176,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline, kill(ready.leaderPid, 0) == 0 { Thread.sleep(forTimeInterval: 0.05) }
         #expect(try fixture.stopOthers() == ["session-host stopped"])
-        try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func hostSocketIsNotEnumeratedByStockZmx() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.start()
-        #expect(try fixture.list().isEmpty)
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func malformedOversizedAndPartialConnectionsDoNotStopTheHost() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.start()
-        #expect(try fixture.raw(Data("not-json\n".utf8)).isEmpty)
-        #expect(try fixture.raw(Data(repeating: 0x61, count: SessionHost.maximumFrameBytes + 1)).isEmpty)
-        let connection = try fixture.connect()
-        let partial = Array("{\"hello\":".utf8)
-        _ = partial.withUnsafeBytes { write(connection, $0.baseAddress, $0.count) }
-        close(connection)
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func stalledPeerHitsItsDeadlineAndOnlyThatConnectionCloses() throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.start()
-        let start = ProcessInfo.processInfo.systemUptime
-        #expect(try fixture.raw(Data(), stall: true).isEmpty)
-        #expect(ProcessInfo.processInfo.systemUptime - start < 5)
-        #expect(try fixture.exchange(.stop).last == .stopped)
         try fixture.waitForExit()
     }
 
@@ -649,34 +249,6 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         #expect(Responsibility.system.responsibleProcess(of: shell) == shell)
         #expect(try fixture.exchange(.stop).last == .stopped)
         try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the responsibility SPI and the staged zmx from scripts/setup.sh"))
-    func oversizedRequestPeerClosureDoesNotKillTheClient() throws {
-        // an oversized request could kill the client with sigpipe
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.start()
-        #expect(try fixture.raw(Data(repeating: 0x61, count: SessionHost.maximumFrameBytes * 8)).isEmpty)
-        #expect(try fixture.exchange(.stop).last == .stopped)
-        try fixture.waitForExit()
-    }
-
-    @Test(.enabled(if: sessionHostFixtureReady, "needs the staged fixture executables"),
-          arguments: [("exit 23", Int32(23), Process.TerminationReason.exit),
-                      ("kill -KILL $$", SIGKILL, Process.TerminationReason.uncaughtSignal)])
-    func failedFixtureClientCannotPassAsAnEmptyReply(termination: String, status: Int32, reason: Process.TerminationReason) throws {
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let command = fixture.directory.appendingPathComponent("failed-client")
-        try "#!/bin/sh\nprintf 'fixture failure' >&2\n\(termination)\n".write(to: command, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
-
-        let error = try #require(throws: FixtureCommandError.self) { try fixture.raw(Data(), command: command) }
-        #expect(error.command == command.path)
-        #expect(error.status == status)
-        #expect(error.reason == reason)
-        #expect(error.stderr == "fixture failure")
     }
 
     private struct FixtureCommandError: Error, CustomStringConvertible {

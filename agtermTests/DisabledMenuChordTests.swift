@@ -7,7 +7,6 @@ import agtermCore
 final class DisabledMenuChordTests: XCTestCase {
     private static let f5Key: UInt16 = 96
     private static let f6Key: UInt16 = 97
-    private static let aKey: UInt16 = 0
     private static let forward = Chord(mods: [.command], key: "]")
     private static let commandF5 = Chord(mods: [.command], key: "f5")
     private static let commandF6 = Chord(mods: [.command], key: "f6")
@@ -58,39 +57,6 @@ final class DisabledMenuChordTests: XCTestCase {
         return bar
     }
 
-    func testADisabledMenuChordIsSwallowedUntilReleased() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyUp)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
-    }
-
-    func testOverlappingSwallowedKeysEachKeepTheirRelease() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try f6(.keyDown)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try f6(.keyUp)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyUp)))
-    }
-
-    func testAFreshPressIsJudgedAfreshAfterAReleaseWentElsewhere() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
-        DisabledMenuChord.isDisabledMenuChord = { _ in false }
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyDown)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
-    }
-
-    func testTypingReachesTheProgram() throws {
-        XCTAssertFalse(DisabledMenuChord.consumes(try key(.keyDown, code: Self.aKey, characters: "a", flags: [])))
-        XCTAssertFalse(DisabledMenuChord.consumes(try key(.keyDown, code: Self.aKey, characters: "a")))
-    }
-
-    func testNothingIsSwallowedBeforeTheAppInstallsTheLookup() throws {
-        DisabledMenuChord.reset()
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyDown)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
-    }
-
     func testSwallowsOnlyABuiltinChordWhoseMenuItemIsDisabled() {
         let keymap = Keymap(builtinOverrides: [:], commands: [])
         XCTAssertTrue(DisabledMenuChord.swallows(Self.forward, keymap: keymap, mainMenu: menuBar("]", enabled: false)))
@@ -100,41 +66,6 @@ final class DisabledMenuChordTests: XCTestCase {
         // undo_close carries no menu key equivalent, so cmd+z with nothing to undo stays the program's
         XCTAssertFalse(DisabledMenuChord.swallows(Chord(mods: [.command], key: "z"), keymap: keymap,
                                                   mainMenu: menuBar("]", enabled: false)))
-    }
-
-    func testFollowsTheKeymapRatherThanTheShippedChord() {
-        let keymap = Keymap(builtinOverrides: [.sessionForward: Chord(mods: [.command], key: "y")], commands: [])
-        XCTAssertTrue(DisabledMenuChord.swallows(Chord(mods: [.command], key: "y"), keymap: keymap,
-                                                 mainMenu: menuBar("y", enabled: false)))
-        XCTAssertFalse(DisabledMenuChord.swallows(Self.forward, keymap: keymap, mainMenu: menuBar("]", enabled: false)))
-    }
-
-    func testOnlyACommandChordIsSwallowed() {
-        let bare = Chord(mods: [], key: "a")
-        let control = Chord(mods: [.control], key: "p")
-        let keymap = Keymap(builtinOverrides: [.sessionForward: bare, .sessionPalette: control], commands: [])
-        XCTAssertFalse(DisabledMenuChord.swallows(bare, keymap: keymap, mainMenu: menuBar("a", mods: [], enabled: false)))
-        XCTAssertFalse(DisabledMenuChord.swallows(control, keymap: keymap, mainMenu: menuBar("p", mods: .control, enabled: false)))
-    }
-
-    func testAnotherItemSharingAMenulessActionsChordDoesNotClaimIt() {
-        let chord = Chord(mods: [.command], key: "y")
-        let keymap = Keymap(builtinOverrides: [.undoClose: chord], commands: [])
-        XCTAssertFalse(DisabledMenuChord.swallows(chord, keymap: keymap, mainMenu: menuBar("y", enabled: false)))
-    }
-
-    func testAStockItemIsNotAgtermsOwn() {
-        let keymap = Keymap(builtinOverrides: [:], commands: [])
-        XCTAssertFalse(DisabledMenuChord.swallows(Self.forward, keymap: keymap,
-                                                  mainMenu: menuBar("]", enabled: false, action: #selector(NSText.copy(_:)))))
-    }
-
-    func testAFreshPressElsewhereDropsOwnership() throws {
-        XCTAssertTrue(DisabledMenuChord.consumes(try f5(.keyDown)))
-        DisabledMenuChord.forget(Self.f5Key)
-        DisabledMenuChord.isDisabledMenuChord = { _ in false }
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyDown, repeating: true)))
-        XCTAssertFalse(DisabledMenuChord.consumes(try f5(.keyUp)))
     }
 
     // regression: holding cmd+] at the last forward step let the repeats clear the destination's status

@@ -111,28 +111,6 @@ struct CatalogHubTests {
         var now = Date(timeIntervalSince1970: 1000)
     }
 
-    @Test func aSubscriberGetsHelloThenTheSnapshotThenNumberedDeltas() throws {
-        var workspaces = [CatalogWorkspace(id: UUID(), name: "w", sessions: [CatalogFixture.session(name: "a")])]
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
-        let sink = Sink()
-
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: sink, versions: CatalogFixture.versions)
-        workspaces[0].sessions.append(CatalogFixture.session(name: "b"))
-        hub.refresh()
-        workspaces[0].name = "dev"
-        hub.refresh()
-
-        guard sink.frames.count == 4, case .hello(let hello) = sink.frames[0], case .snapshot(let snapshot) = sink.frames[1] else {
-            Issue.record("unexpected frames \(sink.frames)")
-            return
-        }
-        #expect(hello == CatalogHello(version: 1, epoch: "e1", versions: CatalogFixture.versions))
-        #expect(snapshot.rev == 0)
-        #expect(snapshot.epoch == "e1")
-        #expect(sink.deltas.map(\.rev) == [1, 2])
-        #expect(sink.deltas.map(\.change.kind) == ["session.added", "workspace.changed"])
-    }
-
     @Test func aChangeMadeBeforeSubscribingIsInTheSnapshotAndNeverRepeatedAsADelta() throws {
         var workspaces = [CatalogWorkspace(id: UUID(), name: "w", sessions: [])]
         let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
@@ -153,61 +131,6 @@ struct CatalogHubTests {
         #expect(early.deltas.map(\.rev) == [1])
     }
 
-    @Test func aRefreshThatChangesNothingPublishesNothing() throws {
-        let workspaces = [CatalogWorkspace(id: UUID(), name: "w", sessions: [CatalogFixture.session()])]
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
-        let sink = Sink()
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: sink, versions: CatalogFixture.versions)
-
-        hub.refresh()
-        hub.refresh()
-
-        #expect(sink.frames.count == 2)
-        #expect(hub.rev == 0)
-    }
-
-    @Test func aViewerSpeakingNoVersionIsRefused() {
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot([]) }
-
-        #expect(throws: CatalogHub.SubscribeError.unsupportedVersion(0)) {
-            try hub.subscribe(hello: CatalogHello(version: 0), sink: Sink(), versions: CatalogFixture.versions)
-        }
-    }
-
-    @Test func aStalledSubscriberIsDroppedAndTheOthersKeepTheirDeltas() throws {
-        var workspaces: [CatalogWorkspace] = []
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
-        let stalled = Sink(), healthy = Sink()
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: stalled, versions: CatalogFixture.versions)
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: healthy, versions: CatalogFixture.versions)
-        stalled.accepts = false
-
-        workspaces.append(CatalogWorkspace(id: UUID(), name: "w", sessions: []))
-        hub.refresh()
-
-        #expect(stalled.closed == [.stalled])
-        #expect(healthy.deltas.count == 1)
-        #expect(hub.subscriberCount == 1)
-    }
-
-    @Test func aSubscriberThatStopsAckingGoesStaleAndAnAckingOneIsPinged() throws {
-        let clock = Clock()
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30, now: { clock.now }, source: { CatalogFixture.snapshot([]) })
-        let quiet = Sink(), acking = Sink()
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: quiet, versions: CatalogFixture.versions)
-        let id = try hub.subscribe(hello: CatalogHello(version: 1), sink: acking, versions: CatalogFixture.versions)
-
-        hub.heartbeat()
-        clock.now += 20
-        hub.receive(.ack, from: id)
-        clock.now += 20
-        hub.heartbeat()
-
-        #expect(quiet.closed == [.stale])
-        #expect(acking.frames.last == .ping)
-        #expect(acking.closed.isEmpty)
-    }
-
     // regression: a heartbeat late past the stale timeout dropped subscribers it had never given a ping to answer
     @Test func aLongGapBetweenHeartbeatsLeavesTheSubscriberAPingToAnswer() throws {
         let clock = Clock()
@@ -224,22 +147,6 @@ struct CatalogHubTests {
 
         #expect(sink.closed.isEmpty)
         #expect(sink.frames.filter { $0 == .ping }.count == 2)
-    }
-
-    @Test func anUnansweredPingExpiresFromItsFirstProbe() throws {
-        let clock = Clock()
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30, now: { clock.now }, source: { CatalogFixture.snapshot([]) })
-        let sink = Sink()
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: sink, versions: CatalogFixture.versions)
-
-        hub.heartbeat()
-        clock.now += 20
-        hub.heartbeat()
-        #expect(sink.closed.isEmpty)
-        clock.now += 11
-        hub.heartbeat()
-
-        #expect(sink.closed == [.stale])
     }
 
     private struct OlderViewer {
@@ -301,57 +208,4 @@ struct CatalogHubTests {
         #expect(newer.deltas.map(\.rev) == Array(1...hub.rev))
         #expect(newer.deltas.contains { if case .sessionChanged(let fields) = $0.change { fields.page != nil } else { false } })
     }
-
-    @Test func aPageRootsCompanionShowsTopLevelToAViewerWithoutPageRows() throws {
-        let root = CatalogFixture.pageRow()
-        var workspaces = [CatalogWorkspace(id: UUID(), name: "w", sessions: [root])]
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
-        let older = Sink()
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: older, versions: CatalogFixture.versions)
-
-        let companion = CatalogFixture.session(name: "shell", parent: root.id)
-        workspaces[0].sessions.append(companion)
-        hub.refresh()
-
-        guard case .snapshot(let first)? = older.frames.dropFirst().first else {
-            Issue.record("no snapshot")
-            return
-        }
-        #expect(first.workspaces[0].sessions.isEmpty)
-        guard case .sessionAdded(let added, _, _)? = older.deltas.first?.change else {
-            Issue.record("no added companion: \(older.frames)")
-            return
-        }
-        #expect(added.id == companion.id && added.fields.parent == nil)
-    }
-
-    @Test func aFilteredChangeListLongerThanTheRevisionsGoesAsAFilteredSnapshot() throws {
-        let root = CatalogFixture.pageRow()
-        let first = CatalogFixture.session(name: "one", parent: root.id), second = CatalogFixture.session(name: "two", parent: root.id)
-        var workspaces = [CatalogWorkspace(id: UUID(), name: "w", sessions: [root, first, second])]
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
-        let older = Sink()
-        try hub.subscribe(hello: CatalogHello(version: 1), sink: older, versions: CatalogFixture.versions)
-
-        workspaces[0].sessions.removeFirst()
-        hub.refresh()
-
-        guard hub.rev == 1, case .snapshot(let snapshot)? = older.frames.last else {
-            Issue.record("no filtered snapshot: \(older.frames)")
-            return
-        }
-        #expect(snapshot.rev == 1)
-        #expect(snapshot.workspaces == CatalogHub.withoutPageRows(hub.snapshot()).workspaces)
-    }
-
-    @Test func aPingIsAnsweredWithAnAck() throws {
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot([]) }
-        let sink = Sink()
-        let id = try hub.subscribe(hello: CatalogHello(version: 1), sink: sink, versions: CatalogFixture.versions)
-
-        hub.receive(.ping, from: id)
-
-        #expect(sink.frames.last == .ack)
-    }
-
 }

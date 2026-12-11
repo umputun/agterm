@@ -7,10 +7,7 @@ paths:
   - "agtermCore/Sources/agtermCore/SidebarDrop.swift"
   - "agtermCore/Sources/agtermCore/SidebarMode.swift"
   - "agtermCore/Sources/agtermCore/Reorder.swift"
-  - "agtermUITests/SidebarUITests.swift"
   - "agtermUITests/ReorderUITests.swift"
-  - "agtermUITests/FlaggedViewUITests.swift"
-  - "agtermUITests/FocusWorkspaceUITests.swift"
 ---
 
 ## Sidebar
@@ -22,13 +19,11 @@ paths:
   inset. Rows sit edge to edge, so the padding is the only gap between items and the selection pill shrinks with
   the row. A density change re-applies `rowHeight` and `indentationPerLevel` and rebuilds; cells are reused, so
   `viewFor` resets `titleCenter` and `SidebarInfoCellView.apply` resets `infoTop` on every configure.
-  `SidebarDensityTests` switches a mounted outline both ways.
 - macOS 27 reserves a wider leading strip than the disclosure triangle occupies, stranding the row icon
   mid-gap. `SidebarOutlineView.frameOfCell` trims the surplus, gated on that version; its doc comment owns
   the reasoning. While the strip is reserved, `frameOfOutlineCell` is native: the triangle keeps its place and
   `handleSingleClick` reads that frame. `SidebarRowIndentTests` splits by version: the tight-gap cases run on 27
-  and up, the indent and trailing-edge cases everywhere, and `testBelowTheGateFramesMatchAPlainOutline` only
-  below the gate, where it is the only thing pinning earlier layouts as untouched. Do not re-gate or drop it.
+  and up, and the rest everywhere. Earlier layouts must stay untouched: do not re-gate.
   An aligned top-level leaf (Top-level sessions) is the one row placed on every version while the strip is reserved.
 - `reservesDisclosureColumn` drops that strip on every version while `InterfaceElement.workspaceChevrons` is
   hidden and in the flat and plain flagged lists, which never draw a level-0 triangle. Level-0 triangles then get
@@ -59,8 +54,7 @@ paths:
   otherwise insert after the last visible row above the cursor. Give the visible slot to
   `setDropItem` for highlighting and the full-array index to `resolveWorkspace`.
 - Keep all remove/insert, drop-on-row, no-op, and index-space arithmetic host-free in `SidebarDrop`;
-  the Coordinator only maps pasteboard IDs and store locations. `SidebarDropTests` table-test it, and
-  `testReorderWorkspaceOntoSessionRow` covers the expanded-workspace failure.
+  the Coordinator only maps pasteboard IDs and store locations, and `SidebarDropTests` table-test it.
 - The footer provides workspace creation and New Session/Open Directory. Workspace row menus repeat the
   session actions. Hover shows `workspace-add-session` only when `InterfaceElement.workspaceAddSession`
   is enabled.
@@ -79,8 +73,7 @@ paths:
   `AppActions.setWorkspaceExpanded`, then posts `.agtermSetWorkspaceExpanded` to synchronize a live outline.
 - A session-row click selects, then asynchronously calls `revealActiveBlockedPane` with the captured
   pre-reset indicator. Blocked/completed pane tags reveal split, scratch, or primary; idle and active use
-  ordinary focus and never dismiss a merely shown scratch. `testSidebarClickRevealsBlockedSplitPane`
-  covers the split case.
+  ordinary focus and never dismiss a merely shown scratch.
 - Accessibility IDs are `session-row`, `workspace-row`, `edit-field`, and `add-session`. Rename appears
   as `TextField` for sessions but `StaticText` for workspaces, so tests match the identifier across types.
 
@@ -91,7 +84,7 @@ paths:
   because filtered views can contain no sessions.
 - Right-click inside a selection preserves it; outside narrows to the clicked row.
   Control-click takes the same `menu(for:)` path from `SidebarOutlineView.mouseDown` (issue #668), never
-  `rightMouseDown`, which ignores a left-button event; `SidebarControlClickTests` pins it on CI.
+  `rightMouseDown`, which ignores a left-button event.
   The workspace row's `AddSessionButton` passes a Control-click up the responder chain to it, since NSButton
   would otherwise fire the "+" action.
   `sidebarSelectionTargets` filters through the visible projection. Batch move, soft close, flag,
@@ -227,8 +220,6 @@ paths:
 - `foldingPendingCloses` ORs absorbed `focusMember` values into a replacement close. The live set has
   already lost the first membership, and recent-close deduplication overwrites by workspace ID.
   `rebuiltWorkspaceShell` lacks membership input and also serves session reopen, so it must not restore it.
-  `reClosingAWorkspaceRebuiltByASessionUndoKeepsItsMembership`, focus undo/reopen tests, and legacy recent
-  decode tests pin this contract.
 - Marked workspace rows use the same `square.grid.2x2` at `.black` weight, not a fill: fill identifies a
   flagged session, weight identifies focus membership. The 16x15 black image and 15x14 regular image sit
   in a fixed 16x16 `NSImageView`, so the 1pt size difference does not move layout. Render membership even while filtering

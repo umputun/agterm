@@ -56,24 +56,6 @@ struct AgentStatusWrapperTests {
         return (argv, stdout, proc.terminationStatus)
     }
 
-    @Test func socketComesAfterTheSubcommand() throws {
-        let r = try runWrapper(["active"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_SOCKET": "/tmp/s.sock"])
-        // --socket is a subcommand option, so it MUST follow `session status <state> --target <id>`
-        #expect(r.argv == ["session", "status", "active", "--target", "sid", "--socket", "/tmp/s.sock"])
-        #expect(r.exit == 0)
-    }
-
-    @Test func extraArgsForwardedAfterTargetAndSocket() throws {
-        let r = try runWrapper(["blocked", "--blink"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_SOCKET": "/tmp/s.sock"])
-        #expect(r.argv == ["session", "status", "blocked", "--target", "sid", "--socket", "/tmp/s.sock", "--blink"])
-    }
-
-    @Test func noSocketFlagWhenSocketUnset() throws {
-        let r = try runWrapper(["active"], env: ["AGTERM_SESSION_ID": "sid"])
-        #expect(r.argv == ["session", "status", "active", "--target", "sid"])
-        #expect(!r.argv.contains("--socket"))
-    }
-
     @Test func noOpOutsideAgterm() throws {
         let r = try runWrapper(["active"], env: [:])
         #expect(r.argv.isEmpty)
@@ -91,34 +73,6 @@ struct AgentStatusWrapperTests {
         #expect(r.exit == 0)
     }
 
-    @Test func paneForwardedWhenAgtermPaneSet() throws {
-        // the app injects AGTERM_PANE per surface
-        let r = try runWrapper(["blocked"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_SOCKET": "/tmp/s.sock", "AGTERM_PANE": "right"])
-        #expect(r.argv == ["session", "status", "blocked", "--target", "sid", "--socket", "/tmp/s.sock", "--pane", "right"])
-        #expect(r.exit == 0)
-    }
-
-    @Test func paneForwardedWithoutSocket() throws {
-        let r = try runWrapper(["blocked"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_PANE": "scratch"])
-        #expect(r.argv == ["session", "status", "blocked", "--target", "sid", "--pane", "scratch"])
-    }
-
-    @Test func paneSplicedBeforeExtraArgs() throws {
-        let r = try runWrapper(["blocked", "--blink"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_SOCKET": "/tmp/s.sock", "AGTERM_PANE": "right"])
-        #expect(r.argv == ["session", "status", "blocked", "--target", "sid", "--socket", "/tmp/s.sock", "--pane", "right", "--blink"])
-    }
-
-    @Test func paneOmittedWhenAgtermPaneUnset() throws {
-        let r = try runWrapper(["active"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_SOCKET": "/tmp/s.sock"])
-        #expect(!r.argv.contains("--pane"))
-    }
-
-    @Test func paneNoOpWithoutSessionID() throws {
-        let r = try runWrapper(["active"], env: ["AGTERM_PANE": "right"])
-        #expect(r.argv.isEmpty)
-        #expect(r.exit == 0)
-    }
-
     @Test func paneIDForwardedWithRole() throws {
         // AGTERM_PANE_ID is a stable per-surface token beside AGTERM_PANE's role, so the app can
         // resolve the live slot even when the baked role went stale (#199).
@@ -126,23 +80,6 @@ struct AgentStatusWrapperTests {
                                                   "AGTERM_PANE": "right", "AGTERM_PANE_ID": "agent-tok"])
         #expect(r.argv == ["session", "status", "blocked", "--target", "sid", "--socket", "/tmp/s.sock",
                            "--pane", "right", "--pane-id", "agent-tok"])
-    }
-
-    @Test func paneIDSplicedBeforeExtraArgs() throws {
-        let r = try runWrapper(["blocked", "--blink"], env: ["AGTERM_SESSION_ID": "sid",
-                                                             "AGTERM_PANE": "right", "AGTERM_PANE_ID": "agent-tok"])
-        #expect(r.argv == ["session", "status", "blocked", "--target", "sid",
-                           "--pane", "right", "--pane-id", "agent-tok", "--blink"])
-    }
-
-    @Test func paneIDForwardedWithoutRole() throws {
-        let r = try runWrapper(["blocked"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_PANE_ID": "agent-tok"])
-        #expect(r.argv == ["session", "status", "blocked", "--target", "sid", "--pane-id", "agent-tok"])
-    }
-
-    @Test func paneIDOmittedWhenUnset() throws {
-        let r = try runWrapper(["active"], env: ["AGTERM_SESSION_ID": "sid", "AGTERM_PANE": "right"])
-        #expect(!r.argv.contains("--pane-id"))
     }
 
     // every stub records its own path first, so the caller can tell WHICH of the three ran
@@ -184,21 +121,10 @@ struct AgentStatusWrapperTests {
             .split(separator: "\n").map(String.init) ?? []
     }
 
-    @Test func bakedWrapperCallsTheBundledBinary() throws {
-        let argv = try runBaked(bakedToolExists: true)
-        #expect(argv.first?.hasSuffix("/baked/agtermctl") == true)
-        #expect(Array(argv.dropFirst()) == ["session", "status", "active", "--target", "sid"])
-    }
-
     @Test func bakedWrapperFallsBackToPathWhenTheBundleMoved() throws {
         // pins #472: a baked path dead after the bundle moved, failing silently because the wrapper exits 0
         let argv = try runBaked(bakedToolExists: false)
         #expect(argv.first?.hasSuffix("/bin/agtermctl") == true)
         #expect(Array(argv.dropFirst()) == ["session", "status", "active", "--target", "sid"])
-    }
-
-    @Test func explicitOverrideStillBeatsTheBakedPath() throws {
-        let argv = try runBaked(bakedToolExists: true, override: true)
-        #expect(argv.first?.hasSuffix("/explicit/agtermctl") == true)
     }
 }

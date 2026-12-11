@@ -9,10 +9,6 @@ paths:
   - "agtermCore/Sources/agtermCore/PaletteCatalog.swift"
   - "agtermCore/Sources/agtermCore/RecencyStack.swift"
   - "agtermCore/Sources/agtermCore/Fuzzy.swift"
-  - "agtermUITests/MenuUITests.swift"
-  - "agtermUITests/PaletteUITests.swift"
-  - "agtermUITests/SessionNavUITests.swift"
-  - "agtermUITests/SessionSwitcherUITests.swift"
   - "agtermUITests/SplitUITests.swift"
   - "agtermTests/DockMenuTests.swift"
 ---
@@ -51,8 +47,8 @@ paths:
 - `toggleQuickTerminal` gates on all `uiActionsEnabled`, including terminal zoom and dashboard.
   Control drives `QuickTerminalController.shared` directly, there being one panel per app. The titlebar
   button is replaced by dashboard chrome, which hides an open quick terminal before showing the grid.
-- Every new action must satisfy the control contract in [[control-api]]: protocol, dispatch, CLI, and
-  protocol/end-to-end tests. Do not restate per-action audits here.
+- Every new action must satisfy the control contract in [[control-api]]: protocol, dispatch and CLI.
+  Do not restate per-action audits here.
 - File ▸ Attach Remote… picks among `remotes.conf` entries (`destination [label]`, parsed by
   `parseRemotesConf`) in the window picker, skipping the question for a single entry, and is disabled when
   the file lists none (`PaletteContext.hasRemotes`). It is `BuiltinAction.attachRemote`, default

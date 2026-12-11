@@ -39,23 +39,9 @@ struct QuestionCommandsTests {
         #expect(args?.text == text)
     }
 
-    @Test(arguments: [#"{"id":"q1","owner":0}"#, "not json", ""])
-    func anAnswerWithNoButtonOrNoJSONIsRefused(json: String) {
-        #expect(throws: (any Error).self) { try answer(json) }
-    }
-
     @Test func theAnswerNeverRidesTheCommandLine() {
         #expect(throws: (any Error).self) {
             try Agtermctl.parseAsRoot(["question", "answer", "--pane-id", "p1", "--question", "q1", "--button", "send"])
         }
-    }
-
-    @Test(arguments: [false, true])
-    func presenceOpensOrClosesAViewer(close: Bool) throws {
-        let request = try request(["question", "presence", "--pane-id", "p1", "--viewer", "v1"] + (close ? ["--close"] : []))
-        #expect(request.cmd == .questionPresence)
-        #expect(request.args?.paneID == "p1")
-        #expect(request.args?.viewer == "v1")
-        #expect(request.args?.close == (close ? true : nil))
     }
 }

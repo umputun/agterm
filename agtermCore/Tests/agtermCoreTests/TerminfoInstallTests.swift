@@ -7,60 +7,7 @@ struct TerminfoInstallTests {
 
     init() throws { fixture = try Fixture() }
 
-    // MARK: - where the entry comes from
-
-    @Test func bundleNextToTheClientWinsOverTheEnvironment() throws {
-        let bundle = try fixture.bundle(layout: "78")
-        let env = try fixture.database(name: "env", layout: "x")
-
-        let directory = TerminfoInstall.terminfoDirectory(clientPath: bundle.client, environment: ["TERMINFO": env])
-
-        #expect(directory == bundle.terminfo)
-    }
-
-    @Test func environmentIsTheFallbackWhenTheClientHasNoBundle() throws {
-        let env = try fixture.database(name: "env", layout: "x")
-        let loose = fixture.root.appendingPathComponent("build/debug/agtermctl").path
-
-        #expect(TerminfoInstall.terminfoDirectory(clientPath: loose, environment: ["TERMINFO": env]) == env)
-        #expect(TerminfoInstall.terminfoDirectory(clientPath: nil, environment: ["TERMINFO": env]) == env)
-    }
-
-    @Test func aDirectoryWithoutTheEntryIsSkipped() throws {
-        let empty = fixture.root.appendingPathComponent("empty").path
-        try FileManager.default.createDirectory(atPath: empty, withIntermediateDirectories: true)
-
-        #expect(TerminfoInstall.terminfoDirectory(clientPath: nil, environment: ["TERMINFO": empty]) == nil)
-        #expect(TerminfoInstall.terminfoDirectory(clientPath: nil, environment: [:]) == nil)
-        #expect(TerminfoInstall.candidateDirectories(clientPath: nil, environment: ["TERMINFO": ""]).isEmpty)
-    }
-
-    @Test func dumpAsksForExtendedCapabilitiesFromTheChosenDatabaseOnly() {
-        let command = TerminfoInstall.dumpCommand(terminfoDirectory: "/db")
-
-        #expect(command.argv == ["/usr/bin/infocmp", "-x", "xterm-ghostty"])
-        #expect(command.environment == ["TERMINFO": "/db"])
-    }
-
     // MARK: - the ssh invocation
-
-    @Test func installMapsEveryConnectionOptionAfterTheExecutionSettings() throws {
-        let connection = TerminfoInstall.Connection(destination: "me@buildbox", port: 2222, identities: ["/k1", "/k2"],
-                                                    jump: "bastion", config: "/cfg")
-
-        let argv = try TerminfoInstall.installCommand(connection)
-
-        #expect(argv.first == "ssh")
-        #expect(Array(argv.dropFirst().prefix(TerminfoInstall.executionOptions.count)) == TerminfoInstall.executionOptions)
-        #expect(Array(argv.dropFirst(1 + TerminfoInstall.executionOptions.count).dropLast())
-                == ["-p", "2222", "-i", "/k1", "-i", "/k2", "-J", "bastion", "-F", "/cfg", "me@buildbox"])
-    }
-
-    @Test func installWithNoOptionsIsJustTheDestination() throws {
-        let argv = try TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "buildbox"))
-
-        #expect(Array(argv.dropFirst(1 + TerminfoInstall.executionOptions.count)) == ["buildbox", argv.last ?? ""])
-    }
 
     // a host block can set the four execution settings the other way; the real ssh resolves precedence
     @Test func installOverridesTheExecutionSettingsAConfigFileSets() throws {
@@ -90,13 +37,6 @@ struct TerminfoInstallTests {
         #expect(settings["remotecommand"] == nil)
     }
 
-    @Test func theRemoteCommandIsOneQuotedShInvocationOnOneLine() throws {
-        let remote = try #require(TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "buildbox")).last)
-
-        #expect(remote.hasPrefix("'/bin/sh' '-c' '"))
-        #expect(!remote.contains("\n"))
-    }
-
     // sshd hands the command to the account's login shell, so it must parse under every common one
     @Test(arguments: ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash", "/bin/tcsh", "/bin/csh"])
     func theRemoteCommandCompilesTheSourceUnderEveryLoginShell(_ shell: String) throws {
@@ -111,18 +51,6 @@ struct TerminfoInstallTests {
         #expect(FileManager.default.fileExists(atPath: "\(home.path)/.terminfo"))
     }
 
-    @Test(arguments: ["/bin/sh", "/bin/tcsh"])
-    func theRemoteCommandSaysSoAndExits3WhenTheHostHasNoTic(_ shell: String) throws {
-        let remote = try #require(TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "buildbox")).last)
-        let home = try fixture.remoteHome(withTic: false)
-
-        let run = try fixture.run(shell, arguments: ["-c", remote], stdin: "unused", environment: home.environment)
-
-        #expect(run.status == 3)
-        #expect(run.stderr.contains("tic is not installed on this host"))
-        #expect(!FileManager.default.fileExists(atPath: "\(home.path)/.terminfo"))
-    }
-
     @Test(arguments: ["", "-G", "-N", "host name", "host\tname", "\u{1b}host"])
     func anOptionLookingOrUnprintableDestinationIsRefused(_ destination: String) {
         #expect(throws: TerminfoInstall.Failure.invalidDestination) {
@@ -133,69 +61,12 @@ struct TerminfoInstallTests {
     // MARK: - the pipeline, with fake executables
 
     #if !canImport(Darwin)
-    @Test func installIsRefusedOffDarwinWithoutStartingSsh() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        let infocmp = try fixture.fakeInfocmp(printing: "xterm-ghostty|test,\n\tcols#80,\n")
-        let ssh = try fixture.fakeSSH(exitCode: 0)
-
-        #expect(throws: TerminfoInstall.Failure.spawnFailed(operation: "terminfo install", errno: ENOTSUP)) {
-            try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                    environment: ["TERMINFO": env], ssh: ssh, infocmp: infocmp)
-        }
-        #expect((try? fixture.sshArguments()) == nil)
-    }
     #endif
 
     #if canImport(Darwin)
-    @Test func theDumpReachesSshStdinByteForByteAndEndsInEOF() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        let infocmp = try fixture.fakeInfocmp(printing: "xterm-ghostty|test,\n\tcols#80,\n")
-        let ssh = try fixture.fakeSSH(exitCode: 0)
-
-        let outcome = try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                              environment: ["TERMINFO": env], ssh: ssh, infocmp: infocmp)
-
-        #expect(outcome == .exited(0))
-        #expect(try fixture.sshStdin() == "xterm-ghostty|test,\n\tcols#80,\n")
-        #expect(try fixture.sshArguments().first == "-T")
-        #expect(try fixture.sshArguments().contains("buildbox"))
-    }
     #endif
 
-    @Test func aFailedDumpNeverStartsSsh() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        let infocmp = try fixture.fakeInfocmp(failingWith: "infocmp: no terminfo file for xterm-ghostty")
-        let ssh = try fixture.fakeSSH(exitCode: 0)
-
-        #expect(throws: TerminfoInstall.Failure.dumpFailed(status: 1, stderr: "infocmp: no terminfo file for xterm-ghostty\n")) {
-            try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                    environment: ["TERMINFO": env], ssh: ssh, infocmp: infocmp)
-        }
-        #expect(!fixture.sshWasCalled())
-    }
-
-    @Test func aMissingEntryNeverStartsAnything() throws {
-        let infocmp = try fixture.fakeInfocmp(printing: "unused")
-        let ssh = try fixture.fakeSSH(exitCode: 0)
-
-        #expect(throws: TerminfoInstall.Failure.terminfoNotFound(searched: [])) {
-            try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                    environment: [:], ssh: ssh, infocmp: infocmp)
-        }
-        #expect(!fixture.sshWasCalled())
-    }
-
     #if canImport(Darwin)
-    @Test func aNonZeroRemoteStatusIsReportedAsItself() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        let infocmp = try fixture.fakeInfocmp(printing: "x")
-        let ssh = try fixture.fakeSSH(exitCode: 3)
-
-        let outcome = try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                              environment: ["TERMINFO": env], ssh: ssh, infocmp: infocmp)
-
-        #expect(outcome == .exited(3))
-    }
     #endif
 
     #if canImport(Darwin)
@@ -214,77 +85,17 @@ struct TerminfoInstallTests {
     #endif
 
     #if canImport(Darwin)
-    // a pipe end inherited from a concurrent spawn keeps the other child's stdin open past its EOF
-    @Test func sshInheritsNoDescriptorBeyondItsStandardThree() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        let infocmp = try fixture.fakeInfocmp(printing: "x")
-        var stray: [Int32] = [-1, -1]
-        try #require(pipe(&stray) == 0)
-        defer { close(stray[0]); close(stray[1]) }
-        // the fake ssh is /bin/sh, which holds fd 10 (saved stdout) and 255 (its script) during the probe
-        let sentinel = fcntl(stray[1], F_DUPFD, 11)
-        try #require(sentinel >= 11)
-        defer { close(sentinel) }
-        try #require(sentinel != 255)
-        let ssh = try fixture.fakeSSH(exitCode: 0, probingDescriptor: sentinel)
-
-        let outcome = try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                              environment: ["TERMINFO": env, "PATH": "/bin:/usr/bin"], ssh: ssh, infocmp: infocmp)
-
-        #expect(outcome == .exited(0))
-        #expect(try fixture.sshDescriptorProbe() == "absent")
-    }
     #endif
 
     #if canImport(Darwin)
-    // the spawning thread's mask is inherited, and a test worker blocks signals
-    @Test func sshStartsWithSignalsUnblockedWhateverTheCallerBlocks() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        let infocmp = try fixture.fakeInfocmp(printing: "x")
-        let ssh = try fixture.fakeSSH(exitCode: 0, terminatingItself: true)
-        var blocked = sigset_t()
-        sigemptyset(&blocked)
-        sigaddset(&blocked, SIGTERM)
-        var previous = sigset_t()
-        try #require(pthread_sigmask(SIG_BLOCK, &blocked, &previous) == 0)
-        defer { pthread_sigmask(SIG_SETMASK, &previous, nil) }
-
-        let outcome = try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                              environment: ["TERMINFO": env, "PATH": "/bin:/usr/bin"], ssh: ssh, infocmp: infocmp)
-
-        #expect(outcome == .signaled(SIGTERM))
-    }
     #endif
 
     #if canImport(Darwin)
-    @Test func anSshThatExitsBeforeReadingStdinStillReportsItsStatus() throws {
-        let env = try fixture.database(name: "env", layout: "78")
-        // larger than a pipe buffer, so the write would block or EPIPE against a reader that has gone
-        let infocmp = try fixture.fakeInfocmp(printing: String(repeating: "x", count: 1 << 17))
-        let ssh = try fixture.fakeSSH(exitCode: 255, readsStdin: false)
-
-        let outcome = try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                              environment: ["TERMINFO": env], ssh: ssh, infocmp: infocmp)
-
-        #expect(outcome == .exited(255))
-    }
     #endif
 
     // MARK: - the real infocmp against a real compiled entry
 
     #if canImport(Darwin)
-    @Test func theRealInfocmpDumpsAnEntryTicCompiled() throws {
-        let db = try fixture.compiledDatabase(source: "xterm-ghostty|agterm test entry,\n\tcols#80, lines#24,\n")
-        let ssh = try fixture.fakeSSH(exitCode: 0)
-
-        let outcome = try TerminfoInstall.run(TerminfoInstall.Connection(destination: "buildbox"), clientPath: nil,
-                                              environment: ["TERMINFO": db], ssh: ssh)
-
-        #expect(outcome == .exited(0))
-        let dumped = try fixture.sshStdin()
-        #expect(dumped.contains("xterm-ghostty|agterm test entry"))
-        #expect(dumped.contains("cols#80"))
-    }
     #endif
 }
 

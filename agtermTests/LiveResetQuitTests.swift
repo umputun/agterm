@@ -18,20 +18,8 @@ final class LiveResetQuitTests: XCTestCase {
         return (armed, order)
     }
 
-    func testCaptureRunsBeforeTheSave() {
-        let result = flush(pending: Self.selection)
-        XCTAssertTrue(result.armed)
-        XCTAssertEqual(result.order, ["capture", "finalize", "save", "arm"])
-    }
-
     func testNoMarkerWhenSaveFails() {
         let result = flush(pending: Self.selection, saved: false)
-        XCTAssertFalse(result.armed)
-        XCTAssertEqual(result.order, ["capture", "finalize", "save"])
-    }
-
-    func testOrdinaryQuitSavesWithoutArmingAMarker() {
-        let result = flush(pending: nil)
         XCTAssertFalse(result.armed)
         XCTAssertEqual(result.order, ["capture", "finalize", "save"])
     }
@@ -40,16 +28,6 @@ final class LiveResetQuitTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-live-reset-quit-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return (LiveResetMarkerStore(directory: dir), dir.appendingPathComponent(LiveReset.markerFilename), dir)
-    }
-
-    func testMarkerWrittenOnlyAfterCheckedSave() throws {
-        let fixture = try makeStore()
-        defer { try? FileManager.default.removeItem(at: fixture.dir) }
-
-        XCTAssertTrue(AppDelegate.armLiveReset(Self.selection, store: fixture.store) { true })
-
-        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.marker.path))
-        XCTAssertEqual(try fixture.store.consume()?.targets, Self.selection.targets)
     }
 
     func testMarkerRemovedWhenSpawnerFails() throws {

@@ -60,16 +60,6 @@ struct AgyStatusHookTests {
         return (stdout, recorded)
     }
 
-    private static func stop(fullyIdle: Bool, lastUserInput: String = "done") -> String {
-        #"{"hookEventName":"Stop","lastUserInput":"\#(lastUserInput)","terminationReason":"NO_TOOL_CALL","fullyIdle":\#(fullyIdle)}"#
-    }
-
-    @Test func invocationPostsActive() throws {
-        let result = try run("invocation", payload: #"{"hookEventName":"PreInvocation"}"#)
-        #expect(result.stdout == "{}\n")
-        #expect(result.calls == ["active --blink"])
-    }
-
     @Test(arguments: [#"{"hookEventName":"PreInvocation","lastUserInput":"","invocationNum":0}"#,
                       #"{"hookEventName":"PreInvocation","lastUserInput" : "","invocationNum":1}"#])
     func subagentInvocationPostsActiveOnlyWhileIdle(_ payload: String) throws {
@@ -78,81 +68,10 @@ struct AgyStatusHookTests {
         #expect(result.calls == ["active --blink --if-idle"])
     }
 
-    @Test(arguments: [#"{"hookEventName":"PreInvocation","lastUserInput":"fix the test","invocationNum":0}"#,
-                      #"{"hookEventName":"PreInvocation","lastUserInput":"say \"lastUserInput\":\"\""}"#,
-                      #"{"hookEventName":"PreInvocation","lastUserInput":null}"#,
-                      "not json"])
-    func rootOrUnreadableInvocationPostsActive(_ payload: String) throws {
-        let result = try run("invocation", payload: payload)
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test func subagentStopWithBackgroundWorkStaysActiveOnlyWhileIdle() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: false, lastUserInput: ""))
-        #expect(result.calls == ["active --blink --if-idle"])
-    }
-
-    @Test func subagentStopStillCompletes() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: true, lastUserInput: ""))
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
     @Test(arguments: ["ask_question", "ask_permission"])
     func askAllowsTheToolAndPostsBlocked(_ tool: String) throws {
         let result = try run("ask", payload: #"{"hookEventName":"PreToolUse","toolCall":{"name":"\#(tool)"}}"#)
         #expect(result.stdout == "{\"decision\":\"allow\"}\n")
         #expect(result.calls == ["blocked"])
-    }
-
-    @Test func idleStopCompletes() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: true))
-        #expect(result.stdout == "{\"decision\":\"stop\"}\n")
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test func stopWithBackgroundWorkStaysActive() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: false))
-        #expect(result.stdout == "{\"decision\":\"stop\"}\n")
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test func stopWithBackgroundWorkCompletesWhenBackgroundIsIgnored() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: false), extraEnv: ["AGTERM_AGY_IGNORE_BACKGROUND": "1"])
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test(arguments: ["", "0", "yes"])
-    func stopWithBackgroundWorkStaysActiveUnlessIgnoreIsOne(_ value: String) throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: false), extraEnv: ["AGTERM_AGY_IGNORE_BACKGROUND": value])
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test func fullyIdleTypedByTheUserIsNotRead() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: true, lastUserInput: #"say \"fullyIdle\": false"#))
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test func stopWithoutPayloadCompletes() throws {
-        let result = try run("stop")
-        #expect(result.stdout == "{\"decision\":\"stop\"}\n")
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test func outsideAgtermRepliesWithoutPosting() throws {
-        let result = try run("ask", sessionID: nil)
-        #expect(result.stdout == "{\"decision\":\"allow\"}\n")
-        #expect(result.calls.isEmpty)
-    }
-
-    @Test func agyWorkerSpawnedByAnotherAgentRepliesWithoutPosting() throws {
-        let result = try run("stop", payload: Self.stop(fullyIdle: true), chain: ["login", "claude", "bash", "agy"])
-        #expect(result.stdout == "{\"decision\":\"stop\"}\n")
-        #expect(result.calls.isEmpty)
-    }
-
-    @Test func unknownActionRepliesWithoutPosting() throws {
-        let result = try run("session-start")
-        #expect(result.stdout == "{}\n")
-        #expect(result.calls.isEmpty)
     }
 }

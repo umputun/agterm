@@ -24,8 +24,7 @@ paths:
   Lower levels are not persisted by default, so post-event `log show --last 30m` depends on notice.
   When banners are off, return
   `ControlNotify.bannersOffNote` in `result.text`; plain `ok` cannot distinguish suppression from failure.
-  This follows the `session.restore` note precedent. `NotifyBannersUITests` seeds
-  `notificationsEnabled` through `ControlAPITestCase.seededSettings`; there is no runtime settings command.
+  This follows the `session.restore` note precedent; there is no runtime settings command.
 - Suppress only when `TerminalNotification.shouldDeliver` sees both an active app and the firing surface
   as the key window's first responder. Do not use `AppActions.focusedSurface()`: its active-session
   fallback mistakes sidebar focus for viewing the pane.
@@ -35,8 +34,7 @@ paths:
   the session, clear its badge, derive its workspace, focus the pane, and raise its window through
   `WindowRegistry.raise`, which deminiaturizes first. Unknown sessions only activate; a missing split
   falls back to primary. Activation and first-responder changes do not order a background window front.
-  XCUITest cannot drive the notification delegate, so verify clicks manually; `testWindowMinimizeAndRestore`
-  covers the raise mechanism. Internal `reveal` composes controllable selection and is keep-in-sync exempt.
+  XCUITest cannot drive the notification delegate, so verify clicks and the raise manually. Internal `reveal` composes controllable selection and is keep-in-sync exempt.
 
 ## Badges
 
@@ -73,8 +71,7 @@ paths:
   Bounce after every unseen increment in OSC and control paths, independent of banners. Both requests are
   no-ops while frontmost, so no extra app-active gate is needed.
 - `SettingsModel.applyDockBounce` mirrors the setting into `NotificationManager`; it is neither a Ghostty
-  key nor rendered chrome. The GUI-only picker is keep-in-sync exempt. Bounce is visually verified;
-  tests cover tolerant settings round-trip and `SettingsUITests.testDockBouncePickerPersists`.
+  key nor rendered chrome. The GUI-only picker is keep-in-sync exempt. Bounce is visually verified.
 - `notificationSoundName` is nil/empty for silence or a system sound name. Attach it as
   `UNNotificationSound` to both OSC and control banners; do not use raw `NSSound` (#232). Sound must obey
   banners, authorization, and Focus, unlike badge and bounce. Assume `.aiff` without an extension;

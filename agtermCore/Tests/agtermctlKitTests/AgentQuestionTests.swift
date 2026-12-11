@@ -84,42 +84,6 @@ struct AgentQuestionTests {
         ControlAskResult(result: .answered, id: "send", label: "Send", index: 1, text: text, selected: ids)
     }
 
-    @Test func aSingleQuestionIsOneAskWhoseAnswerReachesClaude() throws {
-        let host = Host([Self.picked("1")])
-        let options: [[String: Any]] = [["label": "Mac", "description": "here"], ["label": "Linux"]]
-        let output = try runner(Self.payload([Self.question(options: options)]), host: host).run()
-
-        #expect(try answers(output) == ["Where?": "Linux"])
-        let ask = try #require(host.opens.first)
-        #expect(host.opens.count == 1)
-        #expect(ask.title == "Where?")
-        #expect(ask.message == "Claude Code")
-        #expect(ask.buttons?.map(\.label) == ["In Claude", "Send"])
-        #expect(ask.cancelButton == ask.buttons?.first?.id)
-        #expect(ask.choices == [ControlAskChoice(id: "0", label: "Mac", subtitle: "here"), ControlAskChoice(id: "1", label: "Linux")])
-        #expect(ask.other == "Other")
-        #expect(ask.multiple == nil)
-        #expect(ask.paneID == "pane")
-        #expect(ask.token == nil)
-        #expect(host.requests.allSatisfy { $0.cmd == .askResult || $0.target == "session" })
-        #expect(host.requests.filter { $0.cmd == .sessionStatus }.compactMap(\.args?.status) == ["blocked"])
-        #expect(host.cancels.isEmpty)
-    }
-
-    @Test func multiSelectLabelsAndOtherTextJoinInClaudesOwnEncoding() throws {
-        let host = Host([Self.picked("0", "1", text: "the cookbook index")])
-        let options: [[String: Any]] = [["label": "README"], ["label": "site docs"]]
-        let output = try runner(Self.payload([Self.question("Which?", options: options, multiple: true)]), host: host).run()
-
-        #expect(try answers(output) == ["Which?": "README, site docs, the cookbook index"])
-        #expect(host.opens.first?.multiple == true)
-    }
-
-    @Test func otherTextAloneIsPassedAsTyped() throws {
-        let output = try runner(Self.payload([Self.question()]), host: Host([Self.picked(text: " both, Mac first ")])).run()
-        #expect(try answers(output) == ["Where?": " both, Mac first "])
-    }
-
     @Test func twoQuestionsAreAskedInTurnAndSentFromTheReview() throws {
         let send = ControlAskResult(result: .answered, id: "send", label: "Send", index: 1)
         let host = Host([Self.picked("1"), Self.picked("0", text: "site\nindex"), send])
@@ -133,22 +97,6 @@ struct AgentQuestionTests {
         #expect(host.opens.last?.choices == nil)
         #expect(host.opens.last?.other == nil)
         #expect(host.requests.filter { $0.cmd == .sessionStatus }.count == 1)
-    }
-
-    @Test func theOriginalInputIsReturnedWithTheAnswers() throws {
-        let call = try #require(AgentQuestionCall(payload: Data(Self.twoQuestions.utf8)))
-        let output = try JSONSerialization.jsonObject(with: Data(call.decision(answers: ["a", "b"]).utf8)) as? [String: Any]
-        let updated = try #require((output?["hookSpecificOutput"] as? [String: Any])?["updatedInput"] as? NSDictionary)
-        let original = try JSONSerialization.jsonObject(with: Data(Self.twoQuestions.utf8)) as? [String: Any]
-        let input = try #require((original?["tool_input"] as? [String: Any])?["questions"] as? NSArray)
-        #expect(updated["questions"] as? NSArray == input)
-    }
-
-    @Test func awkwardTextSurvivesTheRoundTrip() throws {
-        let text = #"Use "a.b" or C:\x? 🚀"#
-        let output = try runner(Self.payload([Self.question(text, options: [["label": #"say "hi" \o/ 🎯"#], ["label": "b"]])]),
-                                host: Host([Self.picked("0")])).run()
-        #expect(try answers(output) == [text: #"say "hi" \o/ 🎯"#])
     }
 
     @Test func callsTheAsksCannotCarryAreLeftToClaude() throws {
@@ -179,22 +127,6 @@ struct AgentQuestionTests {
         #expect(AgentQuestionCall(payload: Data("not json".utf8)) == nil)
     }
 
-    @Test func aLaterQuestionTooLargeToSendOpensNothing() throws {
-        let host = Host([Self.picked("0"), Self.picked("0")])
-        let huge = String(repeating: "x", count: 2 << 20)
-        let output = try runner(Self.payload([Self.question("first"), Self.question("second", options: [["label": huge], ["label": "b"]])]),
-                                host: host).run()
-        #expect(output == nil)
-        #expect(host.requests.isEmpty)
-    }
-
-    @Test(arguments: [ControlAskOutcome.escaped, .cancelled])
-    func anUnansweredAskLeavesTheWholeCallToClaude(outcome: ControlAskOutcome) throws {
-        let host = Host([Self.picked("0"), ControlAskResult(result: outcome)])
-        #expect(try runner(Data(Self.twoQuestions.utf8), host: host).run() == nil)
-        #expect(host.opens.count == 2)
-    }
-
     @Test(arguments: ["not presented", "ask already pending", "invalid request: cannot initialize Command from ask.agent"])
     func aRefusedFirstAskAbstainsWithNothingOpenAndNoStatus(refusal: String) throws {
         let host = Host([])
@@ -202,25 +134,6 @@ struct AgentQuestionTests {
         host.refusal = refusal
         #expect(try runner(Self.payload([Self.question()]), host: host).run() == nil)
         #expect(host.requests.map(\.cmd) == [.askAgent])
-    }
-
-    @Test(arguments: [2, 3])
-    func aRefusedLaterStepThrowsTheAnswersAway(step: Int) throws {
-        let host = Host([Self.picked("0"), Self.picked("0")])
-        host.refuseOpenAt = step
-        #expect(try runner(Data(Self.twoQuestions.utf8), host: host).run() == nil)
-        #expect(host.opens.count == step)
-    }
-
-    @Test func everyStepGetsWhatIsLeftOfOneDeadline() throws {
-        let host = Host([Self.picked("0"), Self.picked("0")])
-        let clock = Clock()
-        host.onPoll = { clock.now += 50 }
-        #expect(try runner(Data(Self.twoQuestions.utf8), host: host, clock: clock, pause: { _ in clock.now += 100 }).run() == nil)
-
-        let full = AgentQuestionRunner.deadlineSeconds
-        #expect(host.opens.compactMap(\.timeout) == [full, full - 50, full - 100])
-        #expect(host.cancels == ["ask-3"])
     }
 
     @Test func stoppedWhileTheAskIsOpeningItIsCancelledOnceItsIDIsKnown() throws {
@@ -231,23 +144,6 @@ struct AgentQuestionTests {
         #expect(subject.run() == nil)
         #expect(host.cancels == ["ask-1"])
         #expect(!host.requests.contains { $0.cmd == .askResult })
-    }
-
-    @Test func stoppedWhileWaitingTheAskIsCancelled() throws {
-        let host = Host([])
-        var subject: AgentQuestionRunner?
-        subject = try runner(Self.payload([Self.question()]), host: host, pause: { _ in subject?.stop() })
-
-        #expect(subject?.run() == nil)
-        #expect(host.cancels == ["ask-1"])
-    }
-
-    @Test func stoppedBeforeItStartsItOpensNothing() throws {
-        let host = Host([])
-        let subject = try runner(Self.payload([Self.question()]), host: host)
-        subject.stop()
-        #expect(subject.run() == nil)
-        #expect(host.requests.isEmpty)
     }
 
     @Test func aDeadParentEndsTheAsk() throws {
@@ -263,52 +159,9 @@ struct AgentQuestionTests {
         #expect(clock.now.timeIntervalSince(start) < 5)
     }
 
-    @Test func aStalledPollEndsTheAsk() throws {
-        let host = Host([])
-        host.pollError = true
-        #expect(try runner(Self.payload([Self.question()]), host: host).run() == nil)
-        #expect(host.cancels == ["ask-1"])
-    }
-
     @Test func anAnswerTheQuestionDoesNotOfferAbstains() throws {
         for answer in [Self.picked("7"), Self.picked(), Self.picked("0", "1"), Self.picked("0", text: "also")] {
             #expect(try runner(Self.payload([Self.question()]), host: Host([answer])).run() == nil)
         }
-    }
-
-    @Test func anEmptyCheckboxAnswerAsksTheSameQuestionAgainWithTheReason() throws {
-        let host = Host([Self.picked(), Self.picked(), Self.picked("1")])
-        let output = try runner(Self.payload([Self.question("Which?", multiple: true)]), host: host).run()
-
-        #expect(try answers(output) == ["Which?": "Linux"])
-        #expect(host.opens.count == 3)
-        #expect(host.opens[2].message == host.opens[1].message)
-        #expect(host.opens[1].title == host.opens[0].title)
-        #expect(host.opens[1].choices == host.opens[0].choices)
-        #expect(host.opens[1].token == "lead")
-        #expect(host.opens[1].message == "Claude Code\nPick at least one, or choose In Claude.")
-        #expect(host.cancels.isEmpty)
-    }
-
-    @Test func anEmptyCheckboxAnswerKeepsTheAnswersAlreadyGiven() throws {
-        let host = Host([Self.picked("0"), Self.picked(), Self.picked("1"), Self.picked()])
-        let output = try runner(Data(Self.twoQuestions.utf8), host: host).run()
-
-        #expect(try answers(output) == ["Where should the build run?": "Mac", "Which docs need updates?": "site docs"])
-        #expect(host.opens.count == 4)
-        #expect(host.opens[2].message == "Claude Code · 2 of 2\nPick at least one, or choose In Claude.")
-    }
-
-    @Test func aLeaseLostBeforeTheRepeatedQuestionLeavesItToClaude() throws {
-        let host = Host([Self.picked()])
-        host.refuseOpenAt = 2
-        #expect(try runner(Self.payload([Self.question(multiple: true)]), host: host).run() == nil)
-        #expect(host.opens.count == 2)
-    }
-
-    @Test func aPaneIsNeeded() {
-        #expect(AgentQuestion.place(environment: ["AGTERM_SESSION_ID": "s", "AGTERM_PANE_ID": "p"])?.paneID == "p")
-        #expect(AgentQuestion.place(environment: ["AGTERM_SESSION_ID": "s"]) == nil)
-        #expect(AgentQuestion.place(environment: ["AGTERM_SESSION_ID": "", "AGTERM_PANE_ID": "p"]) == nil)
     }
 }

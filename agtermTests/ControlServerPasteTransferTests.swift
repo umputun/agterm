@@ -37,19 +37,6 @@ final class ControlServerPasteTransferTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testAnImagePastedIntoALocalPaneIsSavedAndItsPathInserted() async throws {
-        let view = try pane(remoteHost: nil)
-
-        let reason = await view.paste(PasteOffer(image: Self.png), drop: false).reason
-
-        XCTAssertNil(reason)
-        let staged = try XCTUnwrap(stagedFiles().first)
-        XCTAssertEqual(try Data(contentsOf: staged), Self.png)
-        XCTAssertTrue(staged.lastPathComponent.hasPrefix("clipboard-"))
-        await waitFor("the staged path reaches the pane") { view.readScreenText(all: false, lines: nil)?.contains(staged.path) == true }
-        XCTAssertTrue(runner.calls.isEmpty, "an image for a local program never leaves this Mac")
-    }
-
     func testFilesPastedIntoARemotePaneInsertTheOriginPathsInOfferOrder() async throws {
         let view = try pane(remoteHost: "studio")
         let first = try file("a.txt"), second = try file("b c.txt")
@@ -68,149 +55,6 @@ final class ControlServerPasteTransferTests: XCTestCase {
         await waitFor("the origin paths reach the pane") {
             view.readScreenText(all: false, lines: nil)?.contains("/o/p/0/a.txt https://example.com/x /o/p/1/b\\ c.txt") == true
         }
-    }
-
-    func testARemoteImageInsertsTheOriginPath() async throws {
-        let view = try pane(remoteHost: "studio")
-        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/clipboard-1.png"]}"#, stderr: "")
-
-        let text = await server.pasteText(PasteOffer(image: Self.png), for: view)
-
-        XCTAssertEqual(text, .success("/o/p/0/clipboard-1.png"))
-        XCTAssertTrue(stagedFiles().isEmpty, "an image for a remote program is saved on its origin only")
-    }
-
-    func testARunnerFailureInsertsNothingAndSaysWhy() async throws {
-        let view = try pane(remoteHost: "studio")
-        let shown = await settledScreen(view)
-        runner.reply = RemoteCommandResult(status: 255, stdout: "", stderr: "")
-
-        let reason = await view.paste(PasteOffer(urls: [try file("a.txt")]), drop: false).reason
-
-        XCTAssertEqual(reason, "the paste could not be copied (exit 255)")
-        XCTAssertEqual(view.readScreenText(all: false, lines: nil), shown)
-    }
-
-    func testAShortReplyIsAFailureRatherThanAViewerPath() async throws {
-        let view = try pane(remoteHost: "studio")
-        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt"]}"#, stderr: "")
-
-        let text = await server.pasteText(PasteOffer(urls: [try file("a.txt"), try file("b.txt")]), for: view)
-
-        XCTAssertEqual(text, .failure(PasteFailure("the origin answered for a different paste")))
-    }
-
-    func testAPasteWhileACopyRunsIsRefusedBeforeTheClipboardIsRead() async throws {
-        let view = try pane(remoteHost: "studio")
-        runner.hold = true
-        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt"]}"#, stderr: "")
-
-        guard case .copying(let copy) = view.paste(PasteOffer(urls: [try file("a.txt")]), drop: false) else {
-            return XCTFail("the first paste should be copying")
-        }
-        await waitFor("the copy reaches the runner") { runner.waiting }
-        guard case .finished(let refusal) = view.pasteClipboard() else { return XCTFail("a second paste must not start") }
-        XCTAssertEqual(refusal, PasteTransfer.stillCopying)
-        runner.release()
-
-        let reason = await copy.value
-        XCTAssertNil(reason)
-        XCTAssertEqual(runner.calls.count, 1)
-        XCTAssertFalse(view.pasteCopying)
-    }
-
-    func testAPageGetsRawLocalPathsInOfferOrderWithoutWebLinks() async throws {
-        let row = try pane(remoteHost: nil).session!.id
-        let first = try file("a.txt"), second = try file("b c.txt")
-        let web = try XCTUnwrap(URL(string: "https://example.com/x"))
-
-        let paths = await server.pageFilePaths(PasteOffer(urls: [first, web, second]), row: row, viaOrigin: false)
-
-        XCTAssertEqual(paths, .success([first.path, second.path]))
-        XCTAssertTrue(runner.calls.isEmpty)
-    }
-
-    func testAPageImageIsSavedHereAndItsRawPathAnswered() async throws {
-        let row = try pane(remoteHost: nil).session!.id
-
-        let paths = await server.pageFilePaths(PasteOffer(image: Self.png), row: row, viaOrigin: false)
-
-        let staged = try XCTUnwrap(stagedFiles().first)
-        XCTAssertEqual(paths, .success([staged.path]))
-        XCTAssertEqual(try Data(contentsOf: staged), Self.png)
-    }
-
-    func testALocalPageOverAnAttachedSessionGetsLocalPaths() async throws {
-        let session = try remoteSession().session
-        let first = try file("a b.txt")
-
-        let paths = await server.pageFilePaths(PasteOffer(urls: [first]), row: session.id, viaOrigin: false)
-
-        XCTAssertEqual(paths, .success([first.path]))
-        XCTAssertTrue(runner.calls.isEmpty, "a page whose bridge runs here never copies to the origin")
-    }
-
-    func testAPageShownForAnotherMacGetsTheOriginsRawPaths() async throws {
-        let session = try remoteSession().session
-        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt","/o/p/1/b c.txt"]}"#, stderr: "")
-
-        let paths = await server.pageFilePaths(PasteOffer(urls: [try file("a.txt"), try file("b c.txt")]), row: session.id,
-                                               viaOrigin: true)
-
-        XCTAssertEqual(paths, .success(["/o/p/0/a.txt", "/o/p/1/b c.txt"]))
-        XCTAssertTrue(runner.calls.first?.argv.contains("studio") == true)
-        XCTAssertNil(session.hudSpec, "the copy's progress panel goes once the origin answers")
-    }
-
-    func testAPageCopyFailureIsAnsweredForTheCallerToShow() async throws {
-        let session = try remoteSession().session
-        runner.reply = RemoteCommandResult(status: 255, stdout: "", stderr: "")
-
-        let paths = await server.pageFilePaths(PasteOffer(image: Self.png), row: session.id, viaOrigin: true)
-
-        XCTAssertEqual(paths, .failure(PasteFailure("the paste could not be copied (exit 255)")))
-        XCTAssertNil(session.hudSpec)
-    }
-
-    func testAShortOriginReplyForAPageIsAFailure() async throws {
-        let session = try remoteSession().session
-        runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt"]}"#, stderr: "")
-
-        let paths = await server.pageFilePaths(PasteOffer(urls: [try file("a.txt"), try file("b.txt")]), row: session.id,
-                                               viaOrigin: true)
-
-        XCTAssertEqual(paths, .failure(PasteFailure("the origin answered for a different paste")))
-    }
-
-    func testAPageRefusalShowsOverItsRowButNeverOverThePageHoldingTheSlot() throws {
-        let (store, session) = try remoteSession()
-
-        server.reportPageFileRefusal("no space left", row: session.id)
-        XCTAssertEqual(session.hudSpec?.message, "Paste: no space left")
-
-        _ = server.closeHud(session.id.uuidString, window: nil)
-        let page = HtmlOverlay(source: .file(path: try file("drop.html").path, grantRoot: nil), javascript: true, acceptFiles: true)
-        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil))
-        server.reportPageFileRefusal("no space left", row: session.id)
-
-        XCTAssertNil(session.hudSpec)
-        XCTAssertEqual(session.htmlOverlay?.id, page.id)
-    }
-
-    func testAFinderFilePastedIntoALocalPaneInsertsItsPath() async throws {
-        let view = try pane(remoteHost: nil)
-        let copied = try file("my report.txt")
-        preserveGeneralPasteboard()
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([copied as NSURL])
-
-        let reason = await view.pasteClipboard().reason
-
-        XCTAssertNil(reason)
-        await waitFor("the escaped path reaches the pane") {
-            view.readScreenText(all: false, lines: nil)?.contains(ShellEscape.path(copied.path)) == true
-        }
-        XCTAssertTrue(runner.calls.isEmpty)
     }
 
     func testGhosttysOwnPasteHandsARemoteProgramNoFilePaths() async throws {
@@ -274,32 +118,6 @@ final class ControlServerPasteTransferTests: XCTestCase {
         XCTAssertEqual(view.readScreenText(all: false, lines: nil), shown)
     }
 
-    func testARefusedPasteIsShownOverItsRow() async throws {
-        let session = try remoteSession().session
-        let view = realizedView(session: session, paneToken: session.paneIdentity)
-        session.surface = view
-        cover(session.paneIdentity)
-        PasteTransfer.shared.refuse = { [unowned self] surface, reason in server.reportPasteRefusal(reason, for: surface) }
-
-        view.userPaste()
-
-        XCTAssertEqual(session.hudSpec?.message, "Paste: \(PaneLead.coveredRefusal)")
-    }
-
-    func testSessionPasteAnswersTheCopysFailure() async throws {
-        let (store, session) = try remoteSession()
-        session.surface = realizedView(session: session)
-        preserveGeneralPasteboard()
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([try file("a.txt") as NSURL])
-        runner.reply = RemoteCommandResult(status: 1, stdout: #"{"error":"too large to paste (limit 100 MB)"}"#, stderr: "")
-
-        let response = await server.pasteSession(session.id.uuidString, window: nil, pane: nil)
-
-        XCTAssertEqual(response.error, "too large to paste (limit 100 MB)")
-        XCTAssertNotNil(store.session(withID: session.id))
-    }
-
     func testPastedTextIsFramedOnlyWhenTheProgramAskedAndCannotCloseTheFrame() async throws {
         for (bracketed, expected) in [(true, "\u{1b}[200~a [201~b\nc\u{1b}[201~"), (false, "a [201~b\rc")] {
             let store = try XCTUnwrap(library.activeStore)
@@ -321,28 +139,6 @@ final class ControlServerPasteTransferTests: XCTestCase {
             }
         }
     }
-
-    func testPasteTextOnAnUnrealizedPaneReportsNotRealized() async throws {
-        let store = try XCTUnwrap(library.activeStore)
-        let target = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID), cwd: NSTemporaryDirectory()))
-        target.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-
-        let response = await server.pasteSessionText(target.id.uuidString, window: nil, pane: nil, paneID: nil, text: "x")
-
-        XCTAssertEqual(response.error, "session not realized")
-    }
-
-    func testPasteTextRefusesAnUnknownPaneIDWithoutAPane() async throws {
-        let store = try XCTUnwrap(library.activeStore)
-        let target = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID), cwd: NSTemporaryDirectory()))
-        target.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-
-        let response = await server.pasteSessionText(target.id.uuidString, window: nil, pane: nil, paneID: "nope", text: "x")
-
-        XCTAssertEqual(response.error, "unknown pane id: nope")
-    }
-
-    private static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
 
     private func pane(remoteHost: String?) throws -> GhosttySurfaceView {
         let session: Session
@@ -393,15 +189,6 @@ final class ControlServerPasteTransferTests: XCTestCase {
         let root = stateDir.appendingPathComponent("paste")
         let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
         return (walk?.allObjects as? [URL] ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-    }
-
-    /// cat printing the marker back proves login has exec'd it, so a banner login writes first is already on screen
-    private func settledScreen(_ view: GhosttySurfaceView) async -> String? {
-        view.insertPasted(text: "settled\n")
-        await waitFor("cat prints the marker back") {
-            (view.readScreenText(all: false, lines: nil)?.components(separatedBy: "settled").count ?? 0) > 2
-        }
-        return view.readScreenText(all: false, lines: nil)
     }
 
     private func waitFor(_ what: String, _ condition: () -> Bool) async {

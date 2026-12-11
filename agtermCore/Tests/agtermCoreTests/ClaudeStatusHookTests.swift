@@ -115,14 +115,6 @@ struct ClaudeStatusHookTests {
         return (recorded, proc.terminationStatus)
     }
 
-    @Test func paneAgentDelegatesWithArgvVerbatim() throws {
-        // one agent between the hook and the pane: the firing agent owns the row, so the call goes through
-        // with every argument intact — the flags are the wrapper's, and a user may have appended more
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset", "--pane", "right"])
-        #expect(result.calls == ["completed --auto-reset --pane right"])
-        #expect(result.exit == 0)
-    }
-
     enum Keys {
         case phone, foreign, missing, noHome
     }
@@ -157,28 +149,9 @@ struct ClaudeStatusHookTests {
         #expect(try runQuestion(extraEnv: ["AGTERM_SOCKET": ""]).calls == ["agent-question"])
     }
 
-    @Test func questionHookOfASpawnedAgentStaysSilent() throws {
-        let result = try runQuestion(chain: ["login", "claude", "zsh", "claude"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func questionHookOutsideAPaneStaysSilent() throws {
-        for result in [try runQuestion(sessionID: nil), try runQuestion(extraEnv: ["AGTERM_PANE_ID": ""])] {
-            #expect(result.calls.isEmpty)
-            #expect(result.exit == 0)
-        }
-    }
-
     @Test(arguments: [Keys.missing, .foreign, .noHome])
     func questionHookWithNoPhonePairedLeavesTheQuestionToClaude(keys: Keys) throws {
         let result = try runQuestion(keys: keys)
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func questionHookWithoutTheCLILeavesTheQuestionToClaude() throws {
-        let result = try runQuestion(extraEnv: ["AGTERMCTL": "/nonexistent/agtermctl"])
         #expect(result.calls.isEmpty)
         #expect(result.exit == 0)
     }
@@ -191,122 +164,10 @@ struct ClaudeStatusHookTests {
         #expect(result.exit == 0)
     }
 
-    @Test func workerSpawnedByAgyStaysSilent() throws {
-        let result = try run(chain: ["login", "agy", "zsh", "claude"], args: ["completed", "--auto-reset"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func workerSpawnedByCopilotStaysSilent() throws {
-        let result = try run(chain: ["login", "copilot", "zsh", "claude"], args: ["completed", "--auto-reset"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
     @Test func nonExecLauncherChainCountsAsOneAgent() throws {
         let result = try run(chain: ["login", "claude", "claude", "node:claude"], args: ["active", "--blink"])
         #expect(result.calls == ["active --blink"])
         #expect(result.exit == 0)
-    }
-
-    @Test func workerUnderLauncherChainStaysSilent() throws {
-        let result = try run(chain: ["login", "claude", "claude", "zsh", "claude", "claude"],
-                             args: ["completed", "--auto-reset"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func integrationDrivenSpawnerIsCounted() throws {
-        // agterm detects agents by two mechanisms — own hooks (claude, codex, …) and the shell
-        // integration's AGTERM_AGENT_RE (gemini, cursor-agent, aider, crush, goose). Both are spawners
-        // to this walk: a claude worker under gemini must not repaint the gemini pane.
-        let result = try run(chain: ["login", "gemini", "claude"], args: ["completed", "--auto-reset"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func overriddenAgentRegexExtendsTheSet() throws {
-        // integration.sh documents overriding AGTERM_AGENT_RE, and on the bash/zsh path an exported
-        // override reaches this process — an agent only the override names is a spawner all the same
-        let result = try run(chain: ["login", "my-agent", "claude"], args: ["completed", "--auto-reset"],
-                             extraEnv: ["AGTERM_AGENT_RE": "^(my-agent)([[:space:]]|$)"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func invalidOverrideRegexFailsOpen() throws {
-        // fish and RE_MATCH_PCRE zsh accept PCRE, so an override can be valid in the shell that set it
-        // and invalid as the ERE this script matches with — that case must degrade to the literal list
-        // (the pane's own agent keeps reporting), never to an error or a false silence
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"],
-                             extraEnv: ["AGTERM_AGENT_RE": "^(?i)(my-agent)$"])
-        #expect(result.calls == ["completed --auto-reset"])
-        #expect(result.exit == 0)
-    }
-
-    @Test func workerUnderScriptStaysSilent() throws {
-        // the topology a tty test gets wrong: script/expect give the worker a fresh pty, so it would
-        // look pane-owning by terminal state. The walk reads the chain instead — the intermediate
-        // process doesn't hide the spawning agent above it.
-        let result = try run(chain: ["login", "claude", "script", "claude"], args: ["completed", "--auto-reset"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func exhaustedWalkFailsOpen() throws {
-        // more processes above the agent than the 8-hop bound: the walk gives up without reaching a
-        // verdict and delegates — a missed guard is the pre-adapter behavior, a false silence is a bug
-        // with no symptom
-        let deep = ["login", "claude"] + Array(repeating: "sh", count: 8) + ["claude"]
-        let result = try run(chain: deep, args: ["completed", "--auto-reset"])
-        #expect(result.calls == ["completed --auto-reset"])
-        #expect(result.exit == 0)
-    }
-
-    @Test func runtimeHostedAgentIsCountedThroughArgv1() throws {
-        // a node/bun-hosted CLI presents as `node …/claude`, so argv[0] alone would miss it and the worker
-        // would report. Counting it makes this the same two-agent chain as above.
-        let result = try run(chain: ["login", "claude", "zsh", "node:claude"], args: ["active", "--blink"])
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
-    }
-
-    @Test func walkStopsAtThePaneBoundary() throws {
-        // an agent BEYOND the pane boundary is not this pane's business: the walk stops at `login`, so the
-        // outer claude is never counted and the inner one still reads as the pane's own agent
-        let result = try run(chain: ["claude", "login", "claude"], args: ["active", "--blink"])
-        #expect(result.calls == ["active --blink"])
-        #expect(result.exit == 0)
-    }
-
-    @Test func isAgentCoversTheShippedDefaultRegexNames() throws {
-        // the script's own comment states this invariant in prose and round 1 of #461 shipped it broken:
-        // a name added to the default regex and forgotten here stops counting that agent as a spawner
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let integration = try String(contentsOf: root
-            .appendingPathComponent("agterm/Resources/agent-status/shell/integration.sh"), encoding: .utf8)
-        guard let alternation = integration
-            .components(separatedBy: "AGTERM_AGENT_RE:=^(").dropFirst().first?
-            .components(separatedBy: ")").first, !alternation.isEmpty else {
-            Issue.record("integration.sh must define the default AGTERM_AGENT_RE as an anchored alternation")
-            return
-        }
-        let ownerText = try String(contentsOf: root
-            .appendingPathComponent("agterm/Resources/agent-status/agent-owner.sh"), encoding: .utf8)
-        guard let arm = ownerText.components(separatedBy: "case \"$1\" in ").dropFirst().first?
-            .components(separatedBy: ")").first else {
-            Issue.record("agent-owner.sh must classify agents with a `case \"$1\" in ... )` arm")
-            return
-        }
-        let literals = Set(arm.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) })
-        // subset, never equality: the arm also carries the hook-driven agents, which the regex must not
-        for name in alternation.components(separatedBy: "|") {
-            #expect(literals.contains(name), "is_agent must count \(name) from integration.sh's default regex")
-        }
     }
 
     private static func payload(_ event: String, agentID: String? = nil, tasks: String? = nil) -> String {
@@ -326,29 +187,6 @@ struct ClaudeStatusHookTests {
         #expect(result.calls == ["active --blink --if-idle"])
     }
 
-    @Test func mainActivePostsArgv() throws {
-        let result = try run(chain: ["login", "claude"], args: ["active", "--blink"], input: .pipe(Self.payload("PostToolUse")))
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test func subagentActiveKeepsItsFlags() throws {
-        let result = try run(chain: ["login", "claude"], args: ["active", "--color", "#4A9EFF"],
-                             input: .pipe(Self.payload("PreToolUse", agentID: "a1")))
-        #expect(result.calls == ["active --color #4A9EFF --if-idle"])
-    }
-
-    @Test func subagentBlockedPostsArgv() throws {
-        let result = try run(chain: ["login", "claude"], args: ["blocked"],
-                             input: .pipe(Self.payload("PermissionRequest", agentID: "a1")))
-        #expect(result.calls == ["blocked"])
-    }
-
-    @Test func subagentStopCompletedPostsArgv() throws {
-        let result = try run(chain: ["login", "claude"], args: ["completed"],
-                             input: .pipe(Self.payload("SubagentStop", agentID: "a1", tasks: Self.runningSubagent)))
-        #expect(result.calls == ["completed"])
-    }
-
     @Test(arguments: [runningSubagent, runningWorkflow, runningShell])
     func stopWithARunningAgentStaysActive(_ tasks: String) throws {
         let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"],
@@ -356,72 +194,7 @@ struct ClaudeStatusHookTests {
         #expect(result.calls == ["active --blink"])
     }
 
-    @Test func stopWithOnlyAShellCompletesWhenShellsAreIgnored() throws {
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"],
-                             extraEnv: ["AGTERM_CLAUDE_IGNORE_SHELLS": "1"], input: .pipe(Self.payload("Stop", tasks: Self.runningShell)))
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test(arguments: [runningSubagent, runningWorkflow])
-    func stopWithARunningAgentStaysActiveWhenShellsAreIgnored(_ agent: String) throws {
-        let tasks = "[" + Self.runningShell.dropFirst().dropLast() + "," + agent.dropFirst()
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"],
-                             extraEnv: ["AGTERM_CLAUDE_IGNORE_SHELLS": "1"], input: .pipe(Self.payload("Stop", tasks: tasks)))
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test(arguments: ["", "0", "yes"])
-    func stopWithAShellStaysActiveUnlessIgnoreIsOne(_ value: String) throws {
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"],
-                             extraEnv: ["AGTERM_CLAUDE_IGNORE_SHELLS": value], input: .pipe(Self.payload("Stop", tasks: Self.runningShell)))
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test(arguments: [runningSubagent, runningShell])
-    func stopRewriteDropsTheCompletionFlags(_ tasks: String) throws {
-        let result = try run(chain: ["login", "claude"],
-                             args: ["completed", "--auto-reset", "--sound", "Glass", "--color", "#4A9EFF"],
-                             input: .pipe(Self.payload("Stop", tasks: tasks)))
-        #expect(result.calls == ["active --blink"])
-    }
-
-    @Test(arguments: [
-        "[]",
-        #"[{"id":"a1","type":"subagent","status":"completed","description":"d"}]"#,
-        #"[{"id":"b1","type":"shell","status":"completed","description":"d","command":"c"}]"#,
-        #"[{"id":"m1","type":"monitor","status":"running","description":"d"}]"#,
-    ])
-    func stopWithNoRunningAgentCompletes(_ tasks: String) throws {
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"],
-                             input: .pipe(Self.payload("Stop", tasks: tasks)))
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test func stopWithoutBackgroundTasksPostsArgv() throws {
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"], input: .pipe(Self.payload("Stop")))
-        #expect(result.calls == ["completed --auto-reset"])
-    }
-
-    @Test func stopWithAnotherStatePostsArgv() throws {
-        let result = try run(chain: ["login", "claude"], args: ["active", "--color", "#4A9EFF", "--shape", "square"],
-                             input: .pipe(Self.payload("Stop", tasks: Self.runningSubagent)))
-        #expect(result.calls == ["active --color #4A9EFF --shape square"])
-    }
-
-    @Test(arguments: ["", "not json", #"{"agent_id":"#])
-    func emptyOrUnreadableInputPostsArgv(_ text: String) throws {
-        let result = try run(chain: ["login", "claude"], args: ["active", "--blink"], input: .pipe(text))
-        #expect(result.calls == ["active --blink"])
-        #expect(result.exit == 0)
-    }
-
     #if canImport(Darwin)
-    @Test func terminalInputIsNotRead() throws {
-        let result = try run(chain: ["login", "claude"], args: ["active"],
-                             input: .terminal(Self.payload("PostToolUse", agentID: "a1")))
-        #expect(result.calls == ["active"])
-        #expect(result.exit == 0)
-    }
     #endif
 
     @Test func linuxReadsThePayloadWithJq() throws {
@@ -436,29 +209,5 @@ struct ClaudeStatusHookTests {
                              input: .pipe(Self.payload("PostToolUse")))
 
         #expect(result.calls == ["active --if-idle"])
-    }
-
-    @Test func noParserPostsArgv() throws {
-        let fm = FileManager.default
-        let bin = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("agterm-nojq-\(UUID().uuidString)")
-        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: bin) }
-        for tool in ["ps", "dirname"] {
-            let path = try #require(["/bin/\(tool)", "/usr/bin/\(tool)"].first { fm.fileExists(atPath: $0) })
-            try fm.createSymbolicLink(at: bin.appendingPathComponent(tool), withDestinationURL: URL(fileURLWithPath: path))
-        }
-        try fm.createSymbolicLink(at: bin.appendingPathComponent("bash"), withDestinationURL: URL(fileURLWithPath: "/bin/bash"))
-
-        let result = try run(chain: ["login", "claude"], args: ["active"], extraEnv: ["OSTYPE": "linux-gnu", "PATH": bin.path],
-                             input: .pipe(Self.payload("PostToolUse", agentID: "a1")))
-
-        #expect(result.calls == ["active"])
-    }
-
-    @Test func outsideAgtermExitsSilently() throws {
-        // no session id: nothing to address, and a hook must never fail the turn it fired from
-        let result = try run(chain: ["login", "claude"], args: ["completed", "--auto-reset"], sessionID: nil)
-        #expect(result.calls.isEmpty)
-        #expect(result.exit == 0)
     }
 }

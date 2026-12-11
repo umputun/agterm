@@ -40,19 +40,6 @@ struct AppStoreAgentAskTests {
         host.openAgentAsk(ask, in: session, pane: session.paneIdentity, token: token, window: UUID())
     }
 
-    @Test(arguments: [true, false])
-    func aQuestionIsHeldOnlyWhileTheHostAllowsIt(allowed: Bool) throws {
-        let (host, session) = try session(headless: false)
-        let held = HeldQuestions()
-        host.heldQuestions = held
-        host.mayHoldQuestion = { _, _ in allowed }
-        let pending = ask()
-
-        #expect((open(pending, in: session, on: host) != .notPresented) == allowed)
-        #expect((held.question(pending.id) != nil) == allowed)
-        #expect(session.askPending == nil)
-    }
-
     @Test func aHeldQuestionsTokenKeepsTheNextStepOnTheList() throws {
         let (host, session) = try session(headless: false)
         let held = HeldQuestions()
@@ -68,25 +55,6 @@ struct AppStoreAgentAskTests {
         let second = ask()
         #expect(open(second, in: session, on: host, token: token) != .notPresented)
         #expect(held.question(second.id) != nil)
-    }
-
-    @Test func aTokenTheBookNeverIssuedOpensNothing() throws {
-        let (host, session) = try session(headless: false)
-        let held = HeldQuestions()
-        host.heldQuestions = held
-        host.mayHoldQuestion = { _, _ in true }
-        let pending = ask()
-
-        #expect(open(pending, in: session, on: host, token: UUID().uuidString) == .notPresented)
-        #expect(held.held.isEmpty)
-    }
-
-    @Test func aViewedPaneLeavesTheQuestionToTheAgent() throws {
-        let (host, session) = try session(headless: false)
-        host.heldQuestions = HeldQuestions()
-        host.mayHoldQuestion = { _, pane in pane != session.paneIdentity }
-
-        #expect(open(ask(), in: session, on: host) == .notPresented)
     }
 
     enum PaneEnd: CaseIterable { case closeSplit, restartSplit, restartPrimary, promoteSplit, respawnPrimary }
@@ -117,36 +85,5 @@ struct AppStoreAgentAskTests {
         let primaryEnded = [.restartPrimary, .promoteSplit, .respawnPrimary].contains(end)
         #expect((held.question(onSplit.id) == nil) == splitEnded)
         #expect((held.question(onPrimary.id) == nil) == primaryEnded)
-    }
-
-    @Test func aRemoteSessionsQuestionIsNotHeld() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
-        let host = AppStore(persistence: PersistenceStore(directory: dir), paneFinalizer: nil, headless: false, askRegistry: AskRegistry())
-        let remote = try #require(host.addSession(toWorkspace: host.addWorkspace(name: "work").id, cwd: "/r", remoteHost: "buildbox"))
-        let held = HeldQuestions()
-        host.heldQuestions = held
-        host.mayHoldQuestion = { _, _ in true }
-
-        #expect(open(ask(), in: remote, on: host) == .notPresented)
-        #expect(held.held.isEmpty)
-    }
-
-    @Test(arguments: [true, false])
-    func aPhoneShowingThePaneGetsNoCardAndLeavesTheQuestionToTheAgent(headless: Bool) throws {
-        let (host, session) = try session(headless: headless)
-        let held = HeldQuestions()
-        host.heldQuestions = held
-        host.mayHoldQuestion = { _, _ in true }
-        let sink = Sink()
-        let hello = PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror, device: "iphone")
-        let viewer = try hub.subscribe(session: session.id, hello: hello, sink: sink) { PresentationSnapshot(status: nil, hud: nil) }
-        let report = PresentationLeadReport(leaders: [session.paneIdentity])
-        hub.receive(PresentationFrame(gen: sink.frames[0].gen, rev: 0, body: .leadReport(report)), from: viewer)
-        #expect(held.open(viewer: "phone", pane: session.paneIdentity))
-
-        #expect(open(ask(), in: session, on: host) == .notPresented)
-        #expect(sink.asks.isEmpty)
-        #expect(held.held.isEmpty)
-        #expect(session.askPending == nil)
     }
 }

@@ -43,7 +43,7 @@ paths:
   `SettingsModel.appearanceChanged` calls `reloadConfigPreservingSessionZoom`, which sets app and surface
   color schemes and directly re-feeds `update_config`. Direct feeding is required because the raw config
   text does not change. It reapplies per-session `font-size`; only explicit reloads clear zoom. Never move
-  this to a view observer, which can wedge after sleep/wake. `AppearanceFlipUITests` uses
+  this to a view observer, which can wedge after sleep/wake. Drive a flip by hand with
   `debug.appearance`.
 - `activeTheme(isDark:)` selects the palette badge/row only. `ThemeName.resolved(from:isDark:)`, from #146, is the
   sole dual parser, used by `GhosttyApp.resolveSelectionColors` for sidebar colors from the raw theme

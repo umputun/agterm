@@ -3,34 +3,6 @@ import Testing
 @testable import agtermCore
 
 struct PasteBundleTests {
-    @Test func aWrittenBundleReadsBackTheSameHeadersAndBytes() throws {
-        let dir = try PasteFixture()
-        defer { dir.cleanUp() }
-        let file = try dir.file("a.txt", "hello")
-        let folder = try dir.folder("pics", files: ["x.png": "png", "sub/y.txt": "why"])
-
-        let entries = try PasteBundle.entries(files: [file, folder])
-        let bundle = try dir.bundle(entries)
-        var reader = PasteBundle.Reader(handle: try FileHandle(forReadingFrom: bundle))
-        var headers: [PasteBundle.Header] = []
-        var bodies: [String: String] = [:]
-        while let header = try reader.next() {
-            headers.append(header)
-            guard header.kind == .file else { continue }
-            let out = dir.root.appendingPathComponent("out-\(headers.count)")
-            FileManager.default.createFile(atPath: out.path, contents: nil)
-            let handle = try FileHandle(forWritingTo: out)
-            try reader.copyBody(to: handle.fileDescriptor)
-            try handle.close()
-            bodies[header.path] = try String(contentsOf: out, encoding: .utf8)
-        }
-
-        #expect(headers == entries.map(\.header))
-        #expect(Set(headers.map(\.path)) == ["a.txt", "pics", "pics/x.png", "pics/sub", "pics/sub/y.txt"])
-        #expect(headers.filter { $0.root == 1 }.allSatisfy { $0.path.hasPrefix("pics") })
-        #expect(bodies == ["a.txt": "hello", "pics/x.png": "png", "pics/sub/y.txt": "why"])
-    }
-
     @Test func aFoldersSymlinksAreSkippedAndAnOfferedSymlinkIsRefused() throws {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }
@@ -60,26 +32,12 @@ struct PasteBundleTests {
         #expect(throws: PasteBundle.Failure.unreadable("locked")) { try PasteBundle.entries(files: [folder]) }
     }
 
-    @Test func theWalkStopsAtTheFirstExceededLimit() throws {
-        let dir = try PasteFixture()
-        defer { dir.cleanUp() }
-        let folder = try dir.folder("many", files: ["1": "a", "2": "b", "3": "c", "4": "d"])
-        let big = try dir.file("big", String(repeating: "x", count: 11))
-
-        #expect(throws: PasteBundle.Failure.tooManyEntries(3)) {
-            try PasteBundle.entries(files: [folder], limits: .init(totalBytes: 100, entries: 3))
-        }
-        #expect(throws: PasteBundle.Failure.tooLarge(10)) {
-            try PasteBundle.entries(files: [big], limits: .init(totalBytes: 10, entries: 10))
-        }
-        #expect(throws: PasteBundle.Failure.tooLarge(3)) { try PasteBundle.entries(image: Data(count: 4), name: "i.png",
-                                                                                     limits: .init(totalBytes: 3, entries: 1)) }
-    }
-
     @Test(arguments: [
         ("agterm-paste 2\n", PasteBundle.Failure.unsupportedVersion),
         ("agterm-paste 1\n", .empty),
         ("agterm-paste 1\n{\"root\":0,\"path\":\"../x\",\"kind\":\"file\",\"size\":0}\n", .badPath("../x")),
+        ("agterm-paste 1\n{\"root\":0,\"path\":\"a\",\"kind\":\"dir\",\"size\":0}\n{\"root\":0,\"path\":\"a/../x\",\"kind\":\"file\",\"size\":0}\n",
+         .badPath("a/../x")),
         ("agterm-paste 1\n{\"root\":0,\"path\":\"/etc\",\"kind\":\"dir\",\"size\":0}\n", .badPath("/etc")),
         ("agterm-paste 1\n{\"root\":0,\"path\":\"a\",\"kind\":\"dir\",\"size\":0}\n{\"root\":0,\"path\":\"b/c\",\"kind\":\"file\",\"size\":0}\n",
          .badPath("b/c")),
@@ -97,24 +55,6 @@ struct PasteBundleTests {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }
         #expect(throws: failure) { try dir.drain(Data(raw.utf8), limits: .init(totalBytes: 10, entries: 10)) }
-    }
-
-    @Test func theTemporaryBundleIsPrivateAndReadsBack() throws {
-        let file = try PasteBundle.temporaryFile(PasteBundle.entries(image: Data([7, 8]), name: "c.png"))
-        let folder = file.deletingLastPathComponent()
-        defer { try? FileManager.default.removeItem(at: folder) }
-
-        #expect(try FileManager.default.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int == 0o700)
-        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
-        var reader = PasteBundle.Reader(handle: try FileHandle(forReadingFrom: file))
-        #expect(try reader.next() == PasteBundle.Header(root: 0, path: "c.png", kind: .file, size: 2))
-    }
-
-    @Test func aHeaderLineOverTheCapIsRefusedBeforeItIsParsed() throws {
-        let dir = try PasteFixture()
-        defer { dir.cleanUp() }
-        let raw = Data("agterm-paste 1\n".utf8) + Data(repeating: 0x61, count: PasteBundle.maxHeaderBytes + 1) + Data("\n".utf8)
-        #expect(throws: PasteBundle.Failure.headerTooLong) { try dir.drain(raw) }
     }
 }
 

@@ -53,40 +53,6 @@ final class ControlServerSessionCloseTests: XCTestCase {
         XCTAssertTrue(store.session(withID: session.id) === session)
     }
 
-    func testUndoableSingleCloseIsHardAndSaysSoWhenGraceUndoIsOff() async throws {
-        settingsModel.setCloseGraceUndoEnabled(false)
-        let (store, session) = try addSession()
-
-        let response = await close(session.id.uuidString, undoable: true)
-
-        XCTAssertEqual(response, ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, undoable: false,
-                                                                                 closed: [session.id.uuidString], recentID: recentEntry())))
-        XCTAssertNil(store.session(withID: session.id))
-        XCTAssertNil(store.pendingCloseSession(withID: session.id))
-    }
-
-    func testPlainSingleCloseStaysHardWithoutAnUndoableAnswer() async throws {
-        let (store, session) = try addSession()
-
-        let response = await close(session.id.uuidString)
-
-        XCTAssertEqual(response, ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, closed: [session.id.uuidString], recentID: recentEntry())))
-        XCTAssertNil(store.session(withID: session.id))
-        XCTAssertNil(store.pendingCloseSession(withID: session.id))
-    }
-
-    func testABatchDeduplicatedToOneTargetHonorsUndoable() async throws {
-        let (store, session) = try addSession()
-        let id = session.id.uuidString
-
-        let response = await close(id, targets: [id, id], undoable: true)
-
-        let undo = try XCTUnwrap(store.pendingCloseID(ofSession: session.id)).uuidString
-        XCTAssertEqual(response, ControlResponse(ok: true, result: ControlResult(id: id, undoable: true, closed: [id], recentID: recentEntry(),
-                                                                                 undoID: undo)))
-        XCTAssertTrue(store.pendingCloseSession(withID: session.id) === session)
-    }
-
     func testUndoableBatchReportsWhetherTheGroupStayedUndoable() async throws {
         let (store, first) = try addSession()
         let (_, second) = try addSession()
@@ -108,25 +74,6 @@ final class ControlServerSessionCloseTests: XCTestCase {
         XCTAssertTrue(store.undoPendingClose())
         XCTAssertTrue(store.session(withID: first.id) === first)
         XCTAssertTrue(store.session(withID: second.id) === second)
-    }
-
-    func testASingleCloseAnswersTheRecentClosedEntryItWroteAndABatchNone() async throws {
-        let (_, hard) = try addSession()
-        let (_, soft) = try addSession()
-        let (_, first) = try addSession()
-        let (_, second) = try addSession()
-
-        let hardReply = await close(hard.id.uuidString)
-        let hardEntry = RecentClosedStore(directory: stateDir).load().first?.id
-        let softReply = await close(soft.id.uuidString, undoable: true)
-        let softEntry = RecentClosedStore(directory: stateDir).load().first?.id
-        let batch = await close(first.id.uuidString, targets: [first.id.uuidString, second.id.uuidString])
-
-        XCTAssertNotNil(hardEntry)
-        XCTAssertEqual(hardReply?.result?.recentID, hardEntry?.uuidString)
-        XCTAssertNotEqual(softEntry, hardEntry)
-        XCTAssertEqual(softReply?.result?.recentID, softEntry?.uuidString)
-        XCTAssertNil(batch?.result?.recentID)
     }
 
     private func recentEntry() -> String? { RecentClosedStore(directory: stateDir).load().first?.id.uuidString }

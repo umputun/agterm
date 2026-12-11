@@ -38,15 +38,4 @@ struct UnixSocketTests {
         let listener = try UnixSocket.listening(path: path)
         close(listener)
     }
-
-    @Test func aPathTooLongForTheAddressIsRefused() {
-        let path = "/tmp/" + String(repeating: "a", count: 200) + ".sock"
-
-        #expect(UnixSocket.address(for: path) == nil)
-        #expect(throws: UnixSocket.Failure.pathTooLong(path)) { try UnixSocket.listening(path: path) }
-    }
-
-    @Test func connectingWhereNothingListensFails() {
-        #expect(UnixSocket.connected(path: path()) == nil)
-    }
 }

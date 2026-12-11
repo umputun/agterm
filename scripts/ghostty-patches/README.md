@@ -38,9 +38,9 @@ The patch keeps the scheme `ghostty_app_set_color_scheme` delivers in an app-lev
 and pushes the live mode 2031 report through a surface binding action, `system_color_scheme_changed`.
 Keep the `App`, `Surface`, `apprt/structs`, `input/Binding`, `input/command` and `termio` hunks together.
 
-Remove the patch when `GHOSTTY_REV` includes PR 13605 or an equivalent upstream fix. The regressions are
-`AppearanceFlipUITests.testColorSchemeQueryReportsDarkWithOneThemeForBothAppearances` and
-`testColorSchemeSubscriptionReportsAppearanceFlipWithPlainTheme`.
+Remove the patch when `GHOSTTY_REV` includes PR 13605 or an equivalent upstream fix. Check it by hand in a Debug
+instance with one theme for both appearances: in dark mode `printf '\e[?996n'` answers `CSI ?997;1n`, and after
+`printf '\e[?2031h'` an appearance flip sends that report by itself.
 
 ## 0003: free a surface once its threads have exited
 

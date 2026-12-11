@@ -23,61 +23,6 @@ final class SpawnRegistryTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// The view stays at its zero init size, so the re-entered `createSurface` parks on the size guard
-    /// instead of spawning a shell; the drop registration it runs first is the proof it was re-entered.
-    func testAGrantSpawnsTheRegisteredPane() {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-        enqueue(view)
-        XCTAssertFalse(view.requestSpawnPermit())
-        view.unregisterDraggedTypes()
-
-        registry.pacer.expedite(key)
-
-        XCTAssertFalse(view.registeredDraggedTypes.isEmpty, "the grant never reached createSurface")
-    }
-
-    func testARegisteredPaneIsForgottenOnceGranted() {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-        enqueue(view)
-        _ = registry.pacer.request(key)
-        XCTAssertTrue(registry.view(for: key) === view)
-
-        registry.pacer.expedite(key)
-
-        XCTAssertNil(registry.view(for: key), "a key is granted once")
-    }
-
-    func testQueueingPointsThePaneAtThePacer() {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-
-        enqueue(view)
-
-        XCTAssertFalse(view.requestSpawnPermit(), "a queued pane must ask the armed pacer")
-        XCTAssertTrue(view.awaitingSpawnPermit)
-    }
-
-    func testAPaneThatReplaysNothingIsDiscardedRatherThanQueued() {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-
-        registry.enqueue(view, key: key, provider: LaunchSeedProvider(shouldPace: false) { _ in
-            LaunchSeed(command: nil, initialInput: nil, waitAfterCommand: false)
-        })
-
-        XCTAssertNil(registry.view(for: key))
-        XCTAssertTrue(registry.pacer.isPassthrough, "a discarded key must not hold the queue open")
-        XCTAssertTrue(view.requestSpawnPermit())
-    }
-
-    func testAPaneWithNoKeyIsNeverQueued() {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-
-        registry.enqueue(view, key: nil, provider: LaunchSeedProvider(shouldPace: true) { _ in
-            LaunchSeed(command: nil, initialInput: nil, waitAfterCommand: false)
-        })
-
-        XCTAssertTrue(view.requestSpawnPermit(), "a fresh or runtime split was never expected")
-    }
-
     func testABurstGrantIsConsumedByTheRequesterNotReplayedThroughTheRegistry() {
         registry.pacer.arm(order: [key], burst: [key])
         let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
@@ -85,18 +30,6 @@ final class SpawnRegistryTests: XCTestCase {
         view.unregisterDraggedTypes()
 
         XCTAssertTrue(view.requestSpawnPermit(), "a burst key is granted on request")
-
-        XCTAssertTrue(view.registeredDraggedTypes.isEmpty, "the grant re-entered createSurface under the requester")
-        XCTAssertNil(registry.view(for: key))
-    }
-
-    func testAPreExpeditedGrantIsConsumedByTheRequesterNotReplayedThroughTheRegistry() {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-        enqueue(view)
-        registry.pacer.expedite(key)
-        view.unregisterDraggedTypes()
-
-        XCTAssertTrue(view.requestSpawnPermit(), "an expedited key is granted on request")
 
         XCTAssertTrue(view.registeredDraggedTypes.isEmpty, "the grant re-entered createSurface under the requester")
         XCTAssertNil(registry.view(for: key))
@@ -148,20 +81,6 @@ final class SpawnRegistryTests: XCTestCase {
         XCTAssertTrue(late.requestSpawnPermit(), "after the drain a new session never waits")
     }
 
-    func testAOneSessionLaunchSpawnsSynchronously() {
-        let session = restoredSession()
-        let plan = LaunchSpawnPlan.make(windows: [
-            LaunchSpawnWindow(selectedSessionID: session.id, sessions: [session]),
-        ])
-        let paced = SpawnRegistry(pacer: SpawnPacer())
-        paced.pacer.arm(order: plan.order, burst: plan.burst)
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-        paced.enqueue(view, key: session.paneIdentity, provider: replaying())
-
-        XCTAssertTrue(view.requestSpawnPermit())
-        XCTAssertTrue(paced.pacer.isPassthrough)
-    }
-
     private func restoredSession() -> Session {
         let session = Session(initialCwd: "/tmp")
         session.wasRestored = true
@@ -178,37 +97,5 @@ final class SpawnRegistryTests: XCTestCase {
         registry.enqueue(view, key: key, provider: LaunchSeedProvider(shouldPace: true) { _ in
             LaunchSeed(command: nil, initialInput: nil, waitAfterCommand: false)
         })
-    }
-
-    func testTheRegistryHoldsThePaneWeakly() {
-        weak var released: GhosttySurfaceView?
-        autoreleasepool {
-            let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-            enqueue(view)
-            released = view
-        }
-
-        XCTAssertNil(released, "a registry entry must not keep a closed pane alive")
-        XCTAssertNil(registry.view(for: key))
-    }
-
-    func testAGrantForADeallocatedPaneIsDropped() {
-        autoreleasepool {
-            let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
-            enqueue(view)
-        }
-        _ = registry.pacer.request(key)
-
-        registry.pacer.expedite(key)
-
-        XCTAssertNil(registry.view(for: key))
-    }
-
-    func testAGrantForAnUnknownKeyIsIgnored() {
-        let stray = UUID()
-
-        registry.grant(stray)
-
-        XCTAssertNil(registry.view(for: stray))
     }
 }

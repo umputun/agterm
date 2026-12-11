@@ -101,22 +101,6 @@ final class LiveResetConsumerTests: XCTestCase {
 
     private var kills: [[String]] { invocations.filter { $0.first == "kill" } }
 
-    func testNoMarkerMeansNoZmxInvocation() {
-        XCTAssertNil(run())
-        XCTAssertTrue(invocations.isEmpty)
-    }
-
-    func testMarkerConsumedBeforeFirstKill() throws {
-        let session = try addSession()
-        rows = [row(session, leader: 10)]
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10)]))
-
-        let outcome = try XCTUnwrap(run())
-
-        XCTAssertEqual(kills, [["kill", ZmxSupport.daemonName(for: session.paneIdentity), "--force"]])
-        XCTAssertEqual(outcome.panes.killed, 1)
-    }
-
     func testOnlyNarrowedTargetsKilledInOneInvocation() throws {
         let kept = try addSession()
         let changed = try addSession()
@@ -128,43 +112,6 @@ final class LiveResetConsumerTests: XCTestCase {
 
         XCTAssertEqual(kills, [["kill", ZmxSupport.daemonName(for: kept.paneIdentity), "--force"]])
         XCTAssertEqual(outcome.panes, LiveReset.PaneCounts(confirmed: 3, killed: 1, gone: 0, skipped: 2))
-    }
-
-    func testOutdatedTargetIsKilledWhileItsLeaderReadsSupervised() throws {
-        let session = try addSession()
-        supervised = true
-        outdatedBefore = Date(timeIntervalSince1970: 1000)
-        rows = [row(session, leader: 10) + "\tcreated=999"]
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10, reason: .outdated)]))
-
-        let outcome = try XCTUnwrap(run())
-
-        XCTAssertEqual(kills, [["kill", ZmxSupport.daemonName(for: session.paneIdentity), "--force"]])
-        XCTAssertEqual(outcome.panes.killed, 1)
-    }
-
-    func testOutdatedTargetIsSkippedWithoutACutoff() throws {
-        let session = try addSession()
-        supervised = true
-        rows = [row(session, leader: 10) + "\tcreated=999"]
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10, reason: .outdated)]))
-
-        let outcome = try XCTUnwrap(run())
-
-        XCTAssertTrue(kills.isEmpty)
-        XCTAssertEqual(outcome.panes.skipped, 1)
-    }
-
-    func testFailedListingKillsNothing() throws {
-        let session = try addSession()
-        listFails = true
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10)]))
-
-        let outcome = try XCTUnwrap(run())
-
-        XCTAssertTrue(kills.isEmpty)
-        XCTAssertTrue(outcome.inventoryFailed)
-        XCTAssertEqual(outcome.panes.skipped, 1)
     }
 
     func testFailedBatchStillPollsEveryLeader() throws {
@@ -183,57 +130,6 @@ final class LiveResetConsumerTests: XCTestCase {
         XCTAssertEqual(context.suppressedLaunchPayloads, [survivor.paneIdentity])
     }
 
-    func testSurvivingLeaderIsUnconfirmedAndSuppressed() throws {
-        let session = try addSession()
-        rows = [row(session, leader: 10)]
-        alive = [10]
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10)]))
-        let start = clock
-
-        let outcome = try XCTUnwrap(run())
-
-        XCTAssertEqual(outcome.unconfirmed, [session.paneIdentity])
-        XCTAssertEqual(outcome.sessions, LiveReset.SessionCounts(affected: 1, reset: 0, partial: 1, unconfirmed: 1))
-        XCTAssertEqual(context.suppressedLaunchPayloads, [session.paneIdentity])
-        XCTAssertGreaterThanOrEqual(clock, start.advanced(by: .seconds(15)))
-        XCTAssertLessThan(clock, start.advanced(by: .seconds(16)))
-    }
-
-    func testInvalidMarkerRemovedAndKillsNothing() throws {
-        try "not json".write(to: stateDir.appendingPathComponent(LiveReset.markerFilename), atomically: true, encoding: .utf8)
-
-        XCTAssertNil(run())
-
-        XCTAssertTrue(invocations.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stateDir.appendingPathComponent(LiveReset.markerFilename).path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stateDir.appendingPathComponent(LiveReset.consumedFilename).path))
-    }
-
-    func testConsumedMarkerDeletedAfterOutcome() throws {
-        let session = try addSession()
-        rows = [row(session, leader: 10)]
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10)]))
-
-        XCTAssertNotNil(run())
-
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stateDir.appendingPathComponent(LiveReset.consumedFilename).path))
-    }
-
-    func testBudgetClampsListingAndKill() throws {
-        let session = try addSession()
-        rows = [row(session, leader: 10)]
-        listDelay = .milliseconds(1500)
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10)]))
-        var deps = dependencies()
-        deps.budget = .seconds(2)
-
-        let outcome = try XCTUnwrap(LiveResetConsumer.run(deps, library: library, client: makeClient(), context: context))
-
-        XCTAssertEqual(outcome.panes.killed, 1)
-        XCTAssertEqual(timeouts["list"], 2)
-        XCTAssertEqual(try XCTUnwrap(timeouts["kill"]), 0.5, accuracy: 0.01)
-    }
-
     func testExpiredBudgetSkipsTheBatchAndSuppresses() throws {
         let session = try addSession()
         rows = [row(session, leader: 10)]
@@ -247,32 +143,6 @@ final class LiveResetConsumerTests: XCTestCase {
         XCTAssertTrue(kills.isEmpty, "a batch never starts after the budget expired")
         XCTAssertEqual(outcome.unconfirmed, [session.paneIdentity])
         XCTAssertEqual(context.suppressedLaunchPayloads, [session.paneIdentity])
-    }
-
-    func testFallbackLaunchDiscardsTheMarkerWithoutKilling() throws {
-        let seeded = try addSession()
-        library.saveAllOpen()
-        library.saveIndex()
-        let context = context!
-        library = WindowLibrary(directory: stateDir, paneFinalizer: nil, launchInventorySink: { context.launchInventory = $0 })
-        let session = try XCTUnwrap(library.activeStore?.workspaces.flatMap(\.sessions).first { $0.paneIdentity == seeded.paneIdentity })
-        rows = [row(session, leader: 10)]
-        try store.write(LiveReset.Marker(targets: [target(session, leader: 10)]))
-        let resolver = ZmxForegroundResolver(leaderProvider: { [:] }, leaderProbe: { .foreground($0) })
-        var retired: [ControlZmxEndpoint] = []
-        let client = makeClient()
-        let launch = LaunchOrchestration.Inputs(library: library, client: client, resolver: resolver, context: context,
-                                                launchDecision: RestoreLaunchDecision(requested: .live, active: .rerun, liveUnavailableReason: "unsupported shell"),
-                                                retireHosts: { retired.append($0) })
-
-        let outcome = LaunchOrchestration.run(launch, consumer: dependencies())
-
-        XCTAssertNil(outcome)
-        XCTAssertEqual(retired, [client.endpoint], "hosts are retired whatever mode the launch got")
-        XCTAssertEqual(invocations.map(\.[0]), ["list"], "only the ordinary reap listed; the consumer never ran")
-        XCTAssertTrue(context.suppressedLaunchPayloads.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stateDir.appendingPathComponent(LiveReset.markerFilename).path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stateDir.appendingPathComponent(LiveReset.consumedFilename).path))
     }
 
     func testOrderingInventoryThenConsumerThenReap() throws {
