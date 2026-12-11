@@ -15,8 +15,7 @@ extension agtermApp {
     @MainActor
     static func makeScratchSurface(for session: Session, store: AppStore, env: [String: String],
                                    suppressAutoFocus: Bool, actions: AppActions,
-                                   requested: RestoreMode = GhosttyApp.shared.requestedRestoreMode,
-                                   active: RestoreMode = GhosttyApp.shared.launchRestoreMode) -> GhosttySurfaceView {
+                                   decision: RestoreLaunchDecision = GhosttyApp.shared.restoreLaunchDecision) -> GhosttySurfaceView {
         // re-shows are focused via the `scratchActive` onChange (which also defers to those covers).
         // scratchCommand is run-once: read it for this spawn, then clear so a local scratch's post-exit respawn is a shell.
         let command = session.scratchCommand
@@ -26,7 +25,7 @@ extension agtermApp {
         let originScratch = session.originScratch
         if originScratch == nil { session.scratchCwd = cwd }
         let live = originScratch == nil
-            ? liveScratch(for: session, store: store, env: env, command: command, requested: requested, active: active) : nil
+            ? liveScratch(for: session, store: store, env: env, command: command, decision: decision) : nil
         let originToken = originScratch == nil ? nil : session.scratchClientIdentity
         let view = GhosttySurfaceView(workingDirectory: cwd, fontSize: session.fontSize.map(Float.init),
                                       command: live?.command ?? command, autoFocus: !suppressAutoFocus,
@@ -57,14 +56,13 @@ extension agtermApp {
     }
 
     /// liveScratch is a local scratch's attach to its daemon in Live sessions mode, which `command` creates when the
-    /// daemon is gone. Nil outside Live, where a launch that did not request Live also forgets a saved daemon, and a
-    /// requested-Live fallback keeps it for the next Live launch.
+    /// daemon is gone. Nil outside Live, where a launch whose known mode is not Live also forgets a saved daemon; a
+    /// requested-Live fallback or an unknown mode keeps it for the next Live launch.
     @MainActor
     static func liveScratch(for session: Session, store: AppStore, env: [String: String], command: String?,
-                            requested: RestoreMode = GhosttyApp.shared.requestedRestoreMode,
-                            active: RestoreMode = GhosttyApp.shared.launchRestoreMode) -> LiveScratch? {
-        guard ZmxLaunch.wrapsLocally(mode: active, session: session) else {
-            if requested != .live { store.forgetSavedScratch(session.id) }
+                            decision: RestoreLaunchDecision) -> LiveScratch? {
+        guard ZmxLaunch.wrapsLocally(mode: decision.active, session: session) else {
+            if decision.modeKnown, decision.requested != .live { store.forgetSavedScratch(session.id) }
             return nil
         }
         let identity = session.localScratchIdentity ?? UUID()

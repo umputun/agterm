@@ -56,7 +56,7 @@ final class ControlServerScratchTests: XCTestCase {
         XCTAssertNil(background.scratchDaemon)
         XCTAssertTrue(background.scratchActive)
         let view = agtermApp.makeScratchSurface(for: background, store: store, env: [:], suppressAutoFocus: true,
-                                                actions: AppActions(library: library), requested: .live, active: .live)
+                                                actions: AppActions(library: library), decision: RestoreMode.live.launchDecision(liveUnavailableReason: nil))
         let fresh = try XCTUnwrap(background.scratchDaemon?.identity)
         defer { ZmxLeadBook.shared.forget(pane: fresh) }
         XCTAssertNotEqual(fresh, saved)
