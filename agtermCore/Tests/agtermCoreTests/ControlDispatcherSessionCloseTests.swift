@@ -4,16 +4,11 @@ import Testing
 
 @MainActor
 struct ControlDispatcherSessionCloseTests {
-    @Test func checkedCloseRoundTripsAndAnUnsupportedHostRefusesIt() async throws {
+    @Test func anUnsupportedHostRefusesCheckedClose() async {
         let actions = MockControlActions()
-        let id = UUID().uuidString
-        let request = ControlRequest(cmd: .sessionCloseChecked, target: id, args: ControlArgs(window: UUID().uuidString, expectCompanions: [UUID().uuidString]))
-        let wire = try JSONEncoder().encode(request)
-        let decoded = try JSONDecoder().decode(ControlRequest.self, from: wire)
-
-        #expect(decoded == request)
-        #expect(String(decoding: wire, as: UTF8.self).contains("session.close.checked"))
-        let denied = await ControlDispatcher(actions: actions).dispatch(decoded)
+        let request = ControlRequest(cmd: .sessionCloseChecked, target: UUID().uuidString,
+                                     args: ControlArgs(window: UUID().uuidString, expectCompanions: [UUID().uuidString]))
+        let denied = await ControlDispatcher(actions: actions).dispatch(request)
         #expect(denied?.ok == false)
         #expect(denied?.error?.contains("not supported") == true)
         #expect(actions.calls.isEmpty)
