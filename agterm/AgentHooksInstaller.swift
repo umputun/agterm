@@ -107,7 +107,7 @@ enum AgentHooksInstaller {
         \(outcome.files.agy.text)
         \(outcome.files.copilot.text(copilotHome: outcome.copilotHome))
         \(outcome.opencode.text)
-        The source line was added to ~/.zshrc, ~/.bashrc (and ~/.config/fish/config.fish if fish is installed).
+        \(outcome.files.rcText)
 
         Open a new terminal for the shell integration to take effect.
         """

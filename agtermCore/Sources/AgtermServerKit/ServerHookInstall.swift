@@ -45,8 +45,7 @@ public struct ServerHookInstall {
                      outcome.pi.text, outcome.agy.text, outcome.copilot.text(copilotHome: copilotHome), openCodeResult.text]
         lines += skill.installed.map { "agterm skill installed for \($0.agent) at \($0.skillDirectory)." }
         lines += skill.skipped.map { "agterm skill not installed for \($0.agent): \($0.reason)." }
-        lines.append("The source line was added to ~/.zshrc and ~/.bashrc (and config.fish when fish is set up); "
-            + "open a new shell for it to take effect.")
+        lines.append(outcome.rcText + " Open a new shell for it to take effect.")
         return Report(lines: lines, complete: !outcome.isWarning && !openCodeResult.warning && skill.skipped.isEmpty)
     }
 

@@ -69,6 +69,22 @@ struct AgentHooksFilesTests {
         #expect(try read(home, written[6]) == "mine")
     }
 
+    @Test func anUnreadableShellRCIsLeftAloneAndReported() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let zshrc = home.appendingPathComponent(".zshrc")
+        let latin1 = Data("alias caf\u{e9}=ls\n".unicodeScalars.map { UInt8($0.value) })
+        try latin1.write(to: zshrc)
+
+        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
+
+        #expect(try Data(contentsOf: zshrc) == latin1)
+        #expect(try read(home, ".bashrc").contains(AgentHooksInstall.rcMarkerBegin))
+        #expect(outcome.isWarning)
+        #expect(outcome.rcSkipped == [".zshrc"])
+        #expect(outcome.rcText.contains("~/.zshrc") && !outcome.rcText.contains("~/.bashrc"))
+    }
+
     @Test func appendingKeepsShellRCMode() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
