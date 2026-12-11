@@ -49,8 +49,8 @@ struct LinkOpener {
         if case .success = BoundedFile.check(path: $0, maxBytes: .max) { return true }
         return false
     }
-    /// runOpener launches a rule on a clicked file with the clicked pane's context.
-    var runOpener: (FileOpener, URL, GhosttySurfaceView) -> Void = { _, _, _ in }
+    /// runOpener launches a rule on a clicked file, at the line the click named, with the clicked pane's context.
+    var runOpener: (FileOpener, LinkPolicy.LinkLocation, GhosttySurfaceView) -> Void = { _, _, _ in }
 
     private struct Click {
         let origin: LinkPolicy.ClickOrigin
@@ -81,17 +81,17 @@ struct LinkOpener {
         let click = Click(origin: origin, pane: pane, mode: intent == .browser ? LinkOpenMode.browser : mode(),
                           reveals: intent == .reveal, intent: intent, source: gesture.source, remote: remote, surface: surface)
         let candidates = LinkPolicy.locations(for: raw, origin: origin, cwd: cwd)
-        guard !candidates.isEmpty else { return carryOut(LinkPolicy.route(for: raw, mode: click.mode, origin: origin), click) }
+        guard !candidates.isEmpty else { return carryOut(LinkPolicy.route(for: raw, mode: click.mode, origin: origin), line: nil, click) }
         let exists = exists
         Task { @MainActor in
-            let route = await Task.detached(priority: .userInitiated) {
-                LinkPolicy.resolvedRoute(for: raw, candidates: candidates, mode: click.mode, origin: origin, exists: exists)
+            let (route, line) = await Task.detached(priority: .userInitiated) {
+                LinkPolicy.resolvedLink(for: raw, candidates: candidates, mode: click.mode, origin: origin, exists: exists)
             }.value
-            carryOut(route, click)
+            carryOut(route, line: line, click)
         }
     }
 
-    private func carryOut(_ route: LinkPolicy.Route, _ click: Click) {
+    private func carryOut(_ route: LinkPolicy.Route, line: Int?, _ click: Click) {
         guard click.surface != nil, let file = LinkPolicy.openerFile(for: route, source: click.source, intent: click.intent),
               let rule = opener(file.lastPathComponent) else { return preview(route, click) }
         let isRegularFile = isRegularFile
@@ -99,7 +99,7 @@ struct LinkOpener {
             let regular = await Task.detached(priority: .userInitiated) { isRegularFile(file.path) }.value
             guard regular else { return preview(route, click) }
             guard let surface = click.surface else { return }
-            runOpener(rule, file, surface)
+            runOpener(rule, LinkPolicy.LinkLocation(path: file.path, line: line), surface)
         }
     }
 

@@ -314,11 +314,9 @@ public enum LinkPolicy {
         return found
     }
 
-    /// candidateNames lists the file names a link clicked in a remote pane may resolve to on its origin: the last
-    /// component of the literal path and of each spelling `locations` would try, with any `:line` suffix also split
-    /// off. Empty for a link naming no file. The origin's resolution picks one of them, which is what a viewer checks
-    /// a returned snapshot's name against.
-    public static func candidateNames(for raw: String) -> [String] {
+    /// candidateNames lists the basenames a link clicked in a remote pane may resolve to on its origin, each with the
+    /// line that spelling names: a viewer matches a returned snapshot's name against them. Empty for a link naming no file.
+    public static func candidateNames(for raw: String) -> [LinkLocation] {
         guard forwardsRemotely(raw) else { return [] }
         let path: String
         if isBarePath(raw) || isRelativeSpelling(raw) {
@@ -328,14 +326,15 @@ public enum LinkPolicy {
         } else {
             return []
         }
-        var names: [String] = []
-        let add = { (spelling: String) in
+        var names: [LinkLocation] = []
+        let add = { (spelling: String, line: Int?) in
             let name = String(spelling.reversed().prefix { $0 != "/" }.reversed())
-            if !name.isEmpty, name != ".", name != "..", !names.contains(name) { names.append(name) }
+            guard !name.isEmpty, name != ".", name != "..", !names.contains(where: { $0.path == name }) else { return }
+            names.append(LinkLocation(path: name, line: line))
         }
         for spelling in [path] + trimmedSpellings(path) {
-            add(spelling)
-            if let suffix = lineSuffix(spelling) { add(suffix.path) }
+            add(spelling, nil)
+            if let suffix = lineSuffix(spelling) { add(suffix.path, suffix.line) }
         }
         return names
     }
@@ -397,12 +396,21 @@ public enum LinkPolicy {
         return URL(string: raw)?.scheme?.lowercased() == "file"
     }
 
-    /// resolvedRoute probes `candidates` in order with `exists` and routes the first found, or `raw` as typed when
-    /// none is. The caller runs it off the main actor, since `exists` touches the filesystem.
+    /// resolvedLink probes `candidates` in order with `exists` and routes the first found, or `raw` as typed when
+    /// none is, with the line the found one names. The caller runs it off the main actor, since `exists` touches the
+    /// filesystem.
+    public static func resolvedLink(for raw: String, candidates: [LinkLocation], mode: LinkOpenMode, origin: ClickOrigin,
+                                    exists: (String) -> Bool) -> (route: Route, line: Int?) {
+        guard let found = candidates.first(where: { exists($0.path) }) else {
+            return (route(for: raw, mode: mode, origin: origin), nil)
+        }
+        return (route(for: found, mode: mode, origin: origin), found.line)
+    }
+
+    /// resolvedRoute is `resolvedLink`'s route alone.
     public static func resolvedRoute(for raw: String, candidates: [LinkLocation], mode: LinkOpenMode, origin: ClickOrigin,
                                      exists: (String) -> Bool) -> Route {
-        candidates.first { exists($0.path) }.map { route(for: $0, mode: mode, origin: origin) }
-            ?? route(for: raw, mode: mode, origin: origin)
+        resolvedLink(for: raw, candidates: candidates, mode: mode, origin: origin, exists: exists).route
     }
 
     /// lineSuffix splits a trailing `:line` or `:line:column` off `path`, nil unless the line is 1 or more and a

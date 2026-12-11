@@ -15,7 +15,7 @@ public final class PendingOpenerClicks {
         public let click: UUID
         public let connection: UUID
         public let session: UUID
-        public let candidates: [String]
+        public let candidates: [LinkPolicy.LinkLocation]
         public let rules: [FileOpener]
         let created: Date
         fileprivate var accepted: Date?
@@ -39,7 +39,7 @@ public final class PendingOpenerClicks {
     public func record(raw: String, connection: UUID, session: UUID, rules: [FileOpener]) -> UUID? {
         expire()
         let candidates = LinkPolicy.candidateNames(for: raw)
-        let eligible = rules.filter { rule in candidates.contains { rules.opener(forFile: $0) == rule } }
+        let eligible = rules.filter { rule in candidates.contains { rules.opener(forFile: $0.path) == rule } }
         guard !eligible.isEmpty else { return nil }
         let click = UUID()
         entries[click] = Entry(click: click, connection: connection, session: session, candidates: candidates,
@@ -51,24 +51,24 @@ public final class PendingOpenerClicks {
     public func selectors(for click: UUID) -> [String] {
         guard let entry = entries[click] else { return [] }
         var texts: [String] = []
-        for selector in entry.rules.flatMap(\.selectors) where entry.candidates.contains(where: selector.matches) {
+        for selector in entry.rules.flatMap(\.selectors) where entry.candidates.contains(where: { selector.matches($0.path) }) {
             if !texts.contains(selector.text) { texts.append(selector.text) }
         }
         return texts
     }
 
     /// accept takes the one snapshot a booked click may get: from its own connection and session, within the window,
-    /// for one of its candidate names within its page's cap, and only once. It returns the entry, now in flight, and
-    /// the rule the name picks.
+    /// for one of its candidate names within its page's cap, and only once. It returns the entry, now in flight, the
+    /// rule the name picks and the line the click gave that name.
     public func accept(_ snapshot: PresentationLinkSnapshot, connection: UUID,
-                       session: UUID) -> (entry: Entry, rule: FileOpener)? {
+                       session: UUID) -> (entry: Entry, rule: FileOpener, line: Int?)? {
         expire()
         guard snapshot.isAcceptable, var entry = entries[snapshot.click], !entry.inFlight, entry.connection == connection,
-              entry.session == session, entry.candidates.contains(snapshot.name),
+              entry.session == session, let candidate = entry.candidates.first(where: { $0.path == snapshot.name }),
               let rule = entry.rules.opener(forFile: snapshot.name) else { return nil }
         entry.accepted = now()
         entries[snapshot.click] = entry
-        return (entry, rule)
+        return (entry, rule, candidate.line)
     }
 
     /// retire removes a click for its spawn, a failure or a refusal naming it.

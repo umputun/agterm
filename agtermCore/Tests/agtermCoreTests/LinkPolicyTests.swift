@@ -150,6 +150,15 @@ struct LinkPolicyTests {
         #expect(Self.locations(raw, cwd: "/w").isEmpty)
     }
 
+    @Test(arguments: [("./notes.md:12", ["/w/notes.md"], 12),
+                      ("./a.go:42", ["/w/a.go", "/w/a.go:42"], nil)] as [(String, Set<String>, Int?)])
+    func aClickNamesItsLineUnlessAFileIsSpelledThatWay(_ raw: String, _ files: Set<String>, _ line: Int?) {
+        let resolved = LinkPolicy.resolvedLink(for: raw, candidates: Self.locations(raw, cwd: "/w"), mode: .overlay,
+                                               origin: .pane(Self.session)) { files.contains($0) }
+        #expect(resolved.line == line)
+        #expect(resolved.route.localFile != nil)
+    }
+
     #if os(macOS)
 
     #else

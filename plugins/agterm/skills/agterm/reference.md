@@ -2343,7 +2343,8 @@ Key Mapping). Four verbs, line-based; blank lines and `#` comments ignored:
   a file is ⌘-clicked. Selectors are comma-separated, no spaces: `*.ext` (any case) or an exact file name; a
   file name beats an extension, and a selector named again on a later line moves there with a diagnostic.
   No chord, no `--repeat`, and no `{AGT_…}` token: the shell text runs verbatim under `/bin/sh -c` from
-  HOME, the file in `$AGT_PATH` and the clicked pane's context in the other `$AGT_*` variables.
+  HOME, the file in `$AGT_PATH`, the line a clicked `path:line` names in `$AGT_LINE` (empty when it names none) and
+  the clicked pane's context in the other `$AGT_*` variables.
 
   ```text
   open *.md,*.markdown --error-hud glow-page.sh "$AGT_PATH"

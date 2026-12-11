@@ -176,7 +176,8 @@ public enum ConfigPaths {
         #       image, markdown, HTML or text file), in place of that viewer. Selectors are a
         #       comma-separated list of `*.ext` (any case) and exact file names (`Makefile`); a file
         #       name beats an extension, and a selector repeated on a later line moves to that line.
-        #       The command gets the file as "$AGT_PATH" plus the clicked pane's $AGT_* variables and
+        #       The command gets the file as "$AGT_PATH", the line a clicked `path:line` names as
+        #       "$AGT_LINE" (empty when it names none) and the clicked pane's $AGT_* variables, and
         #       runs from your home folder; in a session attached from another Mac it gets a private
         #       copy of the file. Its text runs exactly as written, with no {AGT_X} expansion, so quote
         #       "$AGT_PATH". Only a path or file:// link the terminal detected runs it: a hyperlink a
@@ -185,6 +186,7 @@ public enum ConfigPaths {
         #
         #           open *.md,*.markdown  /usr/local/bin/mdview "$AGT_PATH"
         #           open *.png,*.jpg  --error-hud  qlmanage -p "$AGT_PATH"
+        #           open *.go,*.tex  code -g "$AGT_PATH:${AGT_LINE:-1}"
         #
         # Built-in actions (raw name → shipped default chord):
         #

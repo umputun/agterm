@@ -36,7 +36,7 @@ public enum TextPage {
         // the bundled highlighter has no matching grammar for these formats
         "dart", "scala", "sc", "groovy", "gradle", "ex", "exs", "erl", "hrl", "hs", "clj", "cljs", "edn", "zig", "nim",
         "jl", "ml", "mli", "fs", "fsx", "elm", "vue", "svelte", "astro", "sass", "fish", "ps1", "psm1", "bat", "cmd",
-        "cmake", "nix", "tf", "tfvars", "hcl", "proto", "sol", "properties", "s", "asm",
+        "cmake", "nix", "tf", "tfvars", "hcl", "proto", "sol", "properties", "s", "asm", "tex",
     ]
     private static let basenameLanguages: [String: String] = [
         "Makefile": "makefile", "GNUmakefile": "makefile",
