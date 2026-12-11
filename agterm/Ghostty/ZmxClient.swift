@@ -89,6 +89,10 @@ final class ZmxClient {
 
     @discardableResult
     func reap(knownPaneIdentities: Set<UUID>?, launchDecision: RestoreLaunchDecision) -> ReapOutcome {
+        guard launchDecision.modeKnown else {
+            Self.logger.error("skipping zmx reap because settings.json could not be read or names an unknown restore mode")
+            return ReapOutcome(runningNames: nil, killedAll: true)
+        }
         let requestedMode = launchDecision.requested
         if requestedMode == .live, knownPaneIdentities == nil {
             Self.logger.error("skipping live zmx reap because the persisted pane inventory is incomplete")

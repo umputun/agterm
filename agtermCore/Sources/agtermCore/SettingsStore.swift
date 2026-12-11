@@ -19,11 +19,30 @@ public struct SettingsStore {
     /// corrupt JSON) so a fresh install opens on the agterm theme rather than ghostty's built-in. An
     /// existing file decodes as-is — an absent `theme` key stays nil = ghostty built-in, so an existing
     /// user is never silently re-themed.
-    public func load() -> AppSettings {
-        guard let data = try? Data(contentsOf: fileURL) else { return Self.seededDefault }
-        guard var settings = try? JSONDecoder().decode(AppSettings.self, from: data) else { return Self.seededDefault }
+    public func load() -> AppSettings { loadChecked().settings }
+
+    /// loadChecked loads like `load()`. `restoreModeKnown` is false when the file exists but can't be read or
+    /// decoded, or names a mode this build does not know. A missing file or key still has a known mode.
+    public func loadChecked() -> (settings: AppSettings, restoreModeKnown: Bool) {
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            return (Self.seededDefault, true)
+        } catch {
+            return (Self.seededDefault, false)
+        }
+        guard var settings = try? JSONDecoder().decode(AppSettings.self, from: data) else {
+            return (Self.seededDefault, false)
+        }
         settings.migrateRestoreMode()
-        return settings
+        // `RestoreMode` decodes an unknown value to `none`, so only the raw string tells the two apart
+        let rawMode = try? JSONDecoder().decode(RawRestoreMode.self, from: data).restoreMode
+        return (settings, rawMode.map { RestoreMode(rawValue: $0) != nil } ?? true)
+    }
+
+    private struct RawRestoreMode: Decodable {
+        let restoreMode: String?
     }
 
     /// The defaults a fresh install starts from: `AppSettings()` with the app's default theme seeded.
