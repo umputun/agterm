@@ -174,7 +174,6 @@ session drag are out of scope.
   the flag alone does not exclude the header from the window server's title-bar drag region (#856).
   Double-click reads live `AppleActionOnDoubleClick`: Zoom/Fill zooms, Minimize miniaturizes,
   Do Nothing does nothing, and an absent key defaults to Zoom.
-  `AGTERM_UITEST_DOUBLECLICK_ACTION` overrides via environment because launch arguments hit FB11763863.
   Decorative titlebar regions disable hit testing; buttons remain above them.
 - `window.fullscreen` uses `toggleFullScreen`, a distinct native Space. GUI surfaces are the palette,
   `BuiltinAction.toggleFullscreen` with Ctrl-Command-F through the key monitor, AppKit's own injected
@@ -279,8 +278,10 @@ session drag are out of scope.
   owns the contract.
 - Live-session reap follows the requested restore mode. A requested-live launch preserves claimed daemons
   when eligibility falls back to fresh shells; a deliberate Fresh shells or Re-run commands launch reaps
-  every detached app daemon in the state directory. Semantic deletion kills the named daemon, while app and
-  reopenable-window close only end attach clients. Keep reap, semantic kill, and leader refresh synchronous:
+  every detached app daemon in the state directory. A launch whose settings cannot be read or decoded, or
+  name an unknown mode, skips the reap (`RestoreLaunchDecision.modeKnown`).
+  Semantic deletion kills the named daemon, while app and reopenable-window close only end attach clients.
+  Keep reap, semantic kill, and leader refresh synchronous:
   launch ordering, termination finalization, and same-call tree foreground depend on their completion.
 - Live fallback capture and replay are paired across two boundaries. Clean-exit capture reads each zmx-backed
   pane from the kernel under the exit deadline, never from `zmx list`. A restored factory consumes the pending argv only

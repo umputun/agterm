@@ -838,7 +838,7 @@ final class ControlServer {
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
-            return setDebugAppearance(args: request.args)
+            return debugAppearance()
         case .pickOpen, .pickResult, .pickCancel:
             preconditionFailure("pick command returned nil from ControlDispatcher")
         case .askOpen, .askAgent, .askResult, .askCancel:
@@ -850,33 +850,13 @@ final class ControlServer {
         }
     }
 
-    /// UI-TEST-ONLY seam: forces the app-level appearance so an XCUITest can simulate a macOS light/dark flip
-    /// deterministically (XCUITest has no API for it). `NSApp.appearance` moves `effectiveAppearance`, and
-    /// this arm ALSO posts `.agtermSystemAppearanceChanged` so the REAL flip path (scheme sync → debounced
-    /// zoom-preserving reload) runs end to end without waiting on KVO, which production relies on for a
-    /// genuine system flip. Refused outside an XCUITest launch, and EXEMPT from the four-point keep-in-sync
-    /// as test scaffolding — no `agtermctl` subcommand, absent from the catalog/skill. A set echoes the
-    /// effective side in `result.text`; the BARE form reads `SettingsModel.lastAppliedIsDark`, which a test
-    /// polls to prove the flip drove the reload — a suppressed flip leaves it on the old side.
-    private func setDebugAppearance(args: ControlArgs?) -> ControlResponse {
+    /// UI-TEST-ONLY seam: reads the appearance side the last config feed applied, refused outside an XCUITest
+    /// launch and EXEMPT from the four-point keep-in-sync.
+    private func debugAppearance() -> ControlResponse {
         guard ContentView.isUITestLaunch else {
             return ControlResponse(ok: false, error: "debug.appearance is a UI-test-only seam")
         }
-        guard args?.name != nil else {
-            return ControlResponse(ok: true, result: ControlResult(
-                text: settingsModel.lastAppliedIsDark ? "dark" : "light"))
-        }
-        guard let side = trimmed(args?.name), side == "light" || side == "dark" else {
-            return ControlResponse(ok: false, error: "debug.appearance requires light|dark")
-        }
-        // take the validated `side`, never re-read `currentIsDark()` — `effectiveAppearance` may not have
-        // settled right after the set (the production `SystemAppearanceObserver`'s never-re-read rule).
-        let isDark = side == "dark"
-        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-        // drive the flip pipeline directly (a duplicate KVO post, if any, is same-side-suppressed).
-        NotificationCenter.default.post(name: .agtermSystemAppearanceChanged, object: nil,
-                                        userInfo: ["isDark": isDark])
-        return ControlResponse(ok: true, result: ControlResult(text: isDark ? "dark" : "light"))
+        return ControlResponse(ok: true, result: ControlResult(text: settingsModel.lastAppliedIsDark ? "dark" : "light"))
     }
 
     /// Project a window's workspace tree into the wire `ControlTree`, marking the active session and the

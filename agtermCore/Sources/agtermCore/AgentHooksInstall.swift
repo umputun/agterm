@@ -30,8 +30,6 @@ public enum AgentHooksInstall {
     /// extension, preserving a user-authored integration.
     public static let piExtensionMarker = "// agterm-pi-status-extension"
 
-    /// The bundled v1 plugin's path relative to the agent-status package.
-    public static let opencodePluginRelativePath = OpenCode.relativePath(version: .v1)
     /// Ownership sentinel identifying an agterm-managed OpenCode v1 plugin.
     public static let opencodePluginMarker = OpenCode.marker(version: .v1)
 

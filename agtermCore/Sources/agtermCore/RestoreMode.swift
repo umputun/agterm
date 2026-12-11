@@ -19,10 +19,10 @@ public enum RestoreMode: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    public func launchDecision(liveUnavailableReason: String?) -> RestoreLaunchDecision {
+    public func launchDecision(liveUnavailableReason: String?, modeKnown: Bool = true) -> RestoreLaunchDecision {
         let active: RestoreMode = self == .live && liveUnavailableReason != nil ? .none : self
         return RestoreLaunchDecision(requested: self, active: active,
-                                     liveUnavailableReason: liveUnavailableReason)
+                                     liveUnavailableReason: liveUnavailableReason, modeKnown: modeKnown)
     }
 }
 
@@ -30,10 +30,14 @@ public struct RestoreLaunchDecision: Equatable, Sendable {
     public let requested: RestoreMode
     public let active: RestoreMode
     public let liveUnavailableReason: String?
+    /// modeKnown is false when `requested` stands in for a mode the settings file could not give, so nothing
+    /// may be ended on its account.
+    public let modeKnown: Bool
 
-    public init(requested: RestoreMode, active: RestoreMode, liveUnavailableReason: String?) {
+    public init(requested: RestoreMode, active: RestoreMode, liveUnavailableReason: String?, modeKnown: Bool = true) {
         self.requested = requested
         self.active = active
         self.liveUnavailableReason = liveUnavailableReason
+        self.modeKnown = modeKnown
     }
 }

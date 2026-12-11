@@ -74,6 +74,18 @@ final class ZmxClientTests: XCTestCase {
         XCTAssertEqual(calls, 0)
     }
 
+    func testUnknownRestoreModeSkipsEveryProcessInvocation() {
+        var calls = 0
+        let client = ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir") { _ in
+            calls += 1
+            return ""
+        }
+
+        client.reap(knownPaneIdentities: [],
+                    launchDecision: RestoreMode.none.launchDecision(liveUnavailableReason: nil, modeKnown: false))
+        XCTAssertEqual(calls, 0)
+    }
+
     func testRequestedLiveFallbackPreservesClaimedDaemons() {
         let known = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
         var invocations: [[String]] = []

@@ -172,12 +172,13 @@ final class GhosttyApp {
 
     private init() {
         let resolvedResources = Self.resolveResources()
-        let initialSettings = Self.settingsStore().load()
+        let (initialSettings, restoreModeKnown) = Self.settingsStore().loadChecked()
         let configInputs = Self.resolveConfigInputs(settings: initialSettings)
         let command = Self.resolveCommand(configInputs)
         let commandShell = command.flatMap(ZmxSupport.commandShell(fromCommand:))
         let restoreDecision = initialSettings.effectiveRestoreMode.launchDecision(
-            liveUnavailableReason: ZmxLaunch.liveUnavailableReason(commandShell: commandShell))
+            liveUnavailableReason: ZmxLaunch.liveUnavailableReason(commandShell: commandShell),
+            modeKnown: restoreModeKnown)
         restoreLaunchDecision = restoreDecision
         liveCommandShell = commandShell
         commandProgram = command.flatMap(ZmxSupport.commandProgram(fromCommand:))
@@ -820,7 +821,7 @@ extension Notification.Name {
     /// then re-resolves the active side of a `theme = light:,dark:` pair and rewrites+reloads the config — the
     /// pinned libghostty doesn't switch the dual conditional at runtime, so agterm drives the swap. KVO
     /// delivers the settled value across sleep/wake, unlike per-view `viewDidChangeEffectiveAppearance`, which
-    /// wedges. Also posted by the `debug.appearance` UI-test seam. System→settings, vs settings→chrome above.
+    /// wedges. System→settings, vs settings→chrome above.
     static let agtermSystemAppearanceChanged = Notification.Name("agterm.systemAppearanceChanged")
 
     /// Posted by `SystemAccessibilityObserver` on a macOS accessibility display-option change. AppKit consumers

@@ -31,8 +31,6 @@ final class TerminalCanvas: UIView {
         }
     }
     var cell: CGSize { face.cell }
-    /// rowBuilds counts the rows built from cells since the canvas was made, the measure of the row cache.
-    private(set) var rowBuilds = 0
     private var rows: [Row] = []
     private var face: Face
 
@@ -111,7 +109,6 @@ final class TerminalCanvas: UIView {
             let colors = (frame.foreground, frame.background)
             if y < rows.count, rows[y].cells == cells, rows[y].colors == colors { continue }
             let row = build(cells, colors: colors)
-            rowBuilds += 1
             if y < rows.count { rows[y] = row } else { rows.append(row) }
         }
     }

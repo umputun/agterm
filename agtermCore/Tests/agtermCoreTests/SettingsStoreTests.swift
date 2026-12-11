@@ -33,4 +33,24 @@ final class SettingsStoreTests {
         #expect(settings.restoreMode == expected)
         #expect(settings.restoreRunningCommand == nil)
     }
+
+    // a broken settings file read as a chosen `none`, and the launch reap ended every detached Live shell
+    @Test(arguments: [
+        (#"{}"#, true),
+        (#"{"restoreRunningCommand":true}"#, true),
+        (#"{"restoreMode":"none"}"#, true),
+        (#"{"restoreMode":"Live"}"#, false),
+        (#"{"restoreMode":"live",}x"#, false),
+    ])
+    func loadCheckedTellsAChosenModeFromABrokenFile(json: String, known: Bool) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: fileURL)
+        #expect(store.loadChecked().restoreModeKnown == known)
+    }
+
+    @Test func loadCheckedTellsAMissingFileFromAnUnreadableOne() throws {
+        #expect(store.loadChecked().restoreModeKnown)
+        try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
+        #expect(!store.loadChecked().restoreModeKnown)
+    }
 }

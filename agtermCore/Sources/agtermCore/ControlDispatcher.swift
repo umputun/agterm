@@ -92,7 +92,7 @@ public struct ControlDispatcher {
         case .dashboard:
             return dispatchDashboard(request)
         case .debugAppearance:
-            // UI-test-only seam handled app-side in `ControlServer` (needs AppKit + `ContentView.isUITestLaunch`).
+            // UI-test-only seam handled app-side in `ControlServer` (needs `ContentView.isUITestLaunch`).
             return nil
         case .pickOpen, .pickResult, .pickCancel:
             return dispatchPickCommand(request)

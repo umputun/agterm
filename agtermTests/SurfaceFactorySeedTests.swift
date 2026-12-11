@@ -102,13 +102,28 @@ final class SurfaceFactorySeedTests: XCTestCase {
                                      actions: AppActions(library: library))
     }
 
+    private let liveDecision = RestoreMode.live.launchDecision(liveUnavailableReason: nil)
+
+    func testABrokenSettingsLaunchKeepsASavedLiveScratch() throws {
+        let session = try liveSession()
+        let saved = UUID()
+        store.recordLiveScratch(session.id, identity: saved)
+
+        let view = agtermApp.makeScratchSurface(
+            for: session, store: store, env: [:], suppressAutoFocus: true, actions: AppActions(library: library),
+            decision: RestoreMode.none.launchDecision(liveUnavailableReason: nil, modeKnown: false))
+
+        XCTAssertFalse(view.backedByZmx)
+        XCTAssertEqual(session.localScratchIdentity, saved)
+    }
+
     func testALiveScratchAttachesItsSavedDaemon() throws {
         let session = try liveSession()
         let saved = UUID()
         store.recordLiveScratch(session.id, identity: saved)
 
         let live = try XCTUnwrap(agtermApp.liveScratch(for: session, store: store, env: [:], command: nil,
-                                                       requested: .live, active: .live))
+                                                       decision: liveDecision))
 
         XCTAssertEqual(live.identity, saved)
         XCTAssertEqual(live.environment["AGTERM_PANE_ID"], saved.uuidString)
@@ -124,7 +139,7 @@ final class SurfaceFactorySeedTests: XCTestCase {
         defer { ZmxLeadBook.shared.forget(pane: identity) }
 
         let view = agtermApp.makeScratchSurface(for: session, store: store, env: [:], suppressAutoFocus: true,
-                                                actions: AppActions(library: library), requested: .live, active: .live)
+                                                actions: AppActions(library: library), decision: liveDecision)
 
         XCTAssertEqual(view.env[ZmxLeadAttachment.reclaimVariable], "n1")
         XCTAssertEqual(ZmxLeadBook.shared.states[identity]?.attachment.reclaim, "n1")
@@ -134,7 +149,7 @@ final class SurfaceFactorySeedTests: XCTestCase {
     func testAnExitedLiveScratchStartsANewDaemonOnTheNextShow() throws {
         let session = try liveSession()
         let first = agtermApp.makeScratchSurface(for: session, store: store, env: [:], suppressAutoFocus: true,
-                                                 actions: AppActions(library: library), requested: .live, active: .live)
+                                                 actions: AppActions(library: library), decision: liveDecision)
         let old = try XCTUnwrap(session.scratchDaemon?.identity)
         defer { ZmxLeadBook.shared.forget(pane: old) }
         session.scratchSurface = first
@@ -146,7 +161,7 @@ final class SurfaceFactorySeedTests: XCTestCase {
         XCTAssertNil(session.scratchDaemon)
         XCTAssertNil(ZmxLeadBook.shared.states[old])
         let next = agtermApp.makeScratchSurface(for: session, store: store, env: [:], suppressAutoFocus: true,
-                                                actions: AppActions(library: library), requested: .live, active: .live)
+                                                actions: AppActions(library: library), decision: liveDecision)
         let fresh = try XCTUnwrap(session.scratchDaemon?.identity)
         defer { ZmxLeadBook.shared.forget(pane: fresh) }
         XCTAssertNotEqual(fresh, old)

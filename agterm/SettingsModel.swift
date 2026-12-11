@@ -99,7 +99,7 @@ final class SettingsModel {
     /// The appearance side the last config feed applied, suppressing same-side reloads (KVO `[.initial]` at
     /// launch, plus coalesced bursts). Starts `false` because a host-loaded config always resolves LIGHT: a
     /// light launch skips the seeding reload, a dark launch takes exactly one (re-siding the chrome colors
-    /// via the CONFIG_CHANGE clone). Read outside only by the UI-test `debug.appearance` probe (bare form).
+    /// via the CONFIG_CHANGE clone). Read outside only by the UI-test `debug.appearance` probe.
     private(set) var lastAppliedIsDark = false
 
     /// appearanceChanged records a macOS appearance flip in libghostty with any theme, for its color
