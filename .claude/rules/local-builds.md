@@ -84,6 +84,12 @@ paths:
   and `-allowProvisioningUpdates`, export with method `release-testing`, `-allowProvisioningUpdates` and
   `-allowProvisioningDeviceRegistration`, then `xcrun devicectl device install app`.
   It covers push alerts too: the relay enrolls ad-hoc builds (category 5, `push-relay/src/index.js`).
+  Pass `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` on the archive so `devicectl device info apps` shows
+  which build the phone runs.
+  When the command-line export fails with `No Accounts` (DVTDeveloperAccountManager logs `missing Xcode-Username`)
+  while Xcode ▸ Settings ▸ Accounts shows the team, `open -a Xcode <archive>` and Eugene exports it from
+  Organizer ▸ Distribute App ▸ Release Testing; install that .ipa.
+  The archive's own .app is development-signed (`aps-environment` development), which the push relay rejects.
   An "Unable to Verify App" that a retry does not clear was once a stuck Secure Enclave attestation,
   fixed by restarting the phone.
 - A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
