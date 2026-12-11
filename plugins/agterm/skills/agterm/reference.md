@@ -1290,15 +1290,16 @@ error keeps those names for compatibility.
   `data-agterm-into="<selector>"` shows `result.text`, else the result's JSON, or the error, as text. A
   `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
   result or rejects with the error. What the page leaves out comes from where it sits NOW: a session
-  command that accepts a default target gets the page's session. An explicit target suppresses window
-  defaults for session commands. `session.close.checked` needs a local page and explicit full UUIDs in
-  `target` and `args.window`. Pass the companion UUIDs in `args.expectCompanions`, or `[]` for none.
-  For requests without an address, the bridge gives `session.overlay.close|reload|resize|navigate|submit`
-  the page's pane and sets the target of window commands that take a window. Other commands get `--window`
-  except the app-global `hooks.*`,
-  `browser.*`, `recent list` and `recent clear`, which get none. An explicit target, `active`, window or
+  command (every `session.*` name except `new`, `remote.new`, `go`, `undo`, `close.checked`,
+  `overlay.job.run` and `overlay.page.serve`, plus `notify`, `font.*`, `keymap.run` and a non-GUI
+  `ask.open` or `ask.agent`) gets the page's session, and a `session.overlay.*` command other than `open`,
+  `result`, `copy` and `text` also gets its pane; a `window.*` command that takes a window gets it as
+  target; anything else gets `--window`, except the app-global `hooks.*`, `browser.*`, `recent list`,
+  `recent clear` and `update.check`, which get none. An explicit target, `active`, window or
   batch is used as given, and `zmx.attach`, `dashboard` and `recent open` keep their ids and still land in
-  the page's window. A page's `reload` defaults to `--current`. `sidebar` and `sidebar.mode` act on the
+  the page's window. `session.close.checked` needs a local page and explicit full UUIDs in `target` and
+  `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
+  defaults to `--current`. `sidebar` and `sidebar.mode` act on the
   frontmost window. Refused from a page: `zmx.present`, `zmx.reset`, `session.overlay.job.run`,
   `session.overlay.page.serve`, `session.companion.page.attach`, and any
   request from a frame. Escape outside text you put in a page: it can run commands.

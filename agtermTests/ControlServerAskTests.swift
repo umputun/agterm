@@ -148,6 +148,7 @@ final class ControlServerAskTests: XCTestCase {
     }
 
     func testOnlyAnAttachedMacReportingThePaneInViewSilencesThePhone() throws {
+        server.attachPresentationHub()
         let store = try XCTUnwrap(library.activeStore)
         let workspace = store.addWorkspace(name: "push").id
         let watched = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
@@ -161,8 +162,6 @@ final class ControlServerAskTests: XCTestCase {
         try book.set("reg_1", for: try PhoneKey.parse(key), phones: phones)
         let sent = SentAlerts()
         server.macActivity = { MacActivity(displayAsleep: false, screenLocked: true, idleSeconds: 0) }
-        server.phonePaired = { true }
-        server.originLiveActive = { true }
         let push = server.wired(PhonePush(book: book, phones: phones, hostName: "studio", send: { sent.add($0) }))
         let wiredQuiet = push.paneQuiet
         var judged = 0
@@ -171,8 +170,8 @@ final class ControlServerAskTests: XCTestCase {
             judged += 1
             return quiet
         }
-        server.phonePush = push
-        server.attachPresentationHub()
+        store.phonePush = push
+        store.mayHoldQuestion = { _, _ in true }
         let hello = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
         var viewers: [PresentationHub.SubscriberID] = []
         for session in [watched, idle] {
@@ -189,7 +188,6 @@ final class ControlServerAskTests: XCTestCase {
 
         store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: watched.id)
         store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: idle.id)
-        server.refreshWindowCache()
 
         waitUntil("both panes were judged") { judged == 2 }
         waitUntil("one alert sent") { !sent.alerts.isEmpty }

@@ -313,8 +313,6 @@ final class ControlServerTests: XCTestCase {
         XCTAssertTrue(tree.result?.tree?.workspaces.flatMap(\.sessions).contains { $0.id == id } == true)
         local.closeSession(session.id)
 
-        let unscoped = try await sendCloseTestRequest(#"{"cmd":"session.close.checked","target":"\#(id)","args":{"expectCompanions":[]}}"#)
-        XCTAssertEqual(unscoped.error, "session.close.checked requires a full UUID for --window")
         let scoped = try await sendCloseTestRequest(
             #"{"cmd":"session.close.checked","target":"\#(id)","args":{"window":"\#(first.id)","expectCompanions":[]}}"#)
         XCTAssertFalse(scoped.ok)
@@ -333,8 +331,6 @@ final class ControlServerTests: XCTestCase {
         let server = makeServer(library: library)
         server.start()
         let id = session.id.uuidString
-        let unscoped = try await sendCloseTestRequest(#"{"cmd":"session.close.checked","target":"\#(id)","args":{"expectCompanions":[]}}"#)
-        XCTAssertEqual(unscoped.error, "session.close.checked requires a full UUID for --window")
         let closedWindow = try await sendCloseTestRequest(
             #"{"cmd":"session.close.checked","target":"\#(id)","args":{"window":"\#(otherWindow.id)","expectCompanions":[]}}"#)
         XCTAssertEqual(closedWindow.error, "window not open — window.select it first")

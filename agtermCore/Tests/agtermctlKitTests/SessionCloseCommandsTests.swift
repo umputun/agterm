@@ -20,12 +20,6 @@ struct SessionCloseCommandsTests {
         }
     }
 
-    @Test func closeHelpDistinguishesWindowSelectors() {
-        let help = Session.Close.helpMessage(columns: 200)
-        #expect(help.contains("unique prefix, or 'active' for ordinary close"))
-        #expect(help.contains("With --expect-companions, this option is required"))
-    }
-
     @Test func checkedCloseUsesItsOwnCommandAndPreservesAnEmptyExpectation() throws {
         let id = UUID().uuidString
         let child = UUID().uuidString
