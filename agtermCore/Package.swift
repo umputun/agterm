@@ -36,7 +36,10 @@ let package = Package(
             name: "agterm-server",
             dependencies: ["AgtermServerKit", "agtermCore", .product(name: "ArgumentParser", package: "swift-argument-parser")]
         ),
-        .testTarget(name: "AgtermServerTests", dependencies: ["AgtermServerKit", "agterm-server"]),
+        .testTarget(
+            name: "AgtermServerTests",
+            dependencies: ["AgtermServerKit", "agterm-server", "agtermctlKit", .product(name: "ArgumentParser", package: "swift-argument-parser")]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

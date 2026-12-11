@@ -36,18 +36,37 @@ struct AgentHooksFilesTests {
         #expect(!outcome.claudeText.contains("\n"))
     }
 
-    @Test func secondInstallChangesNothing() throws {
+    @Test func installKeepsWhatTheUserHadAndASecondChangesNothing() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
-        try FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+        for agent in [".pi/agent", ".copilot", ".gemini/config"] {
+            try FileManager.default.createDirectory(at: home.appendingPathComponent(agent), withIntermediateDirectories: true)
+        }
+        let own = [".zshrc": "export EDITOR=vim", ".claude/settings.json": #"{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine.sh"}]}]}}"#,
+                   ".codex/config.toml": #"model = "mine.sh""#]
+        for (name, text) in own {
+            let file = home.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
         _ = try files.install()
-        let before = try [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml"].map { try read(home, $0) }
+        #expect(try read(home, ".zshrc").contains("export EDITOR=vim"))
+        #expect(try read(home, ".claude/settings.json").contains("mine.sh"))
+        #expect(try read(home, ".codex/config.toml").contains(#"model = "mine.sh""#))
+        let written = [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml", ".gemini/config/hooks.json",
+                       ".copilot/hooks/\(AgentHooksInstall.Copilot.fileName)", ".pi/agent/extensions/\(AgentHooksInstall.piExtensionName)"]
+        let before = try written.map { try read(home, $0) }
 
         let outcome = try files.install()
 
         #expect(outcome.codex == .alreadyConfigured)
-        #expect(try [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml"].map { try read(home, $0) } == before)
+        #expect(!outcome.isWarning)
+        #expect(try written.map { try read(home, $0) } == before)
+
+        try "mine".write(to: home.appendingPathComponent(written[6]), atomically: true, encoding: .utf8)
+        #expect(try files.install().pi == .userOwned)
+        #expect(try read(home, written[6]) == "mine")
     }
 
     @Test func appendingKeepsShellRCMode() throws {

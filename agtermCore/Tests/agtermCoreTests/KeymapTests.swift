@@ -45,6 +45,32 @@ struct KeymapTests {
         #expect(diagnostics.count == 1)
     }
 
+    @Test func aFileWithBadLinesKeepsTheGoodOnesAndNamesTheBad() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("keymap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try """
+        global-hotkey ctrl+cmd+space
+        map cmd+shift+e|ctrl+x>e toggle_split
+        map cmd+k no_such_action
+        command "Deploy" cmd+shift+y --error-hud --error-position top-right ./deploy.sh
+        open *.log,*.txt less "$AGT_PATH"
+        nonsense
+        """.write(to: directory.appendingPathComponent("keymap.conf"), atomically: true, encoding: .utf8)
+
+        let (keymap, diagnostics) = KeymapStore(configDirectory: directory).load()
+        let listed = ControlKeymap.project(keymap: keymap, diagnostics: diagnostics, path: "keymap.conf")
+        let read = try JSONDecoder().decode(ControlKeymap.self, from: JSONEncoder().encode(listed))
+
+        #expect(keymap.globalHotkey != nil)
+        let split = try #require(read.actions.first { $0.action == "toggle_split" })
+        #expect(split.chord == "cmd+shift+e")
+        #expect(split.alternates == ["ctrl+x>e"])
+        #expect(read.commands.map(\.name) == ["Deploy"])
+        #expect(read.openers?.count == 1)
+        #expect(read.diagnostics.map(\.line) == [3, 6])
+    }
+
     @Test func hashInsideSingleQuotedShellArgIsKept() {
         let (keymap, diagnostics) = parseKeymap("command \"Commit\" cmd+shift+c git commit -m 'fix #42'")
         #expect(diagnostics.isEmpty)

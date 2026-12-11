@@ -43,6 +43,39 @@ struct ControlDispatcherTests {
         ])
     }
 
+    // a command its handler does not expect ends the app with every terminal in it
+    @Test(arguments: [
+        "{}",
+        #"""
+        {"mode":"?","pane":"?","paneID":"?","to":"?","axis":"?","status":"?","tint":"?","text":"a\u0000b","lines":-1,"limit":-1,
+        "sizePercent":0,"percent":900,"width":-5,"height":-5,"ratio":9,"position":"?","page":"?","run":"?","kinds":["?"],
+        "spinner":"?","context":"a\nb","title":"t","query":"","host":"-x","opacity":9}
+        """#,
+        #"""
+        {"mode":"toggle","pane":"left","to":"next","status":"active","tint":"red","text":"a","lines":5,"sizePercent":50,
+        "width":100,"height":100,"x":1,"y":1,"sidebarWidth":200,"ratio":0.5,"name":"n","title":"t","body":"b","message":"m",
+        "query":"q","host":"box","value":"v","command":"top","workspace":"w","html":"/tmp/a.html","prompt":"p",
+        "items":[{"id":"a","label":"A"}],"identity":"left","context":"c"}
+        """#,
+        #"""
+        {"mode":"on","to":"top","name":"n","input":"line","choices":[{"id":"a","label":"A"}],"title":"t","full":true,"all":true,
+        "buttons":[{"id":"y","label":"Y","hotkey":"y"}],"parent":"p","image":"/tmp/a.png","current":true,"percent":40,
+        "before":"b","close":true}
+        """#,
+        #"""
+        {"pdf":"/tmp/a.pdf","targets":["a","b"],"workspace":"w","kinds":["status"],"run":"8B0B4B57-6E0B-4B7E-9B34-0D2C3B0E9E7A",
+        "after":"1","input":"text","buttons":[{"id":"y","label":"Y"}],"title":"t","mode":"show"}
+        """#
+    ])
+    func everyCommandIsAnsweredWhateverItsArguments(json: String) async throws {
+        let args = try JSONDecoder().decode(ControlArgs.self, from: Data(json.utf8))
+        let dispatcher = ControlDispatcher(actions: MockControlActions(), bus: MessageBus())
+        for command in Command.allCases where command != .debugAppearance {
+            let reply = await dispatcher.dispatch(ControlRequest(cmd: command, target: "session", args: args))
+            #expect(reply != nil, "\(command)")
+        }
+    }
+
     @Test func sessionCloseRoutesBatchTargets() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

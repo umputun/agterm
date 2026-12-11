@@ -28,6 +28,46 @@ struct HudMarkdownTests {
 
     #if canImport(Darwin)
 
+    @Test func aPanelDrawsEveryWordInsideItsBox() throws {
+        let message = """
+            # Deploy *report*
+
+            All **services** are `up`, ~~none~~ failed; see [the dashboard](https://example.com/d).
+
+            1. first step that is much longer than the panel is wide
+               - nested
+            2. 日本語の長い行は幅が二倍になるので折り返しが必要です
+
+            > quoted
+
+            ---
+
+            | host | load |
+            |------|------|
+            | web1 | 0.5  |
+
+            ```
+            make    test
+            ```
+            """
+        let spec = HudSpec(message: message, detail: "a dim detail", spinner: .allCases.first, markdown: true)
+        let grid = (columns: 34, rows: 40)
+        let body = HudLayout.renderedBody(for: spec, grid: grid, ownerPid: 1).split(separator: "\n", omittingEmptySubsequences: false)
+        let shown = body.dropFirst().map { TerminalText.strippingEscapes(String($0)) }
+
+        #expect(shown.allSatisfy { HudMarkdown.width([HudMarkdown.Run(text: $0, style: [])]) <= grid.columns })
+        let text = shown.joined(separator: " ")
+        for word in ["Deploy", "report", "services", "up", "none", "dashboard", "first", "longer", "wide", "nested", "quoted",
+                     "host", "load", "web1", "0.5", "make    test", "dim"] {
+            #expect(text.contains(word))
+        }
+        let unwrapped = shown.map { $0.trimmingCharacters(in: .whitespaces) }.joined()
+        #expect(unwrapped.contains("日本語の長い行は幅が二倍になるので折り返しが必要です"))
+
+        let short = HudLayout.renderedBody(for: spec, grid: (columns: 34, rows: 8), ownerPid: 1)
+        #expect(short.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().dropLast().count <= 8)
+    }
+
     @Test func decodedControlCharactersAreNeutralized() {
         #expect(plain("x &#27;[31m y") == ["x \u{FFFD}[31m y"])
         #expect(plain("a&#10;b") == ["a\u{FFFD}b"])

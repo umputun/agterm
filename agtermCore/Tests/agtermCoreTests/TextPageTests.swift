@@ -23,4 +23,27 @@ struct TextPageTests {
 
         #expect(html.contains(#"<div id="agterm-text" hidden data-revision="4" data-query="&quot;&gt;&lt;x&gt;" data-current="2">"#))
     }
+
+    @Test func aPatchListsEachOfItsFilesWhereItStarts() {
+        let patch = """
+            diff --git "a/caf\\303\\251 old.txt" "b/caf\\303\\251.txt"
+            similarity index 90%
+            rename from "caf\\303\\251 old.txt"
+            rename to "caf\\303\\251.txt"
+            diff --git a/logo.png b/logo.png
+            Binary files a/logo.png and b/logo.png differ
+            diff --git a/gone.sql b/gone.sql
+            --- a/gone.sql
+            +++ /dev/null
+            @@ -1,2 +0,0 @@
+            --- a comment in the file
+            -select 1;
+            --- plain.txt\t2026-01-01
+            +++ plain.txt\t2026-01-02
+            @@ -1 +1 @@
+            -a
+            +b
+            """
+        #expect(TextPage.diffSections(in: patch).map { "\($0.line) \($0.path)" } == ["0 café.txt", "4 logo.png", "6 gone.sql", "12 plain.txt"])
+    }
 }

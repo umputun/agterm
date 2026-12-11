@@ -60,19 +60,6 @@ struct ServerActionsSessionsTests {
         #expect(!FileManager.default.fileExists(atPath: record))
     }
 
-    @Test func closingASessionEndsEveryDaemonOfItsGroup() async throws {
-        let session = try harness.session(newSession())
-        _ = harness.actions.splitSession(session.id.uuidString, window: nil, mode: "on")
-        let companion = try harness.session(await harness.actions.createCompanion(session.id.uuidString,
-                                                                                 options: CompanionOptions(), window: nil))
-        let names = Set([session.paneIdentity, session.splitPaneIdentity!, companion.paneIdentity].map(ZmxSupport.daemonName(for:)))
-
-        let reply = harness.actions.closeSession(session.id.uuidString, window: nil)
-
-        #expect(reply.result?.closed.map(Set.init) == Set([session.id.uuidString, companion.id.uuidString]))
-        #expect(Set(harness.runner.kills) == names)
-    }
-
     @Test func typeTheDaemonDoesNotConfirmIsAnErrorAndIsNotRetried() async throws {
         let session = try harness.session(newSession())
         harness.runner.typeFails = true
@@ -82,18 +69,5 @@ struct ServerActionsSessionsTests {
 
         #expect(reply == ControlResponse(ok: false, error: "could not confirm that the pane's zmx daemon queued the input; do not retry automatically"))
         #expect(harness.runner.typed.map(\.bytes) == [Array("ls".utf8)])
-    }
-
-    @Test func typeByPaneIDFindsTheSplit() async throws {
-        let session = try harness.session(newSession())
-        _ = harness.actions.splitSession(session.id.uuidString, window: nil, mode: "on")
-        let split = try #require(session.splitPaneIdentity)
-
-        let reply = await harness.actions.typeSession(session.id.uuidString, window: nil,
-                                                      options: ControlSessionTypeOptions(text: "x", select: false, pane: nil,
-                                                                                         paneID: split.uuidString))
-
-        #expect(reply.result?.pane == "right")
-        #expect(harness.runner.typed.first?.name == ZmxSupport.daemonName(for: split))
     }
 }

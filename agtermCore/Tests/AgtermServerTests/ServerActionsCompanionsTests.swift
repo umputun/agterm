@@ -32,6 +32,36 @@ struct ServerActionsCompanionsTests {
         return viewer
     }
 
+    @Test func aDuplicateRunsBothPanesUnderItsOwnIdsAndACopyThatCannotStartLeavesNoRow() async throws {
+        let source = try newSession(split: true)
+        let split = try #require(source.splitPaneIdentity)
+        harness.runner.records = [source.paneIdentity, split].enumerated().map { index, identity in
+            ZmxSessionRecord(name: ZmxSupport.daemonName(for: identity), clients: 1, leaderPID: Int32(100 + index))
+        }
+        let root = harness.scratch.root
+        let argv = ["/usr/bin/env", "AGTERM_SESSION_ID=\(source.id.uuidString)", "top"]
+        harness.actions.replayObservation = { _, _ in
+            RestartReplay.Observation(foreground: CommandRestore.paneForeground(argv: argv, extra: "zsh"), isDaemonLeader: false,
+                                      workingDirectory: root, executablePath: nil, searchPath: nil)
+        }
+
+        let copy = try harness.session(await harness.actions.duplicateAsCompanion(source.id.uuidString, window: nil, select: false))
+
+        #expect(copy.parentID == source.id)
+        let panes = [copy.paneIdentity, try #require(copy.splitPaneIdentity)]
+        #expect(Set(panes).isDisjoint(with: [source.paneIdentity, split]))
+        #expect(harness.runner.launches.suffix(2).map(\.name) == panes.map(ZmxSupport.daemonName(for:)))
+        for launch in harness.runner.launches.suffix(2) {
+            #expect(launch.argv.last?.contains("AGTERM_SESSION_ID=\(copy.id.uuidString)") == true)
+        }
+
+        harness.runner.failure = "zmx is gone"
+        let before = harness.store.workspaces.flatMap(\.sessions).map(\.id)
+        let refused = await harness.actions.duplicateAsCompanion(source.id.uuidString, window: nil, select: false)
+        #expect(!refused.ok)
+        #expect(harness.store.workspaces.flatMap(\.sessions).map(\.id) == before)
+    }
+
     @Test func aConvertWhoseParentCannotStartRegroupsAndEndsNothingItHeld() async throws {
         let session = try newSession()
         let companion = try harness.session(await harness.actions.createCompanion(session.id.uuidString, options: CompanionOptions(),

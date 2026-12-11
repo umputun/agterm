@@ -14,11 +14,6 @@ struct CommandsTests {
         return try command.makeRequest()
     }
 
-    @Test func sessionCloseMultipleTargets() throws {
-        let expected = ControlRequest(cmd: .sessionClose, target: "a", args: ControlArgs(targets: ["a", "b"]))
-        #expect(try request(["session", "close", "--target", "a", "--target", "b"]) == expected)
-    }
-
     @Test func sessionTypeWithPane() throws {
         let expected = ControlRequest(cmd: .sessionType, target: "s1",
                                       args: ControlArgs(text: "ls\n", select: false, pane: "right"))

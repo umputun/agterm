@@ -9,19 +9,6 @@ struct ServerActionsWorkspacesTests {
 
     init() throws { harness = try ServerHarness() }
 
-    @Test func deletingAWorkspaceEndsItsSessionsDaemons() throws {
-        let workspace = try #require(harness.actions.createWorkspace(window: nil, name: "doomed", collapsed: false).result?.id)
-        let reply = harness.actions.createSession(ControlSessionCreateOptions(window: nil, cwd: nil, workspace: workspace,
-                                                                              workspaceName: nil, createWorkspace: nil, command: nil,
-                                                                              wait: nil, name: nil, after: nil, before: nil,
-                                                                              noSelect: false))
-        let session = try harness.session(reply)
-
-        #expect(harness.actions.deleteWorkspace(workspace, window: nil).ok)
-
-        #expect(harness.runner.kills == [ZmxSupport.daemonName(for: session.paneIdentity)])
-    }
-
     private func rootTargets() throws -> [String] {
         let root = try #require(harness.store.rootWorkspace)
         let session = try #require(harness.store.addSession(toWorkspace: root.id, cwd: "/top"))
