@@ -319,7 +319,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # a job of its own would be a sixth macOS job in a full run, past the five a free account runs at once
       - name: Install swiftlint
         run: brew install swiftlint
       - name: swiftlint (strict)
@@ -489,8 +488,7 @@ jobs:
             diff <(echo "$expected") <(echo "$adhoc") >&2 || true
             exit 1
           fi
-      # the iOS app rides this job, which already has zig and xcodegen: a job of its own would be a sixth
-      # macOS job in a full run
+      # the iOS app rides this job, which already has zig and xcodegen
       - name: Cache ghostty-vt for iOS
         if: needs.changes.outputs.ios == 'true'
         uses: actions/cache@v6

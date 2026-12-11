@@ -8,8 +8,7 @@ private final class DraftCollector {
 }
 
 /// The `tree` projection of the agent-status change time, and the pane-precedence rule over a blocked
-/// status. The stamping itself is covered by `AppStoreTests`' `setAgentIndicator` cases; these cover what
-/// a control client reads back.
+/// status.
 @MainActor
 struct AppStoreStatusTests {
     // MARK: - pane precedence over a blocked status

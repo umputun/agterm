@@ -1,10 +1,5 @@
 import XCTest
 
-/// End-to-end coverage for the native control picker. The control socket opens, polls, and cancels
-/// real per-window `PickController` state, while XCUITest verifies the SwiftUI `pick-palette` and its
-/// supplied rows. The background-window case keeps its target minimized so an implementation that
-/// silently ignores `--window` is guaranteed to mutate the visible front window instead. The `.attention`
-/// palette is covered here too: it shares the empty-query order bypass these pickers rely on.
 @MainActor
 final class ControlPickUITests: ControlAPITestCase {
     func testPickKeepsKeyboardAfterClosingBuiltInPalette() throws {

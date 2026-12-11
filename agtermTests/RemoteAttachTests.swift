@@ -203,8 +203,6 @@ private final class FakeAttacher: RemoteAttaching {
         generations[session ?? ""] = generation
     }
 
-    func expireHud(session: String) { generations[session] = nil }
-
     func attachedRoute(_: ControlRequest) -> RemoteRoute? { nil }
 
     func runRemoteRoute(_: RemoteRoute, recordsHistory _: Bool) async -> ControlResponse { ControlResponse(ok: false) }

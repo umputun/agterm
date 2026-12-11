@@ -15,9 +15,8 @@ final class ControlHudUITests: ControlAPITestCase {
     }
 
     /// THE defining property, and the only place it can be observed: with a HUD up — and after a click on
-    /// the panel — the real keyboard must still reach the session's own shell. Nothing below can see this;
-    /// the deck predicates are pure functions with no view of first responder, so all of `HudDeckGatesTests`
-    /// stays green while the painter holds the keyboard.
+    /// the panel — the real keyboard must still reach the session's own shell. The deck predicates are pure
+    /// functions with no view of first responder.
     ///
     /// `tty` is the oracle rather than an echoed marker: it names WHICH pty read the line, so a steal
     /// cannot pass by the session happening to echo something.
@@ -37,13 +36,13 @@ final class ControlHudUITests: ControlAPITestCase {
         XCTAssertNotNil(pollHud(session, message: tall), "the hud should be up before typing")
 
         let whileUp = markerDir.appendingPathComponent("hud-focus-while-up")
-        XCTAssertEqual(keyboardTypeUntilMarker("tty > '\(whileUp.path)'", file: whileUp), expected,
+        XCTAssertEqual(keyboardTTY(to: whileUp), expected,
                        "an open hud must not take first responder from the session")
 
         clickPanelCentre()
 
         let afterClick = markerDir.appendingPathComponent("hud-focus-after-click")
-        XCTAssertEqual(keyboardTypeUntilMarker("tty > '\(afterClick.path)'", file: afterClick), expected,
+        XCTAssertEqual(keyboardTTY(to: afterClick), expected,
                        "a click on the panel must reach the session, never make the painter first responder")
         XCTAssertNotNil(hudNode(session), "and the hud must still be up throughout")
     }

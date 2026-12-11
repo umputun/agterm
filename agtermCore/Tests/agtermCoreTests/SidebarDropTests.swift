@@ -12,8 +12,4 @@ struct SidebarDropTests {
         let move = SidebarDrop.resolveWorkspace(sourceIndex: 3, count: 4, childIndex: insert)
         #expect(move == SidebarDrop.WorkspaceResolution(dropChildIndex: 1, destination: 1))
     }
-
-    private static let ids = (0..<8).map { _ in UUID() }
-
-    private static let (a, h, b, c, k) = (ids[0], ids[1], ids[2], ids[3], ids[4])
 }

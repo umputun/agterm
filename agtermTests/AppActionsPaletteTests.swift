@@ -4,8 +4,7 @@ import XCTest
 import agtermCore
 
 /// Hosted coverage for `AppActions`' palette surface: the ⌃⇧P palette's "Move Session to X" destinations,
-/// built from live `AppStore` state in the app target so it needs a window library and a real store (the
-/// store-side resolution behind it is pinned host-free in `AppStoreCurrentWorkspaceTests`), and the built-in
+/// built from live `AppStore` state in the app target so it needs a window library and a real store, and the built-in
 /// dispatch `perform(_:)` routes a keybound action through.
 @MainActor
 final class AppActionsPaletteTests: XCTestCase {

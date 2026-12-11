@@ -102,12 +102,13 @@ final class ControlStreamFramingTests {
         #expect(waitUntil(4) { recorder.closes == 1 }, "the blocked write has to time out and close")
     }
 
-    @Test func anOversizeLineIsRefusedEvenWhenItsNewlineArrivesInTheSameRead() throws {
+    @Test(arguments: ["\nshort\n", ""])
+    func anOversizeLineIsRefusedWithOrWithoutItsNewline(ending: String) throws {
         let owner = try makeOwner(maxLineBytes: 64)
         let recorder = Recorder()
         start(owner, recorder)
 
-        writeToPeer(String(repeating: "y", count: 200) + "\nshort\n")
+        writeToPeer(String(repeating: "y", count: 200) + ending)
 
         #expect(waitUntil { recorder.closes == 1 })
         #expect(recorder.lines.isEmpty)

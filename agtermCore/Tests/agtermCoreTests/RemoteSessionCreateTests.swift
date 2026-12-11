@@ -21,10 +21,3 @@ struct RemoteSessionCreateTests {
             == ["session", "new", "--workspace-name=dev", "--create-workspace", "--no-select", "--cwd=-dir", "--command=-v"])
     }
 }
-
-private extension Result where Failure == ArgumentRejection {
-    var failureMessage: String? {
-        if case .failure(let rejection) = self { return rejection.message }
-        return nil
-    }
-}

@@ -84,7 +84,7 @@ paths:
   alternative, `alternative skipped`/`alternative dropped` with more), pinned by
   `KeymapTests.pipeFreeKeymapParsesExactlyAsItDidBeforeAlternatives`.
 - Pure types live in `Keybind.swift`, `KeybindMatcher`, `CustomCommand`/`CommandContext`,
-  `BuiltinAction` (62 cases, pinned by `BuiltinActionTests`), `Keymap`, and `ConfigPaths`.
+  `BuiltinAction`, `Keymap`, and `ConfigPaths`.
   `CommandContext` owns the shared expansion/environment token table.
 - Built-ins use AppKit menu key equivalents from `keymap.equivalent(for:)`; apply only non-nil
   `KeyboardShortcut`s. SwiftUI rebuilds menu shortcuts lazily, on activation or key dispatch rather than on
@@ -251,19 +251,19 @@ paths:
   `shift+<base>`, Option types `∂` for D, Control types control characters.
 - Drop ISO section key code 10 on non-ASCII layouts because Ukrainian-PC `\` and Hebrew-PC `;` collide
   with table codes 42/41. Keypad/number-row aliases are deliberate because keypad output is
-  layout-independent. Keep `latinKey` disjoint from named-key codes and pin every entry individually;
+  layout-independent. Keep `latinKey` disjoint from named-key codes;
   real ANSI constants are non-monotonic at 4/5, 22/23, and 25/26/28/29. Non-ASCII layouts can bind only
   Latin positions, not their produced Cyrillic glyphs.
 - Do not merge this policy with `InterruptKeystroke`, which classifies one produced letter.
   The live non-Latin monitor branch cannot be unit-tested because tests cannot change the input source.
   `characters(byApplyingModifiers:)` re-translates synthesized runner events through the live layout, and
   U.S.'s Command table equals its plain one, so no hosted test can observe the Command-table branch either;
-  `UndoCloseShortcut` uses verbatim `charactersIgnoringModifiers`. Hosted tests pin wiring and named-key
-  precedence; host-free tests take `layoutIsASCIICapable`.
+  `UndoCloseShortcut` uses verbatim `charactersIgnoringModifiers`.
+  Host-free tests take `layoutIsASCIICapable`.
 - Do not switch the runner to `charactersIgnoringModifiers`: it breaks shifted-symbol normalization and
   still cannot test the non-Latin branch. The accessor means `undo_close` cannot match shifted
   punctuation/digits on ASCII layouts (`shift+/` parses `/`, but runtime reports `?`); shifted letters
-  work, and non-ASCII physical lookup works. Hosted tests skip when the machine layout is non-ASCII.
+  work, and non-ASCII physical lookup works.
   After monitor changes, manually verify a letter, `cmd+r>t`, `ctrl+a>d`, and ⌘Z on isolated
   Russian-Phonetic and U.S. instances, plus `cmd+d` and `cmd+1` on Dvorak - QWERTY ⌘ and Lithuanian.
   Russian-Phonetic does not cover Greek/Hebrew punctuation, which host-free measured-data tests cover.
@@ -311,8 +311,7 @@ paths:
   The interactive login shell loads exported editor variables; inner POSIX `sh` handles
   `${VAR:-default}` for fish and receives the single-quoted path as `$1`. Supported shells must accept
   `-ilc` and preserve single quotes (sh/bash/zsh/fish, not csh/tcsh); non-exported editor variables fall
-  back to vi. Running POSIX expansion directly under fish exits 127. `ConfigPathsTests` cover zsh,
-  optional fish, VISUAL precedence, rc sourcing, and quoting.
+  back to vi. Running POSIX expansion directly under fish exits 127.
   Overlay close reloads only the recorded edit session. No control command is needed because scripts can
   compose `session overlay open "$EDITOR <path>" --size-percent 95`.
 - `hooks.conf` shares `ConfigPaths`, `KeymapDiagnostic` and the Edit/Reload UX, not the parser:

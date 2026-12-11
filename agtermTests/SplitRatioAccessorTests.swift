@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class SplitRatioAccessorTests: XCTestCase {
     private var window: NSWindow!
-    private var split: RecordingSplit!
+    private var split: NSSplitView!
     private var session: Session!
     private var probe: SplitRatioAccessor.SplitProbeView!
 
@@ -17,7 +17,7 @@ final class SplitRatioAccessorTests: XCTestCase {
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
                               styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            split = RecordingSplit(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+            split = NSSplitView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
             split.isVertical = true
             split.addArrangedSubview(NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 200)))
             split.addArrangedSubview(NSView(frame: NSRect(x: 201, y: 0, width: 199, height: 200)))
@@ -153,22 +153,5 @@ final class SplitRatioAccessorTests: XCTestCase {
         XCTAssertFalse(try press(atX: dividerX(), count: 1, windowNumber: 0))
         XCTAssertFalse(try press(atX: dividerX(), count: 2, windowNumber: 0))
         XCTAssertEqual(leftWidth(), 300, accuracy: 1)
-    }
-}
-
-/// An `NSSplitView` that records the divider rects AppKit's own `resetCursorRects` registers.
-private final class RecordingSplit: NSSplitView {
-    private(set) var dividerRects: [NSRect] = []
-
-    override func addCursorRect(_ rect: NSRect, cursor: NSCursor) {
-        if !rect.isEmpty { dividerRects.append(rect) }
-        super.addCursorRect(rect, cursor: cursor)
-    }
-
-    /// Rebuilds the window's cursor rects and returns what this split registered in that pass.
-    func rebuildCursorRects() -> [NSRect] {
-        dividerRects = []
-        window?.resetCursorRects()
-        return dividerRects
     }
 }

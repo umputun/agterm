@@ -2,8 +2,6 @@ import agtermCore
 import XCTest
 @testable import agterm
 
-/// AppKit parks an accessory view narrower than the alert at the window's left margin, under the icon, so
-/// the option checkboxes need an explicit indent to line up with the text they belong to.
 @MainActor
 final class WelcomeAlertTests: XCTestCase {
     func testCombinedInstallationProbesOnceAndFinishesSkillBeforeHooks() async {

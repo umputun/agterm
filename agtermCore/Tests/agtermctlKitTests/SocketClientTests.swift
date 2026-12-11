@@ -214,9 +214,6 @@ struct SocketClientTests {
     }
     #endif
 
-    #if canImport(Darwin)
-    #endif
-
     @Test func probingTheOwnershipLockLeavesItAcquirable() throws {
         let socket = try RefusedSocket()
         defer { socket.stop() }

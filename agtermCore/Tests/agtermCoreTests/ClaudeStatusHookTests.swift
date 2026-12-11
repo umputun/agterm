@@ -194,9 +194,6 @@ struct ClaudeStatusHookTests {
         #expect(result.calls == ["active --blink"])
     }
 
-    #if canImport(Darwin)
-    #endif
-
     @Test func linuxReadsThePayloadWithJq() throws {
         // regression: a GNUstep /usr/bin/plutil, which rejects -extract raw, must not shadow jq on linux
         let fm = FileManager.default

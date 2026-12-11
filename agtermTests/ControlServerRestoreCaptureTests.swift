@@ -79,10 +79,23 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
 
         XCTAssertTrue(response.ok, response.error ?? "")
         XCTAssertEqual(response.result?.count, 1)
-        let windowID = try XCTUnwrap(library.activeWindowID)
-        let persisted = PersistenceStore(
-            directory: stateDir.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
-        XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand?.last, "30")
+        XCTAssertEqual(try XCTUnwrap(savedSession()).foregroundCommand?.last, "30")
+    }
+
+    // a captured command still waiting to run is replayed twice: once by its pane, again after a crash.
+    func testACommandStillWaitingToRunStaysOutOfTheSavedWindow() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        session.hasSplit = true
+        session.isSplit = false
+        session.pendingForegroundCommand = ["npm", "run", "dev"]
+        session.pendingSplitForegroundCommand = ["tail", "-f", "log"]
+
+        XCTAssertTrue(server.captureRestoreCommands().ok)
+
+        let saved = try XCTUnwrap(savedSession())
+        XCTAssertNil(saved.foregroundCommand)
+        XCTAssertNil(saved.splitForegroundCommand)
+        XCTAssertEqual(session.takePendingForegroundCommand(pane: .right), ["tail", "-f", "log"])
     }
 
     /// Pacing widens the gap between a pane mounting and spawning from milliseconds to seconds, so the
@@ -117,6 +130,13 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
         )
     }
 
+    private func savedSession() throws -> SessionSnapshot? {
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        return PersistenceStore(
+            directory: stateDir.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json")
+            .load().workspaces.first?.sessions.first
+    }
+
     private func startWorker() throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -130,8 +150,7 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
         process.waitUntilExit()
     }
 
-    /// The same lever `WindowLibraryTests.saveAllOpenCheckedReportsAFailedWrite` uses: the atomic write needs
-    /// to create a temp file in the directory, so 0o500 makes it throw.
+    /// The atomic write creates a temp file in the directory, so 0o500 makes it throw.
     private func unwritableWindowsDirectory() throws -> URL {
         XCTAssertTrue(library.saveAllOpenChecked(), "precondition: the store should be writable to start")
         let windowsDir = stateDir.appendingPathComponent("windows")

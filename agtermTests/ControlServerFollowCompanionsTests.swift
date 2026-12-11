@@ -3,7 +3,6 @@ import XCTest
 import agtermCore
 
 private let child = "0E2B7C1A-5D4F-4E3B-9A61-7C2D8F0B1A23"
-private let pageRoot = "3B2A1C0D-9E8F-4A7B-8C6D-5E4F3A2B1C0D"
 
 @MainActor
 final class ControlServerFollowCompanionsTests: XCTestCase {
@@ -165,22 +164,6 @@ final class ControlServerFollowCompanionsTests: XCTestCase {
 }
 
 private enum Origin {
-    static func pageAttach(_ argv: [String]) -> Bool { argv.joined(separator: " ").contains("page-attach") }
-
-    static func pageRootEntry(companions: [String]) -> String {
-        let members = companions.map { #"{"id":"\#($0)","name":"c"}"# }.joined(separator: ",")
-        return #"{"id":"\#(pageRoot)","name":"dash","windowID":"w1","windowName":"main","workspaceID":"ws1","workspaceName":"work","#
-            + #""cwd":"/srv","panes":[],"content":"page","companions":[\#(members)]}"#
-    }
-
-    static func pageReply(parent: String?) -> RemoteCommandResult {
-        let parentKey = parent.map { #""parent":"\#($0)","# } ?? ""
-        return RemoteCommandResult(status: 0, stdout: #"{"ok":true,"result":{"id":"\#(child)",\#(parentKey)"companionPage":{"#
-            + #""page":"5A1E7C2B-3D4F-4E5A-8B6C-7D8E9F0A1B2C","token":"tok-1","source":{"file":{"path":"/srv/report.html","grantRoot":"/srv"}},"#
-            + #""identity":"report.html","chromeless":false,"javascript":true,"navigation":false,"browse":false,"#
-            + #""persistent":false,"follow":false}}}"#, stderr: "")
-    }
-
     static func session(_ id: String, parent: String? = nil, companions: [String]? = nil) -> String {
         let parentKey = parent.map { #","parent":"\#($0)""# } ?? ""
         let members = companions.map { #","companions":["# + $0.map { #"{"id":"\#($0)","name":"c"}"# }.joined(separator: ",") + "]" } ?? ""

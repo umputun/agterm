@@ -60,15 +60,6 @@ struct TerminfoInstallTests {
 
     // MARK: - the pipeline, with fake executables
 
-    #if !canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
     #if canImport(Darwin)
     // ssh prompts on the controlling tty, and a child in its own process group is stopped for that
     @Test func sshStaysInTheCallersProcessGroup() throws {
@@ -84,19 +75,8 @@ struct TerminfoInstallTests {
     }
     #endif
 
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
     // MARK: - the real infocmp against a real compiled entry
 
-    #if canImport(Darwin)
-    #endif
 }
 
 /// A temp root holding fake `ssh`/`infocmp` scripts, a fake bundle, and what the fakes recorded.
@@ -139,24 +119,6 @@ private struct Fixture {
         #endif
     }
 
-    /// A database the real `tic` compiled from `source`, so the real `infocmp` has something to dump.
-    func compiledDatabase(source: String) throws -> String {
-        let dir = root.appendingPathComponent("compiled")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let tic = Process()
-        tic.executableURL = URL(fileURLWithPath: "/usr/bin/tic")
-        tic.arguments = ["-x", "-o", dir.path, "-"]
-        let stdin = Pipe()
-        tic.standardInput = stdin
-        tic.standardError = Pipe()
-        try tic.run()
-        try stdin.fileHandleForWriting.write(contentsOf: Data(source.utf8))
-        try stdin.fileHandleForWriting.close()
-        tic.waitUntilExit()
-        try #require(tic.terminationStatus == 0, "tic could not compile the fixture entry")
-        return dir.path
-    }
-
     func fakeInfocmp(printing output: String) throws -> String {
         let file = root.appendingPathComponent("infocmp.out")
         try Data(output.utf8).write(to: file)
@@ -184,10 +146,6 @@ private struct Fixture {
         \(read)
         exit \(exitCode)
         """)
-    }
-
-    func sshDescriptorProbe() throws -> String {
-        try String(contentsOf: sshDescriptor, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func sshProcessGroup() throws -> pid_t {
@@ -242,14 +200,6 @@ private struct Fixture {
         process.waitUntilExit()
         return (process.terminationStatus, String(decoding: stdout, as: UTF8.self), String(decoding: stderr, as: UTF8.self))
     }
-
-    func sshArguments() throws -> [String] {
-        try String(contentsOf: sshArgs, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
-    }
-
-    func sshStdin() throws -> String { try String(contentsOf: sshInput, encoding: .utf8) }
-
-    func sshWasCalled() -> Bool { FileManager.default.fileExists(atPath: sshArgs.path) }
 
     private func script(named name: String, body: String) throws -> String {
         try script(at: root.appendingPathComponent(name), body: body)

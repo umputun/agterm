@@ -20,6 +20,7 @@ final class QuickTerminalUITests: XCTestCase {
         try FileManager.default.createDirectory(at: markerDir, withIntermediateDirectories: true)
         app = XCUIApplication()
         app.launchEnvironment["AGTERM_STATE_DIR"] = stateDir.path
+        app.launchEnvironment["M"] = markerDir.path
         app.launchForUITest()
     }
 
@@ -73,8 +74,7 @@ final class QuickTerminalUITests: XCTestCase {
         try? FileManager.default.removeItem(at: file)
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline {
-            app.typeText("tty > '\(file.path)'")
-            app.typeKey(.return, modifierFlags: [])
+            app.typeText("tty>$M/\(name)\n")
             let roundDeadline = Date().addingTimeInterval(1.0)
             while Date() < roundDeadline {
                 if let contents = try? String(contentsOf: file, encoding: .utf8) {

@@ -16,7 +16,7 @@ final class MultiWindowUITests: XCTestCase {
     private var app: XCUIApplication!
     private var stateDir: URL!
     /// The control socket the app binds. Kept under NSTemporaryDirectory so it fits `sun_path`'s
-    /// ~104-byte limit, like `ControlAPIUITests`.
+    /// ~104-byte limit.
     private var socketPath: String!
     /// A temp dir the spawned shell writes env-probe marker files into, short-pathed like the socket.
     private var markerDir: URL!

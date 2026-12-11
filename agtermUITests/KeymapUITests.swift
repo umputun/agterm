@@ -61,7 +61,7 @@ final class KeymapUITests: XCTestCase {
     /// Run `press` (a chord/leader keystroke burst) and poll for `marker` to appear, retrying the press
     /// a few times. Focus return / shell readiness is async, so the first burst after focusTerminal can
     /// land before the surface is genuinely first responder and be dropped — re-pressing is idempotent
-    /// for a `touch <file>` command (mirrors ControlAPIUITests' keyboardTypeUntilMarker idiom).
+    /// for a `touch <file>` command.
     private func chordFiresMarker(_ marker: URL, attempts: Int = 6, perAttempt: TimeInterval = 2.5,
                                   press: () -> Void) -> Bool {
         for _ in 0..<attempts {

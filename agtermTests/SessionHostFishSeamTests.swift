@@ -336,20 +336,6 @@ final class SessionHostFishSeamTests: XCTestCase {
             XCTAssertEqual(record.cwd, physicalDirectory)
         }
 
-        func assertPayloadForeground(_ creation: Creation, supervised: Bool) throws {
-            let output = directory.appendingPathComponent("foreground-payload")
-            let command = ["/usr/bin/tee", output.path]
-            let configuration = try configuration(supervised: supervised)
-            let attachment = try attach(configuration, session: session(creation, command: command))
-            try wait("foreground payload output") { FileManager.default.fileExists(atPath: output.path) }
-            let leader = try assertDaemon(configuration, supervised: supervised)
-            let resolver = ZmxForegroundResolver(leaderProvider: { [configuration.daemonName: leader] })
-            resolver.refreshIfNeeded()
-
-            XCTAssertEqual(ForegroundProcess.running(for: attachment.surface, shellBasename: "fish", zmxResolver: resolver),
-                           .program(command))
-        }
-
         func assertDaemon(_ configuration: ZmxSupport.Configuration, supervised: Bool) throws -> Int32 {
             let record = try XCTUnwrap(try ZmxListParser.parse(runZmx(["list"])).first { $0.name == configuration.daemonName })
             let leader = try XCTUnwrap(record.leaderPID)
@@ -379,22 +365,8 @@ final class SessionHostFishSeamTests: XCTestCase {
             }
         }
 
-        func waitForNoDaemon(_ configuration: ZmxSupport.Configuration) throws {
-            try wait("no daemon") { try !ZmxListParser.parse(runZmx(["list"])).contains { $0.name == configuration.daemonName } }
-        }
-
         func waitForArgv(_ command: [String], in log: URL) throws {
             try wait("argv in \(log.lastPathComponent)") { FileManager.default.fileExists(atPath: log.path) && (try? argv(in: log)) == command }
-        }
-
-        func killDaemon(_ configuration: ZmxSupport.Configuration, leader: Int32) throws {
-            _ = try runZmx(["kill", configuration.daemonName, "--force"])
-            let socket = URL(fileURLWithPath: configuration.socketDirectory).appendingPathComponent(configuration.daemonName).path
-            try wait("daemon killed") {
-                let records = try ZmxListParser.parse(runZmx(["list"]))
-                return !records.contains { $0.name == configuration.daemonName }
-                    && !FileManager.default.fileExists(atPath: socket) && kill(leader, 0) == -1
-            }
         }
 
         func argv(in log: URL) throws -> [String] {

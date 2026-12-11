@@ -3,9 +3,6 @@ import XCTest
 import agtermCore
 @testable import agterm
 
-/// NSAlert sizes itself to fit `informativeText`, with no scroll and no height cap, so any text long enough
-/// pushes the buttons off the bottom of the screen. Issue #430: the Codex manual-merge cases embedded the
-/// whole 29-line hooks block and did exactly that.
 @MainActor
 final class AgentHooksInstallerTests: XCTestCase {
     func testCapturedCodexRootControlsBothConfigMergeAndAlertText() throws {

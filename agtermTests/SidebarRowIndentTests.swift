@@ -3,9 +3,6 @@ import XCTest
 @testable import agterm
 import agtermCore
 
-/// Hosted coverage for the row indent: macOS 27 reserves more leading room for the disclosure triangle than
-/// it draws, and `SidebarOutlineView.frameOfCell` trims the surplus. The tight-gap cases only hold on that
-/// version; the indent, the trailing edge, and the no-change promise below the gate hold everywhere.
 @MainActor
 final class SidebarRowIndentTests: XCTestCase {
     private var stateDir: URL!
@@ -15,8 +12,6 @@ final class SidebarRowIndentTests: XCTestCase {
     private var scroll: NSScrollView!
     private var outline: SidebarOutlineView!
     private var coordinator: WorkspaceSidebar.Coordinator!
-    private var stub: StubOutlineData!
-    private var pairWindow: NSWindow!
 
     private static let sidebarWidth: CGFloat = 240
     private static let indentationPerLevel: CGFloat = 14
@@ -28,16 +23,13 @@ final class SidebarRowIndentTests: XCTestCase {
                 .appendingPathComponent("agterm-row-indent-tests-\(UUID().uuidString)", isDirectory: true)
             library = WindowLibrary(directory: stateDir)
             actions = AppActions(library: library)
-            stub = StubOutlineData()
         }
     }
 
     override func tearDown() async throws {
         await MainActor.run {
             window?.orderOut(nil)
-            pairWindow?.orderOut(nil)
             window = nil
-            pairWindow = nil
             GhosttyApp.shared.setHiddenInterfaceElements([])
             GhosttyApp.shared.setSidebarDensity(.standard)
             GhosttyApp.shared.setFlaggedViewLayout(.flat)
@@ -46,7 +38,6 @@ final class SidebarRowIndentTests: XCTestCase {
             coordinator = nil
             actions = nil
             library = nil
-            stub = nil
             try? FileManager.default.removeItem(at: stateDir)
             stateDir = nil
         }
@@ -153,35 +144,5 @@ final class SidebarRowIndentTests: XCTestCase {
         column.resizingMask = .autoresizingMask
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
-    }
-}
-
-/// Outline content for the paired comparison: an expandable parent with one child, then a level-0 leaf
-/// standing in for a flagged-mode row.
-private final class StubOutlineData: NSObject, NSOutlineViewDataSource {
-    final class Node: NSObject {
-        let children: [Node]
-        init(children: [Node] = []) { self.children = children }
-    }
-
-    static let parentRow = 0
-    static let leafRow = 2
-
-    let roots = [Node(children: [Node()]), Node()]
-
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        (item as? Node)?.children.count ?? roots.count
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        (item as? Node)?.children[index] ?? roots[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        !((item as? Node)?.children.isEmpty ?? true)
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, objectValueFor tableColumn: NSTableColumn?, byItem item: Any?) -> Any? {
-        ""
     }
 }

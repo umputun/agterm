@@ -4,10 +4,6 @@ import XCTest
 /// under a visible overlay too, so only keys the user types show which surface owns the keyboard.
 @MainActor
 final class ControlOverlayVisibilityUITests: ControlAPITestCase {
-    override var seededSettings: [String: Any]? {
-        name.contains("TitleBarButton") || name.contains("StripHideButton") ? ["shownInterfaceElements": ["overlayToggle"]] : nil
-    }
-
     func testAHiddenProgramOverlayGivesTheKeysToThePaneAndShowTakesThemBack() throws {
         let id = try activeSessionID()
         let sessionTTY = markerDir.appendingPathComponent("session-tty")
@@ -21,7 +17,7 @@ final class ControlOverlayVisibilityUITests: ControlAPITestCase {
         XCTAssertEqual(try visibility("hide", id)["text"] as? String, "hidden")
         XCTAssertTrue(poll(until: self.node(id)?["hiddenOverlays"] as? [String] == ["session"], timeout: 10))
         let afterHide = markerDir.appendingPathComponent("after-hide-tty")
-        XCTAssertEqual(keyboardTypeUntilMarker("tty > '\(afterHide.path)'", file: afterHide), ttyValue,
+        XCTAssertEqual(keyboardTTY(to: afterHide), ttyValue,
                        "a hidden overlay hands the keyboard to the session's own terminal")
 
         XCTAssertEqual(try visibility("show", id)["text"] as? String, "shown")
@@ -41,8 +37,7 @@ final class ControlOverlayVisibilityUITests: ControlAPITestCase {
 
     private func typeIntoCover(_ line: String, marker: URL) -> Bool {
         for _ in 0..<6 {
-            app.typeText(line)
-            app.typeKey(.return, modifierFlags: [])
+            app.typeText(line + "\n")
             if poll(until: (try? String(contentsOf: marker, encoding: .utf8))?.contains(line) == true, timeout: 2.5) {
                 return true
             }

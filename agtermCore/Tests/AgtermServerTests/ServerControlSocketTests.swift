@@ -71,6 +71,18 @@ final class ServerControlSocketTests {
         return bytes.isEmpty ? nil : String(decoding: bytes, as: UTF8.self)
     }
 
+    // a subscribe closed after its ok reply leaves a remote window with no snapshot
+    @Test func aCatalogSubscribeAnsweredOkKeepsItsConnection() async throws {
+        let adopted = Adopted()
+        try serve(reply: ControlResponse(ok: true), adopted: adopted)
+
+        let (fd, reply) = try await connect(ControlRequest(cmd: .catalogSubscribe))
+        defer { close(fd) }
+
+        #expect(reply.contains(#""ok":true"#))
+        #expect(try await exchange(fd, sending: Data("hello\n".utf8)) == "echo:hello")
+    }
+
     @Test func aRefusedStreamingCommandClosesItsConnection() async throws {
         let adopted = Adopted()
         try serve(reply: ControlResponse(ok: false, error: "no such session"), adopted: adopted)

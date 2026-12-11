@@ -8,7 +8,7 @@ extension XCTestCase {
     /// expires. `@autoclosure` so a caller reads as a plain expression, and a drained run loop (rather than
     /// `usleep`) so the runner keeps servicing the AX queries and socket round-trips the condition makes.
     /// Lives on `XCTestCase` rather than on `ControlAPITestCase` so the suites that do NOT need the control
-    /// harness (`FocusWorkspaceUITests`) share the one loop too.
+    /// harness share the one loop too.
     func poll(until condition: @autoclosure () -> Bool, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -22,8 +22,7 @@ extension XCTestCase {
 /// Shared XCUITest harness for the programmatic control-channel e2e suites: launches the real app
 /// with an isolated `AGTERM_STATE_DIR` (which also locates the unix socket at `<stateDir>/agterm.sock`),
 /// speaks the socket directly from the test process (one newline-delimited JSON request → one response
-/// → close), and exposes the `workspaces.json` file-polling oracles the suites assert against. The
-/// per-family `Control*UITests` classes and `SessionTextUITests` subclass it.
+/// → close), and exposes the `workspaces.json` file-polling oracles the suites assert against.
 @MainActor
 class ControlAPITestCase: XCTestCase {
     var app: XCUIApplication!
@@ -43,10 +42,6 @@ class ControlAPITestCase: XCTestCase {
         socketPath = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("agtermc-\(UUID().uuidString.prefix(8)).sock")
         app = makeApp()
-        // pin the title-bar double-click action so the header gesture tests are hermetic regardless of
-        // the host's Desktop & Dock setting; launch args can't carry it — FB11763863.
-        app.launchEnvironment["AGTERM_UITEST_DOUBLECLICK_ACTION"] =
-            name.contains("testDoubleClickHeaderHonorsNoneSetting") ? "None" : "Maximize"
         if enablesZmxForUITest { app.launchEnvironment["AGTERM_UITEST_ENABLE_ZMX"] = "1" }
         try seedSettingsIfNeeded()
         app.launchForUITest()
@@ -71,6 +66,7 @@ class ControlAPITestCase: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["AGTERM_STATE_DIR"] = stateDir.path
         app.launchEnvironment["AGTERM_CONTROL_SOCKET"] = socketPath
+        app.launchEnvironment["M"] = markerDir.path
         app.launchArguments += seededDefaults.flatMap { ["-\($0.key)", $0.value] }
         app.launchEnvironment.merge(launchEnvironmentOverrides) { $1 }
         return app
@@ -309,37 +305,14 @@ class ControlAPITestCase: XCTestCase {
         return nil
     }
 
-    /// `typeUntilMarker`'s KEYBOARD twin: types through the real keyboard, so the marker names whichever
-    /// surface actually holds first responder — the only oracle for a focus move. Retried for the same
-    /// shell-readiness reason.
-    func keyboardTypeUntilMarker(_ command: String, file: URL,
-                                 attempts: Int = 6, perAttempt: TimeInterval = 2.5) -> String? {
+    /// Types `tty` into whichever surface holds first responder and returns the tty it wrote to `file` in
+    /// `markerDir`: the only oracle for a focus move. `$M` keeps it short, since XCUITest types a full
+    /// path in 2.5 s. Retried for `typeUntilMarker`'s shell-readiness reason.
+    func keyboardTTY(to file: URL, attempts: Int = 6, perAttempt: TimeInterval = 2.5) -> String? {
         for _ in 0..<attempts {
             try? FileManager.default.removeItem(at: file)
-            app.typeText(command)
-            app.typeKey(.return, modifierFlags: [])
+            app.typeText("tty>$M/\(file.lastPathComponent)\n")
             if let value = pollMarker(file, timeout: perAttempt) { return value }
-        }
-        return nil
-    }
-
-    /// Polls `session.text --pane <pane>` of `target` until the returned buffer contains `contains`, re-running
-    /// `retype` (which re-injects the marker command — idempotent for an `echo` line) at the start of each
-    /// outer attempt to ride out shell/focus readiness. Returns the matching text, or nil on timeout. Shared
-    /// by the pane-addressed suites (`SessionTextUITests`, `SessionTypePaneUITests`).
-    @discardableResult
-    func pollPaneText(target: String, pane: String, contains: String,
-                      attempts: Int = 8, perAttempt: Int = 8,
-                      retype: () throws -> Void) throws -> String? {
-        for _ in 0..<attempts {
-            try retype()
-            for _ in 0..<perAttempt {
-                let response = try sendCommand(#"{"cmd":"session.text","target":"\#(target)","args":{"pane":"\#(pane)"}}"#)
-                if let t = (response["result"] as? [String: Any])?["text"] as? String, t.contains(contains) {
-                    return t
-                }
-                RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-            }
         }
         return nil
     }
@@ -351,14 +324,6 @@ class ControlAPITestCase: XCTestCase {
         stateDir.pollSnapshot(equals: expected, timeout: timeout) { obj in
             guard let workspaces = obj["workspaces"] as? [[String: Any]], let ws = workspaces.first else { return nil }
             return (ws["sessions"] as? [[String: Any]])?.count ?? -1
-        }
-    }
-
-    /// Polls the hermetic snapshot file until each workspace's session count equals `expected`, in order.
-    func pollSessionCounts(_ expected: [Int], timeout: TimeInterval) -> Bool {
-        stateDir.pollSnapshot(equals: expected, timeout: timeout) { obj in
-            guard let workspaces = obj["workspaces"] as? [[String: Any]] else { return nil }
-            return workspaces.filter { $0["root"] as? Bool != true }.map { ($0["sessions"] as? [[String: Any]])?.count ?? -1 }
         }
     }
 
@@ -376,54 +341,6 @@ class ControlAPITestCase: XCTestCase {
     func pollActiveSessionID(_ expected: UUID, timeout: TimeInterval) -> Bool {
         stateDir.pollSnapshot(equals: expected.uuidString.lowercased(), timeout: timeout) { obj in
             (obj["selectedSessionID"] as? String)?.lowercased()
-        }
-    }
-
-    /// Polls the hermetic snapshot file until the (single seeded workspace's) first session's `customName`
-    /// equals `expected`.
-    func pollFirstSessionName(_ expected: String, timeout: TimeInterval) -> Bool {
-        stateDir.pollSnapshot(equals: expected, timeout: timeout) { obj in
-            guard let workspaces = obj["workspaces"] as? [[String: Any]],
-                  let sessions = workspaces.first?["sessions"] as? [[String: Any]] else { return nil }
-            return sessions.first?["customName"] as? String
-        }
-    }
-
-    /// A pane's terminal width in columns, read from its own shell. `splitRatio` alone cannot tell a moved
-    /// divider from a still one: the model is written by a drag, `session.resize` and the first-layout seed,
-    /// never from a layout pass, so a normalize leaves the stored value untouched. The pty is resized by the
-    /// layout, so its width is the live geometry. `tag` names the moment, keeping each read's marker distinct.
-    func paneColumns(id: String, pane: String, tag: String) throws -> Int {
-        let file = markerDir.appendingPathComponent("\(tag)-\(pane)-stty")
-        let value = try XCTUnwrap(typeUntilMarker("stty size > '\(file.path)'\n", target: id, file: file,
-                                                  select: false, pane: pane),
-                                  "the \(pane) pane should report its pty size (\(tag))")
-        let columns = value.split(separator: " ").last.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-        return Int(columns ?? "") ?? -1
-    }
-
-    /// Polls the hermetic snapshot file until the (single seeded workspace's) first session's `splitRatio`
-    /// equals `expected` — the persisted side effect of `session.resize`.
-    func pollSplitRatio(_ expected: Double, timeout: TimeInterval) -> Bool {
-        stateDir.pollSnapshot(equals: expected, timeout: timeout) { obj in
-            guard let workspaces = obj["workspaces"] as? [[String: Any]],
-                  let sessions = workspaces.first?["sessions"] as? [[String: Any]] else { return nil }
-            return sessions.first?["splitRatio"] as? Double
-        }
-    }
-
-    /// Polls the hermetic snapshot file until the session with `id` (case-insensitive) has `customName`
-    /// equal to `expected`, scanning across all workspaces.
-    func pollSessionName(id: String, equals expected: String, timeout: TimeInterval) -> Bool {
-        stateDir.pollSnapshot(equals: expected, timeout: timeout) { obj in
-            guard let workspaces = obj["workspaces"] as? [[String: Any]] else { return nil }
-            for ws in workspaces {
-                for s in (ws["sessions"] as? [[String: Any]] ?? [])
-                where (s["id"] as? String)?.lowercased() == id.lowercased() {
-                    return s["customName"] as? String
-                }
-            }
-            return nil
         }
     }
 
@@ -449,36 +366,6 @@ class ControlAPITestCase: XCTestCase {
                   let sessions = workspaces[workspaceIndex]["sessions"] as? [[String: Any]] else { return nil }
             return sessions.compactMap { ($0["id"] as? String)?.lowercased() }
         }
-    }
-
-    /// Polls the hermetic snapshot file until the workspace names equal `expected`, in order.
-    func pollWorkspaceNames(_ expected: [String], timeout: TimeInterval) -> Bool {
-        stateDir.pollSnapshot(equals: expected, timeout: timeout) { obj in
-            guard let workspaces = obj["workspaces"] as? [[String: Any]] else { return nil }
-            return workspaces.filter { $0["root"] as? Bool != true }.compactMap { $0["name"] as? String }
-        }
-    }
-
-    /// The (single seeded workspace's) first session's persisted `fontSize` override, or nil when the
-    /// session has none (or the snapshot isn't readable yet).
-    func firstSessionFontSize() -> Double? {
-        guard let data = try? Data(contentsOf: stateDir.windowSnapshotFile()),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let workspaces = obj["workspaces"] as? [[String: Any]],
-              let sessions = workspaces.first?["sessions"] as? [[String: Any]]
-        else { return nil }
-        return sessions.first?["fontSize"] as? Double
-    }
-
-    /// Polls the hermetic snapshot file until the first session has a persisted `fontSize` override,
-    /// returning it, or nil on timeout (the `FontSizeUITests.pollFontSize` shape).
-    func pollFirstSessionFontSize(timeout: TimeInterval) -> Double? {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let size = firstSessionFontSize() { return size }
-            usleep(200_000)
-        }
-        return firstSessionFontSize()
     }
 
     // MARK: - Socket client
@@ -547,13 +434,6 @@ class ControlAPITestCase: XCTestCase {
         }
         XCTAssertNotEqual(result["result"] as? String, "pending")
         return result
-    }
-
-    func treeAskPending(window: String? = nil) throws -> String? {
-        let response = try sendControlCommand("tree", args: window.map { ["window": $0] })
-        XCTAssertEqual(response["ok"] as? Bool, true, "\(response)")
-        let tree = try XCTUnwrap((response["result"] as? [String: Any])?["tree"] as? [String: Any])
-        return tree["askPending"] as? String
     }
 
     /// runCLI runs the bundled agtermctl against this test's socket with no AGTERM_* variables, so the

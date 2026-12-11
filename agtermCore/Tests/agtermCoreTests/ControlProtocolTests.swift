@@ -120,8 +120,4 @@ struct ControlProtocolTests {
         #expect(json.contains("\"text\":\"ls\\n\""))
         #expect(json.contains("\"select\":true"))
     }
-
-    private static let liveResetOutcome = LiveReset.Outcome(
-        panes: LiveReset.PaneCounts(confirmed: 3, killed: 2, gone: 0, skipped: 0), unconfirmed: [UUID()],
-        sessions: LiveReset.SessionCounts(affected: 2, reset: 1, partial: 1, unconfirmed: 1), inventoryFailed: false)
 }

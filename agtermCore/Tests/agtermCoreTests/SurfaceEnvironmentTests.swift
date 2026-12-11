@@ -48,7 +48,6 @@ struct SurfaceEnvironmentTests {
     /// absent, and `agtermctl` then resolves the default path — another instance's.
     @Test func bothFactoriesAlwaysSetTheSocketVariable() {
         let sessionID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
-        let windowID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
         let unavailable = "/tmp/agterm.sock.unavailable"
 
         let sessionEnv = SurfaceEnvironment.session(

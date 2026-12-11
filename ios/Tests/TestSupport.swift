@@ -176,15 +176,6 @@ final class TestSSHServer: Sendable {
         }
     }
 
-    /// exitStreams ends every open stream with `status`, as a command that exits does.
-    func exitStreams(status: Int) {
-        for channel in state.withLockedValue({ $0.streams }) {
-            channel.triggerUserOutboundEvent(SSHChannelRequestEvent.ExitStatus(exitStatus: status)).whenComplete { _ in
-                channel.close(promise: nil)
-            }
-        }
-    }
-
     /// dropConnections closes every connection, as a host restart or a lost network would.
     func dropConnections() {
         for channel in state.withLockedValue({ $0.open }) { channel.close(promise: nil) }

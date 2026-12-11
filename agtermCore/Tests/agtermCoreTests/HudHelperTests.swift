@@ -162,9 +162,6 @@ struct HudHelperTests {
         }
     }
 
-    #if canImport(Darwin)
-    #endif
-
     @Test func exitsWhenTheBodyFileDisappears() async throws {
         try await Run("bye\n", cols: 40, rows: 7, spinner: .bar).use { run in
             await run.wait { $0.contains("bye") }
@@ -195,9 +192,4 @@ struct HudHelperTests {
         }
     }
 
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
 }

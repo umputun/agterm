@@ -6,8 +6,7 @@ import agtermCore
 
 /// Coverage for the built-in bindings a `map` line puts beyond its menu key equivalent: they ride
 /// `CustomCommandRunner`'s key monitor and dispatch through `AppActions.perform(_:)`, while the menu-bound
-/// alternative stays AppKit's. `FullScreenChordTests` covers the same monitor's `toggle_fullscreen` special
-/// case; the custom-command half of the matcher is pinned host-free in `CustomCommandEngineTests`.
+/// alternative stays AppKit's.
 @MainActor
 final class CustomCommandRunnerTests: XCTestCase {
     private var stateDir: URL!

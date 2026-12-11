@@ -39,10 +39,6 @@ struct CommandsTests {
             == ControlRequest(cmd: .sessionOverlayResult, target: "9f3c", args: ControlArgs(pane: "right")))
     }
 
-    // MARK: - global --window selector
-
-    // --window folds into the command's existing args bag rather than replacing it.
-
     // MARK: - socket-path precedence
 
     @Test func socketPathExplicitFlagWins() throws {

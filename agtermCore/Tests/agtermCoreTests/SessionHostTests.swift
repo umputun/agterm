@@ -86,6 +86,4 @@ struct SessionHostTests {
         #expect(!SessionHost.handshakeAccepts(local: hello, remote: .init(bundleID: hello.bundleID, bundlePath: "agterm.app")))
     }
 
-    #if os(macOS)
-    #endif
 }

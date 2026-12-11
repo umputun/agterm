@@ -22,8 +22,8 @@ paths:
   job a cap in the commit that adds it.
 - The `dorny/paths-filter` Swift set includes `**/*.swift`, `agtermCore/**`, `agterm/**`, `ios/**`, `plugins/**`,
   `.claude-plugin/**`, `.agents/**`, `project.yml`, `scripts/**`, both SwiftLint configs, and `ci.yml`.
-  Keep all three plugin paths: `SkillInstallTests` checks the bundled `SKILL.md` command count, every
-  manifest path, and agreement among the three versions. A skill/manifest-only release preflight commit
+  Keep all three plugin paths: `SkillInstallTests` checks the marketplace paths and agreement among
+  the three versions. A skill/manifest-only release preflight commit
   must run the Swift jobs, which it does on a master push or a full PR run.
 - `test`, `build` and `hosted` run in parallel and are each mostly compilation; merging any two puts
   both compiles on the critical path.
@@ -72,10 +72,9 @@ paths:
   the ghostty patches and `setup-ios.sh`, only when the `ios` filter matches: `ios/**`, `agtermCore/**`,
   `agterm/AppIcon.icon/**` (the iPhone app's icon), `scripts/setup.sh` (the ghostty pin), the ghostty patches,
   `setup-ios.sh`, `test-ios.sh` and `ci.yml`.
-  It rides `build`, which already has zig and xcodegen, since a job of its own would be a sixth macOS job.
+  It rides `build`, which already has zig and xcodegen.
   On full runs, build runs
-  SwiftLint (`swiftlint lint --strict`, every warning fails) before compiling. A standalone lint job would
-  exceed the five concurrent macOS jobs on a free account. The teardown script fails
+  SwiftLint (`swiftlint lint --strict`, every warning fails) before compiling. The teardown script fails
   only on a control call unanswered for 60 s, and has no eight-producer case, removed after sustained runner
   contention. `build.sh` and `release.sh` both pass `ARCHS=arm64`, so CI compiles the same slices the shipped
   app does. Both app builds run under `scripts/with-helper-prebuild.sh`, which starts the helper products before

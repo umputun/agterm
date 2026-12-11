@@ -15,7 +15,7 @@ final class ControlAskUITests: ControlAPITestCase {
         let id = try openAskCLI(["--pane", "right", "--button", "stay=Stay"])
         XCTAssertTrue(askButton("stay").waitForExistence(timeout: 10))
         let after = markerDir.appendingPathComponent("left-after")
-        XCTAssertEqual(keyboardTypeUntilMarker("tty > '\(after.path)'", file: after), leftTTY)
+        XCTAssertEqual(keyboardTTY(to: after), leftTTY)
         XCTAssertEqual(try askResult(id)["result"] as? String, "pending")
         XCTAssertEqual(try Data(contentsOf: received).count, 0)
         askDialog.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).click()
@@ -29,7 +29,7 @@ final class ControlAskUITests: ControlAPITestCase {
         XCTAssertEqual(try awaitAskResult(neutral)["id"] as? String, "neutral")
         XCTAssertEqual(try sessionNode(id: session)["splitFocused"] as? Bool, false)
         let afterClick = markerDir.appendingPathComponent("left-after-answer-click")
-        XCTAssertEqual(keyboardTypeUntilMarker("tty > '\(afterClick.path)'", file: afterClick), leftTTY)
+        XCTAssertEqual(keyboardTTY(to: afterClick), leftTTY)
     }
 
     func testAnsweredAskThenSocketCloseFocusesTheReselectedSession() throws {
@@ -46,7 +46,7 @@ final class ControlAskUITests: ControlAPITestCase {
             XCTAssertEqual(try sendControlCommand("session.close", target: closing)["ok"] as? Bool, true)
             XCTAssertEqual(try sessionNode(id: neighbour)["active"] as? Bool, true)
             let after = markerDir.appendingPathComponent("neighbour-after-\(style)")
-            XCTAssertEqual(keyboardTypeUntilMarker("tty > '\(after.path)'", file: after, attempts: 1, perAttempt: 5), neighbourTTY, style)
+            XCTAssertEqual(keyboardTTY(to: after, attempts: 1, perAttempt: 5), neighbourTTY, style)
         }
     }
 

@@ -68,8 +68,6 @@ private struct Fixture {
 
     func stdin() throws -> Data { try Data(contentsOf: input) }
 
-    func zmxWasCalled() -> Bool { FileManager.default.fileExists(atPath: args.path) }
-
     private func lines(of file: URL) throws -> [String] {
         try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
     }

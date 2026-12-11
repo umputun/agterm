@@ -22,8 +22,7 @@ paths:
 - macOS 27 reserves a wider leading strip than the disclosure triangle occupies, stranding the row icon
   mid-gap. `SidebarOutlineView.frameOfCell` trims the surplus, gated on that version; its doc comment owns
   the reasoning. While the strip is reserved, `frameOfOutlineCell` is native: the triangle keeps its place and
-  `handleSingleClick` reads that frame. `SidebarRowIndentTests` splits by version: the tight-gap cases run on 27
-  and up, and the rest everywhere. Earlier layouts must stay untouched: do not re-gate.
+  `handleSingleClick` reads that frame. Earlier layouts must stay untouched: do not re-gate.
   An aligned top-level leaf (Top-level sessions) is the one row placed on every version while the strip is reserved.
 - `reservesDisclosureColumn` drops that strip on every version while `InterfaceElement.workspaceChevrons` is
   hidden and in the flat and plain flagged lists, which never draw a level-0 triangle. Level-0 triangles then get
@@ -54,7 +53,7 @@ paths:
   otherwise insert after the last visible row above the cursor. Give the visible slot to
   `setDropItem` for highlighting and the full-array index to `resolveWorkspace`.
 - Keep all remove/insert, drop-on-row, no-op, and index-space arithmetic host-free in `SidebarDrop`;
-  the Coordinator only maps pasteboard IDs and store locations, and `SidebarDropTests` table-test it.
+  the Coordinator only maps pasteboard IDs and store locations.
 - The footer provides workspace creation and New Session/Open Directory. Workspace row menus repeat the
   session actions. Hover shows `workspace-add-session` only when `InterfaceElement.workspaceAddSession`
   is enabled.

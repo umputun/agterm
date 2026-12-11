@@ -163,11 +163,6 @@ private struct FakeRemote {
         """)
     }
 
-    /// Every ssh call's arguments, one call per element, so a test can tell four words from one.
-    func sshCalls() throws -> [[String]] {
-        try Self.calls(in: sshLog)
-    }
-
     func installZmx() throws -> String {
         try write(name: "zmx", script: """
         \(recordArguments)

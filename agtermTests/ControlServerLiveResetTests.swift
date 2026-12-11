@@ -157,8 +157,4 @@ final class ControlServerLiveResetTests: XCTestCase {
         await fulfillment(of: [terminated.expectation], timeout: 2)
         XCTAssertEqual(terminated.log.count, 1)
     }
-
-    private static let lastOutcome = LiveReset.Outcome(
-        panes: LiveReset.PaneCounts(confirmed: 2, killed: 1, gone: 0, skipped: 1), unconfirmed: [],
-        sessions: LiveReset.SessionCounts(affected: 2, reset: 1, partial: 1, unconfirmed: 0), inventoryFailed: false)
 }

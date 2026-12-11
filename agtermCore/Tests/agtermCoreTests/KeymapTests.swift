@@ -5,7 +5,6 @@ import Testing
 /// A realistic `keymap.conf` holding no `|` and no multi-chord `map` — the exact shape the compatibility
 /// invariant covers. It carries the paths that could drift: a bare non-arrow map, a modified arrow, keyed and
 /// palette-only commands, and three conflicts whose diagnostics quote non-canonical raw spellings.
-/// `ControlKeymapTests` and `SocketClientTests` pin the projection and the rendering of the same text.
 let pipeFreeKeymapFixture = """
 # regression fixture: no `|` anywhere, no multi-chord map
 map cmd+shift+e toggle_split

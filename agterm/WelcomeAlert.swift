@@ -8,7 +8,7 @@ enum WelcomeAlert {
     private static var presented = false
 
     /// Suppressed under XCUITest, since every test launches on a fresh isolated state directory and would
-    /// otherwise open a modal before its first assertion. `WelcomeUITests` opts back in.
+    /// otherwise open a modal before its first assertion.
     static var isSuppressedForUITest: Bool {
         ContentView.isUITestLaunch && ProcessInfo.processInfo.environment["AGTERM_UITEST_SHOW_WELCOME"] == nil
     }

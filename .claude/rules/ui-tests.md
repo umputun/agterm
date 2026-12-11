@@ -46,7 +46,7 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   macOS 26 first fails on the master push; a throwaway branch with a push-triggered workflow runs it there first.
 - Never pass a fake `NSDraggingInfo` to `WKWebView`'s own `performDragOperation`: the host exits with code 1 at
   the start of the next test. Assert what agterm decides before handing over (`HtmlOverlayFileDrop.admits`, the
-  `draggingEntered` answer), as `HtmlOverlayFileDropTests` does.
+  `draggingEntered` answer).
 - A hosted `_killWebContentProcess` on a page's web view never reaches `webViewWebContentProcessDidTerminate`;
   call the delegate method directly. The document is still alive then, so its scripts keep running.
 - Never stub `GhosttyApp`; its handler is the only crash record.
@@ -81,7 +81,11 @@ These run inside the app, so a mistake can kill the host instead of failing an a
 - Use retrying `settingsControl(tab:control:)`; reopen can leave a non-key Settings window that drops the
   first tab click.
 - For Metal/transient state absent from AX, assert an observable side
-  effect, such as `tty > <file>` identifying the focused pane.
+  effect, such as `tty>$M/<name>` identifying the focused pane.
+- Type short strings: XCUITest takes about 2.5 s to type a full temp path.
+  The marker directory goes into `launchEnvironment["M"]`, and `ControlAPITestCase.keyboardTTY(to:)` types it.
+- One launch covers a whole flow: a step that starts where another test ends joins that test instead of
+  repeating its launch and setup.
 - XCUITest-only `debug.appearance light|dark` sets
   `NSApp.appearance` and posts `.agtermSystemAppearanceChanged`; production uses app-level KVO.
   Refuse the command outside XCUITest and exempt it from keep-in-sync. Set a starting side, assert the
@@ -123,8 +127,7 @@ These run inside the app, so a mistake can kill the host instead of failing an a
 - XCUITest-synthesized clicks do not fire a SwiftUI `Button` inside `NSPopover`; a real click makes the
   popover key. Test open and contents, then verify selection manually and through host-free APIs. Put AX
   ids on rows, not a parent that would override descendant ids. Retry opening only while no row is
-  visible, since the popover can dismiss before the first snapshot. See the recent/attention tests and
-  [[menu-actions]].
+  visible, since the popover can dismiss before the first snapshot. See [[menu-actions]].
 - `Failed to synthesize event: Timed out while synthesizing event` or `Unable to find hit point` after
   about 90 seconds, with no assertion, indicates window occlusion such as HazeOver. The observed keyboard
   failure occurred about 64 seconds after synthesis began and the same test passed in about 13 seconds
@@ -159,7 +162,7 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   (`session.new` with `/usr/bin/python3 -m http.server PORT --bind 127.0.0.1 --directory DIR`) and polls
   it from the runner as a client.
 - A file URL the sandboxed runner writes to `NSPasteboard.general` never reaches the app, but PNG data does:
-  a paste test that needs a real menu seeds an image-only board through `seedPasteboard`, and leaves Finder URLs to hosted tests.
+  a paste test that needs a real menu seeds an image-only board, and leaves Finder URLs to hosted tests.
 
 ## Runs from a shell in the live terminal
 

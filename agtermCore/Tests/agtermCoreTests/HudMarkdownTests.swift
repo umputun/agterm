@@ -17,10 +17,6 @@ struct HudMarkdownTests {
 
     #endif
 
-    #if canImport(Darwin)
-
-    #endif
-
     @Test func aLinkTargetIsAlwaysPrintableAscii() throws {
         let url = try #require(URL(string: "https://example.com/a%1Bb"))
 
@@ -32,10 +28,6 @@ struct HudMarkdownTests {
 
     #if canImport(Darwin)
 
-    #endif
-
-    #if canImport(Darwin)
-
     @Test func decodedControlCharactersAreNeutralized() {
         #expect(plain("x &#27;[31m y") == ["x \u{FFFD}[31m y"])
         #expect(plain("a&#10;b") == ["a\u{FFFD}b"])
@@ -44,6 +36,4 @@ struct HudMarkdownTests {
 
     #endif
 
-    #if canImport(Darwin)
-    #endif
 }

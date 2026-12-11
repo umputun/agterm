@@ -13,8 +13,8 @@ struct ConfigPathsTests {
     // MARK: - Cross-shell behavioral tests
     //
     // These run the command exactly as libghostty does (`/bin/sh -c "<cmd>"`). The `vi` fallback is
-    // deliberately not exercised behaviorally: a login shell's path_helper reorders PATH so the real,
-    // tty-blocking `/usr/bin/vi` would win over a fake one. The golden test above pins it literally instead.
+    // not exercised: a login shell's path_helper reorders PATH so the real, tty-blocking `/usr/bin/vi`
+    // would win over a fake one.
 
     /// Writes an executable recorder at `<dir>/<name>` that records its first argument to `<dir>/<name>.got`,
     /// returning the script path and the marker URL.

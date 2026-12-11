@@ -81,12 +81,6 @@ final class PlaybackLog: @unchecked Sendable {
         lock.withLock { recorded }
     }
 
-    /// Block the caller's queue inside `play()` until `semaphore` is signalled, so a test can hold the
-    /// playback queue occupied while it exercises something that must not wait on it.
-    func holdPlay(until semaphore: DispatchSemaphore) {
-        lock.withLock { playHold = semaphore }
-    }
-
     func record(_ selector: String) {
         let hold = lock.withLock { () -> DispatchSemaphore? in
             recorded.append(Call(selector: selector, onMainThread: Thread.isMainThread))

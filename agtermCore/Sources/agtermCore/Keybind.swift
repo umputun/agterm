@@ -22,7 +22,7 @@ public struct Modifier: OptionSet, Hashable, Sendable {
 /// - `CustomCommandRunner` and `UndoCloseShortcut` resolve `NSEvent` → name via `namedKey(forKeyCode:)`, so
 ///   a name with no keycode parses in the file yet never fires;
 /// - `namedKey(forKeyEquivalent:)` maps a live `NSMenuItem` key-equivalent CHARACTER back for `keymap.list`;
-///   a name missing there renders the key absent and breaks comparison with the resolved chord (a test pins the sets equal);
+///   a name missing there renders the key absent and breaks comparison with the resolved chord;
 /// - `Chord.glyphString` renders the name in palette hints and tooltips, degrading to the raw name — cosmetic;
 /// - `agtermApp.toShortcut`'s `default` arm `KeyEquivalent(Character(chord.key))` TRAPS on a multi-character
 ///   string — a crash on the first menu render, not a degradation, so update it first.

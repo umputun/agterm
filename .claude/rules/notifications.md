@@ -154,8 +154,7 @@ paths:
   from that pane leaves nothing. Only per-pane status storage fixes that; discussion #517 tracks it.
 - Interrupt means Esc (`keyCode == 53`) or bare Ctrl-C: control with no command/option/shift and either
   character `c` or physical key code 8. Physical matching covers non-Latin layouts; character matching
-  covers Dvorak; excluding shift preserves Ctrl-Shift-C. Keep the full host-free truth table in
-  `InterruptKeystrokeTests`.
+  covers Dvorak; excluding shift preserves Ctrl-Shift-C.
 - On pane teardown, `closeSplit`, `closePrimaryPane`, and `closeScratch` clear status and activity owned by the
   removed `.right`, `.left`/nil, or `.scratch` pane, respectively, as they do search state.
 - Input clearing covers an Esc/Ctrl-C decline and completed re-engagement, and clears active on an

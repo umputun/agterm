@@ -349,10 +349,6 @@ private final class LinkClickFixture {
         surface.mouseUp(with: mouseEvent(.leftMouseUp, at: end, flags: flags))
     }
 
-    func forwardedMods(flags: NSEvent.ModifierFlags) -> ghostty_input_mods_e {
-        surface.linkMods(mouseEvent(.leftMouseDown, at: link, flags: flags))
-    }
-
     func passiveClick(flags: NSEvent.ModifierFlags) {
         let point = surface.convert(link, to: nil)
         surface.passivePointer(at: point, with: mouseEvent(.mouseMoved, at: link, flags: flags))

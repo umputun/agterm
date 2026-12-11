@@ -44,7 +44,7 @@ final class FocusReselectFocusUITests: ControlAPITestCase {
                       "applying the filter should move the selection into the marked workspace")
 
         let afterTTY = markerDir.appendingPathComponent("after-narrowing-tty")
-        let afterValue = keyboardTypeUntilMarker("tty > '\(afterTTY.path)'", file: afterTTY)
+        let afterValue = keyboardTTY(to: afterTTY)
         XCTAssertNotNil(afterValue, "keyboard focus should land on a terminal after the narrowing")
         XCTAssertEqual(afterValue, visibleTTYValue,
                        "keystrokes must reach the session the sidebar now shows, not the one the filter hid")

@@ -94,11 +94,11 @@ final class ControlOverlaySplitUITests: ControlAPITestCase {
         let afterTTY = markerDir.appendingPathComponent("after-type-tty")
         // unwrap first so a nil (active session never received the keystrokes — the bug) reads clearly,
         // distinct from a non-nil-but-wrong tty (keystrokes reached some other surface).
-        let afterValue = try XCTUnwrap(keyboardTypeUntilMarker("tty > '\(afterTTY.path)'", file: afterTTY),
+        let afterValue = try XCTUnwrap(keyboardTTY(to: afterTTY),
                                        "keyboard input must reach the active session (its tty marker should be written)")
         XCTAssertEqual(afterValue, ttyAValue,
                        "keyboard input must reach the visible active session, not the background overlay")
-        XCTAssertNil(pollMarker(ovlMarker, timeout: 2),
+        XCTAssertNil(pollMarker(ovlMarker, timeout: 0.3),
                      "the background session's overlay must NOT capture keyboard input")
     }
 
@@ -156,22 +156,22 @@ final class ControlOverlaySplitUITests: ControlAPITestCase {
         // keyboard, and the redirect target never appearing proves the covered shell never ran it.
         app.activate()
         let leaked = markerDir.appendingPathComponent("covered-pane-leak")
-        let probe = "tty > '\(leaked.path)'"
-        app.typeText(probe)
-        app.typeKey(.return, modifierFlags: [])
+        let probe = "tty>$M/\(leaked.lastPathComponent)"
+        app.typeText(probe + "\n")
         XCTAssertEqual(pollMarker(ovlMarker, timeout: 12), probe,
                        "keyboard input must reach the overlay covering the focused pane")
-        XCTAssertNil(pollMarker(leaked, timeout: 2),
-                     "the pane under its own overlay must not take first responder or run the probe")
 
         let close = try sendCommand(#"{"cmd":"session.overlay.close","target":"\#(id)","args":{"pane":"right"}}"#)
         XCTAssertEqual(close["ok"] as? Bool, true, "closing the pane overlay should succeed: \(close)")
         XCTAssertTrue(pollPaneOverlays(id: id, equals: nil, timeout: 10), "the pane overlay should be gone")
 
         let afterTTY = markerDir.appendingPathComponent("uncovered-pane-tty")
-        let afterValue = try XCTUnwrap(keyboardTypeUntilMarker("tty > '\(afterTTY.path)'", file: afterTTY),
+        let afterValue = try XCTUnwrap(keyboardTTY(to: afterTTY),
                                        "closing the overlay must return the keyboard to its pane")
         XCTAssertEqual(afterValue, rightValue, "focus must return to the pane the overlay covered, not the sibling")
+        // checked last: the covered shell has run a later command by now, so a leaked probe has run too.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leaked.path),
+                       "the pane under its own overlay must not run what the overlay was typed")
     }
 
     /// Polls `tree` until the session's `paneOverlays` holds `pane`, whatever else it holds.

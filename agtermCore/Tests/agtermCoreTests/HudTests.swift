@@ -10,24 +10,6 @@ struct HudTests {
         #expect(!HudSpec.isValidHideAfter(seconds))
     }
 
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
-    #if canImport(Darwin)
-    #endif
-
     @Test func omittedMarkdownAndFontSizeDecodeToPlainAndInherited() throws {
         let spec = try JSONDecoder().decode(HudSpec.self, from: Data(#"{"message":"working"}"#.utf8))
 

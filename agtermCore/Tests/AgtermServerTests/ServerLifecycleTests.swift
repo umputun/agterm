@@ -169,7 +169,4 @@ final class ServerLifecycleTests {
         #expect(integrated, "fish pane screen: \(screen(server, session))")
     }
 
-    #if os(Linux)
-
-    #endif
 }

@@ -348,7 +348,7 @@ paths:
   palette dismissal. `renamePending` suppresses terminal focus restoration for about 0.6 seconds.
 - Ctrl-Tab snapshots `sessionRecency` and cycles without reordering until commit. Limit candidates to 10
   while retaining 100 history entries. Persist optional recency, drop stale IDs, and float restored
-  selection on load (#110). Host-free tests cover the cap because XCUITest releases Control.
+  selection on load (#110).
 - Use app-wide key-down and flags-changed monitors for Ctrl-Tab, reverse, Esc, and release-to-commit.
   The overlay has no focusable control, so terminal first responder remains.
 
@@ -363,5 +363,4 @@ paths:
 - Bell lists all non-idle sessions across open windows, current included. Selection uses the same
   pane-aware reveal as the palette; see [[notifications]] for the cross-window raise.
 - Popover opens are keep-in-sync exempt. Synthesized XCUITest clicks inside `NSPopover` do not fire the
-  SwiftUI button, though real clicks do; tests verify open/list contents, while selection is manual plus
-  host-free API coverage.
+  SwiftUI button, though real clicks do, so selection is checked by hand.
