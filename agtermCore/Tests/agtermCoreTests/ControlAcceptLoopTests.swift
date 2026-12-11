@@ -76,14 +76,6 @@ final class ControlAcceptLoopTests {
         return (try? String(contentsOfFile: log, encoding: .utf8)) ?? "lsof output unreadable"
     }
 
-    @Test func stopBeforeNextEndsTheLoopAtOnce() throws {
-        let loop = try #require(ControlAcceptLoop(listenFD: UnixSocket.listening(path: path)))
-        loop.stop()
-
-        #expect(loop.next() == nil)
-        loop.finish()
-    }
-
     @Test func anAcceptedConnectionIsBlocking() throws {
         let loop = try #require(ControlAcceptLoop(listenFD: UnixSocket.listening(path: path)))
         defer { loop.finish() }

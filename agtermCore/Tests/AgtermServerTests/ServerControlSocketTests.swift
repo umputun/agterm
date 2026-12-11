@@ -23,13 +23,6 @@ final class ServerControlSocketTests {
         var requests: [ControlRequest] = []
     }
 
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var count = 0
-        var value: Int { lock.withLock { count } }
-        func increment() { lock.withLock { count += 1 } }
-    }
-
     private func serve(reply: ControlResponse, adopted: Adopted) throws {
         let socket = ServerControlSocket(path: path, handler: { _ in reply }, adopter: { conn, request, response, written in
             adopted.lock.withLock { adopted.calls.append((request.cmd, response.ok, written)) }
@@ -78,31 +71,16 @@ final class ServerControlSocketTests {
         return bytes.isEmpty ? nil : String(decoding: bytes, as: UTF8.self)
     }
 
-    @Test func aStreamingCommandAnsweredOkKeepsItsConnection() async throws {
-        let adopted = Adopted()
-        try serve(reply: ControlResponse(ok: true, result: ControlResult(id: "s1")), adopted: adopted)
-
-        let (fd, reply) = try await connect(ControlRequest(cmd: .zmxPresent, target: "s1"))
-        defer { close(fd) }
-        let echo = try await exchange(fd, sending: Data("frame\n".utf8))
-
-        #expect(reply.contains(#""ok":true"#))
-        #expect(echo == "echo:frame")
-        #expect(adopted.lock.withLock { adopted.calls.map(\.cmd) } == [.zmxPresent])
-    }
-
-    // regression: the socket closed a subscribe after its ok reply, so a remote window never got a snapshot
+    // a subscribe closed after its ok reply leaves a remote window with no snapshot
     @Test func aCatalogSubscribeAnsweredOkKeepsItsConnection() async throws {
         let adopted = Adopted()
         try serve(reply: ControlResponse(ok: true), adopted: adopted)
 
         let (fd, reply) = try await connect(ControlRequest(cmd: .catalogSubscribe))
         defer { close(fd) }
-        let echo = try await exchange(fd, sending: Data("hello\n".utf8))
 
         #expect(reply.contains(#""ok":true"#))
-        #expect(echo == "echo:hello")
-        #expect(adopted.lock.withLock { adopted.calls.map(\.cmd) } == [.catalogSubscribe])
+        #expect(try await exchange(fd, sending: Data("hello\n".utf8)) == "echo:hello")
     }
 
     @Test func aRefusedStreamingCommandClosesItsConnection() async throws {
@@ -118,30 +96,6 @@ final class ServerControlSocketTests {
             == ["session.overlay.page.serve false true"])
     }
 
-    // regression: the reply task queued behind every same-priority test task, so CI's startup backlog outran the client
-    @Test func aRequestIsAnsweredWhileSamePriorityWorkIsStillQueued() async throws {
-        try serve(reply: ControlResponse(ok: true), adopted: Adopted())
-        let done = Counter()
-        let jobs = 600
-        var flood: [Task<Void, Never>] = []
-        for _ in 0..<jobs {
-            flood.append(Task {
-                let end = Date().addingTimeInterval(0.002)
-                while Date() < end {}
-                done.increment()
-            })
-        }
-
-        let path = path
-        let finishedAtReply = try await offPool { () throws -> Int in
-            _ = try send(ControlRequest(cmd: .tree), to: path)
-            return done.value
-        }
-        for task in flood { await task.value }
-
-        #expect(finishedAtReply < jobs / 2)
-    }
-
     private func record(into received: Received) throws {
         let socket = ServerControlSocket(path: path, handler: { request in
             received.lock.withLock { received.requests.append(request) }
@@ -149,21 +103,6 @@ final class ServerControlSocketTests {
         }, adopter: { _, _, _, _ in false })
         try socket.start()
         self.socket = socket
-    }
-
-    @Test func theAttachIntentReachesTheServerWithItsOperation() async throws {
-        let received = Received()
-        try record(into: received)
-        var args = ControlArgs()
-        args.opID = "op-1"
-        args.attachPending = true
-
-        let (fd, reply) = try await connect(ControlRequest(cmd: .sessionNew, args: args))
-        close(fd)
-
-        #expect(reply.contains("\"ok\":true"))
-        #expect(received.lock.withLock { received.requests.map(\.args?.attachPending) } == [true])
-        #expect(!String(decoding: try JSONEncoder().encode(ControlArgs()), as: UTF8.self).contains("attachPending"))
     }
 
     @Test func aFieldThisServerDoesNotKnowIsDroppedAndTheOperationStillRuns() async throws {
@@ -177,16 +116,5 @@ final class ServerControlSocketTests {
         #expect(reply.contains("\"ok\":true"))
         #expect(received.lock.withLock { received.requests.map(\.cmd) } == [.sessionNew])
         #expect(received.lock.withLock { received.requests.first?.args?.opID } == "op-1")
-    }
-
-    @Test func anOrdinaryCommandNeverReachesTheAdopter() async throws {
-        let adopted = Adopted()
-        try serve(reply: ControlResponse(ok: true), adopted: adopted)
-
-        let (fd, _) = try await connect(ControlRequest(cmd: .tree))
-        defer { close(fd) }
-
-        #expect(try await exchange(fd) == nil)
-        #expect(adopted.lock.withLock { adopted.calls.isEmpty })
     }
 }

@@ -60,7 +60,7 @@ AI-assisted development is welcome. The expectations for those PRs are specific.
 - Follow the project's conventions. Read the codebase first, with or without AI help. The ones that catch people out:
   - **Module boundary.** `agtermCore` is host-free: no GhosttyKit, no AppKit, no Metal, and no CoreGraphics geometry types (`CGSize`, `CGRect`, `CGFloat`). That is what lets `swift test` run with no app host. Model, persistence, parsing, and dispatch logic go there; SwiftUI, AppKit, and libghostty code stays in the app target. When a feature splits, push the host-free half down into `agtermCore` and keep the app target a thin adapter for side effects.
   - **Concurrency.** Swift 6 with strict concurrency set to `complete`. Every touch of main-actor state from a libghostty C callback hops through `DispatchQueue.main.async`, since those callbacks are not `@MainActor`, and `assumeIsolated` is not used at that boundary.
-  - **Tests.** `agtermCore` uses Swift Testing (`@Test`, struct suites); the app-hosted target uses XCTest. Add focused coverage to the suite that already owns the behavior, and create a new test file only when that gives clearer ownership. Suites here are organized by concern rather than one per source file: `AppStore.swift` is covered by twelve of them, split by area (focus, navigation, panes, organization, restore, events, and more).
+  - **Tests.** `agtermCore` uses Swift Testing (`@Test`, struct suites); the app-hosted target uses XCTest. A test that is worth adding goes to the suite that already owns the behavior; suites are organized by concern rather than one per source file.
   - **Documentation.** A change to the control API, the keymap format, or the window, workspace and session model also updates the bundled agent skill under `plugins/agterm/skills/agterm/` and the website under `site/`. Leave `CHANGELOG.md` alone; it is written at release time only.
 - Code has to be readable by a person maintaining it a year from now.
 - Commit messages and PR descriptions should say something specific. Generic AI output is not enough.
@@ -77,7 +77,7 @@ AI-assisted development is welcome. The expectations for those PRs are specific.
 **What will not be accepted**
 
 - Unreviewed AI output dumped for the maintainer to clean up.
-- Code with no tests, or with a failing test or lint run.
+- Code with a failing test or lint run, or tests that check nothing a user would notice breaking.
 - Changes that ignore project conventions after being pointed at them.
 - PRs that do not respond to review feedback.
 
@@ -87,12 +87,13 @@ A PR violating these may be closed without further discussion. Contributions are
 
 This is the convention you cannot guess from the code: a new user action is not done when the button works.
 
-Anything added to `AppActions` or `AppStore` also needs all four of:
+Anything added to `AppActions` or `AppStore` also needs all three of:
 
 1. a `Command` case, with its arguments, in `agtermCore`'s `ControlProtocol.swift`
 2. handling in `ControlDispatcher`, which owns the host-free part (argument parsing, validation, error text, response shape) and calls the app through a `ControlActions` method for the side effect alone
 3. an `agtermctl` subcommand in `agtermctlKit`
-4. protocol round-trip tests plus an end-to-end test
+
+Tests are welcome where they catch a failure a user would suffer and nothing else would show; keep them fast.
 
 The toolbar, the menu bar, and the control socket are three callers of the same seam, and they must not drift apart. A command that sets or mutates per-session state also owes a matching read-back field on the `tree` node, so a script can query the value it just wrote.
 

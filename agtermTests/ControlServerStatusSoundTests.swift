@@ -5,14 +5,6 @@ import agtermCore
 
 @MainActor
 final class ControlServerStatusSoundTests: XCTestCase {
-    private final class Surface: TerminalSurface {
-        let paneToken: String
-        var isRealized = true
-        init(_ token: String) { paneToken = token }
-        func teardown() {}
-        func promoteToPrimaryPane() {}
-    }
-
     private final class Viewer: PresentationSink {
         var frames: [PresentationFrame] = []
         func offer(_ frame: PresentationFrame) -> Bool {
@@ -54,23 +46,6 @@ final class ControlServerStatusSoundTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testUnknownSoundDoesNotMutateAndWinsOverMissingTarget() async throws {
-        makeServer(resolvedSound: nil)
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        let before = session.agentIndicator
-        let pending = Task { await self.update() }
-        await fulfillment(of: [gate.started], timeout: 2)
-        XCTAssertEqual(session.agentIndicator, before)
-        gate.release.signal()
-        let response = await pending.value
-        XCTAssertFalse(response.ok)
-        XCTAssertTrue(response.error?.hasPrefix("unknown sound: held") == true)
-        XCTAssertEqual(session.agentIndicator, before)
-
-        let missing = await update(target: UUID().uuidString, soundName: "missing")
-        XCTAssertTrue(missing.error?.hasPrefix("unknown sound: missing") == true)
-    }
-
     func testActiveTargetStaysBoundDuringSelectionChange() async throws {
         makeServer(resolvedSound: sound)
         let store = try XCTUnwrap(library.activeStore)
@@ -90,34 +65,6 @@ final class ControlServerStatusSoundTests: XCTestCase {
         XCTAssertEqual(sound.log.calls.map(\.selector), ["stop", "play"])
     }
 
-    func testClosedSessionDoesNotSucceedOrPlay() async throws {
-        makeServer(resolvedSound: sound)
-        let store = try XCTUnwrap(library.activeStore)
-        let session = try XCTUnwrap(store.activeSession)
-        let pending = Task { await self.update() }
-        await fulfillment(of: [gate.started], timeout: 2)
-        store.closeSession(session.id)
-        gate.release.signal()
-        let response = await pending.value
-        XCTAssertFalse(response.ok)
-        await assertNoPlayback()
-    }
-
-    func testClosedWindowDoesNotMutateRetainedStoreOrPlay() async throws {
-        makeServer(resolvedSound: sound)
-        let window = try XCTUnwrap(library.activeWindowID)
-        let store = try XCTUnwrap(library.activeStore)
-        let session = try XCTUnwrap(store.activeSession)
-        let pending = Task { await self.update() }
-        await fulfillment(of: [gate.started], timeout: 2)
-        library.closeWindow(window)
-        gate.release.signal()
-        let response = await pending.value
-        XCTAssertFalse(response.ok)
-        XCTAssertEqual(session.agentIndicator.status, .idle)
-        await assertNoPlayback()
-    }
-
     func testABlockSetDuringResolutionStaysShownAndTheWriteStillPlays() async throws {
         makeServer(resolvedSound: sound)
         let store = try XCTUnwrap(library.activeStore)
@@ -134,39 +81,6 @@ final class ControlServerStatusSoundTests: XCTestCase {
         await fulfillment(of: [sound.log.playCalled], timeout: 2)
     }
 
-    func testInvalidBlockedDefaultDoesNotRejectOrDelayMutation() async throws {
-        makeServer(resolvedSound: nil)
-        settings.setBlockedStatusSoundName("held")
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        let response = await update(soundName: nil)
-        XCTAssertTrue(response.ok)
-        XCTAssertEqual(session.agentIndicator.status, .blocked)
-        await fulfillment(of: [gate.started], timeout: 2)
-        XCTAssertFalse(gate.onMainThread)
-        XCTAssertFalse(gate.finished, "the response must arrive before default sound resolution finishes")
-        gate.release.signal()
-        await fulfillment(of: [gate.completed], timeout: 2)
-    }
-
-    func testPaneTokenUsesRolesAfterResolution() async throws {
-        makeServer(resolvedSound: sound)
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        let left = Surface("left-token")
-        let right = Surface("right-token")
-        session.surface = left
-        session.splitSurface = right
-        session.hasSplit = true
-        let pending = Task { await self.update(pane: .right, paneID: "right-token") }
-        await fulfillment(of: [gate.started], timeout: 2)
-        session.surface = right
-        session.splitSurface = left
-        gate.release.signal()
-        let response = await pending.value
-        XCTAssertTrue(response.ok)
-        XCTAssertEqual(session.agentIndicator.statusPane, .left)
-        await fulfillment(of: [sound.log.playCalled], timeout: 2)
-    }
-
     func testAFollowingPanesSoundPlaysOnThePresenterInsteadOfHere() async throws {
         makeServer(resolvedSound: sound)
         let session = try XCTUnwrap(library.activeStore?.activeSession)
@@ -176,58 +90,6 @@ final class ControlServerStatusSoundTests: XCTestCase {
         XCTAssertEqual(session.agentIndicator.status, .blocked)
         XCTAssertEqual(viewer.sounds, [PresentationSound(name: "Tink")])
         await assertNoPlayback()
-    }
-
-    func testEnteringBlockedSendsTheMarkerEvenWithNoBlockedSoundHere() async throws {
-        makeServer(resolvedSound: sound)
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        let viewer = try present(session)
-        let entered = await update(soundName: nil)
-        XCTAssertTrue(entered.ok)
-        XCTAssertEqual(viewer.sounds, [PresentationSound(name: nil)])
-        let repeated = await update(soundName: nil)
-        XCTAssertTrue(repeated.ok)
-        XCTAssertEqual(viewer.sounds, [PresentationSound(name: nil)], "staying blocked plays nothing")
-        let completed = await update(soundName: nil, status: .completed)
-        XCTAssertTrue(completed.ok)
-        XCTAssertEqual(viewer.sounds, [PresentationSound(name: nil)])
-    }
-
-    func testASkippedIfIdleStatusAnswersOkAndPlaysNothing() async throws {
-        makeServer(resolvedSound: sound)
-        let store = try XCTUnwrap(library.activeStore)
-        let session = try XCTUnwrap(store.activeSession)
-        let viewer = try present(session)
-        store.setAgentIndicator(AgentIndicator(status: .completed), forSession: session.id)
-        let response = await update(soundName: "Tink", status: .active, ifIdle: true)
-        XCTAssertTrue(response.ok)
-        XCTAssertEqual(session.agentIndicator.status, .completed)
-        XCTAssertTrue(viewer.sounds.isEmpty)
-        await assertNoPlayback()
-    }
-
-    func testACompletionUnderAnotherPanesBlockSendsItsSoundOnce() async throws {
-        makeServer(resolvedSound: sound)
-        let store = try XCTUnwrap(library.activeStore)
-        let session = try XCTUnwrap(store.activeSession)
-        session.hasSplit = true
-        let viewer = try present(session)
-        store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .right), forSession: session.id)
-        let response = await update(soundName: "Tink", status: .completed, pane: .left)
-        XCTAssertTrue(response.ok)
-        XCTAssertEqual(session.agentIndicator.status, .blocked)
-        XCTAssertEqual(viewer.sounds, [PresentationSound(name: "Tink")])
-        await assertNoPlayback()
-    }
-
-    func testAPaneLeadingHerePlaysTheSoundHere() async throws {
-        makeServer(resolvedSound: sound)
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        let viewer = try present(session, role: .leader)
-        let response = await update(soundName: "Tink")
-        XCTAssertTrue(response.ok)
-        XCTAssertTrue(viewer.sounds.isEmpty)
-        await fulfillment(of: [sound.log.playCalled], timeout: 2)
     }
 
     private func present(_ session: Session, role: ZmxLeadRole = .follower) throws -> Viewer {

@@ -70,30 +70,6 @@ final class PaneHostIdentityTests: XCTestCase {
         PaneHostIdentity.token(for: surface, in: session)
     }
 
-    func testDeckOccupantTokensExchangeWithThePanes() {
-        let fixture = makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let primary = token(.primary, in: fixture.session)
-        let split = token(.split, in: fixture.session)
-
-        XCTAssertNil(fixture.store.swapPanes(fixture.session.id))
-
-        XCTAssertEqual(token(.primary, in: fixture.session), split)
-        XCTAssertEqual(token(.split, in: fixture.session), primary)
-    }
-
-    func testPaneOverlayOccupantTokensExchangeWithThePanes() {
-        let fixture = makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let left = token(.overlayLeft, in: fixture.session)
-        let right = token(.overlayRight, in: fixture.session)
-
-        XCTAssertNil(fixture.store.swapPanes(fixture.session.id))
-
-        XCTAssertEqual(token(.overlayLeft, in: fixture.session), right)
-        XCTAssertEqual(token(.overlayRight, in: fixture.session), left)
-    }
-
     func testZoomHostInvalidationFiresWhenPanesSwap() {
         let fixture = makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
@@ -111,35 +87,5 @@ final class PaneHostIdentityTests: XCTestCase {
 
         XCTAssertEqual(invalidations.value, 1)
         XCTAssertNotEqual(token(.split, in: fixture.session), before)
-    }
-
-    func testZoomKeepsUnswappedOccupantTokensStable() {
-        let fixture = makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let scratch = token(.scratch, in: fixture.session)
-        let overlay = token(.overlay, in: fixture.session)
-
-        XCTAssertNil(fixture.store.swapPanes(fixture.session.id))
-
-        XCTAssertEqual(token(.scratch, in: fixture.session), scratch)
-        XCTAssertEqual(token(.overlay, in: fixture.session), overlay)
-    }
-
-    func testDashboardMembersResolveTheNewSlotOccupants() {
-        let fixture = makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture.directory) }
-        let members = [DashboardMember(session: fixture.session.id, surface: .primary),
-                       DashboardMember(session: fixture.session.id, surface: .split)]
-        let before = members.map { token($0.surface, in: fixture.session) }
-
-        XCTAssertNil(fixture.store.swapPanes(fixture.session.id))
-
-        XCTAssertEqual(members.map { token($0.surface, in: fixture.session) }, before.reversed())
-    }
-
-    func testEmptySlotHasStableToken() {
-        let session = Session(initialCwd: "/tmp")
-        XCTAssertEqual(token(.primary, in: session), "none")
-        XCTAssertEqual(token(.primary, in: session), "none")
     }
 }

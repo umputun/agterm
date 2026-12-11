@@ -16,7 +16,7 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   A test that needs an opaque window sets `alphaValue` itself. View captures (`cacheDisplay`,
   `ImageRenderer`, `WKWebView.takeSnapshot`) are unaffected; a screen-composite capture would be blank.
   A popped-up `NSMenu` is a window-server surface outside `NSApp.windows`, so the hook cannot reach it.
-  A hosted test records the popup request instead, as `SidebarControlClickTests` does, and leaves the
+  A hosted test records the popup request instead, and leaves the
   menu actually opening to `agtermUITests`.
 - **Set `isReleasedWhenClosed = false` on every test-owned `NSWindow`.** The initializer defaults true;
   `close()` can over-release a window still held by `registeredWindows`/`WindowRegistry`, then crash at
@@ -46,7 +46,7 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   macOS 26 first fails on the master push; a throwaway branch with a push-triggered workflow runs it there first.
 - Never pass a fake `NSDraggingInfo` to `WKWebView`'s own `performDragOperation`: the host exits with code 1 at
   the start of the next test. Assert what agterm decides before handing over (`HtmlOverlayFileDrop.admits`, the
-  `draggingEntered` answer), as `HtmlOverlayFileDropTests` does.
+  `draggingEntered` answer).
 - A hosted `_killWebContentProcess` on a page's web view never reaches `webViewWebContentProcessDidTerminate`;
   call the delegate method directly. The document is still alive then, so its scripts keep running.
 - Never stub `GhosttyApp`; its handler is the only crash record.
@@ -80,9 +80,13 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   "never created". See [[reference_swiftui-windowgroup-no-window-xcuitest]].
 - Use retrying `settingsControl(tab:control:)`; reopen can leave a non-key Settings window that drops the
   first tab click.
-- Add UI coverage for UI behavior. For Metal/transient state absent from AX, assert an observable side
-  effect, such as `tty > <file>` identifying the focused pane.
-- `AppearanceFlipUITests` uses XCUITest-only `debug.appearance light|dark`, which sets
+- For Metal/transient state absent from AX, assert an observable side
+  effect, such as `tty>$M/<name>` identifying the focused pane.
+- Type short strings: XCUITest takes about 2.5 s to type a full temp path.
+  The marker directory goes into `launchEnvironment["M"]`, and `ControlAPITestCase.keyboardTTY(to:)` types it.
+- One launch covers a whole flow: a step that starts where another test ends joins that test instead of
+  repeating its launch and setup.
+- XCUITest-only `debug.appearance light|dark` sets
   `NSApp.appearance` and posts `.agtermSystemAppearanceChanged`; production uses app-level KVO.
   Refuse the command outside XCUITest and exempt it from keep-in-sync. Set a starting side, assert the
   echoed response, and poll the bare form's last-applied side. To catch a zoom-clearing misroute, sample
@@ -92,8 +96,7 @@ These run inside the app, so a mistake can kill the host instead of failing an a
   `cat` prevents the next prompt from clearing the title. Raw ESC/BEL bytes can trigger line-editor
   keystrokes. Read display name from the `session-row` static text's value, and subtitle from
   `palette-subtitle`'s value. Assert cwd against `/Users/`, not the runner's different home.
-  `tree --json` exposes raw `title`; see `SessionSubtitleUITests` and
-  `ControlAPIUITests.testTreeExposesOscTitle`.
+  `tree --json` exposes raw `title`.
 - `ReorderUITests.dragRow` must select the source and drain the run loop, drag between normalized
   coordinates, and use mouse-native
   `click(forDuration:thenDragTo:withVelocity:thenHoldForDuration:)`. Element-to-element targets the
@@ -103,31 +106,28 @@ These run inside the app, so a mistake can kill the host instead of failing an a
 - **Never run XCUITests while the user is testing a handed-off build.** They activate apps and send real
   keyboard/mouse events even in the background. Run them before handoff or after the user finishes.
   Host-free tests are safe.
-- Always run `cd agtermCore && swift test`, normally about 0.2 seconds. Ask before XCUITest.
-  The tree is 44 classes and 429 methods, and a class costs about its own test bodies: 31 seconds for
-  EditMenu's four, 7.5 minutes for ControlAPI's 82. Per-method preamble is about 0.1 seconds; if it
-  returns to 18-25 seconds the scheme's `preferredScreenCaptureFormat` has regressed to
+- XCUITests are outside the gate (`CLAUDE.md`), and the suite stays under five minutes, so a new UI test
+  replaces an old one. Per-method preamble is about 0.1 seconds; if it returns to 18-25 seconds the
+  scheme's `preferredScreenCaptureFormat` has regressed to
   `screenRecording`, whose per-method video startup made a full run take 2.5 hours.
   Target exact affected methods with one
-  `-only-testing:agtermUITests/<Class>/<method>` each. A behavior-preserving extraction with unchanged AX
-  identifiers needs `make build` and lint, not UI tests. Recommend a class/broader run only for changed
-  cross-cutting behavior such as launch, signing/bundle, eager-deck, or scene/window wiring.
+  `-only-testing:agtermUITests/<Class>/<method>` each. Ask for it whenever focus, shortcut, native dialog or
+  launch wiring changes, a refactor included: the gate cannot see those break. Recommend a class/broader run
+  only for changed cross-cutting behavior such as launch, signing/bundle, eager-deck, or scene/window wiring.
 - After changing a test, run `build-for-testing`; app-only `xcodebuild build` leaves a stale XCUITest
   bundle for `test-without-building`. A stale assertion may appear as `Executed 0 tests` plus restart and
   a named failure. Read the xcresult failure message, or use `xcodebuild test`.
 - Palette identifiers propagate to text children, so a subtitle row can have duplicate matches whose
   `firstMatch` title is not hittable. Click
   `allElementsBoundByIndex.first { $0.isHittable } ?? matches.firstMatch`, but keep lazy `firstMatch` for
-  existence waits; eager resolution before the row exists breaks
-  `testPickKeepsKeyboardAfterClosingBuiltInPalette`. Fast `Not hittable: StaticText` is this issue, not
-  the slow occlusion timeout. See `ControlPickUITests.clickPaletteRow`.
+  existence waits: eager resolution fails before the row exists. Fast `Not hittable: StaticText` is this
+  issue, not the slow occlusion timeout.
 - For `.segmented` Picker, click the labeled descendant. For a default/menu Picker, click the picker then
-  `app.menuItems["X"]`. Update the interaction when changing style; see the Settings picker tests.
+  `app.menuItems["X"]`. Update the interaction when changing style.
 - XCUITest-synthesized clicks do not fire a SwiftUI `Button` inside `NSPopover`; a real click makes the
   popover key. Test open and contents, then verify selection manually and through host-free APIs. Put AX
   ids on rows, not a parent that would override descendant ids. Retry opening only while no row is
-  visible, since the popover can dismiss before the first snapshot. See the recent/attention tests and
-  [[menu-actions]].
+  visible, since the popover can dismiss before the first snapshot. See [[menu-actions]].
 - `Failed to synthesize event: Timed out while synthesizing event` or `Unable to find hit point` after
   about 90 seconds, with no assertion, indicates window occlusion such as HazeOver. The observed keyboard
   failure occurred about 64 seconds after synthesis began and the same test passed in about 13 seconds
@@ -160,10 +160,9 @@ These run inside the app, so a mistake can kill the host instead of failing an a
 - The runner's sandbox grants `network.client` only, so an `NWListener` in the test fails `bind` with
   EPERM. A test needing an HTTP server has the app run it in a background session
   (`session.new` with `/usr/bin/python3 -m http.server PORT --bind 127.0.0.1 --directory DIR`) and polls
-  it from the runner as a client; see `ControlHtmlOverlayUITests`.
+  it from the runner as a client.
 - A file URL the sandboxed runner writes to `NSPasteboard.general` never reaches the app, but PNG data does:
-  a paste test that needs a real menu seeds an image-only board through `seedPasteboard`, as
-  `ControlHtmlOverlayUITests`' right-click Paste test does, and leaves Finder URLs to hosted tests.
+  a paste test that needs a real menu seeds an image-only board, and leaves Finder URLs to hosted tests.
 
 ## Runs from a shell in the live terminal
 

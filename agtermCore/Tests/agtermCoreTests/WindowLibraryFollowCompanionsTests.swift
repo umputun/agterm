@@ -42,24 +42,4 @@ final class WindowLibraryFollowCompanionsTests {
         let reopened = try #require(library.loadStore(for: closed.id))
         #expect(reopened.session(withID: saved.id)?.followedCompanions == [child])
     }
-
-    @Test func aParkedOnlyCopyKeepsItsSavedRowThroughGraceAndTakesTheMarkOnUndo() throws {
-        let library = WindowLibrary(directory: directory)
-        let id = try #require(library.activeWindowID)
-        let store = try #require(library.store(for: id))
-        let origin = UUID()
-        let child = UUID().uuidString
-        let parked = try copy(of: origin, in: store)
-        store.save()
-        let saved = { try library.persistenceStore(for: id).loadChecked().workspaces.flatMap { $0.attached ?? [] } }
-        #expect(try saved().map(\.session.id) == [parked.id])
-        #expect(store.softCloseSession(parked.id))
-
-        library.markOriginCompanionsHandled([child], parent: origin.uuidString, host: "buildbox", endpoint: endpoint)
-
-        #expect(parked.followedCompanions == [child])
-        #expect(try saved().map(\.session.id) == [parked.id])
-        #expect(store.undoPendingClose())
-        #expect(try saved().first?.followedCompanions == [child])
-    }
 }

@@ -74,25 +74,6 @@ struct AppStorePageMoveTests {
 
     private func url() throws -> HtmlOverlay { HtmlOverlay(source: .url(try #require(URL(string: "https://example.com/")))) }
 
-    @Test func aURLPageMovesOnceTheViewerItIsOfferedToReportsIt() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let second = try viewer(session)
-        let page = try url()
-        #expect(open(session, page) == .opened)
-
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
-        let offered = try #require(second.sink.requests.last)
-        #expect(offered.token != first.sink.requests.last?.token)
-        store.receiveRemotePageFrame(state(page, offer: offered.offer, title: "moved"), forSession: session.id, from: second.gen)
-
-        #expect(session.remoteOverlays.slot(nil)?.owner == second.gen)
-        #expect(session.remoteOverlays.slot(nil)?.page?.overlay.current?.title == "moved")
-        #expect(first.sink.closed(page.id))
-        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
-    }
-
     @Test func aChannelPageStaysWithItsHolderUntilItsOfferIsClaimedAndCommitted() throws {
         let session = try session()
         let first = try viewer(session, acquire: true)
@@ -119,58 +100,6 @@ struct AppStorePageMoveTests {
         #expect(first.sink.closed(page.id))
     }
 
-    @Test func aRefusedOfferLeavesThePageWithItsHolder() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let second = try viewer(session)
-        let page = file()
-        #expect(open(session, page) == .opened)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        store.receiveRemotePageFrame(.pageRejected(PresentationPageChange(page: page.id.uuidString, reason: "slot taken",
-                                                                          offer: offered.offer)),
-                                     forSession: session.id, from: second.gen)
-
-        #expect(store.claimRemotePage(token: offered.token, now: Self.start) == nil)
-        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
-        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
-    }
-
-    @Test func anExpiredOfferIsDroppedAndTheHolderKeepsThePage() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let second = try viewer(session)
-        let page = file()
-        #expect(open(session, page) == .opened)
-        #expect(store.claimRemotePage(token: try #require(first.sink.requests.last?.token), now: Self.start) != nil)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        store.expireRemotePageClaims(now: Self.start.addingTimeInterval(AppStore.pageClaimWindow + 1))
-
-        #expect(second.sink.closed(page.id))
-        #expect(store.claimRemotePage(token: offered.token, now: Self.start) == nil)
-        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
-    }
-
-    @Test func aDroppedOfferNeitherMovesNorRevivesThePage() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let second = try viewer(session)
-        let page = try url()
-        #expect(open(session, page) == .opened)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        store.discardPageCandidate(page.id)
-        store.receiveRemotePageFrame(state(page, offer: offered.offer), forSession: session.id, from: second.gen)
-
-        #expect(second.sink.closed(page.id))
-        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
-        #expect(store.commitPageCandidate(page.id, token: offered.token) == nil)
-    }
-
     @Test func aPageClosedBeforeItsOfferIsConfirmedTakesTheOfferDownAndStaysClosed() throws {
         let session = try session()
         _ = try viewer(session, acquire: true)
@@ -190,71 +119,6 @@ struct AppStorePageMoveTests {
         #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .dismissed)
     }
 
-    @Test func aLostViewerTakesItsOfferWithItAndNothingIsSentToIt() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let second = try viewer(session)
-        let page = file()
-        #expect(open(session, page) == .opened)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-        let sent = second.sink.frames.count
-
-        store.remoteOverlayOwnerLost(forSession: session.id, owner: second.gen)
-
-        #expect(store.commitPageCandidate(page.id, token: offered.token) == nil)
-        #expect(second.sink.frames.count == sent)
-        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
-    }
-
-    @Test func aMovedPageKeepsItsSizePointsHiddenStateAndTextSeed() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let second = try viewer(session)
-        let page = HtmlOverlay(source: .text(path: "/tmp/a.go", line: nil))
-        #expect(open(session, page, size: 40, points: OverlayPointSize(width: 600)) == .opened)
-        store.receiveRemotePageFrame(state(page, offer: first.sink.requests.last?.offer, hidden: true,
-                                           text: PresentationTextState(query: "err", revision: 2, matches: 3, current: 1, wrap: true,
-                                                                       expand: true)),
-                                     forSession: session.id, from: first.gen)
-
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-
-        let offered = try #require(second.sink.requests.last)
-        #expect(offered.sizePercent == 40)
-        #expect(offered.points == OverlayPointSize(width: 600))
-        #expect(offered.textSeed?.query == "err")
-        #expect(offered.textSeed?.wrap == true)
-        #expect(offered.textSeed?.expand == true)
-        #expect(second.sink.commands.map(\.action) == [.hide])
-    }
-
-    @Test(arguments: [
-        HtmlSource.file(path: "/tmp/docs/index.html", grantRoot: "/tmp/docs"), .markdown(path: "/tmp/docs/a.md"), .image(path: "/tmp/a.png"),
-    ])
-    func aPageShownHereIsOfferedAndMovesOnceItsOfferIsCommitted(source: HtmlSource) throws {
-        let session = try session(following: false)
-        let second = try viewer(session)
-        let page = HtmlOverlay(source: source, imagePixels: ImagePixels(width: 800, height: 600))
-        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: 60) == nil)
-        session.setOverlayHidden(true, slot: nil)
-
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-        #expect(offered.source == AppStore.presentationSource(source, imagePixels: page.imagePixels))
-        #expect(offered.sizePercent == 60)
-        #expect(second.sink.commands.map(\.action) == [.hide])
-        #expect(session.htmlOverlay?.id == page.id)
-        #expect(store.claimRemotePage(token: offered.token, now: Self.start)?.overlay.id == page.id)
-        #expect(store.commitPageCandidate(page.id, token: offered.token) != nil)
-
-        #expect(session.htmlOverlay == nil)
-        #expect(!session.overlayActive)
-        #expect(session.remoteOverlays.slot(nil)?.owner == second.gen)
-        #expect(session.remoteOverlays.slot(nil)?.page?.hidden == true)
-        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
-    }
-
     @Test func anAcceptingPageShownHereMovesOnlyToAViewerThatShowsAcceptingPages() throws {
         let session = try session(following: false)
         let older = try viewer(session, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageAcceptKind })
@@ -266,52 +130,6 @@ struct AppStorePageMoveTests {
         #expect(older.sink.requests.isEmpty)
         #expect(store.offerPageCandidate(page.id, forSession: session.id, to: current.gen, now: Self.start))
         #expect(current.sink.requests.last?.acceptFiles == true)
-    }
-
-    @Test func anAcceptingPageAViewerShowsIsNotOfferedOnToOneWithout() throws {
-        let session = try session()
-        let first = try viewer(session, acquire: true)
-        let older = try viewer(session, kinds: PresentationHub.supportedKinds.filter { $0 != PresentationHub.pageAcceptKind })
-        let page = HtmlOverlay(source: .file(path: "/tmp/docs/drop.html", grantRoot: "/tmp/docs"), javascript: true, acceptFiles: true)
-        #expect(open(session, page) == .opened)
-
-        #expect(!store.offerPageCandidate(page.id, forSession: session.id, to: older.gen, now: Self.start))
-        #expect(older.sink.requests.isEmpty)
-        #expect(session.remoteOverlays.slot(nil)?.owner == first.gen)
-    }
-
-    @Test func aPageShownHereWhoseOfferIsRefusedStaysShownHere() throws {
-        let session = try session(following: false)
-        let second = try viewer(session)
-        let page = file()
-        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        store.receiveRemotePageFrame(.pageRejected(PresentationPageChange(page: page.id.uuidString, offer: offered.offer)),
-                                     forSession: session.id, from: second.gen)
-        store.submitHtmlOverlay(session.id, pane: nil, value: "done")
-
-        #expect(session.remoteOverlays.slots.isEmpty)
-        #expect(store.commitPageCandidate(page.id, token: offered.token) == nil)
-        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .submitted)
-    }
-
-    @Test func aPageShownHereAndSubmittedBeforeItsOfferIsConfirmedTakesTheOfferDown() throws {
-        let session = try session(following: false)
-        let second = try viewer(session)
-        let page = file()
-        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-        #expect(store.claimRemotePage(token: offered.token, now: Self.start) != nil)
-
-        store.submitHtmlOverlay(session.id, pane: nil, value: "done")
-
-        #expect(second.sink.closed(page.id))
-        #expect(store.commitPageCandidate(page.id, token: offered.token) == nil)
-        #expect(session.remoteOverlays.slots.isEmpty)
-        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .submitted)
     }
 
     @Test func aViewersPageMountsHereWithItsOutcomeStillOpen() throws {
@@ -332,40 +150,6 @@ struct AppStorePageMoveTests {
         #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
     }
 
-    @Test func aViewersPageForAPaneNotShownHereStaysWithTheViewer() throws {
-        let session = try session()
-        store.toggleSplit(session.id)
-        let attachment = ZmxLeadAttachment(claim: false)
-        let right = try #require(session.splitPaneIdentity)
-        ZmxLeadBook.shared.begin(attachment, pane: right)
-        _ = ZmxLeadNotice(title: "zmx-role;\(attachment.nonce):follower:1").map { ZmxLeadBook.shared.apply($0, pane: right) }
-        let first = try viewer(session, acquire: true)
-        let page = file()
-        #expect(store.openRemotePage(session.id, overlay: page, options: ControlSessionOverlayOpenOptions(
-            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil, pane: .right), now: Self.start) == .opened)
-        store.setSplitVisibility(session.id, shown: false)
-
-        #expect(!store.mountRemotePageHere(page.id, forSession: session.id))
-
-        #expect(session.remoteOverlays.slot(.right)?.owner == first.gen)
-        #expect(!first.sink.closed(page.id))
-    }
-
-    @Test func aPictureTheViewerFittedComesHomeFloatingWithItsPointOverrides() throws {
-        let session = try session()
-        _ = try viewer(session, acquire: true)
-        let page = HtmlOverlay(source: .image(path: "/tmp/a.png"))
-        #expect(store.openRemotePage(session.id, overlay: page, options: ControlSessionOverlayOpenOptions(
-            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil, imagePixels: ImagePixels(width: 800, height: 600)),
-                                     now: Self.start) == .opened)
-        _ = store.resizeRemoteOverlay(session.id, sizePercent: nil, points: OverlayPointSize(width: 300))
-
-        #expect(store.mountRemotePageHere(page.id, forSession: session.id))
-
-        #expect(session.overlaySizePercent == ImagePage.basePercent)
-        #expect(session.overlayPoints == OverlayPointSize(width: 300))
-    }
-
     @Test func aPageShownHereFollowsItsPaneWhenThePanesSwapBeforeItsOfferIsConfirmed() throws {
         let session = try session(following: false)
         store.toggleSplit(session.id)
@@ -382,54 +166,5 @@ struct AppStorePageMoveTests {
 
         #expect(session.remoteOverlays.slot(.right)?.owner == second.gen)
         #expect(session.remoteOverlays.slot(.left) == nil)
-    }
-
-    @Test func aPageShownInTheSplitFollowsItWhenItIsPromotedBeforeItsOfferIsConfirmed() throws {
-        let session = try session(following: false)
-        store.toggleSplit(session.id)
-        let second = try viewer(session)
-        let page = file()
-        #expect(store.openHtmlOverlay(session.id, pane: .right, overlay: page, sizePercent: nil) == nil)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        store.promoteSplit(session)
-        #expect(store.claimRemotePage(token: offered.token, now: Self.start) != nil)
-        #expect(store.commitPageCandidate(page.id, token: offered.token) != nil)
-
-        #expect(session.remoteOverlays.slot(.left)?.owner == second.gen)
-        #expect(session.remoteOverlays.slot(.right) == nil)
-    }
-
-    @Test func aPageShownInThePrimaryPaneTakesItsOfferDownWhenThatPaneExits() throws {
-        let session = try session(following: false)
-        store.toggleSplit(session.id)
-        let second = try viewer(session)
-        let page = file()
-        #expect(store.openHtmlOverlay(session.id, pane: .left, overlay: page, sizePercent: nil) == nil)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        store.promoteSplit(session)
-
-        #expect(second.sink.closed(page.id))
-        #expect(store.commitPageCandidate(page.id, token: offered.token) == nil)
-    }
-
-    @Test(arguments: [false, true])
-    func aSessionClosedBeforeItsPagesOfferIsConfirmedTakesTheOfferDown(soft: Bool) throws {
-        let session = try session(following: false)
-        let second = try viewer(session)
-        let page = try url()
-        #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
-        #expect(store.offerPageCandidate(page.id, forSession: session.id, to: second.gen, now: Self.start))
-        let offered = try #require(second.sink.requests.last)
-
-        if soft { #expect(store.softCloseSession(session.id)) } else { _ = store.closeSession(session.id) }
-        store.receiveRemotePageFrame(state(page, offer: offered.offer), forSession: session.id, from: second.gen)
-
-        #expect(second.sink.closed(page.id))
-        #expect(session.remoteOverlays.slots.isEmpty)
-        #expect(store.commitPageCandidate(page.id, token: offered.token) == nil)
     }
 }

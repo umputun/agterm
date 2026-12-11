@@ -13,7 +13,6 @@ paths:
   - "agtermCore/Sources/agtermCore/AgentHooksInstall.swift"
   - "agtermCore/Sources/agtermCore/SkillInstall.swift"
   - "agtermUITests/Control*.swift"
-  - "agtermUITests/SessionTextUITests.swift"
   - "plugins/agterm/skills/agterm/**"
 ---
 
@@ -27,8 +26,8 @@ paths:
 - New commands are dispatcher-first (#78). `ControlDispatcher` owns parsing, validation, error text, and
   response shape; `ControlActions` supplies resolution and effects. Nil falls through only for unmigrated
   commands. Never add validation to the fallback switch.
-- Every change needs protocol/round-trip types, dispatcher and app action, CLI, and dispatcher/CLI/e2e
-  tests. State writes also need tree/window read-back, nil omission tests, and population coverage.
+- Every change needs protocol types, dispatcher and app action, and CLI. State writes also need tree/window
+  read-back.
 - An action whose only effect is a system-pasteboard write gets no control command. The socket never
   writes the user's clipboard — `session copy` returns the selection so it does not have to,
   `session paste` reads it as input — and returning the value instead duplicates what `tree` carries.
@@ -80,7 +79,7 @@ paths:
   returns (measured on 2.1.341), so the hook cannot read the question's preamble there.
 - `agent-owner.sh` holds the worker walk the Claude, Codex, agy and Copilot adapters source
   (Codex after its watcher entry, before any token or status write); its `is_agent` list must keep every
-  hook-driven agent and the `AGTERM_AGENT_RE` default, which `ClaudeStatusHookTests` pins.
+  hook-driven agent and the `AGTERM_AGENT_RE` default.
 - agy (installed only when `~/.gemini/config` exists) maps PreInvocation to `active --blink`, PreToolUse on
   `ask_question|ask_permission` to blocked, and Stop to completed, or `active --blink` while `fullyIdle` is false
   unless `AGTERM_AGY_IGNORE_BACKGROUND=1`. agy parses every hook's stdout as JSON, so the adapter prints its reply
@@ -119,7 +118,7 @@ paths:
   user hooks, and invalid TOML untouched; show manual instructions for the last two. Require `/hooks`
   review for command-hook changes.
 - Every install-result alert line stays ONE LINE and embeds no generated block; two or three sentences on
-  that line are fine, and `AgentHooksInstallerTests` pins exactly that. `NSAlert` sizes itself to fit
+  that line are fine. `NSAlert` sizes itself to fit
   `informativeText` with no scroll and no height cap, so embedding the hooks block grew the window past the
   bottom of the screen (#430) — the block's long `command =` lines wrap several times each in that narrow
   column. The two manual-merge cases open `site/docs.html#codex-hooks-manual` through a second button
@@ -339,7 +338,7 @@ server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits
 `SessionWaitWatchdog` enforces `--timeout` from a timer that exits 124 even while a send is blocked; a
 deadline check in the poll loop alone cannot.
 
-`debug.appearance` is a private `Command` case, absent from the list above, used only by `AppearanceFlipUITests`.
+`debug.appearance` is a private `Command` case, absent from the list above, read by `RestoreCommandUITests`.
 It accepts light/dark, sets `NSApp.appearance`, posts `.agtermSystemAppearanceChanged`, echoes the effective
 side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provide no CLI or skill entry.
 
@@ -1176,8 +1175,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   popup) leaves the pinned origin, cookies ignore ports so `localhost` apps share them, a cookie with no
   expiry is not promised to outlive the app, and clearing does not sign anyone out on the server.
 - `--cwd DIR` is WebKit's read grant. Without it the page is loaded from its TEXT with no base URL:
-  WebKit reads a single-file `allowingReadAccessTo` as the file's whole folder, measured in
-  `HtmlOverlayRegistryTests`, so the file-alone default needs no file URL at all, and a `--cwd` naming the
+  WebKit reads a single-file `allowingReadAccessTo` as the file's whole folder, so the file-alone default needs no file URL at all, and a `--cwd` naming the
   file itself is refused, as are `/` and the home directory.
 - A FILE page's default style is the terminal theme (`HtmlOverlayTheme`): a zero-specificity `:where(html)`
   rule for scheme and text color, injected at document start. Its background is NOT in CSS: the file web view
@@ -1235,8 +1233,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   frames are then held to its own origin by
   `HtmlNavigationPolicy`. A loopback port can still forward remote content, so this narrows what the page
   can show, never proves who wrote it. It is refused with
-  `--navigation`, whose buttons live in the strip, and closes through the Command-W ladder, which
-  `ControlHtmlOverlayUITests` pins against a `--js` page that cancels every keydown.
+  `--navigation`, whose buttons live in the strip, and closes through the Command-W ladder,
+  which must win over a `--js` page that cancels every keydown.
   Page views refuse drags and pastes
   carrying files unless opened with `--accept-files` (the accepting-page contract, under the presenter rules);
   WKWebView's paste commands exist only at runtime, so they are overridden by selector, and its context-menu
@@ -1453,7 +1451,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   reads the hidden one; and both paths must pass `TerminalZoomController.isTargetValid`, or a guessed
   `surface:<id>:overlay` reads a HUD the tree omits and zoom rejects. `quick` gates on
   `QuickTerminalController.isVisible`, not on `currentSurface()`, which `hide()` deliberately keeps alive.
-  All three shipped as bugs once; `ControlSurfaceCursorUITests` pins each.
+  All three shipped as bugs once.
 - It is a pure read that adds NO tree field, a deliberate exception to the state-command read-back rule
   (it sets no state) and to the temptation to project it: `ghostty_surface_read_text` allocates and takes the
   renderer lock, so paying it per live and hidden surface on every tree poll is the wrong trade.
@@ -1498,8 +1496,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   answers first). The palette seeds its highlight from it ONCE, against the first
   filtered list, so a `query` prefill that hides the item leaves the first visible row; later query
   edits keep the reset-to-zero behavior. Consumed at open like `query`, so it has no tree read-back: the
-  result's `id`/`index` report what was picked, and `ControlPickUITests` pins that a far-down row is
-  scrolled into view before Return.
+  result's `id`/`index` report what was picked. A far-down row must be scrolled into view
+  before Return.
   Reject duplicate IDs and control characters host-free; `prompt` and `query` stay unvalidated free text.
   Optional item `status`/`statusColor`/`statusShape` take `session.status` values and are checked the same
   way, without echoing the rejected value. App-built items skip that check, so `ControlPickItem.indicator`
@@ -2427,7 +2425,7 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   `RemoteSession.paneModeReset` (mouse, focus and kitty keyboard modes off, the last one so a bare modifier
   cannot close the held pane) and exits with ssh's status. A remote row's surface sets `consumesHeldExit`, so
   `SHOW_CHILD_EXITED` returns true and Ghostty prints no "Process exited" line either; Ghostty still marks the
-  child exited first, so any key that encodes closes the pane, which `GhosttySurfaceViewInputTests` pins.
+  child exited first, so any key that encodes closes the pane.
   The wrapper runs as `/usr/bin/env /bin/sh -c`, since
   libghostty's `exec -l` would otherwise replace the shell with ssh and drop it. On ssh's own 255 an attach with a
   lead or link nonce reports `RemoteLinkNotice` (`OSC 2;agterm-remote;<lead nonce>:lost`, intercepted beside

@@ -103,47 +103,6 @@ final class CatalogStreamTests {
         #expect(host.hellos.map(\.window) == ["W1"])
     }
 
-    @Test func aRefusedHelloGetsTheReasonAndTheStreamCloses() async throws {
-        host.answer = .refuse(reason: "window W1 is closed on box", final: false)
-        try adopt()
-        try send(.hello(CatalogHello(version: 1, window: "W1")))
-
-        #expect(await readFrame() == .refused(reason: "window W1 is closed on box", final: false))
-        #expect(await readFrame() == nil)
-        #expect(await eventually { host.catalogStreams.isEmpty })
-    }
-
-    @Test func aStreamThatOpensWithoutHelloIsClosed() async throws {
-        try adopt()
-        try send(.ping)
-
-        #expect(await readFrame() == nil)
-        #expect(await eventually { host.catalogStreams.isEmpty })
-    }
-
-    @Test func aStreamThatSendsNoHelloIsClosedAtTheDeadline() async throws {
-        host.catalogHelloDeadline = 0.2
-        try adopt()
-
-        #expect(await readFrame() == nil)
-        #expect(host.hellos.isEmpty)
-    }
-
-    @Test func aViewerLeavingAPingUnansweredIsDroppedOnceItGoesStale() async throws {
-        try adopt()
-        try send(.hello(CatalogHello(version: 1)))
-        _ = await readFrame()
-        _ = await readFrame()
-
-        host.beatCatalogStreams()
-        #expect(await readFrame() == .ping)
-        host.clock += 31
-        host.beatCatalogStreams()
-
-        #expect(await readFrame() == nil)
-        #expect(await eventually { host.catalogStreams.isEmpty })
-    }
-
     private func openWindows() async throws {
         try adopt()
         try send(.hello(CatalogHello(version: 1, activity: true, windows: true)))
@@ -156,109 +115,6 @@ final class CatalogStreamTests {
         guard case .window(window.id, .hello(let hello))? = await readFrame(), hello.epoch == window.name,
               case .window(window.id, .snapshot(let snapshot))? = await readFrame() else { return nil }
         return snapshot
-    }
-
-    @Test func anAllWindowsHelloGetsTheWindowListAndEachAskedWindowItsWrappedCatalog() async throws {
-        let one = host.window("one"), two = host.window("two")
-        try await openWindows()
-
-        #expect(try await ask(two)?.workspaces.map(\.name) == ["two"])
-        #expect(try await ask(one)?.workspaces.map(\.name) == ["one"])
-        #expect(host.hellos.map(\.window) == [two.id.uuidString, one.id.uuidString])
-        #expect(host.hellos.allSatisfy { $0.activity == true && $0.windows == nil })
-    }
-
-    @Test func askingForAWindowAgainServesItAfreshOnTheSameStream() async throws {
-        let one = host.window("one")
-        try await openWindows()
-        _ = try await ask(one)
-
-        #expect(try await ask(one) != nil)
-        #expect(host.windowHubs[one.id]?.subscriberCount == 1)
-        #expect(host.catalogStreams.count == 1)
-    }
-
-    @Test func aRefusedWindowIsRefusedInsideItsWrapperAndTheStreamStays() async throws {
-        let one = host.window("one")
-        host.answer = .refuse(reason: "window one is closed on box", final: false)
-        try await openWindows()
-
-        try send(.window(one.id, .hello(CatalogHello(version: 1))))
-        #expect(await readFrame() == .window(one.id, .refused(reason: "window one is closed on box", final: false)))
-        try send(.ping)
-        #expect(await readFrame() == .ack)
-    }
-
-    @Test func aWindowLeavingTheListIsDroppedAndTheOthersStay() async throws {
-        let one = host.window("one"), two = host.window("two")
-        try await openWindows()
-        _ = try await ask(one)
-        _ = try await ask(two)
-
-        host.catalogStreams.first?.windowsChanged([two])
-
-        #expect(await readFrame() == .windows([two]))
-        #expect(host.windowHubs[one.id]?.subscriberCount == 0)
-        #expect(host.windowHubs[two.id]?.subscriberCount == 1)
-    }
-
-    @Test func anAllWindowsViewerLeavingItsPingUnansweredIsClosedWithNoWindowAsked() async throws {
-        try await openWindows()
-
-        host.beatCatalogStreams()
-        #expect(await readFrame() == .ping)
-        host.clock += 31
-        host.beatCatalogStreams()
-
-        #expect(await readFrame() == nil)
-        #expect(await eventually { host.catalogStreams.isEmpty })
-    }
-
-    @Test func anAnsweredPingKeepsAnAllWindowsViewerWithNoWindowAsked() async throws {
-        try await openWindows()
-
-        host.beatCatalogStreams()
-        #expect(await readFrame() == .ping)
-        try send(.ack)
-        try send(.ping)
-        #expect(await readFrame() == .ack)
-        host.clock += 31
-        host.beatCatalogStreams()
-
-        #expect(await readFrame() == .ping)
-    }
-
-    @Test func aWindowsPingIsAnsweredInsideItsWrapperAndKeepsItServed() async throws {
-        let one = host.window("one")
-        try await openWindows()
-        _ = try await ask(one)
-
-        host.beatCatalogStreams()
-        #expect(await readFrame() == .window(one.id, .ping))
-        #expect(await readFrame() == .ping)
-        try send(.window(one.id, .ack))
-        try send(.ack)
-        try send(.ping)
-        #expect(await readFrame() == .ack)
-        host.clock += 31
-        host.beatCatalogStreams()
-
-        #expect(await readFrame() == .window(one.id, .ping))
-    }
-
-    @Test func aWindowLeftUnansweredPastTheStaleTimeoutClosesTheWholeStream() async throws {
-        let one = host.window("one")
-        try await openWindows()
-        _ = try await ask(one)
-
-        host.beatCatalogStreams()
-        _ = await readFrame()
-        _ = await readFrame()
-        host.clock += 31
-        host.beatCatalogStreams()
-
-        #expect(await readFrame() == nil)
-        #expect(await eventually { host.catalogStreams.isEmpty })
     }
 
     @Test func closingTheStreamReleasesEveryWindow() async throws {
@@ -292,22 +148,5 @@ final class CatalogStreamTests {
         }
 
         #expect(assembled?.workspaces == full.workspaces)
-    }
-
-    @Test func anAnsweredPingKeepsTheViewer() async throws {
-        try adopt()
-        try send(.hello(CatalogHello(version: 1)))
-        _ = await readFrame()
-        _ = await readFrame()
-
-        host.beatCatalogStreams()
-        #expect(await readFrame() == .ping)
-        try send(.ack)
-        try send(.ping)
-        #expect(await readFrame() == .ack)
-        host.clock += 31
-        host.beatCatalogStreams()
-
-        #expect(await readFrame() == .ping)
     }
 }

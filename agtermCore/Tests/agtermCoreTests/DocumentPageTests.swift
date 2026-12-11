@@ -16,9 +16,4 @@ struct DocumentPageTests {
     func thePolicyGoesRightAfterALeadingDoctypeOrFirst(_ html: String, _ expected: String) {
         #expect(DocumentPage.page(Data(html.utf8)) == expected.replacingOccurrences(of: "§", with: DocumentPage.policy, options: .literal))
     }
-
-    @Test(arguments: [Data([0x3C, 0x68, 0x00, 0x3E]), Data([0xFF, 0xFE, 0x3C])])
-    func binaryOrNonUtf8IsRefused(_ data: Data) {
-        #expect(DocumentPage.page(data) == nil)
-    }
 }

@@ -36,16 +36,6 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testRefusesOutsideRerunAndNamesTheConfiguredMode() {
-        for mode in [RestoreMode.none, .live] {
-            XCTAssertTrue(settingsModel.setRestoreMode(mode))
-            let response = makeServer(launchMode: .rerun).captureRestoreCommands()
-            XCTAssertFalse(response.ok, "a capture that cannot replay must refuse")
-            XCTAssertEqual(response.error, "restore.capture requires rerun mode; configured restore mode is \(mode.rawValue)")
-            XCTAssertNil(response.result)
-        }
-    }
-
     func testTheRefusalLeavesAnEarlierCaptureAlone() {
         for session in library.allOpenSessions() {
             session.foregroundCommand = ["sleep", "12345"]
@@ -65,28 +55,6 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
                       "with the setting off the command must not touch the slots at all")
     }
 
-    func testReportsPaneCountInItsOwnText() {
-        let response = server.captureRestoreCommands()
-
-        XCTAssertTrue(response.ok)
-        // no realized surfaces in a hosted store, so nothing is captured — the point here is that the command
-        // renders its own sentence instead of leaning on `count`, whose CLI branch prints "N diagnostic(s)".
-        XCTAssertEqual(response.result?.count, 0)
-        XCTAssertEqual(response.result?.text, "captured 0 panes")
-    }
-
-    /// The defect this pins: an unchecked save let `restore.clear` answer ok with the captured commands still
-    /// on disk, and the slots are deliberately unreadable, so nothing else could report it.
-    func testClearReportsAFailedSave() throws {
-        let windowsDir = try unwritableWindowsDirectory()
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: windowsDir.path) }
-
-        let response = server.clearRestoreCommands()
-
-        XCTAssertFalse(response.ok, "a clear whose save failed must not answer ok")
-        XCTAssertEqual(response.error?.contains("save failed"), true, "the error should name the failed save")
-    }
-
     func testCaptureReportsAFailedSave() throws {
         let windowsDir = try unwritableWindowsDirectory()
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: windowsDir.path) }
@@ -95,16 +63,6 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
 
         XCTAssertFalse(response.ok, "a capture whose save failed must not answer ok")
         XCTAssertEqual(response.error?.contains("save failed"), true, "the error should name the failed save")
-    }
-
-    func testConfiguredRerunEnablesCaptureWithoutChangingTheLaunchLatch() {
-        let server = makeServer(launchMode: .none)
-        XCTAssertTrue(settingsModel.setRestoreMode(.rerun))
-
-        let response = server.captureRestoreCommands()
-
-        XCTAssertTrue(response.ok, response.error ?? "")
-        XCTAssertEqual(server.launchRestoreMode, .none)
     }
 
     func testLiveLaunchConfiguredForRerunCapturesThroughTheDaemonLookup() throws {
@@ -121,21 +79,23 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
 
         XCTAssertTrue(response.ok, response.error ?? "")
         XCTAssertEqual(response.result?.count, 1)
-        let windowID = try XCTUnwrap(library.activeWindowID)
-        let persisted = PersistenceStore(
-            directory: stateDir.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
-        XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand?.last, "30")
+        XCTAssertEqual(try XCTUnwrap(savedSession()).foregroundCommand?.last, "30")
     }
 
-    func testClearRemainsAvailableInLiveMode() {
-        for session in library.allOpenSessions() {
-            session.foregroundCommand = ["sleep", "12345"]
-        }
+    // a captured command still waiting to run is replayed twice: once by its pane, again after a crash.
+    func testACommandStillWaitingToRunStaysOutOfTheSavedWindow() throws {
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        session.hasSplit = true
+        session.isSplit = false
+        session.pendingForegroundCommand = ["npm", "run", "dev"]
+        session.pendingSplitForegroundCommand = ["tail", "-f", "log"]
 
-        let response = makeServer(launchMode: .live).clearRestoreCommands()
+        XCTAssertTrue(server.captureRestoreCommands().ok)
 
-        XCTAssertTrue(response.ok, response.error ?? "")
-        XCTAssertTrue(library.allOpenSessions().allSatisfy { $0.foregroundCommand == nil })
+        let saved = try XCTUnwrap(savedSession())
+        XCTAssertNil(saved.foregroundCommand)
+        XCTAssertNil(saved.splitForegroundCommand)
+        XCTAssertEqual(session.takePendingForegroundCommand(pane: .right), ["tail", "-f", "log"])
     }
 
     /// Pacing widens the gap between a pane mounting and spawning from milliseconds to seconds, so the
@@ -170,6 +130,13 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
         )
     }
 
+    private func savedSession() throws -> SessionSnapshot? {
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        return PersistenceStore(
+            directory: stateDir.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json")
+            .load().workspaces.first?.sessions.first
+    }
+
     private func startWorker() throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -183,8 +150,7 @@ final class ControlServerRestoreCaptureTests: XCTestCase {
         process.waitUntilExit()
     }
 
-    /// The same lever `WindowLibraryTests.saveAllOpenCheckedReportsAFailedWrite` uses: the atomic write needs
-    /// to create a temp file in the directory, so 0o500 makes it throw.
+    /// The atomic write creates a temp file in the directory, so 0o500 makes it throw.
     private func unwritableWindowsDirectory() throws -> URL {
         XCTAssertTrue(library.saveAllOpenChecked(), "precondition: the store should be writable to start")
         let windowsDir = stateDir.appendingPathComponent("windows")

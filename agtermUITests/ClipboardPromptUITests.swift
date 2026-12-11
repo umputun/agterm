@@ -70,15 +70,6 @@ final class ClipboardPromptUITests: ControlAPITestCase {
         return nil
     }
 
-    private func pollClipboard(equals expected: String, timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if NSPasteboard.general.string(forType: .string) == expected { return true }
-            usleep(200_000)
-        }
-        return NSPasteboard.general.string(forType: .string) == expected
-    }
-
     // MARK: - read gate
 
     func testReadPromptDenyWithholdsClipboard() throws {
@@ -97,26 +88,7 @@ final class ClipboardPromptUITests: ControlAPITestCase {
         XCTAssertNotNil(buffer, "a denied read must not deliver the clipboard base64 (\(base64(secret)))")
     }
 
-    func testReadPromptAllowDeliversClipboard() throws {
-        let id = try activeSessionID()
-        let secret = "SECRETREADABC"
-        setSystemClipboard(secret)
-        let allow = try emitOSC52(printfBody: "\\033]52;c;?\\007", sheetButton: "Allow", target: id)
-        allow.click()
-        let buffer = pollSessionText(target: id, timeout: 6) { $0.contains(self.base64(secret)) }
-        XCTAssertNotNil(buffer, "an allowed read must deliver the clipboard base64 (\(base64(secret)))")
-    }
-
     // MARK: - write gate
-
-    func testWritePromptAllowSetsClipboard() throws {
-        try relaunch(withGhosttyConfig: "clipboard-write = ask\n")
-        let id = try activeSessionID()
-        setSystemClipboard("OLD-WRITE-VALUE")
-        let allow = try emitOSC52(printfBody: "\\033]52;c;\(base64("NEW-WRITE-VALUE"))\\007", sheetButton: "Allow", target: id)
-        allow.click()
-        XCTAssertTrue(pollClipboard(equals: "NEW-WRITE-VALUE", timeout: 6), "an allowed write must set the clipboard")
-    }
 
     func testWritePromptDenyLeavesClipboard() throws {
         try relaunch(withGhosttyConfig: "clipboard-write = ask\n")

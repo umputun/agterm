@@ -179,7 +179,7 @@ final class ControlTargetResolver {
     }
 
     /// The structured error response for a non-`.resolved` resolution (the single source of the wire
-    /// "no such <noun>: …" / "ambiguous <noun> prefix '…' → <prefix8 list>" strings, which tests pin).
+    /// "no such <noun>: …" / "ambiguous <noun> prefix '…' → <prefix8 list>" strings).
     /// `.resolved` maps to the not-found string too, covering the across-windows owner-lookup miss.
     private func resolutionError(_ noun: String, target: String, _ resolution: TargetResolution) -> ControlResponse {
         let message = ControlResolve.errorMessage(noun: noun, target: target, resolution: resolution)

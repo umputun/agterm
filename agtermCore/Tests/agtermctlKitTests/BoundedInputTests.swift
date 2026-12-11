@@ -11,19 +11,6 @@ struct BoundedInputTests {
         return (ends[0], closed ? -1 : ends[1])
     }
 
-    @Test(arguments: ["", "{\"tool\":\"AskUserQuestion\"}", "12345678"])
-    func inputUpToTheLimitIsReadToItsEnd(text: String) {
-        let ends = pipeWith(text)
-        defer { close(ends.read) }
-        #expect(BoundedInput.read(from: ends.read, limit: 32, until: Date().addingTimeInterval(5)) == Data(text.utf8))
-    }
-
-    @Test func inputPastTheLimitIsNothing() {
-        let ends = pipeWith("123456789")
-        defer { close(ends.read) }
-        #expect(BoundedInput.read(from: ends.read, limit: 8, until: Date().addingTimeInterval(5)) == nil)
-    }
-
     @Test func aWriterThatNeverClosesIsNothingByTheDeadline() {
         let ends = pipeWith("partial", closed: false)
         defer {

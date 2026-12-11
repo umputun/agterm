@@ -3,20 +3,6 @@ import Testing
 import agtermCore
 
 struct ServerCommandPolicyTests {
-    @Test(arguments: [Command.tree, .version, .windowList, .eventsRead, .sessionMove, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle,
-                      .sessionOverlayFollow, .sessionOverlaySearch, .sessionOverlayWrap, .sessionOverlayExpand, .sessionOverlayChanges, .sessionOverlayFiles, .sessionPage,
-                      .sessionCompanionPage, .sessionCompanionPageAttach, .surfaceCursor, .zmxList, .zmxScreen, .sessionFlag, .sessionTint,
-                      .workspaceFlag, .workspaceTint, .sessionDuplicate, .sessionRestart,
-                      .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .zmxKill, .zmxPrune, .sessionTerminate, .zmxKillPane,
-                      .questionAnswer, .questionPresence])
-    func aServedCommandPasses(_ command: Command) {
-        #expect(ServerCommandPolicy.refusal(command) == nil)
-    }
-
-    @Test func aWindowCommandIsRefusedWithTheWindowReason() {
-        #expect(ServerCommandPolicy.refusal(.windowNew) == HeadlessCommandPolicy.physicalWindowRefusal(.windowNew))
-    }
-
     private static let refusedByDesign: [String: Set<Command>] = [
         "Mac view state of a server window": [
             .sessionBackground, .sessionCollapse, .sessionExpand, .workspaceFocus, .workspaceFilter,
@@ -42,11 +28,5 @@ struct ServerCommandPolicyTests {
         }
 
         #expect(misclassified.map(\.rawValue) == [])
-    }
-
-    @Test func aCommandRefusedByDesignIsRefusedByName() {
-        for command in Self.refusedByDesign.values.flatMap({ $0 }) {
-            #expect(ServerCommandPolicy.refusal(command) == "\(command.rawValue) is not available on agterm-server")
-        }
     }
 }

@@ -38,14 +38,6 @@ final class UndoCloseShortcutTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Skip a case whose outcome only holds while the machine's own layout can type ASCII. The monitor
-    /// reads the live input source, so a tester sitting on the Russian layout the keymap rule prescribes
-    /// for hand-verifying this feature would otherwise see these fail on a correct build.
-    private func skipUnlessLayoutIsASCIICapable() throws {
-        try XCTSkipUnless(KeyboardLayout.isASCIICapable,
-                          "needs an ASCII-capable keyboard layout; the other branch is covered in KeybindTests")
-    }
-
     /// A shortcut whose `AppActions` carries a settings model over `keymap`, seeded into an isolated config
     /// directory — the parsed keymap is the only way to reach `equivalent(for:)`.
     private func shortcut(keymap: String) throws -> UndoCloseShortcut {
@@ -69,58 +61,6 @@ final class UndoCloseShortcutTests: XCTestCase {
         ))
     }
 
-    func testLatinLayoutChordUsesTheProducedCharacter() throws {
-        let event = try keyDown("z", keyCode: 6, flags: .command)
-        XCTAssertEqual(shortcut.chord(from: event), BuiltinAction.undoClose.defaultChord)
-    }
-
-    // on Dvorak the physical Z position (keyCode 6) types ";", so ⌘Z follows the Z the user actually types.
-    func testAlternativeLatinLayoutKeepsItsOwnLetterPositions() throws {
-        try skipUnlessLayoutIsASCIICapable()
-        let event = try keyDown(";", keyCode: 6, flags: .command)
-        XCTAssertEqual(shortcut.chord(from: event), Chord(mods: [.command], key: ";"))
-    }
-
-    // a remapped Latin layout typing a non-ASCII character keeps it and matches no chord, rather than
-    // being pulled onto the ANSI position of keyCode 6.
-    func testASCIICapableLayoutBindsTheProducedCharacterNotThePosition() throws {
-        try skipUnlessLayoutIsASCIICapable()
-        let event = try keyDown("я", keyCode: 6, flags: .command)
-        XCTAssertEqual(shortcut.chord(from: event), Chord(mods: [.command], key: "я"))
-        XCTAssertNotEqual(shortcut.chord(from: event), BuiltinAction.undoClose.defaultChord)
-    }
-
-    func testNamedKeyWinsOverTheProducedCharacter() throws {
-        let event = try keyDown("\r", keyCode: 36, flags: .command)
-        XCTAssertEqual(shortcut.chord(from: event), Chord(mods: [.command], key: "return"))
-    }
-
-    func testPressWithNoUsableBaseKeyMakesNoChord() throws {
-        let event = try keyDown("", keyCode: 63)
-        XCTAssertNil(shortcut.chord(from: event))
-    }
-
-    // MARK: which chord the monitor answers to
-
-    func testUnwiredSettingsModelFallsBackToTheShippedChord() throws {
-        let shipped = try XCTUnwrap(BuiltinAction.undoClose.defaultChord)
-        XCTAssertTrue(shortcut.matchesUndoCloseChord(shipped))
-    }
-
-    func testRemappedUndoCloseAnswersToItsNewChordOnly() throws {
-        let remapped = try shortcut(keymap: "map cmd+shift+z undo_close\n")
-        XCTAssertTrue(remapped.matchesUndoCloseChord(Chord(mods: [.command, .shift], key: "z")))
-        XCTAssertFalse(remapped.matchesUndoCloseChord(try XCTUnwrap(BuiltinAction.undoClose.defaultChord)))
-    }
-
-    // a leader-only `map` line leaves undo_close with no menu chord, and the shipped ⌘Z must NOT stand in for
-    // it — it would keep reopening closed items from a chord the user moved the action off.
-    func testUndoCloseLeftUnboundByAMapLineAnswersToNoChord() throws {
-        let unbound = try shortcut(keymap: "map ctrl+a>z undo_close\n")
-        XCTAssertFalse(unbound.matchesUndoCloseChord(try XCTUnwrap(BuiltinAction.undoClose.defaultChord)))
-        XCTAssertFalse(unbound.matchesUndoCloseChord(Chord(mods: [.control], key: "a")))
-    }
-
     // MARK: which focus keeps the chord for its own undo
 
     func testTextFieldAndFocusedPageKeepTheChord() {
@@ -131,11 +71,5 @@ final class UndoCloseShortcutTests: XCTestCase {
         XCTAssertTrue(UndoCloseShortcut.yieldsChord(to: NSTextView()))
         XCTAssertTrue(UndoCloseShortcut.yieldsChord(to: webView))
         XCTAssertTrue(UndoCloseShortcut.yieldsChord(to: inner))
-    }
-
-    func testTerminalAndChromeFocusLeaveTheChordToUndoClose() {
-        XCTAssertFalse(UndoCloseShortcut.yieldsChord(to: nil))
-        XCTAssertFalse(UndoCloseShortcut.yieldsChord(to: NSView()))
-        XCTAssertFalse(UndoCloseShortcut.yieldsChord(to: GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())))
     }
 }

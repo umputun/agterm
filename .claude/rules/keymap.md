@@ -84,7 +84,7 @@ paths:
   alternative, `alternative skipped`/`alternative dropped` with more), pinned by
   `KeymapTests.pipeFreeKeymapParsesExactlyAsItDidBeforeAlternatives`.
 - Pure types live in `Keybind.swift`, `KeybindMatcher`, `CustomCommand`/`CommandContext`,
-  `BuiltinAction` (62 cases, pinned by `BuiltinActionTests`), `Keymap`, and `ConfigPaths`.
+  `BuiltinAction`, `Keymap`, and `ConfigPaths`.
   `CommandContext` owns the shared expansion/environment token table.
 - Built-ins use AppKit menu key equivalents from `keymap.equivalent(for:)`; apply only non-nil
   `KeyboardShortcut`s. SwiftUI rebuilds menu shortcuts lazily, on activation or key dispatch rather than on
@@ -103,9 +103,8 @@ paths:
   by [[control-api]], and only its first field can appear under `menu`. `overridden` compares the resolved
   menu chord against the shipped default, so an action left with alternatives only reports `overridden` with
   no `chord` when it ships a default, and stays unmarked when it is keyless. Test the reload path, not
-  only a seeded file: see `StockMenuChordTests`,
-  `CustomCommandRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`, and
-  `KeymapUITests.testCloseSessionReclaimsCommandWAfterReload`.
+  only a seeded file: see `StockMenuChordTests` and
+  `CustomCommandRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
 - `CustomCommandRunner` uses an app-wide local `.keyDown`/`.keyUp` monitor.
   Its `KeybindMatcher` supports simple chords and leaders such as `ctrl+a>g`,
   times leaders out after 1.5 seconds, and consumes repeats/releases for presses it consumed.
@@ -153,7 +152,7 @@ paths:
   consumed either way: the gate lives inside each action, so the runner cannot see the outcome, and passing
   a leader's last chord through after swallowing its prefix would type a stray character into the terminal.
 - AppKit runs no action for a disabled menu item's key equivalent, but the press still reaches the focused pane's
-  `keyDown` (`StatusResetUITests`).
+  `keyDown`.
   `DisabledMenuChord` swallows it there, with its repeats and release, when it is a built-in's Command chord that
   a disabled agterm item carries (`ControlServer.menuDisables`).
   Forwarded, it was typing: it cleared a blocked glyph under Status reset "first key" and reached the program.
@@ -211,11 +210,7 @@ paths:
   drop cascades, and no target ranking or ordering tie-break enters it, so neither `|` order nor line order
   can decide an outcome. **Accepted cost:** an alternative whose only conflict was with one that also
   dropped still dies. That is the price of determinism — never add a recovery pass, a fixpoint or a
-  re-derivation to reclaim it. Pinned by
-  `KeymapTests.aBindConflictingWithTwoOthersDropsBothOfThemInEitherLineOrder`,
-  `anAlternativeChargedForAConflictWithADroppedOneGoesInEitherAlternativeOrder`,
-  `lineOrderDoesNotDecideWhichBindingsSurvive` and
-  `alternativeOrderInsideOneBindingDoesNotDecideAnotherBindingsFate`. Only the offender a diagnostic quotes
+  re-derivation to reclaim it. Only the offender a diagnostic quotes
   follows file order, where a bind conflicts with several.
   `isReservedMonitorChord` covers control+tab with any extra modifiers and control+1/2 with Control alone,
   anywhere in a leader, and also rejects built-in maps. This keeps menu and monitor registrations
@@ -231,7 +226,7 @@ paths:
   keydown as handled, so the menu would never see it.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and
   `shift+.` for `>`. `CustomCommandRunner` translates with Shift left out to recover that
-  base; keep `KeymapUITests.testCustomCommandShiftedSymbolFires`.
+  base.
 - Named keys are `left/right/up/down/tab/space/return/delete` and `f1` through `f20`.
   `parseMapLine` rejects modifier-less arrows because an always-on menu equivalent would swallow
   navigation in terminals, palettes,
@@ -241,8 +236,7 @@ paths:
   `global-hotkey f5` takes F5 machine-wide, including from local map/command bindings.
 - `CustomCommandRunner` and `UndoCloseShortcut` build their chord through `NSEvent.keymapChord(produced:)`,
   which applies host-free `namedKey(forKeyCode:)` and then `chordKey`; each passes its own accessor.
-  `KeybindTests` pins its range exactly to `bindableNamedKeys`; keep
-  `KeymapUITests.testCustomCommandArrowChordFires` because a private-use AppKit glyph can otherwise
+  Its range must match `bindableNamedKeys` exactly, because a private-use AppKit glyph can otherwise
   create an unspellable runtime chord.
 - **Resolve chords per layout, not per produced key** (issue #306).
   `KeyboardLayout.isASCIICapable` reads
@@ -257,19 +251,19 @@ paths:
   `shift+<base>`, Option types `∂` for D, Control types control characters.
 - Drop ISO section key code 10 on non-ASCII layouts because Ukrainian-PC `\` and Hebrew-PC `;` collide
   with table codes 42/41. Keypad/number-row aliases are deliberate because keypad output is
-  layout-independent. Keep `latinKey` disjoint from named-key codes and pin every entry individually;
+  layout-independent. Keep `latinKey` disjoint from named-key codes;
   real ANSI constants are non-monotonic at 4/5, 22/23, and 25/26/28/29. Non-ASCII layouts can bind only
   Latin positions, not their produced Cyrillic glyphs.
 - Do not merge this policy with `InterruptKeystroke`, which classifies one produced letter.
   The live non-Latin monitor branch cannot be unit-tested because tests cannot change the input source.
   `characters(byApplyingModifiers:)` re-translates synthesized runner events through the live layout, and
   U.S.'s Command table equals its plain one, so no hosted test can observe the Command-table branch either;
-  `UndoCloseShortcut` uses verbatim `charactersIgnoringModifiers`. Hosted tests pin wiring and named-key
-  precedence; host-free tests take `layoutIsASCIICapable`.
+  `UndoCloseShortcut` uses verbatim `charactersIgnoringModifiers`.
+  Host-free tests take `layoutIsASCIICapable`.
 - Do not switch the runner to `charactersIgnoringModifiers`: it breaks shifted-symbol normalization and
   still cannot test the non-Latin branch. The accessor means `undo_close` cannot match shifted
   punctuation/digits on ASCII layouts (`shift+/` parses `/`, but runtime reports `?`); shifted letters
-  work, and non-ASCII physical lookup works. Hosted tests skip when the machine layout is non-ASCII.
+  work, and non-ASCII physical lookup works.
   After monitor changes, manually verify a letter, `cmd+r>t`, `ctrl+a>d`, and ⌘Z on isolated
   Russian-Phonetic and U.S. instances, plus `cmd+d` and `cmd+1` on Dvorak - QWERTY ⌘ and Lithuanian.
   Russian-Phonetic does not cover Greek/Hebrew punctuation, which host-free measured-data tests cover.
@@ -287,9 +281,8 @@ paths:
   own chords joined by `>` so a run cannot read as one chord (`⌘T ⌃␣>S`),
   returns the alternatives alone for an unbound action, and nil when there is neither.
 - The starter file's `map` and `command` examples are literal chords that rot when a new built-in claims
-  one, as `dashboard` previously did to the shipped `cmd+shift+d` (issue #405). Keep
-  `ConfigPathsTests.starterKeymapExamplesApplyWhenUncommented`, which uncomments every example, requires
-  it to parse clean, and counts the chords that survive.
+  one, as `dashboard` previously did to the shipped `cmd+shift+d` (issue #405). A new default is checked
+  against them by uncommenting every example.
   Both verbs rot: `validateBindings` clears a custom shortcut a built-in has claimed just as
   `resolveBuiltinOverrides` drops the colliding `map`.
 - A new shipped default must also avoid the shortcuts macOS Services claim in every app while text is
@@ -318,8 +311,7 @@ paths:
   The interactive login shell loads exported editor variables; inner POSIX `sh` handles
   `${VAR:-default}` for fish and receives the single-quoted path as `$1`. Supported shells must accept
   `-ilc` and preserve single quotes (sh/bash/zsh/fish, not csh/tcsh); non-exported editor variables fall
-  back to vi. Running POSIX expansion directly under fish exits 127. `ConfigPathsTests` cover zsh,
-  optional fish, VISUAL precedence, rc sourcing, and quoting.
+  back to vi. Running POSIX expansion directly under fish exits 127.
   Overlay close reloads only the recorded edit session. No control command is needed because scripts can
   compose `session overlay open "$EDITOR <path>" --size-percent 95`.
 - `hooks.conf` shares `ConfigPaths`, `KeymapDiagnostic` and the Edit/Reload UX, not the parser:

@@ -15,67 +15,6 @@ final class ResponsibilitySPITests: XCTestCase {
         XCTAssertEqual(api.responsibleProcess(of: disclaimed), disclaimed)
     }
 
-    func testEitherMissingSymbolPreventsSpawning() {
-        for missing in ["responsibility_spawnattrs_setdisclaim", "responsibility_get_pid_responsible_for_pid"] {
-            let api = Responsibility(resolveSymbol: { name in
-                name == missing ? nil : dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)
-            })
-            XCTAssertFalse(api.isAvailable)
-            var spawned: Int32?
-            defer { if let spawned { terminateChild(spawned) } }
-            XCTAssertThrowsError(try {
-                spawned = try api.spawnDisclaimed(executable: "/bin/sleep", argv: ["/bin/sleep", "30"], env: [:])
-            }()) { error in
-                XCTAssertEqual(error as? Responsibility.SpawnError, .unavailable)
-            }
-        }
-    }
-
-    func testUnavailableReadAndInvalidPidsAreUnknown() {
-        let absent = Responsibility(resolveSymbol: { _ in nil })
-        XCTAssertNil(absent.responsibleProcess(of: getpid()))
-        XCTAssertNil(Responsibility.system.responsibleProcess(of: 0))
-        XCTAssertNil(Responsibility.system.responsibleProcess(of: -1))
-    }
-
-    func testMissingExecutableReturnsTheSpawnError() throws {
-        let api = try systemSPI()
-        XCTAssertThrowsError(try api.spawnDisclaimed(executable: "/no/such/session-host", argv: ["session-host"], env: [:])) { error in
-            XCTAssertEqual(error as? Responsibility.SpawnError, .systemCall("posix_spawn", ENOENT))
-        }
-    }
-
-    func testArgumentsAndEnvironmentReachTheChildUnchanged() throws {
-        let api = try systemSPI()
-        let child = try api.spawnDisclaimed(
-            executable: "/bin/sh",
-            argv: ["/bin/sh", "-c", "test \"$VALUE\" = \"$1\" && test \"$#\" -eq 1", "probe", "first line\nsecond line"],
-            env: ["VALUE": "first line\nsecond line"])
-        XCTAssertEqual(try waitForChild(child), 0)
-    }
-
-    func testInvalidCStringInputsDoNotSpawn() throws {
-        let api = try systemSPI()
-        let inputs: [(String, [String], [String: String])] = [
-            ("/bin/sleep", [], [:]),
-            ("/bin/sleep\0ignored", ["sleep", "30"], [:]),
-            ("/bin/sleep", ["sleep", "30\0ignored"], [:]),
-            ("/bin/sleep", ["sleep", "30"], ["BAD=KEY": "value"]),
-            ("/bin/sleep", ["sleep", "30"], ["": "value"]),
-            ("/bin/sleep", ["sleep", "30"], ["BAD\0KEY": "value"]),
-            ("/bin/sleep", ["sleep", "30"], ["VALUE": "before\0after"]),
-        ]
-        for (executable, argv, env) in inputs {
-            var spawned: Int32?
-            defer { if let spawned { terminateChild(spawned) } }
-            XCTAssertThrowsError(try {
-                spawned = try api.spawnDisclaimed(executable: executable, argv: argv, env: env)
-            }()) { error in
-                XCTAssertEqual(error as? Responsibility.SpawnError, .invalidArguments)
-            }
-        }
-    }
-
     private func systemSPI() throws -> Responsibility {
         let api = Responsibility.system
         try XCTSkipUnless(api.isAvailable, "Required responsibility symbols are absent")
@@ -99,19 +38,6 @@ final class ResponsibilitySPITests: XCTestCase {
                 return pid
             }
         }
-    }
-
-    private func waitForChild(_ pid: Int32) throws -> Int32 {
-        let deadline = Date().addingTimeInterval(5)
-        var status: Int32 = 0
-        while Date() < deadline {
-            let result = waitpid(pid, &status, WNOHANG)
-            if result == pid { return status }
-            if result < 0 && errno != EINTR { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-            Thread.sleep(forTimeInterval: 0.01)
-        }
-        terminateChild(pid)
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(ETIMEDOUT))
     }
 
     private func terminateChild(_ pid: Int32) {

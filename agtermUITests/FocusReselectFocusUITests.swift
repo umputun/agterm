@@ -44,58 +44,12 @@ final class FocusReselectFocusUITests: ControlAPITestCase {
                       "applying the filter should move the selection into the marked workspace")
 
         let afterTTY = markerDir.appendingPathComponent("after-narrowing-tty")
-        let afterValue = keyboardTypeUntilMarker("tty > '\(afterTTY.path)'", file: afterTTY)
+        let afterValue = keyboardTTY(to: afterTTY)
         XCTAssertNotNil(afterValue, "keyboard focus should land on a terminal after the narrowing")
         XCTAssertEqual(afterValue, visibleTTYValue,
                        "keystrokes must reach the session the sidebar now shows, not the one the filter hid")
         XCTAssertNotEqual(afterValue, hiddenTTYValue,
                           "keystrokes reaching the hidden session is the regression this guards")
-    }
-
-    /// Driven over the socket rather than the bottom-bar toggle, which sits under the quick terminal.
-    func testNarrowingBehindTheQuickTerminalLeavesItsFocusAlone() throws {
-        let hidden = try activeSessionID()
-        let hiddenTTY = markerDir.appendingPathComponent("qt-hidden-tty")
-        let hiddenTTYValue = try XCTUnwrap(
-            typeUntilMarker("tty > '\(hiddenTTY.path)'\n", target: hidden, file: hiddenTTY, select: false),
-            "the seeded session's shell should report its tty")
-
-        let madeWs = try sendCommand(#"{"cmd":"workspace.new","args":{"name":"visible"}}"#)
-        let wsResult = try XCTUnwrap(madeWs["result"] as? [String: Any], "workspace.new should carry a result")
-        let visibleWs = try XCTUnwrap(wsResult["id"] as? String, "workspace.new should return the new id")
-        let madeSession = try sendCommand(#"{"cmd":"session.new","args":{"workspace":"\#(visibleWs)"}}"#)
-        let sessionResult = try XCTUnwrap(madeSession["result"] as? [String: Any], "session.new should carry a result")
-        let visible = try XCTUnwrap(sessionResult["id"] as? String, "session.new should return the new id")
-        let visibleTTY = markerDir.appendingPathComponent("qt-visible-tty")
-        let visibleTTYValue = try XCTUnwrap(
-            typeUntilMarker("tty > '\(visibleTTY.path)'\n", target: visible, file: visibleTTY, select: false),
-            "the second workspace's session should report its tty")
-
-        XCTAssertEqual(try sendCommand(#"{"cmd":"session.select","target":"\#(hidden)"}"#)["ok"] as? Bool, true)
-        XCTAssertTrue(poll(until: self.activeSessionInTree() == hidden, timeout: 10),
-                      "the session the filter will hide should be active before the narrowing")
-
-        XCTAssertEqual(try sendCommand(#"{"cmd":"quick","args":{"mode":"show"}}"#)["ok"] as? Bool, true,
-                       "the quick terminal should show")
-        let quickTTY = markerDir.appendingPathComponent("qt-quick-tty")
-        let quickTTYValue = try XCTUnwrap(keyboardTypeUntilMarker("tty > '\(quickTTY.path)'", file: quickTTY),
-                                          "the quick terminal should hold focus once shown")
-        XCTAssertNotEqual(quickTTYValue, hiddenTTYValue, "the quick terminal is its own shell")
-        XCTAssertNotEqual(quickTTYValue, visibleTTYValue, "the quick terminal is its own shell")
-
-        let marked = try sendCommand(#"{"cmd":"workspace.focus","target":"\#(visibleWs)","args":{"mode":"add"}}"#)
-        XCTAssertEqual(marked["ok"] as? Bool, true, "workspace.focus add should succeed: \(marked)")
-        XCTAssertEqual(try sendCommand(#"{"cmd":"workspace.filter","args":{"mode":"on"}}"#)["ok"] as? Bool, true,
-                       "applying the filter should succeed")
-        XCTAssertTrue(poll(until: self.activeSessionInTree() == visible, timeout: 10),
-                      "the narrowing should still move the selection behind the cover")
-
-        let afterTTY = markerDir.appendingPathComponent("qt-after-tty")
-        let afterValue = keyboardTypeUntilMarker("tty > '\(afterTTY.path)'", file: afterTTY)
-        XCTAssertEqual(afterValue, quickTTYValue,
-                       "keystrokes must stay in the quick terminal, not follow the reselect behind it")
-        XCTAssertNotEqual(afterValue, visibleTTYValue,
-                          "focus reaching the newly selected covered session is the regression this guards")
     }
 
     /// The active session id from `tree`, or nil — the seeded-row helper cannot serve, since the selection

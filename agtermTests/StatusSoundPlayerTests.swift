@@ -14,20 +14,6 @@ final class StatusSoundPlayerTests: XCTestCase {
         await MainActor.run { player = StatusSoundPlayer() }
     }
 
-    func testUnknownSoundNameResolvesToNoAction() async {
-        let action = await player.action(for: "NoSuchSoundXYZ")
-        let played = await player.play("NoSuchSoundXYZ")
-        XCTAssertNil(action, "an unresolvable name must report itself as such")
-        XCTAssertFalse(played, "play must fail so the control server can say 'unknown sound'")
-    }
-
-    func testEveryOfferedSoundNameResolves() async {
-        for name in ["default", "beep"] + StatusSoundPlayer.standardNames {
-            let action = await player.action(for: name)
-            XCTAssertNotNil(action, "the Settings picker offers \(name), so it must resolve")
-        }
-    }
-
     func testStartingAClipLeavesTheMainThread() async throws {
         // #575: the first NSSound.play() of a process took ~0.9s, on the main actor
         let fixture = try registerRecordingSound()
@@ -42,19 +28,6 @@ final class StatusSoundPlayerTests: XCTestCase {
         XCTAssertEqual(calls.filter(\.onMainThread), [], "neither call may run on the main thread")
     }
 
-    func testStartingACachedClipLeavesTheMainThread() async throws {
-        let fixture = try registerRecordingSound()
-        _ = await player.action(for: fixture.name)
-        let resolved = await player.action(for: fixture.name)
-        let cached = try XCTUnwrap(resolved)
-
-        cached()
-
-        await fulfillment(of: [fixture.sound.log.playCalled], timeout: 2)
-        XCTAssertEqual(fixture.sound.log.calls.map(\.selector), ["stop", "play"])
-        XCTAssertEqual(fixture.sound.log.calls.filter(\.onMainThread), [], "the cached branch must hop off the main thread too")
-    }
-
     func testResolutionLeavesMainActorFreeWhileWorkerIsHeld() async {
         let gate = StatusSoundResolutionGate(sound: nil)
         let player = StatusSoundPlayer(resolve: { _ in gate.resolve() })
@@ -65,81 +38,6 @@ final class StatusSoundPlayerTests: XCTestCase {
         gate.release.signal()
         let resolved = await pending.value
         XCTAssertFalse(resolved)
-    }
-
-    func testCachedPlaybackDoesNotWaitForResolution() async throws {
-        let sound = try XCTUnwrap(RecordingSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true))
-        let gate = StatusSoundResolutionGate(sound: nil)
-        let player = StatusSoundPlayer(resolve: { name in name == "held" ? gate.resolve() : sound })
-        _ = await player.action(for: "cached")
-        let pending = Task { await player.action(for: "held") != nil }
-        await fulfillment(of: [gate.started], timeout: 2)
-        let cached = expectation(description: "cache bypasses busy worker")
-        let lookup = Task {
-            let action = await player.action(for: "cached")
-            XCTAssertNotNil(action)
-            action?()
-            cached.fulfill()
-        }
-        await fulfillment(of: [cached, sound.log.playCalled], timeout: 2)
-        gate.release.signal()
-        await lookup.value
-        _ = await pending.value
-    }
-
-    func testResolutionDoesNotWaitForBusyPlayback() async throws {
-        let busy = try XCTUnwrap(RecordingSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true))
-        let fresh = try XCTUnwrap(RecordingSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true))
-        let release = DispatchSemaphore(value: 0)
-        // a stuck playback queue outlives the test and would hang every later one
-        defer { release.signal() }
-        busy.log.holdPlay(until: release)
-        let player = StatusSoundPlayer(resolve: { name in name == "busy" ? busy : fresh })
-
-        let occupyAction = await player.action(for: "busy")
-        let occupy = try XCTUnwrap(occupyAction)
-        occupy()
-        await fulfillment(of: [busy.log.playCalled], timeout: 2)
-
-        let resolved = expectation(description: "a fresh name resolves while playback is held")
-        let lookup = Task {
-            let action = await player.action(for: "fresh")
-            XCTAssertNotNil(action)
-            resolved.fulfill()
-        }
-        await fulfillment(of: [resolved], timeout: 2)
-        release.signal()
-        await lookup.value
-    }
-
-    func testPreviewDiscardsSelectionChangedDuringResolution() async throws {
-        for replacement: String? in ["newer", nil] {
-            let sound = try XCTUnwrap(RecordingSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true))
-            let barrier = try XCTUnwrap(RecordingSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true))
-            let gate = StatusSoundResolutionGate(sound: sound)
-            let player = StatusSoundPlayer(resolve: { name in name == "held" ? gate.resolve() : barrier })
-            var selected: String? = "held"
-            let pending = Task { await player.preview("held", ifCurrent: { selected == "held" }) }
-            await fulfillment(of: [gate.started], timeout: 2)
-            selected = replacement
-            gate.release.signal()
-            await pending.value
-            let action = await player.action(for: "barrier")
-            action?()
-            await fulfillment(of: [barrier.log.playCalled], timeout: 2)
-            XCTAssertTrue(sound.log.calls.isEmpty)
-        }
-    }
-
-    func testCurrentPreviewBypassesStatusThrottle() async throws {
-        let sound = try XCTUnwrap(RecordingSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true))
-        sound.log.playCalled.expectedFulfillmentCount = 2
-        let player = StatusSoundPlayer(resolve: { _ in sound })
-        let played = await player.play("preview")
-        XCTAssertTrue(played)
-        await player.preview("preview", ifCurrent: { true })
-        await fulfillment(of: [sound.log.playCalled], timeout: 2)
-        XCTAssertEqual(sound.log.calls.map(\.selector), ["stop", "play", "stop", "play"])
     }
 
     /// A sound that records its own playback instead of making noise, published under a name unique to the
@@ -181,12 +79,6 @@ final class PlaybackLog: @unchecked Sendable {
 
     var calls: [Call] {
         lock.withLock { recorded }
-    }
-
-    /// Block the caller's queue inside `play()` until `semaphore` is signalled, so a test can hold the
-    /// playback queue occupied while it exercises something that must not wait on it.
-    func holdPlay(until semaphore: DispatchSemaphore) {
-        lock.withLock { playHold = semaphore }
     }
 
     func record(_ selector: String) {

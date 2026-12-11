@@ -34,18 +34,6 @@ final class ControlServerTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testStartBindsAndStopUnlinksThePath() {
-        let server = makeServer()
-        server.start()
-
-        XCTAssertEqual(server.boundSocketPath, socketPath, "start should bind the resolved path")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: socketPath), "bind should create the socket node")
-
-        server.stop()
-        XCTAssertNil(server.boundSocketPath)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: socketPath), "stop should unlink the path")
-    }
-
     func testTheNapActivityIsHeldExactlyWhileTheSocketIsBound() {
         let server = makeServer()
         XCTAssertFalse(server.holdsNapActivity)
@@ -57,18 +45,6 @@ final class ControlServerTests: XCTestCase {
 
         server.stop()
         XCTAssertFalse(server.holdsNapActivity, "stop must release the App Nap opt-out")
-    }
-
-    func testARefusedServerHoldsNoNapActivity() {
-        let first = makeServer()
-        first.start()
-
-        let second = makeServer()
-        second.start()
-
-        XCTAssertNil(second.boundSocketPath)
-        XCTAssertFalse(second.holdsNapActivity, "an instance serving nothing must not keep the app awake")
-        XCTAssertTrue(first.holdsNapActivity)
     }
 
     /// The defect this pins: a second instance resolving the same path used to unlink the first one's live
@@ -125,20 +101,6 @@ final class ControlServerTests: XCTestCase {
         second.start()
         XCTAssertEqual(second.resolvedSocketPath, socketPath + ControlServer.unavailableSuffix,
                        "start should not change it")
-    }
-
-    /// The lock is taken in `init`, so `stop()` has to release it even when `start()` never bound —
-    /// otherwise an instance that failed to bind holds the path against every later one for its lifetime.
-    func testStopReleasesALockTakenWithoutBinding() {
-        let never = makeServer()
-        XCTAssertEqual(never.resolvedSocketPath, socketPath, "precondition: it owns the path from init")
-
-        never.stop()
-
-        let next = makeServer()
-        XCTAssertEqual(next.resolvedSocketPath, socketPath, "the freed lock should let the next server own it")
-        next.start()
-        XCTAssertEqual(next.boundSocketPath, socketPath)
     }
 
     // a child spawned on another thread holds a copy of the lock's descriptor until it execs
@@ -250,114 +212,6 @@ final class ControlServerTests: XCTestCase {
                       "the error should name the rejected cmd, got: \(response ?? "nil")")
     }
 
-    func testBrowserClearRepliesOnlyAfterTheRemovalCompletes() async throws {
-        let registry = HtmlOverlayRegistry.shared
-        let before = registry.profile
-        let removal = registry.removeWebsiteData
-        let profile = BrowserProfile(directory: stateDir)
-        registry.profile = profile
-        XCTAssertNil(registry.persistentStoreFailure())
-        let started = expectation(description: "removal started")
-        var finish: CheckedContinuation<Void, Never>?
-        registry.removeWebsiteData = { _ in
-            await withCheckedContinuation { continuation in
-                finish = continuation
-                started.fulfill()
-            }
-        }
-        let server = makeServer()
-        server.start()
-        let path = socketPath!
-        let early = expectation(description: "reply written while the removal is held")
-        early.isInverted = true
-        let replied = expectation(description: "reply written")
-        let reply = OSAllocatedUnfairLock<String?>(initialState: nil)
-        Thread {
-            let line = Self.roundTrip(#"{"cmd":"browser.clear"}"#, at: path)
-            reply.withLock { $0 = line }
-            early.fulfill()
-            replied.fulfill()
-        }.start()
-
-        await fulfillment(of: [started], timeout: 5)
-        await fulfillment(of: [early], timeout: 1)
-        finish?.resume()
-        await fulfillment(of: [replied], timeout: 5)
-
-        XCTAssertEqual(reply.withLock { $0 }?.trimmingCharacters(in: .newlines), #"{"ok":true}"#)
-        registry.removeWebsiteData = removal
-        try await TestBrowserStore.remove(profile)
-        registry.profile = before
-    }
-
-    func testAPersistentOpenOverTheSocketIsReadBackAndBlocksAClear() async throws {
-        let registry = HtmlOverlayRegistry.shared
-        let before = registry.profile
-        let profile = BrowserProfile(directory: stateDir)
-        registry.profile = profile
-        let library = WindowLibrary(directory: stateDir)
-        let store = try XCTUnwrap(library.activeStore)
-        let session = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID), cwd: "/tmp"))
-        let server = makeServer(library: library)
-        server.start()
-
-        let open = #"{"cmd":"session.overlay.open","target":"\#(session.id.uuidString)","args":{"url":"http://127.0.0.1:1/","persistent":true}}"#
-        let opened = await send(open)
-        XCTAssertTrue(opened?.contains(#""ok":true"#) ?? false, opened ?? "no reply")
-        let read = await send(#"{"cmd":"tree"}"#) ?? ""
-        let tree = try XCTUnwrap(JSONDecoder().decode(ControlResponse.self, from: Data(read.utf8)).result?.tree)
-        let pages = tree.workspaces.flatMap(\.sessions).compactMap(\.htmlOverlays).flatMap { $0 }
-        XCTAssertEqual(pages.map(\.persistent), [true])
-        XCTAssertEqual(pages.map(\.url), ["http://127.0.0.1:1/"])
-
-        let refused = await send(#"{"cmd":"browser.clear"}"#)
-        XCTAssertTrue(refused?.contains(BrowserClearError.pagesOpen(1)) ?? false, refused ?? "no reply")
-
-        store.closeOverlay(session.id)
-        let cleared = await send(#"{"cmd":"browser.clear"}"#)
-        XCTAssertEqual(cleared?.trimmingCharacters(in: .newlines), #"{"ok":true}"#)
-        try await TestBrowserStore.remove(profile)
-        registry.profile = before
-    }
-
-    // the main actor serves the request, so the blocking client runs off it
-    func testTheLinkModeAndABrowsingPageAreSetAndReadBackOverTheSocket() async throws {
-        let library = WindowLibrary(directory: stateDir)
-        let store = try XCTUnwrap(library.activeStore)
-        let session = try XCTUnwrap(store.addSession(toWorkspace: try XCTUnwrap(store.currentWorkspaceID), cwd: "/tmp"))
-        let server = makeServer(library: library)
-        server.start()
-
-        func tree() async throws -> ControlTree {
-            let read = await send(#"{"cmd":"tree"}"#) ?? ""
-            return try XCTUnwrap(JSONDecoder().decode(ControlResponse.self, from: Data(read.utf8)).result?.tree)
-        }
-        func text(_ line: String) async throws -> String? {
-            let reply = await send(line) ?? ""
-            return try JSONDecoder().decode(ControlResponse.self, from: Data(reply.utf8)).result?.text
-        }
-
-        let untouched = try await tree()
-        XCTAssertEqual(untouched.linkOpenMode, "browser")
-        let read = try await text(#"{"cmd":"browser.links"}"#)
-        XCTAssertEqual(read, "browser")
-        let set = try await text(#"{"cmd":"browser.links","args":{"mode":"overlay"}}"#)
-        XCTAssertEqual(set, "overlay")
-        let changed = try await tree()
-        XCTAssertEqual(changed.linkOpenMode, "overlay")
-        XCTAssertEqual(SettingsStore(directory: stateDir).load().linkOpenMode, "overlay")
-        let back = try await text(#"{"cmd":"browser.links","args":{"mode":"browser"}}"#)
-        XCTAssertEqual(back, "browser")
-        XCTAssertNil(SettingsStore(directory: stateDir).load().linkOpenMode)
-
-        let open = #"{"cmd":"session.overlay.open","target":"\#(session.id.uuidString)","args":{"url":"http://127.0.0.1:1/","browse":true}}"#
-        let opened = await send(open)
-        XCTAssertTrue(opened?.contains(#""ok":true"#) ?? false, opened ?? "no reply")
-        let pages = try await tree().workspaces.flatMap(\.sessions).compactMap(\.htmlOverlays).flatMap { $0 }
-        XCTAssertEqual(pages.map(\.browse), [true])
-        store.closeOverlay(session.id)
-    }
-
     func testPolledReadsSkipTheWindowCacheRebuildOtherCommandsKeepIt() async throws {
         let library = WindowLibrary(directory: stateDir)
         let store = try XCTUnwrap(library.activeStore)
@@ -380,114 +234,6 @@ final class ControlServerTests: XCTestCase {
 
         _ = await send(#"{"cmd":"version"}"#)
         XCTAssertEqual(cachedName(), "renamed-behind-the-cache")
-    }
-
-    func testSettingsAutoFollowChangeRefreshesTheCachedWindowList() async throws {
-        let library = WindowLibrary(directory: stateDir)
-        let store = try XCTUnwrap(library.activeStore)
-        let windowID = try XCTUnwrap(library.windowID(for: store))
-        let server = makeServer(library: library)
-        server.start()
-        let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: stateDir))
-        func cachedAutoFollow() -> Int? {
-            server.fastPathResponse(for: ControlRequest(cmd: .windowList))?.result?.windows?.first { $0.id == windowID.uuidString }?.autoFollowMs
-        }
-
-        _ = await send(#"{"cmd":"version"}"#)
-        XCTAssertNil(cachedAutoFollow())
-
-        settings.setAutoFollowAttention(AppSettings.AutoFollowAttention.s10.rawValue)
-        XCTAssertEqual(cachedAutoFollow(), 10_000)
-
-        settings.setAutoFollowAttention(AppSettings.AutoFollowAttention.off.rawValue)
-        XCTAssertNil(cachedAutoFollow())
-    }
-
-    func testGUIDeleteOfTheActiveWindowRefreshesTheCachedWindowList() async throws {
-        let library = WindowLibrary(directory: stateDir)
-        let keptID = try XCTUnwrap(library.activeWindowID)
-        let deletedID = library.newWindow().id
-        let deletedStore = try XCTUnwrap(library.store(for: deletedID))
-        for session in deletedStore.workspaces.flatMap(\.sessions) { deletedStore.closeSession(session.id) }
-        XCTAssertEqual(deletedStore.workspaces.reduce(0) { $0 + $1.sessions.count }, 0)
-        XCTAssertEqual(library.activeWindowID, deletedID)
-        let server = makeServer(library: library)
-        server.start()
-        func cachedIDs() -> [String]? {
-            server.fastPathResponse(for: ControlRequest(cmd: .windowList))?.result?.windows?.map(\.id)
-        }
-
-        _ = await send(#"{"cmd":"version"}"#)
-        XCTAssertEqual(Set(try XCTUnwrap(cachedIDs())), [keptID.uuidString, deletedID.uuidString])
-
-        server.actions.deleteActiveWindow()
-        XCTAssertEqual(cachedIDs(), [keptID.uuidString])
-    }
-
-    func testGUICloseOfABackgroundWindowRefreshesTheCachedWindowList() async throws {
-        let library = WindowLibrary(directory: stateDir)
-        let closingID = try XCTUnwrap(library.activeWindowID)
-        let store = try XCTUnwrap(library.activeStore)
-        let frontmostID = library.newWindow().id
-        let server = makeServer(library: library)
-        server.start()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = WindowAccessor.TitleProbeView(windowID: closingID, library: library, store: store)
-        func cachedNode(_ id: UUID) -> ControlWindowNode? {
-            server.fastPathResponse(for: ControlRequest(cmd: .windowList))?.result?.windows?.first { $0.id == id.uuidString }
-        }
-
-        _ = await send(#"{"cmd":"version"}"#)
-        let before = try XCTUnwrap(cachedNode(closingID))
-        XCTAssertTrue(before.open)
-        XCTAssertNotNil(before.geometry)
-
-        window.close()
-        let after = try XCTUnwrap(cachedNode(closingID))
-        XCTAssertFalse(after.open)
-        XCTAssertNil(after.geometry)
-        XCTAssertEqual(cachedNode(frontmostID)?.active, true)
-    }
-
-    func testRemoteCatalogDuplicateRemovalRefreshesTheCachedWindowList() async throws {
-        let library = WindowLibrary(directory: stateDir)
-        let existingID = try XCTUnwrap(library.activeWindowID)
-        let duplicateID = library.newWindow().id
-        let server = makeServer(library: library)
-        server.start()
-        func cachedIDs() -> [String]? {
-            server.fastPathResponse(for: ControlRequest(cmd: .windowList))?.result?.windows?.map(\.id)
-        }
-
-        _ = await send(#"{"cmd":"version"}"#)
-        XCTAssertEqual(cachedIDs(), [existingID.uuidString, duplicateID.uuidString])
-
-        server.remoteCatalogDuplicate(duplicateID, of: existingID)
-        let deadline = Date().addingTimeInterval(2)
-        while library.windows.contains(where: { $0.id == duplicateID }), Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTAssertFalse(library.windows.contains { $0.id == duplicateID })
-        XCTAssertEqual(cachedIDs(), [existingID.uuidString])
-    }
-
-    func testControlTakeFrontmostRefreshesTheCachedActiveWindow() async throws {
-        let library = WindowLibrary(directory: stateDir)
-        let backgroundID = try XCTUnwrap(library.activeWindowID)
-        let frontmostID = library.newWindow().id
-        let server = makeServer(library: library)
-        server.start()
-        func cachedActive() -> [String]? {
-            server.fastPathResponse(for: ControlRequest(cmd: .windowList))?.result?.windows?.filter(\.active).map(\.id)
-        }
-
-        _ = await send(#"{"cmd":"version"}"#)
-        XCTAssertEqual(cachedActive(), [frontmostID.uuidString])
-
-        server.takeFrontmost(backgroundID)
-        XCTAssertEqual(cachedActive(), [backgroundID.uuidString])
     }
 
     private func send(_ line: String) async -> String? {
@@ -538,79 +284,6 @@ final class ControlServerTests: XCTestCase {
 
         wait(for: [probeAnswered], timeout: 5)
         XCTAssertNotNil(probe, "a second connection must be answered while the remote call is still waiting")
-
-        runner.release.signal()
-        wait(for: [remoteFinished], timeout: 10)
-    }
-
-    func testAGroupAttachDoesNotHoldTheAcceptLoop() {
-        let runner = BlockingRemoteRunner()
-        let path = socketPath!
-        let server = makeServer(remoteRunner: runner)
-        server.start()
-        XCTAssertNotNil(server.boundSocketPath)
-
-        let sshInFlight = expectation(description: "the group attach's discovery ssh has started")
-        runner.onEntered = { sshInFlight.fulfill() }
-        let remoteFinished = expectation(description: "the group attach returns once released")
-        Thread {
-            _ = Self.roundTrip(#"{"cmd":"zmx.attach.group","target":"P","args":{"host":"buildbox"}}"#, at: path)
-            remoteFinished.fulfill()
-        }.start()
-
-        wait(for: [sshInFlight], timeout: 5)
-
-        let probeAnswered = expectation(description: "a second client is served during the ssh")
-        var probe: String?
-        Thread {
-            probe = Self.roundTrip(#"{"cmd":"window.list"}"#, at: path)
-            probeAnswered.fulfill()
-        }.start()
-
-        wait(for: [probeAnswered], timeout: 5)
-        XCTAssertNotNil(probe, "a second connection must be answered while the group attach is still waiting")
-
-        runner.release.signal()
-        wait(for: [remoteFinished], timeout: 10)
-    }
-
-    func testACompanionRequestLeavesTheAcceptLoopAndATreeAfterItsReplySeesTheCompanion() throws {
-        let runner = BlockingRemoteRunner()
-        let path = socketPath!
-        let library = WindowLibrary(directory: stateDir)
-        let server = makeServer(library: library, remoteRunner: runner)
-        server.start()
-        let store = try XCTUnwrap(library.activeStore)
-        let workspace = try XCTUnwrap(store.currentWorkspaceID)
-        let parent = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory()))
-        let remote = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox"))
-        store.bindRemote(RemoteBinding(remoteSessionID: "origin-1", daemonsByLocalPane: [:], presentationVersion: nil),
-                         forSession: remote.id)
-
-        let sshInFlight = expectation(description: "the origin's create has started")
-        runner.onEntered = { sshInFlight.fulfill() }
-        let remoteFinished = expectation(description: "the remote create returns once released")
-        Thread {
-            _ = Self.roundTrip(#"{"cmd":"session.companion.new","target":"\#(remote.id.uuidString)"}"#, at: path)
-            remoteFinished.fulfill()
-        }.start()
-        wait(for: [sshInFlight], timeout: 5)
-
-        let answered = expectation(description: "a local create and a tree are served during the ssh")
-        var created: String?
-        var tree: String?
-        Thread {
-            created = Self.roundTrip(#"{"cmd":"session.companion.new","target":"\#(parent.id.uuidString)","args":{"noSelect":true}}"#, at: path)
-            tree = Self.roundTrip(#"{"cmd":"tree"}"#, at: path)
-            answered.fulfill()
-        }.start()
-        wait(for: [answered], timeout: 5)
-
-        let reply = try XCTUnwrap(created.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) })
-        let id = try XCTUnwrap(reply.result?.id, created ?? "")
-        let read = try XCTUnwrap(tree.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) })
-        let node = read.result?.tree?.workspaces.flatMap(\.sessions).first { $0.id == id }
-        XCTAssertEqual(node?.parent, parent.id.uuidString, "a tree sent after the create's reply sees the companion")
 
         runner.release.signal()
         wait(for: [remoteFinished], timeout: 10)

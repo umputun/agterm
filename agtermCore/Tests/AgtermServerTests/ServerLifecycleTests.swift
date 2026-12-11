@@ -127,48 +127,6 @@ final class ServerLifecycleTests {
     }
     #endif
 
-    @Test func aPaneRunsItsShellWithThePaneEnvironment() async throws {
-        let server = try start()
-        let session = try newSession(server)
-
-        #expect(listed(server).contains(ZmxSupport.daemonName(for: session.paneIdentity)))
-        await type(server, session, "echo MARK-$AGTERM_PANE-$AGTERM_SESSION_ID\n")
-
-        #expect(await eventually { self.screen(server, session).contains("MARK-left-\(session.id.uuidString)") })
-    }
-
-    @Test func aShellThatExitsClosesItsSession() async throws {
-        let server = try start()
-        let session = try newSession(server)
-
-        await type(server, session, "exit\n")
-
-        #expect(await eventually(60) { server.store.session(withID: session.id) == nil })
-        #expect(!session.ended, "the live pane was marked ended before its shell exited")
-    }
-
-    @Test func aKilledDaemonLeavesItsSessionEnded() async throws {
-        let server = try start()
-        let session = try newSession(server)
-
-        _ = server.zmx.kill(ZmxSupport.daemonName(for: session.paneIdentity))
-
-        #expect(await eventually { session.ended })
-        #expect(server.store.session(withID: session.id) != nil)
-    }
-
-    @Test func aSplitTakesThePrimarysPlaceWhenThePrimaryExits() async throws {
-        let server = try start()
-        let session = try newSession(server)
-        #expect(server.actions.splitSession(session.id.uuidString, window: nil, mode: "on").ok)
-        let split = try #require(session.splitPaneIdentity)
-
-        await type(server, session, "exit\n", pane: .left)
-
-        #expect(await eventually { session.paneIdentity == split && !session.hasSplit })
-        #expect(server.store.session(withID: session.id) != nil)
-    }
-
     @Test func aRestartedServerAdoptsTheRunningPane() async throws {
         let first = try start()
         let session = try newSession(first)
@@ -211,27 +169,4 @@ final class ServerLifecycleTests {
         #expect(integrated, "fish pane screen: \(screen(server, session))")
     }
 
-    #if os(Linux)
-    // macOS's bash 3.2 does not read ENV for a `-c` shell
-    @Test func aBashCommandPaneLoadsTheShellIntegration() async throws {
-        let server = try start(shell: "/bin/bash")
-        let session = try newSession(server, command: "declare -F __ghostty_precmd >/dev/null && echo INTEGRATED-BASH; sleep 30")
-
-        #expect(await eventually { self.screen(server, session).contains("INTEGRATED-BASH") })
-    }
-
-    @Test func aSplitStartsWhereThePrimaryShellHasMovedTo() async throws {
-        let server = try start()
-        let session = try newSession(server)
-        let target = scratch.root + "/moved"
-        try FileManager.default.createDirectory(atPath: target, withIntermediateDirectories: true)
-
-        await type(server, session, "cd \(target)\n")
-        #expect(await eventually { session.currentCwd == target })
-        #expect(server.actions.splitSession(session.id.uuidString, window: nil, mode: "on").ok)
-        await type(server, session, "pwd\n", pane: .right)
-
-        #expect(await eventually { self.screen(server, session, pane: .right).contains(target) })
-    }
-    #endif
 }

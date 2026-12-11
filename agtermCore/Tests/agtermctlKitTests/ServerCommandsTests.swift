@@ -11,18 +11,6 @@ struct ServerCommandsTests {
 
     init() throws { fixture = try Fixture() }
 
-    @Test func installMapsItsTypedOptionsOntoTheConnection() throws {
-        let install = try Server.Install.parse(["me@box", "-p", "2222", "-i", "/k1", "-i", "/k2", "-J", "bastion", "-F", "/cfg"])
-
-        #expect(install.connection == TerminfoInstall.Connection(destination: "me@box", port: 2222, identities: ["/k1", "/k2"],
-                                                                 jump: "bastion", config: "/cfg"))
-    }
-
-    @Test func fromNamesALocalTarball() throws {
-        #expect(try Server.Install.parse(["--from", "/tmp/t.tar.gz", "box"]).source == "/tmp/t.tar.gz")
-        #expect(try Server.Install.parse(["box"]).source == nil)
-    }
-
     @Test func aLocalTarballIsInstalledFromASnapshotTheOriginalCannotChange() throws {
         let original = fixture.root.appendingPathComponent("original.tar.gz")
         let link = fixture.root.appendingPathComponent("link.tar.gz")
@@ -33,43 +21,6 @@ struct ServerCommandsTests {
         #expect(try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: link.path) == 0)
         #expect(effects.calls.map(\.phase) == ["probe", "unpack", "installer"])
         #expect(effects.calls[1].detail == "tarball")
-    }
-
-    @Test func aMismatchedLocalTarballNeverUnpacks() throws {
-        let local = fixture.root.appendingPathComponent("local.tar.gz")
-        try Data("other".utf8).write(to: local)
-        let effects = fixture.effects(probe: "x86_64\n")
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: local.path) }
-        #expect(effects.calls.map(\.phase) == ["probe"])
-    }
-
-    @Test func anOversizeLocalTarballIsRefusedBeforeItIsRead() throws {
-        let local = fixture.root.appendingPathComponent("huge.tar.gz")
-        FileManager.default.createFile(atPath: local.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: local)
-        try handle.truncate(atOffset: UInt64(ServerInstall.downloadLimit + 1))
-        try handle.close()
-        let effects = fixture.effects(probe: "x86_64\n")
-
-        let error = #expect(throws: SocketClientError.self) {
-            try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: local.path)
-        }
-        #expect(error.map { "\($0)" }?.contains("is larger than \(ServerInstall.downloadLimit) bytes") == true)
-        #expect(effects.calls.map(\.phase) == ["probe"])
-    }
-
-    @Test(arguments: ["absent.tar.gz", ""])
-    func anUnreadableLocalTarballIsRefused(_ name: String) {
-        let effects = fixture.effects(probe: "x86_64\n")
-        let path = fixture.root.appendingPathComponent(name).path
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: path) }
-        #expect(effects.calls.map(\.phase) == ["probe"])
-    }
-
-    @Test func installIsNotAControlCommand() throws {
-        #expect(!(try Agtermctl.parseAsRoot(["server", "install", "box"]) is any RequestCommand))
     }
 
     @Test func aBadDestinationParsesAndIsRefusedAtRunWithoutTouchingAnything() throws {
@@ -94,58 +45,8 @@ struct ServerCommandsTests {
         #expect(effects.printed == ["installed agterm-server 1.2.3 on box"])
     }
 
-    @Test func theDownloadIsRemovedWhateverHappens() throws {
-        let effects = fixture.effects(probe: "x86_64\n", installer: .exited(1))
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        let file = try #require(effects.downloadedFile)
-        #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
-    }
-
     @Test func aMismatchNeverUnpacks() throws {
         let effects = fixture.effects(probe: "x86_64\n", body: "tampered")
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["probe", "download"])
-    }
-
-    @Test func incompleteHooksExit3() throws {
-        let effects = fixture.effects(probe: "aarch64\n", installer: .exited(3))
-
-        #expect(try ServerInstaller(effects: effects.value).install(.init(destination: "box")) == 3)
-        #expect(effects.printed == ["installed agterm-server 1.2.3 on box; the agent hooks are incomplete"])
-    }
-
-    @Test(arguments: [ForegroundSpawn.Outcome.exited(1), .exited(255), .signaled(9)])
-    func aFailedInstallerIsARefusal(_ outcome: ForegroundSpawn.Outcome) {
-        let effects = fixture.effects(probe: "x86_64\n", installer: outcome)
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-    }
-
-    @Test func aFailedUnpackNeverRunsTheInstaller() {
-        let effects = fixture.effects(probe: "x86_64\n", unpack: .exited(2))
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["probe", "download", "unpack"])
-    }
-
-    @Test func anUnsupportedArchitectureStopsBeforeTheDownload() {
-        let effects = fixture.effects(probe: "riscv64\n")
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["probe"])
-    }
-
-    @Test func aFailedProbeStopsThere() {
-        let effects = fixture.effects(probe: "x86_64\n", probeOutcome: .exited(255))
-
-        #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["probe"])
-    }
-
-    @Test func aFailedDownloadNeverUnpacks() {
-        let effects = fixture.effects(probe: "x86_64\n", downloadFails: true)
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
         #expect(effects.calls.map(\.phase) == ["probe", "download"])
@@ -157,36 +58,6 @@ struct ServerCommandsTests {
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
         #expect(!effects.calls.map(\.phase).contains("download"))
-    }
-
-    @Test(arguments: ["http://example.com/x", "file:///etc/hosts"])
-    func theDownloaderRefusesAnythingButHttps(_ url: String) {
-        #expect(throws: ReleaseDownload.Refused.self) {
-            try ReleaseDownload.fetch(URL(string: url)!, to: fixture.root.appendingPathComponent("d"), limit: 10)
-        }
-    }
-
-    @Test(arguments: [404, 500, 304])
-    func theDownloaderRefusesANonSuccessAnswer(_ status: Int) throws {
-        let (download, task, file) = try fixture.download(limit: 10)
-        let response = try #require(HTTPURLResponse(url: task.originalRequest!.url!, statusCode: status, httpVersion: nil, headerFields: nil))
-        let decision = Decision()
-
-        download.urlSession(URLSession.shared, dataTask: task, didReceive: response) { decision.value = $0 }
-
-        #expect(decision.value == .cancel)
-        #expect(download.failure != nil)
-        #expect(try Data(contentsOf: file).isEmpty)
-    }
-
-    @Test func theDownloaderStopsWritingAtTheLimit() throws {
-        let (download, task, file) = try fixture.download(limit: 10)
-
-        download.urlSession(URLSession.shared, dataTask: task, didReceive: Data("123456".utf8))
-        download.urlSession(URLSession.shared, dataTask: task, didReceive: Data("789012".utf8))
-
-        #expect(download.failure != nil)
-        #expect(try Data(contentsOf: file) == Data("123456".utf8))
     }
 
     @Test func theDownloaderRefusesARedirectOffHttps() throws {

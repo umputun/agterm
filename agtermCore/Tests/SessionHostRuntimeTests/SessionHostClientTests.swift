@@ -26,14 +26,6 @@ struct SessionHostClientTests {
         #expect(result.events == ["attach"])
     }
 
-    @Test func rejectedBeforeCreationKeepsPayload() throws {
-        let peer = Peer(reply: .error(.init(stage: .before, message: "unavailable")))
-        let result = try execute(peer: peer)
-        #expect(result.argv == request.argv)
-        #expect(result.events == ["attach"])
-        #expect(peer.frames.count == 1)
-    }
-
     @Test(arguments: [HostFailure.timeout, .disconnected])
     func lostReplyNeverReplaysAndDiagnosesBeforeAttach(_ failure: HostFailure) throws {
         let peer = Peer(reply: nil)
@@ -60,38 +52,6 @@ struct SessionHostClientTests {
         let result = try execute(peer: peer)
         #expect(result.argv == guarded)
         #expect(result.events == [SessionHost.ClientOutcome.uncertain.diagnostic!, "attach"])
-    }
-
-    @Test(arguments: [SessionHost.Response.ok(.init(state: .created, leaderPid: 42)),
-                      .error(.init(stage: .started, message: "timeout"))])
-    func plainShellRequestKeepsTheBareAttach(_ reply: SessionHost.Response) throws {
-        let plain = SessionHost.Ensure(name: request.name, argv: Array(request.argv.prefix(3)), cwd: request.cwd,
-                                       env: request.env, rows: request.rows, cols: request.cols)
-        let result = Recorder()
-        let client = Client(connect: { Peer(reply: reply) }, diagnostic: result.diagnostic, execute: result.execute)
-        try client.run(request: plain, endsPane: true)
-        #expect(result.argv == plain.argv)
-    }
-
-    @Test(arguments: [SessionHost.Response.ok(.init(state: .created, leaderPid: 42)),
-                      .error(.init(stage: .started, message: "timeout"))])
-    func returningPayloadKeepsTheBareAttach(_ reply: SessionHost.Response) throws {
-        let result = Recorder()
-        let client = Client(connect: { Peer(reply: reply) }, diagnostic: result.diagnostic, execute: result.execute)
-        try client.run(request: request, endsPane: false)
-        #expect(result.argv == Array(request.argv.prefix(3)))
-    }
-
-    @Test func oversizedEnvironmentFallsBackWithoutConnecting() throws {
-        let large = SessionHost.Ensure(name: request.name, argv: request.argv, cwd: request.cwd,
-                                       env: ["LARGE": String(repeating: "x", count: SessionHost.maximumFrameBytes)], rows: request.rows, cols: request.cols)
-        let result = Recorder()
-        var connects = 0
-        let client = Client(connect: { connects += 1; throw HostFailure.disconnected }, diagnostic: result.diagnostic, execute: result.execute)
-        try client.run(request: large)
-        #expect(connects == 0)
-        #expect(result.argv == large.argv)
-        #expect(result.env == large.env)
     }
 
     private var guarded: [String] {

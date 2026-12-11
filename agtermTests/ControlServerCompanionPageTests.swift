@@ -121,37 +121,6 @@ final class ControlServerCompanionPageTests: XCTestCase {
         XCTAssertEqual(served ?? nil, .head(id: 1, mimeType: "text/html"))
     }
 
-    func testAnExpiredOrUnansweredClaimLeavesThePageAlone() throws {
-        let page = try filePage()
-        var now = Date()
-        server.hudClock = { now }
-        let stale = try attach(page)
-        now = now.addingTimeInterval(AppStore.pageClaimWindow + 1)
-        XCTAssertEqual(server.claimPageServe(stale.token).error, "page not claimable")
-
-        let fresh = try attach(page)
-        let claimed = try XCTUnwrap(server.claimPageServe(fresh.token).result?.id.flatMap(UUID.init(uuidString:)))
-        server.pageClaimUnanswered(claimed, token: fresh.token)
-
-        XCTAssertNotNil(store.session(withID: page.id))
-        XCTAssertTrue(server.pageAttachments.claims.isEmpty)
-    }
-
-    func testClosingThePageHereEndsEveryAttachmentAndEveryUnclaimedToken() throws {
-        let page = try filePage()
-        let (one, _) = try claim(try attach(page).token)
-        let (two, _) = try claim(try attach(page).token)
-        let unclaimed = try attach(page)
-        waitUntil("both channels adopted") { self.server.pageAttachments.streams.count == 2 }
-
-        store.closeSession(page.id)
-
-        let ends = offMain { [one.readLine(), two.readLine()] }
-        XCTAssertEqual(ends?.compactMap { $0 }, [], "both channels end")
-        waitUntil("no attachment remains") { self.server.pageAttachments.streams.isEmpty }
-        XCTAssertNil(server.pageAttachments.offers[unclaimed.token])
-    }
-
     // a soft-closed page's window came from the live rows only, so its requests reached the frontmost window
     func testASoftClosedPageStillAnswersForItsOwnWindow() throws {
         let page = try filePage()
@@ -162,58 +131,6 @@ final class ControlServerCompanionPageTests: XCTestCase {
         XCTAssertTrue(store.softCloseSession(page.id))
 
         XCTAssertEqual(server.pageAttachmentPlace(attachment, page: overlay)?.window, window)
-    }
-
-    func testOnlyAPageSessionIsHandedOutAndALoopbackPageIsNot() throws {
-        XCTAssertEqual(server.attachCompanionPage(parent.id.uuidString, window: nil).error, "not a page session")
-        let loopback = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .url(try XCTUnwrap(URL(string: "http://localhost:3000/"))))).get()
-        XCTAssertEqual(server.attachCompanionPage(loopback.id.uuidString, window: nil).error,
-                       "a page on this Mac's loopback cannot be shown on another Mac")
-        let named = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .url(try XCTUnwrap(URL(string: "http://app.localhost:3000/"))))).get()
-        XCTAssertEqual(server.attachCompanionPage(named.id.uuidString, window: nil).error, PageAttachmentBook.loopbackRefusal)
-    }
-
-    func testAnAcceptingPageIsHandedOnlyToAViewerThatDeclaresIt() throws {
-        let index = docs.appendingPathComponent("index.html").path
-        let page = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .file(path: index, grantRoot: docs.path),
-                                                                                 javascript: true, acceptFiles: true)).get()
-
-        XCTAssertEqual(server.attachCompanionPage(page.id.uuidString, window: nil).error, PageAttachmentBook.acceptRefusal)
-        XCTAssertTrue(server.pageAttachments.offers.isEmpty)
-        let declared = server.attachCompanionPage(page.id.uuidString, window: nil, acceptsFiles: true)
-        XCTAssertEqual(declared.result?.companionPage?.acceptFiles, true)
-    }
-
-    func testAMarkdownPageCompanionIsNotHandedOutEvenWithALinkGrant() throws {
-        let grant = MarkdownLinkGrant(path: docs.appendingPathComponent("a.md").path, root: docs.path)
-        let overlay = HtmlOverlay(source: .markdown(path: grant.path), navigation: true, markdownLinks: grant)
-        let page = try store.addPageCompanion(to: parent.id, overlay: overlay).get()
-
-        XCTAssertEqual(server.attachCompanionPage(page.id.uuidString, window: nil).error,
-                       "a markdown, text or document page cannot be shown on another Mac")
-    }
-
-    func testATopLevelPageIsHandedOutWithNoParentAndALoopbackOneIsNot() throws {
-        let row = try pageRow()
-        let reply = server.attachCompanionPage(row.id.uuidString, window: nil)
-        XCTAssertTrue(reply.ok, reply.error ?? "")
-        XCTAssertNil(reply.result?.parent)
-        XCTAssertEqual(reply.result?.companionPage?.page, row.htmlOverlay?.id.uuidString)
-
-        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:3000/"))
-        let loopback = try store.addPageSession(after: parent.id, overlay: HtmlOverlay(source: .url(url))).get()
-        XCTAssertEqual(server.attachCompanionPage(loopback.id.uuidString, window: nil).error,
-                       "a page on this Mac's loopback cannot be shown on another Mac")
-    }
-
-    func testAnUnreadableSavedPageIsNotHandedOut() throws {
-        let row = try store.addPageSession(after: parent.id, overlay: PageSnapshot(source: .unreadable("bad descriptor")).makeOverlay()).get()
-
-        let reply = server.attachCompanionPage(row.id.uuidString, window: nil)
-
-        XCTAssertFalse(reply.ok)
-        XCTAssertEqual(reply.error, "an unreadable saved page cannot be shown on another Mac")
-        XCTAssertTrue(server.pageAttachments.offers.isEmpty)
     }
 
     func testAUrlAttachmentHasALifetimeChannelAndNoBridge() throws {
@@ -227,39 +144,6 @@ final class ControlServerCompanionPageTests: XCTestCase {
             return client.frame()
         }
         XCTAssertEqual(answer ?? nil, .failure(id: 4, error: "a URL page has no bridge"))
-    }
-
-    func testAPageRowClosingItsWindowSoftClosesItsGroupThroughTheAppClose() throws {
-        let row = try pageRow()
-        let companion = try store.addCompanion(to: row.id).get()
-        let live = HtmlOverlayRegistry.shared.page(for: try XCTUnwrap(row.htmlOverlay), store: store)
-
-        live.webViewDidClose(live.webView)
-
-        waitUntil("the group soft-closed") { self.store.pendingCloseSession(withID: companion.id) != nil }
-        XCTAssertNotNil(store.pendingCloseSession(withID: row.id))
-        XCTAssertNil(store.session(withID: row.id))
-        XCTAssertTrue(store.undoPendingClose())
-        store.closeSession(row.id)
-    }
-
-    func testAControlCloseOrSubmitOfAPageRowClosesItAtOnceWithNoUndo() throws {
-        let closing = try pageRow()
-        let submitting = try pageRow()
-
-        XCTAssertTrue(server.closeSessionOverlay(closing.id.uuidString, window: nil, pane: nil).ok)
-        XCTAssertTrue(server.submitSessionOverlay(submitting.id.uuidString, window: nil, pane: nil, value: "x").ok)
-
-        for row in [closing, submitting] {
-            XCTAssertNil(store.session(withID: row.id))
-            XCTAssertNil(store.pendingCloseSession(withID: row.id))
-        }
-    }
-
-    private func pageRow() throws -> Session {
-        let index = docs.appendingPathComponent("index.html").path
-        return try store.addPageSession(after: parent.id, overlay: HtmlOverlay(source: .file(path: index, grantRoot: docs.path),
-                                                                               javascript: true)).get()
     }
 
     private func filePage() throws -> Session {

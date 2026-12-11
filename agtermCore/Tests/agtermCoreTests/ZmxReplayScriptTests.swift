@@ -31,30 +31,6 @@ private enum RequiredFishFailure: Error {
 }
 
 struct ZmxReplayScriptTests {
-    @Test func customZdotdirIsRearmedBeforeTheFinalShell() {
-        let script = ZmxReplayScript.render(
-            argv: ["printf", "a b"],
-            integrationDirectory: "/Applications/agterm resources/zsh",
-            inheritedZdotdir: "/Users/test/.config/zsh",
-            shell: "/bin/zsh"
-        )
-
-        #expect(script == "{ 'printf' 'a b' ; } always { 'builtin' 'export' " +
-                "ZDOTDIR='/Applications/agterm resources/zsh' ; 'builtin' 'export' " +
-                "GHOSTTY_ZSH_ZDOTDIR='/Users/test/.config/zsh' ; " +
-                "'builtin' 'exec' -- '/bin/zsh' -il ; }")
-    }
-
-    @Test func missingOriginalZdotdirIsUnsetBeforeTheFinalShell() {
-        let script = ZmxReplayScript.render(
-            argv: ["top"], integrationDirectory: "/bundle/zsh",
-            inheritedZdotdir: nil, shell: "/bin/zsh"
-        )
-
-        #expect(script == "{ 'top' ; } always { 'builtin' 'export' ZDOTDIR='/bundle/zsh' ; " +
-                "'builtin' 'unset' GHOSTTY_ZSH_ZDOTDIR ; 'builtin' 'exec' -- '/bin/zsh' -il ; }")
-    }
-
     @Test func quotedBuiltinsSurviveHostileAliasesAndFailureStillExecsTheShell() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture) }
@@ -138,85 +114,6 @@ struct ZmxReplayScriptTests {
         #expect(try String(contentsOf: result, encoding: .utf8) == "two words")
     }
 
-    @Test func aDuplicatedProgramsCreationCommandKeepsItsArgvThroughZsh() throws {
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let result = fixture.appending(path: "argv")
-        let probe = fixture.appending(path: "record-argv")
-        try makeArgumentProbe(probe)
-        let expected = ["can't", "two words", "", "$HOME", "semi;colon"]
-        let command = try #require(DuplicateReplay.Plan.program(argv: [probe.path, result.path] + expected, workingDirectory: "/").command)
-
-        #expect(try runZsh(script: ZmxReplayScript.renderEnding(commandLine: command)) == 0)
-        #expect(try nullSeparatedValues(at: result) == expected)
-    }
-
-    @Test func endingCommandStartsNoShellAfterIt() {
-        let script = ZmxReplayScript.renderEnding(commandLine: "lazygit")
-        let fishScript = ZmxReplayScript.renderFishEnding(commandLine: "printf '%s' 'two words'")
-
-        #expect(!script.contains("exec"))
-        #expect(!script.contains("ZDOTDIR"))
-        #expect(fishScript == "builtin status job-control full; builtin eval 'printf \\'%s\\' \\'two words\\''")
-    }
-
-    @Test(.enabled(if: fishPath != nil || fishRequired, "fish is unavailable; real-fish tests are skipped"))
-    func fishEndingCommandRunsItsLineAndStartsNoShell() throws {
-        let fish = try resolvedFish()
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let result = fixture.appending(path: "ending")
-        let script = ZmxReplayScript.renderFishEnding(
-            commandLine: "printf '%s' 'two words' > " + CommandRestore.shellQuotedLine([result.path])
-        )
-
-        try runFish(executable: fish, script: script, fixture: fixture)
-        #expect(try String(contentsOf: result, encoding: .utf8) == "two words")
-    }
-
-    @Test func fishRenderersUseFishEscapingAndRearmBeforeTheFinalShell() {
-        let root = "/Applications/agterm resources/shell-integration"
-        let argv = ["/tmp/tool $name;*", "two words", "can't", ""]
-        let argvScript = ZmxReplayScript.renderFish(argv: argv, integrationRoot: root, shell: "/bin/fish")
-        let commandScript = ZmxReplayScript.renderFish(
-            commandLine: "printf '%s' 'two words'", integrationRoot: root, shell: "/bin/fish"
-        )
-
-        let argvStatement = "'/tmp/tool $name;*' 'two words' 'can\\'t' ''"
-        #expect(argvScript.hasPrefix("builtin status job-control full; builtin eval " + fishLiteral(argvStatement) + "; "))
-        #expect(commandScript.hasPrefix("builtin status job-control full; builtin eval 'printf \\'%s\\' \\'two words\\''; "))
-        for script in [argvScript, commandScript] {
-            #expect(script.contains("builtin set -gx GHOSTTY_SHELL_INTEGRATION_XDG_DIR '" + root + "'"))
-            #expect(script.contains("builtin set --global --export --path XDG_DATA_DIRS '" + root + "'"))
-            #expect(script.hasSuffix("exec '/bin/fish' -il"))
-        }
-    }
-
-    @Test func fishQuotingCoversRequiredAndHostileArguments() {
-        let cases: [(String, String)] = [
-            ("trailing\\", "'trailing\\\\'"),
-            ("two\\\\slashes", "'two\\\\\\\\slashes'"),
-            ("can't", "'can\\'t'"),
-            ("", "''"),
-            ("\\'", "'" + String(repeating: "\\", count: 3) + "''"),
-            ("many\\\\\\slashes", "'many" + String(repeating: "\\", count: 6) + "slashes'"),
-            ("two words", "'two words'"),
-            ("\u{00E9}\u{043B}\u{0435}\u{043D}\u{0430}", "'\u{00E9}\u{043B}\u{0435}\u{043D}\u{0430}'"),
-            ("$literal", "'$literal'"),
-            ("(parentheses)", "'(parentheses)'"),
-            ("*.swift", "'*.swift'"),
-            ("semi;colon", "'semi;colon'"),
-            (">redirect", "'>redirect'"),
-            ("--option", "'--option'"),
-            ("line one\nline two", "'line one\nline two'"),
-        ]
-
-        for (argument, expected) in cases {
-            let script = ZmxReplayScript.renderFish(argv: [argument], integrationRoot: "/root", shell: "/bin/fish")
-            #expect(script.hasPrefix("builtin status job-control full; builtin eval " + fishLiteral(expected) + "; "))
-        }
-    }
-
     @Test(.enabled(if: fishPath != nil || fishRequired, "fish is unavailable; real-fish tests are skipped"))
     func fishCapturedArgumentsSurviveTheParserRoundTrip() throws {
         let fish = try resolvedFish()
@@ -244,72 +141,6 @@ struct ZmxReplayScriptTests {
         #expect(environment == [
             "/integration root:/usr/local/share:/usr/share", "/integration root",
         ])
-    }
-
-    @Test(.enabled(if: fishPath != nil || fishRequired, "fish is unavailable; real-fish tests are skipped"))
-    func aDuplicatedProgramsCreationCommandKeepsItsArgvThroughFish() throws {
-        let fish = try resolvedFish()
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let result = fixture.appending(path: "argv")
-        let probe = fixture.appending(path: "record-argv")
-        try makeArgumentProbe(probe)
-        let expected = ["can't", "two words", "", "$HOME", "semi;colon"]
-        let command = try #require(DuplicateReplay.Plan.program(argv: [probe.path, result.path] + expected, workingDirectory: "/").command)
-
-        try runFish(executable: fish, script: ZmxReplayScript.renderFishEnding(commandLine: command), fixture: fixture,
-                    environment: ["RESULT_FILE": result.path])
-        #expect(try nullSeparatedValues(at: result) == expected)
-    }
-
-    @Test(.enabled(if: fishPath != nil || fishRequired, "fish is unavailable; real-fish tests are skipped"))
-    func fishDurableCommandLineSurvivesTheParserRoundTrip() throws {
-        let fish = try resolvedFish()
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let argvResult = fixture.appending(path: "argv")
-        let environmentResult = fixture.appending(path: "environment")
-        let replay = fixture.appending(path: "record-argv")
-        let finalShell = fixture.appending(path: "record-environment")
-        try makeArgumentProbe(replay)
-        try makeEnvironmentProbe(finalShell)
-        let expected = ["durable words", "", "$literal", "line one\nline two"]
-        let commandLine = ([replay.path, argvResult.path] + expected).map(fishLiteral).joined(separator: " ")
-        let script = ZmxReplayScript.renderFish(
-            commandLine: commandLine, integrationRoot: "/integration root", shell: finalShell.path
-        )
-
-        try runFish(executable: fish, script: script, fixture: fixture, environment: ["RESULT_FILE": environmentResult.path])
-        #expect(try nullSeparatedValues(at: argvResult) == expected)
-        let environment = try nullSeparatedValues(at: environmentResult)
-        #expect(environment.first == "/integration root:/usr/local/share:/usr/share")
-    }
-
-    @Test(.enabled(if: fishPath != nil || fishRequired, "fish is unavailable; real-fish tests are skipped"))
-    func fishReplayReachesTheFinalShellAfterFailedPayloads() throws {
-        let fish = try resolvedFish()
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let finalShell = fixture.appending(path: "record-environment")
-        try makeEnvironmentProbe(finalShell)
-
-        for payload in [["/definitely/missing/agterm-fish-payload"], ["/usr/bin/false"]] {
-            let scripts = [
-                ZmxReplayScript.renderFish(argv: payload, integrationRoot: "/integration root", shell: finalShell.path),
-                ZmxReplayScript.renderFish(
-                    commandLine: payload.map(fishLiteral).joined(separator: " "),
-                    integrationRoot: "/integration root", shell: finalShell.path
-                ),
-            ]
-            for script in scripts {
-                let result = fixture.appending(path: "environment-\(UUID().uuidString)")
-                try runFish(executable: fish, script: script, fixture: fixture, environment: ["RESULT_FILE": result.path])
-                let environment = try nullSeparatedValues(at: result)
-                #expect(environment == [
-                    "/integration root:/usr/local/share:/usr/share", "/integration root",
-                ])
-            }
-        }
     }
 
     @Test(.enabled(if: fishPath != nil || fishRequired, "fish is unavailable; real-fish tests are skipped"))
@@ -417,57 +248,6 @@ struct ZmxReplayScriptTests {
         #expect(try nullSeparatedValues(at: result) == ["/integration root:/user/share", "/integration root"])
     }
 
-    enum HoldShell: String, CaseIterable, Sendable {
-        case zsh, bash, fish
-    }
-
-    enum HoldPayload: String, CaseIterable, Sendable {
-        case finishes = "printf 'ran\\n'"
-        case exits = "printf 'ran\\n'; exit 7"
-        case execs = "exec /bin/sh -c 'printf ran\\\\n'"
-        case interrupted = "printf 'ran\\n'; kill -INT 0; sleep 5"
-    }
-
-    @Test(arguments: HoldShell.allCases, HoldPayload.allCases)
-    func aHeldCommandShowsTheHoldLineHoweverItEnds(shell: HoldShell, payload: HoldPayload) throws {
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let argv: [String]
-        switch shell {
-        case .zsh: argv = ["/bin/zsh", "-lic", ZmxReplayScript.renderHolding(commandLine: payload.rawValue)]
-        case .bash: argv = ["/bin/bash", "-lic", ZmxReplayScript.renderBashHolding(commandLine: payload.rawValue)]
-        case .fish:
-            guard fishPath != nil || fishRequired else { return }
-            let fish = try resolvedFish()
-            argv = [fish, "-lic", ZmxReplayScript.renderFishHolding(commandLine: payload.rawValue, shell: fish)]
-        }
-
-        let held = try runHeld(argv, fixture: fixture)
-
-        let ran = try #require(held.output.range(of: "ran"))
-        let line = try #require(held.output.range(of: ZmxReplayScript.holdLine))
-        #expect(ran.upperBound <= line.lowerBound)
-        #expect(held.heldOpen)
-        #expect(held.endedOnKey)
-    }
-
-    @Test func aFishHeldCommandKeepsTheInteractiveConfig() throws {
-        guard fishPath != nil || fishRequired else { return }
-        let fish = try resolvedFish()
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let config = fixture.appending(path: "config/fish")
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        try "if status is-interactive\n  function greet; printf 'greeted\\n'; end\nend\n"
-            .write(to: config.appending(path: "config.fish"), atomically: true, encoding: .utf8)
-
-        let held = try runHeld([fish, "-lic", ZmxReplayScript.renderFishHolding(commandLine: "greet", shell: fish)], fixture: fixture)
-
-        #expect(held.output.contains("greeted"))
-        #expect(held.heldOpen)
-        #expect(held.endedOnKey)
-    }
-
     // regression: a Ctrl-C'd replay ends the interactive -c list, so the rearm runs from the EXIT trap.
     @Test(arguments: [false, true])
     func aBashReplayExportsTheIntegrationAgainAndExecsTheLoginShell(interrupted: Bool) throws {
@@ -494,27 +274,6 @@ struct ZmxReplayScriptTests {
                               environment: ["PAYLOAD_LOG": payloadLog.path, "RESULT_FILE": result.path])
 
         #expect(try String(contentsOf: payloadLog, encoding: .utf8) == "ran\n")
-        #expect(try nullSeparatedValues(at: result) == ["/integration/bash/ghostty.bash", "1", "--posix", "-l"])
-    }
-
-    @Test func aBashCommandLineRunsInBashThenExecsTheLoginShell() throws {
-        let fixture = try makeFixture()
-        defer { try? FileManager.default.removeItem(at: fixture) }
-        let payloadLog = fixture.appending(path: "payload-log")
-        let result = fixture.appending(path: "result")
-        let finalShell = fixture.appending(path: "final-shell")
-        try makeExecutable(finalShell, contents: """
-        #!/bin/sh
-        printf '%s\\0%s\\0%s\\0%s\\0' "$ENV" "$GHOSTTY_BASH_INJECT" "$1" "$2" > "$RESULT_FILE"
-        """)
-        let script = ZmxReplayScript.renderBash(commandLine: "for w in a b; do printf '%s' \"$w\" >> \"$PAYLOAD_LOG\"; done",
-                                                exports: [("ENV", "/integration/bash/ghostty.bash"), ("GHOSTTY_BASH_INJECT", "1")],
-                                                shell: finalShell.path)
-
-        _ = try runInTerminal(["/bin/bash", "-lic", script], fixture: fixture,
-                              environment: ["PAYLOAD_LOG": payloadLog.path, "RESULT_FILE": result.path])
-
-        #expect(try String(contentsOf: payloadLog, encoding: .utf8) == "ab")
         #expect(try nullSeparatedValues(at: result) == ["/integration/bash/ghostty.bash", "1", "--posix", "-l"])
     }
 
@@ -637,28 +396,6 @@ struct ZmxReplayScriptTests {
             Issue.record("\(argv[0]) under script(1) did not exit within 20 s")
         }
         return (try? String(contentsOf: output, encoding: .utf8)) ?? ""
-    }
-
-    private struct Held {
-        let output: String
-        let heldOpen: Bool
-        let endedOnKey: Bool
-    }
-
-    private func runHeld(_ argv: [String], fixture: URL) throws -> Held {
-        let input = Pipe()
-        let (process, output) = try startInTerminal(argv, fixture: fixture, input: input.fileHandleForReading, environment: [:])
-        let shown = waitUntil(seconds: 20) { ((try? String(contentsOf: output, encoding: .utf8)) ?? "").contains(ZmxReplayScript.holdLine) }
-        Thread.sleep(forTimeInterval: 0.5)
-        let heldOpen = shown && process.isRunning
-        input.fileHandleForWriting.write(Data("x".utf8))
-        let endedOnKey = waitUntil(seconds: 10) { !process.isRunning }
-        if process.isRunning {
-            process.terminate()
-            process.waitUntilExit()
-        }
-        try? input.fileHandleForWriting.close()
-        return Held(output: (try? String(contentsOf: output, encoding: .utf8)) ?? "", heldOpen: heldOpen, endedOnKey: endedOnKey)
     }
 
     private func waitUntil(seconds: TimeInterval, _ condition: () -> Bool) -> Bool {

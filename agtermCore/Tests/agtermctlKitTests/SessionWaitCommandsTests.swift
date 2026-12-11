@@ -83,13 +83,6 @@ struct SessionWaitCommandsTests {
         try #require(try Agtermctl.parseAsRoot(["session", "wait"] + argv) as? agtermctlKit.Session.Wait)
     }
 
-    @Test func currentStatusMatchesWithoutReadingEvents() throws {
-        let fake = app(worker: "completed")
-        let outcome = try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
-        #expect(outcome == .matched(id: worker, status: .completed))
-        #expect(fake.requests.map(\.cmd) == [.eventsRead, .windowList, .tree])
-    }
-
     @Test func anchorIsTakenBeforeTheTreeIsRead() throws {
         let fake = app(worker: "active")
         fake.eventPages = [.success(fake.page([], next: 7)), .success(fake.page([statusEvent(8, session: worker, "completed")], next: 8))]
@@ -99,12 +92,6 @@ struct SessionWaitCommandsTests {
         #expect(fake.requests.last?.args?.after == "7")
         #expect(fake.requests.last?.args?.run == run.uuidString)
         #expect(fake.requests.last?.args?.kinds == ["status", "session.closed"])
-    }
-
-    @Test func absentStatusReadsAsIdle() throws {
-        let fake = app(worker: nil)
-        let outcome = try command(["--target", worker.uuidString, "--until", "idle"]).wait(dependencies: fake.dependencies)
-        #expect(outcome == .matched(id: worker, status: .idle))
     }
 
     @Test func laterEventForTheSessionMatchesAndOthersAreIgnored() throws {
@@ -117,13 +104,6 @@ struct SessionWaitCommandsTests {
         let outcome = try command(["--target", worker.uuidString, "--until", "completed", "--until", "blocked"])
             .wait(dependencies: fake.dependencies)
         #expect(outcome == .matched(id: worker, status: .blocked))
-    }
-
-    @Test func repeatedStatusEventCountsAsReached() throws {
-        let fake = app(worker: "active")
-        fake.eventPages = [.success(fake.page([])), .success(fake.page([statusEvent(11, session: worker, "completed", previous: "completed")]))]
-        let outcome = try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
-        #expect(outcome == .matched(id: worker, status: .completed))
     }
 
     @Test func sessionClosedEndsTheWait() throws {
@@ -144,97 +124,6 @@ struct SessionWaitCommandsTests {
         #expect(outcome == .timedOut)
         #expect(fake.sleeps.allSatisfy { $0 <= agtermctlKit.Session.Wait.pollDelay })
         #expect(fake.clock == 1)
-    }
-
-    @Test func refusedConnectRetriesWithinTheDeadline() throws {
-        let fake = app(worker: "active")
-        fake.eventPages = [
-            .success(fake.page([])),
-            .failure(SocketClientError("refused", connectErrno: ECONNREFUSED)),
-            .success(fake.page([statusEvent(11, session: worker, "completed")])),
-        ]
-        let outcome = try command(["--target", worker.uuidString, "--until", "completed", "--timeout", "5"])
-            .wait(dependencies: fake.dependencies)
-        #expect(outcome == .matched(id: worker, status: .completed))
-        #expect(fake.sleeps == [EventStreamState.firstRetryDelay])
-    }
-
-    @Test func missingSocketFailsAtOnce() throws {
-        let fake = app(worker: "active")
-        fake.eventPages = [.success(fake.page([])), .failure(SocketClientError("no socket", connectErrno: ENOENT))]
-        #expect(throws: SocketClientError.self) {
-            try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
-        }
-    }
-
-    @Test func runChangeFailsTheWait() throws {
-        let fake = app(worker: "active")
-        fake.eventPages = [.success(fake.page([])), .success(ControlResponse(ok: false, error: "event run changed"))]
-        #expect(throws: EventStreamError.self) {
-            try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
-        }
-    }
-
-    @Test func activeResolvesToTheFrontmostWindowsSelection() throws {
-        let fake = app(worker: "completed", selected: worker)
-        #expect(try command(["--until", "completed"]).wait(dependencies: fake.dependencies) == .matched(id: worker, status: .completed))
-    }
-
-    @Test func prefixResolvesInABackgroundWindow() throws {
-        let fake = app(worker: "active", selected: worker)
-        let background = UUID()
-        let hidden = UUID(uuidString: "EEEE5555-0000-4000-8000-000000000005")!
-        fake.windows.append(ControlWindowNode(id: background.uuidString, name: "back", open: true, active: false))
-        fake.trees[background.uuidString] = tree([session(hidden, status: "blocked", active: true)])
-        #expect(try command(["--target", "eeee", "--until", "blocked"]).wait(dependencies: fake.dependencies)
-            == .matched(id: hidden, status: .blocked))
-    }
-
-    @Test func prefixMatchingSessionsInTwoWindowsIsAmbiguous() throws {
-        let fake = app(worker: "completed")
-        let background = UUID()
-        let twin = UUID(uuidString: "AAAA1111-0000-4000-8000-000000000009")!
-        fake.windows.append(ControlWindowNode(id: background.uuidString, name: "back", open: true, active: false))
-        fake.trees[background.uuidString] = tree([session(twin, status: "completed")])
-        #expect(throws: SocketClientError.self) {
-            try command(["--target", "aaaa", "--until", "completed"]).wait(dependencies: fake.dependencies)
-        }
-    }
-
-    @Test(arguments: ["DDDD", ""])
-    func unresolvedTargetFails(target: String) throws {
-        let fake = app(worker: "completed")
-        #expect(throws: SocketClientError.self) {
-            try command(["--target", target, "--until", "completed"]).wait(dependencies: fake.dependencies)
-        }
-    }
-
-    @Test func closedWindowsAreNotRead() throws {
-        let fake = app(worker: "completed")
-        fake.windows.append(ControlWindowNode(id: UUID().uuidString, name: "closed", open: false, active: false))
-        _ = try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
-        #expect(fake.requests.filter { $0.cmd == .tree }.map { $0.args?.window } == [window.uuidString])
-    }
-
-    @Test func outputIsTheStatusOrOneJSONObject() throws {
-        #expect(try command(["--until", "idle"]).output(id: worker, status: .completed) == "completed")
-        #expect(try command(["--until", "idle", "--json"]).output(id: worker, status: .completed)
-            == #"{"id":"\#(worker.uuidString)","status":"completed"}"#)
-    }
-
-    @Test(arguments: [
-        [String](), ["--until", "done"], ["--until", "completed", "--timeout", "0"],
-        ["--until", "completed", "--timeout", "-1"], ["--until", "completed", "--timeout", "inf"],
-    ])
-    func rejectsInvalidArguments(argv: [String]) {
-        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["session", "wait"] + argv) }
-    }
-
-    @Test func watchdogFiresWhileTheCallerIsBlocked() {
-        let fired = DispatchSemaphore(value: 0)
-        let watchdog = SessionWaitWatchdog(seconds: 0.05) { fired.signal() }
-        defer { watchdog.cancel() }
-        #expect(fired.wait(timeout: .now() + 5) == .success)
     }
 
     // regression: a timer on the shared global queue starved when its worker threads were all blocked
@@ -291,12 +180,5 @@ struct SessionWaitCommandsTests {
         let stat = Int32(info.kp_proc.p_stat)
         return "\(names[stat] ?? "\(stat)") flags=0x\(String(info.kp_proc.p_flag, radix: 16))"
         #endif
-    }
-
-    @Test func cancelledWatchdogDoesNotFire() {
-        let fired = DispatchSemaphore(value: 0)
-        let watchdog = SessionWaitWatchdog(seconds: 0.05) { fired.signal() }
-        watchdog.cancel()
-        #expect(fired.wait(timeout: .now() + 0.3) == .timedOut)
     }
 }

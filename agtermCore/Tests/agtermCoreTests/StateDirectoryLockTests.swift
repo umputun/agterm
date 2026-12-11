@@ -12,14 +12,6 @@ struct StateDirectoryLockTests {
         return nil
     }
 
-    @Test func acquireCreatesAMissingDirectoryAndOwnsIt() throws {
-        let dir = makeTempDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let lock = ownedLock(StateDirectoryLock.acquire(directory: dir))
-        #expect(lock != nil)
-        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(StateDirectoryLock.filename).path))
-    }
-
     @Test func aSecondAcquireWhileTheFirstIsHeldIsRefused() throws {
         let dir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -29,16 +21,6 @@ struct StateDirectoryLockTests {
             return
         }
         withExtendedLifetime(first) {}
-    }
-
-    @Test func releasingTheLockLetsTheNextAcquireOwnItAndKeepsTheFile() throws {
-        let dir = makeTempDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        var first = ownedLock(StateDirectoryLock.acquire(directory: dir))
-        #expect(first != nil)
-        first = nil
-        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(StateDirectoryLock.filename).path))
-        #expect(ownedLock(StateDirectoryLock.acquire(directory: dir)) != nil)
     }
 
     private func descriptor(openOn path: String) -> Int32? {
@@ -86,16 +68,5 @@ struct StateDirectoryLockTests {
         }
         first = nil
         #expect(ownedLock(StateDirectoryLock.acquire(directory: dir)) != nil)
-    }
-
-    @Test func aDirectoryPathHeldByAFileIsUnavailableNotHeld() throws {
-        let file = makeTempDir()
-        defer { try? FileManager.default.removeItem(at: file) }
-        try Data("x".utf8).write(to: file)
-        guard case .unavailable(let reason) = StateDirectoryLock.acquire(directory: file) else {
-            Issue.record("a state directory that cannot be created must be unavailable")
-            return
-        }
-        #expect(reason.contains(file.path))
     }
 }

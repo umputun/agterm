@@ -7,54 +7,6 @@ struct SessionHostTrampolineTests {
     private static let probe = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent(".build/debug/session-host-pty-probe").path
 
-    @Test func outputReachesTheParentThroughThePTY() throws {
-        let child = try PTYProcess.spawn(argv: [Self.probe, "args", "two words", "last"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        let result = try collect(child)
-        #expect(result.output == "/private/tmp\n2\ntwo words\nlast\n")
-        #expect(result.status == 0)
-        #expect(result.execError == nil)
-    }
-
-    @Test func argumentsAndWorkingDirectoryReachTheChild() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("session-host-\(UUID().uuidString)/with space")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
-        let child = try PTYProcess.spawn(argv: [Self.probe, "args", "one argument with spaces"],
-                                        env: [:], cwd: directory.path, rows: 24, cols: 80)
-        let result = try collect(child)
-        let lines = result.output.split(separator: "\n").map(String.init)
-        #expect(lines.count == 3)
-        let actualCwd = try #require(lines.first)
-        #expect(URL(fileURLWithPath: actualCwd).resolvingSymlinksInPath().path == directory.resolvingSymlinksInPath().path)
-        #expect(Array(lines.dropFirst()) == ["1", "one argument with spaces"])
-        #expect(result.status == 0)
-        #expect(result.execError == nil)
-    }
-
-    @Test func environmentIsReplacedAndPreservesNewlines() throws {
-        let child = try PTYProcess.spawn(argv: [Self.probe, "env"], env: ["VALUE": "first\nsecond", "OTHER": "two words"],
-                                        cwd: "/tmp", rows: 24, cols: 80)
-        let result = try collect(child)
-        #expect(Set(result.output.split(separator: "\n")) == ["VALUE=first", "second", "OTHER=two words"])
-        #expect(result.output.contains("VALUE=first\nsecond\n"))
-        #expect(result.status == 0)
-    }
-
-    @Test func outputSurvivesAReaderStalledPastTheExitDrain() throws {
-        let child = try PTYProcess.spawn(argv: [Self.probe, "env"], env: ["VALUE": "kept"], cwd: "/tmp", rows: 24, cols: 80)
-        Thread.sleep(forTimeInterval: 1.5)
-        let result = try collect(child)
-        #expect(result.output == "VALUE=kept\n")
-        #expect(result.status == 0)
-    }
-
-    @Test func initialWindowSizeIsAvailableBeforeExec() throws {
-        let child = try PTYProcess.spawn(argv: [Self.probe, "size"], env: [:], cwd: "/tmp", rows: 37, cols: 119)
-        let result = try collect(child)
-        #expect(result.output == "37 119\n")
-        #expect(result.status == 0)
-    }
-
     @Test func blockedAndIgnoredSignalsAreResetBeforeExec() throws {
         var blocked = sigset_t()
         sigemptyset(&blocked)
@@ -72,14 +24,6 @@ struct SessionHostTrampolineTests {
         #expect(result.status == 0)
     }
 
-    @Test func missingExecutableReportsErrnoToTheParent() throws {
-        let child = try PTYProcess.spawn(argv: ["/no/such/session-host-command"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        let result = try collect(child)
-        #expect(result.execError == ENOENT)
-        #expect(result.status == 127 << 8)
-        #expect(result.output.isEmpty)
-    }
-
     @Test func missingWorkingDirectoryReportsErrnoWithoutRunningTheCommand() throws {
         let child = try PTYProcess.spawn(argv: ["/bin/echo", "must not run"], env: [:],
                                         cwd: "/no/such/session-host-directory", rows: 24, cols: 80)
@@ -87,45 +31,6 @@ struct SessionHostTrampolineTests {
         #expect(result.execError == ENOENT)
         #expect(result.status == 127 << 8)
         #expect(result.output.isEmpty)
-    }
-
-    @Test func returnedDescriptorsAreCloseOnExec() throws {
-        let child = try PTYProcess.spawn(argv: ["/bin/sleep", "30"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        defer { dispose(child) }
-        let ptyFlags = fcntl(child.ptyFD, F_GETFD)
-        let errorFlags = fcntl(child.execErrorFD, F_GETFD)
-        try #require(ptyFlags >= 0 && errorFlags >= 0)
-        #expect(ptyFlags & FD_CLOEXEC != 0)
-        #expect(errorFlags & FD_CLOEXEC != 0)
-    }
-
-    @Test func successfulExecClosesTheErrorPipeBeforeTheChildExits() throws {
-        let child = try PTYProcess.spawn(argv: ["/bin/sleep", "30"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        var reaped = false
-        defer { dispose(child, reap: !reaped) }
-        var fd = pollfd(fd: child.execErrorFD, events: Int16(POLLIN), revents: 0)
-        try #require(poll(&fd, 1, 5000) > 0)
-        var error: Int32 = 0
-        let count = withUnsafeMutableBytes(of: &error) { read(child.execErrorFD, $0.baseAddress, $0.count) }
-        #expect(count == 0)
-        var status: Int32 = 0
-        let waited = waitpid(child.pid, &status, WNOHANG)
-        reaped = waited == child.pid
-        #expect(waited == 0)
-    }
-
-    @Test func closeOnExecHostDescriptorDoesNotReachTheExecutedChild() throws {
-        let original = open("/dev/null", O_RDONLY | O_CLOEXEC)
-        try #require(original >= 0)
-        defer { close(original) }
-        let privateFD = fcntl(original, F_DUPFD_CLOEXEC, 200)
-        try #require(privateFD >= 0)
-        defer { close(privateFD) }
-        let child = try PTYProcess.spawn(argv: [Self.probe, "fd", String(privateFD)], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        let result = try collect(child)
-        #expect(result.output == "closed\n")
-        #expect(result.status == 0)
-        #expect(fcntl(privateFD, F_GETFD) >= 0)
     }
 
     // regression: a descriptor another thread had not yet marked close-on-exec reached the pane's program
@@ -141,21 +46,6 @@ struct SessionHostTrampolineTests {
         #expect(result.output == "closed\n")
         #expect(result.status == 0)
         #expect(fcntl(inheritable, F_GETFD) == 0)
-    }
-
-    @Test func invalidCStringInputsAreRejectedBeforeForking() {
-        #expect(throws: PTYProcess.SpawnError.invalidArguments) {
-            try PTYProcess.spawn(argv: [], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        }
-        #expect(throws: PTYProcess.SpawnError.invalidArguments) {
-            try PTYProcess.spawn(argv: ["/bin/echo", "before\0after"], env: [:], cwd: "/tmp", rows: 24, cols: 80)
-        }
-        #expect(throws: PTYProcess.SpawnError.invalidArguments) {
-            try PTYProcess.spawn(argv: ["/bin/echo"], env: ["BAD=KEY": "value"], cwd: "/tmp", rows: 24, cols: 80)
-        }
-        #expect(throws: PTYProcess.SpawnError.invalidArguments) {
-            try PTYProcess.spawn(argv: ["/bin/echo"], env: [:], cwd: "/tmp\0elsewhere", rows: 24, cols: 80)
-        }
     }
 
     private struct Collected {

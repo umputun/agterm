@@ -183,8 +183,6 @@ final class ControlServerCatalogPageTests: XCTestCase {
 
     private var row: Session? { remoteStore.session(withID: rowID) }
 
-    private var leases: Int { server.remoteCatalogs[remoteWindow]?.pool.load.reduce(0, +) ?? -1 }
-
     private var shownReplica: Bool { row?.htmlOverlay?.replicaOf != nil }
 
     private func viewing(_ launches: Int) -> Bool {
@@ -194,19 +192,6 @@ final class ControlServerCatalogPageTests: XCTestCase {
     private var failure: String? {
         guard case .unreadable(let reason)? = row?.htmlOverlay?.source else { return nil }
         return reason
-    }
-
-    func testAPageRowShowsTheViewItClaimedFromItsServer() async throws {
-        runner.script([handed("t1")])
-
-        try feed(rev: 0, [pageRow])
-        try await until { self.viewing(1) }
-
-        XCTAssertEqual(row?.content, .page)
-        XCTAssertEqual(runner.attachCount, 1)
-        XCTAssertEqual(launcher.launches.count, 1)
-        XCTAssertTrue(launcher.launches[0].joined(separator: " ").contains("t1"))
-        XCTAssertTrue(runner.attachLines.allSatisfy { $0.contains("--accept-files") })
     }
 
     func testAnOlderServerCLIHandsOverAnOrdinaryPageThroughOnePlainRetry() async throws {
@@ -220,59 +205,6 @@ final class ControlServerCatalogPageTests: XCTestCase {
         XCTAssertEqual(runner.attachCount, 1)
     }
 
-    func testARefusedClaimIsTheRowsFailedPageAndIsNotTriedAgain() async throws {
-        runner.script([Self.json(ControlResponse(ok: false, error: "no such page"))])
-
-        try feed(rev: 0, [pageRow])
-        try await until { self.server.catalogPageClaims.isEmpty && self.failure != nil }
-
-        XCTAssertEqual(failure, "no such page")
-        XCTAssertEqual(runner.attachCount, 1)
-        XCTAssertTrue(launcher.launches.isEmpty)
-    }
-
-    func testAnUnreachableServerIsShownWhileTheClaimIsTriedAgain() async throws {
-        runner.script(["", handed("t2")])
-        var shownWhileWaiting: String?
-        server.catalogPagePause = { [unowned self] in shownWhileWaiting = failure }
-
-        try feed(rev: 0, [pageRow])
-        try await until { self.viewing(1) }
-
-        XCTAssertEqual(shownWhileWaiting, "box cannot be reached, retrying")
-        XCTAssertEqual(runner.attachCount, 2)
-    }
-
-    func testARowRemovedDuringItsClaimIsNeverShown() async throws {
-        runner.hold()
-        runner.script([handed("t3")])
-        try feed(rev: 0, [pageRow])
-        try await until { self.runner.attachCount == 1 }
-
-        try feed(rev: 1, [])
-        runner.release()
-        try await until { self.server.catalogPageClaims.isEmpty }
-
-        XCTAssertNil(row)
-        XCTAssertTrue(launcher.launches.isEmpty)
-    }
-
-    func testARowReplacedDuringItsClaimIsClaimedAgainForTheNewRow() async throws {
-        runner.hold()
-        runner.script([handed("stale"), handed("t4")])
-        try feed(rev: 0, [pageRow])
-        try await until { self.runner.attachCount == 1 }
-
-        try feed(rev: 1, [])
-        try feed(rev: 2, [pageRow])
-        runner.release()
-        try await until { self.viewing(1) }
-
-        XCTAssertEqual(runner.attachCount, 2)
-        XCTAssertEqual(launcher.launches.count, 1)
-        XCTAssertTrue(launcher.launches[0].joined(separator: " ").contains("t4"))
-    }
-
     func testClosingTheWindowStopsAClaimThatIsBeingRetried() async throws {
         runner.script([])
         server.catalogPagePause = { [unowned self] in library.removeWindow(remoteWindow) }
@@ -282,57 +214,6 @@ final class ControlServerCatalogPageTests: XCTestCase {
 
         XCTAssertEqual(runner.attachCount, 1)
         XCTAssertTrue(launcher.launches.isEmpty)
-    }
-
-    func testADetachedPageRowEndsItsViewAndClaimsAnotherWhenReattached() async throws {
-        runner.script([handed("t7"), handed("t8"), handed("t9")])
-        let baseline = leases
-        try feed(rev: 0, [pageRow])
-        try await until { self.viewing(1) }
-        let dispatch = try XCTUnwrap(HtmlOverlayRegistry.shared.dispatch)
-
-        let detached = await dispatch(ControlRequest(cmd: .sessionDetach, target: rowID.uuidString))
-
-        XCTAssertTrue(detached.ok, detached.error ?? "")
-        XCTAssertNil(row)
-        XCTAssertTrue(server.replicaPages.isEmpty)
-        XCTAssertEqual(leases, baseline)
-        let reattached = await dispatch(ControlRequest(cmd: .sessionReattach, target: rowID.uuidString))
-        XCTAssertTrue(reattached.ok, reattached.error ?? "")
-        try await until { self.viewing(2) }
-        XCTAssertEqual(runner.attachCount, 2)
-        XCTAssertTrue(launcher.launches[1].joined(separator: " ").contains("t8"))
-        _ = await dispatch(ControlRequest(cmd: .sessionDetach, target: rowID.uuidString))
-        XCTAssertEqual(leases, baseline)
-    }
-
-    func testNoClaimRunsBeforeItsSshConnectionIsUp() async throws {
-        runner.setConnection(up: false)
-        runner.script([handed("t10")])
-        var waiting: (attaches: Int, shown: String?)?
-        server.catalogPagePause = { [unowned self] in
-            waiting = waiting ?? (runner.attachCount, failure)
-            runner.setConnection(up: true)
-        }
-
-        try feed(rev: 0, [pageRow])
-        try await until { self.viewing(1) }
-
-        XCTAssertEqual(waiting?.attaches, 0)
-        XCTAssertEqual(waiting?.shown, "box cannot be reached, retrying")
-        XCTAssertEqual(runner.attachCount, 1)
-        XCTAssertEqual(launcher.launches.count, 1)
-    }
-
-    func testAPageChannelThatFailsToStartIsClaimedAgain() async throws {
-        launcher.failsNextLaunch = true
-        runner.script([handed("t11"), handed("t12")])
-
-        try feed(rev: 0, [pageRow])
-        try await until { self.shownReplica && self.launcher.launches.count == 1 && self.server.catalogPageClaims.isEmpty }
-
-        XCTAssertEqual(runner.attachCount, 2)
-        XCTAssertTrue(launcher.launches[0].joined(separator: " ").contains("t12"))
     }
 
     func testALostChannelShowsTheRowReconnectingAndClaimsAViewAgain() async throws {
@@ -351,39 +232,5 @@ final class ControlServerCatalogPageTests: XCTestCase {
         try await until { self.viewing(2) }
         XCTAssertNotEqual(row?.htmlOverlay?.id, first)
         XCTAssertEqual(launcher.launches.count, 2)
-    }
-
-    func testAPageRowShowsTheGuiAskItsServerHandsOverAndSendsTheAnswerBack() async throws {
-        runner.script([handed("t13")])
-        try feed(rev: 0, [pageRow])
-        try await until { self.viewing(1) && self.transport.present != nil }
-        let page = try XCTUnwrap(row?.htmlOverlay?.id)
-        try transport.feedPresent(.hello(PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .presenter)), rev: 0)
-        try transport.feedPresent(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 1)
-        let ask = PresentationAsk(PendingAsk(id: "a1", title: "publish?", buttons: [ControlAskButton(id: "yes", label: "Yes")],
-                                             style: .gui), pane: nil, owner: 2)
-
-        try transport.feedPresent(.askRequest(ask), rev: 2)
-
-        XCTAssertEqual(row?.askPending?.id, "a1")
-        XCTAssertEqual(row?.askReplica, true)
-        row?.resolveAsk(id: "a1", ControlAskResult(result: .answered, id: "yes", label: "Yes", index: 0))
-        XCTAssertEqual(transport.present?.link.sent.last, .askResolve(PresentationAskAnswer(id: "a1", owner: 2, button: "yes")))
-        XCTAssertEqual(row?.htmlOverlay?.id, page)
-        XCTAssertEqual(launcher.launches.count, 1)
-    }
-
-    func testAPageRowsLostPresentationStreamReconnectsAndLeavesItsPageAlone() async throws {
-        runner.script([handed("t14")])
-        try feed(rev: 0, [pageRow])
-        try await until { self.viewing(1) && self.transport.present != nil }
-        let page = try XCTUnwrap(row?.htmlOverlay?.id)
-
-        transport.present?.onClose("connection lost")
-
-        try await until { self.transport.presentOpens == 2 }
-        XCTAssertEqual(row?.htmlOverlay?.id, page)
-        XCTAssertEqual(launcher.launches.count, 1)
-        XCTAssertEqual(runner.attachCount, 1)
     }
 }

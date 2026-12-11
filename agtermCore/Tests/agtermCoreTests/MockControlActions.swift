@@ -4,8 +4,7 @@ import Testing
 
 /// The shared `ControlActions` test double for the dispatcher suites — it records every routed call as a
 /// `Call` value and hands back a per-command canned `ControlResponse`, so a dispatcher test asserts on
-/// WHAT was routed (and with which arguments) without any app host. Lives in its own file because it is a
-/// fixture shared by `ControlDispatcherTests` and `ControlDispatcherDashboardTests`, not a test suite.
+/// WHAT was routed (and with which arguments) without any app host.
 @MainActor
 final class MockControlActions: ControlActions {
     enum Call: Equatable {

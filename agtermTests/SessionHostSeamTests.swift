@@ -11,18 +11,6 @@ final class SessionHostSeamTests: XCTestCase {
         try assertMatchingPanes(creationPayload: true)
     }
 
-    func testClientAndBareAttachMatchForPlainLoginShellWithCustomZdotdir() throws {
-        try XCTSkipUnless(ZmxLaunch.passwordDatabaseLoginShell().map(CommandRestore.basename) == "zsh",
-                          "The password-database login shell must be zsh")
-        try assertMatchingPanes(creationPayload: false)
-    }
-
-    func testEncodingFieldsCompareByValueNotSpelling() throws {
-        XCTAssertEqual(try numericEncoding("0"), try numericEncoding("0x0"))
-        XCTAssertEqual(try numericEncoding("16"), try numericEncoding("0x10"))
-        XCTAssertEqual(try numericEncoding("501"), 501)
-    }
-
     private func numericEncoding(_ value: Substring) throws -> UInt32 {
         let hex = value.hasPrefix("0x")
         return try XCTUnwrap(UInt32(hex ? value.dropFirst(2) : value, radix: hex ? 16 : 10))

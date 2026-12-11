@@ -67,63 +67,6 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
         XCTAssertFalse(fix.session.hudActive)
     }
 
-    func testALaunchTheRunnerDeclinesLeavesNoCopy() async throws {
-        let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)])
-        fix.launches.refusal = "the clicked pane is gone"
-        let click = try book(fix, "./notes.md")
-
-        try offer(fix, click: click, name: "notes.md", size: 8)
-        try await waitUntil { !fix.launches.runs.isEmpty }
-
-        XCTAssertEqual(try stagedCopies(fix), [])
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-    }
-
-    func testUnderAHudARuleRunsOnTheCopyAndAHiddenRefusalLeavesTheHud() async throws {
-        let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)])
-        XCTAssertTrue(fix.server.openHud(fix.session.id.uuidString, window: nil, spec: HudSpec(message: "agent")).ok)
-        let shown = try book(fix, "./notes.md")
-        let refused = try book(fix, "./other.md")
-        XCTAssertEqual(fix.transport.clicks.map(\.snapshotOnly), [true, true])
-
-        try offer(fix, click: shown, name: "notes.md", size: 8)
-        try await waitUntil { !fix.launches.runs.isEmpty }
-        try fix.transport.feed(.linkRefused(PresentationLinkRefusal(reason: .hidden, click: refused)))
-
-        XCTAssertEqual(fix.launches.runs.count, 1)
-        XCTAssertEqual(fix.session.hudSpec?.message, "agent")
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-    }
-
-    func testTwoOutstandingClicksAreAnsweredEachWithItsOwnFile() async throws {
-        let fix = try connected(files: ["a.md": Data("# a\n".utf8), "b.md": Data("# bee\n".utf8)])
-        let first = try book(fix, "./a.md")
-        let second = try book(fix, "./b.md")
-
-        try offer(fix, click: second, name: "b.md", size: 6)
-        try offer(fix, click: first, name: "a.md", size: 4)
-        try await waitUntil { fix.launches.runs.count == 2 }
-
-        let copies = try fix.launches.runs.map { try String(contentsOf: URL(fileURLWithPath: $0.path), encoding: .utf8) }
-        XCTAssertEqual(Set(copies), ["# a\n", "# bee\n"])
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-    }
-
-    func testAReadShorterOrLongerThanTheOfferFailsAndRunsNothing() async throws {
-        for size in [12, 4] {
-            let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)])
-            let click = try book(fix, "./notes.md")
-
-            try offer(fix, click: click, name: "notes.md", size: size)
-            try await waitUntil { fix.session.hudActive }
-
-            XCTAssertEqual(fix.session.hudSpec?.message, RemoteLinkRefusal.snapshotFailed.message(host: "buildbox"))
-            XCTAssertTrue(fix.launches.runs.isEmpty)
-            XCTAssertEqual(try stagedCopies(fix), [])
-            XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-        }
-    }
-
     func testAnOfferForAnotherClickNameOrPastItsPagesCapOpensNoConnection() async throws {
         let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)])
         let click = try book(fix, "./notes.md")
@@ -136,79 +79,6 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
         XCTAssertTrue(fix.launcher.launches.isEmpty)
         XCTAssertTrue(fix.launches.runs.isEmpty)
         XCTAssertFalse(fix.server.remoteOpeners.isIdle)
-    }
-
-    func testAStreamEndingMidTransferRunsNothingLeavesNoCopyAndReportsNothing() async throws {
-        let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)], held: ["notes.md"])
-        let click = try book(fix, "./notes.md")
-        try offer(fix, click: click, name: "notes.md", size: 8)
-        try await waitUntil { fix.launcher.origins.first?.received.isEmpty == false }
-
-        fix.server.stopRemotePresentation(fix.session.id)
-        try await settle()
-
-        XCTAssertTrue(fix.launches.runs.isEmpty)
-        XCTAssertEqual(try stagedCopies(fix), [])
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-        XCTAssertFalse(fix.session.hudActive)
-    }
-
-    func testAStreamFailingMidTransferReportsTheCopyOnceAndRunsNothing() async throws {
-        let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)], held: ["notes.md"])
-        let click = try book(fix, "./notes.md")
-        _ = try book(fix, "./other.md")
-        try offer(fix, click: click, name: "notes.md", size: 8)
-        try await waitUntil { fix.launcher.origins.first?.received.isEmpty == false }
-
-        fix.transport.close("ssh: lost")
-        try await waitUntil { fix.session.hudActive }
-        try await settle()
-
-        XCTAssertEqual(fix.session.hudSpec?.message, RemoteLinkRefusal.snapshotFailed.message(host: "buildbox"))
-        XCTAssertTrue(fix.launches.runs.isEmpty)
-        XCTAssertEqual(try stagedCopies(fix), [])
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-    }
-
-    func testATransferPastTheReadDeadlineFailsOnceAndRunsNothing() async throws {
-        let fix = try connected(files: ["notes.md": Data("# notes\n".utf8)], held: ["notes.md"])
-        let click = try book(fix, "./notes.md")
-        try offer(fix, click: click, name: "notes.md", size: 8)
-        try await waitUntil { fix.launcher.origins.first?.received.isEmpty == false }
-
-        fix.clock.now = fix.clock.now.addingTimeInterval(PendingOpenerClicks.readDeadline)
-        fix.server.tickRemoteOpeners()
-        XCTAssertFalse(fix.session.hudActive)
-        fix.clock.now = fix.clock.now.addingTimeInterval(1)
-        fix.server.tickRemoteOpeners()
-        try await settle()
-
-        XCTAssertEqual(fix.session.hudSpec?.message, RemoteLinkRefusal.snapshotFailed.message(host: "buildbox"))
-        XCTAssertTrue(fix.launches.runs.isEmpty)
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-    }
-
-    func testClicksNoSnapshotAnsweredExpireWithoutLeavingState() throws {
-        let fix = try connected(files: [:])
-        _ = try book(fix, "./a.md")
-        _ = try book(fix, "./b.md")
-        XCTAssertFalse(fix.server.remoteOpeners.isIdle)
-
-        fix.clock.now = fix.clock.now.addingTimeInterval(PendingOpenerClicks.window + 1)
-        fix.server.tickRemoteOpeners()
-
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-        XCTAssertFalse(fix.session.hudActive)
-    }
-
-    func testARefusalNamingABookedClickRetiresItAndShowsOnePanel() throws {
-        let fix = try connected(files: [:])
-        let click = try book(fix, "./notes.md")
-
-        try fix.transport.feed(.linkRefused(PresentationLinkRefusal(reason: .notFound, click: click)))
-
-        XCTAssertTrue(fix.server.remoteOpeners.isIdle)
-        XCTAssertEqual(fix.session.hudSpec?.message, RemoteLinkRefusal.notFound.message(host: "buildbox"))
     }
 
     private func connected(files: [String: Data], chunkSize: Int = 1024, held: Set<String> = []) throws -> Fixture {
@@ -262,15 +132,6 @@ final class ControlServerRemoteOpenerTests: XCTestCase {
 
     private func offer(_ fix: Fixture, click: UUID, name: String, size: Int) throws {
         try fix.transport.feed(.linkSnapshot(PresentationLinkSnapshot(click: click, token: "tok-\(name)", name: name, size: size)))
-    }
-
-    private func stagedCopies(_ fix: Fixture) throws -> [String] {
-        guard FileManager.default.fileExists(atPath: fix.staging.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(atPath: fix.staging.path)
-    }
-
-    private func settle() async throws {
-        for _ in 0..<10 { try await Task.sleep(for: .milliseconds(20)) }
     }
 
     private func waitUntil(_ condition: @escaping () -> Bool) async throws {

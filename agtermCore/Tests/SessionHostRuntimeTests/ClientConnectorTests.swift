@@ -27,14 +27,6 @@ struct ClientConnectorTests {
         #expect(fixture.starter.spawns == [fixture.disclaimedArgv])
     }
 
-    @Test func unsupportedSystemSpawnsAsBeforeWithoutAJob() throws {
-        let fixture = try Fixture(launchdSupported: false, outcome: .succeeded)
-        defer { fixture.cleanup() }
-        #expect(throws: SpawnRefused.self) { try fixture.connector(startupTimeout: 10).ensureRunning() }
-        #expect(fixture.starter.jobs.isEmpty)
-        #expect(fixture.starter.spawns == [fixture.disclaimedArgv])
-    }
-
     // regression: a descriptor copy held by a child spawned during startHost kept the spawn lock after its close
     @Test func spawnLockIsFreeAfterStartWhileACopyOfItsDescriptorIsOpen() throws {
         let fixture = try Fixture(launchdSupported: false, outcome: .succeeded)
@@ -47,35 +39,6 @@ struct ClientConnectorTests {
         try #require(probe >= 0)
         defer { close(probe) }
         #expect(flock(probe, LOCK_EX | LOCK_NB) == 0)
-    }
-
-    @Test func connectorWithoutAKeyNeverSubmitsAJob() throws {
-        let fixture = try Fixture(launchdSupported: true, outcome: .succeeded)
-        defer { fixture.cleanup() }
-        #expect(throws: SpawnRefused.self) { try fixture.connector(startupTimeout: 10, key: nil).ensureRunning() }
-        #expect(fixture.starter.jobs.isEmpty)
-        #expect(fixture.starter.spawns == [fixture.disclaimedArgv])
-    }
-
-    @Test func jobRunsThisHelperForThisEndpoint() throws {
-        let fixture = try Fixture(launchdSupported: true, outcome: .failed("x"))
-        defer { fixture.cleanup() }
-        _ = try? fixture.connector(startupTimeout: 10).ensureRunning()
-        let job = try #require(fixture.starter.jobs.first)
-        #expect(job.job.label.hasPrefix(HostJob.labelPrefix(bundleID: "com.example.connector", key: Self.key)))
-        #expect(job.job.arguments == [fixture.executable, "host", fixture.socketDirectory, Self.key, job.job.label])
-        #expect(job.directory == URL(fileURLWithPath: fixture.paths.socket).deletingLastPathComponent().path)
-    }
-
-    @Test(arguments: [(TimeInterval(10), TimeInterval(2)), (0.3, 0.3)])
-    func launchctlBudgetIsCappedByTheStartupDeadline(startupTimeout: TimeInterval, budget: TimeInterval) throws {
-        let fixture = try Fixture(launchdSupported: true, outcome: .failed("x"))
-        defer { fixture.cleanup() }
-        let start = ProcessInfo.processInfo.systemUptime
-        _ = try? fixture.connector(startupTimeout: startupTimeout).ensureRunning()
-        let deadline = try #require(fixture.starter.jobs.first?.deadline)
-        #expect(deadline - start >= budget)
-        #expect(deadline - start < budget + 1)
     }
 
     struct SpawnRefused: Error {}

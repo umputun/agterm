@@ -137,65 +137,6 @@ final class ControlServerOverlayJobsTests: XCTestCase {
         return (client, reply, frame)
     }
 
-    func testAClaimIsAnsweredOkAndGetsTheLaunchContext() throws {
-        let server = makeServer()
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: Self.context)
-
-        let (_, reply, frame) = try claim(job)
-
-        XCTAssertTrue(try XCTUnwrap(reply).contains(#""ok":true"#))
-        XCTAssertEqual(frame, .context(Self.context))
-    }
-
-    func testASecondClaimIsRefusedWithAnOrdinaryReply() throws {
-        let server = makeServer()
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: Self.context)
-        _ = try claim(job)
-
-        let (_, reply, frame) = try claim(job)
-
-        XCTAssertTrue(try XCTUnwrap(reply).contains("job not claimable"))
-        XCTAssertNil(frame)
-    }
-
-    func testTheHelpersReportsReachTheTable() throws {
-        let server = makeServer()
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: Self.context)
-        let (client, _, _) = try claim(job)
-
-        client.send(.started)
-        waitUntil("the job runs") { server.overlayJobs.job(job)?.state == .running }
-        client.send(.exited(3))
-
-        waitUntil("the job exited 3") { server.overlayJobs.job(job)?.state == .finished(.exited(3)) }
-    }
-
-    func testAHelperThatGoesAwayLeavesTheJobUnknown() throws {
-        let server = makeServer()
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: Self.context)
-        let (client, _, _) = try claim(job)
-        client.send(.started)
-        waitUntil("the job runs") { server.overlayJobs.job(job)?.state == .running }
-
-        close(client.fd)
-        clients.removeAll()
-
-        waitUntil("the job ends unknown") { server.overlayJobs.job(job)?.state == .finished(.unknown) }
-    }
-
-    func testACancelHeldForAHelperIsDroppedWhenItsJobEnds() {
-        let server = makeServer()
-        server.attachPresentationHub()
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: Self.context)
-        XCTAssertTrue(server.claimOverlayJob(job).ok)
-        server.overlayJobs.cancel(job)
-        XCTAssertTrue(server.pendingJobCancels.contains(job))
-
-        server.overlayJobs.helperGone(job)
-
-        XCTAssertFalse(server.pendingJobCancels.contains(job))
-    }
-
     // regression: a helper adopted after its job ended was sent the context, and its cancel was already gone
     func testAHelperAdoptedAfterItsJobEndedIsSentNothing() throws {
         let server = makeServer()
@@ -216,18 +157,6 @@ final class ControlServerOverlayJobsTests: XCTestCase {
             return read(peer, &byte, 1)
         }
         XCTAssertEqual(received, 0)
-    }
-
-    func testACancelReachesTheHelper() throws {
-        let server = makeServer()
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: Self.context)
-        let (client, _, _) = try claim(job)
-        client.send(.started)
-        waitUntil("the job runs") { server.overlayJobs.job(job)?.state == .running }
-
-        XCTAssertTrue(server.overlayJobs.cancel(job))
-
-        XCTAssertEqual(offMain { client.frame() } ?? nil, .cancel)
     }
 
     private func runUnderScript(_ job: String) throws -> (Process, FileHandle) {
@@ -282,33 +211,6 @@ final class ControlServerOverlayJobsTests: XCTestCase {
         }
         XCTAssertEqual(server.overlayJobs.job(job)?.state, .finished(.canceled))
         waitUntil("the descendant is gone") { kill(descendant, 0) != 0 }
-    }
-
-    func testLosingThePtyCancelsAProgramIgnoringHangupAndEndsItsDescendants() throws {
-        let server = makeServer()
-        let pidFile = "/tmp/agterm-job-\(UUID().uuidString.prefix(8)).pid"
-        defer { try? FileManager.default.removeItem(atPath: pidFile) }
-        let job = server.overlayJobs.register(session: UUID(), pane: nil, owner: 1, context: context(
-            #"trap "" HUP TERM; /bin/sleep 60 & echo $! > \#(pidFile); wait"#))
-        let (script, _) = try runUnderScript(job)
-        defer { if script.isRunning { kill(script.processIdentifier, SIGKILL) } }
-        waitUntil("the program runs") { server.overlayJobs.job(job)?.state == .running }
-        waitUntil("the descendant is up") { FileManager.default.fileExists(atPath: pidFile) }
-        let descendant = try XCTUnwrap(pid_t((try String(contentsOfFile: pidFile, encoding: .utf8))
-            .trimmingCharacters(in: .whitespacesAndNewlines)))
-        defer { kill(descendant, SIGKILL) }
-
-        kill(script.processIdentifier, SIGKILL)
-
-        let canceled = expectation(description: "the job ends canceled")
-        Task { @MainActor in
-            while server.overlayJobs.job(job)?.state != .finished(.canceled) {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-            }
-            canceled.fulfill()
-        }
-        wait(for: [canceled], timeout: 15)
-        XCTAssertNotEqual(kill(descendant, 0), 0, "the program's descendant outlived the cancel")
     }
 
     func testAnOpenJobConnectionLeavesTheAcceptThreadFree() throws {

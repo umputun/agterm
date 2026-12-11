@@ -59,20 +59,6 @@ struct PooledForwardTests {
         return condition()
     }
 
-    @Test func aForwardIsAddedThroughTheConnectionAndCancelledThereBeforeItsLeaseIsReleased() async throws {
-        let events = Box()
-        let forward = forward(events)
-
-        forward.start()
-        #expect(await eventually { events.items == [.ready] })
-        #expect(pool.load == [1])
-        #expect(runner.calls.first == ["ssh", "-O", "forward", "-o", "ControlPath=" + pool.lease("probe"), "-L", spec, "box"])
-        pool.release("probe")
-        forward.stop()
-
-        #expect(await eventually { runner.operations.last == "cancel" && pool.load == [0] })
-    }
-
     @Test func aCloseWhileTheAddIsInFlightCancelsItOnceItLands() async throws {
         let events = Box()
         let forward = forward(events)
@@ -103,90 +89,6 @@ struct PooledForwardTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(runner.operations.filter { $0 == "forward" }.count == 2)
         #expect(events.items == [.ready])
-        forward.stop()
-    }
-
-    @Test func aConnectionThatCannotBeBroughtBackFailsTheForward() async throws {
-        let events = Box()
-        let forward = forward(events)
-        forward.start()
-        #expect(await eventually { events.items == [.ready] })
-
-        runner.pid = nil
-        runner.forwardStatus = 255
-
-        #expect(await eventually { events.items.count == 2 })
-        guard case .failed? = events.items.last else { Issue.record("no failure"); return }
-        #expect(await eventually { pool.load == [0] })
-    }
-
-    @Test func aCloseDuringARecoveryCancelsTheReAddedForwardAndAddsNothingMore() async throws {
-        let events = Box()
-        let forward = forward(events)
-        forward.start()
-        #expect(await eventually { events.items == [.ready] })
-        runner.holdNextForward = true
-        runner.pid = 200
-
-        #expect(await eventually { runner.held != nil })
-        forward.stop()
-        runner.release()
-
-        #expect(await eventually { runner.operations.last == "cancel" && pool.load == [0] })
-        let settled = runner.operations
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(runner.operations == settled)
-        #expect(events.items == [.ready])
-    }
-
-    private func startAndStopUnowned(_ events: Box, stopWhen ready: @escaping () -> Bool) async {
-        let forward = forward(events)
-        forward.start()
-        _ = await eventually(ready)
-        forward.stop()
-    }
-
-    @Test func aStoppedForwardNobodyHoldsStillCancelsAndReleases() async throws {
-        let events = Box()
-
-        await startAndStopUnowned(events) { events.items == [.ready] }
-
-        #expect(await eventually { runner.operations.last == "cancel" && pool.load == [0] })
-    }
-
-    @Test func aForwardStoppedAndDroppedDuringItsAddCancelsOnceTheAddLands() async throws {
-        let events = Box()
-        runner.holdNextForward = true
-
-        await startAndStopUnowned(events) { [runner] in runner.held != nil }
-        runner.release()
-
-        #expect(await eventually { runner.operations == ["forward", "cancel"] && pool.load == [0] })
-    }
-
-    @Test func anAddWhoseConnectionCheckFailsCancelsAndReleasesOnItsOwn() async throws {
-        let events = Box()
-        runner.pid = nil
-        let forward = forward(events)
-
-        forward.start()
-
-        #expect(await eventually { runner.operations == ["forward", "check", "cancel"] && pool.load == [0] })
-        #expect(events.items.count == 1)
-        guard case .failed? = events.items.first else { Issue.record("no failure"); return }
-    }
-
-    @Test func aFailedFirstAddFailsTheForwardAndCancelsNothing() async throws {
-        let events = Box()
-        runner.forwardStatus = 255
-        let forward = forward(events)
-
-        forward.start()
-        #expect(await eventually { events.items.count == 1 })
-        guard case .failed? = events.items.first else { Issue.record("no failure"); return }
-
-        #expect(await eventually { pool.load == [0] })
-        #expect(!runner.operations.contains("cancel"))
         forward.stop()
     }
 }

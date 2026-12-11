@@ -414,8 +414,7 @@ public enum HudLayout {
 
     /// panelSize is the ONE place the two axes are decided together: the caller's `--size-percent` reaches
     /// the width alone, the height is always measured, and both come off a single `box` so they describe the
-    /// same message. Every caller takes this rather than the two halves, which exist for the tests that pin
-    /// each axis' own rules.
+    /// same message. Every caller takes this rather than the two halves.
     public static func panelSize(for spec: HudSpec, pane: PaneMetrics) -> HudPanelSize {
         let box = box(for: spec, wrapColumns: wrapColumns(for: spec, pane: pane))
         let width = spec.sizePercent ?? widthPercent(box: box, pane: pane, maxPercent: maxWidthPercent(for: spec))

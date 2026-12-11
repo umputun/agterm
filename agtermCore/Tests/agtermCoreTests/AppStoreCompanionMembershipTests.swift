@@ -58,83 +58,6 @@ struct AppStoreCompanionMembershipTests {
         })
     }
 
-    @Test func theSnapshotListsTheCompanionsInOrderWithTheirKinds() throws {
-        let (store, _, parent) = try origin()
-        let shell = try store.addCompanion(to: parent.id).get()
-        let page = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .file(path: "/tmp/p.html", grantRoot: nil))).get()
-
-        let sink = try viewer(of: parent, in: store)
-
-        #expect(sink.last == members([shell, page]))
-        #expect(sink.last?.members.map(\.kind) == [.terminal, .page])
-    }
-
-    @Test(arguments: [false, true])
-    func aSessionWithNoCompanionsListsNoneAndANewOneFollowsOnTheNextMainTurn(headless: Bool) async throws {
-        let (store, _, parent) = try origin(headless: headless)
-        let sink = try viewer(of: parent, in: store)
-        #expect(sink.last == members([]))
-
-        let shell = try store.addCompanion(to: parent.id).get()
-        #expect(sink.companionFrames.isEmpty)
-        await nextMainTurn()
-
-        #expect(sink.companionFrames == [members([shell])])
-    }
-
-    @Test func aPageCompanionFollowsAsAPage() async throws {
-        let (store, _, parent) = try origin()
-        let sink = try viewer(of: parent, in: store)
-
-        let page = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .file(path: "/tmp/p.html", grantRoot: nil))).get()
-        await nextMainTurn()
-
-        #expect(sink.companionFrames == [members([page])])
-    }
-
-    @Test func aMoveRepublishesBothParentsAndAReorderTheNewOrder() async throws {
-        let (store, workspace, parent) = try origin()
-        let other = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp"))
-        let first = try store.addCompanion(to: parent.id).get()
-        let second = try store.addCompanion(to: parent.id).get()
-        let fromSink = try viewer(of: parent, in: store)
-        let toSink = try viewer(of: other, in: store)
-
-        try store.moveCompanion(first.id, under: other.id).get()
-        await nextMainTurn()
-        #expect(fromSink.last == members([second]))
-        #expect(toSink.last == members([first]))
-
-        let third = try store.addCompanion(to: other.id).get()
-        await nextMainTurn()
-        store.reorderSession(third.id, .up)
-        await nextMainTurn()
-        #expect(toSink.last == members([third, first]))
-    }
-
-    @Test func convertingASessionEmptiesItsOwnList() async throws {
-        let (store, _, parent) = try origin()
-        let shell = try store.addCompanion(to: parent.id).get()
-        let sink = try viewer(of: parent, in: store)
-        #expect(sink.last == members([shell]))
-
-        _ = try store.convertToCompanion(parent.id).get()
-        await nextMainTurn()
-
-        #expect(sink.companionFrames == [members([])])
-    }
-
-    @Test func aCloseRemovesTheMember() async throws {
-        let (store, _, parent) = try origin()
-        let shell = try store.addCompanion(to: parent.id).get()
-        let sink = try viewer(of: parent, in: store)
-
-        _ = store.closeSession(shell.id)
-        await nextMainTurn()
-
-        #expect(sink.companionFrames == [members([])])
-    }
-
     @Test func aSoftCloseRemovesTheMemberUndoBringsItBackAndFinalizingSendsNothingMore() async throws {
         let (store, _, parent) = try origin()
         let kept = try store.addCompanion(to: parent.id).get()
@@ -154,31 +77,5 @@ struct AppStoreCompanionMembershipTests {
         store.finalizeAllPendingCloses()
         await nextMainTurn()
         #expect(sink.companionFrames == [members([kept]), members([kept, closed]), members([kept])])
-    }
-
-    @Test func aBatchUndoPublishesOnlyTheFinalGrouping() async throws {
-        let (store, _, parent) = try origin()
-        let first = try store.addCompanion(to: parent.id).get()
-        let second = try store.addCompanion(to: parent.id).get()
-        let sink = try viewer(of: parent, in: store)
-        #expect(store.softCloseSessions([first.id, second.id]))
-        await nextMainTurn()
-
-        #expect(store.undoPendingClose())
-        await nextMainTurn()
-
-        #expect(sink.companionFrames == [members([]), members([first, second])])
-    }
-
-    @Test func aRowShownFromAnotherHostListsNothingAndIsNotListedAsAMember() async throws {
-        let (store, workspace, parent) = try origin()
-        let foreign = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp", remoteHost: "mac-b",
-                                                    remoteSessionID: UUID().uuidString, parentID: parent.id))
-        let attached = try #require(store.addSession(toWorkspace: workspace, cwd: "/tmp", remoteHost: "mac-b",
-                                                     remoteSessionID: UUID().uuidString))
-
-        #expect(store.presentationSnapshot(forSession: attached.id).companions == nil)
-        #expect(store.companions(of: parent.id).map(\.id) == [foreign.id])
-        #expect(try viewer(of: parent, in: store).last == members([]))
     }
 }

@@ -112,20 +112,18 @@ paths:
   toggle filling the half-cell the Sidebar section's odd element count leaves, so an even count needs a new home
   for it; the Session info picker (`sessionInfoDisplay`, owned by [[sidebar]]) takes the section's last row.
   The tab is full at 540x750: the quick terminal's panel size moved to General's Sessions section to make room
-  for `backForward`; the tab must still fit without scrolling (`testInterfaceTabFitsWithTheHiddenByDefaultToggles`).
+  for `backForward`; the tab must still fit without scrolling.
   Notifications holds banner/badge/badge reset/attention/bounce/sound. Agent Status holds colors/shapes, sound,
   status reset, Navigation (attention-includes-active, attention-across-windows, auto-follow), and Reset,
-  and must not scroll:
-  `testAttentionIncludesActiveTogglePersists` requires Reset not to move when scrolled. Key Mapping holds the keyboard layout and its mode,
+  and must not scroll. Key Mapping holds the keyboard layout and its mode,
   config directory, diagnostics, and Reload. Phones holds the paired phones, Add Phone…, Remove, the non-standard ssh server
-  section and the Alerts inactivity timer, and must not scroll, the sshd fields shown included
-  (`testPhonesInactivityTimerPersistsAndTheTabFits`, `testPhonesNonStandardSshdPersistsBlocksAddPhoneUntilValidAndTheTabFits`).
+  section and the Alerts inactivity timer, and must not scroll, the sshd fields shown included.
 - Every Settings label carries a one-line `.help` on its label `Text`, never on the control: a Toggle or
   Picker takes the trailing-label form, a slider or stepper row its own `Text`, an `InterfaceElement` its
   `help`. A button whose caption is the action gets none. A new control adds its label's help.
 - Every change that adds or moves a Settings control checks that its tab does not scroll: scroll the
-  tab's last control and require it not to move, as `assertGeneralTabFits` does, and look at the tab.
-  To capture it, have the XCUITest write `window.screenshot().pngRepresentation` to
+  tab's last control and require it not to move, and look at the tab.
+  To capture it, have a throwaway XCUITest write `window.screenshot().pngRepresentation` to
   `NSTemporaryDirectory()` and read it from
   `~/Library/Containers/com.umputun.agtermUITests.xctrunner/Data/tmp`; xcresult attachment export
   returned 60-byte stubs.
@@ -139,8 +137,7 @@ paths:
   below the 1000-line limit. The Appearance tab lives in `AppearanceSettingsView.swift` for the same reason.
 - Keep Agent Status shape pickers in a trailing-aligned 80-point column wider than the 64.5...68-point
   buttons; centered alignment leaves the cluster about 38 points inboard. Keep color wells aligned.
-  `testAgentStatusShapePickerRowLayoutAndOptions` checks picker `maxX`
-  against Sound and well alignment before/after the widest shape. Offer exactly `StatusShape.allCases`;
+  The pickers' trailing edge lines up with Sound's and the wells stay aligned at the widest shape. Offer exactly `StatusShape.allCases`;
   circle maps to nil. Use fresh non-template palette-colored `NSImage`s at
   `StatusIconView.glyphPointSize`; template/SwiftUI tint does not survive into the popup. Do not cache
   per-drag tint images. Derive both bindings from the row's `AgentStatus`. Keep display names as option
@@ -327,13 +324,12 @@ paths:
   rebuilds. The picker sits at the bottom of the General tab's Sessions section: the Interface tab is full at
   540x750. A grouped Form scrolls, so an
   overflowing tab still reports every control hittable, and its last text can sit inside the window while
-  the section's bottom inset does not; `assertGeneralTabFits` in `SettingsUITests` scrolls the tab and
-  requires the closing hint not to move.
+  the section's bottom inset does not, so check that scrolling the tab does not move the closing hint.
   The control catalog carries it as `sidebar.flagged-layout` ([[control-api]]).
 - `sidebarDensity` is a raw `SidebarDensity` (`default`|`compact`), nil for the default, resolved by
   `effectiveSidebarDensity` and mirrored to `GhosttyApp.sidebarDensity`; app-wide. `SidebarDensity` owns every
   metric it changes, and [[sidebar]] owns how a mounted outline applies them. Its picker sits under Sidebar font
-  size in Appearance, which `testSidebarDensityPickerPersistsAndTheAppearanceTabFits` keeps from scrolling.
+  size in Appearance, which must not scroll.
   The control catalog carries it as `sidebar.density`.
 - `terminalInputSource` is a macOS input source id, nil = off. `InputSourceLock` in `agtermCore` decides and
   `TerminalInputSource` is the only caller of Text Input Source selection: it selects the id while agterm
@@ -358,7 +354,7 @@ paths:
   Deliberate control exemption, like `newSessionPlacement`: no command sets or reads either.
 - `linkOpenMode` is raw `LinkOpenMode`, nil = `browser`, read through `effectiveLinkOpenMode` at each link
   click; nothing renders from it. Its picker sits in the General tab's Mouse section, and
-  `testLinkOpenModePickerPersists` runs the same fit check. The control catalog carries it as
+  the tab must not scroll. The control catalog carries it as
   `browser.links` ([[control-api]]).
 - `macIdleMinutes` is the Settings ▸ Phones inactivity timer, nil = off, read through `effectiveMacIdleMinutes`, which
   resolves any value outside `MacActivity.idleChoices` to off. Off leaves away to the lock and display sleep, since a Mac

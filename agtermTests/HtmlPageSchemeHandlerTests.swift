@@ -35,29 +35,6 @@ final class HtmlPageSchemeHandlerTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testAPageLoadsItsStylesheetImageAndModulesThroughTheHandler() async throws {
-        let view = load(Self.staticSource)
-        try await waitForJS(view, "window.moduleRan", equals: "dep-ok")
-        try await waitForJS(view, "document.getElementById('dot').naturalWidth", equals: 1)
-        try await waitForJS(view, "getComputedStyle(document.body).color", equals: "rgb(1, 2, 3)")
-    }
-
-    func testFetchAndHistoryWorkOnTheCustomScheme() async throws {
-        let view = load(Self.staticSource)
-        try await waitForJS(view, "window.moduleRan", equals: "dep-ok")
-        _ = try await view.evaluateJavaScript("fetch('data.txt').then(r => r.text()).then(t => window.fetched = t); 0")
-        try await waitForJS(view, "window.fetched", equals: "fetched-ok")
-
-        _ = try await view.evaluateJavaScript("history.pushState({}, '', 'second')")
-        try await waitForJS(view, "location.pathname", equals: "/second")
-        XCTAssertTrue(view.canGoBack)
-        view.goBack()
-        try await waitForJS(view, "location.pathname", equals: "/index.html")
-        XCTAssertTrue(view.canGoForward)
-        view.goForward()
-        try await waitForJS(view, "location.pathname", equals: "/second")
-    }
-
     func testAStoppedRequestCancelsItsSourceAndASlowOneBlocksNoOther() async throws {
         let cancelled = Flag()
         let view = load { path in

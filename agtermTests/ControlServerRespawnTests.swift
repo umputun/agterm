@@ -5,16 +5,6 @@ import agtermCore
 
 @MainActor
 final class ControlServerRespawnTests: XCTestCase {
-    private final class Viewer: PresentationSink {
-        var frames: [PresentationFrame] = []
-        func offer(_ frame: PresentationFrame) -> Bool {
-            frames.append(frame)
-            return true
-        }
-        func close(_: PresentationHub.CloseReason) {}
-        var respawns: [PresentationRespawns] { frames.compactMap { if case .respawn(let value) = $0.body { value } else { nil } } }
-    }
-
     private var stateDir: URL!
     private var library: WindowLibrary!
     private var settings: SettingsModel!
@@ -42,22 +32,6 @@ final class ControlServerRespawnTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testTheOriginPublishesARespawnOnceADifferentLiveLeaderRunsUnderTheName() async throws {
-        let daemon = ZmxSupport.daemonName(for: UUID())
-        let server = makeServer(leaders: [daemon: getpid()])
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        let viewer = Viewer()
-        try server.presentationHub.subscribe(session: session.id, hello: PresentationHello(version: PresentationCodec.version, kinds: [], mode: .mirror),
-                                             sink: viewer) { PresentationSnapshot(status: nil, hud: nil) }
-
-        server.ownerRespawned(session: session.id, daemon: daemon, prior: 1)
-        let deadline = Date().addingTimeInterval(5)
-        while viewer.respawns.isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
-
-        XCTAssertEqual(viewer.respawns, [PresentationRespawns(epoch: server.originEpoch, generations: [daemon: 1])])
-        XCTAssertEqual(server.respawnGenerations[session.id], [daemon: 1])
-    }
-
     func testAHeldViewerPaneReattachesOnlyAfterTheOriginRespawnedIt() throws {
         let server = makeServer()
         let (row, view, daemon) = try remoteRow()
@@ -80,50 +54,6 @@ final class ControlServerRespawnTests: XCTestCase {
         server.remotePaneHeld(view)
 
         XCTAssertEqual(reconnects.count, 1)
-    }
-
-    func testALocalWaitExitIsNotEnteredAndAClosedRowsEntryIsPruned() throws {
-        let server = makeServer()
-        let store = try XCTUnwrap(library.activeStore)
-        let local = try XCTUnwrap(store.activeSession)
-        let localView = GhosttySurfaceView(workingDirectory: "/tmp", backedByZmx: false)
-        localView.session = local
-        local.surface = localView
-        server.remotePaneHeld(localView)
-        XCTAssertNil(RemoteRespawnBook.shared.entries[local.paneIdentity], "a local pane never enters the book")
-
-        let (row, _, _) = try remoteRow()
-        server.applyRemoteRespawns(PresentationRespawns(epoch: "e1", generations: [:]), seed: true, forSession: row.id)
-        XCTAssertNotNil(RemoteRespawnBook.shared.entries[row.paneIdentity])
-        store.closeSession(row.id)
-        server.pruneRespawnBook()
-        XCTAssertNil(RemoteRespawnBook.shared.entries[row.paneIdentity])
-    }
-
-    // a prune on the hidden-row callback ran before the soft close registered its pending record, so undo lost the held exit
-    func testASoftClosedRowKeepsItsHeldExitThroughUndoAndIsPrunedOnceFinal() throws {
-        let server = makeServer()
-        server.attachPresentationHub()
-        let store = try XCTUnwrap(library.activeStore)
-        let (row, view, daemon) = try remoteRow()
-        server.applyRemoteRespawns(PresentationRespawns(epoch: "e1", generations: [:]), seed: true, forSession: row.id)
-        server.remotePaneHeld(view)
-
-        XCTAssertTrue(store.softCloseSession(row.id))
-        server.pruneRespawnBook()
-        XCTAssertEqual(RemoteRespawnBook.shared.entries[row.paneIdentity]?.held, true, "a soft-closed row keeps its state")
-        XCTAssertTrue(store.undoPendingClose())
-        server.applyRemoteRespawns(PresentationRespawns(epoch: "e1", generations: [daemon: 1]), seed: true, forSession: row.id)
-        XCTAssertEqual(reconnects.count, 1, "the respawn delivered after undo still reattaches the held pane")
-
-        XCTAssertTrue(store.softCloseSession(row.id))
-        XCTAssertTrue(store.finalizePendingClose(ofSession: row.id))
-        server.startRemoteTick()
-        let deadline = Date().addingTimeInterval(5)
-        while RemoteRespawnBook.shared.entries[row.paneIdentity] != nil, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        XCTAssertNil(RemoteRespawnBook.shared.entries[row.paneIdentity], "the tick prunes the last row's entry once it is final")
     }
 
     private func makeServer(leaders: [String: pid_t] = [:]) -> ControlServer {

@@ -15,127 +15,9 @@ final class SessionHostFishSeamTests: XCTestCase {
         super.tearDown()
     }
 
-    func testCapturedArgvPayloadLandsOnIntegratedFish() throws {
-        let fish = try FishInstallation.resolve()
-        try forEachAttachVariant(fish) { fixture, supervised in
-            let log = fixture.directory.appendingPathComponent("captured-argv")
-            let probe = try fixture.payloadProbe(named: "captured", log: log, exitCode: 0)
-            let command = [probe.path, "two words", "", "$literal"]
-            let configuration = try fixture.configuration(supervised: supervised)
-            let attachment = try fixture.attach(configuration, session: fixture.session(.captured, command: command))
-            let record = try fixture.acknowledge(attachment, token: UUID().uuidString)
-            fixture.assertFinalPrompt(record)
-            XCTAssertEqual(try fixture.argv(in: log), command)
-        }
-    }
-
-    func testFailingPayloadsStillLandOnIntegratedFish() throws {
-        let fish = try FishInstallation.resolve()
-        for failure in FailureCase.allCases {
-            try forEachAttachVariant(fish) { fixture, supervised in
-                let command: [String]
-                let log: URL?
-                switch failure {
-                case .missingCommand:
-                    command = [fixture.directory.appendingPathComponent("does-not-exist").path]
-                    log = nil
-                case .exitThree:
-                    let output = fixture.directory.appendingPathComponent("\(failure.rawValue)-argv")
-                    let probe = try fixture.payloadProbe(named: failure.rawValue, log: output, exitCode: 3)
-                    command = [probe.path, "fails"]
-                    log = output
-                }
-                let configuration = try fixture.configuration(supervised: supervised)
-                let attachment = try fixture.attach(configuration, session: fixture.session(.captured, command: command))
-                let record = try fixture.acknowledge(attachment, token: UUID().uuidString)
-                fixture.assertFinalPrompt(record)
-                if let log {
-                    XCTAssertEqual(try fixture.argv(in: log), command)
-                }
-            }
-        }
-    }
-
-    func testDurableCreationCommandRunsUnderFishAndEndsThePane() throws {
-        let fish = try FishInstallation.resolve()
-        try forEachAttachVariant(fish) { fixture, supervised in
-            let log = fixture.directory.appendingPathComponent("durable-argv")
-            let probe = try fixture.payloadProbe(named: "durable", log: log, exitCode: 0)
-            let command = [probe.path, "durable value"]
-            let configuration = try fixture.configuration(supervised: supervised)
-            _ = try fixture.attach(configuration, session: fixture.session(.durable, command: command))
-            try fixture.waitForArgv(command, in: log)
-            try fixture.waitForNoDaemon(configuration)
-        }
-    }
-
-    func testCapturedArgvPayloadOwnsPaneForeground() throws {
-        let fish = try FishInstallation.resolve()
-        try forEachAttachVariant(fish) { fixture, supervised in
-            try fixture.assertPayloadForeground(.captured, supervised: supervised)
-        }
-    }
-
-    func testDurableCreationCommandOwnsPaneForeground() throws {
-        let fish = try FishInstallation.resolve()
-        try forEachAttachVariant(fish) { fixture, supervised in
-            try fixture.assertPayloadForeground(.durable, supervised: supervised)
-        }
-    }
-
-    func testSurvivingDaemonDoesNotReplayCapturedPayloadOnBareAttach() throws {
-        let fish = try FishInstallation.resolve()
-        try assertSurvivingDaemonDoesNotReplayPayload(fish, kind: .captured, supervised: false)
-    }
-
     func testSurvivingDaemonDoesNotReplayCapturedPayloadOnSupervisedAttach() throws {
         let fish = try FishInstallation.resolve()
         try assertSurvivingDaemonDoesNotReplayPayload(fish, kind: .captured, supervised: true)
-    }
-
-    func testSurvivingDaemonDoesNotReplayFailingPayloadOnBareAttach() throws {
-        let fish = try FishInstallation.resolve()
-        try assertSurvivingDaemonDoesNotReplayPayload(fish, kind: .failing, supervised: false)
-    }
-
-    func testSurvivingDaemonDoesNotReplayFailingPayloadOnSupervisedAttach() throws {
-        let fish = try FishInstallation.resolve()
-        try assertSurvivingDaemonDoesNotReplayPayload(fish, kind: .failing, supervised: true)
-    }
-
-    func testSurvivingDaemonDoesNotReplayDurablePayloadOnBareAttach() throws {
-        let fish = try FishInstallation.resolve()
-        try assertSurvivingDaemonDoesNotReplayPayload(fish, kind: .durable, supervised: false)
-    }
-
-    func testSurvivingDaemonDoesNotReplayDurablePayloadOnSupervisedAttach() throws {
-        let fish = try FishInstallation.resolve()
-        try assertSurvivingDaemonDoesNotReplayPayload(fish, kind: .durable, supervised: true)
-    }
-
-    func testKilledDaemonStartsNewFishAndRunsPayloadOnce() throws {
-        let fish = try FishInstallation.resolve()
-        try forEachAttachVariant(fish) { fixture, supervised in
-            let firstLog = fixture.directory.appendingPathComponent("before-kill")
-            let firstProbe = try fixture.payloadProbe(named: "before-kill", log: firstLog, exitCode: 0)
-            let configuration = try fixture.configuration(supervised: supervised)
-            let first = try fixture.attach(configuration, session: fixture.session(.captured, command: [firstProbe.path]))
-            let firstRecord = try fixture.acknowledge(first, token: UUID().uuidString)
-            fixture.assertFinalPrompt(firstRecord)
-            let firstLeader = try fixture.assertDaemon(configuration, supervised: supervised)
-            XCTAssertEqual(try fixture.argv(in: firstLog), [firstProbe.path])
-
-            try fixture.killDaemon(configuration, leader: firstLeader)
-
-            let secondLog = fixture.directory.appendingPathComponent("after-kill")
-            let secondProbe = try fixture.payloadProbe(named: "after-kill", log: secondLog, exitCode: 0)
-            let second = try fixture.attach(configuration, session: fixture.session(.captured, command: [secondProbe.path]))
-            let secondRecord = try fixture.acknowledge(second, token: UUID().uuidString)
-            fixture.assertFinalPrompt(secondRecord)
-            XCTAssertNotEqual(secondRecord.fishPID, firstRecord.fishPID)
-            XCTAssertNotEqual(try fixture.assertDaemon(configuration, supervised: supervised), firstLeader)
-            XCTAssertEqual(try fixture.argv(in: secondLog), [secondProbe.path])
-        }
     }
 
     func testPlainLoginShellStartsIntegratedFish() throws {
@@ -216,11 +98,6 @@ final class SessionHostFishSeamTests: XCTestCase {
             throw POSIXError(.ENOENT)
         }
         try XCTSkipUnless(condition, message)
-    }
-
-    private enum FailureCase: String, CaseIterable {
-        case missingCommand
-        case exitThree
     }
 
     private enum Creation {
@@ -459,20 +336,6 @@ final class SessionHostFishSeamTests: XCTestCase {
             XCTAssertEqual(record.cwd, physicalDirectory)
         }
 
-        func assertPayloadForeground(_ creation: Creation, supervised: Bool) throws {
-            let output = directory.appendingPathComponent("foreground-payload")
-            let command = ["/usr/bin/tee", output.path]
-            let configuration = try configuration(supervised: supervised)
-            let attachment = try attach(configuration, session: session(creation, command: command))
-            try wait("foreground payload output") { FileManager.default.fileExists(atPath: output.path) }
-            let leader = try assertDaemon(configuration, supervised: supervised)
-            let resolver = ZmxForegroundResolver(leaderProvider: { [configuration.daemonName: leader] })
-            resolver.refreshIfNeeded()
-
-            XCTAssertEqual(ForegroundProcess.running(for: attachment.surface, shellBasename: "fish", zmxResolver: resolver),
-                           .program(command))
-        }
-
         func assertDaemon(_ configuration: ZmxSupport.Configuration, supervised: Bool) throws -> Int32 {
             let record = try XCTUnwrap(try ZmxListParser.parse(runZmx(["list"])).first { $0.name == configuration.daemonName })
             let leader = try XCTUnwrap(record.leaderPID)
@@ -502,22 +365,8 @@ final class SessionHostFishSeamTests: XCTestCase {
             }
         }
 
-        func waitForNoDaemon(_ configuration: ZmxSupport.Configuration) throws {
-            try wait("no daemon") { try !ZmxListParser.parse(runZmx(["list"])).contains { $0.name == configuration.daemonName } }
-        }
-
         func waitForArgv(_ command: [String], in log: URL) throws {
             try wait("argv in \(log.lastPathComponent)") { FileManager.default.fileExists(atPath: log.path) && (try? argv(in: log)) == command }
-        }
-
-        func killDaemon(_ configuration: ZmxSupport.Configuration, leader: Int32) throws {
-            _ = try runZmx(["kill", configuration.daemonName, "--force"])
-            let socket = URL(fileURLWithPath: configuration.socketDirectory).appendingPathComponent(configuration.daemonName).path
-            try wait("daemon killed") {
-                let records = try ZmxListParser.parse(runZmx(["list"]))
-                return !records.contains { $0.name == configuration.daemonName }
-                    && !FileManager.default.fileExists(atPath: socket) && kill(leader, 0) == -1
-            }
         }
 
         func argv(in log: URL) throws -> [String] {

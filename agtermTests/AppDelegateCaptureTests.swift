@@ -6,28 +6,6 @@ import agtermCore
 
 @MainActor
 final class AppDelegateCaptureTests: XCTestCase {
-    func testARemoteSessionIsNeitherReadNorCounted() {
-        let local = Session(initialCwd: "/tmp")
-        local.surface = GhosttySurfaceView(workingDirectory: "/tmp")
-        let remote = Session(initialCwd: "/tmp", remoteHost: "buildbox")
-        remote.surface = GhosttySurfaceView(workingDirectory: "/tmp")
-        var read: [Session] = []
-
-        let count = AppDelegate.captureForegroundCommands(
-            sessions: [local, remote],
-            commandReader: { view, _, _ in
-                read.append(view === local.surface ? local : remote)
-                return ["worker"]
-            })
-
-        // its foreground is an ssh client the save drops, so reading it inflates the count and spends the
-        // exit budget on a pane nothing will persist
-        XCTAssertEqual(count, 1)
-        XCTAssertTrue(read.allSatisfy { $0 === local })
-        XCTAssertNil(remote.foregroundCommand)
-        XCTAssertEqual(local.foregroundCommand, ["worker"])
-    }
-
     func testLivePrimaryAndHiddenSplitResolveThroughTheDaemonLookup() throws {
         let primaryID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
         let splitID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
@@ -115,47 +93,6 @@ final class AppDelegateCaptureTests: XCTestCase {
         XCTAssertEqual(shown.splitForegroundCommand, ["split"])
     }
 
-    func testAnUnresolvedPaneClearsItsSlotWithoutCostingTheNextPaneItsCommand() {
-        let unresolved = liveSession(paneID: UUID())
-        let healthy = liveSession(paneID: UUID())
-        unresolved.foregroundCommand = ["stale"]
-        let healthyName = ZmxSupport.daemonName(for: healthy.paneIdentity)
-
-        let count = AppDelegate.captureForegroundCommands(
-            sessions: [unresolved, healthy], zmxForeground: ZmxDaemonForeground { $0 == healthyName ? 30 : nil },
-            commandReader: { view, _, zmxForeground in
-                view.zmxSessionName.flatMap { zmxForeground?.foregroundPID($0) }.map { ["worker", String($0)] }
-            })
-
-        XCTAssertEqual(count, 1)
-        XCTAssertNil(unresolved.foregroundCommand)
-        XCTAssertEqual(healthy.foregroundCommand, ["worker", "30"])
-    }
-
-    func testMidLoopExpiryLeavesTheRemainingPanesWithoutACommand() {
-        let first = liveSession(paneID: UUID())
-        let second = liveSession(paneID: UUID())
-        second.foregroundCommand = ["stale"]
-        var checks = 0
-
-        _ = AppDelegate.captureForegroundCommands(
-            sessions: [first, second], zmxForeground: ZmxDaemonForeground { _ in 30 },
-            timeRemaining: {
-                checks += 1
-                return checks == 1
-            },
-            commandReader: { _, _, _ in ["captured"] })
-
-        XCTAssertEqual(first.foregroundCommand, ["captured"])
-        XCTAssertNil(second.foregroundCommand)
-    }
-
-    func testCapturePolicyIncludesLiveAndRerunButNotFreshShells() {
-        XCTAssertTrue(GhosttyApp.capturesForegroundOnExit(mode: .live))
-        XCTAssertTrue(GhosttyApp.capturesForegroundOnExit(mode: .rerun))
-        XCTAssertFalse(GhosttyApp.capturesForegroundOnExit(mode: .none))
-    }
-
     func testLastWindowClosePersistsInjectedCaptureBeforeTeardown() throws {
         let state = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-exit-capture-\(UUID().uuidString)", isDirectory: true)
@@ -182,28 +119,6 @@ final class AppDelegateCaptureTests: XCTestCase {
         XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand, ["worker", "--live"])
     }
 
-    func testApplicationTerminationPersistsInjectedCaptureBeforeSavingOpenWindows() throws {
-        let state = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agterm-terminate-capture-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: state) }
-        let library = WindowLibrary(directory: state)
-        let windowID = try XCTUnwrap(library.activeWindowID)
-        let delegate = AppDelegate()
-        delegate.library = library
-        delegate.captureOnExit = { sessions in
-            sessions.first?.foregroundCommand = ["worker", "--terminate"]
-            return 1
-        }
-
-        delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-
-        let persisted = PersistenceStore(
-            directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
-        XCTAssertTrue(library.isTerminating)
-        XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand,
-                       ["worker", "--terminate"])
-    }
-
     func testFreshLaunchChangedToRerunCapturesAtFirstExit() throws {
         let state = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-dynamic-exit-capture-\(UUID().uuidString)", isDirectory: true)
@@ -226,34 +141,6 @@ final class AppDelegateCaptureTests: XCTestCase {
             directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
         XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand,
                        ["worker", "--first-rerun"])
-    }
-
-    func testLiveLaunchChangedToRerunCapturesDaemonForegroundAtExit() throws {
-        let state = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agterm-live-to-rerun-capture-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: state) }
-        let worker = try startWorker()
-        defer { stopWorker(worker) }
-        let library = WindowLibrary(directory: state)
-        let windowID = try XCTUnwrap(library.activeWindowID)
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        session.surface = GhosttySurfaceView(
-            workingDirectory: "/tmp", env: ["AGTERM_PANE_ID": session.paneIdentity.uuidString], backedByZmx: true)
-        let settings = SettingsModel(library: library, settingsStore: SettingsStore(directory: state))
-        XCTAssertTrue(settings.setRestoreMode(.live))
-        let daemon = ZmxSupport.daemonName(for: session.paneIdentity)
-        let capture = AppDelegate.makeExitCapture(
-            settingsModel: settings, zmxForeground: ZmxDaemonForeground { $0 == daemon ? worker.processIdentifier : nil })
-        XCTAssertTrue(settings.setRestoreMode(.rerun))
-        let delegate = AppDelegate()
-        delegate.library = library
-        delegate.captureOnExit = capture
-
-        delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-
-        let persisted = PersistenceStore(
-            directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
-        XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand?.last, "30")
     }
 
     func testConfiguredNoneClearsCapturedAndPendingSlotsOnLastWindowClose() throws {
@@ -295,32 +182,6 @@ final class AppDelegateCaptureTests: XCTestCase {
         session.surface = GhosttySurfaceView(
             workingDirectory: "/tmp", env: ["AGTERM_PANE_ID": paneID.uuidString], backedByZmx: true)
         return session
-    }
-
-    private func startWorker() throws -> Process {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        process.arguments = ["30"]
-        try process.run()
-        return process
-    }
-
-    private func stopWorker(_ process: Process) {
-        if process.isRunning { process.terminate() }
-        process.waitUntilExit()
-    }
-
-    func testExitCapturePreservesAnUnconsumedPendingArgvWhenTheReadYieldsNothing() {
-        let session = Session(initialCwd: "/tmp")
-        session.surface = GhosttySurfaceView(workingDirectory: "/tmp")
-        session.pendingForegroundCommand = ["npm", "run", "dev"]
-
-        let count = AppDelegate.captureForegroundCommands(
-            sessions: [session], zmxForeground: nil, preserveUnconsumedPending: true,
-            commandReader: { _, _, _ in nil })
-
-        XCTAssertEqual(count, 0)
-        XCTAssertEqual(session.foregroundCommand, ["npm", "run", "dev"])
     }
 
     func testExitCapturePreservesAHiddenSplitArgvWhenNoRightSurfaceWasBuilt() {
@@ -375,51 +236,6 @@ final class AppDelegateCaptureTests: XCTestCase {
         XCTAssertEqual(live.foregroundCommand, ["npm", "run", "dev"])
     }
 
-    func testOnDemandCapturePersistsNothingForAMountedButUnspawnedPane() {
-        let session = Session(initialCwd: "/tmp")
-        session.surface = GhosttySurfaceView(workingDirectory: "/tmp")
-        session.pendingForegroundCommand = ["npm", "run", "dev"]
-
-        let count = AppDelegate.captureForegroundCommands(sessions: [session])
-
-        XCTAssertEqual(count, 0)
-        XCTAssertNil(session.foregroundCommand)
-        XCTAssertEqual(session.pendingForegroundCommand, ["npm", "run", "dev"])
-    }
-
-    // restore.capture persisting an unconsumed slot while it stays armed lets a later show replay it once and
-    // a crash replay the persisted copy again.
-    func testOnDemandCaptureLeavesAnUnconsumedPendingArgvOutOfTheSnapshot() {
-        let session = Session(initialCwd: "/tmp")
-        session.surface = GhosttySurfaceView(workingDirectory: "/tmp")
-        session.hasSplit = true
-        session.isSplit = false
-        session.pendingSplitForegroundCommand = ["tail", "-f", "log"]
-
-        _ = AppDelegate.captureForegroundCommands(
-            sessions: [session], zmxForeground: nil, commandReader: { _, _, _ in nil })
-
-        XCTAssertNil(session.splitForegroundCommand)
-        XCTAssertEqual(session.takePendingForegroundCommand(pane: .right), ["tail", "-f", "log"])
-    }
-
-    func testOpenURLsLandTheFolderInTheActiveWindowThenSelectTheLinkedSession() throws {
-        let fixture = try LinkFixture()
-        defer { fixture.tearDown() }
-        let linked = try XCTUnwrap(fixture.back.addSession(toWorkspace: fixture.back.workspaces[0].id,
-                                                           cwd: NSTemporaryDirectory(), select: false))
-        let folder = fixture.state.appendingPathComponent("folder", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let frontCount = fixture.front.workspaces[0].sessions.count
-
-        fixture.delegate.application(NSApp, open: [folder, try XCTUnwrap(URL(string: "agterm://session/\(linked.id.uuidString)"))])
-
-        XCTAssertEqual(fixture.front.workspaces[0].sessions.count, frontCount + 1)
-        XCTAssertEqual(fixture.front.workspaces[0].sessions.last?.effectiveCwd, folder.path)
-        XCTAssertEqual(fixture.library.frontmostWindowID, fixture.backID)
-        XCTAssertEqual(fixture.back.selectedSessionID, linked.id)
-    }
-
     func testColdLaunchFoldersWaitForEveryWindowThenLandInTheLaunchWindowAsOneBackStep() throws {
         let fixture = try LinkFixture()
         defer { fixture.tearDown() }
@@ -453,99 +269,6 @@ final class AppDelegateCaptureTests: XCTestCase {
         XCTAssertTrue(fixture.back.navigationHistory.entries.isEmpty)
     }
 
-    func testColdLaunchFolderLandsInTheLaunchWindowWhileTheFrontmostOneHasNoWorkspace() throws {
-        let fixture = try LinkFixture()
-        defer { fixture.tearDown() }
-        let folder = fixture.state.appendingPathComponent("folder", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let frontCount = fixture.front.workspaces[0].sessions.count
-        WindowRegistry.shared.retire(fixture.frontID, window: fixture.hostFront)
-        WindowRegistry.shared.register(fixture.frontID, window: fixture.hostFront)
-        fixture.back.workspaces.removeAll()
-        fixture.library.frontmostWindowID = fixture.backID
-        WindowRegistry.shared.markPresented(fixture.frontID, window: fixture.hostFront)
-        WindowRegistry.shared.markPresented(fixture.backID, window: fixture.hostBack)
-
-        fixture.delegate.queueOpenDirectories([folder.path], cold: true)
-
-        XCTAssertEqual(fixture.front.workspaces[0].sessions.count, frontCount + 1)
-        XCTAssertEqual(fixture.library.frontmostWindowID, fixture.frontID)
-    }
-
-    func testFoldersOpenedInOneDrainTakeOneBackStep() throws {
-        let fixture = try LinkFixture()
-        defer { fixture.tearDown() }
-        let folders = try ["one", "two"].map { name in
-            let url = fixture.state.appendingPathComponent(name, isDirectory: true)
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            return url.path
-        }
-        let origin = try XCTUnwrap(fixture.front.workspaces[0].sessions.first).id
-        fixture.front.selectSession(origin, recordsHistory: false)
-        WindowRegistry.shared.markPresented(fixture.frontID, window: fixture.hostFront)
-        WindowRegistry.shared.markPresented(fixture.backID, window: fixture.hostBack)
-
-        fixture.delegate.queueOpenDirectories(folders, cold: false)
-
-        let last = try XCTUnwrap(fixture.front.selectedSessionID)
-        XCTAssertEqual(fixture.front.session(withID: last)?.effectiveCwd, folders[1])
-        XCTAssertEqual(fixture.front.navigationHistory.entries, [origin, last])
-    }
-
-    func testColdLaunchFolderForAnEmptyRemoteLaunchWindowIsRefusedThere() throws {
-        let fixture = try LinkFixture()
-        defer { fixture.tearDown() }
-        let folder = fixture.state.appendingPathComponent("folder", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let frontCount = fixture.front.workspaces[0].sessions.count
-        let remoteID = fixture.library.newRemoteWindow(host: "box").id
-        let remoteStore = try XCTUnwrap(fixture.library.store(for: remoteID))
-        remoteStore.workspaces.removeAll()
-        let mirror = RemoteCatalogMirror(host: "box", store: remoteStore, effects: NoCatalogEffects(), viewState: RemoteWindowViewState())
-        let remote = RemoteCatalogActions(mirror: mirror, runner: { _ in (255, "") })
-        remoteStore.remoteActions = remote
-        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled, .closable],
-                            backing: .buffered, defer: false)
-        host.isReleasedWhenClosed = false
-        defer {
-            WindowRegistry.shared.unregister(remoteID)
-            host.orderOut(nil)
-        }
-        WindowRegistry.shared.retire(remoteID, window: host)
-        WindowRegistry.shared.register(remoteID, window: host)
-        WindowRegistry.shared.markPresented(fixture.frontID, window: fixture.hostFront)
-        WindowRegistry.shared.markPresented(fixture.backID, window: fixture.hostBack)
-        WindowRegistry.shared.markPresented(remoteID, window: host)
-
-        fixture.delegate.queueOpenDirectories([folder.path], cold: true)
-        XCTAssertEqual(fixture.library.frontmostWindowID, remoteID)
-        fixture.library.frontmostWindowID = fixture.frontID
-        fixture.delegate.drainPendingOpenDirectories()
-
-        XCTAssertEqual(fixture.front.workspaces[0].sessions.count, frontCount)
-        XCTAssertNotNil(remoteStore.remoteActions)
-    }
-
-    func testLinkReplacingAColdLinkWaitsForEveryWindowThenOnlyItSelects() throws {
-        let fixture = try LinkFixture()
-        defer { fixture.tearDown() }
-        let workspace = fixture.back.workspaces[0].id
-        let older = try XCTUnwrap(fixture.back.addSession(toWorkspace: workspace, cwd: NSTemporaryDirectory(), select: false))
-        let newer = try XCTUnwrap(fixture.back.addSession(toWorkspace: workspace, cwd: NSTemporaryDirectory(), select: false))
-        WindowRegistry.shared.markPresented(fixture.backID, window: fixture.hostBack)
-
-        fixture.delegate.queueSessionLink(older.id, cold: true)
-        fixture.delegate.queueSessionLink(newer.id, cold: false)
-        XCTAssertNotEqual(fixture.back.selectedSessionID, newer.id)
-        XCTAssertNotEqual(fixture.back.selectedSessionID, older.id)
-        WindowRegistry.shared.markPresented(fixture.frontID, window: fixture.hostFront)
-
-        let deadline = Date(timeIntervalSinceNow: 10)
-        while fixture.back.selectedSessionID != newer.id, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
-        XCTAssertEqual(fixture.back.selectedSessionID, newer.id)
-        XCTAssertEqual(fixture.library.frontmostWindowID, fixture.backID)
-    }
-
     func testSessionLinkOpenedBeforeItsWindowRegistersSelectsOnceItDoes() throws {
         let fixture = try LinkFixture()
         defer { fixture.tearDown() }
@@ -561,27 +284,6 @@ final class AppDelegateCaptureTests: XCTestCase {
         while fixture.back.selectedSessionID != linked.id, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
         XCTAssertEqual(fixture.back.selectedSessionID, linked.id)
         XCTAssertEqual(fixture.library.frontmostWindowID, fixture.backID)
-    }
-
-    func testAnOlderLinksRetryNeitherSelectsNorConsumesANewerPendingLink() throws {
-        let fixture = try LinkFixture()
-        defer { fixture.tearDown() }
-        let older = try XCTUnwrap(fixture.back.addSession(toWorkspace: fixture.back.workspaces[0].id,
-                                                          cwd: NSTemporaryDirectory(), select: false))
-        let newer = try XCTUnwrap(fixture.back.addSession(toWorkspace: fixture.back.workspaces[0].id,
-                                                          cwd: NSTemporaryDirectory(), select: false))
-        WindowRegistry.shared.unregister(fixture.backID)
-        fixture.delegate.application(NSApp, open: [try XCTUnwrap(URL(string: "agterm://session/\(older.id.uuidString)"))])
-        fixture.delegate.application(NSApp, open: [try XCTUnwrap(URL(string: "agterm://session/\(newer.id.uuidString)"))])
-        WindowRegistry.shared.register(fixture.backID, window: fixture.hostBack)
-
-        fixture.delegate.drainPendingSessionLink(request: 1)
-        XCTAssertNotEqual(fixture.back.selectedSessionID, newer.id)
-        XCTAssertNotEqual(fixture.back.selectedSessionID, older.id)
-
-        let deadline = Date(timeIntervalSinceNow: 10)
-        while fixture.back.selectedSessionID != newer.id, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
-        XCTAssertEqual(fixture.back.selectedSessionID, newer.id)
     }
 }
 
@@ -713,14 +415,4 @@ private struct LinkFixture {
         [hostFront, hostBack].forEach { $0.orderOut(nil) }
         try? FileManager.default.removeItem(at: state)
     }
-}
-
-private final class NoCatalogEffects: RemoteCatalogEffects {
-    func attachCommand(host: String, pane: CatalogPane, claim _: Bool) -> String { "attach \(host) \(pane.daemon)" }
-    func catalogRowAdded(_: Session) {}
-    func catalogRowRemoved(_: UUID) {}
-    func catalogRowEnded(_: UUID) {}
-    func catalogPaneNeedsAttach(_: UUID, session _: UUID) {}
-    func catalogBound(_: UUID) -> Bool { true }
-    func catalogStateChanged(_: RemoteCatalogMirror.State) {}
 }

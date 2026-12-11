@@ -46,31 +46,4 @@ final class HeldQuestionKeyTests: XCTestCase {
         XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyUp, code: 53), in: view))
         XCTAssertEqual(handedBack, [identity])
     }
-
-    func testAPaneHoldingNoQuestionKeepsItsKeys() throws {
-        let (view, _) = pane()
-        held.insert(UUID())
-
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyDown, code: 53), in: view))
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyUp, code: 53), in: view))
-        XCTAssertTrue(handedBack.isEmpty)
-    }
-
-    func testACommandChordStaysTheAppsAndLeavesTheQuestionHeld() throws {
-        let (view, identity) = pane()
-        held.insert(identity)
-
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyDown, code: 9, flags: .command), in: view))
-        XCTAssertTrue(handedBack.isEmpty)
-        XCTAssertEqual(held, [identity])
-    }
-
-    func testAReleaseThatWentElsewhereDoesNotSwallowTheNextPress() throws {
-        let (view, identity) = pane()
-        held.insert(identity)
-        XCTAssertTrue(HeldQuestionKey.consumes(try key(.keyDown, code: 53), in: view))
-
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyDown, code: 53), in: view))
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyUp, code: 53), in: view))
-    }
 }

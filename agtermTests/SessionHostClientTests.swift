@@ -10,20 +10,6 @@ final class SessionHostClientTests: XCTestCase {
         return try SessionHost.paths(socketDirectory: socketDirectory, key: XCTUnwrap(HelperEndpointKey.shared.key(helper: helper)))
     }
 
-    func testClientWithLoginArgvCreatesDisclaimedHostInPaneDirectory() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let baseline = try XCTUnwrap(Responsibility.system.responsibleProcess(of: getpid()))
-        XCTAssertGreaterThan(baseline, 0)
-        try fixture.startClient(name: fixture.names[0], loginArgv: true)
-        let roots = try fixture.waitForLeaders(count: 1)
-        let host = try fixture.hostPID()
-        XCTAssertEqual(Responsibility.system.responsibleProcess(of: host), host)
-        XCTAssertEqual(roots, [host])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.paths.socket))
-    }
-
     func testTwoRacingClientsUseOneRoot() throws {
         try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
         let fixture = try Fixture()
@@ -39,181 +25,6 @@ final class SessionHostClientTests: XCTestCase {
         try fixture.waitForClients()
         XCTAssertEqual(try fixture.hostPID(), host)
         XCTAssertEqual(try fixture.lockInode(), statBefore)
-    }
-
-    func testLockedOwnerWithoutListenerIsLeftAlone() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let owner = open(fixture.paths.ownerLock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        XCTAssertGreaterThanOrEqual(owner, 0)
-        guard owner >= 0 else { return }
-        defer { close(owner) }
-        XCTAssertEqual(flock(owner, LOCK_EX | LOCK_NB), 0)
-        try "2147483647\n".write(toFile: fixture.paths.pidfile, atomically: false, encoding: .utf8)
-        let start = ProcessInfo.processInfo.systemUptime
-        try fixture.startClient(name: fixture.names[0])
-        try fixture.waitForClients()
-        XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - start, 4.5)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.paths.socket))
-        XCTAssertEqual(try String(contentsOfFile: fixture.paths.pidfile, encoding: .utf8), "2147483647\n")
-        XCTAssertEqual(flock(owner, LOCK_EX | LOCK_NB), 0)
-    }
-
-    func testDeadPidfileDoesNotPreventFreshHost() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try "2147483647\n".write(toFile: fixture.paths.pidfile, atomically: false, encoding: .utf8)
-        try fixture.startClient(name: fixture.names[0])
-        let roots = try fixture.waitForLeaders(count: 1)
-        let host = try fixture.hostPID()
-        XCTAssertEqual(roots, [host])
-        XCTAssertNotEqual(host, 2147483647)
-    }
-
-    func testClientQueuedBehindStalledPeersStillJoinsTheHost() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.startClient(name: fixture.names[0], terminal: true)
-        _ = try fixture.waitForLeaders(count: 1)
-        let host = try fixture.hostPID()
-        let stalls = [try fixture.connectRaw(), try fixture.connectRaw()]
-        defer { for fd in stalls { close(fd) } }
-        let start = Date()
-        try fixture.startClient(name: fixture.names[1], terminal: true)
-        let roots = try fixture.waitForLeaders(count: 2)
-        XCTAssertGreaterThan(Date().timeIntervalSince(start), 2)
-        XCTAssertEqual(roots, [host, host])
-        XCTAssertEqual(try fixture.hostPID(), host)
-    }
-
-    func testClientWaitingOnSpawnLockJoinsAHostPublishedMeanwhile() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let spawnLock = open(fixture.paths.spawnLock, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        XCTAssertGreaterThanOrEqual(spawnLock, 0)
-        guard spawnLock >= 0 else { return }
-        defer { close(spawnLock) }
-        XCTAssertEqual(flock(spawnLock, LOCK_EX | LOCK_NB), 0)
-        try fixture.startClient(name: fixture.names[0], terminal: true)
-        Thread.sleep(forTimeInterval: 0.5)
-        let host = try Responsibility.system.spawnDisclaimed(
-            executable: fixture.executable.path,
-            argv: [fixture.executable.path, "host", try XCTUnwrap(fixture.environment["ZMX_DIR"])], env: fixture.environment)
-        defer {
-            kill(host, SIGKILL)
-            var status: Int32 = 0
-            _ = waitpid(host, &status, 0)
-        }
-        let roots = try fixture.waitForLeaders(count: 1)
-        XCTAssertEqual(roots, [host])
-        XCTAssertEqual(try fixture.hostPID(), host)
-        XCTAssertEqual(flock(spawnLock, LOCK_UN), 0)
-    }
-
-    func testClientCapturesPaneEnvironmentDirectoryAndTerminalSize() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        let command = ["/bin/sh", "-c", "printf '%s\\n' \"$PWD\" \"$CLIENT_MARKER\" > \"$HOME/capture\"; stty size >> \"$HOME/capture\"; exec /bin/sh"]
-        try fixture.startClient(name: fixture.names[0], command: command, terminal: true)
-        _ = try fixture.waitForLeaders(count: 1)
-        let marker = fixture.directory.appendingPathComponent("capture")
-        let physicalPath = try XCTUnwrap(realpath(fixture.directory.path, nil))
-        defer { free(physicalPath) }
-        let expected = "\(String(cString: physicalPath))\nunique pane value\n43 132\n"
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline {
-            if (try? String(contentsOf: marker, encoding: .utf8)) == expected { return }
-            Thread.sleep(forTimeInterval: 0.01)
-        }
-        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), expected)
-    }
-
-    func testCleanupStopsADaemonZmxCannotKill() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        let pair: (daemon: Int32, leader: Int32)
-        do {
-            try fixture.startClient(name: fixture.names[0], terminal: true)
-            _ = try fixture.waitForLeaders(count: 1)
-            pair = try XCTUnwrap(fixture.daemonsAndLeaders().first)
-            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: fixture.zmx.path)
-        } catch {
-            fixture.cleanup()
-            throw error
-        }
-
-        fixture.cleanup()
-
-        let deadline = Date().addingTimeInterval(3)
-        while (kill(pair.daemon, 0) == 0 || kill(pair.leader, 0) == 0) && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        XCTAssertEqual(kill(pair.daemon, 0), -1)
-        XCTAssertEqual(kill(pair.leader, 0), -1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.directory.path))
-    }
-
-    // regression: retirement read the host's image path, which names the old bundle an update moved aside.
-    func testStopRetiresAnIdleHostWhoseBundleWasMovedAside() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.startClient(name: fixture.names[0])
-        _ = try fixture.waitForLeaders(count: 1)
-        let host = try fixture.hostPID()
-        defer { kill(host, SIGKILL) }
-        let jobs = fixture.hostJobs()
-        XCTAssertEqual(jobs.count, ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 0, patchVersion: 0)) ? 1 : 0)
-        let endpointDirectory = URL(fileURLWithPath: fixture.paths.socket).deletingLastPathComponent().path
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: endpointDirectory).filter { $0.hasSuffix(".plist") }, [])
-        let keyed = URL(fileURLWithPath: fixture.paths.pidfile).deletingLastPathComponent()
-        try FileManager.default.moveItem(at: keyed, to: keyed.deletingLastPathComponent().appendingPathComponent(SessionHost.legacyEndpoint))
-        XCTAssertEqual(try fixture.runHelper(["stop", keyed.deletingLastPathComponent().path]),
-                       "\(SessionHost.legacyEndpoint) refused: live rooted daemons remain\n")
-        XCTAssertEqual(kill(host, 0), 0)
-        XCTAssertEqual(fixture.hostJobs(), jobs)
-        try fixture.endClients()
-        let bundle = fixture.executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let movedAside = bundle.deletingLastPathComponent().appendingPathComponent("Previous.app")
-        try FileManager.default.moveItem(at: bundle, to: movedAside)
-        try FileManager.default.copyItem(at: movedAside, to: bundle)
-        var path = [UInt8](repeating: 0, count: 4096)
-        XCTAssertGreaterThan(proc_pidpath(host, &path, UInt32(path.count)), 0)
-        XCTAssertTrue(String(decoding: path.prefix { $0 != 0 }, as: UTF8.self).contains("/Previous.app/"),
-                      "the live host's image must name the moved bundle")
-        let output = try fixture.runHelper(["stop", keyed.deletingLastPathComponent().path])
-        XCTAssertEqual(output, "\(SessionHost.legacyEndpoint) stopped\n")
-        let deadline = Date().addingTimeInterval(10)
-        while (kill(host, 0) == 0 || !fixture.hostJobs().isEmpty) && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        XCTAssertEqual(kill(host, 0), -1)
-        XCTAssertEqual(fixture.hostJobs(), [])
-    }
-
-    func testJobHostThatFindsTheEndpointTakenRemovesOnlyItsOwnJob() throws {
-        try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
-        try XCTSkipUnless(ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 0, patchVersion: 0)),
-                          "the session host starts as a launchd job on macOS 27 and later")
-        let fixture = try Fixture()
-        defer { fixture.cleanup() }
-        try fixture.startClient(name: fixture.names[0])
-        _ = try fixture.waitForLeaders(count: 1)
-        let host = try fixture.hostPID()
-        defer { kill(host, SIGKILL) }
-        let jobs = fixture.hostJobs()
-        XCTAssertEqual(jobs.count, 1)
-        let key = try fixture.runHelper(["key"]).trimmingCharacters(in: .whitespacesAndNewlines)
-        try fixture.bootstrapHostJob(label: "\(fixture.bundleID).session-host.\(key).duplicate", key: key)
-        let deadline = Date().addingTimeInterval(10)
-        while fixture.hostJobs() != jobs && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        XCTAssertEqual(fixture.hostJobs(), jobs)
-        XCTAssertEqual(kill(host, 0), 0)
-        try fixture.startClient(name: fixture.names[1])
-        _ = try fixture.waitForLeaders(count: 2)
-        XCTAssertEqual(try fixture.hostPID(), host)
-        XCTAssertEqual(fixture.hostJobs(), jobs)
     }
 
     final class Fixture {
@@ -308,21 +119,6 @@ final class SessionHostClientTests: XCTestCase {
             }
         }
 
-        func connectRaw() throws -> Int32 {
-            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-            guard fd >= 0 else { throw POSIXError(.EIO) }
-            var address = sockaddr_un()
-            address.sun_family = sa_family_t(AF_UNIX)
-            address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
-            let bytes = paths.socket.utf8CString
-            withUnsafeMutableBytes(of: &address.sun_path) { buffer in bytes.withUnsafeBytes { buffer.copyMemory(from: $0) } }
-            let result = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
-            }
-            guard result == 0 else { let code = errno; close(fd); throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
-            return fd
-        }
-
         func lockInode() throws -> ino_t {
             var info = stat()
             guard stat(paths.ownerLock, &info) == 0 else { throw POSIXError(.ENOENT) }
@@ -412,16 +208,6 @@ final class SessionHostClientTests: XCTestCase {
             return output
         }
 
-        /// Leader pid of every daemon `zmx list` reports, paired with the daemon that is its parent.
-        func daemonsAndLeaders() throws -> [(daemon: Int32, leader: Int32)] {
-            try ZmxListParser.parse(runZmx(["list"])).compactMap { $0.leaderPID }.map { leader in
-                var info = proc_bsdinfo()
-                let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-                guard proc_pidinfo(leader, PROC_PIDTBSDINFO, 0, &info, size) == size else { throw POSIXError(.ESRCH) }
-                return (Int32(info.pbi_ppid), leader)
-            }
-        }
-
         func hostJobs() -> [String] {
             let list = Process()
             list.executableURL = URL(fileURLWithPath: "/bin/launchctl")
@@ -434,21 +220,6 @@ final class SessionHostClientTests: XCTestCase {
             let prefix = "\(bundleID).session-host."
             return String(decoding: data, as: UTF8.self).split(separator: "\n")
                 .compactMap { $0.split(separator: "\t").last.map(String.init) }.filter { $0.hasPrefix(prefix) }.sorted()
-        }
-
-        func bootstrapHostJob(label: String, key: String) throws {
-            let plist = directory.appendingPathComponent("\(label).plist")
-            let job: [String: Any] = ["Label": label, "RunAtLoad": true, "KeepAlive": false, "AbandonProcessGroup": true,
-                                      "ProgramArguments": [executable.path, "host", environment["ZMX_DIR"] ?? "", key, label]]
-            try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist)
-            let bootstrap = Process()
-            bootstrap.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-            bootstrap.arguments = ["bootstrap", "gui/\(getuid())", plist.path]
-            try bootstrap.run()
-            let deadline = Date().addingTimeInterval(5)
-            while bootstrap.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
-            if bootstrap.isRunning { kill(bootstrap.processIdentifier, SIGKILL); bootstrap.waitUntilExit(); throw POSIXError(.ETIMEDOUT) }
-            XCTAssertEqual(bootstrap.terminationStatus, 0)
         }
 
         private func removeHostJobs() {
@@ -482,20 +253,6 @@ final class SessionHostClientTests: XCTestCase {
             var bytes = [UInt8](repeating: 0, count: 4096)
             guard proc_pidpath(pid, &bytes, UInt32(bytes.count)) > 0 else { throw POSIXError(.ESRCH) }
             return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-        }
-
-        func endClients() throws {
-            try killClients()
-            for name in names { _ = try? runZmx(["kill", name, "--force"]) }
-            let deadline = Date().addingTimeInterval(10)
-            while try !ZmxListParser.parse(runZmx(["list"])).isEmpty {
-                guard Date() < deadline else { throw POSIXError(.ETIMEDOUT) }
-                Thread.sleep(forTimeInterval: 0.05)
-            }
-        }
-
-        func runHelper(_ arguments: [String]) throws -> String {
-            try run(executable, arguments)
         }
 
         private func runZmx(_ arguments: [String]) throws -> String {

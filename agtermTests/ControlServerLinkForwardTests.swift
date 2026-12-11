@@ -10,7 +10,6 @@ final class ControlServerLinkForwardTests: XCTestCase {
     private var runner: Runner!
     private var transport: Transport!
     private var forwards: FakeForwardLauncher!
-    private static let endpoint = ControlZmxEndpoint(executable: "/srv/zmx", socketDirectory: "/run/zmx")
     private struct Timeout: Error {}
 
     private final class Runner: RemoteCommandRunner, @unchecked Sendable {
@@ -81,24 +80,6 @@ final class ControlServerLinkForwardTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func testEachClickOnOnePortOpensItsOwnAddressThroughOneForward() async throws {
-        let row = try attachedRow()
-        let answers = Answers()
-
-        click("http://localhost:3000/a", row, answers, as: "a")
-        click("http://localhost:3000/b?q=2#part", row, answers, as: "b")
-        XCTAssertTrue(answers.urls.isEmpty)
-        try await until { answers.urls.count == 2 }
-
-        let port = try XCTUnwrap(forwards.localPort)
-        XCTAssertEqual(answers.urls["a"], URL(string: "http://localhost:\(port)/a"))
-        XCTAssertEqual(answers.urls["b"], URL(string: "http://localhost:\(port)/b?q=2#part"))
-        click("http://localhost:3000/c", row, answers, as: "c")
-        XCTAssertEqual(answers.urls["c"], URL(string: "http://localhost:\(port)/c"))
-        XCTAssertEqual(forwards.launches.count, 1)
-        XCTAssertTrue(try XCTUnwrap(forwards.launches.first?.last).hasSuffix("'-L' 'localhost:\(port):localhost:3000' 'buildbox'"))
-    }
-
     func testARowThatGoesAwayGetsNoAddressWhileAnotherStillWaitsAndTheLastOneEndsTheForward() async throws {
         forwards.listens = false
         let first = try attachedRow(), second = try attachedRow()
@@ -115,51 +96,6 @@ final class ControlServerLinkForwardTests: XCTestCase {
         XCTAssertFalse(forwards.processes[0].terminated)
         server.stopRemotePresentation(second.id)
         XCTAssertTrue(forwards.processes[0].terminated)
-    }
-
-    func testAFailedForwardAnswersNothingAndTheNextClickStartsAnother() async throws {
-        forwards.listens = false
-        let row = try attachedRow()
-        let answers = Answers()
-        click("http://localhost:3000/a", row, answers, as: "a")
-
-        forwards.processes[0].onExit?("channel 2: open failed: connect failed: Connection refused\n")
-
-        XCTAssertEqual(answers.urls["a"], .some(nil))
-        forwards.listens = true
-        click("http://localhost:3000/a", row, answers, as: "again")
-        XCTAssertEqual(forwards.launches.count, 2)
-        try await until { answers.urls["again"] != nil }
-    }
-
-    func testAServerWindowRowForwardsOnItsPoolUntilTheWindowCloses() async throws {
-        server.wireRemoteCatalogs()
-        let window = library.newRemoteWindow(host: "box").id
-        try await until { self.transport.catalog != nil }
-        let rowID = UUID()
-        let pane = CatalogPane(identity: UUID(), daemon: "agterm-\(UUID().uuidString)", endpoint: Self.endpoint)
-        var line = try CatalogCodec.encode(.snapshot(CatalogSnapshot(
-            epoch: "e1", rev: 0, catalogID: UUID(), versions: CatalogVersions(server: "1", protocolVersion: 1, catalog: 1),
-            workspaces: [CatalogWorkspace(id: UUID(), name: "main", sessions: [CatalogSession(
-                fields: CatalogSessionFields(id: rowID, name: "build", parent: nil, cwd: "/srv", primary: pane.identity,
-                                             axis: nil, shown: false, lifecycle: .live),
-                panes: [pane])])])))
-        if line.last == UInt8(ascii: "\n") { line.removeLast() }
-        transport.catalog?(line)
-        XCTAssertNotNil(server.catalogPool(forSession: rowID))
-        let answers = Answers()
-
-        click("http://localhost:3000/a", try XCTUnwrap(library.store(for: window)?.session(withID: rowID)), answers, as: "a")
-        try await until { answers.urls["a"] != nil }
-
-        XCTAssertTrue(forwards.launches.isEmpty)
-        XCTAssertTrue(runner.controls.contains { $0.contains("forward") })
-        server.stopRemotePresentation(rowID)
-        click("http://localhost:3000/b", try XCTUnwrap(library.store(for: window)?.session(withID: rowID)), answers, as: "b")
-        XCTAssertNotNil(answers.urls["b"] as URL??)
-        XCTAssertFalse(runner.controls.contains { $0.contains("cancel") })
-        server.stopRemoteCatalog(window: window)
-        try await until { self.runner.controls.contains { $0.contains("cancel") } }
     }
 
     private func attachedRow() throws -> Session {

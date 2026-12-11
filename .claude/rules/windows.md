@@ -190,9 +190,8 @@ session drag are out of scope.
 - `toggle_fullscreen` therefore has no menu item to carry its equivalent, and is matched in
   `CustomCommandRunner`'s key monitor instead — the one built-in that does not ride a SwiftUI shortcut.
   A half-typed leader sequence still wins. The menu affordance and Globe+F are AppKit's item.
-- `testViewMenuHasSingleFullScreenItem` asserts the item COUNT and matches on TITLE. Matching by
-  identifier silently fails to find the injected item, which is why the assertion it replaced passed for
-  months while the duplicate was on screen. Never trust the AX tree alone here: it reflects the menu model,
+- A check for the duplicate counts items and matches on TITLE: matching by identifier silently fails to find
+  the injected item. Never trust the AX tree alone here: it reflects the menu model,
   which a removal can change without changing the pixels. Verify a menu fix by opening the menu and looking.
 - `window.minimize` accepts `on`, `off`, or `toggle` through `ControlToggleMode`, defaulting to toggle.
   Deterministic modes support park-all-but-one. GUI Command-M, yellow button, and titlebar preference use
@@ -205,7 +204,7 @@ session drag are out of scope.
   remains loaded, so `activeWindowID` cannot correct it. Background scripts receive no AppKit key-window
   handoff; if all windows are minimized, retain the pointer. Minimized state is live-only.
 - CLI window subcommands normally take ID first. A bare `window minimize on` would parse `on` as the ID;
-  recover mode words by targeting `active`, as pinned by `windowMinimizeBareModeTargetsActive`. Do not copy
+  recover mode words by targeting `active`. Do not copy
   the mode-first `surface zoom --target` convention.
 - `window.new --minimized` reuses the existing command argument and `window.list.minimized`. Wait one poll
   tick after registration before parking because `WindowAccessor` presents again on the next main turn.
@@ -309,7 +308,7 @@ session drag are out of scope.
 
 - Commands are `window.new`, `window.list`, `window.select`, `window.go`, `window.close`, `window.rename`,
   `window.delete`, `window.resize`, `window.move`, `window.zoom`, `window.fullscreen`, and
-  `window.minimize`. Keep their protocol cases, dispatch/actions, CLI mappings, and tests synchronized
+  `window.minimize`. Keep their protocol cases, dispatch/actions, and CLI mappings synchronized
   per the repository-wide control contract.
 - `window.list` returns ID/name/open/active plus open-store auto-follow/sidebar state and live
   geometry/fullscreen/zoom/minimize. Closed-window live fields are omitted. Geometry is top-left,

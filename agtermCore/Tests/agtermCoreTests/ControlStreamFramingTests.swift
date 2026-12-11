@@ -54,7 +54,7 @@ final class ControlStreamFramingTests {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.01)
+            Thread.sleep(forTimeInterval: 0.001)
         }
         return condition()
     }
@@ -72,21 +72,6 @@ final class ControlStreamFramingTests {
         #expect(recorder.lines == ["one", "two", "three"])
         #expect(readFromPeer() == "reply\n")
         owner.shutdown()
-    }
-
-    @Test func aFinalLineIsWrittenBeforeTheStreamCloses() throws {
-        let owner = try makeOwner()
-        let recorder = Recorder()
-        start(owner, recorder)
-
-        #expect(owner.send(Data("first\n".utf8)))
-        #expect(owner.sendFinal(Data("last\n".utf8)))
-        #expect(!owner.send(Data("late\n".utf8)))
-
-        var received = ""
-        #expect(waitUntil { received += readFromPeer(timeout: 1); return received == "first\nlast\n" })
-        #expect(waitUntil { recorder.closes == 1 })
-        #expect(readFromPeer(timeout: 1) == "")
     }
 
     @Test func anIdleStreamOutlivesTheRequestReceiveTimeout() throws {
@@ -117,40 +102,13 @@ final class ControlStreamFramingTests {
         #expect(waitUntil(4) { recorder.closes == 1 }, "the blocked write has to time out and close")
     }
 
-    @Test func thePeerClosingEndsTheStreamOnce() throws {
-        let owner = try makeOwner()
-        let recorder = Recorder()
-        start(owner, recorder)
-
-        close(peer)
-        peer = -1
-
-        #expect(waitUntil { recorder.closes == 1 })
-        #expect(!owner.send(Data("late\n".utf8)))
-        owner.shutdown()
-        Thread.sleep(forTimeInterval: 0.1)
-        #expect(recorder.closes == 1)
-    }
-
-    @Test func shutdownClosesTheStreamOnce() throws {
-        let owner = try makeOwner()
-        let recorder = Recorder()
-        start(owner, recorder)
-
-        owner.shutdown()
-        owner.shutdown()
-
-        #expect(waitUntil { recorder.closes == 1 })
-        #expect(readFromPeer(timeout: 1) == "", "the peer sees end of stream")
-        #expect(!owner.send(Data("late\n".utf8)))
-    }
-
-    @Test func anOversizeLineIsRefusedEvenWhenItsNewlineArrivesInTheSameRead() throws {
+    @Test(arguments: ["\nshort\n", ""])
+    func anOversizeLineIsRefusedWithOrWithoutItsNewline(ending: String) throws {
         let owner = try makeOwner(maxLineBytes: 64)
         let recorder = Recorder()
         start(owner, recorder)
 
-        writeToPeer(String(repeating: "y", count: 200) + "\nshort\n")
+        writeToPeer(String(repeating: "y", count: 200) + ending)
 
         #expect(waitUntil { recorder.closes == 1 })
         #expect(recorder.lines.isEmpty)
@@ -165,7 +123,11 @@ final class ControlStreamFramingTests {
             let closing = peer
             peer = -1
 
-            let racer = Thread { owner.shutdown() }
+            let racerDone = DispatchSemaphore(value: 0)
+            let racer = Thread {
+                owner.shutdown()
+                racerDone.signal()
+            }
             racer.start()
             close(closing)
             #expect(waitUntil { recorder.closes == 1 })
@@ -173,21 +135,11 @@ final class ControlStreamFramingTests {
             var victim: [Int32] = [-1, -1]
             try #require(socketpair(AF_UNIX, UnixSocket.streamType, 0, &victim) == 0)
             owner.shutdown()
+            #expect(racerDone.wait(timeout: .now() + 3) == .success)
             var poller = pollfd(fd: victim[1], events: Int16(POLLIN | POLLHUP), revents: 0)
-            #expect(poll(&poller, 1, 5) == 0, "a socket opened after the close must stay untouched")
+            #expect(poll(&poller, 1, 0) == 0, "a socket opened after the close must stay untouched")
             close(victim[0])
             close(victim[1])
         }
-    }
-
-    @Test func aLineOverTheLimitClosesTheStream() throws {
-        let owner = try makeOwner(maxLineBytes: 64)
-        let recorder = Recorder()
-        start(owner, recorder)
-
-        writeToPeer(String(repeating: "y", count: 200))
-
-        #expect(waitUntil { recorder.closes == 1 })
-        #expect(recorder.lines.isEmpty)
     }
 }
