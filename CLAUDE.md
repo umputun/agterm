@@ -176,6 +176,9 @@ function, branch or parameter, or a coverage percentage.
   One whose failure only a real process, view or elapsed time shows may take longer, with every wait bounded.
 - When you touch a test file, delete what is not worth keeping by the rules above and speed up what is slow.
   A failing test worth keeping is fixed in the code.
+- `d79ac01c` is the last commit with the roughly 10,400 tests removed since.
+  When a bug gets past the tests, look there for one that would have caught it (`git grep -n <symbol> d79ac01c -- '*Tests*'`)
+  and bring it back if it meets the rules above, cut down to that failure.
 - Time limits on a developer Mac: `make test` one minute, `make test-app` two, the UI suite five.
   A change that breaks one cuts or speeds up tests before it ships.
 
