@@ -168,6 +168,21 @@ struct AppStoreCompanionsTests {
         #expect(store.companions(of: parent.id).map(\.id) == [companion.id])
     }
 
+    @Test func reopeningASessionEntryLeavesAnotherRowsSavedCompanionWithItsParent() throws {
+        let store = makeStore()
+        let home = store.addWorkspace(name: "home")
+        let parent = try #require(store.addSession(toWorkspace: home.id, cwd: "/parent"))
+        let neighbor = SessionSnapshot(id: UUID(), customName: nil, cwd: "/neighbor")
+        let companion = SessionSnapshot(id: UUID(), customName: nil, cwd: "/companion", parentID: parent.id)
+        let entry = RecentClosedSession(workspaceID: home.id, workspaceName: home.name, workspaceIndex: 0, sessionIndex: 1,
+                                        snapshot: neighbor, companions: [companion])
+        #expect(store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "neighbor", subtitle: nil, session: entry)))
+
+        store.closeSession(neighbor.id)
+
+        #expect(store.companions(of: parent.id).map(\.id) == [companion.id])
+    }
+
     @Test func checkedCloseLeavesAnUndoableCompanionOfAConvertedParentParked() throws {
         let g = try CompanionGroup()
         #expect(g.store.softCloseSession(g.first.id, grace: 60))

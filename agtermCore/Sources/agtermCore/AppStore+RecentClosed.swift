@@ -47,13 +47,16 @@ extension AppStore {
             let insertAt = insertionIndex(for: session, near: recent.sessionIndex, in: workspaces[index].sessions)
             workspaces[index].sessions.insert(session, at: insertAt)
             emitSessionCreated(session, workspace: workspaces[index].id)
+            var companions: [Session] = []
             for snapshot in recent.companions ?? [] where self.session(withID: snapshot.id) == nil && !occupiedElsewhere.contains(snapshot.id) {
                 let companion = self.session(from: snapshot)
                 let sessions = workspaces[index].sessions
                 guard let parent = sessions.firstIndex(where: { $0.id == session.id }) else { break }
                 workspaces[index].sessions.insert(companion, at: Self.groupEnd(from: parent, in: sessions))
-                emitSessionCreated(companion, workspace: workspaces[index].id)
+                companions.append(companion)
             }
+            placeReopenedCompanions(inWorkspace: index)
+            emitReopenedSessionsCreated(companions)
             openRestoredPages([recent.snapshot] + (recent.companions ?? []))
             appendFlaggedArrivals()
             selectedSessionID = session.id
