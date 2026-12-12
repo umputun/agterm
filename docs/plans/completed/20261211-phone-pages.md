@@ -310,7 +310,7 @@ behavior with no version check.
 - [x] tests: neither the terminal nor a page takes input once the phone lost the lead, and the terminal takes none while
       a page covers it; a forward to a host that is not loopback is refused before any channel opens; a refused forward
       after `current` fails the page without reconnecting
-- [ ] `make test-ios` passes
+- [x] `make test-ios` passes
 
 ### Task 6: Docs, backlog and the full gate
 
@@ -324,7 +324,7 @@ behavior with no version check.
 - [x] remove `docs/backlog/iphone-cannot-show-pages.md` through the backlog skill
 - [x] full gate: `make test`, `make test-app`, `make lint`, `make test-ios`; `git checkout -- agtermCore/Package.resolved`
       after hosted runs
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 
