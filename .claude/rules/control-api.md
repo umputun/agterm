@@ -308,6 +308,10 @@ a missing file fails: the path was named, so a typo must not read as a clean key
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
 
+`phone upgrade --key KEY`, hidden and run only by the iPhone app, gives that key's managed line `AuthorizedPhones.options`
+under the same lock and answers `changed` or `current`; an unmanaged key is refused.
+Those options forward only to loopback; a reverse listener stays on loopback unless sshd's `GatewayPorts yes` widens it.
+The parser accepts both options fields, and no read rewrites a line.
 `phone push --key KEY [--clear]` belongs to the same group; only the iPhone app runs it, over its own connection.
 `PhonePushBook` owns `phone-push.json` in the state directory (`standard` resolves it as the CLI and both hosts do):
 relay registrations keyed by the phone key's base64, 0600, replaced by rename under a shared lock file. A key that is

@@ -75,7 +75,7 @@ import Testing
         #expect(try mode(file.deletingLastPathComponent().path) == 0o700)
         #expect(try mode(file.path) == 0o600)
         #expect(phone.name == "EugenesiPhone")
-        #expect(try contents() == "restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(phone.id.uuidString.lowercased()):\(phone.paired):EugenesiPhone\n")
+        #expect(try contents() == "\(AuthorizedPhones.options) ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(phone.id.uuidString.lowercased()):\(phone.paired):EugenesiPhone\n")
         #expect(try phones.list() == [phone])
         #expect(phone.paired.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil)
     }
@@ -94,7 +94,7 @@ import Testing
 
         var expected = original
         expected.append(0x0A)
-        expected.append(Data("restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) \(AuthorizedPhones.comment(phone))\n".utf8))
+        expected.append(Data("\(AuthorizedPhones.options) ecdsa-sha2-nistp256 \(Self.blob1) \(AuthorizedPhones.comment(phone))\n".utf8))
         #expect(after == expected)
         #expect(try mode(file.path) == 0o400)
 
@@ -143,6 +143,37 @@ import Testing
         #expect(try phones.list().isEmpty)
         #expect(try phones.remove(try #require(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))) == nil)
         #expect(try contents() == line + "\n")
+    }
+
+    @Test func anUpgradeRewritesOnlyTheOldPhoneLinesOptionsAndASecondFindsItCurrent() throws {
+        let first = "11111111-2222-3333-4444-555555555555", second = "66666666-2222-3333-4444-555555555555"
+        let before = "# keys\r\ncommand=\"echo a b\" \(Self.ed25519)\n"
+            + "restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(first):2026-12-01:pocket\r\n"
+            + "\(AuthorizedPhones.options) ecdsa-sha2-nistp256 \(Self.blob2) agterm-phone:\(second):2026-12-02:other"
+        try write(before)
+        let phones = AuthorizedPhones(file: file)
+
+        #expect(try phones.upgrade(try key(Self.blob1)) == .changed)
+        let after = before.replacingOccurrences(of: "restrict,pty ecdsa", with: "\(AuthorizedPhones.options) ecdsa")
+        #expect(try contents() == after)
+        #expect(try phones.upgrade(try key(Self.blob1)) == .current)
+        #expect(try phones.upgrade(try key(Self.blob2)) == .current)
+        #expect(try contents() == after)
+
+        try write(before)
+        #expect(try phones.list().map(\.name) == ["pocket", "other"])
+        _ = try phones.remove(try #require(UUID(uuidString: first)))
+        _ = try phones.remove(try #require(UUID(uuidString: second)))
+        #expect(try contents() == "# keys\r\ncommand=\"echo a b\" \(Self.ed25519)\n")
+    }
+
+    @Test func aKeyOnlyOnAForeignLineIsNotUpgraded() throws {
+        let phones = AuthorizedPhones(file: file)
+        #expect(try phones.upgrade(try key(Self.blob1)) == nil)
+        let foreign = "restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) mine\n"
+        try write(foreign)
+        #expect(try phones.upgrade(try key(Self.blob1)) == nil)
+        #expect(try contents() == foreign)
     }
 
     @Test func anOwnedSymlinkedFileIsEditedThroughAndStaysALink() throws {

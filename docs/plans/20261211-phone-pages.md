@@ -175,8 +175,8 @@ behavior with no version check.
   `port-forwarding` re-enables it, `permitopen` limits `-L` destinations to literal hosts with `*` ports, and
   `permitlisten` limits `-R` listeners; there is no documented `none` for `permitlisten`. The new options field:
   `restrict,pty,port-forwarding,permitopen="localhost:*",permitopen="127.0.0.1:*",permitopen="[::1]:*",permitlisten="localhost:*",permitlisten="127.0.0.1:*",permitlisten="[::1]:*"`.
-  Out-bound forwards reach only the host's loopback; a reverse forward can only listen on the host's loopback, which the
-  phone's key could already do from a shell (the key has no forced command). Agent and X11 forwarding stay off.
+  Out-bound forwards reach only the host's loopback; a reverse forward listens on the host's loopback unless sshd's `GatewayPorts yes`
+  forces a wildcard bind, which the phone's key could already do from a shell (the key has no forced command). Agent and X11 forwarding stay off.
   `permitlisten` needs OpenSSH 7.8 or later; Task 4 checks the oldest OpenSSH agterm-server supports and stops if it is
   older. The parser accepts both options fields. Existing lines are upgraded by the phone, never on a read: it runs a
   hidden `agtermctl phone upgrade --key KEY` over its own link when a forward is refused; the host finds the managed line
@@ -276,13 +276,14 @@ behavior with no version check.
 - Modify: `agtermCore/Sources/agtermCore/AuthorizedPhones.swift`, `agtermCore/Sources/agtermctlKit` phone commands
 - Modify: `agtermCore/Tests/agtermCoreTests/AuthorizedPhonesTests.swift`
 
-- [ ] check the oldest OpenSSH agterm-server supports (`permitlisten` needs 7.8); if older, stop and bring it to Eugene
-- [ ] write new phone lines with the options field in Technical Details; parse both fields; hidden `phone upgrade --key`
+- [x] check the oldest OpenSSH agterm-server supports (`permitlisten` needs 7.8); if older, stop and bring it to Eugene:
+      pairing already requires OpenSSH 9.3 on every host (`HostIdentity`, `site/docs.html#phone-pair`)
+- [x] write new phone lines with the options field in Technical Details; parse both fields; hidden `phone upgrade --key`
       finds the line by public key, rewrites it under the locked swap, answers `changed` or `current`, and refuses an
       unmanaged key
-- [ ] tests: an upgrade of a file holding an old phone line and unrelated lines changes only that line's options, every
+- [x] tests: an upgrade of a file holding an old phone line and unrelated lines changes only that line's options, every
       other byte kept, and a second upgrade answers `current`; both fields list and remove; an unmanaged key is refused
-- [ ] `cd agtermCore && swift test` passes
+- [x] `cd agtermCore && swift test` passes
 
 ### Task 5: The phone shows pages
 
