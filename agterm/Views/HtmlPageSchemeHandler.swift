@@ -2,12 +2,6 @@ import Foundation
 import WebKit
 import agtermCore
 
-/// HtmlPageResource is one resource a page source answers: its MIME type and its body in chunks.
-struct HtmlPageResource: Sendable {
-    let mimeType: String
-    let chunks: AsyncThrowingStream<Data, Error>
-}
-
 /// HtmlPageSchemeHandler serves `agterm-page://<page-id>/<path>` for one page from an async source, so a
 /// page whose files live on another Mac, or a markdown page following its links, loads through WebKit with
 /// real addresses and history.

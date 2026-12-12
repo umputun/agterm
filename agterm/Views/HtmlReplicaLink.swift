@@ -35,7 +35,7 @@ struct HtmlReplicaLink {
                 data.append(chunk)
                 if data.count > limit { return .failure(ReadFailure(message: local.tooLarge)) }
             }
-        } catch RemotePageChannel.Failure.refused(let reason) {
+        } catch PageServeClient.Failure.refused(let reason) {
             return .failure(ReadFailure(message: "\(reason): \(path)"))
         } catch {
             return .failure(ReadFailure(message: local.unreadable))

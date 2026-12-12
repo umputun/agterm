@@ -4,26 +4,25 @@ import agtermCore
 
 private let replicaLogger = Logger(subsystem: "com.umputun.agterm", category: "RemotePage")
 
-/// ReplicaPageRecord is a page this Mac shows for an origin: whose stream it answers on, the origin's id, the
-/// channel a page other than a URL page fetches through, and the last origin command it applied.
+/// ReplicaPageRecord is a page this Mac shows for an origin: its replica bookkeeping and the channel a page other than a
+/// URL page fetches through.
 struct ReplicaPageRecord {
-    let session: UUID
-    let origin: UUID
-    let channel: RemotePageChannel?
-    var appliedSeq = 0
+    var page: ReplicaPage
+    let channel: PageServeClient?
     /// poolUser is the ssh channel a catalog row's page holds in `pool` for as long as it is shown; the pool is kept
     /// here because a closed row is gone from its store before its page is released.
     var poolUser: String?
     var pool: SshConnectionPool?
-    /// channelLost marks a page taken down because its channel ended rather than closed by anyone; the origin decides
-    /// what that ends.
-    var channelLost = false
     /// forward is the port forward a page on the origin's loopback is loaded through.
     var forward: PageForward?
-    /// textActions is the last origin text action queued on the page; each runs after the one before it.
-    var textActions: Task<Void, Never>?
-    /// offer is the origin's hand-over this page was shown for, echoed on every report about it.
-    var offer: Int?
+
+    init(session: UUID, origin: UUID, channel: PageServeClient?, poolUser: String? = nil, pool: SshConnectionPool? = nil,
+         offer: Int? = nil) {
+        page = ReplicaPage(session: session, origin: origin, offer: offer)
+        self.channel = channel
+        self.poolUser = poolUser
+        self.pool = pool
+    }
 }
 
 extension ControlServer {
@@ -64,14 +63,14 @@ extension ControlServer {
             return "page not shown"
         }
         let local = slot.page.id
-        let channel = argv.map { _ in RemotePageChannel() }
+        let channel = argv.map { _ in PageServeClient() }
         replicaPages[local] = ReplicaPageRecord(session: id, origin: origin, channel: channel, poolUser: poolUser, pool: pool,
                                                 offer: page.offer)
         _ = HtmlOverlayRegistry.shared.page(for: slot.page, store: store, backgroundColor: page.backgroundColor,
                                             replica: channel.map { Self.link($0) })
         if let channel, let argv {
             channel.onClose = { [weak self, weak store] in
-                self?.replicaPages[local]?.channelLost = true
+                self?.replicaPages[local]?.page.channelLost = true
                 store?.closeHtmlOverlay(local)
             }
             if let pool, let path {
@@ -132,13 +131,12 @@ extension ControlServer {
 
     /// replicaPageReleased tells the origin a page shown here left its slot, whatever closed it, and stops its
     /// channel. Runs once per page, from the model's release signal.
-    func replicaPageReleased(_ local: UUID, origin: UUID) {
+    func replicaPageReleased(_ local: UUID) {
         guard let record = replicaPages.removeValue(forKey: local) else { return }
         record.forward?.stop()
         record.poolUser.map { record.pool?.release($0) }
         pendingReplicaStates.remove(local)
-        remoteClients[record.session]?.answer(.pageClosed(PresentationPageChange(
-            page: origin.uuidString, reason: record.channelLost ? PresentationPageChange.channelLost : nil, offer: record.offer)))
+        remoteClients[record.page.session]?.answer(.pageClosed(record.page.closed))
         record.channel?.onClose = nil
         record.channel?.close("page closed")
     }
@@ -147,8 +145,8 @@ extension ControlServer {
     /// that loss, since the origin still holds it.
     func closeOriginPage(_ change: PresentationPageChange, forSession id: UUID) {
         if change.reason == PresentationPageChange.channelLost,
-           let local = replicaPages.first(where: { $0.value.session == id && $0.value.origin.uuidString == change.page })?.key {
-            replicaPages[local]?.channelLost = true
+           let local = replicaPages.first(where: { $0.value.page.session == id && $0.value.page.origin.uuidString == change.page })?.key {
+            replicaPages[local]?.page.channelLost = true
         }
         library.store(forSession: id)?.closeReplicaPage(change.page, forSession: id)
     }
@@ -178,36 +176,29 @@ extension ControlServer {
         if let refusal {
             replicaLogger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(refusal, privacy: .public)")
         }
-        guard var record = replicaPages[local] else { return }
-        record.appliedSeq = max(record.appliedSeq, command.seq)
-        replicaPages[local] = record
+        guard replicaPages[local] != nil else { return }
+        replicaPages[local]?.page.noteApplied(command.seq)
         replicaPageChanged(local)
     }
 
     /// queueTextAction runs an origin text action on page `local` after the ones queued before it, then answers it with
-    /// the page's text state. A page closed or replaced meanwhile is refused, never acted on in its successor.
+    /// the page's text state.
     private func queueTextAction(_ command: PresentationPageCommand, forSession id: UUID, local: UUID) {
-        guard let action = TextPageAction(command) else {
-            return answerTextAction(command, forSession: id, error: "invalid text page action")
-        }
         guard replicaPages[local] != nil else { return answerTextAction(command, forSession: id, error: "page not shown") }
-        let previous = replicaPages[local]?.textActions
-        replicaPages[local]?.textActions = Task { @MainActor [weak self] in
-            await previous?.value
-            guard let self else { return }
-            guard let store = library.store(forSession: id), let slot = store.replicaPage(command.page, forSession: id),
-                  slot.page.id == local else { return answerTextAction(command, forSession: id, error: "page not shown") }
+        replicaPages[local]?.page.queueText(command, perform: { [weak self] action in
+            guard let self, let store = library.store(forSession: id), let slot = store.replicaPage(command.page, forSession: id),
+                  slot.page.id == local else { return nil }
             let response = await runTextPageAction(action, in: store, sessionID: id, pane: slot.pane)
-            let state = store.replicaPageState(local, appliedSeq: replicaPages[local]?.appliedSeq ?? 0)?.text
-            remoteClients[id]?.answer(.pageResult(PresentationPageResult(
-                page: command.page, seq: command.seq, ok: response.ok, text: response.result?.text, error: response.error,
-                state: state, offer: replicaPages[local]?.offer)))
-        }
+            return (response, store.replicaPageState(local, appliedSeq: replicaPages[local]?.page.appliedSeq ?? 0)?.text)
+        }, answer: { [weak self] result in
+            if !result.ok { replicaLogger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(result.error ?? "", privacy: .public)") }
+            self?.remoteClients[id]?.answer(.pageResult(result))
+        })
     }
 
     private func answerTextAction(_ command: PresentationPageCommand, forSession id: UUID, error: String) {
         replicaLogger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(error, privacy: .public)")
-        remoteClients[id]?.answer(.pageResult(PresentationPageResult(page: command.page, seq: command.seq, ok: false, error: error)))
+        remoteClients[id]?.answer(.pageResult(ReplicaPage.refusal(command, error: error)))
     }
 
     /// replicaPageChanged queues a state report for page `local`; reports are sent once per main-queue turn,
@@ -225,27 +216,26 @@ extension ControlServer {
         let pages = pendingReplicaStates
         pendingReplicaStates.removeAll()
         for local in pages {
-            guard let record = replicaPages[local], let store = library.store(forSession: record.session),
-                  var state = store.replicaPageState(local, appliedSeq: record.appliedSeq) else { continue }
-            state.offer = record.offer
-            remoteClients[record.session]?.answer(.pageState(state))
+            guard let record = replicaPages[local], let store = library.store(forSession: record.page.session),
+                  let state = store.replicaPageState(local, appliedSeq: record.page.appliedSeq) else { continue }
+            remoteClients[record.page.session]?.answer(.pageState(record.page.stamped(state)))
         }
     }
 
-    static func link(_ channel: RemotePageChannel, ownPageCommandsLocal: Bool = false) -> HtmlReplicaLink {
+    static func link(_ channel: PageServeClient, ownPageCommandsLocal: Bool = false) -> HtmlReplicaLink {
         HtmlReplicaLink(
             ownPageCommandsLocal: ownPageCommandsLocal,
             fetch: { [weak channel] path, revision in
-                guard let channel else { throw RemotePageChannel.Failure.closed }
+                guard let channel else { throw PageServeClient.Failure.closed }
                 let asked = revision.value
                 return try await channel.fetch(path, current: { revision.value == asked })
             },
             bridge: { [weak channel] request in
-                guard let channel else { throw RemotePageChannel.Failure.closed }
+                guard let channel else { throw PageServeClient.Failure.closed }
                 return try await channel.bridge(request)
             },
             logTail: { [weak channel] stamp in
-                guard let channel else { throw RemotePageChannel.Failure.closed }
+                guard let channel else { throw PageServeClient.Failure.closed }
                 return try await channel.logTail(since: stamp)
             })
     }

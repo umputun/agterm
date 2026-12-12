@@ -149,17 +149,17 @@ behavior with no version check.
   of the slot's owner (`Subscriber.device`, through a hub accessor), omitted for a Mac viewer or a slot with no owner. This
   is the control coverage: the phone's page needs no new command, since `overlay close|hide|show|reload|navigate` and the
   text actions on the origin already reach a page held by a viewer.
-- **Replica page model in core.** `ReplicaPageBook` (final name settled in Task 2), host-free in `agtermCore`, owns the
-  viewer side the Mac keeps in `ControlServer+RemotePage`: offer echo, `appliedSeq` on every `pageState`, the text seed of
-  a re-offered page, close versus loss, and the UI-free part of `runTextPageAction` answering each text action with
-  `pageResult`. `ControlServer+RemotePage` and the phone both drive it.
+- **Replica page model in core.** `ReplicaPage`, host-free in `agtermCore`, owns the viewer side the Mac keeps in
+  `ControlServer+RemotePage`: offer echo, `appliedSeq` on every `pageState`, close versus loss, and the ordering of text
+  actions, each answered with `pageResult` and refused when its page was replaced meanwhile. The text seed of a re-offered
+  page is already in core (`AppStore.seeded`). `ControlServer+RemotePage` and the phone both drive it.
 - **Page-serve client in core.** `PageServeClient` (`@MainActor`, `agtermCore`) owns the transfers, slots, permits and
   bridge waiters now in `RemotePageChannel`, over `PageServeTransport` (`send(_ line: Data) -> Bool`,
-  `start(onLine:onClose:)`, `pauseReading()`, `resumeReading()`, `close()`). A pause is advisory: lines already read keep
-  arriving, so the permit count covers delivered lines and stays well under `StreamLink`'s 256. The Mac adapter keeps
-  `ControlStreamOwner`, the helper process and today's limits, blocking in its synchronous `onLine` on the reader thread;
-  the phone adapter runs `agtermctl session overlay page-serve` on an ssh exec channel and pauses with `autoRead` as
-  `AttachLink` does. `HtmlPageResource` moves with it.
+  `start(onLine:onClose:)`, `lineHandled()`, `close()`). The transport counts lines on receipt and stops reading at its
+  bound until the client hands lines back, on handling or when a held chunk is pulled or discarded. The Mac adapter keeps
+  `ControlStreamOwner`, the helper process and today's limits, blocking on a permit on the reader thread; the phone
+  adapter runs `agtermctl session overlay page-serve` on an ssh exec channel and pauses with `autoRead` as `AttachLink`
+  does. `HtmlPageResource` moves with it.
 - **Channel budget.** `ChannelBudget.limits` becomes catalog 3, presentation 1, attach 1, one-shot 2, page 2: a
   session-wide page and a page on the shown pane can be open together, within sshd's 10.
 - **Loopback pages.** The origin sends `.forwarded(address)` to a viewer listing `page.forward`. The phone binds a NIO
@@ -234,18 +234,18 @@ behavior with no version check.
 ### Task 2: The page-serve client and the replica page model move into agtermCore
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/PageServeClient.swift`, `agtermCore/Sources/agtermCore/ReplicaPageBook.swift`
+- Create: `agtermCore/Sources/agtermCore/PageServeClient.swift`, `agtermCore/Sources/agtermCore/ReplicaPage.swift`
 - Modify: `agterm/Control/RemotePageChannel.swift` (Mac transport and process only), `ControlServer+RemotePage.swift`,
   `ControlServer+TextPage.swift`, `agterm/Views/HtmlPageSchemeHandler.swift` and the callers of `HtmlPageResource`
 - Modify: the tests that cover `RemotePageChannel` and the replica text actions, moved to `agtermCore/Tests/agtermCoreTests`
 
-- [ ] `PageServeClient` over `PageServeTransport` as in Technical Details; no WebKit or `os` import
-- [ ] `ReplicaPageBook`: offer echo, `appliedSeq`, the text seed, close versus loss, text actions answered with `pageResult`
-- [ ] the Mac drives both; no wire change, today's limits
-- [ ] tests: reading pauses while no permit is free and a chunk is held until the page pulls it; a cancelled load drops its
+- [x] `PageServeClient` over `PageServeTransport` as in Technical Details; no WebKit or `os` import
+- [x] `ReplicaPage`: offer echo, `appliedSeq`, close versus loss, text actions answered with `pageResult`
+- [x] the Mac drives both; no wire change, today's limits
+- [x] tests: reading pauses while no permit is free and a chunk is held until the page pulls it; a cancelled load drops its
       late chunks; a bridge request gets exactly one reply or failure; channel close fails every waiter; a text action on a
       replica page is answered with `pageResult`, not left to time out
-- [ ] `make test` and `make test-app` pass
+- [x] `make test` and `make test-app` pass
 
 ### Task 3: The web view setup is shared by both apps
 
@@ -293,7 +293,7 @@ behavior with no version check.
 
 - [ ] `ChannelKind.page` and the budget; the page channel transport with `autoRead` backpressure; a page claim queued for
       a free slot
-- [ ] the page effects in `PaneSession.effects()` through `ReplicaPageBook`; leave stops the stream before pages come
+- [ ] the page effects in `PaneSession.effects()` through `ReplicaPage`; leave stops the stream before pages come
       down; on lost lead the page stops taking input under the Take back card; the origin's close after a move answered
       tagged `channelLost`; `typable` false under a shown page
 - [ ] file and content pages through `PageServeClient` and the shared scheme handler; the bridge goes to the origin; URL

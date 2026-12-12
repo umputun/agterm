@@ -1,6 +1,7 @@
 import WebKit
 import XCTest
 import os
+import agtermCore
 @testable import agterm
 
 private final class Flag: Sendable {

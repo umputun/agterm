@@ -96,7 +96,7 @@ extension ControlServer {
             store.showCatalogPageRefusal("the page cannot be reached on \(host)", inRow: rowID)
             return
         }
-        let channel = RemotePageChannel()
+        let channel = PageServeClient()
         let local = overlay.id
         replicaPages[local] = ReplicaPageRecord(session: rowID, origin: origin, channel: channel, poolUser: user, pool: pool)
         _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: page.backgroundColor,
