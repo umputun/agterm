@@ -258,16 +258,17 @@ behavior with no version check.
 - Modify: `ios/project.yml` (shared sources, the markdown and highlight assets, `NSAllowsLocalNetworking`)
 - Modify: `agtermCore/Sources/agtermCore/MarkdownPage.swift`, `TextPage.swift`, `ImagePage.swift`
 
-- [ ] move the web view configuration out of `HtmlOverlayPage`: JavaScript only with `--js`, the per-page or saved store,
+- [x] move the web view configuration out of `HtmlOverlayPage`: JavaScript only with `--js`, the per-page or saved store,
       `DocumentRules` before a document or PDF loads, link preview off, the content worlds and script set, the navigation
       policy and the bridge frame refusal; AppKit pieces stay in Mac-only files or behind `#if os(macOS)`
-- [ ] `HtmlPageSink` with the `AppStore` conformance; `TextPageBridge`, `LogFollower` and the page code use it;
+- [x] `HtmlPageSink` with the `AppStore` conformance; `TextPageBridge`, `LogFollower` and the page code use it;
       `HtmlBrowser.confirm` takes the web view
-- [ ] the viewport tag in the three builders
-- [ ] the shared files and assets compile into the iOS target (`scripts/test-ios.sh` builds it); `HtmlOverlayRegistry.swift`
+- [x] the viewport tag in the three builders
+- [x] the shared files and assets compile into the iOS target (`scripts/test-ios.sh` builds it); `HtmlOverlayRegistry.swift`
       shrinks
-- [ ] no new test: Mac behavior is covered by the existing hosted page tests, which must pass unchanged
-- [ ] `make test`, `make test-app`, `make test-ios` and `make lint` pass
+- [x] no new test: Mac behavior is covered by the existing hosted page tests, which must pass unchanged; the hostile-text
+      test counts the builder's meta tags, three with the viewport
+- [x] `make test`, `make test-app`, `make test-ios` and `make lint` pass
 
 ### Task 4: The phone key allows localhost forwards
 

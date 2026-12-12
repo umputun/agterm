@@ -85,7 +85,7 @@ public enum ImagePage {
     // base64 needs no escaping, so a data URI's payload skips the scalar walk
     private static func page(escapedSrc: String) -> String {
         """
-        <!doctype html><html><head><meta charset="utf-8"><style>
+        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
         html,body{margin:0;height:100%;background:transparent;overflow:hidden}
         img{display:block;width:100%;height:100%;object-fit:contain}
         </style></head><body><img alt="" src="\(escapedSrc)"></body></html>

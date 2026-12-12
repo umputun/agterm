@@ -11,7 +11,7 @@ final class FakeBrowser: HtmlBrowser {
     var opened: [URL] = []
     var available = true
 
-    func confirm(_ url: URL, over _: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
+    func confirm(_ url: URL, over _: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
         prompts.append(url)
         answers.append(done)
         return { self.dismissals += 1 }

@@ -33,7 +33,7 @@ final class LogFollowerTests: XCTestCase {
     private func follower(following: Bool = false, interval: Duration = .seconds(60),
                           read: @escaping LogFollower.Reader = LogFollower.fileReader) -> LogFollower {
         LogFollower(path: log.path, log: TextLog(tail: 50, follow: following), following: following, pageID: overlay.id,
-                    store: store, webView: nil, world: .defaultClient, interval: interval, read: read)
+                    sink: store, webView: nil, world: .defaultClient, interval: interval, read: read)
     }
 
     private func write(_ text: String) throws {

@@ -30,6 +30,25 @@ targets:
       - App
       # the Mac's Icon Composer document; its square design is shared with iOS
       - path: ../agterm/AppIcon.icon
+      # the page code both apps run, and the renderers and stylesheets it reads from the bundle's markdown folder
+      - path: ../agterm/Views/MarkdownAssets.swift
+      - path: ../agterm/Views/DocumentRules.swift
+      - path: ../agterm/Views/HtmlPageSchemeHandler.swift
+      - path: ../agterm/Views/StagedPageSource.swift
+      - path: ../agterm/Views/HtmlOverlayBridge.swift
+      - path: ../agterm/Views/HtmlReplicaLink.swift
+      - path: ../agterm/Views/MarkdownPageSource.swift
+      - path: ../agterm/Views/MarkdownProbe.swift
+      - path: ../agterm/Views/DocumentProbe.swift
+      - path: ../agterm/Views/ImageProbe.swift
+      - path: ../agterm/Views/HtmlPageWebView.swift
+      - path: ../agterm/Views/HtmlPageWebView+StagedPages.swift
+      - path: ../agterm/Views/HtmlPageSink.swift
+      - path: ../agterm/Views/TextPageBridge.swift
+      - path: ../agterm/Views/LogFollower.swift
+      - path: ../agterm/Resources/markdown
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: agtermCore
       - package: swift-nio-ssh
@@ -53,6 +72,8 @@ targets:
         PRODUCT_NAME: agterm
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
+        # the nested keys INFOPLIST_KEY_ cannot express: a plain-http page on a LAN or loopback address loads
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Agterm
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark

@@ -295,7 +295,7 @@ public enum TextPage {
         if let anchor, anchor.isFinite, !records || top == nil { attributes += " data-anchor=\"\(anchor)\"" }
         if wrap { attributes += " data-wrap" }
         return """
-        <!doctype html><html><head><meta charset="utf-8">\
+        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">\
         <style>\(style)</style></head><body>\
         <div id="agterm-text" hidden\(attributes)>\(MarkdownPage.escaped(text))</div>\

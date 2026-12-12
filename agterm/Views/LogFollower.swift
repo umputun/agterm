@@ -4,7 +4,7 @@ import agtermCore
 
 /// LogFollower keeps a log page's view of its file. While the page follows and is shown it checks the file by path once
 /// a second and reads its end only when it changed, so a rotated, truncated or recreated log is picked up by the next
-/// check; it keeps the last snapshot and the paused scroll offset for a rebuilt document, and reports to the store.
+/// check; it keeps the last snapshot and the paused scroll offset for a rebuilt document, and reports to its sink.
 @MainActor
 final class LogFollower {
     /// Reader reads `path`'s last lines, nil when the file still has the given stamp. It runs off the main actor and
@@ -30,7 +30,7 @@ final class LogFollower {
     var onScreen = true { didSet { if onScreen != oldValue { updateLoop() } } }
 
     private let pageID: UUID
-    private weak var store: AppStore?
+    private weak var sink: (any HtmlPageSink)?
     private weak var webView: WKWebView?
     private let world: WKContentWorld
     private let read: Reader
@@ -50,14 +50,14 @@ final class LogFollower {
     private var documentPending = false
     private var loop: Task<Void, Never>?
 
-    init(path: String, log: TextLog, following: Bool, pageID: UUID, store: AppStore?, webView: WKWebView?,
+    init(path: String, log: TextLog, following: Bool, pageID: UUID, sink: (any HtmlPageSink)?, webView: WKWebView?,
          world: WKContentWorld, interval: Duration = .seconds(1),
          read: @escaping Reader = LogFollower.fileReader) {
         self.path = path
         tail = log.tail
         self.following = following
         self.pageID = pageID
-        self.store = store
+        self.sink = sink
         self.webView = webView
         self.world = world
         self.interval = interval
@@ -106,7 +106,7 @@ final class LogFollower {
         anchor = top
         guard value != following else { return }
         applyFollowing(value)
-        store?.setTextLogFollowing(pageID, following: value)
+        sink?.setTextLogFollowing(pageID, following: value)
     }
 
     /// rendererReady takes the new document's report that it can take updates, and hands it the latest state, which a
@@ -121,7 +121,7 @@ final class LogFollower {
     /// tick checks the file once and shows a change unless a newer read or a pause overtook it. A page that left its
     /// slot, or whose document is being rebuilt, reads nothing.
     func tick() async {
-        guard !documentPending, store?.htmlOverlaySlot(pageID) != nil else { return }
+        guard !documentPending, sink?.pageShown(pageID) == true else { return }
         readSequence += 1
         let mine = readSequence, epoch = pauseEpoch
         let result = await readLog(unchangedFrom: stamp)
@@ -188,7 +188,7 @@ final class LogFollower {
 
     private func publish(_ next: TextLogReport, push shouldPush: Bool) {
         report = next
-        store?.setTextLogReport(pageID, next)
+        sink?.setTextLogReport(pageID, next)
         if shouldPush, !documentPending { push() }
     }
 

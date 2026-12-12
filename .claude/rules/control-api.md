@@ -1111,7 +1111,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   click on a `TextPage.isLog` file). The request and the live `logState` ride the model, not `HtmlSource`, so
   `presentationSource`, replicas and the fork's `.text` matches are untouched, and the CLI can change following before a
   view exists. `TextPageBridge` owns the page side of every text page, a replica's included, whose reads go over its
-  page channel, so `HtmlOverlayRegistry.swift` keeps only hook lines; its `LogFollower` reads a log page's file:
+  page channel, so `HtmlPageWebView.swift` keeps only hook lines; its `LogFollower` reads a log page's file:
   one `fstat` per second while following and on screen, a
   `LogTail` snapshot only when the stamp moved, its own read sequence and pause epoch (never `textLoad`), and a
   document build that holds ticks until `text.js` reports ready.
@@ -2713,8 +2713,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`pageServeResourceLimit`, `pageServeBridgeLimit`); past one the request fails `too many requests in flight`,
   or the page ends when the bounded writer queue cannot take that refusal. An admitted transfer ends in exactly
   one `end` or `failure` frame, a cancel included, and a bridge call in one `reply` or `failure`. The presenter's
-  `RemotePageChannel` holds the same limits and frees a slot only on its request's terminal frame, and holds a
-  chunk's inbound permit until WebKit takes it. Bridge replies reach the page as the raw JSON the origin sent.
+  `PageServeClient` holds the same limits and frees a slot only on its request's terminal frame, and holds a
+  chunk's line against its transport's bound until WebKit takes it. Bridge replies reach the page as the raw JSON the origin sent.
 - An image, markdown, text or PDF page travels as a content page: a typed `PresentationPageSource` case, sent only to a
   presenter listing `PresentationHub.pageContentKind`, since an older one fails its whole stream on a case it
   cannot decode; without it the open keeps `OverlayHtmlError.presenter`. The origin still probes at open and sends

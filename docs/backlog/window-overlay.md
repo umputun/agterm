@@ -50,7 +50,7 @@ with no sessions, and a page over a session needs that session first. Postponed 
 
 - Today `openRemotePage` reserves `session.remoteOverlays`, sends `PresentationPage` through the session's
   presenter, and `showReplicaPage` mounts another session slot; file and content pages travel
-  `RemotePageChannel` -> page-serve -> `PageServeStream`, public URLs load directly.
+  `PageServeClient` -> page-serve -> `PageServeStream`, public URLs load directly.
 - The transport can carry every source. Ownership cannot: removing the routing row stops its client, and
   claims, bridge lookup and command/state/end replies use that session's presenter generation and stream.
   A window-owned page needs an owner-held control connection and origin reservation independent of the
