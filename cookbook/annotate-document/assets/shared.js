@@ -333,7 +333,7 @@ const submitKey = submitBtn.querySelector('.key').outerHTML;
 const restSubmit = () => {
   const n = blocking().length;
   submitBtn.classList.toggle('held', n > 0);
-  submitBtn.innerHTML = 'Submit' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
+  submitBtn.innerHTML = '<span class="lbl">Submit</span>' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
   if (n) submitBtn.setAttribute('aria-label', 'Submit, ' + n + ' unanswered'); else submitBtn.removeAttribute('aria-label');
 };
 let blocked = null;
@@ -496,7 +496,9 @@ const openPick = (items, home, placeholder) => {
   filterPick('');
   tocEl.hidden = false;
   selectToc(tocHome);
-  tocQuery.focus();
+  // a touch screen would raise its keyboard over half the list, so the search box waits for a tap there;
+  // the list takes the focus instead, or a hardware keyboard's Space and Enter reach a choice behind it
+  if (matchMedia('(pointer: coarse)').matches) tocList.focus({preventScroll: true}); else tocQuery.focus();
 };
 const closeToc = () => { tocEl.hidden = true; tocQuery.blur(); };
 const jumpPick = (it) => { closeToc(); it.go(); };

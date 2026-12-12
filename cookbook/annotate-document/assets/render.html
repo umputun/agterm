@@ -9,6 +9,10 @@
 html, body { overflow: hidden; }
 :root { --top: 33px; --bottom: 0px; }
 [data-style="terminal"] { --top: 0px; --bottom: 22px; }
+@media (max-width: 600px) and (pointer: coarse) {
+  :root { --top: 53px; }
+  [data-style="terminal"] { --top: 0px; --bottom: 44px; }
+}
 #wrap { position: fixed; top: var(--top); bottom: var(--bottom); left: 0; right: 0; display: flex; }
 #stage { position: relative; flex: 1; min-width: 0; display: flex; background: var(--agterm-background, #fff); }
 #rail { position: relative; width: 14px; flex: none; overflow: clip; background: var(--bar); border-right: 1px solid var(--hairline); }
@@ -69,15 +73,15 @@ html, body { overflow: hidden; }
   <span class="path" id="path"></span>
   <span id="error"></span>
   <span class="spacer"></span>
-  <button type="button" id="inbox-btn" hidden>Inbox <span class="n">0</span><span class="key">i</span></button>
-  <button type="button" id="count">Notes <span class="n">0</span><span class="key">m</span></button>
-  <button type="button" id="toc-btn">Contents<span class="key">t</span></button>
-  <button type="button" id="file-btn">File note<span class="key">f</span></button>
-  <button type="button" id="float-btn">Hide notes<span class="key">s</span></button>
-  <button type="button" id="cancel-btn">Cancel<span class="key">esc</span></button>
-  <button type="button" id="submit-btn" class="primary" disabled>Submit<span class="key">⌘↵</span></button>
+  <button type="button" id="inbox-btn" hidden><span class="lbl">Inbox</span> <span class="n">0</span><span class="key">i</span></button>
+  <button type="button" id="count"><span class="lbl">Notes</span> <span class="n">0</span><span class="key">m</span></button>
+  <button type="button" id="toc-btn"><span class="lbl">Contents</span><span class="key">t</span></button>
+  <button type="button" id="file-btn"><span class="lbl">File note</span><span class="key">f</span></button>
+  <button type="button" id="float-btn"><span class="lbl">Hide notes</span><span class="key">s</span></button>
+  <button type="button" id="cancel-btn"><span class="lbl">Cancel</span><span class="key">esc</span></button>
+  <button type="button" id="submit-btn" class="primary" disabled><span class="lbl">Submit</span><span class="key">⌘↵</span></button>
 </header>
-<div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list"></div></div></div>
+<div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list" tabindex="-1"></div></div></div>
 <div id="wrap">
   <div id="stage">
     <div id="rail"></div>
@@ -210,6 +214,7 @@ html, body { overflow: hidden; }
     floatsOff = !on;
     for (const s of floatEl.querySelectorAll('.slot')) s.classList.toggle('off', floatsOff);
     floatBtn.firstChild.textContent = floatsOff ? 'Show notes' : 'Hide notes';
+    floatBtn.classList.toggle('off', floatsOff);
   };
   // a box that scrolls on its own, or never moves with the page, is scrolled to what is past its edge
   const scrollBox = (box, node) => {
@@ -529,25 +534,69 @@ html, body { overflow: hidden; }
     const root = dom.documentElement(doc);
     return el === root || (el === dom.body(doc) && win.getComputedStyle(root).overflow === 'visible');
   };
-  // on the whole view, so a wheel over a floating note still scrolls the page; an editor and a tall box keep what they can scroll
-  document.getElementById('view').addEventListener('wheel', (ev) => {
-    if (!doc) return;
-    const ta = ev.target.closest && ev.target.closest('textarea');
-    const roomIn = (el) => (ev.deltaY > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
-    if (ta && roomIn(ta)) return;
-    const tall = ev.target.closest && ev.target.closest('.slot.tall');
-    if (tall && ev.deltaY && roomIn(tall)) return;
-    ev.preventDefault();
-    const unit = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? frame.clientHeight : 1;
-    const dx = ev.deltaX * unit;
-    const dy = ev.deltaY * unit;
+  // an editor and a tall box keep the scroll they still have room for, so the page moves only past their edge
+  const ownScroll = (target, dy) => {
+    const roomIn = (el) => (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+    const ta = target.closest && target.closest('textarea');
+    if (ta && roomIn(ta)) return true;
+    const tall = target.closest && target.closest('.slot.tall');
+    return !!(tall && dy && roomIn(tall));
+  };
+  const scrollAt = (x, y, dx, dy) => {
     const r = frame.getBoundingClientRect();
-    // a wheel moves the innermost box under the pointer that can still scroll that way, else the page
-    let el = dom.elementFromPoint(doc, ev.clientX - r.left, ev.clientY - r.top);
+    let el = dom.elementFromPoint(doc, x - r.left, y - r.top);
     while (el && (isRoot(el) || !scrolled(el, dx, dy))) el = dom.parentElement(el);
+    const x0 = win.scrollX, y0 = win.scrollY;
     if (!el) win.scrollBy({left: dx, top: dy, behavior: 'instant'});
     schedule();
+    return !!el || win.scrollX !== x0 || win.scrollY !== y0;
+  };
+  // on the whole view, so a wheel or a swipe over a floating note still scrolls the page
+  const view = document.getElementById('view');
+  view.addEventListener('wheel', (ev) => {
+    if (!doc || ownScroll(ev.target, ev.deltaY)) return;
+    ev.preventDefault();
+    const unit = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? frame.clientHeight : 1;
+    scrollAt(ev.clientX, ev.clientY, ev.deltaX * unit, ev.deltaY * unit);
   }, {passive: false});
+  // the capture layer covers the frame, so a finger never reaches the page's own scrolling
+  let swipe = null;
+  let swiped = false;
+  view.addEventListener('pointerdown', () => { swiped = false; }, true);
+  view.addEventListener('touchstart', (ev) => {
+    swiped = false;
+    const t = ev.touches[0];
+    swipe = ev.touches.length === 1 && doc ? {x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY} : null;
+  }, {passive: true});
+  view.addEventListener('touchmove', (ev) => {
+    if (!swipe || ev.touches.length !== 1) return;
+    const t = ev.touches[0];
+    const dx = swipe.lastX - t.clientX;
+    const dy = swipe.lastY - t.clientY;
+    if (!swiped && Math.hypot(t.clientX - swipe.x, t.clientY - swipe.y) < 8) return;
+    if (!swiped && ownScroll(ev.target, dy)) { swipe = null; return; }
+    // a finger drifts sideways, so the swipe keeps the axis it started on, and a sideways start over nothing
+    // that scrolls sideways turns vertical, as native scrolling does
+    const first = !swiped;
+    if (first) swipe.vertical = Math.abs(t.clientY - swipe.y) >= Math.abs(t.clientX - swipe.x);
+    swiped = true;
+    ev.preventDefault();
+    swipe.lastX = t.clientX;
+    swipe.lastY = t.clientY;
+    if (swipe.vertical) { scrollAt(swipe.x, swipe.y, 0, dy); return; }
+    if (scrollAt(swipe.x, swipe.y, dx, 0) || !first) return;
+    swipe.vertical = true;
+    scrollAt(swipe.x, swipe.y, 0, dy);
+  }, {passive: false});
+  view.addEventListener('touchcancel', () => { swipe = null; swiped = false; });
+  // a moved touch may end without a click, so the flag can outlive the swipe; a keyboard click (detail 0) is never its own
+  view.addEventListener('click', (ev) => {
+    const drop = swiped && ev.detail;
+    swiped = false;
+    if (!drop) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+  }, true);
 
   // one floating slot per range: the agent cards pinned there, then the user's own note or its editor
   const fileSlot = document.getElementById('file-slot');
@@ -690,10 +739,12 @@ html, body { overflow: hidden; }
   floatEl.addEventListener('pointerdown', (ev) => {
     const s = ev.target.closest && ev.target.closest('#slots .slot');
     opening = ev.button === 0 && !!s && !s.classList.contains('front') && !s.querySelector('.editor') && hides(s);
-    raiseAt(ev);
+    // a finger may be starting a swipe, so a touch raises the box on its tap instead
+    if (ev.pointerType !== 'touch') raiseAt(ev);
   });
   // a press can end without a click, so the flag may be stale; a keyboard click (detail 0) is never the opening one
   floatEl.addEventListener('click', (ev) => {
+    raiseAt(ev);
     if (opening && ev.detail) ev.stopPropagation();
     opening = false;
   }, true);
