@@ -2,18 +2,18 @@ import Foundation
 
 /// ChannelKind is what a channel on a host connection is for; each kind has its own share of the connection.
 enum ChannelKind: String, Sendable {
-    case catalog, presentation, attach, oneShot
+    case catalog, presentation, attach, oneShot, page
 }
 
-/// ChannelBudget keeps one connection within a stock sshd's `MaxSessions 10`: five catalog streams, one
-/// presentation stream, one attach and two one-shot commands. A stream past its share is refused at once, while
-/// one-shots queue in order for a free slot, since a burst of them at connect is normal.
+/// ChannelBudget keeps one connection within a stock sshd's `MaxSessions 10`: three catalog streams, one
+/// presentation stream, one attach, two one-shot commands and two page channels. A stream past its share is refused
+/// at once, while one-shots and page channels queue in order for a free slot of their kind.
 @MainActor
 final class ChannelBudget {
-    static let limits: [ChannelKind: Int] = [.catalog: 5, .presentation: 1, .attach: 1, .oneShot: 2]
+    static let limits: [ChannelKind: Int] = [.catalog: 3, .presentation: 1, .attach: 1, .oneShot: 2, .page: 2]
 
     private var used: [ChannelKind: Int] = [:]
-    private var waiting: [(id: UUID, resume: CheckedContinuation<Bool, Never>)] = []
+    private var waiting: [(id: UUID, kind: ChannelKind, resume: CheckedContinuation<Bool, Never>)] = []
     private var closed = false
 
     /// take claims a slot of `kind` if one is free.
@@ -23,19 +23,19 @@ final class ChannelBudget {
         return true
     }
 
-    /// release returns a slot; a one-shot slot passes straight to the first command waiting for one.
+    /// release returns a slot; it passes straight to the first channel waiting for one of its kind.
     func release(_ kind: ChannelKind) {
         guard used[kind, default: 0] > 0 else { return }
-        if kind == .oneShot, !waiting.isEmpty {
-            waiting.removeFirst().resume.resume(returning: true)
+        if let index = waiting.firstIndex(where: { $0.kind == kind }) {
+            waiting.remove(at: index).resume.resume(returning: true)
             return
         }
         used[kind, default: 0] -= 1
     }
 
-    /// queueOneShot waits for a one-shot slot; false when the task was cancelled before one came free.
-    func queueOneShot() async -> Bool {
-        if take(.oneShot) { return true }
+    /// queue waits for a slot of `kind`; false when the task was cancelled before one came free.
+    func queue(_ kind: ChannelKind) async -> Bool {
+        if take(kind) { return true }
         guard !closed else { return false }
         let id = UUID()
         return await withTaskCancellationHandler {
@@ -44,14 +44,14 @@ final class ChannelBudget {
                     continuation.resume(returning: false)
                     return
                 }
-                waiting.append((id, continuation))
+                waiting.append((id, kind, continuation))
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.dropWaiter(id) }
         }
     }
 
-    /// close wakes queued one-shots empty-handed when the connection is gone. Each connection has its own budget,
+    /// close wakes queued channels empty-handed when the connection is gone. Each connection has its own budget,
     /// so a channel of a lost connection that releases late never frees a slot of the next one.
     func close() {
         closed = true

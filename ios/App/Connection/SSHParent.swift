@@ -129,6 +129,45 @@ final class SSHParent: Sendable {
         }
     }
 
+    /// eventLoop is the loop this connection's channels run on; a socket accepted there joins a channel without
+    /// crossing loops.
+    var eventLoop: EventLoop { channel.eventLoop }
+
+    /// forward opens a direct-tcpip channel to `host:port` on the host's side and joins it to `inbound`, a socket
+    /// accepted on `eventLoop`; it fails when the host refuses the channel.
+    func forward(to host: String, port: Int, for inbound: Channel) -> EventLoopFuture<Void> {
+        guard let origin = inbound.remoteAddress ?? Self.loopback else { return inbound.eventLoop.makeFailedFuture(LinkError.refused("forward")) }
+        let target = SSHChannelType.directTCPIP(.init(targetHost: host, targetPort: port, originatorAddress: origin))
+        let promise = channel.eventLoop.makePromise(of: Channel.self)
+        channel.pipeline.handler(type: NIOSSHHandler.self).whenComplete { result in
+            guard case .success(let ssh) = result, !self.ended.withLockedValue({ $0 }) else {
+                return promise.fail(LinkError.closed("the connection closed"))
+            }
+            ssh.createChannel(promise, channelType: target) { child, _ in
+                child.eventLoop.makeCompletedFuture {
+                    let (ours, theirs) = ForwardGlue.matchedPair()
+                    try child.pipeline.syncOperations.addHandlers(ForwardFraming(), ours)
+                    try inbound.pipeline.syncOperations.addHandler(theirs)
+                }
+            }
+        }
+        // the glue joins before the open reaches the host, and a socket closed before it was registered tells the glue
+        // nothing, so the channel follows the socket's close itself
+        return promise.futureResult.map { child in
+            inbound.closeFuture.whenComplete { _ in child.close(promise: nil) }
+        }
+    }
+
+    /// isProhibited says a channel open failed on the host's own policy, as a phone key's older options refuse a forward.
+    static func isProhibited(_ error: Error) -> Bool {
+        guard let error = error as? NIOSSHError, error.type == .channelSetupRejected else { return false }
+        // the reason code reaches only the error's text; 1 is SSH_OPEN_ADMINISTRATIVELY_PROHIBITED
+        return String(describing: error).contains("Reason: 1 ")
+    }
+
+    // the originator is only reported to the host, which logs it
+    private static let loopback = try? SocketAddress(ipAddress: "127.0.0.1", port: 0)
+
     /// close ends the connection; a channel open after this is refused.
     func close() {
         ended.withLockedValue { $0 = true }

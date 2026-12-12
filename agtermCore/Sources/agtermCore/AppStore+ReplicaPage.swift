@@ -30,7 +30,7 @@ extension AppStore {
     }
 
     // a page offered again opens with the following, query, wrap and expand it had; a step is never replayed
-    static func seeded(_ overlay: HtmlOverlay, _ seed: PresentationTextState?) -> HtmlOverlay {
+    public static func seeded(_ overlay: HtmlOverlay, _ seed: PresentationTextState?) -> HtmlOverlay {
         guard let seed, overlay.source.kind == .text else { return overlay }
         var page = overlay
         if let following = seed.following, page.logState != nil { page.logState?.following = following }
@@ -41,7 +41,7 @@ extension AppStore {
         return page
     }
 
-    static func replicaSource(_ source: PresentationPageSource) -> HtmlSource? {
+    public static func replicaSource(_ source: PresentationPageSource) -> HtmlSource? {
         switch source {
         case .file(let path, _): return .replica(path: path, content: .html)
         case .url(let text): return HtmlSource.webURL(text).map(HtmlSource.url)
@@ -202,7 +202,7 @@ extension AppStore {
                                      appliedSeq: appliedSeq, text: Self.textState(page))
     }
 
-    static func textState(_ page: HtmlOverlay) -> PresentationTextState? {
+    public static func textState(_ page: HtmlOverlay) -> PresentationTextState? {
         guard page.source.kind == .text else { return nil }
         return PresentationTextState(following: page.logState?.following, log: page.logState?.report,
                                      query: page.textSearch?.query, revision: page.searchRevision,

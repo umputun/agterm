@@ -107,8 +107,18 @@ public enum RemoteSession {
     /// stdin under the phone's `key`, or drops the key's registration with `clear`.
     public static func phonePushCommand(host: String, key: String, clear: Bool, connectTimeout: Int = 5,
                                         controlPath: String? = nil) throws -> [String] {
+        try phoneCommand(host: host, ["phone", "push", "--key", key] + (clear ? ["--clear"] : []), connectTimeout: connectTimeout,
+                         controlPath: controlPath)
+    }
+
+    /// phoneUpgradeCommand runs the far side's hidden `agtermctl phone upgrade`, which gives the phone's `key` line the
+    /// current options and prints `changed` or `current`.
+    public static func phoneUpgradeCommand(host: String, key: String, connectTimeout: Int = 5) throws -> [String] {
+        try phoneCommand(host: host, ["phone", "upgrade", "--key", key], connectTimeout: connectTimeout, controlPath: nil)
+    }
+
+    private static func phoneCommand(host: String, _ arguments: [String], connectTimeout: Int, controlPath: String?) throws -> [String] {
         try validate(host: host)
-        let arguments = ["phone", "push", "--key", key] + (clear ? ["--clear"] : [])
         let chain = cliPathPrefix + " && exec agtermctl " + CommandRestore.shellQuotedLine(arguments)
         let remote = ["/bin/sh", "-c", chain].map(CommandRestore.accountShellQuoted).joined(separator: " ")
         return sshArguments(host: host, connectTimeout: connectTimeout, interactive: false, controlPath: controlPath) + [remote]

@@ -219,34 +219,19 @@ extension AppStore {
         case .failure(let failure): return failure
         }
         if page.loadFailurePinned { return .pinned(page.loadError ?? "") }
-        updateHtmlOverlay(page.id) {
-            $0.reloadRevision += 1
-            $0.reloadTarget = target
-            $0.loadState = .loading
-            $0.loadError = nil
-            if target == .original { $0.current = nil }
-        }
+        updateHtmlOverlay(page.id) { $0.requestReload(target) }
         return nil
     }
 
     /// setHtmlLoadState records what the web view reported for page `id` wherever its slot now is, including
     /// a session hidden by an undoable close. No-op once the page has left its slot.
     public func setHtmlLoadState(_ id: UUID, state: HtmlLoadState, error: String?) {
-        updateHtmlOverlay(id) {
-            guard !$0.loadFailurePinned else { return }
-            $0.loadState = state
-            $0.loadError = error
-            if state == .loaded { $0.contentShown = true }
-        }
+        updateHtmlOverlay(id) { $0.recordLoad(state: state, error: error) }
     }
 
     /// failHtmlOverlay fails page `id` for good: later load reports and reloads leave `error` in place.
     public func failHtmlOverlay(_ id: UUID, error: String) {
-        updateHtmlOverlay(id) {
-            $0.loadState = .failed
-            $0.loadError = error
-            $0.loadFailurePinned = true
-        }
+        updateHtmlOverlay(id) { $0.pinFailure(error) }
     }
 
     /// setHtmlPage records what the web view now shows, as `setHtmlLoadState` does.
@@ -259,19 +244,11 @@ extension AppStore {
     public func setTextLogFollowing(_ sessionID: UUID, pane: OverlayPane?,
                                     mode: ControlToggleMode) -> Result<Bool, TextLogFollowFailure> {
         let page: HtmlOverlay
-        switch htmlOverlay(sessionID, pane: pane) {
+        switch HtmlOverlay.textLogPage(htmlOverlay(sessionID, pane: pane)) {
         case .success(let found): page = found
-        case .failure(let failure): return .failure(.page(failure))
+        case .failure(let failure): return .failure(failure)
         }
-        guard let state = page.logState else {
-            return .failure(page.replicaOf == nil || page.source.kind == .text ? .notLog : .page(.replica))
-        }
-        let following: Bool
-        switch mode {
-        case .on: following = true
-        case .off: following = false
-        case .toggle: following = !state.following
-        }
+        let following = mode.desiredValue(current: page.logState?.following ?? false)
         setTextLogFollowing(page.id, following: following)
         return .success(following)
     }
@@ -280,47 +257,28 @@ extension AppStore {
     /// wherever its slot now is. A change emits `tree.changed`; a page that is not a log page is left alone.
     public func setTextLogFollowing(_ id: UUID, following: Bool) {
         var changed = false
-        updateHtmlOverlay(id) {
-            guard $0.logState != nil, $0.logState?.following != following else { return }
-            $0.logState?.following = following
-            changed = true
-        }
+        updateHtmlOverlay(id) { changed = $0.setTextLogFollowing(following) }
         if changed { scheduleTreeChanged() }
     }
 
     /// setTextLogReport records what the app last read for log page `id`. Written only on a change and never
     /// emitted, so a follower's ticks wake no hook.
     public func setTextLogReport(_ id: UUID, _ report: TextLogReport) {
-        updateHtmlOverlay(id) {
-            guard $0.logState != nil, $0.logState?.report != report else { return }
-            $0.logState?.report = report
-        }
+        updateHtmlOverlay(id) { $0.recordTextLog(report) }
     }
 
     /// textSearchPage finds the text page in the slot `pane` addresses, for a search request: a local one, or one this Mac
     /// shows for another Mac. A slot the placement rule hands to the presenting Mac is refused.
     public func textSearchPage(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, TextSearchFailure> {
-        if pageBelongsRemote(sessionID, pane: pane) { return .failure(.remote) }
-        switch htmlOverlay(sessionID, pane: pane) {
-        case .failure(let failure): return .failure(.page(failure))
-        case .success(let page):
-            guard page.source.kind == .text else { return .failure(.notText) }
-            return .success(page)
-        }
+        HtmlOverlay.textSearchPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane))
     }
 
     /// setTextSearch sets text page `id`'s query, cut to `TextSearch.maxQuery`, an empty one closing the search, from
     /// control or the page's own field. A change bumps `searchRevision`, clears the report, emits `tree.changed` and
     /// returns the new revision; nil for no change or a page that is not a text page.
     @discardableResult public func setTextSearch(_ id: UUID, query: String) -> Int? {
-        let query = String(query.prefix(TextSearch.maxQuery))
         var revision: Int?
-        updateHtmlOverlay(id) {
-            guard $0.source.kind == .text, ($0.textSearch?.query ?? "") != query else { return }
-            $0.searchRevision += 1
-            $0.textSearch = query.isEmpty ? nil : TextSearch(query: query)
-            revision = $0.searchRevision
-        }
+        updateHtmlOverlay(id) { revision = $0.setTextSearch(query) }
         if revision != nil { scheduleTreeChanged() }
         return revision
     }
@@ -328,59 +286,34 @@ extension AppStore {
     /// setTextSearchReport records the page's matches and current match for `query` at `revision`, dropped when either
     /// is not the model's, so counts never land under another query. Never emitted, like `setTextLogReport`.
     public func setTextSearchReport(_ id: UUID, revision: Int, query: String, matches: Int, current: Int) {
-        updateHtmlOverlay(id) {
-            guard $0.searchRevision == revision, var search = $0.textSearch, search.query == query else { return }
-            search.matches = matches
-            search.current = current
-            if search != $0.textSearch { $0.textSearch = search }
-        }
+        updateHtmlOverlay(id) { $0.recordTextSearch(revision: revision, query: query, matches: matches, current: current) }
     }
 
     /// textChangesPage finds the local diff page in the slot `pane` addresses, for a change step, with the slot
     /// refusals of `textSearchPage`.
     public func textChangesPage(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, TextChangesFailure> {
-        switch textSearchPage(sessionID, pane: pane) {
-        case .failure(.page(let failure)): return .failure(.page(failure))
-        case .failure(.remote): return .failure(.remote)
-        case .failure: return .failure(.notDiff)
-        case .success(let page):
-            switch page.source {
-            case .text(let path, _), .replica(let path, .text):
-                guard page.textLog == nil, TextPage.isDiff(file: path) else { return .failure(.notDiff) }
-                return .success(page)
-            default:
-                return .failure(.notDiff)
-            }
-        }
+        HtmlOverlay.textChangesPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane))
     }
 
     /// setTextChangesReport records a diff page's count and current change, nil clearing it while a fresh read is
     /// under way. Never emitted, like `setTextSearchReport`.
     public func setTextChangesReport(_ id: UUID, changes: TextChanges?) {
-        updateHtmlOverlay(id) {
-            guard $0.source.kind == .text, $0.textChanges != changes else { return }
-            $0.textChanges = changes
-        }
+        updateHtmlOverlay(id) { $0.recordTextChanges(changes) }
     }
 
     /// setTextFilesReport records a diff page's file count and the file in view, nil clearing it while a fresh read
     /// is under way. Never emitted, since scrolling moves it.
     public func setTextFilesReport(_ id: UUID, files: TextFiles?) {
-        updateHtmlOverlay(id) {
-            guard $0.source.kind == .text, $0.textFiles != files else { return }
-            $0.textFiles = files
-        }
+        updateHtmlOverlay(id) { $0.recordTextFiles(files) }
     }
 
     /// setTextWrap applies `mode` to the text page in the slot `pane` addresses, with the slot refusals of
     /// `textSearchPage`, and returns whether it now wraps.
     public func setTextWrap(_ sessionID: UUID, pane: OverlayPane?, mode: ControlToggleMode) -> Result<Bool, TextWrapFailure> {
         let page: HtmlOverlay
-        switch textSearchPage(sessionID, pane: pane) {
+        switch HtmlOverlay.textWrapPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane)) {
         case .success(let found): page = found
-        case .failure(.page(let failure)): return .failure(.page(failure))
-        case .failure(.remote): return .failure(.remote)
-        case .failure: return .failure(.notText)
+        case .failure(let failure): return .failure(failure)
         }
         let wrapped = mode.desiredValue(current: page.textWrap)
         setTextWrap(page.id, wrapped: wrapped)
@@ -391,11 +324,7 @@ extension AppStore {
     /// emits `tree.changed`; any other page is left alone.
     public func setTextWrap(_ id: UUID, wrapped: Bool) {
         var changed = false
-        updateHtmlOverlay(id) {
-            guard $0.source.kind == .text, $0.textWrap != wrapped else { return }
-            $0.textWrap = wrapped
-            changed = true
-        }
+        updateHtmlOverlay(id) { changed = $0.setTextWrap(wrapped) }
         if changed { scheduleTreeChanged() }
     }
 
@@ -403,18 +332,9 @@ extension AppStore {
     /// `textSearchPage`, and returns whether it now lays its records out.
     public func setTextExpand(_ sessionID: UUID, pane: OverlayPane?, mode: ControlToggleMode) -> Result<Bool, TextExpandFailure> {
         let page: HtmlOverlay
-        switch textSearchPage(sessionID, pane: pane) {
+        switch HtmlOverlay.textExpandPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane)) {
         case .success(let found): page = found
-        case .failure(.page(let failure)): return .failure(.page(failure))
-        case .failure(.remote): return .failure(.remote)
-        case .failure: return .failure(.notJSONLines)
-        }
-        switch page.source {
-        case .text(let path, _), .replica(let path, .text):
-            guard TextPage.language(forFile: path) == "jsonl" else { return .failure(.notJSONLines) }
-            guard page.textLog == nil else { return .failure(.log) }
-        default:
-            return .failure(.notJSONLines)
+        case .failure(let failure): return .failure(failure)
         }
         let expanded = mode.desiredValue(current: page.textExpand)
         setTextExpand(page.id, expanded: expanded)
@@ -425,11 +345,7 @@ extension AppStore {
     /// change emits `tree.changed`; any other page is left alone.
     public func setTextExpand(_ id: UUID, expanded: Bool) {
         var changed = false
-        updateHtmlOverlay(id) {
-            guard $0.source.kind == .text, $0.textExpand != expanded else { return }
-            $0.textExpand = expanded
-            changed = true
-        }
+        updateHtmlOverlay(id) { changed = $0.setTextExpand(expanded) }
         if changed { scheduleTreeChanged() }
     }
 
@@ -515,7 +431,8 @@ extension AppStore {
                                       clicked: page.clicked ? true : nil)
     }
 
-    private func htmlOverlay(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, HtmlOverlayCommandFailure> {
+    /// htmlOverlay is the page in the slot `pane` addresses, or why that slot holds none.
+    public func htmlOverlay(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, HtmlOverlayCommandFailure> {
         guard let session = session(withID: sessionID) else { return .failure(.unknownSession) }
         let occupied = pane.map { session.paneOverlay($0) != nil } ?? (session.overlayActive && !session.hudActive)
         guard occupied else { return .failure(.noOverlay) }

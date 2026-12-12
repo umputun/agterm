@@ -100,7 +100,7 @@ extension ControlServer {
         let local = overlay.id
         replicaPages[local] = ReplicaPageRecord(session: rowID, origin: origin, channel: channel, poolUser: user, pool: pool)
         _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: page.backgroundColor,
-                                            replica: Self.link(channel, ownPageCommandsLocal: true))
+                                            replica: HtmlReplicaLink.over(channel, ownPageCommandsLocal: true))
         channel.onClose = { [weak self] in
             guard let self, let holder = library.store(forSession: rowID),
                   holder.session(withID: rowID)?.htmlOverlay?.id == local else { return }

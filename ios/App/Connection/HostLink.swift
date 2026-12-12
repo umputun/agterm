@@ -110,7 +110,7 @@ final class HostLink {
         let budget = budget
         do {
             return try await Deadline.bounded(deadline, sleep: timing.sleep, error: .timedOut("run")) {
-                guard await budget.queueOneShot() else { throw LinkError.closed("no slot") }
+                guard await budget.queue(.oneShot) else { throw LinkError.closed("no slot") }
                 do {
                     let result = try await parent.run(command, stdin: stdin)
                     await budget.release(.oneShot)
@@ -189,6 +189,57 @@ final class HostLink {
             self.connectionLost(current)
         }
         return link
+    }
+
+    /// pageLink is a page channel running `argv` once `start` is called; it waits for a free page slot rather than being
+    /// refused, and the origin's claim deadline bounds that wait.
+    func pageLink(_ argv: [String]) -> PageLink {
+        PageLink { [weak self] link in self?.openPage(argv, link) }
+    }
+
+    /// pageForward is a forward to `page` over the current connection, nil with no connection, a page off the host's
+    /// loopback or no free local port.
+    func pageForward(_ page: ForwardedPage, onRefused: @escaping @Sendable () -> Void) -> PhoneForward? {
+        parent.flatMap { PhoneForward(page, over: $0, onRefused: onRefused) }
+    }
+
+    /// KeyUpgrade is the host's answer to `upgradeKey`.
+    enum KeyUpgrade {
+        case changed, current, failed
+    }
+
+    /// upgradeKey asks the host to give this phone's key line the current options, which sshd applies only at the next
+    /// authentication.
+    func upgradeKey() async -> KeyUpgrade {
+        guard let argv = try? RemoteSession.phoneUpgradeCommand(host: host.address, key: keys.publicKeyLine) else { return .failed }
+        let reply = await run(argv)
+        guard reply.status == 0 else { return .failed }
+        switch reply.stdout.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "changed": return .changed
+        case "current": return .current
+        default: return .failed
+        }
+    }
+
+    private func openPage(_ argv: [String], _ link: PageLink) {
+        guard let parent, let command = RemoteCommand(argv: argv) else { return link.fail() }
+        let (budget, timing, current) = (budget, timing, generation)
+        let (events, gate) = (link.events, link.gate)
+        link.opening = Task {
+            guard await budget.queue(.page) else { return link.fail() }
+            link.holdSlot { budget.release(.page) }
+            Task { [weak self] in
+                await timing.sleep(timing.open)
+                guard link.isOpening else { return }
+                link.fail()
+                self?.connectionLost(current)
+            }
+            do {
+                link.attach(try await parent.openChild(command: command.line, pty: command.pty, events: events, gate: gate))
+            } catch {
+                link.fail()
+            }
+        }
     }
 
     private func dial(after delay: TimeInterval) {

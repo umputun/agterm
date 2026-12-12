@@ -1,5 +1,6 @@
 import agtermCore
 import Foundation
+import NIOSSH
 import Testing
 @testable import agterm
 
@@ -106,7 +107,7 @@ struct PaneSessionTests {
         let session: CatalogSession
         let pane: PaneSession
 
-        init(panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil) {
+        init(panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil, pageHost: PageHost? = nil) {
             let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
             let items = (0..<panes).map { index in
                 CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint,
@@ -125,6 +126,7 @@ struct PaneSessionTests {
                 connected: { hooks.connected!() },
                 sleep: { await clock.wait($0) })
             environment.shows = { hooks.shows?($0, $1) }
+            environment.pageHost = pageHost
             pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio"),
                                environment: environment, showing: showing.map { items[$0].identity })
             hooks.attach = { [weak self] argv, grid, output, end in
@@ -163,6 +165,20 @@ struct PaneSessionTests {
                 if case .statusClear(let clear) = $0 { return clear.reason }
                 return nil
             }
+        }
+
+        var pageRefusals: [String] {
+            transport.links.flatMap(\.sent).compactMap {
+                if case .pageRejected(let change) = $0 { return change.reason }
+                return nil
+            }
+        }
+
+        func page(_ source: PresentationPageSource) {
+            next(.pageRequest(PresentationPage(page: UUID().uuidString, token: "t1", source: source, identity: "page", chromeless: false,
+                                               javascript: false, navigation: false, browse: false, persistent: false,
+                                               backgroundColor: nil, pane: .identity(pane.pane.identity), sizePercent: nil,
+                                               follow: false)))
         }
 
         var rejected: [PresentationAskRef] {
@@ -469,6 +485,68 @@ struct PaneSessionTests {
         let withdrawal = sent.lastIndex { if case .leadReport(let report) = $0 { return report.leaders.isEmpty }; return false }
         #expect(harness.pane.ask == nil)
         #expect(withdrawal != nil && rejection != nil && withdrawal! < rejection!)
+    }
+
+    @Test func aCoveringPageTakesInputFromTheTerminalAndALostLeadLeavesNeitherTakingIt() async {
+        let harness = Harness()
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+
+        harness.page(.url("http://127.0.0.1:1/"))
+        harness.pane.screen.input.insert("x")
+
+        #expect(harness.pane.pages.covering != nil)
+        #expect(harness.pane.pageInput)
+        #expect(!harness.pane.inputOpen)
+        #expect(harness.attach.sent.isEmpty)
+
+        harness.attach.role("follower", 2)
+
+        #expect(!harness.pane.pageInput)
+        #expect(!harness.pane.inputOpen)
+    }
+
+    @Test func aForwardToAHostOffTheLoopbackIsRefusedBeforeAnyChannelOpens() async {
+        var forwards = 0
+        let host = PageHost(channel: { _ in fatalError("no channel expected") },
+                            forward: { _, _ in forwards += 1; return nil },
+                            upgradeKey: { .current }, reconnect: {})
+        let harness = Harness(pageHost: host)
+        await harness.typing()
+
+        harness.page(.forwarded("http://10.0.0.5:8000/"))
+
+        #expect(forwards == 0)
+        #expect(harness.pane.pages.pages.isEmpty)
+        #expect(harness.pageRefusals.count == 1)
+    }
+
+    @Test func aForwardRefusedAfterTheKeyIsCurrentFailsThePageWithoutReconnecting() async throws {
+        let keys = FakeKeys()
+        let server = try TestSSHServer(accept: [keys.publicKey])
+        defer { server.stop() }
+        let parent = try await SSHParent.connect(to: SSHTarget(host: "127.0.0.1", port: server.port, user: "me"),
+                                                 key: NIOSSHPrivateKey(p256Key: keys.key), check: .pinned(server.hostKey.publicKey),
+                                                 deadline: 10, sleep: { try? await Task.sleep(for: .seconds($0)) })
+        defer { parent.close() }
+        var refuse: (@Sendable () -> Void)?
+        var upgrades = 0
+        var reconnects = 0
+        let host = PageHost(channel: { _ in fatalError("no channel expected") },
+                            forward: { page, onRefused in refuse = onRefused; return PhoneForward(page, over: parent, onRefused: onRefused) },
+                            upgradeKey: { upgrades += 1; return .current }, reconnect: { reconnects += 1 })
+        let harness = Harness(pageHost: host)
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+        harness.page(.forwarded("http://127.0.0.1:8000/"))
+        let page = try #require(harness.pane.pages.pages.first)
+
+        refuse?()
+        refuse?()
+
+        #expect(await eventually { page.overlay.loadFailurePinned })
+        #expect(upgrades == 1)
+        #expect(reconnects == 0)
     }
 }
 

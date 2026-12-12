@@ -18,6 +18,25 @@ struct HtmlReplicaLink {
     let bridge: @MainActor @Sendable (_ request: Data) async throws -> String
     let logTail: @MainActor @Sendable (_ since: BoundedFile.FileStamp?) async throws -> BoundedFile.TailRead?
 
+    /// over carries a page's files, bridge requests and log reads through `channel`.
+    @MainActor static func over(_ channel: PageServeClient, ownPageCommandsLocal: Bool = false) -> HtmlReplicaLink {
+        HtmlReplicaLink(
+            ownPageCommandsLocal: ownPageCommandsLocal,
+            fetch: { [weak channel] path, revision in
+                guard let channel else { throw PageServeClient.Failure.closed }
+                let asked = revision.value
+                return try await channel.fetch(path, current: { revision.value == asked })
+            },
+            bridge: { [weak channel] request in
+                guard let channel else { throw PageServeClient.Failure.closed }
+                return try await channel.bridge(request)
+            },
+            logTail: { [weak channel] stamp in
+                guard let channel else { throw PageServeClient.Failure.closed }
+                return try await channel.logTail(since: stamp)
+            })
+    }
+
     /// ReadFailure is why `read` returned no bytes, worded for the page's error panel.
     struct ReadFailure: Error {
         let message: String

@@ -293,18 +293,21 @@ behavior with no version check.
   `SSHParent.swift`, `ChannelBudget.swift`
 - Modify: `ios/Tests`
 
-- [ ] `ChannelKind.page` and the budget; the page channel transport with `autoRead` backpressure; a page claim queued for
+- [x] `ChannelKind.page` and the budget; the page channel transport with `autoRead` backpressure; a page claim queued for
       a free slot
-- [ ] the page effects in `PaneSession.effects()` through `ReplicaPage`; leave stops the stream before pages come
+- [x] the page effects in `PaneSession.effects()` through `ReplicaPage`; leave stops the stream before pages come
       down; on lost lead the page stops taking input under the Take back card; the origin's close after a move answered
       tagged `channelLost`; `typable` false under a shown page
-- [ ] file and content pages through `PageServeClient` and the shared scheme handler; the bridge goes to the origin; URL
+- [x] file and content pages through `PageServeClient` and the shared scheme handler; the bridge goes to the origin; URL
       pages direct with the shared navigation and storage rules; loopback pages through the forward, with `direct-tcpip` in
       `SSHParent`, running `phone upgrade` when a forward is refused and reconnecting only on `changed`
-- [ ] the page layer, top bar, hide and stacked pills as approved; compose yields to a page; ask card over pages, pane page
-      over session page; every page refuses file drops and pastes; the viewport script; the phone terminal's theme
-- [ ] show the rendered page layer on a simulator build to Eugene before writing tests
-- [ ] tests: neither the terminal nor a page takes input once the phone lost the lead, and the terminal takes none while
+- [x] the page layer in the pane screen's own bars as approved: the covering page's name and title, a close button, a
+      toggle naming where a tap goes (terminal while a page covers, the page while hidden, a menu for several), back,
+      forward and reload in a bottom toolbar; the one-item session menu that duplicated Back removed; compose yields to
+      a page; ask card over pages, pane page over session page; every page refuses file drops and pastes; the viewport
+      script; the phone terminal's theme
+- [x] show the rendered page layer on a simulator build to Eugene before writing tests
+- [x] tests: neither the terminal nor a page takes input once the phone lost the lead, and the terminal takes none while
       a page covers it; a forward to a host that is not loopback is refused before any channel opens; a refused forward
       after `current` fails the page without reconnecting
 - [ ] `make test-ios` passes
@@ -312,8 +315,8 @@ behavior with no version check.
 ### Task 6: Docs, backlog and the full gate
 
 - [ ] `site/docs.html` (the remote sessions bullet near line 970 and the phone pane bullets near line 1208: pages show on
-      the phone, files pages take no files there, `browser.clear` clears the host's store only, every host a phone pairs
-      with needs the update); `site/commands.html` for `ControlRemoteOverlayNode.device`; agterm-server's refusal texts
+      the phone, files pages take no files there (before iOS 18.4 a page's own `showPicker()` or a file input in a closed
+      shadow root can still open the system picker), `browser.clear` clears the host's store only, every host a phone pairs with needs the update); `site/commands.html` for `ControlRemoteOverlayNode.device`; agterm-server's refusal texts
       "no connected Mac" and "the connected Mac cannot show this page" (`ServerActions+Overlay.swift:61-64`) reworded for a
       phone leading
 - [ ] `.claude/rules/control-api.md` (the `asks.only` bullet near line 2639 and the page presenter rules), `ARCHITECTURE.md`

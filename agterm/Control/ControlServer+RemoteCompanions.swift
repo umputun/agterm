@@ -370,7 +370,7 @@ extension ControlServer {
         let channel = PageServeClient()
         replicaPages[overlay.id] = ReplicaPageRecord(session: row.id, origin: origin, channel: channel)
         _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: page.backgroundColor,
-                                            replica: Self.link(channel, ownPageCommandsLocal: true))
+                                            replica: HtmlReplicaLink.over(channel, ownPageCommandsLocal: true))
         let local = overlay.id, rowID = row.id
         channel.onClose = { [weak self] in
             Task { @MainActor in

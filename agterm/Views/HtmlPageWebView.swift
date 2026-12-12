@@ -158,9 +158,11 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // WebKit's pdf view paints its margin from the view's appearance, never from page CSS, and repaints when it
     // changes; the pages stay the author's paper
     private func applyPdfAppearance() {
-        #if os(macOS)
         guard overlay.source.kind == .pdf else { return }
+        #if os(macOS)
         webView.appearance = NSAppearance(named: theme.dark ? .darkAqua : .aqua)
+        #else
+        webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
         #endif
     }
 
@@ -171,9 +173,20 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: theme.script(themed: styled), injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true, in: Self.themeWorld))
+        #if os(iOS)
+        // the phone takes no files into a page, and before iOS 18.4 WebKit offers no open panel to refuse
+        controller.addUserScript(WKUserScript(source: HtmlPhonePage.fileGuardScript, injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: false, in: Self.themeWorld))
+        if HtmlPhonePage.authoredDocument(overlay.source) {
+            controller.addUserScript(WKUserScript(source: HtmlPhonePage.viewportScript, injectionTime: .atDocumentEnd,
+                                                  forMainFrameOnly: true, in: Self.themeWorld))
+        }
+        #endif
         guard styled else { return }
         #if os(macOS)
         webView.underPageBackgroundColor = NSColor(agtermHex: theme.background)
+        #else
+        webView.underPageBackgroundColor = UIColor(agtermHex: theme.background)
         #endif
         if overlay.source.kind == .markdown {
             controller.addUserScript(WKUserScript(source: MarkdownAssets.shared.script, injectionTime: .atDocumentEnd,
@@ -709,6 +722,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
                  initiatedByFrame _: WKFrameInfo) async -> String? { nil }
 
     #if os(macOS)
+    func webView(_: WKWebView, runOpenPanelWith _: WKOpenPanelParameters,
+                 initiatedByFrame _: WKFrameInfo) async -> [URL]? { nil }
+    #else
+    @available(iOS 18.4, *)
     func webView(_: WKWebView, runOpenPanelWith _: WKOpenPanelParameters,
                  initiatedByFrame _: WKFrameInfo) async -> [URL]? { nil }
     #endif

@@ -67,7 +67,7 @@ extension ControlServer {
         replicaPages[local] = ReplicaPageRecord(session: id, origin: origin, channel: channel, poolUser: poolUser, pool: pool,
                                                 offer: page.offer)
         _ = HtmlOverlayRegistry.shared.page(for: slot.page, store: store, backgroundColor: page.backgroundColor,
-                                            replica: channel.map { Self.link($0) })
+                                            replica: channel.map { HtmlReplicaLink.over($0) })
         if let channel, let argv {
             channel.onClose = { [weak self, weak store] in
                 self?.replicaPages[local]?.page.channelLost = true
@@ -92,7 +92,7 @@ extension ControlServer {
     /// that port reaches the origin through: a page the store refuses never starts one.
     private func showForwardedPage(_ page: PresentationPage, address: String, in store: AppStore, session: Session) -> String? {
         guard let host = session.remoteHost, let forwarded = ForwardedPage(address) else { return "invalid url" }
-        guard let port = RemotePortForward.freePort(host: forwarded.host), let local = forwarded.url(localPort: port) else {
+        guard let port = LoopbackPort.free(host: forwarded.host), let local = forwarded.url(localPort: port) else {
             return "no free local port for the page's forward"
         }
         var shown = page
@@ -220,23 +220,5 @@ extension ControlServer {
                   let state = store.replicaPageState(local, appliedSeq: record.page.appliedSeq) else { continue }
             remoteClients[record.page.session]?.answer(.pageState(record.page.stamped(state)))
         }
-    }
-
-    static func link(_ channel: PageServeClient, ownPageCommandsLocal: Bool = false) -> HtmlReplicaLink {
-        HtmlReplicaLink(
-            ownPageCommandsLocal: ownPageCommandsLocal,
-            fetch: { [weak channel] path, revision in
-                guard let channel else { throw PageServeClient.Failure.closed }
-                let asked = revision.value
-                return try await channel.fetch(path, current: { revision.value == asked })
-            },
-            bridge: { [weak channel] request in
-                guard let channel else { throw PageServeClient.Failure.closed }
-                return try await channel.bridge(request)
-            },
-            logTail: { [weak channel] stamp in
-                guard let channel else { throw PageServeClient.Failure.closed }
-                return try await channel.logTail(since: stamp)
-            })
     }
 }
