@@ -241,8 +241,9 @@ cancels the same way `Esc` does. Changing the theme reloads the review. Submit f
 On a phone (600 px wide or less with a touch pointer) the header buttons become icon buttons spread evenly across
 the bar, with tap targets at least 44 px square, their names kept as accessible labels, the key hints and the
 header path go, and while Cancel asks "Discard N notes?" or Submit shows "N unanswered" only those two buttons
-show. The document rail keeps the `+`/`✎` marker without line numbers, and the rendered page scrolls by swipe. A
-narrow Mac panel keeps the desktop layout.
+show. Submit keeps its place while Cancel asks, so a second tap on Cancel discards. The document rail keeps the
+`+`/`✎` marker without line numbers, and the rendered page scrolls by swipe. A narrow Mac panel keeps the desktop
+layout.
 
 With agent notes, a click on a card outside its choices (or `Enter` on its focused text) opens the same editor
 as a note (Save, Cancel, Delete, `⌘↵` saves, `Esc` cancels) for a reply or the user's own answer, and a saved
