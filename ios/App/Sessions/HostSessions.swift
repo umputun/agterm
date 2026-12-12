@@ -190,7 +190,7 @@ final class HostSessions {
         }
         environment.presenceCleared = { await presence.cleared() }
         environment.pageHost = PageHost(channel: { [link] in link.pageLink($0) }, forward: { [link] in link.pageForward($0, onRefused: $1) },
-                                        upgradeKey: { [link] in await link.upgradeKey() }, reconnect: { [link] in link.retry() })
+                                        upgradeKey: { [link] in await link.upgradeKey() })
         let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: environment, showing: showing)
         let previous = pane

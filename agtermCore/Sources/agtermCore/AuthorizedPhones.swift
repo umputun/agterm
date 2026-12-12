@@ -102,8 +102,9 @@ public struct PendingPhone: Equatable, Sendable {
 /// so a test never reaches the user's own.
 public struct AuthorizedPhones: Sendable {
     static let marker = "agterm-phone"
-    // a forward reaches only the host's loopback, which a phone page needs; a reverse listener binds there too unless
-    // sshd's GatewayPorts yes widens it, to what the key's shell could bind anyway
+    // a forward reaches only the host's loopback, which a phone page needs; a TCP reverse listener binds there too
+    // unless sshd's GatewayPorts yes widens it, and permitlisten does not limit a Unix-socket one, both no more than
+    // the key's shell could bind anyway
     static let options = "restrict,pty,port-forwarding,"
         + "permitopen=\"localhost:*\",permitopen=\"127.0.0.1:*\",permitopen=\"[::1]:*\","
         + "permitlisten=\"localhost:*\",permitlisten=\"127.0.0.1:*\",permitlisten=\"[::1]:*\""

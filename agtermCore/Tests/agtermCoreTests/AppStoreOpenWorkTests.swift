@@ -427,6 +427,24 @@ struct AppStoreOpenWorkTests {
     }
 
     @Test(arguments: [false, true])
+    func aPageThePhoneLosesTwiceBeforeLoadEnds(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let phone = try phone(session)
+        let page = try url()
+        #expect(openPage(page, in: session, on: host) == .opened)
+
+        lostChannel(page, in: session, from: phone, on: host)
+        pass(session, on: host)
+        #expect(phone.sink.pages.count == 2)
+        lostChannel(page, in: session, from: phone, on: host)
+        pass(session, on: host)
+
+        #expect(session.remoteOverlays.slots.isEmpty)
+        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .dismissed)
+        #expect(phone.sink.pages.count == 2)
+    }
+
+    @Test(arguments: [false, true])
     func aBlockingPageOutlivesThePhoneLeaving(headless: Bool) throws {
         let (host, session) = try session(headless: headless)
         let phone = try phone(session)

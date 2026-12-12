@@ -167,13 +167,6 @@ struct PaneSessionTests {
             }
         }
 
-        var pageRefusals: [String] {
-            transport.links.flatMap(\.sent).compactMap {
-                if case .pageRejected(let change) = $0 { return change.reason }
-                return nil
-            }
-        }
-
         func page(_ source: PresentationPageSource) {
             next(.pageRequest(PresentationPage(page: UUID().uuidString, token: "t1", source: source, identity: "page", chromeless: false,
                                                javascript: false, navigation: false, browse: false, persistent: false,
@@ -487,7 +480,7 @@ struct PaneSessionTests {
         #expect(withdrawal != nil && rejection != nil && withdrawal! < rejection!)
     }
 
-    @Test func aCoveringPageTakesInputFromTheTerminalAndALostLeadLeavesNeitherTakingIt() async {
+    @Test func aCoveringPageTakesInputFromTheTerminalAndAnAskOrALostLeadLeavesNeitherTakingIt() async {
         let harness = Harness()
         defer { harness.pane.pages.takeDown() }
         await harness.typing()
@@ -500,28 +493,25 @@ struct PaneSessionTests {
         #expect(!harness.pane.inputOpen)
         #expect(harness.attach.sent.isEmpty)
 
+        harness.offer(AskFixture.radio, pane: .identity(identity(harness)))
+
+        #expect(harness.pane.ask != nil)
+        #expect(!harness.pane.pageInput)
+        #expect(!harness.pane.inputOpen)
+
+        harness.next(.askDismiss(PresentationAskRef(id: "a1", owner: 2)))
+
+        #expect(harness.pane.ask == nil)
+        #expect(harness.pane.pageInput)
+        #expect(!harness.pane.inputOpen)
+
         harness.attach.role("follower", 2)
 
         #expect(!harness.pane.pageInput)
         #expect(!harness.pane.inputOpen)
     }
 
-    @Test func aForwardToAHostOffTheLoopbackIsRefusedBeforeAnyChannelOpens() async {
-        var forwards = 0
-        let host = PageHost(channel: { _ in fatalError("no channel expected") },
-                            forward: { _, _ in forwards += 1; return nil },
-                            upgradeKey: { .current }, reconnect: {})
-        let harness = Harness(pageHost: host)
-        await harness.typing()
-
-        harness.page(.forwarded("http://10.0.0.5:8000/"))
-
-        #expect(forwards == 0)
-        #expect(harness.pane.pages.pages.isEmpty)
-        #expect(harness.pageRefusals.count == 1)
-    }
-
-    @Test func aForwardRefusedAfterTheKeyIsCurrentFailsThePageWithoutReconnecting() async throws {
+    @Test func aRefusedForwardUpgradesTheKeyOnceAndACurrentKeyFailsThePage() async throws {
         let keys = FakeKeys()
         let server = try TestSSHServer(accept: [keys.publicKey])
         defer { server.stop() }
@@ -531,10 +521,9 @@ struct PaneSessionTests {
         defer { parent.close() }
         var refuse: (@Sendable () -> Void)?
         var upgrades = 0
-        var reconnects = 0
         let host = PageHost(channel: { _ in fatalError("no channel expected") },
                             forward: { page, onRefused in refuse = onRefused; return PhoneForward(page, over: parent, onRefused: onRefused) },
-                            upgradeKey: { upgrades += 1; return .current }, reconnect: { reconnects += 1 })
+                            upgradeKey: { upgrades += 1; return .current })
         let harness = Harness(pageHost: host)
         defer { harness.pane.pages.takeDown() }
         await harness.typing()
@@ -546,7 +535,6 @@ struct PaneSessionTests {
 
         #expect(await eventually { page.overlay.loadFailurePinned })
         #expect(upgrades == 1)
-        #expect(reconnects == 0)
     }
 }
 

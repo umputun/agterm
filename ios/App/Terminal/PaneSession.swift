@@ -42,7 +42,7 @@ struct PaneEnvironment {
 }
 
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
-/// the screen shows of them. The phone claims the pane only on a host that agreed to send it asks and nothing else.
+/// the screen shows of them. The phone claims the pane only on a host that agreed to send it no overlay or pick.
 @MainActor
 @Observable
 final class PaneSession {
@@ -455,8 +455,8 @@ final class PaneSession {
         if refuse, !ask.sent { client?.answer(.askRejected(ask.ref)) }
     }
 
-    /// typable is the leading attach ready and live on a pane the host knows is shown, with no card over it and no
-    /// leave under way.
+    /// typable is the leading attach ready and live on a pane the host knows is shown, with no card or page over it and
+    /// no leave under way.
     private var typable: Bool {
         ready && ask == nil && pages.covering == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
             && acknowledged == pane.identity

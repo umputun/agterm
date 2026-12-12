@@ -2,6 +2,7 @@ import agtermCore
 import Foundation
 import NIOConcurrencyHelpers
 import NIOCore
+import os
 
 /// PageLineFeed splits a page channel's stdout into lines on the event loop and hands them to the main actor in order.
 /// Past `high` lines the page has not handled it stops reading the channel, so the host waits at the ssh channel window,
@@ -97,6 +98,7 @@ final class PageLineFeed: Sendable {
 /// calls nothing back.
 @MainActor
 final class PageLink: PageServeTransport {
+    nonisolated private static let logger = Logger(subsystem: "com.umputun.agterm.ios", category: "page")
     /// gate is abandoned when the link closes or fails, so a channel still opening never sends its command.
     let gate = LateChannel()
     /// opening is the slot wait and open the host link runs; closing the link cancels it.
@@ -125,9 +127,19 @@ final class PageLink: PageServeTransport {
         let feed = feed
         return ChildEvents(
             started: { feed.started() },
-            output: { data, stderr in stderr ? true : feed.feed(data) },
-            refused: { _ in feed.end() },
-            closed: { _ in feed.end() })
+            output: { data, stderr in
+                guard stderr else { return feed.feed(data) }
+                Self.logger.notice("stderr: \(String(decoding: data.prefix(512), as: UTF8.self), privacy: .public)")
+                return true
+            },
+            refused: { request in
+                Self.logger.notice("the host refused the \(request, privacy: .public) request")
+                feed.end()
+            },
+            closed: { status in
+                if let status, status != 0 { Self.logger.notice("page-serve exited \(status, privacy: .public)") }
+                feed.end()
+            })
     }
 
     /// isOpening is true from the slot being taken until the host started the command or the link ended.
@@ -155,7 +167,9 @@ final class PageLink: PageServeTransport {
         flush()
     }
 
-    func fail() {
+    /// fail ends a link that could not open or start, logging why.
+    func fail(_ reason: String) {
+        Self.logger.notice("page channel not opened: \(reason, privacy: .public)")
         gate.abandon()
         feed.end()
     }

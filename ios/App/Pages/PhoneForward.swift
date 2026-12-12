@@ -156,8 +156,14 @@ final class ForwardGlue: ChannelDuplexHandler {
         partner?.context?.flush()
     }
 
+    // a full close fails the partner's queued writes, so the tail of a response from a server that closes right after
+    // sending it would be lost; closing the output first waits for those writes to drain
     func channelInactive(context: ChannelHandlerContext) {
-        partner?.context?.close(promise: nil)
+        guard let other = partner?.context?.channel else { return }
+        let drained = other.eventLoop.makePromise(of: Void.self)
+        drained.futureResult.whenComplete { _ in other.close(promise: nil) }
+        other.flush()
+        other.close(mode: .output, promise: drained)
     }
 
     func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {

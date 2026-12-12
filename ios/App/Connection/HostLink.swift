@@ -208,36 +208,39 @@ final class HostLink {
         case changed, current, failed
     }
 
-    /// upgradeKey asks the host to give this phone's key line the current options, which sshd applies only at the next
-    /// authentication.
+    /// upgradeKey asks the host to give this phone's key line the current options. sshd applies them only at the next
+    /// authentication, so a changed line redials the connection it was asked over, unless that one was since dropped.
     func upgradeKey() async -> KeyUpgrade {
         guard let argv = try? RemoteSession.phoneUpgradeCommand(host: host.address, key: keys.publicKeyLine) else { return .failed }
+        let current = generation
         let reply = await run(argv)
         guard reply.status == 0 else { return .failed }
         switch reply.stdout.trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "changed": return .changed
+        case "changed":
+            if current == generation, parent != nil { retry() }
+            return .changed
         case "current": return .current
         default: return .failed
         }
     }
 
     private func openPage(_ argv: [String], _ link: PageLink) {
-        guard let parent, let command = RemoteCommand(argv: argv) else { return link.fail() }
+        guard let parent, let command = RemoteCommand(argv: argv) else { return link.fail(parent == nil ? "no connection" : "bad command") }
         let (budget, timing, current) = (budget, timing, generation)
         let (events, gate) = (link.events, link.gate)
         link.opening = Task {
-            guard await budget.queue(.page) else { return link.fail() }
+            guard await budget.queue(.page) else { return link.fail("no page slot") }
             link.holdSlot { budget.release(.page) }
             Task { [weak self] in
                 await timing.sleep(timing.open)
                 guard link.isOpening else { return }
-                link.fail()
+                link.fail(String(describing: LinkError.timedOut("open")))
                 self?.connectionLost(current)
             }
             do {
                 link.attach(try await parent.openChild(command: command.line, pty: command.pty, events: events, gate: gate))
             } catch {
-                link.fail()
+                link.fail(String(describing: error))
             }
         }
     }

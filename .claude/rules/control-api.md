@@ -310,7 +310,8 @@ trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invite
 
 `phone upgrade --key KEY`, hidden and run only by the iPhone app, gives that key's managed line `AuthorizedPhones.options`
 under the same lock and answers `changed` or `current`; an unmanaged key is refused.
-Those options forward only to loopback; a reverse listener stays on loopback unless sshd's `GatewayPorts yes` widens it.
+Those options forward only to loopback; a TCP reverse listener stays on loopback unless sshd's `GatewayPorts yes` widens it.
+A Unix-socket listener is not limited by `permitlisten` (OpenSSH leaves streamlocal unchecked); the key's shell can bind one anyway.
 The parser accepts both options fields, and no read rewrites a line.
 `phone push --key KEY [--clear]` belongs to the same group; only the iPhone app runs it, over its own connection.
 `PhonePushBook` owns `phone-push.json` in the state directory (`standard` resolves it as the CLI and both hosts do):
@@ -2719,7 +2720,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the connection as a `PageServeStream`. It serves only files inside the grant (the page file alone without
   `--cwd`), off the main actor in 64 KiB chunks, and dispatches each bridge request through `HtmlBridge`
   against the page's place at dispatch time. Resource and bridge requests have separate nonblocking limits
-  (`pageServeResourceLimit`, `pageServeBridgeLimit`); past one the request fails `too many requests in flight`,
+  (`PageServeStream.resourceLimit`, `PageServeStream.bridgeLimit`); past one the request fails `too many requests in flight`,
   or the page ends when the bounded writer queue cannot take that refusal. An admitted transfer ends in exactly
   one `end` or `failure` frame, a cancel included, and a bridge call in one `reply` or `failure`. The presenter's
   `PageServeClient` holds the same limits and frees a slot only on its request's terminal frame, and holds a

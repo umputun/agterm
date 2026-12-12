@@ -110,8 +110,8 @@ Earlier documents: `docs/plans/completed/20261201-ios-app.md` (Ask delivery) and
 2. **Giving a page back never ends it.** The phone sends nothing on lead loss and lets the origin's own move run, stops
    its stream before tearing pages down on leave, tags every close it did not choose `channelLost`, and waits for a free
    page channel instead of refusing. A phone's channel loss re-places the page once even before it loaded.
-3. **The shared parts live once.** The page-serve client, the replica page model and the UI-free text actions move into
-   `agtermCore`; the web view setup, safety rules and WebKit glue move into app files both targets compile, reporting
+3. **The shared parts live once.** The page-serve client and the replica page model move into `agtermCore`; the text
+   actions (`TextPageActions`), the web view setup, safety rules and WebKit glue move into app files both targets compile, reporting
    through a page sink protocol `AppStore` and the phone's model both implement.
 4. **The phone shows pages.** A page layer inside the pane view, as approved. File and content pages load through a page
    channel, URL pages directly, loopback pages through a localhost-only forward.

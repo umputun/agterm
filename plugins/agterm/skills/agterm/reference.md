@@ -3066,7 +3066,7 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   five minutes later and restricted to running `agtermctl phone redeem`, which records the phone's
   `ecdsa-sha2-nistp256` key as a commented request until the confirmation makes it one entry: a shell
   with a terminal under this account, forwarding only to this host's loopback ports (for pages on its
-  `localhost`) and reverse listens on its loopback unless sshd sets `GatewayPorts yes`, no agent or X11 forwarding. A
+  `localhost`) and TCP reverse listens on its loopback unless sshd sets `GatewayPorts yes`, no agent or X11 forwarding. A
   phone paired by an older agterm updates its own line the first time it needs a forward, after which an older agterm
   build there neither lists nor removes it. The code works once; Ctrl-C removes it. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than

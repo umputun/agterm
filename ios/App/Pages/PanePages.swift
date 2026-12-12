@@ -32,13 +32,12 @@ final class PhonePage: Identifiable {
     }
 }
 
-/// PageHost is what pages need from the host link: page channels, loopback forwards, and the key upgrade and redial a
-/// forward the host refuses needs.
+/// PageHost is what pages need from the host link: page channels, loopback forwards, and the key upgrade a forward the
+/// host refuses needs.
 struct PageHost {
     var channel: @MainActor (_ argv: [String]) -> PageServeTransport
     var forward: @MainActor (_ page: ForwardedPage, _ onRefused: @escaping @Sendable () -> Void) -> PhoneForward?
     var upgradeKey: @MainActor () async -> HostLink.KeyUpgrade
-    var reconnect: @MainActor () -> Void
 }
 
 /// PageEnvironment is what the page model needs from the pane and its host link.
@@ -162,16 +161,14 @@ final class PanePages {
         refreshFocus()
     }
 
-    // a forward the host's policy refuses upgrades the phone key once; only a changed key redials, since sshd reads key
-    // options at authentication, and any other answer leaves the refusal standing
+    // a forward the host's policy refuses upgrades the phone key once; any answer but changed leaves the refusal standing
     private func refused(_ id: UUID) {
         guard let page = pages.first(where: { $0.id == id }), page.forward != nil, !page.upgrading, let link = env.link else { return }
         page.upgrading = true
         let forward = page.forward
         Task {
             let upgrade = await link.upgradeKey()
-            guard page.forward === forward, pages.contains(where: { $0 === page }) else { return }
-            if upgrade == .changed { return link.reconnect() }
+            guard upgrade != .changed, page.forward === forward, pages.contains(where: { $0 === page }) else { return }
             update(page.id) { $0.pinFailure("the host does not let this phone forward to the page") }
         }
     }
