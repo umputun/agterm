@@ -738,24 +738,11 @@ struct WindowContentView: View {
             }
 
             if shows(.newSession) {
-                Menu {
-                    Button("New Session") { actions.newSession() }
-                    Button("Open Directory…") { actions.openDirectory() }
-                        .disabled(store.isRemoteWindow)
-                } label: {
-                    Image(systemName: InterfaceElement.newSession.symbolName!)
-                        .frame(width: 24, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.borderlessButton)
-                // a borderless Menu ignores foregroundStyle on its glyph but follows the accent tint.
-                .tint(chromeText)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(store.serverActionsBlocked)
-                .toolTip(helpHint("New Session", .newSession), isShown: tipsShown)
-                .accessibilityLabel("Add session")
-                .accessibilityIdentifier("add-session")
+                FooterAddSessionButton(tint: NSColor(chromeText), openDirectoryEnabled: !store.isRemoteWindow,
+                                       newSession: { actions.newSession() }, openDirectory: { actions.openDirectory() })
+                    .frame(width: 24, height: 22)
+                    .disabled(store.serverActionsBlocked)
+                    .toolTip(helpHint("New Session", .newSession), isShown: tipsShown)
             }
 
             Spacer()

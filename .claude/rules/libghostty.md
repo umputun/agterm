@@ -68,7 +68,6 @@ paths:
   `GhosttyConfigText` owns ghostty's quote, empty-reset and last-valid-wins rules for those keys.
   Selected rows use selection background/foreground, black/white luminance text over a background with no
   foreground, and the theme foreground for both when neither is set.
-  Tint borderless New Session through `.tint`; its label ignores foreground style.
 - Pass `theme = light:X,dark:Y` raw. The pinned libghostty supports conditional themes, but
   `set_color_scheme` does not re-resolve the theme: it changes conditional state and emits an
   unhandled soft reload. agterm must set app and surface schemes, then call `update_config`.
