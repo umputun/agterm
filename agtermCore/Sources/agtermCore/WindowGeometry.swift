@@ -94,6 +94,17 @@ public enum WindowGeometry {
         return Rect(origin: origin, size: size)
     }
 
+    // with separate Spaces the window server can move a menu near a display below away from its hit
+    // targets; 35 pt kept the menu's transparent margin overlap at 40 pt and the menu in place (FB25948231).
+    private static let popUpMenuBottomClearance: Double = 35
+
+    /// popUpMenuTop returns the menu's top edge in y-up screen coordinates.
+    public static func popUpMenuTop(anchorMinY: Double, anchorMaxY: Double, menuHeight: Double, screenMinY: Double) -> Double {
+        let lowest = screenMinY + popUpMenuBottomClearance
+        if anchorMinY - menuHeight >= lowest { return anchorMinY }
+        return Swift.max(anchorMaxY, lowest) + menuHeight
+    }
+
     /// Clamps `value` into `[lo, hi]`. If `lo > hi` (a degenerate range) the upper bound wins.
     private static func clamp(_ value: Double, _ lo: Double, _ hi: Double) -> Double {
         Swift.min(Swift.max(value, lo), hi)

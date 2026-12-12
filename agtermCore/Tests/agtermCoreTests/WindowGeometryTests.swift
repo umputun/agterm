@@ -32,4 +32,16 @@ struct WindowGeometryTests {
 
         expectRect(result, 100, 1080 - 600, 800, 600)
     }
+
+    @Test(arguments: [
+        (anchorMinY: 600.0, anchorMaxY: 622.0, screenMinY: 0.0, expected: 600.0),
+        (anchorMinY: 986.0, anchorMaxY: 1008.0, screenMinY: 982.0, expected: 1017.0 + 44),
+        (anchorMinY: 1030.0, anchorMaxY: 1052.0, screenMinY: 982.0, expected: 1052.0 + 44),
+    ])
+    func popUpMenuTopKeepsTheMenuClearOfTheScreenBottom(
+        anchorMinY: Double, anchorMaxY: Double, screenMinY: Double, expected: Double
+    ) {
+        #expect(WindowGeometry.popUpMenuTop(anchorMinY: anchorMinY, anchorMaxY: anchorMaxY, menuHeight: 44,
+                                            screenMinY: screenMinY) == expected)
+    }
 }
