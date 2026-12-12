@@ -542,9 +542,8 @@ html, body { overflow: hidden; }
     const tall = target.closest && target.closest('.slot.tall');
     return !!(tall && dy && roomIn(tall));
   };
-  const scrollAt = (x, y, dx, dy) => {
-    const r = frame.getBoundingClientRect();
-    let el = dom.elementFromPoint(doc, x - r.left, y - r.top);
+  const scrollAt = (start, dx, dy) => {
+    let el = start;
     while (el && (isRoot(el) || !scrolled(el, dx, dy))) el = dom.parentElement(el);
     const x0 = win.scrollX, y0 = win.scrollY;
     if (!el) win.scrollBy({left: dx, top: dy, behavior: 'instant'});
@@ -557,7 +556,7 @@ html, body { overflow: hidden; }
     if (!doc || ownScroll(ev.target, ev.deltaY)) return;
     ev.preventDefault();
     const unit = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? frame.clientHeight : 1;
-    scrollAt(ev.clientX, ev.clientY, ev.deltaX * unit, ev.deltaY * unit);
+    scrollAt(under(ev), ev.deltaX * unit, ev.deltaY * unit);
   }, {passive: false});
   // the capture layer covers the frame, so a finger never reaches the page's own scrolling
   let swipe = null;
@@ -566,7 +565,8 @@ html, body { overflow: hidden; }
   view.addEventListener('touchstart', (ev) => {
     swiped = false;
     const t = ev.touches[0];
-    swipe = ev.touches.length === 1 && doc ? {x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY} : null;
+    // the element under the start point stays the swipe's own, as native scrolling latches to where it began
+    swipe = ev.touches.length === 1 && doc ? {x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY, el: under(t)} : null;
   }, {passive: true});
   view.addEventListener('touchmove', (ev) => {
     if (!swipe || ev.touches.length !== 1) return;
@@ -583,10 +583,10 @@ html, body { overflow: hidden; }
     ev.preventDefault();
     swipe.lastX = t.clientX;
     swipe.lastY = t.clientY;
-    if (swipe.vertical) { scrollAt(swipe.x, swipe.y, 0, dy); return; }
-    if (scrollAt(swipe.x, swipe.y, dx, 0) || !first) return;
+    if (swipe.vertical) { scrollAt(swipe.el, 0, dy); return; }
+    if (scrollAt(swipe.el, dx, 0) || !first) return;
     swipe.vertical = true;
-    scrollAt(swipe.x, swipe.y, 0, dy);
+    scrollAt(swipe.el, 0, dy);
   }, {passive: false});
   view.addEventListener('touchcancel', () => { swipe = null; swiped = false; });
   // a moved touch may end without a click, so the flag can outlive the swipe; a keyboard click (detail 0) is never its own

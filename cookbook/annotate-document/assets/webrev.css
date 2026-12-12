@@ -312,7 +312,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   html { scroll-padding-top: 56px; }
   [data-style="terminal"] { scroll-padding-bottom: 52px; }
   :root :is(textarea, input) { font-size: 16px; }
-  header, [data-style="terminal"] header { height: 52px; gap: 2px; padding: 0 4px; }
+  /* seven buttons need about 332px, so a 320px screen scrolls the header to reach Submit */
+  header, [data-style="terminal"] header { height: 52px; gap: 2px; padding: 0 4px; overflow-x: auto; }
   [data-style="terminal"] header { height: 44px; }
   [data-style="terminal"] body { padding-bottom: 44px; }
   [data-style="terminal"] #sheet { min-height: calc(100vh - 44px); }
