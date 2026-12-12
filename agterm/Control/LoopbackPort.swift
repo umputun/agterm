@@ -26,7 +26,7 @@ enum LoopbackPort {
     }
 
     nonisolated static func withLoopback(family: Int32, port: Int,
-                                                 _ body: (UnsafePointer<sockaddr>, socklen_t) -> Bool) -> Bool {
+                                         _ body: (UnsafePointer<sockaddr>, socklen_t) -> Bool) -> Bool {
         if family == AF_INET6 {
             var address = sockaddr_in6()
             address.sin6_family = sa_family_t(AF_INET6)

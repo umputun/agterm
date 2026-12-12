@@ -314,15 +314,15 @@ behavior with no version check.
 
 ### Task 6: Docs, backlog and the full gate
 
-- [ ] `site/docs.html` (the remote sessions bullet near line 970 and the phone pane bullets near line 1208: pages show on
+- [x] `site/docs.html` (the remote sessions bullet near line 970 and the phone pane bullets near line 1208: pages show on
       the phone, files pages take no files there (before iOS 18.4 a page's own `showPicker()` or a file input in a closed
       shadow root can still open the system picker), `browser.clear` clears the host's store only, every host a phone pairs with needs the update); `site/commands.html` for `ControlRemoteOverlayNode.device`; agterm-server's refusal texts
       "no connected Mac" and "the connected Mac cannot show this page" (`ServerActions+Overlay.swift:61-64`) reworded for a
       phone leading
-- [ ] `.claude/rules/control-api.md` (the `asks.only` bullet near line 2639 and the page presenter rules), `ARCHITECTURE.md`
+- [x] `.claude/rules/control-api.md` (the `asks.only` bullet near line 2639 and the page presenter rules), `ARCHITECTURE.md`
       iPhone app section, `plugins/agterm/skills/agterm/` where it says pages stay on the Mac
-- [ ] remove `docs/backlog/iphone-cannot-show-pages.md` through the backlog skill
-- [ ] full gate: `make test`, `make test-app`, `make lint`, `make test-ios`; `git checkout -- agtermCore/Package.resolved`
+- [x] remove `docs/backlog/iphone-cannot-show-pages.md` through the backlog skill
+- [x] full gate: `make test`, `make test-app`, `make lint`, `make test-ios`; `git checkout -- agtermCore/Package.resolved`
       after hosted runs
 - [ ] move this plan to `docs/plans/completed/`
 

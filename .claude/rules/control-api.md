@@ -2647,10 +2647,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   work (Open work, below). `onOwnerLost` returns only that owner's work. A viewer leading any of the session's panes forwards
   clicks and status seen/keystroke frames like the holder (`sendToOrigin`, `client.claimsLead`), only to an
   origin taking `lead.report`. A viewer or origin without the kind keeps the holder-only rule.
-- A viewer whose hello lists `asks.only` (the iPhone app) takes asks and status sounds only (`RemoteWork`):
-  overlay, pick and page work passes it over. A Mac origin keeps that work, its own pane being the one the
-  viewer covered; a headless origin gives it to the next claimant able to take it, or holds it while none can.
-  `remoteRecipient` decides new work and `leadRecipient` open work.
+- A viewer whose hello lists `asks.only` (the iPhone app) takes no overlay or pick (`RemoteWork`); it takes asks and
+  the pages its page kinds show. A status sound may still route to it, and `send` drops it, its hello listing no
+  `sound`. Overlay and pick work passes it over: a Mac origin keeps that work,
+  its own pane being the one the viewer covered; a headless origin gives it to the next claimant able to take it, or
+  holds it while none can. `remoteRecipient` decides new work and `leadRecipient` open work.
+- The phone reaches a `.forwarded` page through a loopback port of its own joined to `direct-tcpip` channels on its
+  ssh connection (`PhoneForward`), never `ssh -L`. A forward the host refuses as administratively prohibited runs the
+  hidden `agtermctl phone upgrade --key`, which gives a managed `restrict,pty` line `AuthorizedPhones.options`; only
+  `changed` redials, while `current` or a failure pins the page's failure. An `--accept-files` page takes no files there.
 - A viewer's hello `device` names what it runs on; the origin publishes each pane leader's device in a
   `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from iPhone"
   title and the tree's `surfaces[].device`.
@@ -2700,7 +2705,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `overlay.result` reports how it ended. `overlay.resize` reaches only the stream the job was handed to and
   answers `the viewer showing this overlay is gone` without it. Both are best effort: what the viewer applied
   is not read back. `overlay.text` and `overlay.copy` refuse with `overlay is shown on another Mac`. Read the
-  reservation back as `remoteOverlays` (`pane`, `sizePercent`, `pageID` for a page) on the origin's session node.
+  reservation back as `remoteOverlays` (`pane`, `sizePercent`, `pageID` for a page, `device` for a phone) on the origin's session node.
 - A new PAGE follows the same placement rule and the same presenter, gated on the page kinds in its hello; an
   older presenter keeps the refusal `OverlayHtmlError.presenter`, and a loopback `--url` bound for a presenter not
   listing `PresentationHub.pageForwardKind` is refused (`remoteLoopback`), since it names a server on the origin, as is an open request over one presentation frame

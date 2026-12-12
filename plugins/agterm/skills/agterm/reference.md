@@ -199,9 +199,9 @@ Mac, a page root attached from another Mac included; `mirrors`, those without th
 `presenter: true` when one holds it; omitted when none does; an older origin omits `viewers`),
 `followsCompanions` (on an attached top-level row: true while it holds its origin's companion list and attaches
 new companions under itself; omitted for an origin too old to send one and while the stream is down),
-`remoteOverlays` (on an origin session: the overlay slots a presenting Mac holds, each `{pane?,
-sizePercent?, pageID?}`, `pageID` for a page, while the session itself stays uncovered here; omitted when
-none is held),
+`remoteOverlays` (on an origin session: its reserved overlay slots, held by a presenting Mac or a phone or waiting for one, each `{pane?,
+sizePercent?, pageID?, device?}`, `pageID` for a page, `device` (`iphone`) when a phone holds it, while the session itself stays uncovered here; omitted when
+there are no reservations),
 `hasSplit` (whether a second pane exists at all, shown or hidden with ⌘D; omitted when there is none —
 read THIS to decide whether a session has a split, because a hidden split reports `split: false` while
 its pane stays alive, and it is present exactly when `splitRatio`/`splitFocused` can be),
@@ -321,7 +321,7 @@ of a session attached from another host, that host's id for the pane: its daemon
 id lowercased without hyphens; omitted otherwise, a server window's `paneID` already being the server's. `pendingMessages` counts the messages waiting in the
 pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
 next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
-takes its next ask without it. `lead` is `leader`, `follower`
+takes its next ask, its next page and, on the main pane, the next session-wide page without it. `lead` is `leader`, `follower`
 or `unowned`: whether this Mac's window size is the one the pane's program sees. A pane that does not
 lead is covered. Absent until the pane's terminal reports one (see Remote sessions).
 `attachEnded` is `true` while a remote pane shows the "SESSION on HOST ended" panel, omitted otherwise.
@@ -2826,7 +2826,9 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   session-wide work, reports `follower` there; otherwise it stays local. An open ask, pick or page follows the
   lead: it moves to the Mac now leading its pane, where a dialog waits until it can be shown, or back to the origin
   when the origin leads, once the origin can show it; a refused page stays put until the lead moves again. A move
-  resets unsent text and a pick query and reloads a page. Its close, resize and answer go to wherever it is. A program overlay stays on the Mac it went to.
+  resets unsent text and a pick query and reloads a page. Its close, resize and answer go to wherever it is. A program overlay stays on the Mac it went to. An iPhone leading
+  the pane takes asks and pages the same way, session-wide pages only while it leads the main pane, and never a pick or
+  program overlay; a move reloads its page.
   When that Mac goes away, its work moves to the Mac that would take new work, or back to the origin; a page
   keeps its result open, and one whose connection drops after loading is shown once more. The caller on the origin gets the
   answer or the exit status as usual. A Mac leading one of the session's panes also forwards link clicks and
@@ -3062,8 +3064,11 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
   adds the code as text for a phone without a camera. The code carries a throwaway ssh key, installed until it expires
   five minutes later and restricted to running `agtermctl phone redeem`, which records the phone's
-  `ecdsa-sha2-nistp256` key as a commented request until the confirmation makes it one `restrict,pty` entry: a shell
-  with a terminal under this account, no port, agent or X11 forwarding. It works once; Ctrl-C removes it. No code is
+  `ecdsa-sha2-nistp256` key as a commented request until the confirmation makes it one entry: a shell
+  with a terminal under this account, forwarding only to this host's loopback ports (for pages on its
+  `localhost`) and reverse listens on its loopback unless sshd sets `GatewayPorts yes`, no agent or X11 forwarding. A
+  phone paired by an older agterm updates its own line the first time it needs a forward, after which an older agterm
+  build there neither lists nor removes it. The code works once; Ctrl-C removes it. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
   OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor

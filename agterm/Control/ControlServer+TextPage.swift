@@ -108,7 +108,8 @@ extension ControlServer {
     /// runTextPageAction runs `action` on the text page this Mac shows in `pane`'s slot of session `id`.
     func runTextPageAction(_ action: TextPageAction, in store: AppStore, sessionID id: UUID,
                            pane: OverlayPane?) async -> ControlResponse {
-        await TextPageActions.run(action, slot: store.htmlOverlay(id, pane: pane), remote: store.pageBelongsRemote(id, pane: pane),
-                                  sessionID: id, sink: store) { HtmlOverlayRegistry.shared.existing($0)?.textPage }
+        let actions = TextPageActions(slot: store.htmlOverlay(id, pane: pane), remote: store.pageBelongsRemote(id, pane: pane),
+                                      sessionID: id, sink: store) { HtmlOverlayRegistry.shared.existing($0)?.textPage }
+        return await actions.run(action)
     }
 }
