@@ -351,6 +351,7 @@ const refuseSubmit = (open) => {
 // the rendered page disables Submit until its saved notes and cards are in, or an early press would submit without them
 const submit = () => {
   if (submitBtn.disabled) return;
+  disarmCancel();
   if (editing) editing.commit();
   const open = blocking();
   if (open.length) { refuseSubmit(open); return; }
