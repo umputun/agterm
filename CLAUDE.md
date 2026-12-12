@@ -132,6 +132,8 @@ C-boundary concurrency before changing the bridge.
   narrowed to what changed; a change touching `ios/` or `agtermCore` also passes `make test-ios`.
 - XCUITests take the user's keyboard and focus, so they are not in the gate.
   Run only the ones covering what the change touches (`-only-testing:<Target>/<Class>/<test>`), and only after asking.
+- An `-only-testing` filter naming a Swift Testing function needs its parentheses (`.../PaneSessionTests/name()`).
+  Without them that test is silently not run and the run passes on whatever else matched, so a mutation check misleads.
 - An intermittent CI failure is looked up in `docs/ci-flakes.md` by test name or log text before it is
   investigated, and gets an entry there once it is understood.
 - The app build's Bundle helper executables phase runs `swift build` on `agtermCore/.build`, so any SwiftPM
