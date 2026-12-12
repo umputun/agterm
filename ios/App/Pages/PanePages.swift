@@ -1,0 +1,429 @@
+import agtermCore
+import Foundation
+import Observation
+import os
+
+/// PhonePage is one page an origin handed the phone: the model value its web view reports into, the replica record
+/// the origin is answered from, and the channel it fetches through.
+@MainActor
+@Observable
+final class PhonePage: Identifiable {
+    let id: UUID
+    /// pane is true for a page of the shown pane, false for one of the whole session.
+    let pane: Bool
+    /// order is when the page opened among the pane's pages: a newer page draws above an older one.
+    let order: Int
+    fileprivate(set) var overlay: HtmlOverlay
+    fileprivate(set) var hidden = false
+    @ObservationIgnored fileprivate var record: ReplicaPage
+    fileprivate(set) var view: HtmlOverlayPage?
+    @ObservationIgnored fileprivate var channel: PageServeClient?
+    @ObservationIgnored fileprivate var forward: PhoneForward?
+    /// upgrading is a key upgrade already asked for, so the refusals of a page's other connections ask nothing more.
+    @ObservationIgnored fileprivate var upgrading = false
+    @ObservationIgnored fileprivate(set) var backgroundColor: String?
+
+    fileprivate init(overlay: HtmlOverlay, pane: Bool, order: Int, record: ReplicaPage) {
+        id = overlay.id
+        self.overlay = overlay
+        self.pane = pane
+        self.order = order
+        self.record = record
+    }
+}
+
+/// PageHost is what pages need from the host link: page channels, loopback forwards, and the key upgrade a forward the
+/// host refuses needs.
+struct PageHost {
+    var channel: @MainActor (_ argv: [String]) -> PageServeTransport
+    var forward: @MainActor (_ page: ForwardedPage, _ onRefused: @escaping @Sendable () -> Void) -> PhoneForward?
+    var upgradeKey: @MainActor () async -> HostLink.KeyUpgrade
+}
+
+/// PageEnvironment is what the page model needs from the pane and its host link.
+struct PageEnvironment {
+    /// address is the host the page-serve command runs against.
+    var address: String
+    /// link serves the pages' channels and forwards; nil refuses a page that needs either.
+    var link: PageHost?
+    /// answer sends one frame on the presentation stream.
+    var answer: @MainActor (PresentationFrame.Body) -> Void
+    /// interactive is whether the phone leads the shown pane with nothing over it, the only time a page takes input.
+    var interactive: @MainActor () -> Bool
+    /// covered reports a change in what covers the terminal, so its input gate is checked again.
+    var covered: @MainActor () -> Void
+    var build: @MainActor (_ overlay: HtmlOverlay, _ sink: any HtmlPageSink, _ backgroundColor: String?,
+                           _ replica: HtmlReplicaLink?) -> HtmlOverlayPage
+}
+
+/// PanePages holds the pages an origin handed the phone for the shown pane and for the whole session, and answers the
+/// origin for them as the Mac's viewer does: every page state stamped with its offer and the last request applied, one
+/// result per text action, and a close told apart from a lost channel. Taking the pages down for a leave tells nothing.
+@MainActor
+@Observable
+final class PanePages {
+    private static let logger = Logger(subsystem: "com.umputun.agterm.ios", category: "pages")
+
+    private(set) var pages: [PhonePage] = []
+    @ObservationIgnored private let env: PageEnvironment
+    @ObservationIgnored private let session: UUID
+    @ObservationIgnored private var opened = 0
+    @ObservationIgnored private var pendingStates: Set<UUID> = []
+    @ObservationIgnored private var flushScheduled = false
+    @ObservationIgnored private var pendingApply: Set<UUID> = []
+    @ObservationIgnored private var applyScheduled = false
+
+    init(session: UUID, environment: PageEnvironment) {
+        self.session = session
+        env = environment
+    }
+
+    /// covering is the topmost page shown over the terminal, nil when none is.
+    var covering: PhonePage? { pages.filter { !$0.hidden }.max { $0.order < $1.order } }
+
+    /// shown is every page in drawing order, the newest last.
+    var shown: [PhonePage] { pages.sorted { $0.order < $1.order } }
+
+    /// request shows a page the origin handed over for `shownPane` or the whole session; nil when shown, otherwise the
+    /// refusal reason.
+    func request(_ page: PresentationPage, shownPane: UUID) -> String? {
+        let pane: Bool
+        switch page.pane {
+        case nil: pane = false
+        case .identity(let identity) where identity == shownPane: pane = true
+        default: return PaneOverlayError.paneNotVisible
+        }
+        guard let origin = UUID(uuidString: page.page) else { return "invalid page id" }
+        if case .url(let address) = page.source, HtmlSource.isLocalhostName(address) { return "a localhost name needs a forward" }
+        guard !pages.contains(where: { $0.pane == pane }) else {
+            return HtmlOverlayOpenFailure.alreadyOpen.message(pane: pane ? .left : nil)
+        }
+        var forward: PhoneForward?
+        let id = UUID()
+        if case .forwarded(let address) = page.source {
+            guard let forwarded = ForwardedPage(address) else { return "invalid url" }
+            let refused: @Sendable () -> Void = { Task { @MainActor [weak self] in self?.refused(id) } }
+            guard let made = env.link?.forward(forwarded, refused) else { return "no free local port for the page's forward" }
+            forward = made
+        }
+        guard let source = forward.flatMap({ $0.url }).map(HtmlSource.url) ?? AppStore.replicaSource(page.source) else {
+            return "invalid url"
+        }
+        let overlay = AppStore.seeded(HtmlOverlay(source: source, navigation: page.navigation, javascript: page.javascript,
+                                                  acceptFiles: page.acceptFiles == true, chromeless: page.chromeless,
+                                                  persistent: page.persistent, browse: page.browse, id: id, replicaOf: origin,
+                                                  textLog: page.textLog, markdownLinks: page.markdownLinks),
+                                      page.textSeed)
+        var argv: [String]?
+        if page.source.usesChannel {
+            guard env.link != nil, let command = try? RemoteSession.pageServeCommand(host: env.address, token: page.token) else {
+                return "the origin cannot be reached for this page"
+            }
+            argv = command
+        }
+        opened += 1
+        let shown = PhonePage(overlay: overlay, pane: pane, order: opened,
+                              record: ReplicaPage(session: session, origin: origin, offer: page.offer))
+        shown.backgroundColor = page.backgroundColor
+        pages.append(shown)
+        if let forward {
+            shown.forward = forward
+            Task { await open(forward, for: shown) }
+        } else {
+            start(shown, argv: argv)
+        }
+        // a URL page's first state commits the origin's move here, before anything loads
+        changed(shown.id)
+        layerChanged()
+        return nil
+    }
+
+    private func start(_ page: PhonePage, argv: [String]?) {
+        let channel = argv.map { _ in PageServeClient() }
+        page.channel = channel
+        page.view = env.build(page.overlay, self, page.backgroundColor, channel.map { HtmlReplicaLink.over($0) })
+        if let channel, let argv, let link = env.link {
+            let id = page.id
+            channel.onClose = { [weak self] in self?.lose(id) }
+            channel.start(link.channel(argv))
+        }
+    }
+
+    // the web view is built only once the listener is up, so its first load reaches the host
+    private func open(_ forward: PhoneForward, for page: PhonePage) async {
+        do {
+            try await forward.start()
+        } catch {
+            return update(page.id) { $0.pinFailure("the page's local port could not be opened") }
+        }
+        guard page.forward === forward, pages.contains(where: { $0 === page }) else { return forward.stop() }
+        start(page, argv: nil)
+        refreshFocus()
+    }
+
+    // a forward the host's policy refuses upgrades the phone key once; any answer but changed leaves the refusal standing
+    private func refused(_ id: UUID) {
+        guard let page = pages.first(where: { $0.id == id }), page.forward != nil, !page.upgrading, let link = env.link else { return }
+        page.upgrading = true
+        let forward = page.forward
+        Task {
+            let upgrade = await link.upgradeKey()
+            guard upgrade != .changed, page.forward === forward, pages.contains(where: { $0 === page }) else { return }
+            update(page.id) { $0.pinFailure("the host does not let this phone forward to the page") }
+        }
+    }
+
+    /// closeFromOrigin takes down the page the origin closed and reports it gone, as lost when the origin withdrew it
+    /// after a lost channel.
+    func closeFromOrigin(_ change: PresentationPageChange) {
+        guard let page = page(origin: change.page) else { return }
+        if change.reason == PresentationPageChange.channelLost { page.record.channelLost = true }
+        remove(page)
+    }
+
+    func close(_ page: PhonePage) {
+        guard env.interactive(), pages.contains(where: { $0 === page }) else { return }
+        remove(page)
+    }
+
+    func setHidden(_ page: PhonePage, _ hidden: Bool) {
+        guard env.interactive(), page.hidden != hidden else { return }
+        page.hidden = hidden
+        changed(page.id)
+        layerChanged()
+    }
+
+    /// hideAll hides every shown page, so the terminal is what shows.
+    func hideAll() {
+        guard env.interactive() else { return }
+        let shown = pages.filter { !$0.hidden }
+        guard !shown.isEmpty else { return }
+        for page in shown {
+            page.hidden = true
+            changed(page.id)
+        }
+        layerChanged()
+    }
+
+    func navigate(_ page: PhonePage, _ navigation: HtmlNavigation) {
+        guard env.interactive() else { return }
+        if let refusal = page.view?.navigate(navigation) { Self.logger.notice("page navigation refused: \(refusal, privacy: .public)") }
+    }
+
+    func reload(_ page: PhonePage) {
+        guard env.interactive() else { return }
+        _ = reload(page, target: .current)
+    }
+
+    /// takeDown removes every page and tells the origin nothing: the stream is gone or going, and the origin's owner
+    /// loss places them again.
+    func takeDown() {
+        let all = pages
+        pages = []
+        for page in all { release(page) }
+        if !all.isEmpty { layerChanged() }
+    }
+
+    /// command runs one origin request on the page it names, then reports the page's state under that request's number;
+    /// a text action is answered with its own result.
+    func command(_ command: PresentationPageCommand) {
+        guard let page = page(origin: command.page) else {
+            if command.action.answersWithResult { answerRefusal(command, error: "page not shown") }
+            return
+        }
+        if command.action.answersWithResult { return queueText(command, on: page) }
+        var refusal: String?
+        switch command.action {
+        case .hide, .show:
+            let hidden = command.action == .hide
+            if page.hidden != hidden {
+                page.hidden = hidden
+                layerChanged()
+            }
+        case .reloadOriginal: refusal = reload(page, target: .original)
+        case .reloadCurrent: refusal = reload(page, target: .current)
+        case .back: refusal = page.view?.navigate(.back)
+        case .forward: refusal = page.view?.navigate(.forward)
+        case .browser: refusal = page.view?.navigate(.browser)
+        case .resize, .follow, .search, .wrap, .expand, .changes, .files: break
+        }
+        if let refusal { Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(refusal, privacy: .public)") }
+        page.record.noteApplied(command.seq)
+        changed(page.id)
+    }
+
+    /// interactiveChanged takes whether pages may take input now; one that regains it runs the close it asked for meanwhile.
+    func interactiveChanged(_ interactive: Bool) {
+        if interactive { for page in pages { page.view?.retryClose(in: self) } }
+        refreshFocus()
+    }
+
+    private func layerChanged() {
+        refreshFocus()
+        env.covered()
+    }
+
+    // only the top page taking input counts as seen: a card over it hides it, and a hidden page asks nothing
+    private func refreshFocus() {
+        let top = covering, interactive = env.interactive()
+        for page in pages {
+            let seen = page === top && interactive
+            page.view?.setOnScreen(seen)
+            if !seen { page.view?.webView.endEditing(true) }
+        }
+    }
+
+    private func queueText(_ command: PresentationPageCommand, on page: PhonePage) {
+        let id = page.id, session = session
+        page.record.queueText(command, perform: { [weak self] action in
+            guard let self, let current = pages.first(where: { $0.id == id }) else { return nil }
+            let actions = TextPageActions(slot: .success(current.overlay), remote: false, sessionID: session,
+                                          sink: self) { pageID in self.pages.first { $0.id == pageID }?.view?.textPage }
+            let response = await actions.run(action)
+            guard let after = pages.first(where: { $0.id == id }) else { return nil }
+            return (response, AppStore.textState(after.overlay))
+        }, answer: { [weak self] result in
+            if !result.ok { Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(result.error ?? "", privacy: .public)") }
+            self?.env.answer(.pageResult(result))
+        })
+    }
+
+    private func answerRefusal(_ command: PresentationPageCommand, error: String) {
+        Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(error, privacy: .public)")
+        env.answer(.pageResult(ReplicaPage.refusal(command, error: error)))
+    }
+
+    private func reload(_ page: PhonePage, target: HtmlReloadTarget) -> String? {
+        if let failure = page.overlay.requestReload(target) { return failure.message }
+        page.view?.apply(page.overlay)
+        changed(page.id)
+        return nil
+    }
+
+    private func lose(_ id: UUID) {
+        guard let page = pages.first(where: { $0.id == id }) else { return }
+        page.record.channelLost = true
+        remove(page)
+    }
+
+    private func remove(_ page: PhonePage) {
+        pages.removeAll { $0 === page }
+        release(page)
+        env.answer(.pageClosed(page.record.closed))
+        layerChanged()
+    }
+
+    private func release(_ page: PhonePage) {
+        pendingStates.remove(page.id)
+        page.channel?.onClose = nil
+        page.channel?.close("page closed")
+        page.forward?.stop()
+        page.forward = nil
+        page.view?.close()
+        page.view = nil
+    }
+
+    private func page(origin: String) -> PhonePage? {
+        guard let origin = UUID(uuidString: origin) else { return nil }
+        return pages.first { $0.record.origin == origin }
+    }
+
+    /// changed queues a state report for page `id`; reports go once per main-queue turn, the latest state only.
+    private func changed(_ id: UUID) {
+        pendingStates.insert(id)
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.flush() } }
+    }
+
+    private func flush() {
+        flushScheduled = false
+        let ids = pendingStates
+        pendingStates.removeAll()
+        for page in pages where ids.contains(page.id) {
+            let overlay = page.overlay
+            guard let origin = overlay.replicaOf else { continue }
+            let state = PresentationPageState(page: origin.uuidString, title: overlay.current?.title, address: overlay.current?.page,
+                                              load: overlay.loadState, error: overlay.loadError,
+                                              canGoBack: overlay.current?.canGoBack ?? false,
+                                              canGoForward: overlay.current?.canGoForward ?? false,
+                                              hidden: page.hidden, appliedSeq: page.record.appliedSeq,
+                                              text: AppStore.textState(overlay))
+            env.answer(.pageState(page.record.stamped(state)))
+        }
+    }
+
+    /// update changes page `id`'s model value, hands it to the web view on the next turn, as the Mac's view update does,
+    /// and reports it to the origin.
+    private func update(_ id: UUID, _ change: (inout HtmlOverlay) -> Void) {
+        guard let page = pages.first(where: { $0.id == id }) else { return }
+        var overlay = page.overlay
+        change(&overlay)
+        guard overlay != page.overlay else { return }
+        page.overlay = overlay
+        changed(id)
+        pendingApply.insert(id)
+        guard !applyScheduled else { return }
+        applyScheduled = true
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.applyPending() } }
+    }
+
+    private func applyPending() {
+        applyScheduled = false
+        let ids = pendingApply
+        pendingApply.removeAll()
+        for page in pages where ids.contains(page.id) { page.view?.apply(page.overlay) }
+    }
+}
+
+extension PanePages: HtmlPageSink {
+    func pageShown(_ id: UUID) -> Bool { pages.contains { $0.id == id } }
+
+    func closePageOnRequest(_ id: UUID) -> Bool {
+        guard env.interactive(), let page = pages.first(where: { $0.id == id }) else { return false }
+        remove(page)
+        return true
+    }
+
+    func setHtmlLoadState(_ id: UUID, state: HtmlLoadState, error: String?) {
+        update(id) { $0.recordLoad(state: state, error: error) }
+    }
+
+    func setHtmlPage(_ id: UUID, _ info: HtmlPageInfo?) {
+        update(id) { $0.current = info }
+    }
+
+    @discardableResult func setTextSearch(_ id: UUID, query: String) -> Int? {
+        var revision: Int?
+        update(id) { revision = $0.setTextSearch(query) }
+        return revision
+    }
+
+    func setTextSearchReport(_ id: UUID, revision: Int, query: String, matches: Int, current: Int) {
+        update(id) { $0.recordTextSearch(revision: revision, query: query, matches: matches, current: current) }
+    }
+
+    func setTextChangesReport(_ id: UUID, changes: TextChanges?) {
+        update(id) { $0.recordTextChanges(changes) }
+    }
+
+    func setTextFilesReport(_ id: UUID, files: TextFiles?) {
+        update(id) { $0.recordTextFiles(files) }
+    }
+
+    func setTextWrap(_ id: UUID, wrapped: Bool) {
+        update(id) { _ = $0.setTextWrap(wrapped) }
+    }
+
+    func setTextExpand(_ id: UUID, expanded: Bool) {
+        update(id) { _ = $0.setTextExpand(expanded) }
+    }
+
+    func setTextLogFollowing(_ id: UUID, following: Bool) {
+        update(id) { _ = $0.setTextLogFollowing(following) }
+    }
+
+    func setTextLogReport(_ id: UUID, _ report: TextLogReport) {
+        update(id) { $0.recordTextLog(report) }
+    }
+}

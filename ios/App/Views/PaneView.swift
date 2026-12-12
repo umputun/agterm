@@ -25,45 +25,49 @@ struct PaneView: View {
                     .accessibilityIdentifier("pane-reconnecting")
             }
             ZStack {
-                TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
-                             showKeyboard: { if pane.inputOpen { keyboard = true } },
-                             zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
-                .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
-                if pane.phase == .opening { ProgressView().controlSize(.large) }
+                // the terminal keeps its size under a page, so hiding or showing one never resizes the pty
+                VStack(spacing: 0) {
+                    ZStack {
+                        TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
+                                     showKeyboard: { if pane.inputOpen { keyboard = true } },
+                                     zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
+                        .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
+                        if pane.phase == .opening { ProgressView().controlSize(.large) }
+                    }
+                    KeyRow(screen: pane.screen, keyboard: $keyboard)
+                }
+                .allowsHitTesting(pageBar.covering == nil)
+                .accessibilityHidden(pageBar.covering != nil)
+                VStack(spacing: 0) {
+                    PageLayer(pages: pane.pages, interactive: pane.pageInput) { pane.screen.pageTheme(background: $0) }
+                    pageBar.navigation
+                }
                 if let card { card.padding() }
                 if let ask = pane.ask {
                     AskCard(card: ask, side: askSide) { pane.answer(ask, buttonAt: $0) }.padding()
                 }
             }
-            KeyRow(screen: pane.screen, keyboard: $keyboard)
         }
         .background(Color.black)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text(pane.name).font(.headline)
-                    Text(subtitle).font(.caption2).foregroundStyle(.secondary)
+                if pageBar.covering != nil {
+                    pageBar.title
+                } else {
+                    VStack(spacing: 0) {
+                        Text(pane.name).font(.headline)
+                        Text(subtitle).font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) { pageBar.pageButton }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    compose.start(pane: pane.pane.identity)
-                    if copiedPane == pane.pane.identity { copiedPane = nil }
-                } label: {
-                    Image(systemName: "square.and.pencil")
+                if pageBar.covering != nil {
+                    pageBar.close
+                } else {
+                    composeButton
                 }
-                .accessibilityLabel("Compose")
-                .accessibilityIdentifier("pane-compose")
-                .disabled(!pane.inputOpen)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Close", action: close)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .accessibilityIdentifier("pane-menu")
             }
         }
         .sheet(item: $compose.open) { draft in
@@ -72,14 +76,28 @@ struct PaneView: View {
                 if compose.open?.id == draft.id { compose.open?.text = new.text }
             }), pane: pane)
         }
-        // a card sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
-        .onChange(of: pane.ask != nil || card != nil) { _, covered in if covered { compose.yield() } }
+        // a card or page sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
+        .onChange(of: pane.ask != nil || card != nil || pane.pages.covering != nil) { _, covered in if covered { compose.yield() } }
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
             dismiss()
         }
         .onDisappear { [pane, sessions] in Task { await sessions.closePane(pane) } }
+    }
+
+    private var pageBar: PageBar { PageBar(pages: pane.pages, interactive: pane.pageInput) }
+
+    private var composeButton: some View {
+        Button {
+            compose.start(pane: pane.pane.identity)
+            if copiedPane == pane.pane.identity { copiedPane = nil }
+        } label: {
+            Image(systemName: "square.and.pencil")
+        }
+        .accessibilityLabel("Compose")
+        .accessibilityIdentifier("pane-compose")
+        .disabled(!pane.inputOpen)
     }
 
     private var subtitle: String {

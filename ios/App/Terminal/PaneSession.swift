@@ -37,10 +37,12 @@ struct PaneEnvironment {
     }
     /// presenceCleared waits for the host to answer every `shows(nil)` sent so far.
     var presenceCleared: @MainActor () async -> Void = {}
+    /// pageHost serves handed-over pages' channels and forwards; nil refuses pages that need either.
+    var pageHost: PageHost?
 }
 
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
-/// the screen shows of them. The phone claims the pane only on a host that agreed to send it asks and nothing else.
+/// the screen shows of them. The phone claims the pane only on a host that agreed to send it no overlay or pick.
 @MainActor
 @Observable
 final class PaneSession {
@@ -82,6 +84,9 @@ final class PaneSession {
     private(set) var reachedLive = false
     /// ask is the host's ask shown over the pane; typing waits until it is taken down.
     private(set) var ask: PaneAsk?
+    /// pageInput is whether a page over the pane takes touches and keys: the phone leads the pane and no ask covers it.
+    private(set) var pageInput = false
+    @ObservationIgnored private(set) lazy var pages = PanePages(session: sessionID, environment: pageEnvironment())
 
     @ObservationIgnored private let env: PaneEnvironment
     @ObservationIgnored private var client: RemotePresentationClient?
@@ -343,6 +348,7 @@ final class PaneSession {
         endAttach()
         client?.stop()
         client = nil
+        pages.takeDown()
         ticker?.cancel()
         ticker = nil
         agreed = false
@@ -359,9 +365,39 @@ final class PaneSession {
             connection: { [weak self] in self?.presentation($0) },
             askRequest: { [weak self] in self?.offered($0) ?? false },
             askDismiss: { [weak self] in self?.dismissed($0) },
+            pageRequest: { [weak self] page in
+                guard let self else { return RemotePresentationClient.pagesUnsupported }
+                // a refusal ends the page on the origin: a lead lost meanwhile keeps it without input for the origin's
+                // move, and one offered during a leave is left to the owner loss the stopping stream brings
+                guard agreed else { return "the phone left this pane" }
+                guard !withdrawing, leaving == nil else { return nil }
+                return pages.request(page, shownPane: pane.identity)
+            },
+            pageClose: { [weak self] in self?.pages.closeFromOrigin($0) },
+            pageCommand: { [weak self] in self?.pages.command($0) },
             leads: { [weak self] in self?.leads() ?? [] },
             ended: { [weak self] in self?.sessionEnded() },
             warn: { _ in })
+    }
+
+    private func pageEnvironment() -> PageEnvironment {
+        PageEnvironment(
+            address: host.address, link: env.pageHost,
+            answer: { [weak self] in self?.client?.answer($0) },
+            interactive: { [weak self] in self?.pageInput ?? false },
+            covered: { [weak self] in self?.syncInput() },
+            build: { [screen] overlay, sink, background, replica in
+                HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: background, theme: screen.pageTheme(background: background),
+                                browser: PhoneBrowser(), sharing: PhoneSharing(),
+                                storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica)
+            })
+    }
+
+    private func syncPageInput() {
+        let open = leadsShownPane && ask == nil
+        guard open != pageInput else { return }
+        pageInput = open
+        pages.interactiveChanged(open)
     }
 
     /// update takes a status; a new one is cleared by typing again.
@@ -419,10 +455,10 @@ final class PaneSession {
         if refuse, !ask.sent { client?.answer(.askRejected(ask.ref)) }
     }
 
-    /// typable is the leading attach ready and live on a pane the host knows is shown, with no card over it and no
-    /// leave under way.
+    /// typable is the leading attach ready and live on a pane the host knows is shown, with no card or page over it and
+    /// no leave under way.
     private var typable: Bool {
-        ready && ask == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
+        ready && ask == nil && pages.covering == nil && phase == .live && tracker?.role == .leader && leaving == nil && attach != nil
             && acknowledged == pane.identity
     }
 
@@ -438,6 +474,7 @@ final class PaneSession {
 
     /// syncInput opens typing exactly while the pane is typable.
     private func syncInput() {
+        syncPageInput()
         let open = typable
         guard open != screen.open else { return }
         let count = attachCount
@@ -462,11 +499,13 @@ final class PaneSession {
         case .unsupported:
             agreed = false
             dropAsk(refuse: false)
+            pages.takeDown()
             endAttach()
             phase = .needsUpdate
         default:
             agreed = false
             dropAsk(refuse: false)
+            pages.takeDown()
             syncInput()
         }
     }
@@ -532,6 +571,7 @@ final class PaneSession {
         guard leaving == nil else { return }
         phase = .live
         reachedLive = true
+        syncPageInput()
         awaitingOutput = true
         Task { [weak self, env] in
             await env.sleep(Self.quiet)
@@ -548,6 +588,7 @@ final class PaneSession {
         dropAsk(refuse: true)
         guard leaving == nil else { return }
         phase = .takenBack
+        syncPageInput()
     }
 
     private func output(_ data: Data, _ count: Int) {
@@ -603,6 +644,7 @@ final class PaneSession {
         awaitingOutput = false
         ready = false
         screen.closeInput()
+        syncPageInput()
     }
 
     private func ended(_ end: AttachEnd, _ count: Int) {
@@ -696,6 +738,7 @@ final class PaneSession {
     private func sessionEnded() {
         dropAsk(refuse: false)
         endAttach()
+        pages.takeDown()
         client = nil
         ticker?.cancel()
         phase = .gone

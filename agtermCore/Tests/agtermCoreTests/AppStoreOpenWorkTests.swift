@@ -71,9 +71,9 @@ struct AppStoreOpenWorkTests {
         return viewer
     }
 
-    private func phone(_ session: Session, leads: Bool = true) throws -> Viewer {
+    private func phone(_ session: Session, leads: Bool = true, kinds: [String] = PresentationHub.phoneKinds) throws -> Viewer {
         let sink = Sink()
-        let hello = PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror, device: "iphone")
+        let hello = PresentationHello(version: 1, kinds: kinds, mode: .mirror, device: "iphone")
         let id = try hub.subscribe(session: session.id, hello: hello, sink: sink) { PresentationSnapshot(status: nil, hud: nil) }
         let viewer = Viewer(id: id, gen: sink.frames[0].gen, sink: sink)
         if leads { lead(viewer, [session.paneIdentity]) }
@@ -314,22 +314,148 @@ struct AppStoreOpenWorkTests {
 
     // MARK: - a viewer that takes only asks
 
+    static let firstPhoneKinds = ["status", PresentationHub.statusClearKind, "context", "layout", PresentationHub.askFormKind,
+                                  PresentationHub.askOtherKind, PresentationHub.pendingSnapshotKind, PresentationHub.leadReportKind,
+                                  PresentationHub.offerIdentityKind, PresentationHub.endedKind, PresentationHub.asksOnlyKind]
+
+    private func acceptingPage() throws -> HtmlOverlay {
+        HtmlOverlay(source: .url(try #require(URL(string: "https://example.com/"))), javascript: true, acceptFiles: true)
+    }
+
+    private func lostChannel(_ page: HtmlOverlay, in session: Session, from viewer: Viewer, on host: AppStore) {
+        host.receiveRemotePageFrame(.pageClosed(PresentationPageChange(page: page.id.uuidString, reason: PresentationPageChange.channelLost,
+                                                                       offer: viewer.sink.pages.last?.offer)),
+                                    forSession: session.id, from: viewer.gen)
+    }
+
     @Test(arguments: [true, false])
-    func whileAPhoneLeadsAMacKeepsNewWorkAndHandsItsAskToThePhone(macLedFirst: Bool) throws {
+    func whileAPhoneLeadsAMacKeepsOverlaysAndPicksAndHandsItsAskAndPageToThePhone(macLedFirst: Bool) throws {
         let (_, session) = try session()
         let mac = try viewer(session, leads: macLedFirst, acquire: macLedFirst)
         let phone = try phone(session)
         if !macLedFirst { hub.receive(PresentationFrame(gen: mac.gen, rev: 0, body: .presenterAcquire), from: mac.id) }
-        let pending = ask()
+        let pending = ask(), page = try url()
 
         #expect(openOverlay(in: session, on: store) == .notPresented)
-        #expect(openPage(try url(), in: session) == .local)
         #expect(store.presentPickRemotely(pick(), in: session, window: nil) == nil)
+        #expect(openPage(page, in: session) == .opened)
         #expect(store.presentAskRemotely(pending, in: session, paneIdentity: nil, window: UUID()) == true)
 
-        #expect(session.remoteOverlays.slots.isEmpty)
+        #expect(session.remoteOverlays.slot(nil)?.owner == phone.gen)
+        #expect(phone.sink.pages.map(\.page) == [page.id.uuidString])
+        #expect(mac.sink.pages.isEmpty)
         #expect(phone.sink.asks.map(\.id) == [pending.id])
-        #expect(mac.sink.asks.isEmpty)
         #expect(answer(pending, from: phone, in: session))
+    }
+
+    @Test(arguments: [false, true])
+    func aPageThePhoneCannotShowStaysOnTheMacOrGoesToACapableMacViewer(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let mac = try viewer(session, acquire: true)
+        let phone = try phone(session, kinds: PresentationHub.phoneKinds.filter { $0 != PresentationHub.pageAcceptKind })
+        let page = try acceptingPage()
+
+        #expect(openPage(page, in: session, on: host) == (headless ? .opened : .local))
+
+        #expect(phone.sink.pages.isEmpty)
+        #expect(mac.sink.pages.map(\.page) == (headless ? [page.id.uuidString] : []))
+    }
+
+    @Test func headlessAPageThePhoneCannotShowIsHeldWithNoMacViewer() throws {
+        let (host, session) = try session(headless: true)
+        let phone = try phone(session, kinds: PresentationHub.phoneKinds.filter { $0 != PresentationHub.pageAcceptKind })
+        let page = try acceptingPage()
+
+        #expect(openPage(page, in: session, on: host) == .opened)
+
+        #expect(phone.sink.pages.isEmpty)
+        #expect(session.remoteOverlays.slot(nil)?.owner == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func aPhoneOfTheFirstReleaseIsNeverHandedAPage(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let phone = try phone(session, kinds: Self.firstPhoneKinds)
+
+        #expect(openPage(try url(), in: session, on: host) == (headless ? .opened : .local))
+        pass(session, on: host)
+
+        #expect(phone.sink.pages.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func aPageAlreadyOpenMovesToThePhoneWhenItTakesTheLead(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let mac = try viewer(session, leads: true, acquire: true)
+        let page = try url()
+        #expect(openPage(page, in: session, on: host) == .opened)
+        report(page, in: session, from: mac, on: host)
+
+        let phone = try phone(session)
+        pass(session, on: host)
+        report(page, in: session, from: phone, on: host)
+
+        #expect(session.remoteOverlays.slot(nil)?.owner == phone.gen)
+        #expect(mac.sink.closed(page))
+    }
+
+    @Test(arguments: [false, true])
+    func aBlockingPageThePhoneHeldOutlivesTakeBackOwnerLossAndALossBeforeLoad(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let phone = try phone(session)
+        let page = try url()
+        #expect(openPage(page, in: session, on: host) == .opened)
+
+        lostChannel(page, in: session, from: phone, on: host)
+        pass(session, on: host)
+        #expect(phone.sink.pages.count == 2)
+        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
+        let retried = phone.sink.frames.count
+
+        if headless {
+            let mac = try viewer(session, leads: true, acquire: true)
+            pass(session, on: host)
+            report(page, in: session, from: mac, on: host)
+            #expect(session.remoteOverlays.slot(nil)?.owner == mac.gen)
+        } else {
+            setLead(.leader, pane: session.paneIdentity)
+            pass(session, on: host)
+            #expect(session.htmlOverlay?.id == page.id)
+        }
+        #expect(phone.sink.bodies.dropFirst(retried).contains { if case .pageClose(let c) = $0 { c.page == page.id.uuidString } else { false } })
+        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
+    }
+
+    @Test(arguments: [false, true])
+    func aPageThePhoneLosesTwiceBeforeLoadEnds(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let phone = try phone(session)
+        let page = try url()
+        #expect(openPage(page, in: session, on: host) == .opened)
+
+        lostChannel(page, in: session, from: phone, on: host)
+        pass(session, on: host)
+        #expect(phone.sink.pages.count == 2)
+        lostChannel(page, in: session, from: phone, on: host)
+        pass(session, on: host)
+
+        #expect(session.remoteOverlays.slots.isEmpty)
+        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .dismissed)
+        #expect(phone.sink.pages.count == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func aBlockingPageOutlivesThePhoneLeaving(headless: Bool) throws {
+        let (host, session) = try session(headless: headless)
+        let phone = try phone(session)
+        let page = try url()
+        #expect(openPage(page, in: session, on: host) == .opened)
+        report(page, in: session, from: phone, on: host)
+
+        hub.unsubscribe(phone.id)
+        pass(session, on: host)
+
+        #expect(HtmlPageOutcomes.shared.outcome(for: page.id)?.outcome == .pending)
+        #expect(headless ? session.remoteOverlays.slot(nil)?.owner == nil : session.htmlOverlay?.id == page.id)
     }
 }

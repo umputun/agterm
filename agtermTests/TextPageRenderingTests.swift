@@ -29,7 +29,7 @@ final class TextPageRenderingTests: HtmlPageTestCase {
                  document.querySelectorAll('meta').length, document.title, location.href,
                  document.documentElement.dataset.blocked ?? ''].join('|')
                 """)
-            XCTAssertEqual(dom as? String, "true|0|2||about:blank|", name)
+            XCTAssertEqual(dom as? String, "true|0|3||about:blank|", name)
             XCTAssertEqual(current?.loadState, .loaded, name)
             XCTAssertEqual(browser.prompts, [], name)
             XCTAssertEqual(browser.opened, [], name)

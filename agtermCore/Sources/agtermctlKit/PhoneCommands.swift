@@ -8,7 +8,7 @@ import QRCodeGenerator
 struct Phone: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Phones allowed to reach this host over ssh.",
-        subcommands: [Pair.self, Redeem.self, List.self, Remove.self, Push.self]
+        subcommands: [Pair.self, Redeem.self, List.self, Remove.self, Push.self, Upgrade.self]
     )
 
     struct Pair: ParsableCommand {
@@ -408,6 +408,33 @@ extension Phone {
             } catch let refusal as PhoneKey.Refusal {
                 throw SocketClientError(refusal.message)
             } catch let failure as PhonePushBook.Failure {
+                throw SocketClientError(failure.message)
+            }
+        }
+    }
+}
+
+extension Phone {
+    struct Upgrade: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Give a paired phone's key line the current options; run by the agterm iPhone app.",
+            discussion: "Prints changed or current. A key that is not a paired phone's is refused.",
+            shouldDisplay: false)
+        @Option(help: "The phone's public key line.") var key: String
+
+        func run() throws {
+            try execute(phones: AuthorizedPhones(file: HostIdentity.current().defaultKeysFile), output: { print($0) })
+        }
+
+        func execute(phones: AuthorizedPhones, output: (String) -> Void) throws {
+            do {
+                guard let upgrade = try phones.upgrade(try PhoneKey.parse(key)) else {
+                    throw SocketClientError("this key is not a paired phone's")
+                }
+                output(upgrade.rawValue)
+            } catch let refusal as PhoneKey.Refusal {
+                throw SocketClientError(refusal.message)
+            } catch let failure as AuthorizedPhones.Failure {
                 throw SocketClientError(failure.message)
             }
         }

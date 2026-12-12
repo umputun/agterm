@@ -49,7 +49,7 @@ extension ControlServer: PresentationStreamHost {
             self?.pendingPageClaims = self?.pendingPageClaims.filter { $0.value.page != page } ?? [:]
             self?.pageServeStreams.removeValue(forKey: page)?.shutdown()
         }
-        HtmlOverlayReleases.shared.onReplicaRelease = { [weak self] local, origin in self?.replicaPageReleased(local, origin: origin) }
+        HtmlOverlayReleases.shared.onReplicaRelease = { [weak self] local, _ in self?.replicaPageReleased(local) }
         overlayJobs.onFinished = { [weak self] job in
             self?.pendingJobCancels.remove(job.id)
             self?.library.store(forSession: job.session)?.finishRemoteOverlay(job)

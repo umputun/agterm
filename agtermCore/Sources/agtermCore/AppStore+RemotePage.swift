@@ -70,7 +70,7 @@ extension AppStore {
         if let clicker = options.forwardedTo, !hub.takes(.page(needs), owner: clicker) { return .unsupported }
         let recipient = options.forwardedTo ?? remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .page(needs))
         if recipient == nil, !headless { return .local }
-        let shows = recipient.map { presenterShows(needs, owner: $0) } ?? false
+        let shows = recipient.map { hub.presenterShows(needs, owner: $0) } ?? false
         if case .forwarded = source, recipient != nil, !shows { return .loopback }
         // a headless origin holds a page for a viewer to come, but a click belongs to the viewer that sent it, and a held
         // slot with no owner never expires
@@ -124,19 +124,6 @@ extension AppStore {
                          markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles)
     }
 
-    /// presenterShows is whether viewer `owner` speaks the page frames and, for a content page, its sources; a log page
-    /// also needs live text pages, which an older viewer would show as a static page, and an accepting page `page.accept`.
-    func presenterShows(_ needs: RemotePageNeeds, owner: Int) -> Bool {
-        guard let hub = presentationHub, PresentationHub.pageKinds.allSatisfy({ hub.supports($0, owner: owner) }) else { return false }
-        if needs.log, !hub.supports(PresentationHub.pageTextKind, owner: owner) { return false }
-        if needs.accepts, !hub.supports(PresentationHub.pageAcceptKind, owner: owner) { return false }
-        if needs.source?.isContent == true, !hub.supports(PresentationHub.pageContentKind, owner: owner) { return false }
-        if case .document? = needs.source { return hub.supports(PresentationHub.pageDocumentKind, owner: owner) }
-        if case .pdf? = needs.source { return hub.supports(PresentationHub.pagePdfKind, owner: owner) }
-        if case .forwarded? = needs.source { return hub.supports(PresentationHub.pageForwardKind, owner: owner) }
-        return true
-    }
-
     /// sendPageRequest offers `request` to viewer `owner` as that viewer can show it: one that predates links gets the
     /// page without its grant, and the record the claim serves from is set to match, so an older viewer is served as
     /// before links while the held request keeps the grant for the next offer.
@@ -162,7 +149,7 @@ extension AppStore {
     func offerPendingPage(_ slot: RemoteOverlaySlot, in session: Session, now: Date) -> Bool {
         guard slot.owner == nil, var request = slot.page?.request,
               let owner = pendingRecipient(session, paneIdentity: request.pane?.identity, for: .page(request.needs)),
-              mayHandOver(slot.job, to: owner), presenterShows(request.needs, owner: owner)
+              mayHandOver(slot.job, to: owner)
         else { return false }
         let merged = reoffer(&request, from: slot, token: UUID().uuidString, owner: owner)
         let hidden = slot.page?.effectiveHidden == true

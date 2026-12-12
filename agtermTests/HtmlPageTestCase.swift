@@ -11,7 +11,7 @@ final class FakeBrowser: HtmlBrowser {
     var opened: [URL] = []
     var available = true
 
-    func confirm(_ url: URL, over _: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
+    func confirm(_ url: URL, over _: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
         prompts.append(url)
         answers.append(done)
         return { self.dismissals += 1 }
@@ -171,8 +171,8 @@ class HtmlPageTestCase: XCTestCase {
                 $0.yield(data)
                 $0.finish()
             })
-        }, bridge: { _ in throw RemotePageChannel.Failure.closed }, logTail: { stamp in
-            guard let log else { throw RemotePageChannel.Failure.refused("not a log page") }
+        }, bridge: { _ in throw PageServeClient.Failure.closed }, logTail: { stamp in
+            guard let log else { throw PageServeClient.Failure.refused("not a log page") }
             return try BoundedFile.readTail(path: log, maxBytes: TextPage.maxTailBytes, unchangedFrom: stamp).get()
         })
     }

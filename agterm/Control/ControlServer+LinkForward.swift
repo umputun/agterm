@@ -50,7 +50,7 @@ final class LinkForwards {
         }
         generation += 1
         let generation = generation
-        guard let port = RemotePortForward.freePort(host: page.host),
+        guard let port = LoopbackPort.free(host: page.host),
               let forward = make(port, { [weak self] in self?.event($0, key: key, generation: generation) }) else { return done(nil) }
         let record = Record(forward: forward, localPort: port, generation: generation)
         record.rows = [row]

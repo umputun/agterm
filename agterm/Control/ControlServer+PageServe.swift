@@ -8,9 +8,6 @@ private let pageLogger = Logger(subsystem: "com.umputun.agterm", category: "Page
 /// The channels themselves are agtermCore's `PageServeHost`, shared with agterm-server; this Mac adds the walk over
 /// its open stores, UTType lookup and the page registry's dispatch.
 extension ControlServer: PageServeHost {
-    static let pageServeLimits = PageServeStream.limits
-    static let pageServeResourceLimit = PageServeStream.resourceLimit
-    static let pageServeBridgeLimit = PageServeStream.bridgeLimit
 
     private var openStores: [AppStore] { library.openIDs().compactMap { library.store(for: $0) } }
 

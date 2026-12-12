@@ -367,10 +367,10 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "the page cannot be reached on \(host)")
         }
         // a URL page fetches nothing through it, but its channel still ends the row when the page closes there
-        let channel = RemotePageChannel()
+        let channel = PageServeClient()
         replicaPages[overlay.id] = ReplicaPageRecord(session: row.id, origin: origin, channel: channel)
         _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: page.backgroundColor,
-                                            replica: Self.link(channel, ownPageCommandsLocal: true))
+                                            replica: HtmlReplicaLink.over(channel, ownPageCommandsLocal: true))
         let local = overlay.id, rowID = row.id
         channel.onClose = { [weak self] in
             Task { @MainActor in

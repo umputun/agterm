@@ -240,6 +240,18 @@ final class VTerminal {
         return Data(output[0..<size].map { UInt8(bitPattern: $0) })
     }
 
+    /// defaultColors reads the terminal's current default colors and its first 16 palette slots.
+    func defaultColors() -> (background: UInt32, foreground: UInt32, palette: [UInt32]) {
+        ghostty_render_state_update(renderState, terminal)
+        var colors = GhosttyRenderStateColors()
+        colors.size = MemoryLayout<GhosttyRenderStateColors>.size
+        ghostty_render_state_get(renderState, GHOSTTY_RENDER_STATE_DATA_COLORS, &colors)
+        let palette = withUnsafeBytes(of: colors.palette) { raw in
+            Array(raw.bindMemory(to: GhosttyColorRgb.self).prefix(16)).map(Self.pack)
+        }
+        return (Self.pack(colors.background), Self.pack(colors.foreground), palette)
+    }
+
     /// frame reads the viewport into cells.
     func frame() -> VTFrame {
         ghostty_render_state_update(renderState, terminal)

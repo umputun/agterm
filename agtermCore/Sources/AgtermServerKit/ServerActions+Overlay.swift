@@ -58,10 +58,10 @@ extension ServerActions {
         switch streams.handOver(overlay, in: session, options: checked) {
         case .opened:
             return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, pageID: overlay.id.uuidString))
-        case .local: return ControlResponse(ok: false, error: "no connected Mac to show the page")
+        case .local: return ControlResponse(ok: false, error: "no connected Mac or phone to show the page")
         case .slotTaken: return ControlResponse(ok: false, error: options.pane == nil ? "overlay already open" : PaneOverlayError.alreadyOpen)
         case .paneMissing: return ControlResponse(ok: false, error: PaneOverlayError.paneNotVisible)
-        case .unsupported: return ControlResponse(ok: false, error: "the connected Mac cannot show this page")
+        case .unsupported: return ControlResponse(ok: false, error: "the connected Mac or phone cannot show this page")
         case .loopback:
             return ControlResponse(ok: false, error: "a loopback url names agterm-server's host, so the Mac presenting the session cannot load it")
         case .tooLarge: return ControlResponse(ok: false, error: OverlayHtmlError.remoteTooLarge)

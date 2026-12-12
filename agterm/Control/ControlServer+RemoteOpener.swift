@@ -20,7 +20,7 @@ extension ControlServer {
             pool?.release(user)
             return failOpener(click, session: id)
         }
-        let channel = RemotePageChannel()
+        let channel = PageServeClient()
         remoteOpeners.begin(click, channel: channel) { pool?.release(user) }
         let launcher = pageLauncher
         if let pool, let path {
@@ -39,7 +39,7 @@ extension ControlServer {
     }
 
     private func copySnapshot(_ snapshot: PresentationLinkSnapshot, opener: (rule: FileOpener, line: Int?),
-                              channel: RemotePageChannel, session id: UUID, host: String) async {
+                              channel: PageServeClient, session id: UUID, host: String) async {
         let click = snapshot.click
         let openers = remoteOpeners
         var data = Data()

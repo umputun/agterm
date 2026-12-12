@@ -285,7 +285,7 @@ final class ControlServerPageServeTests: XCTestCase {
         XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
         let peer = HelperClient(fd: pair[1])
         clients.append(peer)
-        let owner = ControlStreamOwner(descriptor: pair[0], limits: ControlServer.pageServeLimits)
+        let owner = ControlStreamOwner(descriptor: pair[0], limits: PageServeStream.limits)
         let retired = PageServeStream(page: page, source: .file(path: docs.appendingPathComponent("index.html").path, grantRoot: docs.path),
                                       owner: owner, host: fix.server, mimeType: { ControlServer.pageMimeType($0) }, attachment: nil)
         owner.start(onLine: { _ in }, onClose: {})
@@ -305,7 +305,7 @@ final class ControlServerPageServeTests: XCTestCase {
         let (client, _) = try claim(try XCTUnwrap(fix.presenter.token))
         waitUntil("the channel is adopted") { fix.server.pageServeStreams[page] != nil }
         let huge = docs.appendingPathComponent("huge.bin").path
-        let limit = ControlServer.pageServeResourceLimit
+        let limit = PageServeStream.resourceLimit
 
         let seen = offMain { () -> (failures: [Int: String], ends: Set<Int>, replied: Bool) in
             for id in 1...limit { client.send(.resource(id: id, path: huge)) }

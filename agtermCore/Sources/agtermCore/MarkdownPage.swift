@@ -156,7 +156,7 @@ public enum MarkdownPage {
         encoder.outputFormatting = .sortedKeys
         let map = (try? encoder.encode(images)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         return """
-        <!doctype html><html><head><meta charset="utf-8">\
+        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">\
         <style>\(style)</style></head><body>\
         <div id="agterm-markdown" hidden data-images="\(escaped(map))"\(links ? #" data-links="local""# : "")>\(escaped(markdown))</div>\

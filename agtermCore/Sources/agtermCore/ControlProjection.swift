@@ -672,11 +672,14 @@ public struct ControlRemoteOverlayNode: Codable, Sendable, Equatable {
     public let sizePercent: Int?
     /// pageID names the page the slot holds, the id `htmlOverlays` reports; omitted for a program overlay.
     public let pageID: String?
+    /// device names the phone holding the slot (`iphone`); omitted for a Mac viewer or a slot nobody holds.
+    public let device: String?
 
-    public init(pane: String?, sizePercent: Int?, pageID: String? = nil) {
+    public init(pane: String?, sizePercent: Int?, pageID: String? = nil, device: String? = nil) {
         self.pane = pane
         self.sizePercent = sizePercent
         self.pageID = pageID
+        self.device = device
     }
 }
 

@@ -57,6 +57,22 @@ struct HostLinkTests {
         link.suspend()
     }
 
+    @Test(arguments: [("changed", HostLink.KeyUpgrade.changed, 2), ("current", .current, 1)])
+    func aKeyUpgradeRedialsOnlyWhenTheHostChangedTheLine(answer: String, upgrade: HostLink.KeyUpgrade, connections: Int) async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { $0.contains("upgrade") ? .exit(stdout: answer + "\n", status: 0) : .silent }
+        defer { server.stop() }
+        let link = link(server)
+        link.start()
+        #expect(await eventually { link.state == .connected })
+
+        #expect(await link.upgradeKey() == upgrade)
+
+        #expect(await eventually { link.state == .connected && server.seen.connections == connections })
+        await settle()
+        #expect(server.seen.connections == connections)
+        link.suspend()
+    }
+
     @Test func aRunCancelledWhileQueuedIsNeverSent() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey]) { $0 == "hold" ? .silent : .exit(stdout: "", status: 0) }
         defer { server.stop() }

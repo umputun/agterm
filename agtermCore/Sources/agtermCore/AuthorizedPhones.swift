@@ -97,11 +97,18 @@ public struct PendingPhone: Equatable, Sendable {
 
 /// AuthorizedPhones adds, lists and removes the phone keys agterm installs in one `authorized_keys` file, and the
 /// pairing invite rows that install them (`addInvite`). A phone line is
-/// `restrict,pty ecdsa-sha2-nistp256 <key> agterm-phone:<uuid>:<yyyy-mm-dd>:<name>`; every line agterm did not write
-/// is kept byte for byte. The file path is always the caller's, so a test never reaches the user's own.
+/// `<options> ecdsa-sha2-nistp256 <key> agterm-phone:<uuid>:<yyyy-mm-dd>:<name>`, `options` or the older
+/// `legacyOptions`; every line agterm did not write is kept byte for byte. The file path is always the caller's,
+/// so a test never reaches the user's own.
 public struct AuthorizedPhones: Sendable {
     static let marker = "agterm-phone"
-    static let options = "restrict,pty"
+    // a forward reaches only the host's loopback, which a phone page needs; a TCP reverse listener binds there too
+    // unless sshd's GatewayPorts yes widens it, and permitlisten does not limit a Unix-socket one, both no more than
+    // the key's shell could bind anyway
+    static let options = "restrict,pty,port-forwarding,"
+        + "permitopen=\"localhost:*\",permitopen=\"127.0.0.1:*\",permitopen=\"[::1]:*\","
+        + "permitlisten=\"localhost:*\",permitlisten=\"127.0.0.1:*\",permitlisten=\"[::1]:*\""
+    static let legacyOptions = "restrict,pty"
 
     /// Failure is why a change was not made. A refused redeem may still have swept expired invites and removed the
     /// invite it named, and a refused confirm removes its request.
@@ -181,6 +188,26 @@ public struct AuthorizedPhones: Sendable {
             guard let (phone, blob) = lines.removePhone(id) else { return nil }
             try write(lines.bytes, to: target, mode: current.mode)
             return Removal(phone: phone, keyRemainsElsewhere: !lines.entries(with: blob).isEmpty)
+        }
+    }
+
+    /// Upgrade is whether an upgrade rewrote the phone's line or found it already current.
+    public enum Upgrade: String, Sendable {
+        case changed
+        case current
+    }
+
+    /// upgrade gives every line agterm installed for `key` the current options, keeping every other byte; nil when no
+    /// such line exists. sshd reads options at authentication, so only a new login gets them.
+    public func upgrade(_ key: PhoneKey) throws -> Upgrade? {
+        guard let target = try resolve(creating: false) else { return nil }
+        return try locked(target) {
+            guard let current = try read(target) else { return nil }
+            var lines = AuthorizedKeysLines(current.bytes)
+            guard let changed = lines.upgradePhones(key.blob) else { return nil }
+            guard changed else { return .current }
+            try write(lines.bytes, to: target, mode: current.mode)
+            return .changed
         }
     }
 
@@ -608,6 +635,24 @@ struct AuthorizedKeysLines {
 
     mutating func replace(_ index: Int, with line: Data) { lines[index] = line }
 
+    /// upgradePhones swaps `legacyOptions` for `options` on each phone line holding `blob`: whether any line changed,
+    /// nil when there is none.
+    mutating func upgradePhones(_ blob: Data) -> Bool? {
+        let phones = entries(with: blob).filter { $0.phone != nil }
+        guard !phones.isEmpty else { return nil }
+        var changed = false
+        for entry in phones {
+            var line = lines[entry.index]
+            // the options are the line's first field, so their first occurrence is that field
+            guard Self.fields(String(decoding: line, as: UTF8.self)).first == AuthorizedPhones.legacyOptions,
+                  let range = line.firstRange(of: Data(AuthorizedPhones.legacyOptions.utf8)) else { continue }
+            line.replaceSubrange(range, with: Data(AuthorizedPhones.options.utf8))
+            lines[entry.index] = line
+            changed = true
+        }
+        return changed
+    }
+
     fileprivate var entries: [Entry] {
         lines.enumerated().compactMap { index, line in
             let fields = Self.fields(String(decoding: line, as: UTF8.self))
@@ -657,7 +702,8 @@ struct AuthorizedKeysLines {
 
     // only the exact shape agterm writes, so a foreign line that merely contains the marker text stays foreign
     private static func phone(_ fields: [String]) -> AuthorizedPhone? {
-        guard fields.count == 4, fields[0] == AuthorizedPhones.options, fields[1] == PhoneKey.type,
+        guard fields.count == 4, [AuthorizedPhones.options, AuthorizedPhones.legacyOptions].contains(fields[0]),
+              fields[1] == PhoneKey.type,
               let blob = Data(base64Encoded: fields[2]), PhoneKey.isValidBlob(blob) else { return nil }
         let parts = fields[3].unicodeScalars.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
             .map { String(Substring($0)) }

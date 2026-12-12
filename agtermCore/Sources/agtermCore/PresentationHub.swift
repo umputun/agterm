@@ -106,8 +106,10 @@ public final class PresentationHub {
     static let hostKinds = supportedKinds + [asksOnlyKind]
     /// phoneKinds are what a phone lists in its hello.
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
-                                    leadReportKind, offerIdentityKind, endedKind, asksOnlyKind]
-    /// asksOnlyKind is a viewer's word that it takes asks and no other work, so no overlay, page or pick goes to it.
+                                    leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, pageContentKind, pageDocumentKind,
+                                    pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageForwardKind,
+                                    pageAcceptKind] + pageKinds
+    /// asksOnlyKind is a viewer's word that no overlay or pick goes to it; it still takes the pages its kinds show.
     public static let asksOnlyKind = "asks.only"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
@@ -522,6 +524,9 @@ public final class PresentationHub {
     public func supports(_ kind: String, owner: Int) -> Bool {
         subscribers[SubscriberID(generation: owner)]?.kinds.contains(kind) == true
     }
+
+    /// device is the device viewer `owner` named in its hello, nil for a Mac or a viewer no longer connected.
+    func device(owner: Int) -> PresentationDevice? { subscribers[SubscriberID(generation: owner)]?.device }
 
     /// isConnected is whether the stream of viewer `owner` is still up, so work it owns can still be answered.
     public func isConnected(owner: Int) -> Bool { subscribers[SubscriberID(generation: owner)] != nil }
