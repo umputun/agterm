@@ -47,15 +47,17 @@ extension AppStore {
     }
 
     /// remotePageLost handles page `page` whose connection to the viewer showing it broke with nobody closing it. When
-    /// that viewer reported it loaded under its current offer, the page is withdrawn and the place it belongs takes it
-    /// again, the same viewer included; that evidence is spent, so a retried page that breaks again before it reports
-    /// loaded ends. False when neither applies, a viewer without offers included, and the host's own handling stands.
+    /// that viewer reported it loaded under its current offer, or is a phone, the page is withdrawn and the place it
+    /// belongs takes it again, the same viewer included; that retry is spent, so a retried page that breaks again before
+    /// it reports loaded ends. False when neither applies, a viewer without offers included, and the host's own handling
+    /// stands.
     @discardableResult
     public func remotePageLost(_ page: UUID) -> Bool {
         let job = page.uuidString
         guard let session = workspaces.flatMap(\.sessions).first(where: { $0.remoteOverlays.slot(job: job)?.page != nil }),
-              let held = session.remoteOverlays.slot(job: job)?.page, let offer = held.offer else { return false }
-        guard held.loadedOffer == offer else {
+              let slot = session.remoteOverlays.slot(job: job), let held = slot.page, let offer = held.offer else { return false }
+        let phone = slot.owner.map { presentationHub?.supports(PresentationHub.asksOnlyKind, owner: $0) == true } ?? false
+        guard held.loadedOffer == offer || (phone && !held.retried) else {
             guard held.retried else { return false }
             endRemotePage(job, in: session)
             return true

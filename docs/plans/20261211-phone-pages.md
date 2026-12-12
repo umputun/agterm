@@ -219,17 +219,17 @@ behavior with no version check.
   `AppStore+OpenWork.swift`, `AppStore+RemoteOverlay.swift`, `PresentationHub.swift`, `ControlProjection.swift`
 - Modify: the existing routing tests in `agtermCore/Tests/agtermCoreTests` and `AgtermServerKitTests`
 
-- [ ] phone kinds; `presenterShows` on the hub; `takes(.page)` for an `asks.only` owner as in Technical Details
-- [ ] the page held predicate in `takesHeld(.page)` and `offerPageCandidate`; overlays and picks keep `takesHeldWork`
-- [ ] a phone's `channelLost` re-places a page once, loaded or not
-- [ ] `ControlRemoteOverlayNode.device` from the slot owner's hello device
-- [ ] tests (extend the existing routing tests): a page with the phone leading goes to it on both origins; a page whose
+- [x] phone kinds; `presenterShows` on the hub; `takes(.page)` for an `asks.only` owner as in Technical Details
+- [x] the page held predicate in `takesHeld(.page)` and `offerPageCandidate`; overlays and picks keep `takesHeldWork`
+- [x] a phone's `channelLost` re-places a page once, loaded or not
+- [x] `ControlRemoteOverlayNode.device` from the slot owner's hello device
+- [x] tests (extend the existing routing tests): a page with the phone leading goes to it on both origins; a page whose
       source the phone does not list opens on the Mac, and on agterm-server goes to a capable Mac viewer, else is held; a
       page already open moves to the phone when it takes the lead, with no `job.token`; a phone hello of the first iPhone
       release (no page kinds) never gets a page; an overlay and a pick still skip the phone; a page the phone held keeps
       its `--block` outcome pending through a Take back, the phone's owner loss and a channel loss before load, on both
       origins
-- [ ] `cd agtermCore && swift test` passes
+- [x] `cd agtermCore && swift test` passes
 
 ### Task 2: The page-serve client and the replica page model move into agtermCore
 
