@@ -333,7 +333,7 @@ const submitKey = submitBtn.querySelector('.key').outerHTML;
 const restSubmit = () => {
   const n = blocking().length;
   submitBtn.classList.toggle('held', n > 0);
-  submitBtn.innerHTML = 'Submit' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
+  submitBtn.innerHTML = '<span class="lbl">Submit</span>' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
   if (n) submitBtn.setAttribute('aria-label', 'Submit, ' + n + ' unanswered'); else submitBtn.removeAttribute('aria-label');
 };
 let blocked = null;
@@ -496,7 +496,9 @@ const openPick = (items, home, placeholder) => {
   filterPick('');
   tocEl.hidden = false;
   selectToc(tocHome);
-  tocQuery.focus();
+  // a touch screen would raise its keyboard over half the list, so the list takes the focus there, which also keeps
+  // a hardware keyboard's Space and Enter off a choice behind it; a typed letter moves to the search box in tocKeys
+  if (matchMedia('(pointer: coarse)').matches) tocList.focus({preventScroll: true}); else tocQuery.focus();
 };
 const closeToc = () => { tocEl.hidden = true; tocQuery.blur(); };
 const jumpPick = (it) => { closeToc(); it.go(); };
@@ -534,6 +536,10 @@ const wirePickers = () => {
 };
 // letters type into the search box, so only navigation keys are taken; editing chords like cmd-a stay
 const tocKeys = (ev) => {
+  if (ev.key.length === 1 && ev.key !== ' ' && !ev.metaKey && !ev.ctrlKey && !ev.altKey && document.activeElement !== tocQuery) {
+    tocQuery.focus();
+    return;
+  }
   const step = {ArrowDown: 1, ArrowUp: -1};
   if (ev.ctrlKey && (ev.key === 'n' || ev.key === 'p')) { ev.preventDefault(); selectToc(tocSel + (ev.key === 'n' ? 1 : -1)); return; }
   if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey || ev.altKey)) { ev.preventDefault(); return; }

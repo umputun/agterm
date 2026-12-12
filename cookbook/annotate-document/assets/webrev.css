@@ -197,6 +197,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 }
 .toc-q:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .toc-list { overflow-y: auto; padding: 0 0 6px; }
+.toc-list:focus { outline: none; }
 .toc-item .hit { color: var(--accent); font-weight: 700; }
 .toc-empty { padding: 6px 14px; color: var(--muted); }
 .toc-item { display: flex; align-items: baseline; gap: 10px; padding: 3px 14px; cursor: pointer; white-space: nowrap; }
@@ -229,13 +230,13 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] header button.primary:hover { background: color-mix(in srgb, var(--bg) 18%, var(--accent)); }
 [data-style="terminal"] button .key { margin-left: 1ch; }
 /* a narrow header needs the room for Submit, and the s key still works */
-@media (max-width: 860px) { header:has(#inbox-btn:not([hidden])) :is(#notes-btn, #float-btn) { display: none; } }
-@media (max-width: 710px) { :is(#notes-btn, #float-btn) { display: none; } }
-@media (max-width: 740px) {
+@media (max-width: 860px) and (pointer: fine), (min-width: 601px) and (max-width: 860px) { header:has(#inbox-btn:not([hidden])) :is(#notes-btn, #float-btn) { display: none; } }
+@media (max-width: 710px) and (pointer: fine), (min-width: 601px) and (max-width: 710px) { :is(#notes-btn, #float-btn) { display: none; } }
+@media (max-width: 740px) and (pointer: fine), (min-width: 601px) and (max-width: 740px) {
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) .key { display: none; }
   [data-style="terminal"] header:has(#inbox-btn:not([hidden])) button { padding: 0 0.5ch; }
 }
-@media (max-width: 620px) {
+@media (max-width: 620px) and (pointer: fine), (min-width: 601px) and (max-width: 620px) {
   :root:not([data-style="terminal"]) header .key { display: none; }
   :root:not([data-style="terminal"]) header button { padding: 0 6px; }
 }
@@ -290,3 +291,60 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] .toc-list { padding: 0; }
 [data-style="terminal"] .toc-item { padding: 2px 1ch; }
 [data-style="terminal"] .toc-item .ln { font: inherit; }
+
+/* phone: a narrow touch screen, so a narrow Mac overlay keeps the desktop layout; buttons turn into icons whose
+   hidden label stays their accessible name, and touch targets grow to 44px */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root {
+    --i-inbox: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpolyline points=%2222 12 16 12 14 15 10 15 8 12 2 12%22/%3E%3Cpath d=%22M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z%22/%3E%3C/svg%3E");
+    --i-notes: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z%22/%3E%3C/svg%3E");
+    --i-eye: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223%22/%3E%3C/svg%3E");
+    --i-eye-off: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M9.88 9.88a3 3 0 1 0 4.24 4.24%22/%3E%3Cpath d=%22M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68%22/%3E%3Cpath d=%22M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61%22/%3E%3Cline x1=%222%22 y1=%222%22 x2=%2222%22 y2=%2222%22/%3E%3C/svg%3E");
+    --i-toc: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cline x1=%228%22 y1=%226%22 x2=%2221%22 y2=%226%22/%3E%3Cline x1=%228%22 y1=%2212%22 x2=%2221%22 y2=%2212%22/%3E%3Cline x1=%228%22 y1=%2218%22 x2=%2221%22 y2=%2218%22/%3E%3Cline x1=%223%22 y1=%226%22 x2=%223.01%22 y2=%226%22/%3E%3Cline x1=%223%22 y1=%2212%22 x2=%223.01%22 y2=%2212%22/%3E%3Cline x1=%223%22 y1=%2218%22 x2=%223.01%22 y2=%2218%22/%3E%3C/svg%3E");
+    --i-file: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z%22/%3E%3Cpolyline points=%2214 2 14 8 20 8%22/%3E%3Cline x1=%229%22 y1=%2213%22 x2=%2215%22 y2=%2213%22/%3E%3Cline x1=%229%22 y1=%2217%22 x2=%2213%22 y2=%2217%22/%3E%3C/svg%3E");
+    --i-cancel: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cline x1=%2218%22 y1=%226%22 x2=%226%22 y2=%2218%22/%3E%3Cline x1=%226%22 y1=%226%22 x2=%2218%22 y2=%2218%22/%3E%3C/svg%3E");
+    --i-submit: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpolyline points=%2220 6 9 17 4 12%22/%3E%3C/svg%3E");
+    --i-view: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpolygon points=%2222 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3%22/%3E%3C/svg%3E");
+    --i-files: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M15.5 2H8.6c-.4 0-.8.2-1.1.5-.3.3-.5.7-.5 1.1v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8c.4 0 .8-.2 1.1-.5.3-.3.5-.7.5-1.1V6.5L15.5 2z%22/%3E%3Cpath d=%22M3 7.6v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8%22/%3E%3Cpath d=%22M15 2v5h5%22/%3E%3C/svg%3E");
+    --rail: 26px;
+  }
+  [data-style="terminal"] { --rail: 26px; }
+  html { scroll-padding-top: 56px; }
+  [data-style="terminal"] { scroll-padding-bottom: 52px; }
+  :root :is(textarea, input) { font-size: 16px; }
+  /* seven buttons need about 332px, so a 320px screen scrolls the header to reach Submit */
+  header, [data-style="terminal"] header { height: 52px; gap: 2px; padding: 0 4px; overflow-x: auto; }
+  [data-style="terminal"] header { height: 44px; }
+  [data-style="terminal"] body { padding-bottom: 44px; }
+  [data-style="terminal"] #sheet { min-height: calc(100vh - 44px); }
+  header .path { display: none; }
+  header button, [data-style="terminal"] header button {
+    display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px;
+    min-width: 44px; height: 44px; padding: 0 4px; line-height: 44px;
+  }
+  header button[hidden], #keys-btn { display: none; }
+  header button .key { display: none; }
+  header button .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header button::before {
+    content: ""; flex: none; width: 20px; height: 20px; background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+  }
+  #inbox-btn { --icon: var(--i-inbox); }
+  #count { --icon: var(--i-notes); }
+  #notes-btn, #float-btn { --icon: var(--i-eye); }
+  body.notes-off #notes-btn, #float-btn.off { --icon: var(--i-eye-off); }
+  #toc-btn { --icon: var(--i-toc); }
+  #file-btn { --icon: var(--i-file); }
+  #cancel-btn { --icon: var(--i-cancel); }
+  #submit-btn { --icon: var(--i-submit); }
+  #view-btn { --icon: var(--i-view); }
+  #files-btn { --icon: var(--i-files); }
+  header button .n { font-size: 13px; }
+  header button.primary .open { margin-left: 0; }
+  /* a confirm or refusal writes its words over the label, so for its few seconds only Cancel and Submit show */
+  header:not(:has(#cancel-btn > .lbl):has(#submit-btn > .lbl)) button:not(#cancel-btn, #submit-btn) { display: none; }
+  #cancel-btn:not(:has(.lbl))::before, #submit-btn:not(:has(.lbl))::before { display: none; }
+  .g .num { display: none; }
+  #doc { padding: 16px 12px 24px calc(var(--rail) + 8px); }
+  [data-style="terminal"] #doc { padding: 1.32em 1ch 1.32em calc(var(--rail) + 1ch); }
+}

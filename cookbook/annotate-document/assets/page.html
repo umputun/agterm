@@ -11,15 +11,15 @@
   <span class="path" id="path"></span>
   <span id="error"></span>
   <span class="spacer"></span>
-  <button type="button" id="inbox-btn" hidden>Inbox <span class="n">0</span><span class="key">i</span></button>
-  <button type="button" id="count">Notes <span class="n">0</span><span class="key">m</span></button>
-  <button type="button" id="notes-btn">Hide notes<span class="key">s</span></button>
-  <button type="button" id="toc-btn">Contents<span class="key">t</span></button>
-  <button type="button" id="file-btn">File note<span class="key">f</span></button>
-  <button type="button" id="cancel-btn">Cancel<span class="key">esc</span></button>
-  <button type="button" id="submit-btn" class="primary">Submit<span class="key">⌘↵</span></button>
+  <button type="button" id="inbox-btn" hidden><span class="lbl">Inbox</span> <span class="n">0</span><span class="key">i</span></button>
+  <button type="button" id="count"><span class="lbl">Notes</span> <span class="n">0</span><span class="key">m</span></button>
+  <button type="button" id="notes-btn"><span class="lbl">Hide notes</span><span class="key">s</span></button>
+  <button type="button" id="toc-btn"><span class="lbl">Contents</span><span class="key">t</span></button>
+  <button type="button" id="file-btn"><span class="lbl">File note</span><span class="key">f</span></button>
+  <button type="button" id="cancel-btn"><span class="lbl">Cancel</span><span class="key">esc</span></button>
+  <button type="button" id="submit-btn" class="primary"><span class="lbl">Submit</span><span class="key">⌘↵</span></button>
 </header>
-<div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list"></div></div></div>
+<div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list" tabindex="-1"></div></div></div>
 <div id="sheet">
   <div id="bands"></div>
   <div id="doc">
