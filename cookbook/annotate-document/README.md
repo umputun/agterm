@@ -74,7 +74,7 @@ review this draft before posting
 
 On the page, `j`/`k` move between blocks, `a` or Enter annotates the current one, `A` opens the note for the whole file, `t` lists headings, `m` lists notes, `n`/`p` jump between notes, and `s` (or the Hide notes button, left out of a narrow panel) hides the notes and cards and shows them again. `⌘↵` saves a note. `q` or the Submit button sends the review; `Esc`, `Q` or Cancel discards it, asking for a second press when notes would be lost. The skill file lists every key.
 
-On a phone-sized touch screen the header buttons become icons with large tap targets and the key hints go; while Cancel asks to discard notes or Submit lists what is unanswered, only those two show. The margin keeps its note markers without line numbers, and a rendered page scrolls by swipe. A narrow Mac panel keeps the desktop layout.
+On a phone-sized touch screen the header buttons become icons spread evenly across the bar, with large tap targets, and the key hints go; while Cancel asks to discard notes or Submit lists what is unanswered, only those two show. The margin keeps its note markers without line numbers, and a rendered page scrolls by swipe. A narrow Mac panel keeps the desktop layout.
 
 The script runs without the skill too, from any shell or agent in an agterm session:
 

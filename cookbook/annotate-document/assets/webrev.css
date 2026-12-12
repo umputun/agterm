@@ -317,11 +317,16 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   [data-style="terminal"] header { height: 44px; }
   [data-style="terminal"] body { padding-bottom: 44px; }
   [data-style="terminal"] #sheet { min-height: calc(100vh - 44px); }
-  header .path { display: none; }
+  header .path, header .spacer, header #error:empty { display: none; }
+  /* the buttons share the bar like a toolbar: equal growth from a 44px tap target, never narrower than a count */
   header button, [data-style="terminal"] header button {
-    display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px;
-    min-width: 44px; height: 44px; padding: 0 4px; line-height: 44px;
+    display: inline-flex; flex: 1 0 44px; align-items: center; justify-content: center; gap: 3px;
+    min-width: auto; height: 44px; padding: 0 4px; line-height: 44px;
   }
+  /* the scrolling header clips what is drawn outside it, so the ring goes inside the button, in the text colour
+     wherever the accent is the background behind it */
+  header button:focus-visible { outline-offset: -2px; }
+  [data-style="terminal"] header button:focus-visible, header button.primary:focus-visible { outline-color: currentColor; }
   header button[hidden], #keys-btn { display: none; }
   header button .key { display: none; }
   header button .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
