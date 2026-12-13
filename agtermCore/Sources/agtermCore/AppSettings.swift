@@ -754,14 +754,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return raw.flatMap(StatusShape.init(rawValue:))
     }
 
-    /// statusColorHex is the configured color for one agent status as stored, nil for the default.
+    /// statusColorHex is the configured color for one agent status, trimmed; nil for the default and for a
+    /// value that is not a hex color.
     public func statusColorHex(for status: AgentStatus) -> String? {
-        switch status {
+        let stored: String? = switch status {
         case .active: activeStatusColorHex
         case .blocked: blockedStatusColorHex
         case .completed: completedStatusColorHex
         case .idle: nil
         }
+        guard let hex = stored?.trimmingCharacters(in: .whitespaces), WatermarkConfig.isValidColorHex(hex) else { return nil }
+        return hex
     }
 
     /// The working directory a new session opens in, resolving `newSessionDirectory` against the supplied

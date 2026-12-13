@@ -76,7 +76,7 @@ public struct CatalogProjection {
         return CatalogStatus(state: indicator.status, pane: session.presentationPane(ofStatus: indicator.statusPane),
                              color: indicator.color ?? configured.color,
                              shape: indicator.status.shape(override: indicator.shape, configured: configured.shape).rawValue,
-                             blink: indicator.blink ? true : nil)
+                             blink: indicator.blink && !session.ended ? true : nil)
     }
 
     /// scratchPane is agterm-server's scratch daemon, named apart from its panes'; a Mac's Live scratch is an
@@ -173,7 +173,10 @@ public final class OriginCatalogProjection {
             if !evidence.runs(identity) { pane.held = true }
             return pane
         }
-        if session.ended || row.panes.allSatisfy({ $0.held == true }) { row.fields.lifecycle = .ended }
+        if session.ended || row.panes.allSatisfy({ $0.held == true }) {
+            row.fields.lifecycle = .ended
+            row.fields.status?.blink = nil
+        }
         return row
     }
 }
