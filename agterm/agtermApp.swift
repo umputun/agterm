@@ -212,6 +212,8 @@ struct agtermApp: App {
         // the library restored the model and ran the reap inside its init, and no window has mounted yet;
         // arm records expectations only, so nothing here waits on a view.
         if !Self.isHostedUnitTest {
+            ForegroundAutosave(library: library, zmxForeground: restored.daemonForeground,
+                               restoreMode: { settingsModel.settings.effectiveRestoreMode }).start()
             let plan = library.launchSpawnPlan()
             spawnRegistry.pacer.arm(order: plan.order, burst: plan.burst)
             spawnRegistry.pacer.onDrain = { drained in

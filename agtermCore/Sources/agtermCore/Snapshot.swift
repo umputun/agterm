@@ -275,6 +275,11 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         self.tint = tint
     }
 
+    mutating func dropCapturedCommands() {
+        foregroundCommand = nil
+        splitForegroundCommand = nil
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, paneIdentity, splitPaneIdentity, customName, cwd, isSplit, hasSplit, splitAxis
         case fontSize, splitCwd, splitRatio, flagged

@@ -35,8 +35,8 @@ struct AppStorePaneSwapTests {
         session.initialSplitCwd = "/live-right"
         session.oscTitle = "left-title"
         session.splitTitle = "right-title"
-        session.foregroundCommand = ["left", "foreground"]
-        session.splitForegroundCommand = ["right", "foreground"]
+        _ = session.recordForegroundSample(["left", "foreground"], pane: .left)
+        _ = session.recordForegroundSample(["right", "foreground"], pane: .right)
         session.restoreCommand = nil
         session.splitRestoreCommand = "right restore"
         session.pendingRestoreCommand = "left pending restore"
@@ -77,8 +77,8 @@ struct AppStorePaneSwapTests {
         #expect(session.initialSplitCwd == "/live-left")
         #expect(session.oscTitle == "right-title")
         #expect(session.splitTitle == "left-title")
-        #expect(session.foregroundCommand == ["right", "foreground"])
-        #expect(session.splitForegroundCommand == ["left", "foreground"])
+        #expect(session.savedForegroundCommand(of: .left) == ["right", "foreground"])
+        #expect(session.savedForegroundCommand(of: .right) == ["left", "foreground"])
         #expect(session.restoreCommand == "right restore")
         #expect(session.splitRestoreCommand == nil)
         #expect(session.pendingRestoreCommand == nil)
@@ -105,6 +105,10 @@ struct AppStorePaneSwapTests {
         #expect(session.paneBackgrounds == PaneBackgrounds(left: BackgroundWatermark(kind: .color, colorHex: "#201414"),
                                                            right: BackgroundWatermark(kind: .text, text: "DRIVER"),
                                                            scratch: BackgroundWatermark(kind: .text, text: "SCRATCH")))
+
+        (session.currentCwd, session.splitCwd) = ("/moved", "/moved")
+        #expect(session.savedForegroundCommand(of: .left) == nil)
+        #expect(session.savedForegroundCommand(of: .right) == nil)
     }
 
     @Test func swappedPaneIdentitiesStayPairedThroughHiddenSplitRestore() throws {

@@ -2783,7 +2783,7 @@ timeout = 5</code></pre>
 </tr>
 <tr>
 <td>Re-run commands</td>
-<td>the command it was running at the last clean quit, started again</td>
+<td>the command it was running, started again</td>
 </tr>
 <tr>
 <td>Live sessions</td>
@@ -2798,6 +2798,17 @@ timeout = 5</code></pre>
 Settings ▸ General ▸ Restore sessions. The note under it is a reminder that a new mode applies after a restart.
 </figcaption>
 </figure>
+<h3 id="restore-recorded">Recorded commands</h3>
+<p>In Re-run commands and Live sessions, agterm records the command each pane is running every 5 minutes and again when you quit. There is nothing to turn on. After a crash, a force quit or a power loss, the next launch starts the last recorded command in each pane whose program is gone. A live program that survived reconnects instead.</p>
+<ul>
+<li>When a program has to be started again, one that began after the last record is missing, and one that ended after it may run once more, in the same directory.</li>
+<li>The 5-minute record takes only a program running in its pane's own directory. One that changed to another directory is recorded only at quit or by <code>agtermctl restore capture</code>.</li>
+<li>If the directory no longer exists at launch, the recorded command is not started. This also applies after a normal quit.</li>
+<li>A pane created with <code>--command</code> starts that command when none was recorded or the directory is gone.</li>
+<li><code>agtermctl restore clear</code> drops the recorded commands until the next record.</li>
+<li>Recorded commands are saved with their arguments in the state directory, so keep secrets out of command arguments.</li>
+</ul>
+<p>Not recorded: panes on an <a href="#remote-server">agterm-server host</a>, and in Re-run commands a split hidden at that moment.</p>
 <h3 id="restore-live">Live sessions</h3>
 <p>Quit, update or relaunch agterm while shells, servers and agents keep running. Primary and split panes reconnect; the scratch terminal comes back hidden. Overlays and the quick terminal close with the app.</p>
 <h4 id="restore-requirements">Requirements</h4>
@@ -2828,11 +2839,11 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <tbody>
 <tr>
 <td>quit cleanly</td>
-<td>keeps running; agterm records each pane's command as a fallback</td>
+<td>keeps running; agterm <a href="#restore-recorded">records</a> each pane's command as a fallback</td>
 </tr>
 <tr>
 <td>force quit, crash, <code>SIGTERM</code></td>
-<td>keeps running; nothing recorded</td>
+<td>keeps running; the last 5-minute record stays as the fallback</td>
 </tr>
 <tr>
 <td>close a window</td>
@@ -2846,7 +2857,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 </table>
 <p>A program that is still running always reconnects. If it is gone (say, after a Mac restart), agterm starts the recorded command in a new live shell. The pane gets a fresh shell instead when:</p>
 <ul>
-<li>nothing was recorded (force quit, crash, <code>SIGTERM</code>, power loss);</li>
+<li>nothing was <a href="#restore-recorded">recorded</a>, or its directory no longer exists;</li>
 <li>its window was closed before the quit;</li>
 <li>the command is on the <a href="#restore-rerun">denylist</a> or has a control character.</li>
 </ul>
@@ -2926,10 +2937,10 @@ The confirmation names how many sessions it resets and why.
 <h4 id="restore-commands-from-scripts">Commands from scripts</h4>
 <p>In Live mode, <code>agtermctl session new --command</code> takes long commands fine. A surviving program reconnects without running it again; a gone one gets the usual fallback. The pane closes when the command ends, or keeps its output with <code>--wait</code>. A command that ends quickly can lose its output and show only <code>agterm: session is gone</code>.</p>
 <h3 id="restore-rerun">Re-run commands</h3>
-<p>At each clean quit agterm records every pane's foreground command; the next launch starts it again as a new process, visible panes first, the rest gradually.</p>
+<p>The next launch starts each pane's <a href="#restore-recorded">recorded command</a> again as a new process, visible panes first, the rest gradually.</p>
 <p>A pane gets a plain shell instead for:</p>
 <ul>
-<li>a force quit or crash, unless <code>agtermctl restore capture</code> ran first (a capture is used for one launch only);</li>
+<li>a command that was not recorded, or whose directory no longer exists (a recorded command is used for one launch only; <code>agtermctl restore capture</code> records at once);</li>
 <li>a control character in the command (it would be typed as an editing key);</li>
 <li>bytes that are not valid UTF-8 (they would replay a different argument);</li>
 <li><code>!</code> in a csh or tcsh pane (expanded as history even in quotes);</li>

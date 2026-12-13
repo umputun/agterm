@@ -2075,6 +2075,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the command exists for.
 - `restore.clear` clears captured main/split foreground commands across open windows and saves immediately.
   It never clears durable `initialCommand`; it is app-global and works in every mode.
+  In `rerun` and `live` it lasts only until the next `ForegroundAutosave` pass or exit capture; see [[settings]].
 - The captured slots are deliberately NOT a read surface: neither command exposes what is armed, and the
   tree's `foreground`/`splitForeground` answer from the LIVE process, never from the slot. They read nil for
   an armed capture whose command has since exited, and nil again in the pre-mount launch gap where the
@@ -2137,7 +2138,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   print a future mode as `none` — the mode whose next launch reaps every daemon. The dispatcher parses
   strictly instead and refuses an unknown mode by name. Same reason the zmx states are strings: a strict
   enum would make one future value fail the WHOLE response.
-- Setting the mode changes nothing this launch, and that is not a shortcut: a pane is wrapped in a daemon
+- Setting the mode changes no running pane, only what captures follow, and that is not a shortcut: a pane is wrapped in a daemon
   or not at the moment it is created, so no setting can retrofit a running shell. The host rolls memory
   back on a failed write, following `AppStore.setRestoreCommand` — acknowledging a policy the disk
   rejected promises a next launch that is not coming.

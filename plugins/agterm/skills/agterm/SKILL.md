@@ -190,11 +190,13 @@ reconnect. `agtermctl version` adds an
 from Fresh shells or Re-run commands to Live sessions, the current shells end at the first clean quit. The
 first Live launch starts captured foreground commands again where possible; shell state is lost.
 
-On a clean quit, agterm leaves live daemons running and captures each open pane's foreground command as a
-fallback. A surviving daemon ignores that payload on the next launch. If an orderly machine restart removed
+In Re-run commands and Live sessions agterm captures each open pane's foreground command every 5 minutes and
+again at a clean quit. A pane whose program is gone at the next launch, after a crash or a power loss too, starts the
+last captured command. The 5-minute capture takes only a program running in its pane's own directory. A surviving
+daemon ignores that payload. If a machine restart removed
 the daemon, zmx creates it with the captured command and the pane remains live. A pane starts a fresh shell
-instead when its window was closed before quit, a hard power loss or force quit skipped capture, or the
-command is denylisted or carries a control character. SIGTERM leaves live daemons running but skips capture.
+instead when its window was closed before quit, nothing was captured yet, its directory no longer exists, or the
+command is denylisted or carries a control character. SIGTERM leaves live daemons running and the last capture in place.
 `tree --json` is the only backing indicator: primary and split entries report `surfaces[].backedByZmx`, and
 the session-level `backedByZmx` is true only when every existing primary or split is backed. The sidebar has
 no zmx glyph.
@@ -218,8 +220,9 @@ agtermctl session new --cwd ~/proj --name worker \
 The session closes when this command exits unless `--wait` holds the final output. In Live sessions mode the
 command is a create-only zmx payload, which bypasses the 1,024-byte PTY input cap. A surviving daemon ignores
 the payload; a new daemon runs it. A command that ends within a moment of the pane's creation can lose its
-output and leave only `agterm: session is gone`. After a clean quit, a missing daemon
-replays the captured running command inside a new persistent shell. The exclusions above start a fresh shell.
+output and leave only `agterm: session is gone`. A missing daemon
+replays the captured running command inside a new persistent shell, or runs this command when none was captured or
+the pane's directory is gone. The other exclusions above start a fresh shell.
 
 `session type` drives an ALREADY-RUNNING program — it is not a launcher. Its keystrokes land in a line
 buffer you do not own: a newline submits (a multi-line brief becomes N premature Enters), and the user
@@ -776,12 +779,11 @@ appearance automatically; `theme set --dark none` stops tracking. The app defaul
 **agterm** theme; omit the name for ghostty's built-in default ("default ghostty"); an unknown name errors.
 
 **restore** - `restore capture` - capture every pane's running command now, into the slot the quit-time
-capture fills, so an exit that never reaches a clean quit (a force quit, a crash, a hard reset) still
-restores; prints how many panes were captured and runs only in `rerun` mode, otherwise refusing and naming
-the active mode · `restore clear` - clear every session's saved foreground command in any mode so the next
-restart restores plain shells in rerun mode · `restore mode [none|rerun|live]` - read the policy (what
+capture fills; prints how many panes were captured, and refuses unless `rerun` is configured for the next launch ·
+`restore clear` - clear every session's saved foreground command in any mode, until the next automatic capture ·
+`restore mode [none|rerun|live]` - read the policy (what
 settings hold, what this launch requested, what it got, whether a restart is needed) or write it for the
-NEXT launch; setting it changes nothing in the running app, because a pane is wrapped in a daemon or not
+NEXT launch; setting it changes no running pane, because a pane is wrapped in a daemon or not
 at the moment it is created.
 
 **recent** - `recent list` - the File ▸ Open Recent entries, newest first, each with its full id, kind,

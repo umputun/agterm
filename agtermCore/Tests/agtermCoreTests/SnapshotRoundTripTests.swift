@@ -130,6 +130,20 @@ struct SnapshotRoundTripTests {
         #expect(restored.snapshot().workspaces[0].sessions[0].foregroundCommand == nil)
     }
 
+    @Test func aSampledCommandIsNotSavedForADirectoryItDidNotRunIn() {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        #expect(session.recordForegroundSample(["make", "deploy"], pane: .left))
+        #expect(store.snapshot().workspaces[0].sessions[0].foregroundCommand == ["make", "deploy"])
+
+        session.currentCwd = "/b"
+        #expect(store.snapshot().workspaces[0].sessions[0].foregroundCommand == nil)
+
+        session.foregroundCommand = ["make", "deploy"]
+        #expect(store.snapshot().workspaces[0].sessions[0].foregroundCommand == ["make", "deploy"])
+    }
+
     @Test func initialCommandRoundTripsThroughSnapshot() {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

@@ -279,6 +279,11 @@ extension AppStore {
                                    companions companionSnapshots: [SessionSnapshot] = []) -> UUID? {
         guard let recentClosedStore, session.isPersistable else { return nil }
         let root = rootWorkspace?.id == workspaceID
+        // a reopened entry never replays a captured command, so the record does not keep one
+        var snapshot = sessionSnapshot(session)
+        snapshot.dropCapturedCommands()
+        var companionSnapshots = companionSnapshots
+        for index in companionSnapshots.indices { companionSnapshots[index].dropCapturedCommands() }
         recentClosedStore.record(RecentClosedItem(
             id: id,
             kind: .session,
@@ -288,7 +293,7 @@ extension AppStore {
                                          workspaceName: workspaceName,
                                          workspaceIndex: workspaceIndex,
                                          sessionIndex: sessionIndex,
-                                         snapshot: sessionSnapshot(session),
+                                         snapshot: snapshot,
                                          companions: companionSnapshots.isEmpty ? nil : companionSnapshots,
                                          root: root ? true : nil),
             window: recentClosedWindow
@@ -311,7 +316,8 @@ extension AppStore {
         }
         // count and selection describe what Reopen will restore, so both follow the filtered snapshot:
         // remote sessions are not in it, and a selection pointing at one would restore nothing
-        let snapshot = workspaceSnapshot(workspace)
+        var snapshot = workspaceSnapshot(workspace)
+        for index in snapshot.sessions.indices { snapshot.sessions[index].dropCapturedCommands() }
         let sessionCount = snapshot.sessions.count
         let restorable = selectedSessionID.flatMap { id in snapshot.sessions.contains { $0.id == id } ? id : nil }
         recentClosedStore.record(RecentClosedItem(

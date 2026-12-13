@@ -59,6 +59,52 @@ final class AppDelegateCaptureTests: XCTestCase {
         XCTAssertEqual(healthy.foregroundCommand, ["/bin/sleep", "602"])
     }
 
+    func testAutosaveKeepsACommandThroughAFailedLookupAndDropsItOutsideThePanesDirectory() async throws {
+        let state = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agterm-autosave-\(UUID().uuidString)", isDirectory: true)
+        let library = WindowLibrary(directory: state)
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        let daemons = LiveDaemons(stateDirectory: state)
+        defer {
+            daemons.stop()
+            try? FileManager.default.removeItem(at: state)
+        }
+        session.currentCwd = state.path
+        session.surface = GhosttySurfaceView(
+            workingDirectory: state.path, env: ["AGTERM_PANE_ID": session.paneIdentity.uuidString], backedByZmx: true)
+        let splitIdentity = UUID()
+        (session.hasSplit, session.splitPaneIdentity, session.initialSplitCwd) = (true, splitIdentity, state.path)
+        try daemons.start(paneID: session.paneIdentity, command: ["/bin/sleep", "603"])
+        try daemons.start(paneID: splitIdentity, command: ["/bin/sleep", "604"])
+        let lookup = ZmxDaemonForeground.socket(directory: daemons.socketDirectory)
+        let split = Session(initialCwd: state.path)
+        split.surface = GhosttySurfaceView(
+            workingDirectory: state.path, env: ["AGTERM_PANE_ID": splitIdentity.uuidString], backedByZmx: true)
+        try daemons.waitForCommands(of: [session, split], lookup: lookup)
+        var answers = true
+        let autosave = ForegroundAutosave(
+            library: library, zmxForeground: ZmxDaemonForeground { answers ? lookup.foregroundPID($0) : nil }, restoreMode: { .live })
+        let saved = {
+            PersistenceStore(directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json")
+                .load().workspaces.first?.sessions.first
+        }
+
+        await autosave.saveRunningCommands()
+        XCTAssertEqual(saved()?.foregroundCommand, ["/bin/sleep", "603"])
+
+        answers = false
+        await autosave.saveRunningCommands()
+        library.saveAllOpen()
+        XCTAssertEqual(saved()?.foregroundCommand, ["/bin/sleep", "603"])
+
+        answers = true
+        session.currentCwd = "/"
+        await autosave.saveRunningCommands()
+        XCTAssertNil(saved()?.foregroundCommand)
+        XCTAssertEqual(saved()?.splitForegroundCommand, ["/bin/sleep", "604"], "a split with no view yet")
+    }
+
     func testHiddenNonLiveSplitStaysNilWhileShownNonLivePanesKeepTheOldPath() {
         let hidden = Session(initialCwd: "/tmp")
         hidden.splitSurface = GhosttySurfaceView(workingDirectory: "/tmp")

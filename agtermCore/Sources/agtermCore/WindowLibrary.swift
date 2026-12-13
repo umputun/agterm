@@ -466,8 +466,7 @@ public final class WindowLibrary {
         var stripped = snapshot
         for workspaceIndex in stripped.workspaces.indices {
             for sessionIndex in stripped.workspaces[workspaceIndex].sessions.indices {
-                stripped.workspaces[workspaceIndex].sessions[sessionIndex].foregroundCommand = nil
-                stripped.workspaces[workspaceIndex].sessions[sessionIndex].splitForegroundCommand = nil
+                stripped.workspaces[workspaceIndex].sessions[sessionIndex].dropCapturedCommands()
             }
         }
         do {

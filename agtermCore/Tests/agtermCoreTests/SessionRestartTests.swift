@@ -15,8 +15,14 @@ struct SessionRestartTests {
         store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: pane), forSession: session.id)
         let (left, right) = (session.paneIdentity, session.splitPaneIdentity)
 
+        session.splitCwd = "/a"
+        #expect(session.recordForegroundSample(["make", "deploy"], pane: pane))
+        store.save()
+
         store.clearPaneOwnedState(session.id, pane: pane)
 
+        let saved = store.persistence.load().workspaces[0].sessions[0]
+        #expect((pane == .left ? saved.foregroundCommand : saved.splitForegroundCommand) == nil)
         #expect(session.agentIndicator.status == .idle)
         #expect(session.askPending == nil)
         #expect(session.paneOverlay(owned) == nil)
