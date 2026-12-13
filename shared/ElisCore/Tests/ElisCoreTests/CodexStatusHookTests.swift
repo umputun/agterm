@@ -20,7 +20,7 @@ struct CodexStatusHookTests {
     }
 
     private func run(_ action: String, screen: String = "", screens: [String] = [], worker: Bool = false,
-                     supersedeTokenOnRead: Bool = false,
+                     supersedeTokenOnRead: Bool = false, underDaemon: Bool = false,
                      input: String = "") throws -> HookRun {
         let fm = FileManager.default
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("elis-codex-hook-\(UUID().uuidString)")
@@ -57,6 +57,7 @@ struct CodexStatusHookTests {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
         proc.arguments = worker ? [Self.hook, "__watch-blocked", "token", tokenFile.path] : [Self.hook, action]
+        if underDaemon { proc.arguments = ["-c", #""$1" "$2"; exit $?"#, "--managed-daemon"] + (proc.arguments ?? []) }
         var environment = [
             "ELISCTL": elisctl.path,
             "ELIS_STATUS_WRAPPER": statusWrapper.path,
@@ -119,6 +120,14 @@ struct CodexStatusHookTests {
     func eventWithTranscriptReportsStatus(action: String, status: String) throws {
         let input = #"{"hook_event_name":"x","transcript_path":"/tmp/rollout.jsonl"}"#
         #expect(try run(action, input: input).statusCalls == [status])
+    }
+
+    @Test(arguments: ["session-start", "user-prompt-submit", "pre-tool-use", "permission-request", "stop"])
+    func hookUnderTheSharedDaemonReportsNothing(action: String) throws {
+        let result = try run(action, underDaemon: true, input: #"{"last_assistant_message":"Done?"}"#)
+        #expect(result.statusCalls.isEmpty)
+        #expect(result.token == "token\n")
+        #expect(result.exit == 0)
     }
 
     @Test func permissionRequestDoesNotImmediatelySetBlocked() throws {

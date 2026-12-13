@@ -660,6 +660,49 @@ private Q_SLOTS:
         QCOMPARE(s.session(a)->status, QStringLiteral("idle"));
     }
 
+    void aCodexPaneTitleReportsItsTurn()
+    {
+        Store s;
+        const QString a = s.addSession(s.addWorkspace("w"), {}, {});
+        const QString spinner = QString::fromUtf8("⠋ Fix it | w"), blocked = QStringLiteral("[ ! ] Action Required | Fix it | w");
+        s.setCodexPanes(a, {"left"});
+        s.applyTerminalTitle(a, "left", spinner);
+        QCOMPARE(s.session(a)->status, QStringLiteral("idle")); // booting before the first prompt
+        s.keyPressed(a, Store::Key::Submit);
+        s.applyTerminalTitle(a, "left", spinner);
+        QCOMPARE(s.session(a)->status, QStringLiteral("active"));
+        QVERIFY(s.session(a)->blink);
+        s.applyTerminalTitle(a, "left", blocked);
+        QCOMPARE(s.session(a)->status, QStringLiteral("blocked"));
+        s.applyTerminalTitle(a, "left", QStringLiteral("Fix it | w"));
+        QCOMPARE(s.session(a)->status, QStringLiteral("completed"));
+        QVERIFY(s.session(a)->autoReset);
+        s.applyTerminalTitle(a, "right", spinner);
+        QCOMPARE(s.session(a)->status, QStringLiteral("completed")); // no codex in that pane
+    }
+
+    void aCodexPaneLeavesItsTitleToTheHooksAndEndsWithCodex()
+    {
+        Store s;
+        const QString a = s.addSession(s.addWorkspace("w"), {}, {});
+        s.setCodexPanes(a, {"left"});
+        s.keyPressed(a, Store::Key::Submit);
+        s.applyTerminalTitle(a, "left", QString::fromUtf8("⠋ w"));
+        s.setCodexPanes(a, {});
+        QCOMPARE(s.session(a)->status, QStringLiteral("idle")); // codex quit mid-turn
+        s.setCodexPanes(a, {"left"});
+        s.keyPressed(a, Store::Key::Submit);
+        s.applyTerminalTitle(a, "left", QString::fromUtf8("⠋ w"));
+        s.setStatus(a, "blocked"); // another pane's agent
+        s.setCodexPanes(a, {});
+        QCOMPARE(s.session(a)->status, QStringLiteral("blocked"));
+        s.setCodexPanes(a, {"left"});
+        s.keyPressed(a, Store::Key::Submit);
+        s.noteStatusWriter(a, "left");
+        s.applyTerminalTitle(a, "left", QString::fromUtf8("⠋ w"));
+        QCOMPARE(s.session(a)->status, QStringLiteral("idle"));
+    }
+
     void namesComeFromTheProgramUntilPinned()
     {
         Store s;
@@ -840,6 +883,7 @@ private Q_SLOTS:
         QCOMPARE(availableLaunchers("/a:/b", [](const QString &f) { return f == "/b/claude"; }), QStringList({"terminal", "claude"}));
         QCOMPARE(Store::stripTitleSpinner(QString::fromUtf8("✳ Claude Code")), QStringLiteral("Claude Code"));
         QCOMPARE(Store::stripTitleSpinner(QString::fromUtf8("⠋ build")), QStringLiteral("build"));
+        QCOMPARE(Store::stripTitleSpinner(QStringLiteral("[ . ] Action Required | w")), QStringLiteral("Action Required | w"));
     }
 
     void splitShortcutsCreateTransposeAndHide()

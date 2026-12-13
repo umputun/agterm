@@ -9,6 +9,16 @@ set -u
 
 [ -n "${ELIS_SESSION_ID:-}" ] || exit 0
 
+# A codex attached to the shared app-server daemon runs its hooks in the daemon, whose ELIS_* belong to the pane that
+# started it, so they would report on that session; elis reads such a pane's status from its title instead.
+pid=$PPID
+for _ in 1 2; do
+  args=$(ps -o args= -p "$pid" 2>/dev/null) || break
+  case " $args " in *" --managed-daemon "*) exit 0 ;; esac
+  pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ') || break
+  [ -n "$pid" ] || break
+done
+
 action=${1:-}
 [ -n "$action" ] || exit 0
 shift

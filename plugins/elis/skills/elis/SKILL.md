@@ -75,7 +75,7 @@ passes it to every child it ever creates, so status hooks running in those child
 Before starting such a process from inside Elis, scrub the variables
 (`env -u ELIS_ENABLED -u ELIS_PANE -u ELIS_PANE_ID -u ELIS_SESSION_ID -u ELIS_SOCKET -u ELIS_WINDOW_ID -u ELIS_WORKSPACE_ID <cmd>`);
 see troubleshooting.md ("agent-status glyph updates the wrong session") for diagnosing and fixing an
-already-poisoned tmux server, and for the Codex shared-daemon limitation, which scrubbing does not fix.
+already-poisoned tmux server, and for how a Codex on its shared daemon reports status from its title instead.
 Claude Code background sessions (`claude --bg`) get none of the variables; troubleshooting.md ("Claude
 Code background sessions have no status") passes them in through `--settings`.
 

@@ -1615,6 +1615,13 @@ void MainWindow::paneTitle(const QString &id, QObject *part, const QString &titl
     }
 }
 
+void MainWindow::agentTitle(const QString &id, QObject *part, const QString &title)
+{
+    const Panes panes = m_panes.value(id);
+    if (part && (part == panes.main || part == panes.right))
+        m_store.applyTerminalTitle(id, part == panes.main ? QStringLiteral("left") : QStringLiteral("right"), title);
+}
+
 QObject *MainWindow::konsoleSession(const QString &id)
 {
     if (auto cached = m_sessions.value(id))
@@ -1931,6 +1938,11 @@ void MainWindow::sampleAgents()
             if (!sample.agent.isEmpty() && (!pick || sample.pane == focused))
                 pick = &sample;
         m_store.setAgent(s->id, pick ? pick->agent : QString(), pick ? pick->pane : QString());
+        QStringList codexPanes;
+        for (const Sample &sample : samples)
+            if (sample.agent == QLatin1String("codex"))
+                codexPanes << sample.pane;
+        m_store.setCodexPanes(s->id, codexPanes);
         QStringList agentPanes;
         for (const Sample &sample : samples)
             if (!sample.agent.isEmpty())

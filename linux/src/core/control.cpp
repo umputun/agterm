@@ -841,6 +841,8 @@ QJsonObject dispatch(Store &store, Terminals &terminals, const QJsonObject &requ
                                                                                                                      : s->paneId;
             if (!cwd.isEmpty() && !skipped && !pane.isEmpty())
                 s->agentCwd.insert(pane, cwd);
+            if (!skipped && !pane.isEmpty())
+                store.noteStatusWriter(id, pane == s->splitPaneId ? QStringLiteral("right") : QStringLiteral("left"));
         } else if (cmd == QLatin1String("session.progress")) {
             const QJsonObject parsed = Store::bridgeText(elis_progress_parse, args.value("progress").toString());
             if (!parsed.value("ok").toBool())

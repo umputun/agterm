@@ -146,6 +146,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     /// libghostty has no font-size getter or change event, so this rides CELL_SIZE and reads the inherited config.
     var onFontSizeChange: ((Double) -> Void)?
     var onPwdChange: ((String) -> Void)? // every OSC 7 report of a session pane, for its workspace's remembered folder
+    var onTitleChange: ((String) -> Void)? // every title a session pane's program sets, for `AppStore.applyTerminalTitle`
 
     /// Called when libghostty enters search mode (START_SEARCH) with the current needle (nil when none). The
     /// main/split factory toggles the session's search bar: visible → send `end_search` (the ⌘F-again close),
@@ -539,6 +540,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         // with a basename or an abbreviated path, never the bare absolute cwd. Compares the SANITIZED
         // title, since `applyPwd` stores a sanitized cwd. Residual: between a cd and its OSC 7 the cwd
         // here is still the old one, so a synthetic title for the NEW directory is accepted.
+        onTitleChange?(title)
         if title == paneCwd { return }
 
         if isSplitPane {
@@ -902,6 +904,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         onGridChange = nil
         onFontSizeChange = nil
         onPwdChange = nil
+        onTitleChange = nil
         onSearchStart = nil
         onSearchEnd = nil
         onSearchTotal = nil

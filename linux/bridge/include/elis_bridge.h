@@ -146,6 +146,8 @@ char *elis_html_bridge_request(const char *message, const char *placeJSON); // p
 char *elis_progress_parse(const char *text);    // 3/7, 40%, indeterminate, clear: {"ok":true,"progress":{…}|null} or {"ok":false,"error"}
 char *elis_progress_terminal(const char *body); // OSC 9 body "4;1;40": {"update":"clear"|"set","progress"?} or null
 char *elis_progress_row(const char *json);      // {"progress"?,"status","sessionTint"?,"workspaceTint"?,"active"}: {"fill":{color,fraction,alpha}|null,"wave":bool}
+// a codex pane's title (Sources/ElisBridge/CodexTitle.swift): {title,previous?} -> {state,status:{status,blink,autoReset}|null}
+char *elis_codex_title_status(const char *json);
 
 #ifdef __cplusplus
 }

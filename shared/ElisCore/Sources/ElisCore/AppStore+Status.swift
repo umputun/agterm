@@ -28,6 +28,14 @@ extension AppStore {
                                    ifIdle: Bool = false, cwd: String? = nil) -> StatusWriteResult {
         guard let session = session(withID: id) else { return .applied }
         if ifIdle, session.agentIndicator.status != .idle { return .skipped }
+        session.codexTitle[indicator.normalizedPane(hasSplit: session.hasSplit) ?? .left]?.hooksReport = true
+        applyPaneStatus(indicator, of: session, cwd: cwd)
+        return .applied
+    }
+
+    /// applyPaneStatus shows one pane's report as `applyControlStatus` describes.
+    func applyPaneStatus(_ indicator: AgentIndicator, of session: Session, cwd: String? = nil) {
+        let id = session.id
         let writer = indicator.normalizedPane(hasSplit: session.hasSplit) ?? .left
         if let cwd, !cwd.isEmpty, writer != .scratch, session.paneAgentCwd[writer] != cwd { session.paneAgentCwd[writer] = cwd }
         let before = session.paneActivity[writer] != nil
@@ -40,10 +48,9 @@ extension AppStore {
            (shown.normalizedPane(hasSplit: session.hasSplit) ?? .left) != writer {
             noteMirroredActivity(indicator.status == .active, pane: writer, of: session)
             if before != (session.paneActivity[writer] != nil) { publishStatus(of: session) }
-            return .applied
+            return
         }
         setAgentIndicator(ending ? remainingActivity(of: session) ?? indicator : indicator, forSession: id)
-        return .applied
     }
 
     /// clearStatus(by:) applies typing in `pane`. An interrupt ends that pane's retained activity whether or not the
@@ -51,6 +58,7 @@ extension AppStore {
     /// `pane` owns it and `reset` allows, leaving what the other panes still run.
     public func clearStatus(by keystroke: StatusKeystroke, pane: StatusPane, reset: StatusReset, forSession id: UUID) {
         guard let session = session(withID: id) else { return }
+        if keystroke == .submit { session.codexTitle[pane]?.armed = true }
         let dropped = keystroke == .interrupt && session.paneActivity.removeValue(forKey: pane) != nil
         if session.agentIndicator.clearedBy(pane: pane, keystroke: keystroke, reset: reset) {
             showRemainingActivity(of: session)
@@ -64,6 +72,7 @@ extension AppStore {
     /// surface that could keystroke-clear it. A nil tag counts as `.left`.
     func clearPaneStatus(_ pane: StatusPane, of session: Session) {
         session.paneAgentCwd[pane] = nil
+        session.codexTitle[pane] = nil
         clearTerminalProgress(of: session, pane: pane)
         let dropped = session.paneActivity.removeValue(forKey: pane) != nil
         if session.agentIndicator.status != .idle, (session.agentIndicator.statusPane ?? .left) == pane {

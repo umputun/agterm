@@ -92,6 +92,8 @@ struct TitleSpinnerTests {
         ("◑ Elis workspace", "Elis workspace"),
         ("⠂ Fix tests", "Fix tests"),
         ("· ✶ Thinking", "Thinking"),
+        ("[ ! ] Action Required | w", "Action Required | w"),
+        ("[ . ] Action Required | w", "Action Required | w"),
         ("vim notes.md", "vim notes.md"),
         ("✳", "✳")
     ])

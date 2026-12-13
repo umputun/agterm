@@ -81,6 +81,10 @@ extension elisApp {
             Self.persistFontSize(size, from: view, store: store, sessionID: sessionID)
         }
         view.onPwdChange = { store.rememberFolder($0, reportedBy: sessionID) }
+        view.onTitleChange = { [weak view] title in
+            Self.applyPaneTitle(title, pane: (view?.isSplitPane ?? false) ? .right : .left, store: store, sessionID: sessionID,
+                                settings: services.actions.settingsModel)
+        }
         Self.wireSearchCallbacks(view, store: store, sessionID: sessionID, actions: services.actions)
         view.onExitHeld = { [weak view] in
             guard let view else { return }
@@ -93,6 +97,20 @@ extension elisApp {
                                    attach: services.actions.remoteAttacher as? RemoteAttachLines)
             PaneLead.heldExit?(view)
         }
+    }
+
+    /// applyPaneTitle hands a pane's title to its codex status source and sounds a new block as `session.status` does:
+    /// on the presenter showing the pane when there is one, else here.
+    @MainActor
+    private static func applyPaneTitle(_ title: String, pane: StatusPane, store: AppStore, sessionID: UUID,
+                                       settings: SettingsModel?) {
+        let wasBlocked = store.session(withID: sessionID)?.agentIndicator.status == .blocked
+        guard store.applyTerminalTitle(title, pane: pane, forSession: sessionID) == .blocked, !wasBlocked,
+              let session = store.session(withID: sessionID),
+              !store.presentStatusSoundRemotely(PresentationSound(name: nil), in: session, pane: pane),
+              let name = AgentStatus.blocked.effectiveSound(perCall: nil, blockedDefault: settings?.settings.blockedStatusSoundName)
+        else { return }
+        Task { await StatusSoundPlayer.shared.play(name) }
     }
 
     /// replacePane puts a surface built from `launch` in `old`'s slot and retires `old`, running none of

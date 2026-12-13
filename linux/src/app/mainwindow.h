@@ -66,6 +66,8 @@ public:
     QStringList foregroundArgv(const QString &sessionId, const QString &pane) override;
     bool isOwnShortcut(QKeyEvent *event) const;
     void paneTitle(const QString &id, QObject *part, const QString &title); // an OSC 0/2 title, or the caption
+    // an OSC 0/2 title alone, for a codex pane's status: Konsole's lazy caption can repeat a frame after the turn
+    void agentTitle(const QString &id, QObject *part, const QString &title);
     void setSocketStatus(bool ok, const QString &error);
     QStringList availableLaunchers() const; // the app-wide DetectedLaunchers
     bool filePanel(const QString &mode, int width, QString *error) override;

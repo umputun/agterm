@@ -201,3 +201,8 @@ paths:
   `WindowContentView` mirrors `GhosttyApp.attentionButtonEnabled` into state and refreshes on
   `.elisAppearanceChanged`, not `model.settings`. This mouse form of controllable attention selection is
   keep-in-sync exempt.
+- A daemon-backed `codex` runs its hooks in the shared app-server, whose `ELIS_*` name the pane that started it, so
+  `elis-codex-status.sh` exits under a `--managed-daemon` parent and `AppStore.applyTerminalTitle` (Linux:
+  `Store::applyTerminalTitle`) reads `CodexTitleState` from the pane's title instead. The sampler's codex panes gate
+  it; a submit arms it, since Codex spins its title while booting too; a `session.status` from the pane hands it to
+  the hooks until codex leaves. elis-server never sees titles, an owner-approved gap.

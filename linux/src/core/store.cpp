@@ -97,7 +97,10 @@ QString Store::newId()
 
 QString Store::stripTitleSpinner(const QString &title)
 {
-    // agents animate a status glyph (✳, ◑, braille frames) at the start of the title
+    // agents animate a status glyph (✳, ◑, braille frames, Codex's alternating [ ! ]/[ . ]) at the start of the title
+    for (const QLatin1String marker : {QLatin1String("[ ! ] "), QLatin1String("[ . ] ")})
+        if (title.startsWith(marker))
+            return title.mid(marker.size());
     int i = 0;
     for (; i < title.size(); ++i) {
         const char16_t c = title[i].unicode();
@@ -897,6 +900,7 @@ bool Store::setStatus(const QString &id, const QString &status, bool autoReset, 
     if (ifIdle && s->status != QLatin1String("idle"))
         return true;
     const bool same = s->status == status && s->blink == blink;
+    s->codexStatusPane.clear();
     s->autoReset = autoReset;
     s->blink = blink && status != QLatin1String("idle");
     if (same)
@@ -1026,6 +1030,50 @@ void Store::setAgent(const QString &id, const QString &agent, const QString &pan
         s->agentPane = at;
         Q_EMIT changed(); // tree.changed too: the phone's Chat follows the agent and its pane
     }
+}
+
+void Store::setCodexPanes(const QString &id, const QStringList &panes)
+{
+    Session *s = session(id);
+    if (!s)
+        return;
+    for (const QString &pane : panes)
+        if (!s->codexTitle.contains(pane))
+            s->codexTitle.insert(pane, {});
+    for (const QString &pane : s->codexTitle.keys()) {
+        if (panes.contains(pane))
+            continue;
+        const Session::CodexTitle gone = s->codexTitle.take(pane);
+        // codex quit mid-turn or at a prompt: no later title of its would end what the row still shows
+        if (s->codexStatusPane == pane && (gone.state == QLatin1String("working") || gone.state == QLatin1String("blocked")))
+            setStatus(id, QStringLiteral("idle"));
+    }
+}
+
+void Store::applyTerminalTitle(const QString &id, const QString &pane, const QString &title)
+{
+    Session *s = session(id);
+    if (!s || !s->codexTitle.contains(pane))
+        return;
+    Session::CodexTitle &tracked = s->codexTitle[pane];
+    if (!tracked.armed || tracked.hooksReport)
+        return;
+    QJsonObject request{{"title", title}};
+    if (!tracked.state.isEmpty())
+        request.insert("previous", tracked.state);
+    const QJsonObject reply = bridge(elis_codex_title_status, request);
+    tracked.state = reply.value("state").toString();
+    const QJsonObject report = reply.value("status").toObject();
+    if (report.isEmpty())
+        return;
+    setStatus(id, report.value("status").toString(), report.value("autoReset").toBool(), report.value("blink").toBool());
+    s->codexStatusPane = pane; // after setStatus, which clears it for every other writer
+}
+
+void Store::noteStatusWriter(const QString &id, const QString &pane)
+{
+    if (Session *s = session(id); s && s->codexTitle.contains(pane))
+        s->codexTitle[pane].hooksReport = true;
 }
 
 void Store::setAgentSessionId(const QString &id, const QString &claudeId)
@@ -1174,6 +1222,9 @@ void Store::keyPressed(const QString &id, Key key)
     auto *s = session(id);
     if (!s)
         return;
+    if (key == Key::Submit) // before a prompt, a codex title's spinner is its MCP servers booting, not a turn
+        for (Session::CodexTitle &tracked : s->codexTitle)
+            tracked.armed = true;
     bool clear = false;
     if (s->status == QLatin1String("active"))
         clear = key == Key::Interrupt;

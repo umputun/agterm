@@ -471,8 +471,10 @@ void MainWindow::watchTerminalNotifications(KParts::ReadOnlyPart *part, PartBrid
 
 void PartBridge::sessionAttribute(int what, const QString &text)
 {
-    if (what == 0 || what == 2)
+    if (what == 0 || what == 2) {
         m_window->paneTitle(m_id, parent(), text);
+        m_window->agentTitle(m_id, parent(), text);
+    }
     if (what != 9 || text.isEmpty())
         return;
     if (!text.startsWith(QLatin1String("4;"))) // 9;4 is ConEmu's progress report, not a message

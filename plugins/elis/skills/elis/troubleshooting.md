@@ -307,21 +307,19 @@ then restart the affected panes/processes (a respawn is enough; existing process
 inherited copy). Prevent it: start daemons and session managers with the variables scrubbed
 (`env -u ELIS_SESSION_ID … <cmd>`, full list in SKILL.md), or from a shell outside Elis.
 
-By default, Codex 0.160.1 CLI sessions share a background app-server daemon, started by the first
-`codex` that needs it, and the same leak follows. The server launches hooks using its inherited
-environment, so every daemon-backed session reports to the session that started the server, or to none
-when the server started outside Elis or that session has closed. Diagnose: run
-`ps eww <pid> | tr ' ' '\n' | grep ELIS_SESSION_ID` on the app-server process carrying
-`--managed-daemon`. Scrubbing prevents wrong-session updates but does not restore status reporting, and
-Elis has no automatic mapping from the hook payload's Codex session id to the pane displaying it.
-Fix: run `codex --no-daemon`, which keeps the session and its hooks in its own process; that running
-session is unavailable for control through the shared server from the Codex desktop or mobile app.
-To make that the default for plain `codex`, run `codex features disable daemon_auto_start` once, then
-`codex app-server daemon stop`; later plain launches start no shared daemon and report to their own
-session. Disabling auto-start alone still joins a daemon that is already running, and stopping it
-disconnects the CLI sessions attached to it. A daemon-backed conversation can stay locked after its TUI
-exits: if `codex --no-daemon resume <id>` shows "This conversation is open in another app", stop the
-shared daemon and press R to retry.
+By default, Codex CLI sessions share a background app-server daemon, started by the first `codex` that needs
+it, and the server runs every session's hooks with the environment of the pane that started it. The bundled
+Codex hook therefore exits when its parent is that daemon (`--managed-daemon`), and Elis reads such a pane's
+status from the title Codex sets there: a spinner while a turn runs, `[ ! ] Action Required` while it waits,
+neither when it is done. That source starts at the first prompt submitted in the pane and stops for good once
+a `session.status` write arrives from it (a `codex --no-daemon` hook), until codex leaves the pane.
+A row still showing another session's Codex status runs a hook installed before this; reinstall the hooks and
+approve them with `/hooks`. No status at all from a daemon-backed pane: check `tui.terminal_title` still has the
+spinner item, and that the pane is local or a Mac's; an elis-server host never sees the title, so there use
+`codex --no-daemon` (or `codex features disable daemon_auto_start` then `codex app-server daemon stop`), which
+runs the hooks in the session's own process. A daemon-backed conversation can stay locked after its TUI exits:
+if `codex --no-daemon resume <id>` shows "This conversation is open in another app", stop the shared daemon and
+press R to retry.
 
 ### "Claude Code background sessions have no status"
 

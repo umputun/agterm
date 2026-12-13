@@ -49,6 +49,14 @@ struct Session {
     // pane id -> the absolute cwd its agent reports with session.status --cwd (it follows EnterWorktree, the shell's
     // does not), while that pane's sample shows an agent; the CI line and file panel read it, not persisted
     QHash<QString, QString> agentCwd;
+    // each pane (left | right) the sampler sees codex in, with what its title last said: ElisCore's CodexTitlePane;
+    // not persisted
+    struct CodexTitle {
+        QString state; // working | blocked | ready, "" before the pane's first submitted prompt
+        bool armed = false, hooksReport = false;
+    };
+    QHash<QString, CodexTitle> codexTitle;
+    QString codexStatusPane; // the pane whose title set the status shown, "" once anything else sets it
     bool busy = false; // a program other than the shell holds the main pane's foreground; not persisted
     QString command; // run instead of a shell at creation, not persisted
     QString splitCwd, splitCommand; // the same for the split pane's first spawn, not persisted
@@ -254,6 +262,11 @@ public:
     void setTitle(const QString &id, const QString &title);
     void setAgent(const QString &id, const QString &agent, const QString &pane = QStringLiteral("left"));
     void setAgentSessionId(const QString &id, const QString &claudeId);
+    // the panes (left | right) codex runs in; one it left ends the turn or prompt its title still reported
+    void setCodexPanes(const QString &id, const QStringList &panes);
+    // a codex pane's title reports its status until a session.status write from that pane hands it to the hooks
+    void applyTerminalTitle(const QString &id, const QString &pane, const QString &title);
+    void noteStatusWriter(const QString &id, const QString &pane);
     void setBusy(const QString &id, bool busy);
     void setCi(const QString &id, const QJsonObject &ci, const QList<InfoSpan> &spans);
     void setControlProgress(const QString &id, const std::optional<QJsonObject> &progress); // nullopt clears

@@ -21,6 +21,7 @@ extension AppStore {
     public func applyAgentSamples(_ samples: [AgentPaneSample], focused: StatusPane, forSession id: UUID) {
         guard let session = session(withID: id) else { return }
         for sample in samples where sample.agent == nil && session.paneAgentCwd[sample.pane] != nil { session.paneAgentCwd[sample.pane] = nil }
+        for sample in samples { trackCodexTitle(running: sample.agent == .codex, pane: sample.pane, of: session) }
         let pick = samples.first { $0.pane == focused && $0.agent != nil } ?? samples.first { $0.agent != nil }
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
         guard let pick, let agent = pick.agent else { return }
@@ -30,6 +31,34 @@ extension AppStore {
         guard let json = pick.claudeSessionJSON, let claudeID = SessionLauncher.claudeSessionID(json: json) else { return }
         if let line = SessionLauncher.claudeResumeLine(json: json) { session.resumeLine = line }
         setAgentSessionID(claudeID, forSession: id)
+    }
+
+    /// applyTerminalTitle reports the status a `codex` pane's title gives, for a pane its hooks do not report from, and
+    /// returns that status so the app can sound a block as `session.status` would; nil when it reported none.
+    @discardableResult
+    public func applyTerminalTitle(_ title: String, pane: StatusPane, forSession id: UUID) -> AgentStatus? {
+        guard let session = session(withID: id), var tracked = session.codexTitle[pane], tracked.armed, !tracked.hooksReport
+        else { return nil }
+        let state = CodexTitleState(title: title)
+        let report = state.status(after: tracked.state)
+        tracked.state = state
+        session.codexTitle[pane] = tracked
+        guard var indicator = report else { return nil }
+        indicator.statusPane = pane
+        applyPaneStatus(indicator, of: session)
+        return indicator.status
+    }
+
+    /// trackCodexTitle starts a pane's title source when codex appears in it, and when codex leaves ends a turn or
+    /// prompt the title was still reporting, which no later title would.
+    private func trackCodexTitle(running: Bool, pane: StatusPane, of session: Session) {
+        if running {
+            if session.codexTitle[pane] == nil { session.codexTitle[pane] = CodexTitlePane() }
+            return
+        }
+        guard let gone = session.codexTitle.removeValue(forKey: pane), !gone.hooksReport,
+              gone.state == .working || gone.state == .blocked else { return }
+        applyPaneStatus(AgentIndicator(status: .idle, statusPane: pane), of: session)
     }
 
     /// setRunningAgent records the session's agent and its pane, and tells viewers and the tree when either changed.
