@@ -329,7 +329,8 @@ paths:
   in a gap among top-level rows, the root's included, it becomes top-level there (`resolveCompanionPromotion`, asking `canPromoteCompanion`).
   Several companions keep the sibling-only rule and ask `canMoveSessions`. A drag holding a top-level session nests only on the center of
   another top-level row: every dragged row must be top-level, and they land first in its group in sidebar order with their own
-  companions (`AppActions.moveCompanions`, slots from `nestSlots`); a refused nest refuses the drop rather than reordering. No flagged drag changes a parent: the flagged tree keeps
+  companions (`AppActions.moveCompanions`: slots from `nestSlots` locally and on attached rows, while a server window sends the
+  rows in reverse at one mapped index); a refused nest refuses the drop rather than reordering. No flagged drag changes a parent: the flagged tree keeps
   siblings, and the flat and plain lists reorder `flaggedOrder` (`moveFlagged`). Move Under is the reparenting path there.
 - `syncSelection` reveals on a change of the selected row's parent as well as of the selection
   (`lastRevealedParent`), so a companion moved under a folded parent or into another workspace stays in view.

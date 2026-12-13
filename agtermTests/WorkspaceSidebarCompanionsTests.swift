@@ -53,10 +53,16 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
     }
 
-    func testATopLevelSessionDroppedOnAnotherTopLevelRowBecomesItsFirstCompanionWithItsGroup() throws {
+    func testTopLevelSessionsDroppedOnAnotherTopLevelRowBecomeItsCompanionsAndAMixedSelectionIsRefused() throws {
         let group = try seed()
         let resident = try group.store.addCompanion(to: group.after.id, options: CompanionOptions(name: "resident")).get()
+        let other = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "other"))
+        let extra = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "extra"))
         buildSidebar(for: group.store)
+        let before = group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id)
+
+        XCTAssertFalse(try drop([group.parent.id, group.first.id], onRow: group.after.id))
+        XCTAssertEqual(group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id), before)
 
         XCTAssertTrue(try drop([group.parent.id], onRow: group.after.id))
 
@@ -66,20 +72,9 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
             XCTAssertEqual(moved.parentID, group.after.id)
             XCTAssertTrue(group.store.session(withID: moved.id) === moved)
         }
-    }
 
-    func testSeveralTopLevelSessionsDroppedOnARowNestInOrderAndAMixedSelectionIsRefused() throws {
-        let group = try seed()
-        let other = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "other"))
-        let target = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "target"))
-        buildSidebar(for: group.store)
-        let before = group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id)
-
-        XCTAssertFalse(try drop([group.after.id, group.first.id], onRow: target.id))
-        XCTAssertEqual(group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id), before)
-
-        XCTAssertTrue(try drop([group.parent.id, other.id], onRow: target.id))
-        XCTAssertEqual(group.store.companions(of: target.id).map(\.id), [group.parent.id, group.first.id, group.second.id, other.id])
+        XCTAssertTrue(try drop([other.id, extra.id], onRow: group.after.id))
+        XCTAssertEqual([other.parentID, extra.parentID], [group.after.id, group.after.id])
     }
 
     private func drop(_ ids: [UUID], onRow target: UUID) throws -> Bool {

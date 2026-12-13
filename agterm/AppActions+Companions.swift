@@ -111,22 +111,18 @@ extension AppActions {
 
     /// moveCompanions makes the top-level sessions `ids`, in order, the first companions of `parentID` for a sidebar drop.
     /// A server or an origin gets one move per row, each sent after the previous reply so the rows land in order; the
-    /// first refusal stops the rest, leaving the rows before it moved.
+    /// first refusal stops the rest, leaving the moves already made.
     func moveCompanions(_ ids: [UUID], under parentID: UUID, in store: AppStore) {
         guard ids.count > 1 else {
             if let id = ids.first { moveCompanion(id, under: parentID, at: 0, in: store) }
             return
         }
         if let remote = store.remoteActions {
-            // one slot mapped for the whole batch, then each server group's width, detached rows included
-            let catalog = remote.mirror.catalog?.workspaces.flatMap(\.sessions) ?? []
-            let group = catalog.filter { $0.fields.parent == parentID }.map(\.id)
-            var index = RemoteOperation.companionIndex(slot: 0, visible: store.companions(of: parentID).map(\.id), group: group) ?? 0
-            let operations = ids.map { id in
-                defer { index += 1 + catalog.count { $0.fields.parent == id } }
-                return RemoteOperation.moveCompanion(id, parent: parentID, index: index)
-            }
-            return performRemoteInOrder(operations, in: store)
+            // reversed at one index, each group lands ahead of the last, so the server's group widths, which its catalog
+            // can understate, never enter
+            let group = remote.mirror.catalog?.workspaces.flatMap(\.sessions).filter { $0.fields.parent == parentID }.map(\.id) ?? []
+            let index = RemoteOperation.companionIndex(slot: 0, visible: store.companions(of: parentID).map(\.id), group: group)
+            return performRemoteInOrder(ids.reversed().map { .moveCompanion($0, parent: parentID, index: index) }, in: store)
         }
         let forwards = zip(ids, store.nestSlots(ids)).compactMap { id, slot in
             attachedForwarding(companionMoveRequest(id, under: parentID, at: slot), row: id, in: store, action: "Move Companion")
