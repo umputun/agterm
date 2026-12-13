@@ -103,6 +103,14 @@ final class AppDelegateCaptureTests: XCTestCase {
         await autosave.saveRunningCommands()
         XCTAssertNil(saved()?.foregroundCommand)
         XCTAssertEqual(saved()?.splitForegroundCommand, ["/bin/sleep", "604"], "a split with no view yet")
+
+        session.pendingSplitForegroundCommand = ["previous", "run"]
+        let quit = { _ = AppDelegate.captureForegroundCommands(sessions: [session], zmxForeground: lookup, preserveUnconsumedPending: true) }
+        quit()
+        XCTAssertEqual(session.splitForegroundCommand, ["/bin/sleep", "604"])
+        session.splitCwd = "/"
+        quit()
+        XCTAssertNil(session.splitForegroundCommand, "what the daemon runs now outranks the previous run's command")
     }
 
     func testHiddenNonLiveSplitStaysNilWhileShownNonLivePanesKeepTheOldPath() {

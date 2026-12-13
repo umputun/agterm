@@ -227,7 +227,8 @@ extension AppStore {
     }
 
     /// clearPaneOwnedState drops what the program in `pane` owned when its shell is replaced in place: its
-    /// status, and a HUD, ask or pane overlay anchored to it. The pane, its identity and its persisted pins stay.
+    /// status, a HUD, ask or pane overlay anchored to it, and its captured command, saved at once when there was one.
+    /// The pane, its identity and its persisted pins stay.
     public func clearPaneOwnedState(_ sessionID: UUID, pane: StatusPane) {
         guard let session = session(withID: sessionID), pane != .scratch else { return }
         let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity

@@ -58,7 +58,7 @@ extension AppStore {
                         isSplit: session.isSplit, hasSplit: session.hasSplit ? true : nil,
                         splitAxis: session.hasSplit ? session.splitAxis : nil,
                         fontSize: session.fontSize,
-                        splitCwd: session.savedDirectory(of: .right), splitRatio: session.splitRatio,
+                        splitCwd: session.splitCwd ?? session.initialSplitCwd, splitRatio: session.splitRatio,
                         flagged: session.flagged,
                         foregroundCommand: session.savedForegroundCommand(of: .left),
                         splitForegroundCommand: session.savedForegroundCommand(of: .right),
@@ -95,10 +95,9 @@ extension AppStore {
     }
 
     /// Rebuilds one session from its snapshot. `launchRestore` marks an APP-BOOTSTRAP restore, the only path
-    /// allowed to arm anything executable: the captured foreground commands (persisted only by an app-exit
-    /// capture, but a stale file could still carry one — a mid-run reopen must never replay a command
-    /// without any quit) and the persisted `restoreCommand`. It defaults to false so any other rebuild
-    /// (a mid-process window reload, Reopen Closed Item) comes back with nothing armed.
+    /// allowed to arm anything executable: the captured foreground commands (a file carries them mid-run too, and a
+    /// reopen must never replay a command whose program may still be running) and the persisted `restoreCommand`.
+    /// It defaults to false so any other rebuild (a mid-process window reload, Reopen Closed Item) comes back with nothing armed.
     ///
     /// Everything armed goes to a TRANSIENT slot the surface factory consumes, never to the persisted
     /// field: `snapshot()` serializes those, so arming one would let any save before the surface spawns
@@ -146,6 +145,8 @@ extension AppStore {
             session.pendingRestoreCommand = snapshot.restoreCommand
             if hasSplit {
                 session.pendingSplitForegroundCommand = snapshot.splitForegroundCommand
+                // without a directory of its own a split starts wherever the main pane is once it is shown
+                if snapshot.splitForegroundCommand != nil { session.initialSplitCwd = snapshot.splitCwd ?? snapshot.cwd }
                 session.pendingSplitRestoreCommand = session.splitRestoreCommand
             }
         }

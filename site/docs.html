@@ -2802,7 +2802,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <p>In Re-run commands and Live sessions, agterm records the command each pane is running every 5 minutes and again when you quit. There is nothing to turn on. After a crash, a force quit or a power loss, the next launch starts the last recorded command in each pane whose program is gone. A live program that survived reconnects instead.</p>
 <ul>
 <li>When a program has to be started again, one that began after the last record is missing, and one that ended after it may run once more, in the same directory.</li>
-<li>The 5-minute record takes only a program running in its pane's own directory. One that changed to another directory is recorded only at quit or by <code>agtermctl restore capture</code>.</li>
+<li>The 5-minute record takes only a program running in its pane's own directory. One that changed to another directory is recorded only at quit or, with Re-run commands configured for the next launch, by <code>agtermctl restore capture</code>.</li>
 <li>If the directory no longer exists at launch, the recorded command is not started. This also applies after a normal quit.</li>
 <li>A pane created with <code>--command</code> starts that command when none was recorded or the directory is gone.</li>
 <li><code>agtermctl restore clear</code> drops the recorded commands until the next record.</li>

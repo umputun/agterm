@@ -160,7 +160,7 @@ extension LaunchSeedProvider {
         }
         guard capture != nil else { return nil }
         var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: session.savedDirectory(of: pane) ?? session.effectiveCwd,
+        let exists = FileManager.default.fileExists(atPath: session.launchDirectory(of: pane),
                                                     isDirectory: &isDirectory)
         return exists && isDirectory.boolValue ? capture : nil
     }

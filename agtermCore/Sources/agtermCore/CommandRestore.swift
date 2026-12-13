@@ -172,7 +172,7 @@ public enum CommandRestore {
     /// - `wasRestored`: the session came from a restore (a FRESH command session always runs its command, a
     ///   RESTORED one only in rerun mode).
     /// - `restoreEnabled`: whether the immutable launch mode is `rerun`.
-    /// - `hadForeground`: a foreground command was CAPTURED, at the last quit or by `restore.capture`. It
+    /// - `hadForeground`: a foreground command was captured. It
     ///   PREEMPTS `initialCommand` even when suppressed (denylisted/off → `foregroundInput` nil), yielding a
     ///   plain shell rather than the stale creation command — so gate on capture, not on the input surviving.
     /// - `foregroundInput`: the rendered foreground command line to type, or nil (none / suppressed).

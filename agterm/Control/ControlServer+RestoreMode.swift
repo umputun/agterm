@@ -2,15 +2,12 @@ import agtermCore
 import Foundation
 
 extension ControlServer {
-    /// Clear every open session's captured foreground command and persist, so the next launch restores plain
-    /// shells. The live fields are usually already nil (consumed at restore); the SAVE is what wipes the
-    /// on-disk copy from the last quit, closing the force-quit re-fire window. App-global like
-    /// `keymap.reload`: no `--window` selector, every open window is cleared.
+    /// clearRestoreCommands drops every open window's captured commands. in `rerun` and `live` that lasts until the
+    /// next `ForegroundAutosave` pass or exit capture.
     ///
-    /// Also disarms the PENDING capture slots, where a launch restore parks the argv until each surface
+    /// also disarms the pending capture slots, where a launch restore parks the argv until each surface
     /// mounts: the socket binds before the later windows' decks do, so a clear arriving in that gap would
-    /// answer ok and then watch those windows run the commands anyway. The `session.restore` pins are
-    /// deliberately untouched — they are sticky, and this command clears captures.
+    /// answer ok and then watch those windows run the commands anyway. `session.restore` pins stay.
     func clearRestoreCommands() -> ControlResponse {
         for session in library.allOpenSessions() { session.clearCapturedForegroundCommands() }
         // the ack waits on the write for the same reason `restore.capture`'s does: the save IS the clear, and
@@ -44,16 +41,9 @@ extension ControlServer {
                                     unavailableReason: decision.liveUnavailableReason)
     }
 
-    /// Capture every open pane's live foreground command NOW, filling the same slots the quit-time capture
-    /// fills, then persist them. The point is the exit that never runs `applicationWillTerminate`: a crash, a
-    /// SIGKILL, a hard reset, or a restart that outruns the app's termination window. Run this from a
-    /// scheduled job or a keybind and such an exit restores like a ⌘Q.
-    ///
-    /// App-global like `clearRestoreCommands`, its inverse over the same slots: no `--window` selector, every
-    /// open window. Consumption stays one-shot and launch-only, so nothing here changes replay.
-    ///
-    /// Available only when rerun is configured for the next launch. It refuses in the other two modes,
-    /// unlike `session.restore`, which saves future rerun policy with a note.
+    /// captureRestoreCommands saves every open window's running commands on demand. unlike a `ForegroundAutosave`
+    /// sample, it keeps a program running outside its pane's directory. it refuses unless rerun is configured for
+    /// the next launch, where `session.restore` saves future rerun policy with a note.
     func captureRestoreCommands() -> ControlResponse {
         let configuredMode = settingsModel.settings.effectiveRestoreMode
         guard configuredMode == .rerun else {

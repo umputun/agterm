@@ -203,8 +203,10 @@ paths:
   to 1 s each (#1042): `ZmxDaemonForeground` reads each daemon's pid from its socket (`LOCAL_PEERPID`,
   answered by the kernel while the daemon is stopped), takes its one terminal-owning child
   (`ZmxDaemonLeader`) and parses that terminal's foreground group the same way. A live hidden split is
-  captured while its backing surface exists; an ordinary or rerun hidden split remains nil. A lookup miss
-  leaves that pane unread and no other; once the deadline passes, no further pane read starts.
+  captured while its backing surface exists; an ordinary or rerun hidden split remains nil.
+  At exit a live split with no surface yet is read through its daemon too, under the autosave's directory rule, and what
+  the daemon answers outranks the pending argv, an idle shell included: that argv is from the previous run.
+  A lookup miss leaves that pane unread and no other; once the deadline passes, no further pane read starts.
   Strip login `-` before shell recognition; a known shell with only flags is idle and omitted, while
   scripts/payload args remain, including `/bin/sh <script>`.
   System shutdown, restart, and logout skip quit confirmation so `applicationWillTerminate` can capture
@@ -234,7 +236,7 @@ paths:
 - `ForegroundAutosave` fills the same slots every 5 minutes while the configured mode is `rerun` or `live`, for the exits
   that run no code: a crash, a force quit, SIGTERM, a power loss. It has no setting, command or read-back by decision.
   Its samples differ from the other captures because nobody is asking for them and a replay starts in the pane's directory:
-  - only a program whose kernel cwd is the pane's saved directory is kept, compared by device and inode;
+  - only a program whose kernel cwd is the directory the next launch starts the pane in is kept, compared by device and inode;
   - the slot carries that directory (`Session.sampledDirectories`), and `savedForegroundCommand` leaves a sample out of a
     save once the pane has moved. Writing the slot any other way drops the stamp, so exit and on-demand captures are exempt;
   - a failed pid lookup keeps the previous sample; a shell, an unreadable argv or another directory clears it;

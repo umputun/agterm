@@ -47,7 +47,6 @@ final class ForegroundAutosave {
         guard GhosttyApp.capturesForegroundOnExit(mode: restoreMode()) else {
             return session.hasForegroundSample(pane) && session.recordForegroundSample(nil, pane: pane)
         }
-        guard let directory = session.savedDirectory(of: pane) else { return session.recordForegroundSample(nil, pane: pane) }
         let surface = pane == .left ? session.surface : session.splitSurface
         let pid: pid_t?
         if let view = surface as? GhosttySurfaceView, !view.backedByZmx {
@@ -62,6 +61,6 @@ final class ForegroundAutosave {
         // a failed lookup says nothing about what the pane runs
         guard let pid else { return false }
         return session.recordForegroundSample(
-            ForegroundProcess.program(of: pid, in: directory, shellBasename: shell), pane: pane)
+            ForegroundProcess.program(of: pid, in: session.launchDirectory(of: pane), shellBasename: shell), pane: pane)
     }
 }
