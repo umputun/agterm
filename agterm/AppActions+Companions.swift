@@ -100,17 +100,54 @@ extension AppActions {
             _ = performRemote(.moveCompanion(id, parent: parentID, index: mapped), in: store)
             return
         }
-        var args = ControlArgs()
-        args.parent = parentID.uuidString
-        args.index = index
-        if forwardAttached(ControlRequest(cmd: .sessionCompanionMove, target: id.uuidString, args: args), row: id, in: store,
-                           action: "Move Companion") { return }
+        if forwardAttached(companionMoveRequest(id, under: parentID, at: index), row: id, in: store, action: "Move Companion") { return }
         switch store.moveCompanion(id, under: parentID, at: index) {
         case .failure(let refusal):
             showActionRefusal(refusal.message, action: "Move Companion", over: id, in: store)
         case .success:
             store.noteUserActivity()
         }
+    }
+
+    /// moveCompanions makes the top-level sessions `ids`, in order, the first companions of `parentID` for a sidebar drop.
+    /// A server or an origin gets one move per row, each sent after the previous reply so the rows land in order; the
+    /// first refusal stops the rest, leaving the rows before it moved.
+    func moveCompanions(_ ids: [UUID], under parentID: UUID, in store: AppStore) {
+        guard ids.count > 1 else {
+            if let id = ids.first { moveCompanion(id, under: parentID, at: 0, in: store) }
+            return
+        }
+        if let remote = store.remoteActions {
+            // one slot mapped for the whole batch, then each server group's width, detached rows included
+            let catalog = remote.mirror.catalog?.workspaces.flatMap(\.sessions) ?? []
+            let group = catalog.filter { $0.fields.parent == parentID }.map(\.id)
+            var index = RemoteOperation.companionIndex(slot: 0, visible: store.companions(of: parentID).map(\.id), group: group) ?? 0
+            let operations = ids.map { id in
+                defer { index += 1 + catalog.count { $0.fields.parent == id } }
+                return RemoteOperation.moveCompanion(id, parent: parentID, index: index)
+            }
+            return performRemoteInOrder(operations, in: store)
+        }
+        let forwards = zip(ids, store.nestSlots(ids)).compactMap { id, slot in
+            attachedForwarding(companionMoveRequest(id, under: parentID, at: slot), row: id, in: store, action: "Move Companion")
+        }
+        if !forwards.isEmpty {
+            Task { for forward in forwards { guard await forward() else { return } } }
+            return
+        }
+        switch store.moveCompanions(ids, under: parentID) {
+        case .failure(let refusal):
+            showActionRefusal(refusal.message, action: "Move Companion", over: ids[0], in: store)
+        case .success:
+            store.noteUserActivity()
+        }
+    }
+
+    private func companionMoveRequest(_ id: UUID, under parentID: UUID, at index: Int?) -> ControlRequest {
+        var args = ControlArgs()
+        args.parent = parentID.uuidString
+        args.index = index
+        return ControlRequest(cmd: .sessionCompanionMove, target: id.uuidString, args: args)
     }
 
     /// promoteCompanion makes a companion a top-level session for the sidebar drop and the row menu, through the same

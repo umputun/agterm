@@ -68,6 +68,20 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         }
     }
 
+    func testSeveralTopLevelSessionsDroppedOnARowNestInOrderAndAMixedSelectionIsRefused() throws {
+        let group = try seed()
+        let other = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "other"))
+        let target = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "target"))
+        buildSidebar(for: group.store)
+        let before = group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id)
+
+        XCTAssertFalse(try drop([group.after.id, group.first.id], onRow: target.id))
+        XCTAssertEqual(group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id), before)
+
+        XCTAssertTrue(try drop([group.parent.id, other.id], onRow: target.id))
+        XCTAssertEqual(group.store.companions(of: target.id).map(\.id), [group.parent.id, group.first.id, group.second.id, other.id])
+    }
+
     private func drop(_ ids: [UUID], onRow target: UUID) throws -> Bool {
         try drop(ids, onto: target)
     }
