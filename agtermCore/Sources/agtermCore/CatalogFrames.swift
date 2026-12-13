@@ -125,16 +125,24 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
     }
 }
 
-/// CatalogStatus is a session's agent status, absent while idle: its state, the pane that set it and its color override.
+/// CatalogStatus is a session's agent status, absent while idle: its state, the pane that set it, and the glyph the
+/// origin draws for it. color and shape are resolved there, nil meaning the built-in default.
 public struct CatalogStatus: Codable, Equatable, Sendable {
     public var state: AgentStatus
     public var pane: PresentationPane
     public var color: String?
+    /// shape is a `StatusShape` raw name, kept a string so a shape added later reaches an older phone as unknown
+    /// instead of failing the frame.
+    public var shape: String?
+    /// blink is true or absent.
+    public var blink: Bool?
 
-    public init(state: AgentStatus, pane: PresentationPane, color: String? = nil) {
+    public init(state: AgentStatus, pane: PresentationPane, color: String? = nil, shape: String? = nil, blink: Bool? = nil) {
         self.state = state
         self.pane = pane
         self.color = color
+        self.shape = shape
+        self.blink = blink
     }
 }
 

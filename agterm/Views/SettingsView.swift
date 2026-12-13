@@ -602,17 +602,8 @@ private struct AgentStatusSettingsView: View {
     // binds to the resolved color (the user's hex or the system default); a pick stores the sRGB hex, and
     // "Reset to defaults" clears it back to nil, the system color.
     private func statusColor(for status: AgentStatus) -> Binding<Color> {
-        Binding(get: { Color(nsColor: NSColor(agtermHex: storedColorHex(for: status)) ?? Self.defaultColor(for: status)) },
+        Binding(get: { Color(nsColor: NSColor(agtermHex: model.settings.statusColorHex(for: status)) ?? Self.defaultColor(for: status)) },
                 set: { setColorHex(NSColor($0).agtermHexString, for: status) })
-    }
-
-    private func storedColorHex(for status: AgentStatus) -> String? {
-        switch status {
-        case .active: return model.settings.activeStatusColorHex
-        case .blocked: return model.settings.blockedStatusColorHex
-        case .completed: return model.settings.completedStatusColorHex
-        case .idle: return nil
-        }
     }
 
     private static func defaultColor(for status: AgentStatus) -> NSColor {

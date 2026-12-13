@@ -1,16 +1,22 @@
 import agtermCore
 import SwiftUI
 
-/// StatusMark is agterm's status glyph at its default shape and colors; a session's own color overrides the default.
+/// StatusMark is a session's status glyph as its host draws it.
 struct StatusMark: View {
-    let state: AgentStatus
-    var color: String?
+    let status: CatalogStatus
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dimmed = false
 
     var body: some View {
-        Image(systemName: StatusShape.circle.symbolName)
-            .font(.system(size: 10))
-            .foregroundStyle(Self.color(for: state, override: color))
-            .accessibilityLabel(state.rawValue)
+        let shape = status.shape.flatMap(StatusShape.init(rawValue:)) ?? .circle
+        let blinks = status.blink == true && !reduceMotion
+        Image(systemName: shape.symbolName)
+            .font(.system(size: 10, weight: shape.isStroke ? .heavy : .regular))
+            .foregroundStyle(Self.color(for: status.state, override: status.color))
+            .opacity(dimmed ? 0.2 : 1)
+            .animation(blinks ? .easeInOut(duration: 0.5).repeatForever(autoreverses: true) : .default, value: dimmed)
+            .onChange(of: blinks, initial: true) { _, on in dimmed = on }
+            .accessibilityLabel(status.state.rawValue)
     }
 
     static func color(for state: AgentStatus, override: String?) -> Color {

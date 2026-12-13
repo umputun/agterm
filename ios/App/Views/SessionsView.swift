@@ -260,7 +260,7 @@ private struct WindowHeader: View {
     private var label: some View {
         HStack(spacing: 8) {
             Text(catalog.name ?? "").font(.title3.bold()).foregroundStyle(Color(uiColor: .label)).lineLimit(1)
-            if catalog.fresh, let worst = catalog.snapshot.flatMap(SessionList.worst) { StatusMark(state: worst) }
+            if catalog.fresh, let worst = catalog.snapshot.flatMap(SessionList.worst) { StatusMark(status: worst) }
             Spacer(minLength: 0)
             if foldable { FoldChevron(folded: folded) }
         }
@@ -438,7 +438,7 @@ private struct SessionRow: View {
                     .font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
             }
             if let status = row.status, status.state != .idle {
-                StatusMark(state: status.state, color: status.color)
+                StatusMark(status: status)
             }
         }
         .padding(.leading, CGFloat(row.depth) * 20)

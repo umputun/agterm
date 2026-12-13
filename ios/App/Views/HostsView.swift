@@ -185,7 +185,7 @@ struct HostSummary: View {
             if let text = Self.text(summary) {
                 Text(text).font(.caption).foregroundStyle(.secondary)
             }
-            if let worst = summary.worst { StatusMark(state: worst) }
+            if let worst = summary.worst { StatusMark(status: worst) }
         }
         .accessibilityIdentifier("hosts-summary")
     }

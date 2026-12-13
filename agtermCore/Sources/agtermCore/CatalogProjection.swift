@@ -12,6 +12,8 @@ public struct CatalogProjection {
     public var activity = false
     /// question is a session's held question.
     public var question: @MainActor (UUID) -> CatalogQuestion? = { _ in nil }
+    /// configuredStatus is the origin's Settings shape and `#rrggbb` color for a state; a per-call override wins.
+    public var configuredStatus: @MainActor (AgentStatus) -> (shape: StatusShape?, color: String?) = { _ in (nil, nil) }
 
     public init(endpoint: ControlZmxEndpoint, mail: @escaping (UUID) -> Int?) {
         self.endpoint = endpoint
@@ -70,8 +72,11 @@ public struct CatalogProjection {
     private func status(_ session: Session) -> CatalogStatus? {
         let indicator = session.agentIndicator
         guard indicator.status != .idle else { return nil }
+        let configured = configuredStatus(indicator.status)
         return CatalogStatus(state: indicator.status, pane: session.presentationPane(ofStatus: indicator.statusPane),
-                             color: indicator.color)
+                             color: indicator.color ?? configured.color,
+                             shape: indicator.status.shape(override: indicator.shape, configured: configured.shape).rawValue,
+                             blink: indicator.blink && !session.ended ? true : nil)
     }
 
     /// scratchPane is agterm-server's scratch daemon, named apart from its panes'; a Mac's Live scratch is an
@@ -168,7 +173,10 @@ public final class OriginCatalogProjection {
             if !evidence.runs(identity) { pane.held = true }
             return pane
         }
-        if session.ended || row.panes.allSatisfy({ $0.held == true }) { row.fields.lifecycle = .ended }
+        if session.ended || row.panes.allSatisfy({ $0.held == true }) {
+            row.fields.lifecycle = .ended
+            row.fields.status?.blink = nil
+        }
         return row
     }
 }
