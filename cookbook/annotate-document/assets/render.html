@@ -47,7 +47,7 @@ html, body { overflow: hidden; }
 /* opaque, since the page under it can be anything; sticky only in a tall slot, the one box it can scroll within */
 #float #file-slot > .slot-head { display: block; width: fit-content; padding: 0 6px; margin-bottom: 2px; border-radius: 3px; background: var(--page); cursor: default; }
 #float #file-slot.tall > .slot-head { position: sticky; top: 0; z-index: 1; }
-/* taller than the view it scrolls on its own; the padding keeps a missing card's outline from being clipped */
+/* taller than the view it scrolls on its own; the padding keeps a card text's focus ring from being clipped */
 #float .slot.tall {
   max-height: calc(100vh - var(--top) - var(--bottom) - 10px); overflow-y: auto;
   width: calc(min(460px, 100% - 16px) + 6px); padding: 3px; margin: -3px 0 5px -3px;
