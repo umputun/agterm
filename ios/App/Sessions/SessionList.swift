@@ -92,10 +92,10 @@ struct SessionList: Equatable {
         return SessionList(needsYou: needsYou, workspaces: kept)
     }
 
-    /// worst is the most urgent status in `snapshot`, nil when no session shows one.
-    static func worst(_ snapshot: CatalogSnapshot) -> AgentStatus? {
-        snapshot.workspaces.flatMap(\.sessions).compactMap { $0.fields.status?.state }.filter { $0 != .idle }
-            .min { $0.attentionRank < $1.attentionRank }
+    /// worst is the most urgent status in `snapshot`, the first in catalog order among equals, nil when no session shows one.
+    static func worst(_ snapshot: CatalogSnapshot) -> CatalogStatus? {
+        snapshot.workspaces.flatMap(\.sessions).compactMap(\.fields.status).filter { $0.state != .idle }
+            .min { $0.state.attentionRank < $1.state.attentionRank }
     }
 
     /// waits is whether a live session waits on the user, blocked or holding a question; an ended one keeps its last

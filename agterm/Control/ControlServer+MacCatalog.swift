@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import agtermCore
 
 /// this Mac serves its own windows as remote windows: one catalog per window, kept until quit, fed by the window's
@@ -201,6 +201,11 @@ extension ControlServer {
                 return count > 0 ? count : nil
             }
             shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
+            // reads the observable settings rather than GhosttyApp's mirror, so a Settings edit republishes the catalog
+            shape.configuredStatus = { [settingsModel] state in
+                (settingsModel.settings.effectiveStatusShape(for: state),
+                 NSColor(agtermHex: settingsModel.settings.statusColorHex(for: state))?.agtermHexString)
+            }
             let options = OriginCatalog.Options(epoch: originEpoch, staleTimeout: 30, shape: shape,
                                                 versions: macCatalogVersions) { [weak self] window in
                 (self?.library.recentClosedItems(inWindow: window) ?? []).map(ControlRecentItem.init)

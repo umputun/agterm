@@ -754,6 +754,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         return raw.flatMap(StatusShape.init(rawValue:))
     }
 
+    /// statusColorHex is the configured color for one agent status as stored, nil for the default.
+    public func statusColorHex(for status: AgentStatus) -> String? {
+        switch status {
+        case .active: activeStatusColorHex
+        case .blocked: blockedStatusColorHex
+        case .completed: completedStatusColorHex
+        case .idle: nil
+        }
+    }
+
     /// The working directory a new session opens in, resolving `newSessionDirectory` against the supplied
     /// `currentSessionCwd` (the focused-pane cwd of `AppStore.newSessionDirectorySource`) and home.
     /// An unknown/nil mode, a blank `currentSessionCwd`, or a blank custom path all fall back to home.

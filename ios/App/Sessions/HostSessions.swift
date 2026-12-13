@@ -29,7 +29,7 @@ final class HostSessions {
     struct Summary: Equatable {
         /// windows is a Mac's open window count, nil for agterm-server and before a Mac listed its windows.
         var windows: Int?
-        var worst: AgentStatus?
+        var worst: CatalogStatus?
         /// partial is set when some catalog is not current, so `worst` may miss one.
         var partial: Bool
     }
@@ -118,7 +118,8 @@ final class HostSessions {
 
     var summary: Summary {
         let shown = catalogs
-        let worst = shown.filter(\.fresh).compactMap { $0.snapshot.flatMap(SessionList.worst) }.min { $0.attentionRank < $1.attentionRank }
+        let worst = shown.filter(\.fresh).compactMap { $0.snapshot.flatMap(SessionList.worst) }
+            .min { $0.state.attentionRank < $1.state.attentionRank }
         let listed = kind == .mac && mac?.listed == true
         return Summary(windows: listed ? windows.count : nil, worst: worst,
                        partial: availability == .serving && (!current || shown.contains { !$0.fresh }))
