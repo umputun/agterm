@@ -3070,7 +3070,7 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   phone paired by an older agterm updates its own line the first time it needs a forward, after which an older agterm
   build there neither lists nor removes it. The code works once; Ctrl-C removes it. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
-  OpenSSH 9.3, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
+  OpenSSH 9.3 or cannot read its config as this account, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
   the code's command and refuse it tunnels. For an ssh server other than the system one (Homebrew's OpenSSH, Remote
   Login off), `--sshd` names its program by absolute path and `--sshd-config` the config it runs with, by default that

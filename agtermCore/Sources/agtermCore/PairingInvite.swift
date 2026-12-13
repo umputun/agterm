@@ -63,9 +63,10 @@ extension HostIdentity {
     /// `confirm` the phone that scans it is added only once the host confirms its request.
     public func invite(address: String, port: Int, store: AuthorizedPhones, redeemer: String, confirm: Bool = false,
                        now: Date = Date()) -> Invitation {
-        guard let config = matchedConfig(address: address, port: port) else {
+        let matched = matchedConfig(address: address, port: port)
+        guard let config = matched.config else {
             return .refused("sshd did not report \(user)'s settings for port \(port), which pairing needs to confirm the code's "
-                + "login can run only its own command")
+                + "login can run only its own command" + (matched.diagnostic.map { ": \($0)" } ?? ""))
         }
         if let force = config.forceCommand {
             return .refused("sshd runs ForceCommand \(force) for \(user), which would replace the pairing login's own command")

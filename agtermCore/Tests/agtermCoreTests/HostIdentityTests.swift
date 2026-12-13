@@ -52,6 +52,12 @@ import Testing
         #expect(identity().keysFileRefusal(URL(fileURLWithPath: "/x"), config: nil) == nil)
     }
 
+    @Test func runBoundedDrainsAFullStderrAndStdoutWithoutStallingTheChild() throws {
+        let output = try #require(HostIdentity.runBounded(["/bin/sh", "-c", "head -c 70000 /dev/zero >&2; head -c 70000 /dev/zero"]))
+        #expect(output.status == 0)
+        #expect(output.stderr.count == 70000 && output.stdout.count == 70000)
+    }
+
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
         let pairing = identity(scanned: [Self.ed25519, Self.other]).pairing(address: "100.64.1.2", port: 2222, config: nil)
         #expect(pairing == .code(PairingCode(host: "100.64.1.2", port: 2222, user: "me", fingerprints: ["SHA256:ssh_host_ed25519_key.pub"])))

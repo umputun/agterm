@@ -40,7 +40,12 @@ struct PhoneCommandsTests {
         HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
             switch argv[0] {
             case "sshd" where argv.contains("-C") && !matching:
-                return .init(status: 255, stdout: Data())
+                return .init(status: 255, stdout: Data(), stderr: Data("""
+                    /etc/ssh/sshd_config line 9: Deprecated option UsePrivilegeSeparation
+                    /etc/ssh/sshd_config.d/50-cloud-init.conf: Permission denied
+                    usage: sshd [-46DdeGiqTtV]
+
+                    """.utf8))
             case "sshd":
                 let text = "port 2222\nauthorizedkeysfile \(keysFile)\nforcecommand \(forceCommand)\npermittunnel \(tunnel)\n"
                 return .init(status: 0, stdout: Data(text.utf8))
@@ -153,6 +158,8 @@ struct PhoneCommandsTests {
         #expect(tunnel == "no pairing code: sshd allows tunnel forwarding (PermitTunnel) for me, which the pairing login could use")
         let unknown = refusal { _ = try pair(identity: identity(matching: false)) { _ in } }
         #expect(unknown?.hasPrefix("no pairing code: sshd did not report me's settings for port 2222") == true)
+        #expect(unknown?.hasSuffix("/etc/ssh/sshd_config line 9: Deprecated option UsePrivilegeSeparation; "
+            + "/etc/ssh/sshd_config.d/50-cloud-init.conf: Permission denied") == true)
         let silent = refusal { _ = try pair(identity: identity(listening: false)) { _ in } }
         #expect(silent?.hasPrefix("no pairing code: ") == true)
         #expect(!FileManager.default.fileExists(atPath: phones.file.path))
