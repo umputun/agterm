@@ -4552,9 +4552,9 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">count</span>, the number of panes captured.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                For the exit that never reaches a clean quit: a force quit, a crash, a hard reset, a power loss. (A shutdown,
-                restart or logout quits the app normally and captures by itself.) Run it from a scheduled job or bind it, and an
-                exit nobody was there for restores like a deliberate quit. Consumption is unchanged, the next launch arms each
+                agterm already saves running commands every 5 minutes and when it quits. Run this when you need them saved now,
+                for example before a risky step. Unlike the 5-minute save, it also takes a program that changed to another
+                directory, and the next 5-minute save drops that one again. The next launch arms each
                 captured command once and clears it. It runs only when
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">rerun</span> is configured for the next launch;
                 configured fresh-shell and live modes refuse with
@@ -4570,14 +4570,14 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">restore.clear</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Clear every session's saved <em>captured</em> foreground command and persist, so the next restart restores plain
-                shells for those panes. App-global; prints
+                Clear every session's saved <em>captured</em> foreground command and persist. App-global; prints
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 It does <em>not</em> clear a <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --command</span>
                 session's own command. That is the durable creation identity and still re-runs in rerun mode.
-                This command works in fresh-shell, rerun, and live modes.
+                This command works in fresh-shell, rerun, and live modes. In rerun and live mode the next
+                capture, every 5 minutes or at quit, records again what is still running.
                 Like <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">restore capture</span>, it
                 acknowledges only a save that landed: if any window fails to save it returns an error saying so, and those
                 windows keep their captured commands until a later save succeeds.
@@ -4593,7 +4593,7 @@
                 Read the restore policy, or write it for the <em>next</em> launch. Bare, it reports what settings hold, what this launch requested, what it actually got, whether a restart is needed, and why live was refused when it was.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                Setting it changes nothing in the running app, and no flag makes it: a pane is wrapped in a zmx daemon or not at the moment it is created, so a running shell cannot be retrofitted. A failed write is reported as a failure rather than acknowledged.
+                Setting it changes no running pane, and no flag makes it: a pane is wrapped in a zmx daemon or not at the moment it is created, so a running shell cannot be retrofitted. A failed write is reported as a failure rather than acknowledged.
               </p>
             </div>
           </section>

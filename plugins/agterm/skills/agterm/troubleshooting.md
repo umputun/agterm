@@ -128,12 +128,13 @@ Check these in order:
   can be pruned until that is resolved.
 - **A missing daemon is recreated, running the captured command.** A reboot or a stale daemon leaves nothing
   to attach, so agterm creates one under the saved name and replays the command that pane was running at the
-  last clean quit. A fresh shell instead means no capture applied: the window was closed before the quit, the
-  machine lost power or was force-quit, the process exited before quitting, SIGTERM was used, or the command
-  is refused by `restore-denylist.conf`. `agtermctl zmx kill` is not one of these — it closes a shown split
+  last capture, taken every 5 minutes and at a clean quit. A fresh shell instead means no capture applied: the window
+  was closed before the quit, the process had exited, it started after the last capture, it ran outside its pane's
+  directory when that capture was taken, its directory no longer exists, or the command is refused by `restore-denylist.conf`.
+  `agtermctl zmx kill` is not one of these — it closes a shown split
   or promotes a primary rather than leaving a daemon to recreate. To check what was captured, read
   `foregroundCommand` in `windows/<id>.json` while agterm is STOPPED: the next launch moves it into memory
-  and rewrites the file with nil, so a running app always shows null there.
+  and rewrites the file with nil, so a running app shows null there until its first 5-minute capture.
 - **A tool asks for the microphone again after every update.** The pane was created before the session
   host and reads `orphaned` in `agtermctl tree --json`, so macOS charges each tool version separately. Agterm ▸
   Reset Live Sessions… (or `agtermctl zmx reset --force`) ends those sessions' processes at the next launch

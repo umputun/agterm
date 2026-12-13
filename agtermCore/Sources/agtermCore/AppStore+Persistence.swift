@@ -16,6 +16,7 @@ extension AppStore {
         saveDebouncer.cancel()
         do {
             try persistence.save(snapshot())
+            workspaces.flatMap(\.sessions).forEach { $0.dropUnsavedForegroundSamples() }
             snapshotUnsaved = false
             snapshotDidSave?()
             return true

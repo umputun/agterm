@@ -33,6 +33,23 @@ enum ForegroundProcess {
         return command
     }
 
+    /// program is the command `pid` runs, nil for a shell, an unreadable process or one running outside `directory`.
+    static func program(of pid: pid_t, in directory: String, shellBasename: String?) -> [String]? {
+        guard let argv = procArgs(pid: pid),
+              case .program(let command) = CommandRestore.paneForeground(argv: argv, extra: shellBasename),
+              let running = workingDirectory(of: pid), isSameDirectory(running, directory) else { return nil }
+        return command
+    }
+
+    /// isSameDirectory compares by file identity: the kernel reports a resolved path, while a shell reports the one
+    /// it was given, through symlinks and in the typed letter case.
+    private static func isSameDirectory(_ lhs: String, _ rhs: String) -> Bool {
+        if lhs == rhs { return true }
+        var (left, right) = (stat(), stat())
+        guard stat(lhs, &left) == 0, stat(rhs, &right) == 0 else { return false }
+        return left.st_dev == right.st_dev && left.st_ino == right.st_ino
+    }
+
     /// The pane's foreground state for the `tree` read-side: as `command`, plus a descent into the
     /// process group when the leader's argv is unreadable, and it KEEPS the shell case that `command`
     /// discards, so the tree can name the shell holding the foreground. Nil means unreadable.

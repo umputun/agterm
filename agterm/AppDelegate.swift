@@ -634,6 +634,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ? commandReader(split, shellBasename, zmxForeground) : nil
                 if read != nil { captured += 1 }
                 session.splitForegroundCommand = read ?? pendingSplit
+            } else if preserveUnconsumedPending, session.splitSurface == nil, timeRemaining(),
+                      let pid = session.splitPaneIdentity.flatMap({ zmxForeground?.foregroundPID(ZmxSupport.daemonName(for: $0)) }) {
+                // a split hidden since the launch: its pending argv is from the previous run, so an answer from its
+                // daemon wins even when that answer is an idle shell
+                let read = ForegroundProcess.program(of: pid, in: session.launchDirectory(of: .right), shellBasename: shellBasename)
+                if read != nil { captured += 1 }
+                session.splitForegroundCommand = read
             } else {
                 session.splitForegroundCommand = pendingSplit
             }

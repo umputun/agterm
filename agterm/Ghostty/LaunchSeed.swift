@@ -56,6 +56,7 @@ extension LaunchSeedProvider {
                              policy: LaunchSeedPolicy) -> LaunchSeed {
         switch disposition {
         case .wrapped(let configuration):
+            dropCaptureWithoutDirectory(session: session, pane: pane)
             guard let seed = ZmxLaunch.surfaceSeed(disposition: disposition, session: session, pane: pane,
                                                    denylist: policy.denylist,
                                                    suppressed: policy.suppressedDaemons.contains(configuration.daemonName))
@@ -64,6 +65,7 @@ extension LaunchSeedProvider {
             return LaunchSeed(command: seed.command, initialInput: seed.initialInput,
                               waitAfterCommand: requestedWait(session: session, pane: pane))
         case .ordinary:
+            dropCaptureWithoutDirectory(session: session, pane: pane)
             let capture = session.takePendingForegroundCommand(pane: pane)
             let plan = CommandRestore.restorePlan(.init(
                 wasRestored: session.wasRestored,
@@ -141,13 +143,26 @@ extension LaunchSeedProvider {
         return argv.map(CommandRestore.accountShellQuoted).joined(separator: " ") + "\n"
     }
 
+    /// dropCaptureWithoutDirectory: a pane whose directory is gone starts in the home directory, where a captured
+    /// `rm -rf build` must not run.
+    @MainActor
+    private static func dropCaptureWithoutDirectory(session: Session, pane: StatusPane) {
+        if peekCapture(session: session, pane: pane) == nil { _ = session.takePendingForegroundCommand(pane: pane) }
+    }
+
+    /// peekCapture is the capture the pane would replay, nil also when its directory no longer exists.
     @MainActor
     private static func peekCapture(session: Session, pane: StatusPane) -> [String]? {
-        switch pane {
+        let capture: [String]? = switch pane {
         case .left: session.pendingForegroundCommand
         case .right: session.pendingSplitForegroundCommand
         case .scratch: nil
         }
+        guard capture != nil else { return nil }
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: session.launchDirectory(of: pane),
+                                                    isDirectory: &isDirectory)
+        return exists && isDirectory.boolValue ? capture : nil
     }
 
     @MainActor

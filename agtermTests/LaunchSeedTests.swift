@@ -42,6 +42,23 @@ final class LaunchSeedTests: XCTestCase {
         XCTAssertEqual(session.restoreCommand, "tail -f /tmp/log", "the sticky pin outlives the launch")
     }
 
+    // a captured command whose directory was deleted ran in the home directory
+    func testACaptureIsDroppedWhenItsDirectoryIsGoneAndTheCreationCommandStillRuns() throws {
+        let gone = Session(initialCwd: "/tmp/agterm-gone-\(UUID().uuidString)")
+        gone.wasRestored = true
+        gone.pendingForegroundCommand = ["rm", "-rf", "build"]
+        let provider = ordinaryProvider(session: gone, pane: .left)
+        XCTAssertFalse(provider.shouldPace)
+        XCTAssertEqual(provider.resolve(.left), LaunchSeed(command: nil, initialInput: nil, waitAfterCommand: false))
+
+        gone.pendingForegroundCommand = ["rm", "-rf", "build"]
+        gone.initialCommand = "htop"
+        let command = try XCTUnwrap(wrappedProvider(session: gone, pane: .left).resolve(.left).command)
+        XCTAssertFalse(command.contains("build"))
+        XCTAssertTrue(command.contains("htop"))
+        XCTAssertNil(gone.pendingForegroundCommand)
+    }
+
     // MARK: - fallback
 
     func testFallbackIsNeverPacedAndLeavesThePinAndCapturePending() {

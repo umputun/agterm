@@ -59,7 +59,7 @@ struct AppStorePaneTests {
         session.splitFocused = true
         session.splitCwd = "/var/log"
         session.splitTitle = "remote-host"
-        session.splitForegroundCommand = ["ssh", "host"]
+        _ = session.recordForegroundSample(["ssh", "host"], pane: .right)
         session.splitRatio = 0.3
         session.initialCommand = "ssh host" // a --command primary whose command has now exited
         let primaryIdentity = session.paneIdentity
@@ -79,7 +79,9 @@ struct AppStorePaneTests {
         #expect(session.initialCommand == nil)            // the command pane is gone; a restart must NOT resurrect it
         #expect(session.currentCwd == "/var/log")
         #expect(session.oscTitle == "remote-host")
-        #expect(session.foregroundCommand == ["ssh", "host"])
+        #expect(session.savedForegroundCommand(of: .left) == ["ssh", "host"])
+        session.currentCwd = "/moved"
+        #expect(session.savedForegroundCommand(of: .left) == nil)
         #expect(session.splitCwd == nil)
         #expect(session.splitTitle == nil)
         #expect(session.splitForegroundCommand == nil)

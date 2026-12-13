@@ -164,8 +164,10 @@ extension AppStore {
         session.splitCwd = primaryCwd
         session.initialSplitCwd = primaryCwd
         (session.oscTitle, session.splitTitle) = (session.splitTitle, session.oscTitle)
+        let sampled = session.sampledDirectories
         (session.foregroundCommand, session.splitForegroundCommand) =
             (session.splitForegroundCommand, session.foregroundCommand)
+        (session.sampledDirectories[.left], session.sampledDirectories[.right]) = (sampled[.right], sampled[.left])
         (session.restoreCommand, session.splitRestoreCommand) =
             (session.splitRestoreCommand, session.restoreCommand)
         (session.pendingRestoreCommand, session.pendingSplitRestoreCommand) =
@@ -225,7 +227,8 @@ extension AppStore {
     }
 
     /// clearPaneOwnedState drops what the program in `pane` owned when its shell is replaced in place: its
-    /// status, and a HUD, ask or pane overlay anchored to it. The pane, its identity and its persisted pins stay.
+    /// status, a HUD, ask or pane overlay anchored to it, and its captured command, saved at once when there was one.
+    /// The pane, its identity and its persisted pins stay.
     public func clearPaneOwnedState(_ sessionID: UUID, pane: StatusPane) {
         guard let session = session(withID: sessionID), pane != .scratch else { return }
         let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity
@@ -240,6 +243,8 @@ extension AppStore {
         if let token = session.progressToken(of: pane == .left ? .primary : .split) {
             clearProgress(token: token, reason: .replaced)
         }
+        // saved at once: an idle shell in the new program's place gives the next sample nothing to write
+        if session.recordForegroundSample(nil, pane: pane) { save() }
     }
 
     // drops a departing pane's override and its text file; call it before the identity naming the file goes.
@@ -376,7 +381,9 @@ extension AppStore {
         // OUTRIGHT (nil clears it) so the dead primary's can't linger, likewise foregroundCommand.
         session.currentCwd = session.splitCwd ?? session.initialSplitCwd ?? session.currentCwd
         session.oscTitle = session.splitTitle
+        let sampledDirectory = session.sampledDirectories[.right]
         session.foregroundCommand = session.splitForegroundCommand
+        session.sampledDirectories[.left] = sampledDirectory
         // the restore-command override follows the survivor, BOTH halves: the persisted pin (so the next
         // launch restores the promoted pane's command, not the dead primary's) and the payload still armed
         // for this launch (so a surface built after promotion still runs it).

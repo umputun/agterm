@@ -109,8 +109,6 @@ struct SnapshotRoundTripTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
-        // split, because the capture path only ever records a split argv for a SHOWN split and the launch
-        // restore arms the split slot on the same condition
         session.isSplit = true
         session.foregroundCommand = ["ssh", "gate", "-p", "22"]
         session.splitForegroundCommand = ["tail", "-f", "/var/log/x"]
@@ -125,9 +123,29 @@ struct SnapshotRoundTripTests {
         let r = restored.workspaces[0].sessions[0]
         #expect(r.pendingForegroundCommand == ["ssh", "gate", "-p", "22"])
         #expect(r.pendingSplitForegroundCommand == ["tail", "-f", "/var/log/x"])
+        #expect(r.initialSplitCwd == "/a", "saved without a directory, it must not follow the main pane")
         // re-snapshotting the restored store must not write the argv back — that is what makes the
         // launch-time strip durable against any save before the surfaces consume it.
         #expect(restored.snapshot().workspaces[0].sessions[0].foregroundCommand == nil)
+    }
+
+    @Test func aSampledCommandIsNotSavedForADirectoryItDidNotRunIn() {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
+        #expect(session.recordForegroundSample(["make", "deploy"], pane: .left))
+        #expect(store.snapshot().workspaces[0].sessions[0].foregroundCommand == ["make", "deploy"])
+
+        session.currentCwd = "/b"
+        #expect(store.snapshot().workspaces[0].sessions[0].foregroundCommand == nil)
+
+        store.save()
+        session.currentCwd = "/a"
+        #expect(session.recordForegroundSample(["make", "deploy"], pane: .left), "the file no longer has it")
+
+        session.currentCwd = "/b"
+        session.foregroundCommand = ["make", "deploy"]
+        #expect(store.snapshot().workspaces[0].sessions[0].foregroundCommand == ["make", "deploy"])
     }
 
     @Test func initialCommandRoundTripsThroughSnapshot() {

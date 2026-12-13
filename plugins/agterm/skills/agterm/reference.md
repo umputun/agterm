@@ -536,9 +536,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `commandWait`. Live sessions mode passes the command as a create-only zmx payload, which bypasses the
   1,024-byte PTY input cap. A surviving daemon ignores the payload; a new daemon runs it, and the pane closes or,
   with `--wait`, holds when the command exits, as in the other modes. A command that ends within a moment of the
-  pane's creation can lose its output: the pane then shows only `agterm: session is gone`. After a clean quit, a missing daemon
-  is recreated running whatever that pane's foreground command was; if the command had already exited, or the
-  quit never happened, the pane comes back as a fresh shell.
+  pane's creation can lose its output: the pane then shows only `agterm: session is gone`. A missing daemon
+  is recreated running that pane's last captured foreground command (see [restore modes](#restore-modes)), or this
+  command when none was captured.
   The command is persisted (`SessionSnapshot.initialCommand`) and starts again on restore in Re-run commands
   mode; a captured foreground takes precedence over it. Fresh shells mode restores a plain shell. `--name`
   seeds the session's custom name (the sidebar label; blank/omitted leaves the auto basename),
@@ -2580,12 +2580,18 @@ started with, so a change applies after restarting agterm.
 - **Live sessions** wraps primary and split panes with zmx and reattaches to their running processes. Zsh or
   fish must be the macOS login shell. Scratch, overlay, and quick terminals remain temporary.
 
-Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A clean quit
-also captures each live pane's foreground command, so a daemon missing after an orderly machine restart is
-recreated under the same name running that command. Four cases still come back as a
-fresh shell: a pane in a window closed before the quit, a hard power loss or force quit that never reached
-capture, a command refused by `restore-denylist.conf` or carrying control bytes, and SIGTERM, which leaves
-the daemons running but skips the clean-quit capture. A session or split that is explicitly deleted has its
+In Re-run commands and Live sessions agterm captures each open pane's foreground command every 5 minutes and
+again at a clean quit, with no setting. After a crash, a force quit, SIGTERM or a power loss the next launch uses
+the last 5-minute capture for a program that is gone: one started since then is missing, and one that ended since then
+may run once more.
+The 5-minute capture takes only a program running in its pane's own directory; a clean quit takes any. Neither takes
+a split hidden in Re-run commands. The captured arguments are stored in the state directory.
+
+Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A daemon missing after
+a machine restart is recreated under the same name running the captured command. A pane comes back as a fresh shell
+when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
+refused by `restore-denylist.conf` or carries control bytes. A pane created with `--command` starts that command
+when nothing was captured or its directory is gone. A session or split that is explicitly deleted has its
 daemon killed after the undo grace period.
 Switching to Fresh shells or Re-run commands and restarting ends every detached live process in the state
 directory. A launch that still requests Live sessions but cannot use it preserves those processes.
@@ -2599,29 +2605,26 @@ after reattach behaves normally.
 ## restore
 
 `agtermctl restore capture` — capture every open pane's live foreground command NOW, into the same slot the
-quit-time capture fills, and persist it. For the exit that never reaches `applicationWillTerminate`: a force
-quit, a crash, a hard reset, a power loss, all of which today leave every pane restoring a plain shell. (A
-shutdown, restart or logout is not one of them: that path quits the app normally and captures by itself.)
-Run it from a scheduled job or bind it, and an exit nobody was there for restores like a deliberate
-quit. Consumption is unchanged — the next launch arms each captured command once and clears it. App-global
-(no `--window`), prints `count`, the number of panes it captured a command for (main and shown split count
+automatic captures fill, and persist it. agterm already does this every 5 minutes and at quit; run it when the
+commands must be saved now. It also takes a program that changed to another directory, which the next 5-minute
+capture drops again. The next launch arms each captured command once and clears it.
+App-global (no `--window`), prints `count`, the number of panes it captured a command for (main and shown split count
 one each). It runs only when `rerun` is configured for the next launch. Configured fresh-shell and live
-modes return `restore.capture requires rerun mode; configured restore mode is MODE`. A capture is only as
-fresh as its last run: a pager or a build that has finished since still re-runs after a crash, which
-`restore clear` drops wholesale and `restore-denylist.conf` prevents per program. Typed at a prompt the
-command records ITSELF, since while it runs it is that pane's foreground process and the pane comes back
-running `agtermctl restore capture` (which
+modes return `restore.capture requires rerun mode; configured restore mode is MODE`. A command that
+finished since the last capture may run again after a crash; `restore-denylist.conf` blocks that per program.
+Typed at a prompt the command records ITSELF, since while it runs it is that pane's foreground process and
+the pane comes back running `agtermctl restore capture` (which
 prints its count and captures itself again). Bind it or schedule it rather than running it by hand:
 `restore clear` is app-global, so it is no per-pane undo.
 
-`agtermctl restore clear` — clear every session's saved CAPTURED foreground command and persist, so the
-next restart restores plain shells for those panes (not whatever each pane was running). It does NOT clear
+`agtermctl restore clear` — clear every session's saved CAPTURED foreground command and persist. It does NOT clear
 a `session.new --command` session's own command (`initialCommand`, the durable creation identity), which
-still re-runs in `rerun` mode. This command works in every mode. `rerun` captures each pane's foreground
-command at a clean quit and starts it again on relaunch; `restore clear` wipes those saved commands now
-(also closing the force-quit re-fire window). App-global (no `--window`), prints `ok`. Like `restore capture`
-it acknowledges only a save that landed: if any window's write fails it reports that at least one window
-failed to save, since those captures are still on disk and nothing reads those slots back.
+still re-runs in `rerun` mode. This command works in every mode. In `rerun` and `live` it lasts until the next
+automatic capture, which records again what is still running; `restore-denylist.conf` keeps a captured program from
+replaying for good.
+App-global (no `--window`), prints `ok`. Like `restore capture` it acknowledges only a save that landed: if any
+window's write fails it reports that at least one window failed to save, since those captures
+are still on disk and nothing reads those slots back.
 
 `agtermctl restore mode [none|rerun|live]` — read the restore policy, or write it for the NEXT launch.
 Bare, it reports five things: `configured` (what settings hold, so what the next launch asks for),
@@ -2629,7 +2632,7 @@ Bare, it reports five things: `configured` (what settings hold, so what the next
 `unavailableReason` when live was requested and refused. The two requested values differ once the mode has
 changed since this instance started, which is exactly when a caller wonders why nothing happened.
 
-Setting it changes nothing in the running app, and no flag makes it: a pane is wrapped in a zmx daemon or
+Setting it changes no running pane, and no flag makes it: a pane is wrapped in a zmx daemon or
 not at the moment it is created, so a running shell cannot be retrofitted either way. A failed write is
 reported as a failure rather than acknowledged.
 

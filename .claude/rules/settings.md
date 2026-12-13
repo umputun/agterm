@@ -183,14 +183,12 @@ paths:
   with the restore decision), and Settings reports the reason. The requested-live latch still claims persisted daemons during fallback; only
   a deliberate `none` or `rerun` launch reaps them. Factories, control status, and reap read the immutable
   requested or active mode. Exit capture and `restore.capture` read the configured next-launch mode.
-- **Command replay is launch-scoped; capture runs at two exits and on demand.**
+- **Command replay is launch-scoped; capture runs at two exits, on demand and every 5 minutes.**
   `AppDelegate.captureForegroundCommands` runs at three points: `applicationWillTerminate` before
   `saveAllChecked()`, the LAST window's `willClose` before its surface teardown, which precedes
   `applicationWillTerminate` and is therefore the only point where a close-the-last-window exit's
-  commands are still readable, and `restore.capture` on demand, which exists for the exit that reaches
-  neither: a force quit, a crash, a hard reset, a power loss. A system shutdown/restart/logout is NOT in
-  that set — since #447 it reaches `applicationWillTerminate` like any quit — so do not re-motivate the
-  command with an OS update. The on-demand arm changes nothing else: it fills the same
+  commands are still readable, and `restore.capture` on demand. A system shutdown/restart/logout
+  reaches `applicationWillTerminate` like any quit since #447. The on-demand arm changes nothing else: it fills the same
   slots, persists through `saveAllOpenChecked`, and replay stays launch-only and one-shot.
   The two automatic exit arms run when the configured mode is `rerun` or `live`. The on-demand arm remains
   rerun-only: it refuses when `none` or `live` is configured and names that mode. Deliberately unlike a
@@ -205,8 +203,10 @@ paths:
   to 1 s each (#1042): `ZmxDaemonForeground` reads each daemon's pid from its socket (`LOCAL_PEERPID`,
   answered by the kernel while the daemon is stopped), takes its one terminal-owning child
   (`ZmxDaemonLeader`) and parses that terminal's foreground group the same way. A live hidden split is
-  captured while its backing surface exists; an ordinary or rerun hidden split remains nil. A lookup miss
-  leaves that pane unread and no other; once the deadline passes, no further pane read starts.
+  captured while its backing surface exists; an ordinary or rerun hidden split remains nil.
+  At exit a live split with no surface yet is read through its daemon too, under the autosave's directory rule, and what
+  the daemon answers outranks the pending argv, an idle shell included: that argv is from the previous run.
+  A lookup miss leaves that pane unread and no other; once the deadline passes, no further pane read starts.
   Strip login `-` before shell recognition; a known shell with only flags is idle and omitted, while
   scripts/payload args remain, including `/bin/sh <script>`.
   System shutdown, restart, and logout skip quit confirmation so `applicationWillTerminate` can capture
@@ -233,6 +233,18 @@ paths:
   Against STALE files from older builds, `loadStore` also rewrites a snapshot that carried captures on a
   mid-run reopen, and `recoverOrphanedWindows` drops captures while the sticky override still arms
   (a corrupt index must not re-execute a closed window's last command).
+- `ForegroundAutosave` fills the same slots every 5 minutes while the configured mode is `rerun` or `live`, for the exits
+  that run no code: a crash, a force quit, SIGTERM, a power loss. It has no setting, command or read-back by decision.
+  Its samples differ from the other captures because nobody is asking for them and a replay starts in the pane's directory:
+  - only a program whose kernel cwd is the directory the next launch starts the pane in is kept, compared by device and inode;
+  - the slot carries that directory (`Session.sampledDirectories`), and `savedForegroundCommand` leaves a sample out of a
+    save once the pane has moved. Writing the slot any other way drops the stamp, so exit and on-demand captures are exempt;
+  - a failed pid lookup keeps the previous sample; a shell, an unreadable argv or another directory clears it;
+  - a Live pane is read through its daemon, so a split hidden since the launch counts. With no daemon either, its waiting
+    command stays out of the file and a second crash before it is shown loses it: saved, it could replay after it already ran;
+  - under `none` only stamped slots are cleared.
+- A captured command whose directory is gone is dropped when the pane spawns (`LaunchSeedProvider`), whichever capture wrote
+  it: the pane then starts in `$HOME`. The creation command or pin still applies.
 - Restore captured argv only in `rerun` or a wrapped `live` pane, and only when basename is absent from user
   `restore-denylist.conf`, seeded with `tmux`, `screen`, and `zellij`. A control character anywhere in the
   argv also refuses, matching what `session.restore set` rejects a pin for: the line is typed, so the line

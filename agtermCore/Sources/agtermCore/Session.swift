@@ -260,9 +260,11 @@ public final class Session: Identifiable {
     /// The main pane's foreground command (full argv) for restore-running-command, read once by the surface
     /// factory on a launch restore, then cleared. Persisted; nil at a prompt. Capture sites and the
     /// launch-only replay gate: `.claude/rules/settings.md`.
-    @ObservationIgnored public var foregroundCommand: [String]?
+    @ObservationIgnored public var foregroundCommand: [String]? { didSet { sampledDirectories[.left] = nil } }
     /// The split (right) pane's foreground command (full argv), the split analogue of `foregroundCommand`.
-    @ObservationIgnored public var splitForegroundCommand: [String]?
+    @ObservationIgnored public var splitForegroundCommand: [String]? { didSet { sampledDirectories[.right] = nil } }
+    /// sampledDirectories marks a slot `recordForegroundSample` filled, with the directory its program ran in.
+    @ObservationIgnored var sampledDirectories: [StatusPane: String] = [:]
 
     /// The main pane's PERSISTED restore-command override, set via `session.restore`. Tri-state: nil = no
     /// override (auto-capture), `""` = pinned to a plain shell (suppressing both the capture and

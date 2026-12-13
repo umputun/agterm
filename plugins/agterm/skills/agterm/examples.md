@@ -21,15 +21,15 @@ agtermctl tree --json | jq -r '.result.tree.workspaces[].sessions[]
 
 ## Capture or reset the restore-on-restart commands
 
-The `rerun` restore mode saves each pane's foreground command at quit. Clear those saved commands in any
-mode so a future rerun launch restores plain shells:
+The `rerun` and `live` restore modes save each pane's foreground command every 5 minutes and at quit. Clear the
+saved commands in any mode; the next save records again whatever is still running:
 
 ```bash
 agtermctl restore clear
 ```
 
-Or capture them now, so an exit that never reaches a clean quit (a force quit, a crash, a hard reset)
-restores like one. It requires this launch to be in `rerun` mode and answers with the number of panes it captured:
+Or capture them now, without waiting for the next 5-minute save. It
+requires `rerun` to be configured for the next launch and answers with the number of panes it captured:
 
 ```bash
 agtermctl restore capture
