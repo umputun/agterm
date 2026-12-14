@@ -46,8 +46,11 @@ struct PageEnvironment {
     var address: String
     /// link serves the pages' channels and forwards; nil refuses a page that needs either.
     var link: PageHost?
-    /// answer sends one frame on the presentation stream.
+    /// answer sends one frame on the presentation stream; a page session has none and reads only its page's close.
     var answer: @MainActor (PresentationFrame.Body) -> Void
+    /// ownSession is a page session's page: it reloads and navigates only here, as each Mac showing it does, and a lost
+    /// channel leaves it on screen for `rejoin`.
+    var ownSession = false
     /// interactive is whether the phone leads the shown pane with nothing over it, the only time a page takes input.
     var interactive: @MainActor () -> Bool
     /// covered reports a change in what covers the terminal, so its input gate is checked again.
@@ -141,12 +144,70 @@ final class PanePages {
     private func start(_ page: PhonePage, argv: [String]?) {
         let channel = argv.map { _ in PageServeClient() }
         page.channel = channel
-        page.view = env.build(page.overlay, self, page.backgroundColor, channel.map { HtmlReplicaLink.over($0) })
-        if let channel, let argv, let link = env.link {
+        let replica = channel.map { env.ownSession ? Self.currentChannel(of: page) : HtmlReplicaLink.over($0) }
+        page.view = env.build(page.overlay, self, page.backgroundColor, replica)
+        if env.ownSession {
             let id = page.id
-            channel.onClose = { [weak self] in self?.lose(id) }
-            channel.start(link.channel(argv))
+            page.view?.dispatchLocal = { [weak self] data, reply in
+                let (value, error) = HtmlOverlayBridge.reply(self?.ownCommand(id, data) ?? ControlResponse(ok: false, error: "page closed"))
+                reply(value, error)
+            }
         }
+        if let channel, let argv { open(channel, argv, for: page) }
+    }
+
+    private func open(_ channel: PageServeClient, _ argv: [String], for page: PhonePage) {
+        guard let link = env.link else { return }
+        let id = page.id
+        channel.onClose = { [weak self] in self?.lose(id) }
+        channel.start(link.channel(argv))
+    }
+
+    /// currentChannel reaches the origin through whichever channel `page` holds when asked, so `rejoin` can replace it
+    /// under a loaded page.
+    private static func currentChannel(of page: PhonePage) -> HtmlReplicaLink {
+        let link: @MainActor @Sendable () throws -> HtmlReplicaLink = { [weak page] in
+            guard let channel = page?.channel else { throw PageServeClient.Failure.closed }
+            return .over(channel)
+        }
+        return HtmlReplicaLink(ownPageCommandsLocal: true,
+                               fetch: { try await link().fetch($0, $1) },
+                               bridge: { try await link().bridge($0) },
+                               logTail: { try await link().logTail($0) })
+    }
+
+    // the only requests a page session's page keeps here, `HtmlOverlayPage.addressesOwnPage`
+    private func ownCommand(_ id: UUID, _ data: Data) -> ControlResponse {
+        guard let page = pages.first(where: { $0.id == id }) else { return ControlResponse(ok: false, error: "page closed") }
+        let request: ControlRequest
+        switch HtmlBridge.request(from: data, page: HtmlBridgePage(window: nil, session: session, pane: nil)) {
+        case .success(let built): request = built
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
+        }
+        let refusal: String?
+        if request.cmd == .sessionOverlayReload {
+            refusal = reload(page, target: request.args?.current == true ? .current : .original)
+        } else if let navigation = request.args?.to.flatMap(HtmlNavigation.init(rawValue:)) {
+            refusal = page.view?.navigate(navigation)
+        } else {
+            refusal = OverlayHtmlError.navigation
+        }
+        if let refusal { return ControlResponse(ok: false, error: refusal) }
+        return ControlResponse(ok: true, result: ControlResult(id: session.uuidString))
+    }
+
+    /// rejoin gives the page session's page a new channel under `offered`, loading it again only when its last load did
+    /// not finish; false when `offered` is not the page on screen.
+    func rejoin(_ offered: PresentationPage) -> Bool {
+        guard let page = page(origin: offered.page), page.overlay.source == AppStore.replicaSource(offered.source) else { return false }
+        guard offered.source.usesChannel, let argv = try? RemoteSession.pageServeCommand(host: env.address, token: offered.token) else { return true }
+        page.channel?.onClose = nil
+        page.channel?.close("replaced")
+        let channel = PageServeClient()
+        page.channel = channel
+        open(channel, argv, for: page)
+        if page.overlay.loadState != .loaded { _ = reload(page, target: .current) }
+        return true
     }
 
     // the web view is built only once the listener is up, so its first load reaches the host
@@ -302,6 +363,12 @@ final class PanePages {
 
     private func lose(_ id: UUID) {
         guard let page = pages.first(where: { $0.id == id }) else { return }
+        if env.ownSession {
+            // the page stays, so its own close later must not read as this loss
+            var lost = page.record
+            lost.channelLost = true
+            return env.answer(.pageClosed(lost.closed))
+        }
         page.record.channelLost = true
         remove(page)
     }

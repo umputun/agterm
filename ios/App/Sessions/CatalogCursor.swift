@@ -74,7 +74,7 @@ struct CatalogCursor {
             snapshot?.rev = rev
             return .changed
         case .unknown(_, let epoch?, let rev?):
-            // a revision with no change for this viewer, such as a page row's, still moves the cursor
+            // a revision with no change for this viewer still moves the cursor
             let step = advance(epoch: epoch, rev: rev)
             guard step == .next else { return step == .gap ? .resubscribe : .none }
             snapshot?.rev = rev

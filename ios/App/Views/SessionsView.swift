@@ -7,8 +7,7 @@ struct SessionsView: View {
     let host: Host
     let link: HostLink
     let sessions: HostSessions
-    /// show pushes an opened pane.
-    let show: (PaneSession) -> Void
+    let show: (HostSessions.Opened) -> Void
     @State private var asked: SessionList.Row?
     /// within is the recent filter's span in minutes, nil while the list shows every session.
     @State private var within: Int?
@@ -139,7 +138,7 @@ struct SessionsView: View {
 
     private func open(_ id: UUID, window: UUID?, pane: UUID?) {
         asked = nil
-        if let opened = sessions.openPane(id, window: window, pane: pane) { show(opened) }
+        if let opened = sessions.open(id, window: window, pane: pane) { show(opened) }
     }
 
     /// banner says why a list on screen is dimmed while it is being reached again; a refusal or a stopped link is not that.
@@ -414,7 +413,8 @@ private struct SessionRow: View {
     }
 
     private var symbol: String {
-        switch row.split {
+        if row.page { return "list.bullet.rectangle" }
+        return switch row.split {
         case .leftRight: "rectangle.split.2x1"
         case .topBottom: "rectangle.split.1x2"
         case nil: "terminal"

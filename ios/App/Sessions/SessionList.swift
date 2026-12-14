@@ -10,6 +10,7 @@ struct SessionList: Equatable {
         let status: CatalogStatus?
         let tint: SidebarTint?
         let flagged: Bool
+        let page: Bool
         /// split is the divider direction of a session that has a split, hidden or shown.
         let split: SplitAxis?
         /// depth is 1 for a companion listed under its parent.
@@ -144,7 +145,7 @@ struct SessionList: Equatable {
     private static func row(_ session: CatalogSession, depth: Int, window: UUID?) -> Row {
         let fields = session.fields
         return Row(id: fields.id, name: fields.name, context: nonEmpty(fields.context), status: fields.status,
-                   tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged == true,
+                   tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged == true, page: fields.page != nil,
                    split: fields.axis.flatMap(SplitAxis.init(rawValue:)), depth: depth,
                    ended: fields.lifecycle == .ended,
                    question: fields.lifecycle == .live ? fields.question : nil, window: window,
