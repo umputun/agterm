@@ -7,3 +7,9 @@
 
 /style.css
   Cache-Control: public, max-age=300, must-revalidate
+
+/zoom.js
+  Cache-Control: public, max-age=300, must-revalidate
+
+/docs.js
+  Cache-Control: public, max-age=300, must-revalidate

@@ -11,9 +11,14 @@ final class ScreenshotUITests: ControlAPITestCase {
     override var seededSettings: [String: Any]? {
         var settings: [String: Any] = ["restoreMode": "live", "theme": "agterm"]
         if name.contains("testMinimal") { settings.merge(minimalChrome) { $1 } }
+        if plainSidebar { settings.merge(plainChrome) { $1 } }
         if name.contains("testKeymapEditor"), let shownConfigDir { settings["configDirectory"] = shownConfigDir }
         // banners land outside the window capture and on the desktop of whoever runs the shots
         if name.contains("testNotifications") { settings["notificationsEnabled"] = false }
+        if name.contains("testOverlayKinds") { settings["inactivePaneMuteStrength"] = 0 }
+        if name.contains("testBothLooks") {
+            settings["shownInterfaceElements"] = ["backForward", "workspaceName", "overlayToggle", "customCommands"]
+        }
         if name.contains("testBackForwardTitleBar") { settings["shownInterfaceElements"] = ["backForward"] }
         return settings
     }
@@ -28,6 +33,17 @@ final class ScreenshotUITests: ControlAPITestCase {
          "toolbarMode": "hidden",
          "activeStatusShape": "capsule", "blockedStatusShape": "capsule", "completedStatusShape": "capsule"]
     }
+
+    private var plainSidebar: Bool {
+        ["testDocsCompanion", "testAgentQuestion", "testDiffNote"].contains { name.contains($0) }
+    }
+
+    private var plainChrome: [String: Any] {
+        ["hiddenInterfaceElements": ["dashboard", "quickTerminal", "windowName", "workspaceAddSession"],
+         "sessionInfoDisplay": "off",
+         "sidebarBackgroundShift": 7]
+    }
+
     /// The keymap shot's config directory, which `scripts/screenshots.sh` reserves and removes.
     private var shownConfigDir: String? { ProcessInfo.processInfo.environment["AGTERM_KEYMAP_DIR"] }
 
@@ -574,18 +590,7 @@ final class ScreenshotUITests: ControlAPITestCase {
         agterm's dashboard grid holds at most nine panes, and a split session takes two cells. Read how that cap \
         is enforced, then ask me how a tenth pane should be handled. Read-only: no edits, no commits.
         """
-        // the command shape rides in the system prompt so the pane shows the question, not its scaffolding
-        let shape = markerDir.appendingPathComponent("ask-shape.txt")
-        try """
-        When you ask the user, use exactly one Bash command of this shape, filling in the quoted texts and the \
-        three choice ids, labels and subtitles from what you found, then wait for the answer:
-        agtermctl session status blocked --target "$AGTERM_SESSION_ID" --socket "$AGTERM_SOCKET" && \
-        agtermctl ask open "TITLE" --style terminal --target "$AGTERM_SESSION_ID" --socket "$AGTERM_SOCKET" \
-        --message "ONE SENTENCE" --choice "a=LABEL" --choice-subtitle "a=TEXT" --choice "b=LABEL" \
-        --choice-subtitle "b=TEXT" --choice "c=LABEL" --choice-subtitle "c=TEXT" --other "something else"
-        """.write(to: shape, atomically: true, encoding: .utf8)
-        let agent = try row("dashboard cap", in: "agterm", command: agentCommand("claude --append-system-prompt-file \(shape.path)",
-                                                                                  prompt: prompt), select: true)
+        let agent = try row("dashboard cap", in: "agterm", command: try askingClaude(prompt: prompt), select: true)
         try ctl("session", "close", "--target", seeded)
         let tests = try row("core tests", in: "agterm", cwd: "\(repoRoot)/agtermCore",
                             command: "/usr/bin/tail -n 200 -f \(coreTestLog)")
@@ -594,13 +599,367 @@ final class ScreenshotUITests: ControlAPITestCase {
                     command: "/usr/bin/python3 -m http.server 8765 --bind 127.0.0.1 --directory site",
                     info: "🌐 ^[localhost:8765](color: \"blue\")")
 
+        try waitForAsk(over: agent)
+        try readyFrame()
+        try capture("agent-ask", size: heroSize)
+    }
+
+    private func askingClaude(prompt: String, limits: String = "") throws -> String {
+        // the command shape rides in the system prompt so the pane shows the question, not its scaffolding
+        let shape = markerDir.appendingPathComponent("ask-shape.txt")
+        try """
+        When you ask the user, use exactly one foreground Bash command of this shape, never a background one, filling in the quoted texts and the \
+        three choice ids, labels and subtitles from what you found, then wait for the answer\(limits):
+        agtermctl session status blocked --target "$AGTERM_SESSION_ID" --socket "$AGTERM_SOCKET" && \
+        agtermctl ask open "TITLE" --style terminal --target "$AGTERM_SESSION_ID" --socket "$AGTERM_SOCKET" \
+        --message "ONE SENTENCE" --choice "a=LABEL" --choice-subtitle "a=TEXT" --choice "b=LABEL" \
+        --choice-subtitle "b=TEXT" --choice "c=LABEL" --choice-subtitle "c=TEXT" --other "something else"
+        """.write(to: shape, atomically: true, encoding: .utf8)
+        return try agentCommand("claude --append-system-prompt-file \(shape.path)", prompt: prompt)
+    }
+
+    private func waitForAsk(over agent: String) throws {
         XCTAssertTrue(poll(until: { guard let node = try? self.sessionNode(id: agent) else { return false }
             return node["ask"] != nil && node["status"] as? String == "blocked" }(), timeout: 600),
                       "the agent should mark itself blocked and open its ask: \(String(describing: try? sessionNode(id: agent)))")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "ask-dialog").firstMatch.waitForExistence(timeout: 15),
                       "the ask should draw over the session")
+    }
+
+    func testAgentPair() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(wideSize)
+        try ctl("theme", "set", "TokyoNight Storm")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let topic = """
+        /chat codex In agterm/Control/ControlServer.swift, can holdNapActivity keep App Nap off after the control \
+        socket is gone? Read-only: no edits, no commits, no questions to me. Every message to codex, and every reply \
+        you ask it for, is at most two sentences with one file and line. Its reply arrives by itself, so start no \
+        background wait. Settle it with codex, then finish with one \
+        sentence whose first word is Conclusion, followed by a colon; keep that word out of your messages to the peer. \
+        Write file paths relative to the repository root and include no links or commit hashes.
+        """
+        let pair = try row("app nap", in: "agterm", command: agentCommand("claude", prompt: topic),
+                           info: "🌿 **nap-activity** ^[● 2](color: \"orange\") ^[↑1](color: \"blue\")", select: true)
+        try ctl("session", "context", "can the app stay awake after its socket closes", "--target", pair)
+        try ctl("session", "close", "--target", seeded)
+        try testsCompanion(of: pair)
+        let release = try stageProject()
+        try ctl("session", "status", "active", "--target", release)
+
+        XCTAssertTrue(poll(until: self.chatConcluded(pair), timeout: 900), "Claude should reach its verdict with codex")
         try readyFrame()
-        try capture("agent-ask", size: heroSize)
+        try capture("agent-pair", size: wideSize)
+    }
+
+    func testAgentQuestion() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("sidebar", "width", "175")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let prompt = """
+        agterm draws a green mark on a session whose agent has finished. Read how session.status and its auto-reset \
+        clear that mark, then ask me when it should clear. Read-only: no edits, no commits.
+        """
+        let limits = ", with TITLE and every LABEL at most four words, ONE SENTENCE at most twenty and every TEXT at most ten"
+        let agent = try row("finished mark", in: "agterm", command: try askingClaude(prompt: prompt, limits: limits),
+                            info: "🌿 **status-clear** ^[● 3](color: \"orange\")", select: true)
+        try ctl("session", "context", "when a finished mark should clear", "--target", agent)
+        try ctl("session", "close", "--target", seeded)
+        try row("plan", parent: agent, info: "^[4 of 6 tasks](color: \"teal\")")
+        try testsCompanion(of: agent)
+        let release = try stageProject()
+        try ctl("session", "status", "active", "--target", release)
+
+        try waitForAsk(over: agent)
+        try readyFrame()
+        try capture("agent-question", size: heroSize)
+    }
+
+    func testDiffNote() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("sidebar", "width", "175")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let change = try row("app nap", in: "agterm",
+                             info: "🌿 **nap-activity** ^[● 2](color: \"orange\") ^[↑1](color: \"blue\")")
+        try ctl("session", "status", "blocked", "--target", change)
+        try ctl("session", "close", "--target", seeded)
+        let script = "/Users/umputun/.dot-files/claude/skills/webrev/scripts/webrev.py"
+        let command = "/bin/zsh -lc '\(script) diff 3452138d~1 3452138d " +
+            "--title \"keep App Nap off while the control socket is bound\" " +
+            "-- agterm/Control/ControlServer.swift agtermTests/ControlServerTests.swift " +
+            "2>>\(markerDir.path)/webrev.log'"
+        let review = try row("review", parent: change, command: command, select: true)
+        try ctl("session", "context", "keep App Nap off while the control socket is bound", "--target", review)
+        try testsCompanion(of: change)
+        try row("control guide", in: "agterm", info: "🌿 **nap-activity** ^[● 1](color: \"orange\")")
+        try stageProject()
+
+        let line = "Keeps App Nap off while the socket is bound"
+        XCTAssertTrue(poll(until: self.pageShows(review, line), timeout: 60), "the webrev page should render: \(webrevLog)")
+        try readyFrame()
+        let note = "say here that it is released when the socket closes"
+        try annotate(block: line, note: note)
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertTrue(poll(until: !self.app.webViews.descendants(matching: .textView).firstMatch.exists &&
+                           self.pageShows(review, note), timeout: 10), "the note should be saved and its editor closed")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try capture("diff-note", size: heroSize)
+        try closeReview(review)
+    }
+
+    func testDecisionPage() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("theme", "set", "TokyoNight Storm")
+        try nameSeededWorkspace(seeded, "agterm")
+        let work = try row("cookbook", in: "agterm", info: "🌿 **teleport-session** ^[● 2](color: \"orange\")")
+        try ctl("session", "close", "--target", seeded)
+
+        let asked = try decisionReview(of: work, document: teleportRounds.asked.document, cards: teleportRounds.asked.cards)
+        try testsCompanion(of: work)
+        try stageProject()
+        let question = "What should happen when the session being teleported"
+        XCTAssertTrue(poll(until: self.pageShows(asked, question), timeout: 60), "the page should show its cards: \(webrevLog)")
+        try readyFrame()
+        let answer = "well, we should do the best match we can - if we can find same name parent we use it, if we found same workspace " +
+            "we use it, if not: we teleport to toplevel session. I think this is on recipe level, not the core, right? later we can " +
+            "consider making fallback workspace \"teleport\" but for now those we can't match on dest should go top level."
+        try annotate(block: question, note: answer)
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertTrue(poll(until: self.pageShows(asked, answer), timeout: 10), "the answer should be saved as typed")
+        let heading = app.webViews.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@",
+                                                                    "A source that is itself a companion",
+                                                                    "A source that is itself a companion")).firstMatch
+        let top = app.windows.firstMatch.frame.minY
+        var steps = 0
+        while steps < 60, abs(heading.frame.minY - top - 110) > 24 {
+            app.webViews.firstMatch.scroll(byDeltaX: 0, deltaY: heading.frame.minY - top > 110 ? -20 : 20)
+            steps += 1
+        }
+        XCTAssertLessThanOrEqual(abs(heading.frame.minY - top - 110), 24, "the section should sit at the top of the page")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try capture("decision-page", size: heroSize)
+        try closeReview(asked)
+
+        let revised = try decisionReview(of: work, document: teleportRounds.revised.document, cards: teleportRounds.revised.cards)
+        XCTAssertTrue(poll(until: self.pageShows(revised, "Is this what you meant?"), timeout: 60), "the next round should show: \(webrevLog)")
+        try readyFrame()
+        try capture("decision-reply", size: heroSize)
+        try closeReview(revised)
+    }
+
+    private func decisionReview(of parent: String, document: String, cards: String) throws -> String {
+        let file = markerDir.appendingPathComponent("teleport.md")
+        let notes = markerDir.appendingPathComponent("teleport.json")
+        try document.write(to: file, atomically: true, encoding: .utf8)
+        try cards.write(to: notes, atomically: true, encoding: .utf8)
+        let script = "\(repoRoot)/cookbook/annotate-document/scripts/webrev.py"
+        let command = "/bin/zsh -lc '\(script) review \(file.path) --notes \(notes.path) --title \"session teleport\" " +
+            "2>>\(markerDir.path)/webrev.log'"
+        let review = try row("session teleport", parent: parent, command: command, select: true)
+        try ctl("session", "context", "keeping a moved session in the same place", "--target", review)
+        return review
+    }
+
+    func testDocsCompanion() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("sidebar", "width", "175")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let work = try row("sidebar drag", in: "agterm", info: "🌿 **drag-companions** ^[● 3](color: \"orange\")", select: true)
+        try ctl("session", "status", "active", "--target", work)
+        try ctl("session", "close", "--target", seeded)
+        try testsCompanion(of: work)
+        let server = try row("docs server", parent: work,
+                             command: "/usr/bin/python3 -m http.server 8766 --bind 127.0.0.1 --directory \(checkoutRoot)/site",
+                             info: "🌐 ^[localhost:8766](color: \"blue\")")
+        try stageProject()
+        XCTAssertTrue(poll(until: (self.paneText(server, pane: "left", window: nil) ?? "").contains("Serving HTTP"), timeout: 30),
+                      "the docs server should listen")
+        try ctl("session", "overlay", "open", "--url", "http://127.0.0.1:8766/docs.html#companions", "--companion",
+                "--chromeless", "--target", work)
+        let page = try XCTUnwrap(poll(until: self.companionPage(of: work) != nil, timeout: 30) ? companionPage(of: work) : nil,
+                                 "the guide should join the session as a page companion")
+        try ctl("session", "rename", "agterm guide", "--target", page)
+        try ctl("session", "select", "--target", page)
+        XCTAssertTrue(poll(until: self.pageShows(page, "A companion keeps a related shell or program next to a session"), timeout: 30),
+                      "the guide should render its companions section")
+        try readyFrame()
+        try capture("docs-companion", size: heroSize)
+    }
+
+    func testFileViewers() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("theme", "set", "TokyoNight Storm")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let log = markerDir.appendingPathComponent("core-tests.log")
+        let core = try String(contentsOfFile: coreTestLog, encoding: .utf8)
+        let passed = core.split(separator: "\n").filter { $0.contains(" passed after ") && !$0.contains("Test run with") }
+        try passed.joined(separator: "\n").write(to: log, atomically: true, encoding: .utf8)
+        let records = markerDir.appendingPathComponent("suites.jsonl")
+        try core.matches(of: #/Suite (\w+) passed after ([0-9.]+) seconds/#)
+            .map { "{\"suite\": \"\($0.1)\", \"result\": \"passed\", \"seconds\": \($0.2)}" }
+            .joined(separator: "\n").write(to: records, atomically: true, encoding: .utf8)
+        let patch = markerDir.appendingPathComponent("app-nap.patch")
+
+        let work = try row("app nap", in: "agterm", info: "🌿 **nap-activity** ^[● 2](color: \"orange\") ^[↑1](color: \"blue\")", select: true)
+        try ctl("session", "close", "--target", seeded)
+        try ctl("session", "context", "files the last run printed", "--target", work)
+        try testsCompanion(of: work)
+        try stageProject()
+        try ctl("session", "type", "--target", work,
+                "clear; git diff 3452138d~1 3452138d -- agterm/Control/ControlServer.swift > \(patch.path); ls docs agterm/Control\n")
+        XCTAssertTrue(poll(until: ((try? String(contentsOf: patch, encoding: .utf8)) ?? "").contains("holdNapActivity"), timeout: 30),
+                      "git should write the patch")
+
+        let icon = "\(repoRoot)/agterm/AppIcon.icon/Assets/21E595C3-2B37-478F-8762-21397D63C722.png"
+        let viewers: [(name: String, args: [String])] = [
+            ("markdown", ["--markdown", "\(repoRoot)/docs/remote-linux-gate.md"]),
+            ("source", ["--text", "\(repoRoot)/agterm/Control/ControlServer.swift", "--line", "37"]),
+            ("log", ["--text", log.path, "--follow-file"]),
+            ("diff", ["--text", patch.path]),
+            ("json", ["--text", records.path]),
+            ("image", ["--image", icon])
+        ]
+        for viewer in viewers {
+            let opened = try runCLI(["session", "overlay", "open", "--size-percent", "95", "--target", work] + viewer.args)
+            XCTAssertEqual(opened.status, 0, "\(viewer.name): \(opened.stderr)")
+            XCTAssertTrue(poll(until: ((try? self.sessionNode(id: work))?["htmlOverlays"] as? [[String: Any]])?.first?["state"] as? String == "loaded",
+                               timeout: 30), "the \(viewer.name) page should load")
+            if viewer.name == "json" { try ctl("session", "overlay", "expand", "on", "--target", work) }
+            try readyFrame()
+            try capture("viewer-\(viewer.name)", size: heroSize)
+            try ctl("session", "overlay", "close", "--target", work)
+        }
+    }
+
+    func testBothLooks() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("theme", "set", "TokyoNight Storm")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let question = """
+        How does agterm's quick terminal keep its shell running while it is hidden? Open with the word Answer and a \
+        colon, then at most five short bullets. Read-only: no edits, no commits, no questions to me. Write file paths \
+        relative to the repository root, with no links or commit hashes.
+        """
+        let agent = try row("quick terminal", in: "agterm", command: agentCommand("claude", prompt: question),
+                            info: "🌿 **quick-keep** ^[● 3](color: \"orange\") ^[↑2](color: \"blue\")", select: true)
+        try ctl("session", "context", "how its shell survives being hidden", "--target", agent)
+        try ctl("session", "close", "--target", seeded)
+        let tests = try testsCompanion(of: agent)
+        let release = try stageProject()
+        XCTAssertTrue(poll(until: self.turnEnded(agent) && self.paneOpensLine(agent, "Answer:"), timeout: 600),
+                      "Claude should finish its answer")
+        try ctl("session", "status", "blocked", "--target", release)
+        try readyFrame()
+        try capture("look-rich", size: heroSize)
+
+        let minimal = minimalChrome.merging(["restoreMode": "live", "theme": "TokyoNight Storm"]) { $1 }
+        try relaunch(withSettings: String(bytes: JSONSerialization.data(withJSONObject: minimal), encoding: .utf8) ?? "")
+        XCTAssertTrue(poll(until: self.paneOpensLine(agent, "Answer:"), timeout: 60), "the same session should come back")
+        try sizeWindow(heroSize)
+        for (id, status) in [(agent, "completed"), (tests, "completed"), (release, "blocked")] {
+            try ctl("session", "status", status, "--target", id)
+            try ctl("session", "info", "same session", "--target", id)
+        }
+        try ctl("session", "select", "--target", agent)
+        try readyFrame()
+        try capture("look-minimal", size: heroSize)
+    }
+
+    func testOverlayKinds() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(wideSize)
+        try ctl("theme", "set", "TokyoNight Storm")
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let work = try row("test speed", in: "agterm", info: "🌿 **faster-core** ^[● 3](color: \"orange\")", select: true)
+        try ctl("session", "context", "which suites take the longest", "--target", work)
+        try ctl("session", "close", "--target", seeded)
+        try ctl("session", "split", "on", "--target", work)
+        try ctl("session", "focus", "left", "--target", work)
+        let tests = try testsCompanion(of: work)
+        try stageProject()
+        XCTAssertTrue(poll(until: self.paneText(work, pane: "right", window: nil) != nil, timeout: 30),
+                      "the split shell should start")
+
+        let format = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=format.pretty GIT_CONFIG_VALUE_0=\"format:%C(yellow)%h%C(reset) %an, %ad%n%n%B\""
+        try ctl("session", "overlay", "open", "zsh -lc 'export \(format); exec lazygit log --screen-mode half'",
+                "--pane", "left", "--target", work)
+        try ctl("session", "overlay", "open", "--html", try suiteReport(tests: tests).path, "--pane", "right", "--target", work)
+        let history = { (try? self.runCLI(["session", "overlay", "text", "--pane", "left", "--target", work]).stdout) ?? "" }
+        XCTAssertTrue(poll(until: history().contains("Commits"), timeout: 30), "lazygit should draw the history: \(history())")
+        XCTAssertTrue(poll(until: self.pageShows(work, "Slowest suites"), timeout: 30), "the report should render")
+        XCTAssertEqual(Set((try sessionNode(id: work))["paneOverlays"] as? [String] ?? []), ["left", "right"],
+                       "each pane should carry its own overlay")
+        try readyFrame()
+        try capture("overlay-kinds", size: wideSize)
+    }
+
+    @discardableResult
+    private func stageProject() throws -> String {
+        let release = try row("release notes", in: "agterm", info: "📦 ^[5 entries](color: \"green\") ^[drafted](dim: true)")
+        try row("docs", in: "site", info: "🌱 **overlay-guide** ^[● 1](color: \"orange\") ^[local only](dim: true)")
+        try row("docs preview", in: "site",
+                command: "/usr/bin/python3 -m http.server 8765 --bind 127.0.0.1 --directory site",
+                info: "🌐 ^[localhost:8765](color: \"blue\")")
+        if !plainSidebar { try ctl("workspace", "tint", "purple", "--target", try workspaceID(named: "site")) }
+        if !plainSidebar { try ctl("sidebar", "width", "280") }
+        return release
+    }
+
+    @discardableResult
+    private func testsCompanion(of parent: String) throws -> String {
+        let tests = try row("core tests", parent: parent, cwd: "\(repoRoot)/agtermCore",
+                            command: "/usr/bin/tail -n 80 -f \(coreTestLog)",
+                            info: "✅ **\(coreTestCount)** tests ^[passed](color: \"green\")")
+        let shape = plainSidebar ? "circle" : "checkmark"
+        try ctl("session", "status", "completed", "--shape", shape, "--target", tests)
+        return tests
+    }
+
+    private func suiteReport(tests: String) throws -> URL {
+        let log = try String(contentsOfFile: coreTestLog, encoding: .utf8)
+        let suites = log.matches(of: #/Suite (\w+) passed after ([0-9.]+) seconds/#)
+            .compactMap { match in Double(match.2).map { (name: String(match.1), seconds: $0) } }
+            .sorted { $0.seconds > $1.seconds }
+            .prefix(14)
+        let slowest = try XCTUnwrap(suites.first, "no suite times in \(coreTestLog)")
+        let bars = suites.map { suite in
+            """
+            <tr><th>\(suite.name)</th><td><i style="width:\(Int(suite.seconds / slowest.seconds * 100))%"></i></td>\
+            <td>\(String(format: "%.2f", suite.seconds)) s</td></tr>
+            """
+        }
+        let page = markerDir.appendingPathComponent("suite-times.html")
+        try """
+        <!doctype html><meta charset="utf-8"><title>agtermCore test times</title>
+        <style>
+        body { margin: 28px; font: 14px -apple-system; color: var(--agterm-foreground); background: var(--agterm-background) }
+        h1 { font-size: 24px; margin: 0 0 6px } p { margin: 0 0 22px; opacity: .75 }
+        table { width: 100%; border-collapse: collapse } th { text-align: left; font-weight: 500; padding: 7px 14px 7px 0; width: 1% }
+        td:last-child { text-align: right; width: 64px; font-variant-numeric: tabular-nums }
+        i { display: block; height: 12px; border-radius: 3px; background: var(--agterm-color-4) }
+        tr:first-child i { background: var(--agterm-color-3) }
+        button { margin: 24px 10px 0 0; padding: 8px 16px; font: inherit; color: inherit; border-radius: 6px;
+                 border: 1px solid var(--agterm-color-4); background: transparent }
+        </style>
+        <h1>Slowest suites</h1><p>\(coreTestCount) agtermCore tests passed</p>
+        <table>\(bars.joined(separator: "\n"))</table>
+        <button type="button" data-agterm="session.select" data-agterm-target="\(tests)">Show the log</button>\
+        <button type="button" data-agterm="session.overlay.reload">Refresh</button>
+        """.write(to: page, atomically: true, encoding: .utf8)
+        return page
     }
 
     /// A HUD with a spinner over a session whose test output is still scrolling: a replay of the passing
@@ -1345,7 +1704,7 @@ final class ScreenshotUITests: ControlAPITestCase {
         target.click()
         XCTAssertTrue(app.webViews.descendants(matching: .textView).firstMatch.waitForExistence(timeout: 5),
                       "a click on \(block) should open the note editor")
-        for character in note { app.typeKey(String(character), modifierFlags: []) }
+        for character in note { app.typeKey(character.lowercased(), modifierFlags: character.isUppercase ? .shift : []) }
     }
 
     /// The `text` read-back of the loaded page over `pane` (nil for the session-wide slot).
@@ -1451,3 +1810,89 @@ final class ScreenshotUITests: ControlAPITestCase {
         return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+private let teleportRounds = (
+    asked: (document: #"""
+        # Teleport session: keeping the session in the same place
+
+        ## The session's name
+
+        The new session should keep the old one's name. The recipe cannot tell a name you set from an automatic one:
+        `tree` reports only the displayed name, and that falls back to the terminal title or the folder when you set no
+        name (AppStore+ControlTree.swift:67, Session.swift:626-634).
+
+        Copying the displayed name blindly turns an automatic title into a fixed name: a session you never named would
+        stop following Claude's title and show whatever it said at the moment of the move.
+
+        Carrying only names you set needs a small agterm addition: `tree` reports a session's manual name when it has one,
+        including the name an attached session mirrors from its host. Not copying the name at all means a named session
+        arrives with its automatic name, which on the host is Claude's title or the worktree folder.
+
+        ---
+
+        ## A source that is itself a companion
+
+        A session indented under another one (a companion) has its place inside that group. The new session lands as a
+        top-level session, so placing it after the old one would put it outside the group, below it
+        (AppStore+SessionMoves.swift:143-147).
+
+        agterm has `session move --parent SID`, which moves a session under another one (Move Under). It has not been
+        checked whether it accepts an attached session as the moved one; Task 3 would verify that first and refuse if it
+        does not.
+
+        Refusing means a companion cannot be teleported at all; the result panel says why.
+
+        ---
+
+        ## A flagged source
+
+        A flagged session shows in the Flagged view in its own saved order. The new session starts unflagged, so after
+        the move it disappears from Flagged.
+
+        The recipe can flag the new session with `session flag on` and put it in the old one's position in the Flagged
+        order with `session flag move --after/--before`, both existing commands. No agterm change.
+        """#, cards: #"""
+        [{"kind": "question", "lines": "5-7", "text": "How should the session's name carry over?", "options": [
+          {"label": "Report manual name in tree", "description": "a name you set carries over, an automatic one keeps following Claude's title; small agterm addition", "recommended": true},
+          {"label": "Copy the displayed name", "description": "no agterm change; an automatic title becomes a fixed name"},
+          {"label": "Don't carry the name", "description": "no change; a named session arrives with its automatic name"}]},
+        {"kind": "question", "lines": "20-22", "text": "What should happen when the session being teleported is a companion?", "options": [
+          {"label": "Keep it in its group",
+           "description": "the new session moves under the same parent; Task 3 checks session move --parent accepts an attached session, refusing with a clear panel if not", "recommended": true},
+          {"label": "Refuse companions", "description": "a companion cannot be teleported; the panel says why"}]},
+        {"kind": "question", "lines": "34-35", "text": "Carry the flag and its place in the Flagged view?", "options": [
+          {"label": "Carry the flag", "description": "existing commands, no agterm change; the session stays in Flagged where it was", "recommended": true},
+          {"label": "Leave it unflagged", "description": "the new session drops out of the Flagged view"}]}]
+        """#),
+    revised: (document: #"""
+        # Teleport session: placement, round 2
+
+        ## Name and flag
+
+        The new session takes the name you saw on the old one before the move, and a flagged session stays flagged in
+        the same spot of the Flagged view.
+
+        ---
+
+        ## Where a moved session lands
+
+        A teleported session shows up in two trees: your sidebar here, and the session tree on the far machine (the
+        other Mac's sidebar, or the agterm-server host's tree).
+
+        How the plan reads your answer:
+
+        - Here, in your sidebar: the session stays exactly where it was. A companion stays inside its group.
+        - On the far machine, best match by name: a session there with the same name as the old one's parent gets the
+          new session as its companion; otherwise a workspace with the same name as the old one's workspace gets it;
+          otherwise it lands as a top-level session. No workspace is created.
+
+        Both are done by the recipe with existing commands (`session new --remote --workspace-name`, and
+        `session move --parent` run on the far machine over ssh), so agterm itself needs nothing for this. A
+        fallback "teleport" workspace is left for later, as you said.
+        """#, cards: #"""
+        [{"kind": "change", "lines": "5-6", "text": "updated: the landing is renamed to the name shown before the move, and the flag carries over with its place in Flagged"},
+        {"kind": "question", "lines": "17-19", "text": "Is this what you meant?", "options": [
+          {"label": "Yes, both", "description": "same place in your sidebar, best match by name on the far machine, top level otherwise", "recommended": true},
+          {"label": "Far machine only", "description": "best match on the far machine; in your sidebar the session lands as top-level after the old one"}]}]
+        """#)
+)
