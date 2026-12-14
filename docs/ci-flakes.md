@@ -592,7 +592,7 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Runs.** Job in run 49341843185, the master push of #1217 (668990f8); the next master push passed. Probe run
   49350075485 on the fix branch failed its first iteration with the message above.
 - **Cause, demonstrated.** The test's first web view load on a `macos-26` runner took 2.3 s to 16.5 s over 19 probe
-  iterations in probe run 49352228999, 5 of them past `eventually`'s default 10 s; with a 60 s cap all 19 passed. The
+  iterations in probe run 49352228999, 4 of them past `eventually`'s default 10 s; with a 60 s cap all 19 passed. The
   load after the host drops once took 8.3 s. On a 20-core Mac the whole test takes about 7 s.
 - **Fix.** The four waits that cover a web view load take 30 s. `scripts/test-ios.sh` runs the tests without `-quiet`
   and keeps Swift Testing's issue lines, so a failure names its expectation.

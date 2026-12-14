@@ -23,9 +23,9 @@ if [[ -z "$device" ]]; then
   exit 1
 fi
 
-# -quiet would drop Swift Testing's issue lines, which name the failed expectation; keep those and what -quiet shows.
+# -quiet hides Swift Testing's failed expectations; the summary after "Failing tests:" names tests a crashed host failed.
 xcodebuild test -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
   -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile 2>&1 |
-  { grep -E '✘|error:|warning:|\*\* TEST' || true; }
+  awk '/Failing tests:|Testing failed:/ { rest = 1 } rest || /✘|error:|warning:|\*\* TEST/ { print; fflush() }'
 xcodebuild build -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination 'generic/platform=iOS' \
   -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet CODE_SIGNING_ALLOWED=NO
