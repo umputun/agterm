@@ -47,7 +47,7 @@ jobs:
       - name: Repeat
         shell: bash
         run: |
-          set -uo pipefail
+          set +e
           mkdir -p probe-logs
           if [ "${{ matrix.mode }}" = single ]; then
             runs=15; only=(-only-testing:'agtermiOSTests/PageSessionTests/aHostRestartKeepsThePageAndLoadsAgainWhatFailedMeanwhile()')
@@ -58,7 +58,7 @@ jobs:
           for i in $(seq "$runs"); do
             start=$(date +%s)
             xcodebuild test-without-building -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$DEVICE" \
-              -derivedDataPath build/ios-dd "${only[@]}" > "probe-logs/run-$i.log" 2>&1
+              -derivedDataPath build/ios-dd ${only[@]+"${only[@]}"} > "probe-logs/run-$i.log" 2>&1
             rc=$?
             echo "run $i: exit $rc in $(( $(date +%s) - start ))s"
             grep -a -E 'PROBE|✘|PageSessionTests.*(passed|failed) after' "probe-logs/run-$i.log" | cut -c1-300

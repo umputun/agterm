@@ -61,12 +61,12 @@ struct PageSessionTests {
         defer { session.close() }
         let probeStart = Date()
         session.open()
-        try #require(await eventually { session.pages.covering?.overlay.loadState == .loaded })
+        try #require(await eventually(60) { session.pages.covering?.overlay.loadState == .loaded })
         print("PROBE wait 1 done at \(Date().timeIntervalSince(probeStart))")
         let page = try #require(session.pages.covering)
         let view = try #require(page.view)
         view.webView.evaluateJavaScript("location.href = 'second.html'", completionHandler: nil)
-        try #require(await eventually { page.overlay.loadState == .loaded && view.webView.title == "/docs/second.html" })
+        try #require(await eventually(60) { page.overlay.loadState == .loaded && view.webView.title == "/docs/second.html" })
         print("PROBE wait 2 done at \(Date().timeIntervalSince(probeStart))")
 
         channels[0].drop()
