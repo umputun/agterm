@@ -23,7 +23,9 @@ if [[ -z "$device" ]]; then
   exit 1
 fi
 
+# -quiet hides Swift Testing's failed expectations; the summary after "Failing tests:" names tests a crashed host failed.
 xcodebuild test -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
-  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet
+  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile 2>&1 |
+  awk '/Failing tests:|Testing failed:/ { rest = 1 } rest || /✘|error:|warning:|\*\* TEST/ { print; fflush() }'
 xcodebuild build -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination 'generic/platform=iOS' \
   -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet CODE_SIGNING_ALLOWED=NO
