@@ -11,6 +11,7 @@ paths:
   config. Dashboard-owned wiring deploys every master push. Canonical URLs omit `.html` because Pages
   redirects with 308.
 - Assets are self-hosted: CSS, latin woff2 fonts with their license files, WebP screenshots, 1200x630 social card, and favicons.
+  The card is `agterm-card.png`; `agterm-og.png` stays because links already posted still load it.
   Pages are edited in place; `prettier --print-width 120` formats everything except `docs.html`, whose long prose
   lines stay as they are.
 - The look is "Blueprint", shared by all three pages: blue grounds (`--ground` `#242e55`, `--panel` `#303f70`,
