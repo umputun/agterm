@@ -112,7 +112,8 @@ class Extract(unittest.TestCase):
                      [("files/./a", str(outside)), ("files/a/rc", b"evil\n")],
                      [("files/.git", b"gitdir: /elsewhere\n")],
                      [(f"transcript/{ID}.jsonl", str(outside / "rc"))],
-                     [("files", str(outside))]]
+                     [("files", str(outside))],
+                     [("files/a", str(outside)), ("files/a/new", b"evil\n")]]
             for i, members in enumerate(cases):
                 buf = io.BytesIO()
                 with tarfile.open(fileobj=buf, mode="w") as tar:

@@ -59,6 +59,6 @@ The script runs its own subcommands on the far side with `python3 -c` over ssh, 
 - It kills the running tool call; Claude is told to check its effects before retrying it.
 - It closes the old session, with everything in it: a split pane's agent, a scratch terminal, companions.
 - Claude must run in the left pane. The split pane's program starts fresh on the other side; its own conversation does not travel.
-- Staged and unstaged changes arrive as unstaged. Ignored files (`.env`, `node_modules`, build output), submodules and LFS objects do not travel.
+- Staged and unstaged changes arrive as unstaged. Ignored files (`.env`, `node_modules`, build output), submodules and LFS objects do not travel. Submodules and paths a sparse checkout leaves out show as deleted on the other side, so check `git status` before `git commit -a`.
 - The transcript, which can hold secrets, is copied to the destination.
-- The destination takes the worktree, the conversation and the split's program name as the source sends them, so move only between machines you trust as your own account. Bringing a session here also needs its Claude config folder to be a folder in your home, such as `~/.claude` or `~/.claude2`.
+- The destination takes the worktree, the conversation and the split's program name as the source sends them, so move only between machines you trust as your own account. Bringing a session here also needs its Claude config folder to be a dot-folder directly in your home, such as `~/.claude` or `~/.claude2`.

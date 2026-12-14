@@ -27,7 +27,7 @@ from pathlib import Path
 # agterm's own PATH append for ssh commands: sshd's PATH misses the host's tools
 PATH_PREFIX = 'PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"'
 BOOTSTRAP = "import sys; n = int(sys.argv[1]); exec(compile(sys.stdin.buffer.read(n), 'teleport-session', 'exec'))"
-SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
 UNSAFE = re.compile(r"[\\\x00-\x1f\x7f]")
 CONFIG = re.compile(r"^~/\.[A-Za-z0-9_-][A-Za-z0-9._-]*$")
 OID = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})$")
@@ -469,7 +469,13 @@ def hud(agt: Agt, sid: str, window: str, message: str, detail: str = "", spinner
     try:
         agt.call(*args)
     except TeleportError:
-        agt.call("notify", f"{message}. {detail}"[:256], "--title", "Teleport session", "--target", sid, "--window", window)
+        # the session may have closed with Claude; the detail goes first, so a cut keeps the resume line
+        text = f"{detail} ({message})"[:256] if detail else message[:256]
+        try:
+            agt.call("notify", text, "--title", "Teleport session")
+        except TeleportError:
+            script = 'on run argv\ndisplay notification (item 1 of argv) with title "Teleport session"\nend run'
+            subprocess.run(["osascript", "-e", script, text], capture_output=True, check=False)
 
 
 def landing_split(agt: Agt, landing: str, window: str, remote: bool) -> str:
@@ -515,9 +521,10 @@ def teleport(direction: str, agt: Agt, window: str, sid: str) -> None:
     info = src.script("source", pane, origin)
     # the far side's word reaches this Mac's shell and paths, so a host account cannot widen it
     oids = [info.get("head"), *info.get("need", [])]
-    if not UUID.fullmatch(str(info.get("id"))) or not all(OID.fullmatch(str(c)) for c in oids) \
-            or not (outbound or CONFIG.fullmatch(str(info.get("config")))):
+    if not UUID.fullmatch(str(info.get("id"))) or not all(OID.fullmatch(str(c)) for c in oids):
         raise TeleportError("the other side described the session in a way this script does not accept")
+    if not outbound and not CONFIG.fullmatch(str(info.get("config"))):
+        raise TeleportError(f"Claude's config folder there, {info.get('config')}, is not a dot-folder directly in home")
     top, cwd = remap(maps, host, info["top"], outbound), remap(maps, host, info["cwd"], outbound)
     repo = remap(maps, host, info["repo"], outbound)
     check_line([top, cwd, repo, info["branch"]])
@@ -573,7 +580,7 @@ def teleport(direction: str, agt: Agt, window: str, sid: str) -> None:
         if stage == "stop":
             raise TeleportError(str(err), "Claude may still be running in this session; check it") from err
         env = "" if info["config"] == "~/.claude" else f"CLAUDE_CONFIG_DIR={info['config']} "
-        raise TeleportError(str(err), f"Claude is stopped here; resume it with: {env}claude --resume {info['id']}") from err
+        raise TeleportError(str(err), f"Claude is stopped on {here if outbound else host}; resume it there with: {env}claude --resume {info['id']}") from err
     notes = []
     try:
         agt.call("window", "select", landing_window)
