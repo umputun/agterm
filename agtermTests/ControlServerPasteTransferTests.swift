@@ -99,7 +99,7 @@ final class ControlServerPasteTransferTests: XCTestCase {
         let session = try remoteSession().session
         let view = realizedView(session: session, paneToken: session.paneIdentity)
         session.surface = view
-        let shown = view.readScreenText(all: false, lines: nil)
+        let shown = await settledScreen(view)
         runner.hold = true
         runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt"]}"#, stderr: "")
         var refusals: [String] = []
@@ -189,6 +189,15 @@ final class ControlServerPasteTransferTests: XCTestCase {
         let root = stateDir.appendingPathComponent("paste")
         let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
         return (walk?.allObjects as? [URL] ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+    }
+
+    /// cat printing the marker back proves login has exec'd it, so a banner login writes first is already on screen
+    private func settledScreen(_ view: GhosttySurfaceView) async -> String? {
+        view.insertPasted(text: "settled\n")
+        await waitFor("cat prints the marker back") {
+            (view.readScreenText(all: false, lines: nil)?.components(separatedBy: "settled").count ?? 0) > 2
+        }
+        return view.readScreenText(all: false, lines: nil)
     }
 
     private func waitFor(_ what: String, _ condition: () -> Bool) async {
