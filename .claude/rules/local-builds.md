@@ -62,6 +62,7 @@ paths:
   ad-hoc without one. The Accessibility and Screen Recording grants a released build earned require that team
   signature, so an ad-hoc deploy fails them with `Failed to match existing code requirement` though the toggles
   show on. tccd checks the bundle on disk, so a signed redeploy satisfies them at once, with no relaunch.
+  A signed deploy needs Apple's timestamp server; unreachable, signing fails before the installed app is touched.
 - A Debug build launched with `AGTERM_STATE_DIR` unset or empty adopts
   `~/Library/Application Support/agterm-debug` (`DebugStateDirectory`), exporting it so its shells and
   their `agtermctl` resolve the same socket. A non-empty value always wins, the live directory included.
