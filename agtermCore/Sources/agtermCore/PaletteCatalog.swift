@@ -48,6 +48,9 @@ public struct PaletteContext: Sendable, Equatable {
     public let hasRemotes: Bool
     public let terminalZoomActive: Bool
     public let dashboardOpen: Bool
+    /// hasDashboardContent says the MRU grid has a recent terminal session in scope to open over.
+    /// defaults to true to keep Dashboard enabled for callers without recency information.
+    public let hasDashboardContent: Bool
     /// pickerActive covers either a control picker or an ask dialog in the window.
     public let pickerActive: Bool
     /// activeSessionHasOverlay says the active session holds a program or page that can be hidden or shown.
@@ -100,6 +103,7 @@ public struct PaletteContext: Sendable, Equatable {
                 hasRemotes: Bool = false,
                 terminalZoomActive: Bool = false,
                 dashboardOpen: Bool = false,
+                hasDashboardContent: Bool = true,
                 pickerActive: Bool = false,
                 activeSessionHasOverlay: Bool = false,
                 activeSessionIsPage: Bool = false,
@@ -144,6 +148,7 @@ public struct PaletteContext: Sendable, Equatable {
         self.hasRemotes = hasRemotes
         self.terminalZoomActive = terminalZoomActive
         self.dashboardOpen = dashboardOpen
+        self.hasDashboardContent = hasDashboardContent
         self.pickerActive = pickerActive
         self.activeSessionHasOverlay = activeSessionHasOverlay
     }
@@ -222,6 +227,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
             return context.hasRemotes
         case .detachedSessions:
             return context.remoteWindow && context.remoteHasDetached
+        case .dashboard:
+            return context.dashboardOpen || context.hasDashboardContent
         default:
             return true
         }
