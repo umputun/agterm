@@ -24,6 +24,11 @@ paths:
 - The owner rejected a flattened restyle as bland and primitive. Dark only, never near-black (no ground
   darker than `--code-ground`); keep every icon, accent highlight, status dot and window chrome;
   glow and gradients stay subtle, and headline text is solid colour, never a gradient.
+- A new section uses the page's existing styles: headings are plain text, links sit in the body text, sizes come
+  from the shared rules.
+  Compare its heading, text and link styles with the other sections before showing it.
+- A small fix to an existing page goes straight to master once Eugene has approved it rendered.
+  A new section or a redesign gets a PR.
 - The landing page has no eyebrow label above a heading and no pill above the H1. A keycap (`<kbd>`) shows only
   a real default shortcut, checked against `BuiltinAction.defaultChord`.
 - A click on a screenshot enlarges it in place: a picture is a `figure > a > img` whose link is the
