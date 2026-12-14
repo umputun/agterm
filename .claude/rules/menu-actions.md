@@ -70,8 +70,9 @@ paths:
   It and the other three Edit items need `hasActiveSession` and are `terminalOnly`: a page holds the overlay slot
   their editor opens in.
 - File ▸ Attach Remote Attention… (`attach_remote_attention`, default Command-Option-Shift-R) is the same flow under
-  `RemoteAttachScope.attention`: only sessions reporting a status, in `attentionRank` order with the origin's order
-  inside a rank, companion labels named from the full listing. It shares Attach Remote's enablement and `localOnly`.
+  `RemoteAttachScope.attention`: only sessions reporting a status, in `attentionRank` order and inside a rank each window's
+  top-level sessions before its workspace sessions, companion labels named from the full listing.
+  It shares Attach Remote's enablement and `localOnly`.
   The four host actions sit between two dividers in File; Detached Sessions… stays with Open Recent.
 - File ▸ Open Remote Window… uses the same host list and picker, then a second pick of the Mac's open windows
   when the host is a Mac with several (`AppActions+RemoteAttach`, `RemoteOriginWindow`); one window or an

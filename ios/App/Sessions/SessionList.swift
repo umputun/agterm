@@ -10,6 +10,8 @@ struct SessionList: Equatable {
         let status: CatalogStatus?
         let tint: SidebarTint?
         let flagged: Bool
+        /// split is the divider direction of a session that has a split, hidden or shown.
+        let split: SplitAxis?
         /// depth is 1 for a companion listed under its parent.
         let depth: Int
         let ended: Bool
@@ -17,6 +19,8 @@ struct SessionList: Equatable {
         var question: CatalogQuestion?
         /// window is the Mac window whose catalog lists the session, nil for agterm-server.
         var window: UUID?
+        /// parentName names a companion's parent on a needs-you row, which is listed apart from it.
+        var parentName: String?
         /// windowName names that window on a needs-you row of a Mac with more than one window.
         var windowName: String?
         /// stale is a row from a catalog being reached again: shown, but not acted on.
@@ -58,15 +62,22 @@ struct SessionList: Equatable {
     let needsYou: [Row]
     let workspaces: [Workspace]
 
-    /// build lists `snapshot`: needs-you holds the blocked sessions and those holding a question, in catalog order; a
+    /// build lists `snapshot`: needs-you holds the blocked sessions and those holding a question, in sidebar order; a
     /// completed session waits for nothing, so it shows only in its workspace. The tree puts every companion right under
     /// its parent, and a companion whose parent is not in its workspace at the top.
     static func build(_ snapshot: CatalogSnapshot, window: UUID? = nil) -> SessionList {
-        let workspaces = snapshot.workspaces.map { workspace in
+        let ordered = sidebarOrder(snapshot)
+        let workspaces = ordered.map { workspace in
             Workspace(id: workspace.id, name: workspace.name, tint: CatalogTint.sidebarTint(workspace.tint, on: workspace.tintOn), root: workspace.root == true,
                       rows: tree(workspace.sessions, window: window))
         }
-        let needsYou = snapshot.workspaces.flatMap(\.sessions).filter(waits).map { row($0, depth: 0, window: window) }
+        let sessions = ordered.flatMap(\.sessions)
+        let names = Dictionary(sessions.map { ($0.id, $0.fields.name) }, uniquingKeysWith: { first, _ in first })
+        let needsYou = sessions.filter(waits).map { session in
+            var listed = row(session, depth: 0, window: window)
+            listed.parentName = session.fields.parent.flatMap { names[$0] }
+            return listed
+        }
         return SessionList(needsYou: needsYou, workspaces: workspaces)
     }
 
@@ -92,10 +103,14 @@ struct SessionList: Equatable {
         return SessionList(needsYou: needsYou, workspaces: kept)
     }
 
-    /// worst is the most urgent status in `snapshot`, the first in catalog order among equals, nil when no session shows one.
+    /// worst is the most urgent status in `snapshot`, the first in sidebar order among equals, nil when no session shows one.
     static func worst(_ snapshot: CatalogSnapshot) -> CatalogStatus? {
-        snapshot.workspaces.flatMap(\.sessions).compactMap(\.fields.status).filter { $0.state != .idle }
+        sidebarOrder(snapshot).flatMap(\.sessions).compactMap(\.fields.status).filter { $0.state != .idle }
             .min { $0.state.attentionRank < $1.state.attentionRank }
+    }
+
+    private static func sidebarOrder(_ snapshot: CatalogSnapshot) -> [CatalogWorkspace] {
+        snapshot.workspaces.filter { $0.root == true } + snapshot.workspaces.filter { $0.root != true }
     }
 
     /// waits is whether a live session waits on the user, blocked or holding a question; an ended one keeps its last
@@ -129,7 +144,8 @@ struct SessionList: Equatable {
     private static func row(_ session: CatalogSession, depth: Int, window: UUID?) -> Row {
         let fields = session.fields
         return Row(id: fields.id, name: fields.name, context: nonEmpty(fields.context), status: fields.status,
-                   tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged == true, depth: depth,
+                   tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged == true,
+                   split: fields.axis.flatMap(SplitAxis.init(rawValue:)), depth: depth,
                    ended: fields.lifecycle == .ended,
                    question: fields.lifecycle == .live ? fields.question : nil, window: window,
                    statusSince: fields.statusSince.map(Date.init(timeIntervalSince1970:)))

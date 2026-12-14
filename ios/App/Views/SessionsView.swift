@@ -413,12 +413,20 @@ private struct SessionRow: View {
             .accessibilityIdentifier("sessions-row-\(row.name)")
     }
 
+    private var symbol: String {
+        switch row.split {
+        case .leftRight: "rectangle.split.2x1"
+        case .topBottom: "rectangle.split.1x2"
+        case nil: "terminal"
+        }
+    }
+
     private var label: some View {
         HStack(spacing: 8) {
-            TintedIcon(symbol: row.flagged ? "terminal.fill" : "terminal", tint: row.tint)
+            TintedIcon(symbol: row.flagged ? "\(symbol).fill" : symbol, tint: row.tint)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(row.name)
+                    Text(row.parentName.map { "\($0) › \(row.name)" } ?? row.name)
                         .foregroundStyle(row.ended ? Color(uiColor: .secondaryLabel) : TintedIcon.color(row.tint, part: .name) ?? Color(uiColor: .label))
                     if let window = row.windowName {
                         Text(window).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
