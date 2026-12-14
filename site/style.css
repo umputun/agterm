@@ -576,6 +576,9 @@ html:has(.zoom[open]) {
   background: var(--panel);
   border-radius: 7px;
 }
+.callout.warn {
+  border-left: 3px solid var(--gold);
+}
 .callout p {
   margin: 0;
 }

@@ -30,3 +30,16 @@
   addEventListener("scroll", mark, { passive: true });
   mark();
 })();
+// on a phone the open contents drawer covers the page, so its links leave the tab order
+(function () {
+  var drawer = document.getElementById("doc-drawer");
+  var phone = window.matchMedia("(max-width: 720px)");
+  function cover() {
+    document.querySelectorAll(".doc-content, .site-foot").forEach(function (part) {
+      part.inert = drawer.checked && phone.matches;
+    });
+  }
+  // the page opens and closes the drawer from click handlers, which fire no change event
+  document.addEventListener("click", cover);
+  phone.addEventListener("change", cover);
+})();

@@ -447,6 +447,10 @@
       .copy span:empty {
         display: none;
       }
+      #spoken {
+        position: absolute;
+        clip-path: inset(100%);
+      }
       .multiline .copy {
         margin: -5px -6px 0 0;
       }
@@ -1481,7 +1485,7 @@
             <div class="snippet">
               <pre><code>brew install <span style="white-space:nowrap">--cask</span> umputun/apps/agterm</code></pre>
               <button class="copy" aria-label="Copy command">
-                <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                <svg><use href="#copy-icon" /></svg><span></span>
               </button>
             </div>
             <small>Apple Silicon, macOS 14+. Signed and notarized. <a href="#install">Install options</a></small>
@@ -1799,9 +1803,9 @@
           <div class="snippet multiline">
             <pre><code>agtermctl session overlay open \
   --url "http://127.0.0.1:8766/docs.html#companions" \
-  --companion --chromeless</code></pre>
+  --companion --chromeless --js</code></pre>
             <button class="copy" aria-label="Copy command">
-              <svg><use href="#copy-icon" /></svg><span role="status"></span>
+              <svg><use href="#copy-icon" /></svg><span></span>
             </button>
           </div>
         </div>
@@ -2190,9 +2194,9 @@
             </p>
             <div class="snippet multiline">
               <pre><code>agtermctl msg send "Build finished" \
-  --to "$AGTERM_SESSION_ID:right"</code></pre>
+  --to "${AGTERM_SESSION_ID}:right"</code></pre>
               <button class="copy" aria-label="Copy command">
-                <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                <svg><use href="#copy-icon" /></svg><span></span>
               </button>
             </div>
           </div>
@@ -2202,8 +2206,9 @@
         <div class="opener">
           <h2>Leave a note on the diff.</h2>
           <p>
-            Keep the review as a page companion under the session that made the change. Check the patch, mark the line
-            you want revised and switch back to the agent without losing your place.
+            Keep the review in a companion under the session that made the change. Check the patch, mark the line you
+            want revised and switch back to the agent without losing your place. The page here is a custom one: your
+            agent can <a href="/docs#page-bridge-submit">build its own</a> and get your notes back.
           </p>
         </div>
         <figure>
@@ -2328,7 +2333,7 @@
                 <pre><code>agtermctl session overlay open \
   "zsh -lc yazi" --size-percent 85</code></pre>
                 <button class="copy" aria-label="Copy command">
-                  <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                  <svg><use href="#copy-icon" /></svg><span></span>
                 </button>
               </div>
               <figure>
@@ -2355,7 +2360,7 @@
   --chromeless --js \
   --size-percent 90</code></pre>
                 <button class="copy" aria-label="Copy command">
-                  <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                  <svg><use href="#copy-icon" /></svg><span></span>
                 </button>
               </div>
               <figure>
@@ -2424,7 +2429,7 @@
                 <pre><code>agtermctl session overlay open \
   --html "$PWD/choose.html" --block</code></pre>
                 <button class="copy" aria-label="Copy command">
-                  <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                  <svg><use href="#copy-icon" /></svg><span></span>
                 </button>
               </div>
             </div>
@@ -2440,7 +2445,7 @@
   &lt;button&gt;Choose&lt;/button&gt;
 &lt;/form&gt;</code></pre>
                 <button class="copy" aria-label="Copy command">
-                  <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                  <svg><use href="#copy-icon" /></svg><span></span>
                 </button>
               </div>
             </div>
@@ -2588,7 +2593,7 @@
   --text "$PWD/ControlServer.swift" \
   --line 37 --size-percent 95</code></pre>
               <button class="copy" aria-label="Copy command">
-                <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                <svg><use href="#copy-icon" /></svg><span></span>
               </button>
             </div>
             <p>
@@ -2622,7 +2627,7 @@ if [ -n "$file" ]; then
     <span style="white-space:nowrap">--target</span> "$AGTERM_SESSION_ID"
 fi</code></pre>
               <button class="copy" aria-label="Copy command">
-                <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                <svg><use href="#copy-icon" /></svg><span></span>
               </button>
             </div>
           </div>
@@ -2682,7 +2687,7 @@ agtermctl session split on \
 agtermctl session type \
   --target "$sid" $'make test\n'</code></pre>
             <button class="copy" aria-label="Copy command">
-              <svg><use href="#copy-icon" /></svg><span role="status"></span>
+              <svg><use href="#copy-icon" /></svg><span></span>
             </button>
           </div>
         </div>
@@ -2703,7 +2708,7 @@ log=$(agtermctl session new \
 agtermctl dashboard "$sid" "$log" \
   --auto-size</code></pre>
             <button class="copy" aria-label="Copy command">
-              <svg><use href="#copy-icon" /></svg><span role="status"></span>
+              <svg><use href="#copy-icon" /></svg><span></span>
             </button>
           </div>
         </div>
@@ -2728,7 +2733,7 @@ else
     --target "$sid"
 fi</code></pre>
             <button class="copy" aria-label="Copy command">
-              <svg><use href="#copy-icon" /></svg><span role="status"></span>
+              <svg><use href="#copy-icon" /></svg><span></span>
             </button>
           </div>
         </div>
@@ -3561,7 +3566,7 @@ fi</code></pre>
             <div class="snippet">
               <pre><code>brew install <span style="white-space:nowrap">--cask</span> umputun/apps/agterm</code></pre>
               <button class="copy" aria-label="Copy command">
-                <svg><use href="#copy-icon" /></svg><span role="status"></span>
+                <svg><use href="#copy-icon" /></svg><span></span>
               </button>
             </div>
             <p class="method">
@@ -3601,28 +3606,35 @@ fi</code></pre>
         >
       </div>
     </footer>
+    <p id="spoken" role="status"></p>
     <script src="/zoom.js?v=1"></script>
     <script>
+      // a button's own content is not announced when it changes
+      var spoken = document.getElementById("spoken");
       document.querySelectorAll(".copy").forEach(function (button) {
         var code = button.previousElementSibling;
-        var said = button.querySelector("span");
+        var tip = button.querySelector("span");
+        function say(text) {
+          tip.textContent = text;
+          spoken.textContent = text;
+        }
         var timer;
         button.addEventListener("click", function () {
           navigator.clipboard
             .writeText(code.textContent)
             .then(
               function () {
-                said.textContent = "Copied";
+                say("Copied");
               },
               function () {
                 getSelection().selectAllChildren(code);
-                said.textContent = "Selected for copying";
+                say("Selected for copying");
               },
             )
             .then(function () {
               clearTimeout(timer);
               timer = setTimeout(function () {
-                said.textContent = "";
+                say("");
               }, 2100);
             });
         });
@@ -3648,7 +3660,7 @@ fi</code></pre>
           return document.getElementById(o.value);
         });
         pick.addEventListener("change", function () {
-          location.hash = pick.value;
+          location.href = "#" + pick.value;
           pick.blur();
         });
         addEventListener(

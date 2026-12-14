@@ -1732,7 +1732,7 @@ final class ScreenshotUITests: ControlAPITestCase {
                       "the review command should exit once its page is dismissed")
     }
 
-    /// Keys go one at a time with no modifiers: `typeText` has delivered keys as Command chords.
+    /// Keys go one at a time, with Shift only for capitals: `typeText` has delivered keys as Command chords.
     private func annotate(block: String, note: String) throws {
         let target = app.webViews.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", block, block)).firstMatch

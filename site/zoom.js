@@ -75,7 +75,10 @@
         move(false);
       },
       function () {
-        location.href = link.href;
+        // the page can come back from the history cache with this state kept
+        var file = link.href;
+        link = null;
+        location.href = file;
       },
     );
   }

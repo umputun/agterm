@@ -42,7 +42,7 @@
           <nav class="site-nav-desktop">
             <a href="/">← home</a>
             <a href="/commands">commands</a>
-            <a href="https://github.com/umputun/agterm" class="site-github">GitHub ↗</a>
+            <a href="https://github.com/umputun/agterm">GitHub ↗</a>
           </nav>
           <details class="site-nav-mobile">
             <summary>menu</summary>
@@ -134,7 +134,7 @@
               own.
             </p>
             <div class="doc-cards">
-              <div class="card">
+              <div>
                 <div class="card-title">
                   Workspace organization
                 </div>
@@ -142,7 +142,7 @@
                   A vertical, two-level sidebar groups sessions under named workspaces.
                 </p>
               </div>
-              <div class="card">
+              <div>
                 <div class="card-title">
                   Programmatic control
                 </div>
@@ -150,7 +150,7 @@
                   agtermctl drives almost everything over a local socket.
                 </p>
               </div>
-              <div class="card">
+              <div>
                 <div class="card-title">
                   Splits, scratch &amp; overlays
                 </div>
@@ -158,7 +158,7 @@
                   Split a session into two shells, drop a scratch over it, or run a program in an overlay.
                 </p>
               </div>
-              <div class="card">
+              <div>
                 <div class="card-title">
                   Agent skill
                 </div>
@@ -166,7 +166,7 @@
                   An installable skill teaches Claude Code or Codex to drive agterm through agtermctl.
                 </p>
               </div>
-              <div class="card">
+              <div>
                 <div class="card-title">
                   Status at a glance
                 </div>
@@ -530,10 +530,10 @@ Two Claude Code sessions, codex and a build in one grid. The amber chip is codex
 <li>It cannot be open together with terminal zoom.</li>
 </ul>
 <p>From a script:</p>
-<pre class="bash"><code>agtermctl dashboard &quot;$a&quot; &quot;$b&quot; &quot;$c&quot;          # these sessions
-agtermctl dashboard --mru                   # the window&#39;s most recently used sessions
-agtermctl dashboard &quot;$a:left&quot; &quot;$b:right&quot;    # one pane each, keeping the others out of the nine
-agtermctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-size scales it to the grid</code></pre>
+<pre class="bash"><code>agtermctl dashboard &quot;$a&quot; &quot;$b&quot; &quot;$c&quot;           # these sessions
+agtermctl dashboard --mru                    # the window&#39;s most recently used sessions
+agtermctl dashboard &quot;${a}:left&quot; &quot;${b}:right&quot; # one pane each, keeping the others out of the nine
+agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-size scales it to the grid</code></pre>
 <p>The <code>:left</code>/<code>:right</code> form is what <code>tree --json</code> reports in <code>dashboardMembers</code>.</p>
 </section>
 
@@ -1950,7 +1950,7 @@ agtermctl session hud update --file status.md --markdown --position top-right</c
 <p><code>tree --json</code> reports the panel as the session's <code>hud</code> object, with a pane HUD's current role in <code>hud.pane</code> and <code>overlay</code> false beside it. There is no event; poll the tree.</p>
 <h3 id="messages">Messages between panes</h3>
 <p>A program in one pane can leave a message for another pane without typing into its terminal, so nothing has to guess when the receiver is ready.</p>
-<pre class="bash"><code>agtermctl msg send &quot;build done&quot; --to &quot;$AGTERM_SESSION_ID:right&quot;   # the split pane
+<pre class="bash"><code>agtermctl msg send &quot;build done&quot; --to &quot;${AGTERM_SESSION_ID}:right&quot;   # the split pane
 agtermctl msg send --all &quot;deploy starting&quot;                        # every live pane but this one
 agtermctl msg read                                                # oldest first; removes nothing
 agtermctl msg ack ID                                              # remove what was handled
