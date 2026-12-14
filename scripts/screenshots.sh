@@ -82,7 +82,7 @@ core_tests=0
 needs_core=$(( $# == 0 ))
 for t in "$@"; do
   case $t in testPairClaudeCodex|testStatusBar|testDashboard|testAgentAsk|testHUDSpinner|testGatePicker|testNotifications|testCompactDensity|testSidebarShowcase|testDiffPage|testSourceAndLog|testMainWindow|testCommandPalette|testPairClaudeAgy|\
-    testAgentPair|testAgentQuestion|testDiffNote|testOverlayKinds|testDecisionPage|testBothLooks|testDocsCompanion|testFileViewers|testThemePicker) needs_core=1 ;; esac
+    testAgentPair|testAgentQuestion|testDiffNote|testOverlayKinds|testDecisionPage|testBothLooks|testPlanCompanion|testFileViewers|testThemePicker) needs_core=1 ;; esac
 done
 if [ "$needs_core" -eq 1 ]; then
   if [ ! -s "$core_log" ]; then

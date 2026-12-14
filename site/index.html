@@ -1877,21 +1877,19 @@
           <h2>Keep the docs with the work.</h2>
           <p>
             A <strong>companion</strong> is a session pinned under another session in the sidebar. Keep an agent’s
-            tests, dev server and documentation together. Each companion has its own status.
+            tests, dev server and plan together. Each companion has its own status.
           </p>
         </div>
         <figure>
-          <a href="/assets/screenshot-docs-companion.webp" title="Enlarge"
+          <a href="/assets/screenshot-plan-companion.webp" title="Enlarge"
             ><img
-              src="/assets/screenshot-docs-companion.webp"
+              src="/assets/screenshot-plan-companion.webp"
               width="2374"
               height="1392"
               loading="lazy"
-              alt="The agterm guide open to Companions. The sidebar lists core tests, docs server and agterm guide under sidebar drag."
+              alt="A plan for session back and forward navigation, open at the table of actions that record a step. The sidebar lists core tests and navigation plan under session history."
           /></a>
-          <figcaption>
-            The guide sits under “sidebar drag” alongside its docs server and the completed core tests.
-          </figcaption>
+          <figcaption>The plan sits under “session history” alongside the completed core tests.</figcaption>
         </figure>
         <div class="decision-copy">
           <div>
@@ -1910,8 +1908,8 @@
           <div>
             <h3>Give a page its own session</h3>
             <p>
-              A <strong>page session</strong> shows an HTML file or URL in place of a shell. Pin the guide under the
-              session that needs it as a <strong>page companion</strong>. Or give a dashboard a top-level session and
+              A <strong>page session</strong> shows an HTML file or URL in place of a shell. Pin a plan under the
+              session that follows it as a <strong>page companion</strong>. Or give a dashboard a top-level session and
               pin its server underneath.
             </p>
             <p>
@@ -1922,17 +1920,17 @@
         </div>
         <div class="example">
           <div>
-            <h3>Pin the agterm guide</h3>
+            <h3>Pin a plan</h3>
             <p>
-              With the repository’s <code>site</code> folder served on localhost port 8766, pin the guide under the
-              selected session. Replace <code>--companion</code> with <code>--page</code> to open it on its own.
+              Ask an agent to write its plan as an HTML page, then select the parent session and run this command.
+              Replace <code>--companion</code> with <code>--page</code> to open it on its own.
             </p>
             <a href="/docs#companions">Working with companions</a>
           </div>
           <div class="snippet multiline">
             <pre><code>agtermctl session overlay open \
-  --url "http://127.0.0.1:8766/docs.html#companions" \
-  --companion --chromeless --js</code></pre>
+  --html plan.html \
+  --companion --chromeless</code></pre>
             <button class="copy" aria-label="Copy command">
               <svg><use href="#copy-icon" /></svg><span></span>
             </button>
