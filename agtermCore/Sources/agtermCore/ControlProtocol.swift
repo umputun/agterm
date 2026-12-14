@@ -490,8 +490,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// For `dashboard`, size the cells RELATIVE to the Settings default font size, shrinking as the grid
     /// grows so dense grids stay readable (the CLI's `--auto-size`). Mutually exclusive with `fontSize`.
     public var autoSize: Bool?
-    /// For `dashboard`, populate the grid from the target window's most-recently-used sessions (up to 9,
-    /// fewer if the window has fewer) instead of explicit ids (the CLI's `--mru`). Mutually exclusive with
+    /// For `dashboard`, populate the grid from the target window's most-recently-used sessions in its navigation
+    /// scope (up to 9, fewer if it has fewer) instead of explicit ids (the CLI's `--mru`). Mutually exclusive with
     /// `targets`/`close`, composes with the font flags; resolved app-side, which needs the store's recency.
     public var mru: Bool?
     /// html is the absolute path of the page `session.overlay.open --html` shows instead of running `command`; `cwd`

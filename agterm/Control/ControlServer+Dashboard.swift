@@ -5,7 +5,7 @@ extension ControlServer {
     /// Open or close the target window's dashboard overlay — the app side of the host-free `dashboard`
     /// command (the dispatcher validated the args and built `fontMode`, but does not cap the ids). Resolves
     /// `window ?? frontmost` to an OPEN window's store. `mru` takes up to `DashboardLayout.maxCells` of that
-    /// store's most-recently-used sessions (fewer if it has fewer, nothing unresolved); otherwise each id
+    /// store's most-recently-used sessions in scope (fewer if it has fewer, nothing unresolved); otherwise each id
     /// parses as a `DashboardTarget` and its head resolves within THAT store, misses reported in
     /// `result.text`. A bare id EXPANDS in order into pane cells — always `.primary`, plus `.split` when it
     /// `hasSplit` (both shells alive), so a split shows as TWO cells — while a `:left`/`:right` suffix (#331)
