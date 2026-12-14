@@ -27,7 +27,9 @@ run: ## debug build + launch (scripts/run.sh)
 release: ## release build, no launch (scripts/build.sh)
 	./scripts/build.sh
 
-deploy: release ## release build + copy to ~/Applications
+deploy: release ## release build, Developer ID signed when the keychain has one, copied to ~/Applications
+	bash -euo pipefail -c '. scripts/sign.sh; id="$$(sign_identity)"; \
+	  if [ -n "$$id" ]; then sign_app "$(RELEASE_APP)" "$$id"; else echo "no Developer ID identity: installing ad-hoc"; fi'
 	rm -rf "$(INSTALL_DIR)/agterm.app"
 	cp -R "$(RELEASE_APP)" "$(INSTALL_DIR)/agterm.app"
 	@echo "installed $(INSTALL_DIR)/agterm.app"

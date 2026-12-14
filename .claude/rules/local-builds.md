@@ -58,6 +58,10 @@ paths:
 - `make deploy` copies Release to `~/Applications`, whose app, PATH CLI, and installed hooks shadow Debug.
   Test fresh CLI/hooks with the Debug binary or redeploy and reinstall them. Debug uses
   `com.umputun.agterm.debug`, distinct from Release.
+- `make deploy` signs with the keychain's Developer ID through `scripts/sign.sh`, as `release.sh` does, and installs
+  ad-hoc without one. The Accessibility and Screen Recording grants a released build earned require that team
+  signature, so an ad-hoc deploy fails them with `Failed to match existing code requirement` though the toggles
+  show on. tccd checks the bundle on disk, so a signed redeploy satisfies them at once, with no relaunch.
 - A Debug build launched with `AGTERM_STATE_DIR` unset or empty adopts
   `~/Library/Application Support/agterm-debug` (`DebugStateDirectory`), exporting it so its shells and
   their `agtermctl` resolve the same socket. A non-empty value always wins, the live directory included.
