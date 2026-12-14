@@ -8,6 +8,7 @@ The far machine runs this same file's subcommands: `Runner.script` feeds the sou
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -459,6 +460,22 @@ def delete_record(trip: str) -> None:
     record_path(trip).unlink(missing_ok=True)
 
 
+def on_disk(path: str) -> str:
+    """on_disk is `path` as the filesystem names it: symlinks resolved and, on a case-insensitive Mac volume, each
+    existing component in its stored letter case, which `os.path.realpath` keeps as typed and git does not."""
+    base, rest = os.path.abspath(path), ""
+    while not os.path.exists(base) and base != os.path.dirname(base):
+        base, rest = os.path.dirname(base), os.path.join(os.path.basename(base), rest)
+    real = os.path.realpath(base)
+    if hasattr(fcntl, "F_GETPATH"):
+        fd = os.open(base, os.O_RDONLY)
+        try:
+            real = fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0").decode()
+        finally:
+            os.close(fd)
+    return os.path.normpath(os.path.join(real, rest)) if rest else real
+
+
 def probe_out(repo: str, path: str, branch: str, config_dir: str, cwd: str, trip: str) -> dict:
     """probe_out reports what decides whether a fresh trip can land at `path` in the clone `repo`, with Claude's
     config dir `config_dir` (`~/` allowed) resolved on this machine and the project folder for `cwd` inside it."""
@@ -468,7 +485,7 @@ def probe_out(repo: str, path: str, branch: str, config_dir: str, cwd: str, trip
              "trust_dir": str(next(p for p in (Path(cwd), *Path(cwd).parents) if p.is_dir())),
              "transcripts": [str(p) for p in sorted([*config.glob(f"projects/*/{trip}.jsonl"), *config.glob(f"projects/*/{trip}")])],
              "running": session_running(config, trip), "repo": Path(repo).is_dir() and git_ok(repo, "rev-parse", "--git-dir"),
-             "real": {p: os.path.realpath(p) for p in (repo, path)}}
+             "real": {p: on_disk(p) for p in (repo, path)}}
     if not reply["repo"]:
         return reply
     ref = f"refs/heads/{branch}"
@@ -531,7 +548,7 @@ def out_blockers(probe: dict, host: str, path: str, branch: str) -> list[str]:
     # git reports physical paths, so a symlinked prefix would make every later return look like another session
     bent = [(p, real) for p, real in probe["real"].items() if p != real]
     if bent:
-        return [f"{bent[0][0]} resolves to {bent[0][1]} on {host}; use the physical path in TELEPORT_MAP"]
+        return [f"{bent[0][0]} is {bent[0][1]} on disk on {host}; write the path exactly as that in TELEPORT_MAP"]
     found = []
     if probe["path_exists"]:
         found.append(f"{path} already exists on {host}")
@@ -915,9 +932,19 @@ def launcher_of(argv: list | None) -> str:
     raise TeleportError("cannot tell which program started Claude in this pane")
 
 
+def covered(node: dict) -> str:
+    """covered is why closing the session would end an overlay program or page in it, hidden or held by a viewer,
+    empty for none."""
+    if node.get("overlay") or node.get("paneOverlays") or node.get("hiddenOverlays") or node.get("remoteOverlays"):
+        return "it has an overlay open"
+    return ""
+
+
 def occupant(node: dict, panes: tuple[str, str]) -> str:
     """occupant is why closing the session would end more than the shells a stopped run left, empty when nothing
     else lives there; a scratch terminal counts shown or hidden, with or without a view."""
+    if covered(node):
+        return covered(node)
     if node.get("scratchPaneID") or any(s.get("kind") == "scratch" for s in node.get("surfaces") or []):
         return "it has a scratch terminal"
     if (pane_id(node, "left"), pane_id(node, "right")) != panes:
@@ -2073,8 +2100,10 @@ class MoveIn(MoveOut):
     def close_source(self) -> list[str]:
         """close_source ends the host session and then removes the host worktree and copy, each only when safe."""
         try:
-            # an attached row's own foreground is its ssh client, so vacancy is read where the panes run
-            held = occupant(self.read_origin(), self.origin_panes)
+            # an attached row's own foreground is its ssh client, so vacancy is read where the panes run;
+            # an overlay opened on this Mac over the attachment lives only on the row here
+            _, viewer = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)
+            held = occupant(self.read_origin(), self.origin_panes) or covered(viewer)
             if held:
                 return [f"the session on {self.host_name} was left open because {held}", f"the worktree on {self.host_name} was kept"]
             self.agt.call("session", "close", "--terminate", "--target", self.source, "--window", self.window)

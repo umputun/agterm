@@ -30,7 +30,7 @@ TELEPORT_MAP=ssh://me@build-box ~/dev /home/me/src
 TELEPORT_PEER=codex
 ```
 
-Write both paths as physical paths, with no symlink anywhere in them: git reports resolved paths, so a symlinked prefix would make a session that comes back look like another one, and "Teleport session to" refuses one on the host. `TELEPORT_PEER` is the command the new split runs; it defaults to `codex`. Bind both directions in `keymap.conf`:
+Write both paths exactly as the disk names them, with no symlink anywhere in them and the same letter case: git reports them that way, so any other spelling would make a session that comes back look like another one, and "Teleport session to" refuses one on the host. `TELEPORT_PEER` is the command the new split runs; it defaults to `codex`. Bind both directions in `keymap.conf`:
 
 ```
 command "Teleport session to" ctrl+cmd+shift+t /path/to/teleport-session.py to

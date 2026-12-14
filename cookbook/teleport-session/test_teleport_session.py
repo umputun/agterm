@@ -203,7 +203,15 @@ class TestRoundTrip(Fixture):
         link = self.root / "hostlink"
         link.symlink_to(self.root / "host")
         self.host_repo, self.host_wt = link / "repo", link / "wt"
-        with self.assertRaisesRegex(tp.TeleportError, "physical path"):
+        with self.assertRaisesRegex(tp.TeleportError, "on disk"):
+            self.leave()
+        self.assertFalse((self.root / "host" / "wt").exists())
+
+    def test_host_path_in_another_letter_case_is_refused_before_anything_lands(self) -> None:
+        if not (self.root / "HOST").exists():
+            self.skipTest("case-sensitive volume")
+        self.host_repo, self.host_wt = self.root / "host" / "repo", self.root / "HOST" / "wt"
+        with self.assertRaisesRegex(tp.TeleportError, "on disk"):
             self.leave()
         self.assertFalse((self.root / "host" / "wt").exists())
 
@@ -316,6 +324,8 @@ class TestLookup(unittest.TestCase):
         self.assertEqual("", tp.occupant(node, ("L", "")))
         self.assertIn("scratch", tp.occupant({**node, "scratchPaneID": "X"}, ("L", "")))
         self.assertIn("scratch", tp.occupant({**node, "surfaces": [*node["surfaces"], {"kind": "scratch"}]}, ("L", "")))
+        self.assertIn("overlay", tp.occupant({**node, "paneOverlays": ["left"], "hiddenOverlays": ["left"]}, ("L", "")))
+        self.assertIn("overlay", tp.occupant({**node, "remoteOverlays": [{"pane": "right"}]}, ("L", "")))
 
     def test_picks_claude_under_a_shell_and_wrapper_and_skips_its_claude_p_grandchild(self) -> None:
         parents = {100: 1, 101: 100, 102: 101, 103: 102, 104: 103}
