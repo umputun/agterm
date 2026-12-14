@@ -18,6 +18,7 @@ struct ServerCommandPolicyTests {
         "closes a local Mac session group": [.sessionCloseChecked],
         "makes a Mac viewer": [.zmxAttach, .zmxAttachGroup, .sessionRemoteNew],
         "UI-test seam": [.debugAppearance],
+        "no remotes.conf on a server": [.remoteList],
         "deferred to docs/backlog/server-user-event-hooks.md": [.hooksList, .hooksReload],
     ]
 

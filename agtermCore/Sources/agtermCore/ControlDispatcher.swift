@@ -85,6 +85,8 @@ public struct ControlDispatcher {
             return await dispatchBrowserCommand(request)
         case .updateCheck:
             return await dispatchUpdateCheck(request)
+        case .remoteList:
+            return await dispatchRemoteList(request)
         case .quickType, .quickText:
             return await dispatchQuickCommand(request)
         case .windowNew, .windowList, .windowSelect, .windowGo, .windowClose, .windowRename,

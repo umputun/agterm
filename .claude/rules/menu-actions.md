@@ -50,8 +50,9 @@ paths:
 - Every new action must satisfy the control contract in [[control-api]]: protocol, dispatch and CLI.
   Do not restate per-action audits here.
 - File ▸ Attach Remote… picks among `remotes.conf` entries (`destination [label]`, parsed by
-  `parseRemotesConf`) in the window picker, skipping the question for a single entry, and is disabled when
-  the file lists none (`PaletteContext.hasRemotes`). It is `BuiltinAction.attachRemote`, default
+  `parseRemotesConf`) other than this Mac (`RemotesWatcher.others`, [[control-api]] `remote.list`) in the window
+  picker, skipping the question for a single entry, and is disabled when no other entry is left
+  (`PaletteContext.hasRemotes`). It is `BuiltinAction.attachRemote`, default
   Command-Shift-R, with a palette row. `RemotesWatcher` re-reads on file and directory events
   and banners once when an edit turns a clean file into one with bad lines or an unreadable one,
   because SwiftUI rebuilds `Commands` on its own schedule and a read in the menu body would go stale.

@@ -116,7 +116,8 @@ extension ControlServer {
         let outcome = await attachWhenListed(created, host: host, closed: "the window or workspace to attach into was closed") { [library] in
             guard library.windowID(for: destination.store) != nil,
                   destination.store.workspaces.contains(where: { $0.id == destination.workspace }) else { return nil }
-            return RemotePlacement(store: destination.store, workspace: destination.workspace, recordsHistory: recordsHistory)
+            return RemotePlacement(store: destination.store, workspace: destination.workspace, select: request.select,
+                                   recordsHistory: recordsHistory)
         }
         switch outcome {
         case .attached(let response):

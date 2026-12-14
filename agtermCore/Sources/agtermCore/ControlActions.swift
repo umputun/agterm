@@ -159,6 +159,8 @@ public protocol ControlActions {
     func appIdentity() -> ControlResponse
     /// `update.check` asks the app's updater to check now; a host with no updater refuses.
     func checkForUpdates() async -> ControlResponse
+    /// `remote.list` answers `remotes.conf` with this Mac's entry marked, once the pending self check settles.
+    func listRemotes() async -> ControlResponse
     func reloadGhosttyConfig() -> ControlResponse
     func sendNotification(_ target: String?, window: String?, title: String?, body: String) -> ControlResponse
     func setTheme(args: ControlArgs?) -> ControlResponse

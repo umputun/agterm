@@ -168,6 +168,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("update.check"))
     }
 
+    func listRemotes() async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("remote.list"))
+    }
+
     func linkOpenMode(_: LinkOpenMode?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("browser.links"))
     }

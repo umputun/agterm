@@ -170,6 +170,16 @@ extension ControlServer {
         return ControlResponse(ok: true, result: ControlResult(hooks: payload))
     }
 
+    /// listRemotes waits for a self check still running on the last edit, so a fresh entry is never misreported.
+    func listRemotes() async -> ControlResponse {
+        let remotes = settingsModel.remotes
+        await remotes.settled()
+        let entries = remotes.entries.map {
+            ControlRemoteEntry(destination: $0.destination, label: $0.label, isSelf: remotes.selfDestinations.contains($0.destination))
+        }
+        return ControlResponse(ok: true, result: ControlResult(remotes: ControlRemoteList(entries: entries)))
+    }
+
     /// Which app is serving this socket. App-global: no target, no `--window`, and no window needs to be
     /// open, which is what makes it usable as a preflight from a keymap-launched script — those inherit the
     /// app's launchd environment and so carry no `TERM_PROGRAM_VERSION`.

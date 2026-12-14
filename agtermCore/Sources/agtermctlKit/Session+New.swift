@@ -5,7 +5,9 @@ extension Session {
     struct New: RequestCommand {
         static let configuration = CommandConfiguration(abstract: "Create a session.")
         @Option(name: .long, help: "Working directory (defaults to $HOME).") var cwd: String?
-        @Option(name: .long, help: "Target workspace by id/prefix/active, or 'root' for top-level sessions (defaults to the current one). Excludes --workspace-name.") var workspace: String?
+        @Option(name: .long, help: ArgumentHelp("Target workspace by id/prefix/active, or 'root' for top-level sessions (defaults to the current one); "
+                    + "with --remote, a workspace on that host by id, or 'root'. Excludes --workspace-name."))
+        var workspace: String?
         @Option(name: .long, help: "Target workspace by name; errors if not found unless --create-workspace. Mutually exclusive with --workspace.") var workspaceName: String?
         @Flag(name: .long, help: "With --workspace-name, create the workspace when it does not exist (reuse it otherwise).") var createWorkspace = false
         @Option(name: .long, help: "Run this command as the session's process instead of the login shell (no echoed command line; the session closes when it exits).") var command: String?
@@ -16,7 +18,8 @@ extension Session {
         @Flag(name: .long, help: "Create the session in the background without selecting or focusing it (leaves the current selection untouched).") var noSelect = false
         @Option(name: .long, help: "Create a companion of this session (id/prefix/active), placed under it in the sidebar; a companion target means its parent.") var parent: String?
         @Option(name: .long, help: ArgumentHelp("Create the session on this host (an ssh destination running agterm or agterm-server) and attach it "
-                    + "here, in the window's current workspace; --workspace-name names the workspace there, default the current one's name."))
+                    + "here, in the window's current workspace; --workspace-name names the workspace there, default the current one's name, "
+                    + "and --workspace an existing one there by id, or 'root'."))
         var remote: String?
         @Option(name: .long, help: "With --remote on a Mac: the window there to create in, an id or unique prefix; needed when it has several open.") var originWindow: String?
         @OptionGroup var tint: TintCreateOptions
@@ -28,11 +31,11 @@ extension Session {
         func validate() throws {
             if originWindow != nil, remote == nil { throw ValidationError("--origin-window requires --remote") }
             if remote != nil {
-                if parent != nil || workspace != nil || createWorkspace || after != nil || before != nil {
-                    throw ValidationError("--remote takes no --parent, --workspace, --create-workspace, --after or --before")
+                if parent != nil || createWorkspace || after != nil || before != nil {
+                    throw ValidationError("--remote takes no --parent, --create-workspace, --after or --before")
                 }
-                if wait || name != nil || noSelect || tint.tint != nil || tint.tintOn != nil || operation.opID != nil {
-                    throw ValidationError("--remote takes no --wait, --name, --no-select, --tint or --op-id")
+                if wait || name != nil || tint.tint != nil || tint.tintOn != nil || operation.opID != nil {
+                    throw ValidationError("--remote takes no --wait, --name, --tint or --op-id")
                 }
             }
             if parent != nil, workspace != nil || workspaceName != nil || createWorkspace || after != nil || before != nil {
@@ -68,7 +71,8 @@ extension Session {
         func makeRequest() throws -> ControlRequest {
             // its own wire command: an app predating it would drop `host` and create a local session
             if let remote {
-                var args = ControlArgs(cwd: cwd, workspaceName: workspaceName, host: remote, command: command)
+                var args = ControlArgs(cwd: cwd, workspace: workspace, workspaceName: workspaceName, host: remote, command: command)
+                args.noSelect = noSelect ? true : nil
                 args.originWindow = originWindow
                 return ControlRequest(cmd: .sessionRemoteNew, args: options.withWindow(args))
             }

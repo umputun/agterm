@@ -346,3 +346,30 @@ public struct ControlCursor: Codable, Sendable, Equatable {
         self.column = column
     }
 }
+
+/// ControlRemoteList is `remote.list`'s answer: the `remotes.conf` entries in file order.
+public struct ControlRemoteList: Codable, Sendable, Equatable {
+    public let entries: [ControlRemoteEntry]
+
+    public init(entries: [ControlRemoteEntry]) {
+        self.entries = entries
+    }
+}
+
+/// ControlRemoteEntry is one `remotes.conf` entry; `isSelf` is encoded as `self`, present only when true.
+public struct ControlRemoteEntry: Codable, Sendable, Equatable {
+    public let destination: String
+    public let label: String
+    public let isSelf: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case destination, label
+        case isSelf = "self"
+    }
+
+    public init(destination: String, label: String, isSelf: Bool) {
+        self.destination = destination
+        self.label = label
+        self.isSelf = isSelf ? true : nil
+    }
+}

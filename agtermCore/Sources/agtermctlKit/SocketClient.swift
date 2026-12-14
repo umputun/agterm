@@ -280,6 +280,9 @@ struct SocketClient {
         if let hooks = response.result?.hooks {
             return formatHooks(hooks)
         }
+        if let remotes = response.result?.remotes {
+            return formatRemotes(remotes)
+        }
         if let remote = response.result?.remote {
             return formatRemoteTree(remote)
         }
@@ -491,6 +494,16 @@ struct SocketClient {
             let companions = item.kind == "session" && item.sessionIDs.count > 1
                 ? " +\(item.sessionIDs.count - 1) companion(s)" : ""
             return "\(item.id)  \(item.kind)  \(item.title)\(subtitle)\(companions)"
+        }.joined(separator: "\n")
+    }
+
+    static func formatRemotes(_ remotes: ControlRemoteList) -> String {
+        guard !remotes.entries.isEmpty else { return "(no remotes)" }
+        return remotes.entries.map { entry in
+            var line = entry.destination
+            if entry.label != entry.destination { line += "  " + entry.label }
+            if entry.isSelf == true { line += "  (this Mac)" }
+            return line
         }.joined(separator: "\n")
     }
 

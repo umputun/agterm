@@ -111,8 +111,8 @@ extension AppActions {
     /// remoteAttachProgressSeconds makes a progress panel timed, so a soft-closed session drops it.
     static let remoteAttachProgressSeconds: Double = 30
 
-    /// configuredRemotes is what `remotes.conf` lists; an unreadable file reads as none.
-    var configuredRemotes: [RemoteEntry] { settingsModel?.remotes.entries ?? [] }
+    /// configuredRemotes is what `remotes.conf` lists other than this Mac; an unreadable file reads as none.
+    var configuredRemotes: [RemoteEntry] { settingsModel?.remotes.others ?? [] }
 
     /// attachRemote asks which configured machine to attach from, in the window's picker; a single entry
     /// needs no question.
@@ -229,15 +229,18 @@ extension AppActions {
     }
 
     /// pickRemote asks for one `remotes.conf` entry in `windowID`'s picker, skipping the question for one entry.
+    /// It waits for a self check still running, since the menu keeps the previous list until it lands.
     private func pickRemote(prompt: String, in windowID: WindowInfo.ID, then use: @escaping (String) -> Void) {
-        let remotes = configuredRemotes
-        guard uiActionsEnabled(for: windowID), let first = remotes.first,
-              let controller = PickRegistry.shared.controller(for: windowID) else { return }
-        guard remotes.count > 1 else { return use(first.destination) }
-        let items = remotes.map {
-            ControlPickItem(id: $0.destination, label: $0.label, subtitle: $0.label == $0.destination ? nil : $0.destination)
-        }
+        guard uiActionsEnabled(for: windowID), let watcher = settingsModel?.remotes else { return }
         Task {
+            await watcher.settled()
+            let remotes = watcher.others
+            guard uiActionsEnabled(for: windowID), let first = remotes.first,
+                  let controller = PickRegistry.shared.controller(for: windowID) else { return }
+            guard remotes.count > 1 else { return use(first.destination) }
+            let items = remotes.map {
+                ControlPickItem(id: $0.destination, label: $0.label, subtitle: $0.label == $0.destination ? nil : $0.destination)
+            }
             let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
             guard let picked = await controller.pick(pick), picked.result == .picked, let destination = picked.id else { return }
             use(destination)
