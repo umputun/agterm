@@ -5,10 +5,13 @@ import importlib.util
 import io
 import json
 import os
+import pty
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -326,6 +329,27 @@ class TestLookup(unittest.TestCase):
         self.assertIn("scratch", tp.occupant({**node, "surfaces": [*node["surfaces"], {"kind": "scratch"}]}, ("L", "")))
         self.assertIn("overlay", tp.occupant({**node, "paneOverlays": ["left"], "hiddenOverlays": ["left"]}, ("L", "")))
         self.assertIn("overlay", tp.occupant({**node, "remoteOverlays": [{"pane": "right"}]}, ("L", "")))
+
+    def test_job_left_under_the_foreground_shell_is_seen(self) -> None:
+        pane = str(uuid.uuid4())
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execv("/bin/bash", ["zmx", "-c", "/bin/sh -i; :", "attach", "--detached", "agterm-" + pane.replace("-", "")])
+        self.addCleanup(lambda: (subprocess.run(["pkill", "-9", "-g", str(os.getpgid(pid))], check=False), os.close(fd),
+                                 os.kill(pid, 9), os.waitpid(pid, 0)))
+
+        def settle(check) -> bool:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if check():
+                    return True
+                time.sleep(0.05)
+            return False
+
+        self.assertTrue(settle(lambda: tp.pane_jobs([pane]) == ""))
+        os.write(fd, b"sleep 30 &\n")
+        self.assertTrue(settle(lambda: tp.pane_jobs([pane]) == "a job it started is still running"))
+        self.assertEqual("what runs in it could not be read", tp.pane_jobs([str(uuid.uuid4())]))
 
     def test_picks_claude_under_a_shell_and_wrapper_and_skips_its_claude_p_grandchild(self) -> None:
         parents = {100: 1, 101: 100, 102: 101, 103: 102, 104: 103}

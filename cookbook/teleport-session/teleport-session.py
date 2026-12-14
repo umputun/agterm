@@ -1087,6 +1087,38 @@ def pane_foreground_group(pane: str) -> int:
         return 0
 
 
+def pane_jobs(panes: list[str]) -> str:
+    """pane_jobs is why replacing or closing the agterm panes `panes` would end a job one of their shells still holds
+    (suspended, in the background, or with its environment cleared), empty when each pane's shell has nothing beneath
+    it but the shells leading to the program holding its terminal."""
+    done = subprocess.run(["ps", "axo", "pid=,ppid=,tpgid=,args="], capture_output=True, check=False,
+                          env={**os.environ, "LC_ALL": "C"})
+    rows = {}
+    for line in done.stdout.decode(errors="replace").splitlines():
+        fields_ = line.split(None, 3)
+        if len(fields_) == 4 and all(f.lstrip("-").isdigit() for f in fields_[:3]):
+            rows[int(fields_[0])] = (int(fields_[1]), int(fields_[2]), fields_[3].split())
+    for pane in panes:
+        # the pane's daemon is named after the pane in its argv, which macOS shows even where it hides the environment
+        name = "agterm-" + pane.replace("-", "").lower()
+        daemons = [pid for pid, (_, _, args) in rows.items()
+                   if Path(args[0]).name == "zmx" and "--detached" in args and name in args]
+        shells = [pid for pid, (ppid, _, _) in rows.items() if len(daemons) == 1 and ppid == daemons[0]]
+        if len(shells) != 1:
+            return "what runs in it could not be read"
+        chain, cur = set(), rows[shells[0]][1]
+        while cur in rows and cur not in chain:
+            chain.add(cur)
+            if cur == shells[0]:
+                break
+            cur = rows[cur][0]
+        if shells[0] not in chain:
+            return "what runs in it could not be read"
+        if any(ppid in chain and pid not in chain for pid, (ppid, _, _) in rows.items()):
+            return "a job it started is still running"
+    return ""
+
+
 def worktree_facts(cwd: str) -> dict:
     """worktree_facts describes the linked worktree holding `cwd`, refusing anything the move cannot carry."""
     if not cwd or not Path(cwd).is_dir():
@@ -1588,7 +1620,7 @@ class MoveOut:
                 notes.append(outcome_note(err, "switching to it"))
         self.ui.close_cover()
         _, current = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)
-        held = occupant(current, self.panes)
+        held = occupant(current, self.panes) or pane_jobs([p for p in self.panes if p])
         if not held:
             try:
                 self.agt.call("session", "close", "--window", self.window, "--target", self.source, "--expect-companions", "")
@@ -1696,6 +1728,7 @@ class MoveOut:
                 return f"Claude is stopped here. To resume it run: {command}"
         return {"resumed": "Claude was resumed here.",
                 "changed": f"Claude is stopped and something else now runs in this session. To resume it run: {command}",
+                "busy": f"Claude is stopped; a job left in this session would end with a restart. To resume it run: {command}",
                 }.get(outcome, "Claude may have been restarted here; look at this session before starting anything.")
 
     def restart_source(self, prompt: str) -> str:
@@ -1703,6 +1736,8 @@ class MoveOut:
         _, node = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)
         if pane_id(node, "left") != self.panes[0] or node.get("foreground") or not node.get("foregroundShell"):
             return "changed"
+        if pane_jobs([self.panes[0]]):
+            return "busy"
         transcripts = sorted(Path(claude["config_dir"]).glob(f"projects/*/{claude['id']}.jsonl"))
         baseline = transcripts[0].stat().st_size if transcripts else 0
         line = shlex.join(["/bin/sh", "-c", f"cd {shlex.quote(claude['cwd'])} && exec " + shlex.join(
@@ -2097,15 +2132,33 @@ class MoveIn(MoveOut):
             delete_record(trip)
         drop_refs(self.rec.local_repo if self.rec is not None else self.imp.local_repo, trip)
 
+    def attachments_covered(self) -> str:
+        """attachments_covered is why ending the host session would end an overlay on another row of this Mac that
+        shows it, an attached row or a remote window's row, since every one of them goes with it; empty for none."""
+        for window in self.agt.call("window", "list").get("windows", []):
+            if not window.get("open"):
+                continue
+            tree = self.agt.call("tree", "--window", window["id"]).get("tree", {})
+            # matched on the origin's session id alone: one host can be spelled differently by each window
+            for _, row in tree_sessions(tree):
+                origin = row.get("remoteSessionID") or (row.get("id", "") if window.get("remote") else "")
+                if origin.lower() == self.origin.lower() and covered(row):
+                    return "another view of it on this Mac has an overlay open"
+        return ""
+
     def close_source(self) -> list[str]:
         """close_source ends the host session and then removes the host worktree and copy, each only when safe."""
         try:
             # an attached row's own foreground is its ssh client, so vacancy is read where the panes run;
             # an overlay opened on this Mac over the attachment lives only on the row here
             _, viewer = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)
-            held = occupant(self.read_origin(), self.origin_panes) or covered(viewer)
-            if held:
-                return [f"the session on {self.host_name} was left open because {held}", f"the worktree on {self.host_name} was kept"]
+            held = occupant(self.read_origin(), self.origin_panes) or covered(viewer) or self.attachments_covered() or \
+                self.host.script("pane-jobs", *[p for p in self.origin_panes if p])["held"]
+        except TeleportError:
+            held = "what runs in it could not be checked"
+        if held:
+            return [f"the session on {self.host_name} was left open because {held}", f"the worktree on {self.host_name} was kept"]
+        try:
             self.agt.call("session", "close", "--terminate", "--target", self.source, "--window", self.window)
         except TeleportError as err:
             return [outcome_note(err, f"closing the session on {self.host_name}"), f"the worktree on {self.host_name} was kept"]
@@ -2175,6 +2228,8 @@ class MoveIn(MoveOut):
             return "changed"
         transcript = str(Path(claude["transcript_dir"], f"{claude['id']}.jsonl"))
         try:
+            if self.host.script("pane-jobs", self.origin_panes[0])["held"]:
+                return "busy"
             baseline = self.host.script("size", transcript)["size"]
         except TeleportError:
             return "refused"
@@ -2242,6 +2297,8 @@ def run_subcommand(args: list[str]) -> dict:
         return {"alive": pid_alive(int(rest[0])) and process_start(int(rest[0])) == rest[1]}
     if name == "size":
         return {"size": Path(rest[0]).stat().st_size}
+    if name == "pane-jobs":
+        return {"held": pane_jobs(rest)}
     if name == "transcript-hash":
         return {"hash": transcript_hash(rest[0], check_id(rest[1]))}
     if name == "pack":
