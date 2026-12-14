@@ -23,7 +23,9 @@ if [[ -z "$device" ]]; then
   exit 1
 fi
 
+# -quiet would drop Swift Testing's issue lines, which name the failed expectation; keep those and what -quiet shows.
 xcodebuild test -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
-  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet
+  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile 2>&1 |
+  { grep -E '✘|error:|warning:|\*\* TEST' || true; }
 xcodebuild build -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination 'generic/platform=iOS' \
   -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet CODE_SIGNING_ALLOWED=NO

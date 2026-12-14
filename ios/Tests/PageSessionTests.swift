@@ -59,24 +59,31 @@ struct PageSessionTests {
                                   environment: .init(run: { _ in reply() }, pageHost: host,
                                                      sleep: sleep.sleep))
         defer { session.close() }
+        let probeStart = Date()
         session.open()
         try #require(await eventually { session.pages.covering?.overlay.loadState == .loaded })
+        print("PROBE wait 1 done at \(Date().timeIntervalSince(probeStart))")
         let page = try #require(session.pages.covering)
         let view = try #require(page.view)
         view.webView.evaluateJavaScript("location.href = 'second.html'", completionHandler: nil)
         try #require(await eventually { page.overlay.loadState == .loaded && view.webView.title == "/docs/second.html" })
+        print("PROBE wait 2 done at \(Date().timeIntervalSince(probeStart))")
 
         channels[0].drop()
         #expect(session.phase == .reconnecting)
         session.pages.reload(page)
         try #require(await eventually { page.overlay.loadState == .failed })
+        print("PROBE wait 3 done at \(Date().timeIntervalSince(probeStart))")
         try #require(await eventually { !sleep.pending.isEmpty })
+        print("PROBE wait 4 done at \(Date().timeIntervalSince(probeStart))")
         sleep.pending.forEach { sleep.fire($0) }
         try #require(await eventually { asks == 2 && !sleep.pending.isEmpty })
+        print("PROBE wait 5 done at \(Date().timeIntervalSince(probeStart))")
         #expect(session.phase == .reconnecting && session.pages.covering === page)
         sleep.pending.forEach { sleep.fire($0) }
 
         try #require(await eventually { session.phase == .live && page.overlay.loadState == .loaded })
+        print("PROBE wait 6 done at \(Date().timeIntervalSince(probeStart))")
         #expect(channels.count == 2 && channels[1].paths.first == "/docs/second.html")
         #expect(session.pages.covering === page && page.view === view)
     }
