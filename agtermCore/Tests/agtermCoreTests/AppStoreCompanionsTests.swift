@@ -346,4 +346,27 @@ extension AppStoreCompanionsTests {
         #expect(g.first.parentID == g.parent.id)
         #expect(moveRefusal(g.store.canMoveCompanion(g.first.id, under: g.after.id)) == nil)
     }
+
+    @Test func movingSeveralSessionsUnderAParentKeepsTheirOrderAndGroupsAheadOfItsCompanions() throws {
+        let g = try CompanionGroup()
+        let other = try #require(g.store.addSession(toWorkspace: g.work.id, cwd: "/other"))
+        let otherChild = try g.store.addCompanion(to: other.id, options: CompanionOptions(cwd: "/other-child")).get()
+        let existing = try g.store.addCompanion(to: g.after.id, options: CompanionOptions(cwd: "/existing")).get()
+
+        try g.store.moveCompanions([g.parent.id, other.id], under: g.after.id).get()
+
+        #expect(g.order == [g.after.id, g.parent.id, g.first.id, g.second.id, other.id, otherChild.id, existing.id])
+        #expect([g.parent, g.first, g.second, other, otherChild].allSatisfy { $0.parentID == g.after.id })
+    }
+
+    @Test func promotingSeveralCompanionsAtASlotKeepsTheirOrder() throws {
+        let g = try CompanionGroup()
+        let other = try #require(g.store.addSession(toWorkspace: g.work.id, cwd: "/other"))
+        let otherChild = try g.store.addCompanion(to: other.id, options: CompanionOptions(cwd: "/other-child")).get()
+
+        try g.store.promoteCompanions([g.first.id, otherChild.id], inWorkspace: g.work.id, slot: 1).get()
+
+        #expect(g.order == [g.parent.id, g.second.id, g.first.id, otherChild.id, g.after.id, other.id])
+        #expect(g.first.parentID == nil && otherChild.parentID == nil)
+    }
 }

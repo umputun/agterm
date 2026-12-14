@@ -60,6 +60,29 @@ extension AppStore {
         return .success(())
     }
 
+    /// nestSlots answers each session's companion slot for moving `ids` under a parent one at a time, landing them in
+    /// `ids` order ahead of its other companions: each slot skips the groups moved before it, a companion counting one.
+    public func nestSlots(_ ids: [UUID]) -> [Int] {
+        var slot = 0
+        return ids.map { id in
+            defer { slot += 1 + companions(of: id).count }
+            return slot
+        }
+    }
+
+    /// moveCompanions makes `ids`, each top-level one with its companions, the first companions of `parentID` in `ids`
+    /// order. It moves nothing unless `canMoveCompanion` accepts every one.
+    @discardableResult
+    public func moveCompanions(_ ids: [UUID], under parentID: UUID) -> Result<Void, CompanionMoveRefusal> {
+        for id in ids {
+            if case .failure(let refusal) = canMoveCompanion(id, under: parentID) { return .failure(refusal) }
+        }
+        for (id, slot) in zip(ids, nestSlots(ids)) {
+            if case .failure(let refusal) = moveCompanion(id, under: parentID, at: slot) { return .failure(refusal) }
+        }
+        return .success(())
+    }
+
     // a row attached from another host shares a group only with rows from the same origin, a local row only with local ones
     private func sharesHost(_ row: Session, _ parent: Session) -> Bool {
         switch (AttachedOrigin(row), AttachedOrigin(parent)) {

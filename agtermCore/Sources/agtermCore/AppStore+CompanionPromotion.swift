@@ -49,6 +49,25 @@ extension AppStore {
         }
     }
 
+    /// promotionAnchor is where a batch promotes each companion so they land in order: before the top-level session now at
+    /// `slot` of the workspace, since a raw slot would put each one ahead of the one promoted before it; nil or past the
+    /// end appends.
+    public func promotionAnchor(inWorkspace workspaceID: UUID, slot: Int?) -> CompanionPromotion {
+        let roots = workspaces.first { $0.id == workspaceID }?.sessions.filter { $0.parentID == nil }.map(\.id) ?? []
+        guard let slot, roots.indices.contains(max(0, slot)) else { return .workspace(workspaceID, slot: nil) }
+        return .beside(roots[max(0, slot)], after: false)
+    }
+
+    /// promoteCompanions makes companions `ids` top-level sessions of the workspace before its `slot`th top-level session,
+    /// in `ids` order, nil appending. It moves nothing unless `canPromoteCompanion` accepts every one.
+    @discardableResult
+    public func promoteCompanions(_ ids: [UUID], inWorkspace workspaceID: UUID, slot: Int?) -> Result<Void, CompanionPromotionRefusal> {
+        let placement = promotionAnchor(inWorkspace: workspaceID, slot: slot)
+        for id in ids { if case .failure(let refusal) = canPromoteCompanion(id, to: placement) { return .failure(refusal) } }
+        for id in ids { if case .failure(let refusal) = promoteCompanion(id, to: placement) { return .failure(refusal) } }
+        return .success(())
+    }
+
     private func promotionTarget(_ id: UUID, _ placement: CompanionPromotion) -> Result<(workspace: Int, anchor: UUID?), CompanionPromotionRefusal> {
         guard let row = session(withID: id), let source = location(ofSession: id) else { return .failure(.noSuchSession) }
         guard let parentID = row.parentID else { return .failure(.notCompanion) }

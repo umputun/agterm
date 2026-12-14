@@ -100,17 +100,60 @@ extension AppActions {
             _ = performRemote(.moveCompanion(id, parent: parentID, index: mapped), in: store)
             return
         }
-        var args = ControlArgs()
-        args.parent = parentID.uuidString
-        args.index = index
-        if forwardAttached(ControlRequest(cmd: .sessionCompanionMove, target: id.uuidString, args: args), row: id, in: store,
-                           action: "Move Companion") { return }
+        if forwardAttached(companionMoveRequest(id, under: parentID, at: index), row: id, in: store, action: "Move Companion") { return }
         switch store.moveCompanion(id, under: parentID, at: index) {
         case .failure(let refusal):
             showActionRefusal(refusal.message, action: "Move Companion", over: id, in: store)
         case .success:
             store.noteUserActivity()
         }
+    }
+
+    /// moveCompanions makes `ids`, in order, the first companions of `parentID` for a sidebar drop.
+    /// A top-level session brings its companions, a companion moves alone.
+    /// Remote moves run sequentially and stop at the first failure without rolling back earlier moves.
+    func moveCompanions(_ ids: [UUID], under parentID: UUID, in store: AppStore) {
+        guard ids.count > 1 else {
+            if let id = ids.first { moveCompanion(id, under: parentID, at: 0, in: store) }
+            return
+        }
+        if let remote = store.remoteActions {
+            // reversed at one index, each group lands ahead of the last, so the server's group widths, which its catalog
+            // can understate, never enter
+            let group = remote.mirror.catalog?.workspaces.flatMap(\.sessions).filter { $0.fields.parent == parentID }.map(\.id) ?? []
+            let index = RemoteOperation.companionIndex(slot: 0, visible: store.companions(of: parentID).map(\.id), group: group)
+            return performRemoteInOrder(ids.reversed().map { .moveCompanion($0, parent: parentID, index: index) }, in: store)
+        }
+        // a companion already under the parent reorders here, so each row keeps its step, local or forwarded, in order
+        let steps = zip(ids, store.nestSlots(ids)).map { id, slot in
+            (forward: attachedForwarding(companionMoveRequest(id, under: parentID, at: slot), row: id, in: store, action: "Move Companion"),
+             id: id, slot: slot)
+        }
+        if steps.contains(where: { $0.forward != nil }) {
+            Task { @MainActor [weak store] in
+                for step in steps {
+                    if let forward = step.forward {
+                        guard await forward() else { return }
+                        continue
+                    }
+                    guard let store, case .success = store.moveCompanion(step.id, under: parentID, at: step.slot) else { return }
+                }
+            }
+            return
+        }
+        switch store.moveCompanions(ids, under: parentID) {
+        case .failure(let refusal):
+            showActionRefusal(refusal.message, action: "Move Companion", over: ids[0], in: store)
+        case .success:
+            store.noteUserActivity()
+        }
+    }
+
+    private func companionMoveRequest(_ id: UUID, under parentID: UUID, at index: Int?) -> ControlRequest {
+        var args = ControlArgs()
+        args.parent = parentID.uuidString
+        args.index = index
+        return ControlRequest(cmd: .sessionCompanionMove, target: id.uuidString, args: args)
     }
 
     /// promoteCompanion makes a companion a top-level session for the sidebar drop and the row menu, through the same
@@ -125,6 +168,54 @@ extension AppActions {
             _ = performRemote(.promoteCompanion(id, to: placement), in: store)
             return
         }
+        if forwardAttached(companionPromoteRequest(id, placement), row: id, in: store, action: action) { return }
+        store.promoteCompanion(id, to: promotion)
+        store.noteUserActivity()
+    }
+
+    /// promoteCompanions makes companions `ids` top-level sessions of a workspace for a sidebar drop, in order, before its
+    /// `slot`th top-level session, nil appending. Remote moves run sequentially and stop at the first failure without
+    /// rolling back earlier moves.
+    func promoteCompanions(_ ids: [UUID], inWorkspace workspaceID: UUID, slot: Int?, in store: AppStore) {
+        guard ids.count > 1 else {
+            if let id = ids.first { promoteCompanion(id, to: .workspace(workspaceID, slot: slot), in: store) }
+            return
+        }
+        let action = "Make Top-Level Session"
+        if store.remoteActions != nil {
+            // the server places by the original slot; repeated inserts after the same anchor reverse the send order
+            let placement = store.promotionPlacement(of: ids[0], .workspace(workspaceID, slot: slot))
+            var ordered = ids
+            if case .after = placement { ordered.reverse() }
+            return performRemoteInOrder(ordered.map { .promoteCompanion($0, to: placement) }, in: store)
+        }
+        let anchored = store.promotionAnchor(inWorkspace: workspaceID, slot: slot)
+        // a companion whose parent is not from its origin is promoted here, so each row keeps its step, local or forwarded
+        let steps = ids.map { id in
+            (forward: attachedForwarding(companionPromoteRequest(id, store.promotionPlacement(of: id, anchored)), row: id, in: store,
+                                         action: action), id: id)
+        }
+        if steps.contains(where: { $0.forward != nil }) {
+            Task { @MainActor [weak store] in
+                for step in steps {
+                    if let forward = step.forward {
+                        guard await forward() else { return }
+                        continue
+                    }
+                    guard let store, case .success = store.promoteCompanion(step.id, to: anchored) else { return }
+                }
+            }
+            return
+        }
+        switch store.promoteCompanions(ids, inWorkspace: workspaceID, slot: slot) {
+        case .failure(let refusal):
+            showActionRefusal(refusal.message, action: action, over: ids[0], in: store)
+        case .success:
+            store.noteUserActivity()
+        }
+    }
+
+    private func companionPromoteRequest(_ id: UUID, _ placement: RemoteSessionPlacement?) -> ControlRequest {
         var args = ControlArgs()
         switch placement {
         case .workspace(let workspace): args.workspace = workspace.uuidString
@@ -132,10 +223,7 @@ extension AppActions {
         case .before(let anchor): args.before = anchor.uuidString
         case .step, nil: break
         }
-        if forwardAttached(ControlRequest(cmd: .sessionCompanionPromote, target: id.uuidString, args: args), row: id, in: store,
-                           action: action) { return }
-        store.promoteCompanion(id, to: promotion)
-        store.noteUserActivity()
+        return ControlRequest(cmd: .sessionCompanionPromote, target: id.uuidString, args: args)
     }
 
     // a refusal shows in a timed HUD over the session, falling back to a notification when there is no window for it

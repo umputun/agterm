@@ -21,6 +21,25 @@ extension AppActions {
         return true
     }
 
+    /// performRemoteInOrder sends `operations` to the window's server one after another, each after the previous reply,
+    /// for a batch whose order matters; the first refusal is reported and stops the rest.
+    func performRemoteInOrder(_ operations: [RemoteOperation], in store: AppStore) {
+        guard let remote = store.remoteActions else { return }
+        var prepared: [PreparedRemoteOperation] = []
+        for operation in operations {
+            switch remote.prepare(operation) {
+            case .refused(let response): return reportRemoteRefusal(response, of: operation, in: store)
+            case .ready(let ready): prepared.append(ready)
+            }
+        }
+        Task { @MainActor [weak self] in
+            for step in prepared {
+                let response = await remote.send(step)
+                guard response.ok else { return self?.reportRemoteRefusal(response, of: step.operation, in: store) ?? () }
+            }
+        }
+    }
+
     /// sendFlag flags or unflags `ids` on the server of a window whose flags are the server's, one operation per row it
     /// would change. Answers false for any other window, whose store the caller sets as usual.
     @discardableResult
