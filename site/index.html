@@ -555,6 +555,8 @@
         overflow: hidden;
         background: #262626;
         border-radius: 7px;
+      }
+      .blocks figure > a:not(:focus-visible) {
         outline: 1px solid #8297ca;
       }
       .blocks img {
@@ -571,16 +573,12 @@
       .blocks h3 {
         margin-top: 18px;
       }
-      .blocks h3 a {
-        color: inherit;
-      }
       .blocks p {
-        margin-top: 8px;
+        margin-top: 13px;
         color: var(--text);
       }
       .more {
         margin: 34px 0 42px;
-        font-size: 19px;
         color: var(--text);
       }
 
@@ -1981,8 +1979,11 @@
                     alt="A picker titled “Deploy where?” with three targets and their status marks."
                 /></a>
               </figure>
-              <h3><a href="/docs#agtermctl-pick">Picker</a></h3>
-              <p>Type to filter a list. Entries can have a description and a status mark.</p>
+              <h3>Picker</h3>
+              <p>
+                <a href="/docs#agtermctl-pick">Filter a list</a> by typing. Entries can have a description and a status
+                mark.
+              </p>
             </div>
             <div>
               <figure>
@@ -1995,10 +1996,10 @@
                     alt="A “Continue?” dialog with Yes and No buttons."
                 /></a>
               </figure>
-              <h3><a href="/docs#agtermctl-ask">Question dialog</a></h3>
+              <h3>Question dialog</h3>
               <p>
-                Put a decision over the session, in the terminal’s style or with native buttons. It can also ask for
-                text.
+                <a href="/docs#agtermctl-ask">Ask for a decision</a> over the session, in the terminal’s style or with
+                native buttons. It can also ask for text.
               </p>
             </div>
             <div>
@@ -2012,8 +2013,11 @@
                     alt="A checklist titled “Open which?” with two entries and a “Something else” field."
                 /></a>
               </figure>
-              <h3><a href="/docs#agtermctl-ask">Checklist</a></h3>
-              <p>Tick as many entries as you need. A script can also offer a field for an answer that isn’t listed.</p>
+              <h3>Checklist</h3>
+              <p>
+                <a href="/docs#agtermctl-ask">Tick as many entries</a> as you need. A script can also offer a field for
+                an answer that isn’t listed.
+              </p>
             </div>
             <div>
               <figure>
@@ -2026,8 +2030,11 @@
                     alt="A HUD message with a spinner over scrolling test results."
                 /></a>
               </figure>
-              <h3><a href="/docs#agtermctl-hud">HUD message</a></h3>
-              <p>Show what a script is doing, with a spinner if you like. You keep typing underneath.</p>
+              <h3>HUD message</h3>
+              <p>
+                <a href="/docs#agtermctl-hud">Show what a script is doing</a>, with a spinner if you like. You keep
+                typing underneath.
+              </p>
             </div>
           </div>
           <p class="more">
