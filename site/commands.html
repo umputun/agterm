@@ -961,8 +961,8 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session new --remote HOST [--origin-window W] [--workspace-name NAME] [--cwd DIR] [--command
-              CMD] [--window W]
+              agtermctl session new --remote HOST [--origin-window W] [--workspace-name NAME | --workspace ID|root]
+              [--cwd DIR] [--command CMD] [--no-select] [--window W]
             </div>
             <div class="wire">session.remote.new</div>
             <p>
@@ -973,10 +973,12 @@
               created when missing, and selects nothing there. When the current container here is the top-level sessions
               and no <code>--workspace-name</code> is given, it goes among HOST's top-level sessions, and a HOST
               predating them refuses before creating anything; a <code>--workspace-name</code> still names HOST's
-              workspace while the row here lands among the top-level sessions. <code>--origin-window</code> names the
-              Mac's window by id or unique prefix; a Mac with one open window needs none, one with several is refused
-              with their names, and agterm-server refuses the flag. <code>--cwd</code> and <code>--command</code> are
-              HOST's. <code>--window</code> picks the window here.
+              workspace while the row here lands among the top-level sessions. <code>--workspace</code> names an
+              existing workspace on HOST by id, or <code>root</code> for its top-level sessions, and creates nothing; it
+              excludes <code>--workspace-name</code>. <code>--no-select</code> attaches the row here without selecting
+              it. <code>--origin-window</code> names the Mac's window by id or unique prefix; a Mac with one open window
+              needs none, one with several is refused with their names, and agterm-server refuses the flag.
+              <code>--cwd</code> and <code>--command</code> are HOST's. <code>--window</code> picks the window here.
               <strong>Returns</strong>
               <code>result.id</code> (the new row, which the human output prints).
             </p>
@@ -985,11 +987,11 @@
               is created. The create is sent once and never resent: a session created but not attached is named in the
               error for
               <code class="nowrap">zmx attach HOST ID</code>, and a lost reply is reported as an unknown outcome.
-              <code>--remote</code> refuses <code>--parent</code>, <code>--workspace</code>,
-              <code>--create-workspace</code>, <code>--after</code>, <code>--before</code>, <code>--wait</code>,
-              <code>--name</code>, <code>--no-select</code>, <code>--tint</code> and <code>--op-id</code>, and a remote
-              window refuses the command, since its new sessions come from its server. Against an app too old for it the
-              CLI prints <code>error: the running app is too old for remote sessions</code> and exits 1. The GUI twin is
+              <code>--remote</code> refuses <code>--parent</code>, <code>--create-workspace</code>,
+              <code>--after</code>, <code>--before</code>, <code>--wait</code>, <code>--name</code>,
+              <code>--tint</code> and <code>--op-id</code>, and a remote window refuses the command, since its new
+              sessions come from its server. Against an app too old for it the CLI prints
+              <code>error: the running app is too old for remote sessions</code> and exits 1. The GUI twin is
               <strong>File ▸ New Remote Session…</strong>, an action-palette row and the keyless
               <code>new_remote_session</code> keymap action. Read back via the session node's
               <code>remoteHost</code> and <code>remoteSessionID</code>.
@@ -4208,6 +4210,23 @@
             >). The window commands below run on the Mac showing it; the catalog commands are served by agterm-server
             and by that other Mac.
           </p>
+
+          <div class="cmd">
+            <div class="sig">agtermctl remote list</div>
+            <div class="wire">remote.list</div>
+            <p>
+              List the hosts in <code>remotes.conf</code> in file order, marking the one that is this Mac: its
+              destination, as ssh resolves it, names this Mac or one of its addresses and uses a port this Mac's ssh
+              server listens on. A loopback port forwarded to a container or VM is not this Mac. The human form prints
+              one line per host, the label after the destination when it differs, and <code>(this Mac)</code> on that
+              entry.
+              <strong>Returns</strong>
+              <code>result.remotes.entries</code>, each <code>destination</code>, <code>label</code> and
+              <code>self: true</code> on this Mac's entry, omitted otherwise. App-global, answered by this Mac even with
+              a remote window in front; a target or <code>--window</code> is refused. agterm-server refuses it: it has
+              no <code>remotes.conf</code>.
+            </p>
+          </div>
 
           <div class="cmd">
             <div class="sig">agtermctl window remote open HOST [--origin-window W]</div>

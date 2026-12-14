@@ -591,18 +591,20 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   A page companion shows an HTML page instead of a terminal and never starts a shell; it is created with
   `session overlay open --html FILE --companion` or `--url URL --companion` (see that entry). A top-level page
   session (`--page`) can be a parent too.
-- `session new --remote HOST [--origin-window W] [--workspace-name NAME] [--cwd DIR] [--command CMD] [--window W]` -
+- `session new --remote HOST [--origin-window W] [--workspace-name NAME | --workspace ID|root] [--cwd DIR] [--command CMD] [--no-select] [--window W]` -
   create a session on HOST (an ssh destination running agterm in Live sessions mode, or agterm-server) and attach it
   here at the end of the window's current workspace, selected; prints the new row's id. On HOST it goes into the
   workspace named `--workspace-name`, default the current workspace's name, the first when several share it,
   created when missing, and selects
   nothing there. When the current container here is the top-level sessions and no `--workspace-name` is given, it
   goes among HOST's top-level sessions, and a HOST predating them refuses before creating anything; a
-  `--workspace-name` still names HOST's workspace while the row here lands among the top-level sessions. `--origin-window` names a Mac's window by id or unique prefix, needed when it has several open;
+  `--workspace-name` still names HOST's workspace while the row here lands among the top-level sessions. `--workspace`
+  names an existing HOST workspace by id, or `root`, and creates nothing; it excludes `--workspace-name`. `--no-select`
+  attaches the row without selecting it. `--origin-window` names a Mac's window by id or unique prefix, needed when it has several open;
   agterm-server refuses it. `--cwd` and `--command` are HOST's. A host that does not answer or does not report Live
   sessions or agterm-server is refused before anything is created. The create is sent once: a session created but
   not attached is named in the error for `zmx attach HOST ID`, and a lost reply is reported as an unknown outcome. Refuses `--parent`,
-  `--workspace`, `--create-workspace`, `--after`, `--before`, `--wait`, `--name`, `--no-select`, `--tint` and
+  `--create-workspace`, `--after`, `--before`, `--wait`, `--name`, `--tint` and
   `--op-id`; refused in a remote window. Too old an app: `the running app is too old for remote sessions`. GUI twin:
   File ▸ New Remote Session…, a palette row, keyless `new_remote_session`. Read back `remoteHost` and
   `remoteSessionID`. Wire command `session.remote.new`.
@@ -1766,6 +1768,12 @@ A remote window mirrors agterm-server's catalog on a Linux host (docs: agterm.co
 window of another Mac in Live sessions mode (docs: agterm.com/docs#remote-window-mac). The window commands run on
 the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
 
+- `remote list [--json]`: the `remotes.conf` entries in file order as `result.remotes.entries`, each `destination`,
+  `label` and `self: true` on the entry that is this Mac (omitted otherwise). An entry is this Mac when its destination,
+  as `ssh -G` resolves it, names this Mac, one of its addresses or loopback, on a port this Mac's sshd listens on, so
+  a loopback port forwarded to a container or VM stays remote. Human form: `destination  label  (this Mac)`, the label
+  only when it differs. App-global, answered by this Mac with a remote window in front; target and `--window` are
+  refused; agterm-server refuses it. Wire command `remote.list`.
 - `window remote open HOST [--origin-window W]`: open a window mirroring HOST's agterm-server or a window of the
   Mac HOST (an ssh destination), or raise the one already showing it; prints the window id. `--origin-window` names
   the Mac's window by id or unique prefix: a Mac with one open window needs none, one with several is refused with
@@ -2757,7 +2765,8 @@ error naming the parent and what is missing; `membershipKnown: false` means the 
 A top-level attached row then follows its origin session: a companion created or moved under it there later attaches under the row without changing the selection or the origin's lead, unless this Mac already shows it, and one closed here is never attached again by itself. With two rows attached from one origin session a new companion gets one row, under either. A listed companion that is not attachable yet (ended, its daemon not up) waits for the next membership change or reconnect, so one restarted on the origin is picked up then, not at the restart. A page root attached from another Mac follows through a membership-only stream. An origin that predates the `companions` kind follows nothing; `followsCompanions` in `tree` reads it back.
 
 File ▸ Attach Remote… is the same flow in the GUI and has no command of its own: it offers the machines in
-`<config dir>/remotes.conf` (one `destination [label]` per line, `#` comments), asks which in the picker
+`<config dir>/remotes.conf` (one `destination [label]` per line, `#` comments) other than this Mac (`remote list`
+marks it), asks which in the picker
 when there are several, then lists that machine's sessions and attaches the picked one, with its
 companions when it is a top-level session. It is the
 `attach_remote` keymap action, on Cmd-Shift-R unless `keymap.conf` maps another chord. A script composes

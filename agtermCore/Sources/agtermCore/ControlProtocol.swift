@@ -150,6 +150,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case restoreClear = "restore.clear"
     case version = "version"
     case updateCheck = "update.check"
+    /// remoteList reads `remotes.conf` and marks the entry that is this Mac.
+    case remoteList = "remote.list"
     case restoreCapture = "restore.capture"
     case restoreMode = "restore.mode"
     case zmxList = "zmx.list"
@@ -840,6 +842,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var remoteGroup: ControlRemoteGroup?
     /// updates is the Sparkle schedule on `version`, omitted by a build with no update feed.
     public var updates: ControlUpdateStatus?
+    public var remotes: ControlRemoteList?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,
@@ -861,8 +864,9 @@ public struct ControlResult: Codable, Sendable, Equatable {
                 messageID: String? = nil, delivered: [String]? = nil, rejected: [MessageRejection]? = nil,
                 messages: [BusMessage]? = nil, remaining: Int? = nil, acked: [String]? = nil,
                 remoteGroup: ControlRemoteGroup? = nil, macCatalog: CatalogVersions? = nil,
-                updates: ControlUpdateStatus? = nil) {
+                updates: ControlUpdateStatus? = nil, remotes: ControlRemoteList? = nil) {
         self.updates = updates
+        self.remotes = remotes
         self.macCatalog = macCatalog
         self.messageID = messageID
         self.delivered = delivered

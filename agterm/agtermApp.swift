@@ -208,6 +208,7 @@ struct agtermApp: App {
         _wakeObserver = State(initialValue: SystemWakeObserver())
         _linkObserver = State(initialValue: RemoteLinkObserver { [weak controlServer] in
             controlServer?.retryRemoteLinksNow()
+            settingsModel.remotes.recheck()
         })
         // the library restored the model and ran the reap inside its init, and no window has mounted yet;
         // arm records expectations only, so nothing here waits on a view.

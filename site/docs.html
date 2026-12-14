@@ -634,9 +634,10 @@ studio.local          Studio
 me@mini.lan           Mac mini</code></pre>
 <ul>
 <li>The destination is what ssh takes; the rest of the line is an optional picker label. Lines starting with <code>#</code> are comments.</li>
-<li>With more than one host listed, the picker asks which, then shows that host's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
+<li>The remote items leave out the entry that is this Mac, so one file can list every Mac you use: an entry counts as this Mac when ssh would reach this Mac's own ssh server through it. A loopback port forwarded to a container or VM is still a remote. <code>agtermctl remote list</code> prints the file with that entry marked.</li>
+<li>With more than one host listed besides this Mac, the picker asks which, then shows that host's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
 <li>A panel over the session reports the connection while it is made. A failure stays up for five seconds, over the new session when part of a group could not be attached.</li>
-<li>The item is greyed out while the file lists no host. An unusable line or an unreadable file is reported in a notification.</li>
+<li>The item is greyed out while the file lists no host other than this Mac. An unusable line or an unreadable file is reported in a notification.</li>
 <li><strong>File ▸ Attach Remote Attention…</strong> (the <code>attach_remote_attention</code> action, ⌥⇧⌘R by default) asks the same question, then lists only that host's blocked, active and completed sessions, blocked first. Within each status, a window's top-level sessions come before its workspace sessions. A companion keeps its parent's name when the parent is idle. If no attachable session reports a status, agterm says so and skips the picker. Some older hosts omit session status.</li>
 </ul>
 <p>From a script:</p>
@@ -674,18 +675,18 @@ c=; [ -n &quot;$s&quot; ] &amp;&amp; printf &#39;%s&#39; &quot;$items&quot; | jq
 <h3 id="remote-sessions-new">Start a session on another host</h3>
 <p><strong>File ▸ New Remote Session…</strong> (the <code>new_remote_session</code> action, no default key) starts a shell on a host in <code>remotes.conf</code> and attaches it here, at the end of the workspace that was current when you chose the item.</p>
 <ul>
-<li>With more than one host listed, the picker asks which. A Mac with several open windows is asked which window gets the session there.</li>
+<li>With more than one host listed besides this Mac, the picker asks which. A Mac with several open windows is asked which window gets the session there.</li>
 <li>On the host the session goes into the workspace with your workspace's name, the first one when several share it, created when there is none. Nothing is selected there. Started from the top-level sessions, it goes among the host's top-level sessions, and a host too old for them refuses before creating anything.</li>
 <li>The host must be a Mac in Live sessions mode or an agterm-server. A host that does not answer, or runs an agterm too old to tell, gets nothing created and the panel says why.</li>
 <li>A session created but not attached is named in the panel with its id; <code>agtermctl zmx attach HOST ID</code> attaches it later. When the host's reply is lost, the panel says it is unknown whether a session was created. Either way nothing is sent again.</li>
-<li>The item is greyed out while <code>remotes.conf</code> lists no host, and in a <a href="#remote-window">remote window</a>, whose new sessions come from its server.</li>
+<li>The item is greyed out while <code>remotes.conf</code> lists no host other than this Mac, and in a <a href="#remote-window">remote window</a>, whose new sessions come from its server.</li>
 </ul>
 <pre class="bash"><code>agtermctl session new --remote studio.local                          # frontmost window, current workspace
 agtermctl session new --remote studio.local --origin-window 6f1c     # that window on a Mac with several (id or prefix)
 agtermctl session new --remote srv --cwd /srv/app --command &quot;make run&quot;
 agtermctl session new --remote srv --workspace-name deploy           # name of the workspace on the host
 agtermctl session new --remote srv --window &quot;$win&quot;                   # into another open window here</code></pre>
-<p>It prints the new row's id, an <a href="#remote-sessions-row">attached row</a> like any other. A placement, a name, a tint, <code>--wait</code> and <code>--no-select</code> are refused: the row always lands at the end of the current workspace and is selected.</p>
+<p>It prints the new row's id, an <a href="#remote-sessions-row">attached row</a> like any other. A placement, a name, a tint and <code>--wait</code> are refused: the row always lands at the end of the current workspace, selected unless <code>--no-select</code> is given. <code>--workspace ID</code> (or <code>root</code>) puts the session in an existing workspace on the host, by its id there, in place of <code>--workspace-name</code>, and creates nothing.</p>
 <h3 id="remote-sessions-row">The attached row</h3>
 <ul>
 <li>The title bar shows a cloud and the host; hide it with <strong>Settings ▸ Interface ▸ Remote host</strong>. The Ctrl-Tab switcher and the recent and attention lists mark the row the same way.</li>

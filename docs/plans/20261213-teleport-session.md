@@ -437,24 +437,24 @@ both sides need Python 3.9 or later and nothing platform-specific.
 - Modify: `site/commands.html`, `site/docs.html`, `plugins/agterm/skills/agterm/SKILL.md`, `reference.md`,
   `.claude/rules/control-api.md`, `.claude/rules/menu-actions.md`
 
-- [ ] self predicate in `Remotes.swift` and the bounded gatherer in agtermCore, the gatherer under `#if !os(iOS)`
+- [x] self predicate in `Remotes.swift` and the bounded gatherer in agtermCore, the gatherer under `#if !os(iOS)`
       (`runBounded` is) and its detached thread given a `let` typed `@Sendable () -> Void` (#1145);
       `RemotesTests.swift` covers an IP entry of this Mac, an alias resolving to it, loopback on the sshd port
       (self), the repo's container gate `ssh://agterm@127.0.0.1:2222` (not self) and an unrelated host
-- [ ] app adapter: `RemotesWatcher` runs the gatherer off the main thread on load, file change and network path
+- [x] app adapter: `RemotesWatcher` runs the gatherer off the main thread on load, file change and network path
       change, publishing entries and flags together; `configuredRemotes` drops self entries
-- [ ] `remote.list` command: protocol case, payload `{entries: [{destination, label, self?}]}`, `ControlActions`
+- [x] `remote.list` command: protocol case, payload `{entries: [{destination, label, self?}]}`, `ControlActions`
       requirement with a default, dispatcher, `ControlServer.swift` switch and `waitsOnNetwork`, `HtmlBridge`
       `windowless`; in neither remote routing list; `refusedByDesign` entry ("no remotes.conf on a server")
-- [ ] `agtermctl remote list [--json]` with the human form
-- [ ] `session new --remote --no-select`: CLI and core validation accept it, `RemoteSessionCreate` carries it, the
+- [x] `agtermctl remote list [--json]` with the human form
+- [x] `session new --remote --no-select`: CLI and core validation accept it, `RemoteSessionCreate` carries it, the
       viewer's `RemotePlacement` skips selection; commands.html, docs.html and the skill reference say so
-- [ ] `session new --remote --workspace root|ID`: origin-scoped placement, exclusive with `--workspace-name`,
+- [x] `session new --remote --workspace root|ID`: origin-scoped placement, exclusive with `--workspace-name`,
       `RemoteSessionCreate.arguments` passes it through instead of the name, no `--create-workspace`; docs and skill
-- [ ] docs: commands.html entry, docs.html (pickers leave this Mac out), skill trigger and reference entry,
+- [x] docs: commands.html entry, docs.html (pickers leave this Mac out), skill trigger and reference entry,
       `control-api.md` catalog entry with the approved agterm-server exception and dispatch disposition, the two
       "teleported" lines reworded, `menu-actions.md` single-entry and enablement lines updated for self filtering
-- [ ] `cd agtermCore && swift test --filter 'RemotesTests|ServerCommandPolicyTests|RemoteSessionCreateTests'` passes
+- [x] `cd agtermCore && swift test --filter 'RemotesTests|ServerCommandPolicyTests|RemoteSessionCreateTests'` passes
 
 ### Task 2: snapshot, transfer and apply engine
 

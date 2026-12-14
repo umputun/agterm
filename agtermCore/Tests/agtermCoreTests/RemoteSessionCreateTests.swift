@@ -20,4 +20,11 @@ struct RemoteSessionCreateTests {
         #expect(dashed.arguments(origin: .server, workspaceName: "dev")
             == ["session", "new", "--workspace-name=dev", "--create-workspace", "--no-select", "--cwd=-dir", "--command=-v"])
     }
+
+    @Test func anExistingWorkspaceIsNamedByIdAndNeverCreated() {
+        let create = RemoteSessionCreate(host: "srv", cwd: "/w", workspace: "root")
+
+        #expect(create.arguments(origin: .mac(window: "W1"), workspaceName: "dev")
+            == ["session", "new", "--window=W1", "--workspace=root", "--no-select", "--cwd=/w"])
+    }
 }
