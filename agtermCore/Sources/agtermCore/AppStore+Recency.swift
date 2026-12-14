@@ -1,8 +1,8 @@
 import Foundation
 
 extension AppStore {
-    /// Up to `limit` most-recently-used terminal session ids in the navigation scope, most-recent first, for the
-    /// `dashboard --mru` grid. Page sessions are dropped before the limit: counted, they would leave it short.
+    /// recentSessions returns up to `limit` recent terminal session ids in the navigation scope, newest first, for
+    /// the `dashboard --mru` grid. Page sessions are dropped before the limit: counted, they would leave it short.
     public func recentSessions(limit: Int) -> [UUID] {
         let terminals = navigableSessions.filter { $0.content == .terminal }
         return sessionRecency.top(limit, in: Set(terminals.map(\.id)))
