@@ -17,6 +17,9 @@ C-boundary concurrency before changing the bridge.
   name it with its fix as a question, never as out of scope.
   A control that already exists elsewhere in the app (a search bar, a button, a picker) looks and behaves the same
   in the new place: reuse its component, and show the user the rendered result before writing tests.
+- The iPhone app follows the Mac's visual rules: order, icons, labels, colors and status marks.
+  A difference needs a reason that comes from iOS or from data the phone is not sent; a phone or sidebar change
+  checks the other side.
 - Judge any change that can leave a long-standing visual artifact by what the user is left looking at,
   never by whether the mechanism is sound. A panel, badge, marker or overlay that outlives the thing it
   describes is a defect however correct the code that posted it. Give it a way to clear itself, and put
