@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -9,6 +10,7 @@ import pty
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -331,13 +333,6 @@ class TestLookup(unittest.TestCase):
         self.assertIn("overlay", tp.occupant({**node, "remoteOverlays": [{"pane": "right"}]}, ("L", "")))
 
     def test_job_left_under_the_foreground_shell_is_seen(self) -> None:
-        pane = str(uuid.uuid4())
-        pid, fd = pty.fork()
-        if pid == 0:
-            os.execv("/bin/bash", ["zmx", "-c", "/bin/sh -i; :", "attach", "--detached", "agterm-" + pane.replace("-", "")])
-        self.addCleanup(lambda: (subprocess.run(["pkill", "-9", "-g", str(os.getpgid(pid))], check=False), os.close(fd),
-                                 os.kill(pid, 9), os.waitpid(pid, 0)))
-
         def settle(check) -> bool:
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
@@ -346,9 +341,31 @@ class TestLookup(unittest.TestCase):
                 time.sleep(0.05)
             return False
 
-        self.assertTrue(settle(lambda: tp.pane_jobs([pane]) == ""))
-        os.write(fd, b"sleep 30 &\n")
-        self.assertTrue(settle(lambda: tp.pane_jobs([pane]) == "a job it started is still running"))
+        def drain(fd: int) -> None:
+            with contextlib.suppress(OSError):
+                while os.read(fd, 4096):
+                    pass
+
+        for argv0, attach in (("zmx", ["attach", "--detached"]), ("agterm-zmx", ["attach"])):
+            with self.subTest(argv0=argv0):
+                pane = str(uuid.uuid4())
+                pid, fd = pty.fork()
+                if pid == 0:
+                    os.execv("/bin/bash", [argv0, "-c", "/bin/zsh -f -i; :", *attach, "agterm-" + pane.replace("-", "")])
+                self.addCleanup(lambda pid=pid, fd=fd: (subprocess.run(["pkill", "-9", "-g", str(os.getpgid(pid))],
+                                                                       check=False), os.close(fd), os.kill(pid, 9),
+                                                        os.waitpid(pid, 0)))
+                threading.Thread(target=drain, args=(fd,), daemon=True).start()
+                self.assertTrue(settle(lambda pane=pane: tp.pane_jobs([pane]) == ""))
+                if argv0 != "zmx":
+                    continue
+                zsh = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True, check=False).stdout.strip()
+                os.write(fd, b"zmodload zsh/zpty; zpty -b prompt 'sleep 30'\n")
+                self.assertTrue(settle(lambda zsh=zsh: subprocess.run(["pgrep", "-P", zsh], capture_output=True,
+                                                                         check=False).stdout != b""))
+                self.assertEqual("", tp.pane_jobs([pane]))
+                os.write(fd, b"sleep 30 &\n")
+                self.assertTrue(settle(lambda pane=pane: tp.pane_jobs([pane]) == "a job it started is still running"))
         self.assertEqual("what runs in it could not be read", tp.pane_jobs([str(uuid.uuid4())]))
 
     def test_picks_claude_under_a_shell_and_wrapper_and_skips_its_claude_p_grandchild(self) -> None:

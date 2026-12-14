@@ -1089,22 +1089,28 @@ def pane_foreground_group(pane: str) -> int:
 
 def pane_jobs(panes: list[str]) -> str:
     """pane_jobs is why replacing or closing the agterm panes `panes` would end a job one of their shells still holds
-    (suspended, in the background, or with its environment cleared), empty when each pane's shell has nothing beneath
-    it but the shells leading to the program holding its terminal."""
-    done = subprocess.run(["ps", "axo", "pid=,ppid=,tpgid=,args="], capture_output=True, check=False,
+    (suspended, in the background, or with its environment cleared), empty when each pane's shell has nothing on its
+    terminal beneath it but the shells leading to the program holding that terminal."""
+    done = subprocess.run(["ps", "axo", "pid=,ppid=,tpgid=,tty=,args="], capture_output=True, check=False,
                           env={**os.environ, "LC_ALL": "C"})
     rows = {}
     for line in done.stdout.decode(errors="replace").splitlines():
-        fields_ = line.split(None, 3)
-        if len(fields_) == 4 and all(f.lstrip("-").isdigit() for f in fields_[:3]):
-            rows[int(fields_[0])] = (int(fields_[1]), int(fields_[2]), fields_[3].split())
+        fields_ = line.split(None, 4)
+        if len(fields_) == 5 and all(f.lstrip("-").isdigit() for f in fields_[:3]):
+            rows[int(fields_[0])] = (int(fields_[1]), int(fields_[2]), fields_[3], fields_[4].split())
+
+    def attaches(args: list[str], name: str) -> bool:
+        return any(arg == "attach" and name in args[i + 1:i + 3] and args[i + 1] in (name, "--detached")
+                   for i, arg in enumerate(args))
+
     for pane in panes:
-        # the pane's daemon is named after the pane in its argv, which macOS shows even where it hides the environment
+        # the pane's daemon is named after the pane in its argv, which macOS shows even where it hides the environment;
+        # the session-host client and zmx's own client carry that argv too, but only the daemon has a shell under it
         name = "agterm-" + pane.replace("-", "").lower()
-        daemons = [pid for pid, (_, _, args) in rows.items()
-                   if Path(args[0]).name == "zmx" and "--detached" in args and name in args]
-        shells = [pid for pid, (ppid, _, _) in rows.items() if len(daemons) == 1 and ppid == daemons[0]]
-        if len(shells) != 1:
+        named = {pid for pid, row in rows.items() if attaches(row[3], name)}
+        daemons = {ppid for pid, (ppid, *_) in rows.items() if ppid in named and pid not in named}
+        shells = [pid for pid, (ppid, *_) in rows.items() if len(daemons) == 1 and ppid in daemons]
+        if len(shells) != 1 or not rows[shells[0]][2].startswith(("tty", "pts", "pty")):
             return "what runs in it could not be read"
         chain, cur = set(), rows[shells[0]][1]
         while cur in rows and cur not in chain:
@@ -1114,7 +1120,9 @@ def pane_jobs(panes: list[str]) -> str:
             cur = rows[cur][0]
         if shells[0] not in chain:
             return "what runs in it could not be read"
-        if any(ppid in chain and pid not in chain for pid, (ppid, _, _) in rows.items()):
+        # a job shares the shell's terminal; a prompt's zpty worker holds a terminal of its own and dies with the shell
+        tty = rows[shells[0]][2]
+        if any(ppid in chain and pid not in chain and own == tty for pid, (ppid, _, own, _) in rows.items()):
             return "a job it started is still running"
     return ""
 
