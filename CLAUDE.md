@@ -297,6 +297,9 @@ function, branch or parameter, or a coverage percentage.
   Edge cases, minor bugs, and other small findings never block the PR: approve and merge, leaving a note
   for the contributor. That note is where a recipe finding ends: never file it in `docs/backlog/`, which
   is for code the project owns, and never edit a recipe's prose unprompted.
+- A custom command or recipe ends every outcome the user would wonder about (success, refusal, failure) in a HUD or
+  notification. Its output goes nowhere, so a printed error or an exit status is a silent failure.
+  When the session it reports to may be gone, fall back to a notification that needs no session.
 - A recipe's Limits list only what the recipe causes or cannot do, never general agent behavior.
   State what the recipe guarantees before a side effect, so the side effect never reads as misrouting.
 - agterm runs only on macOS, so POSIX portability is never a finding by itself. A shellcheck SC3xxx on a
