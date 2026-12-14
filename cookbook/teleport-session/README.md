@@ -14,9 +14,9 @@ Every connection goes from this Mac to the host over ssh; the host never connect
 
 ## Requirements
 
-- agterm 0.47.0 or later (`agtermctl remote list`, `session new --remote`), with Live sessions (Settings > General > Restore sessions) and `agtermctl` installed on a host Mac, or agterm-server on a Linux host.
+- agterm 0.47.0 or later (`agtermctl remote list`, `session new --remote`), with Live sessions (Settings > General > Restore sessions) and `agtermctl` installed on a host Mac, or agterm-server on a Linux host. Bringing a session with a split here also needs Live sessions on this Mac.
 - Python 3.9 or later, git and ssh; the host is reached with the ssh destination `remotes.conf` names, without a password prompt.
-- Claude Code, and the split pane's program, on the login PATH on the destination, signed in under the same home-relative config folder (`~/.claude`, or the same `CLAUDE_CONFIG_DIR`).
+- Claude Code, and the split pane's program, on the login PATH on the destination, signed in under the same config folder in your home (`~/.claude`, or the same `CLAUDE_CONFIG_DIR`, such as `~/.claude2`).
 - A clone of the repository on the destination, at the path the map below gives, holding the commits the branch starts from (fetch first if it is behind). The session must run in a linked git worktree on a branch.
 
 ## Setup
@@ -61,3 +61,4 @@ The script runs its own subcommands on the far side with `python3 -c` over ssh, 
 - Claude must run in the left pane. The split pane's program starts fresh on the other side; its own conversation does not travel.
 - Staged and unstaged changes arrive as unstaged. Ignored files (`.env`, `node_modules`, build output), submodules and LFS objects do not travel.
 - The transcript, which can hold secrets, is copied to the destination.
+- The destination takes the worktree, the conversation and the split's program name as the source sends them, so move only between machines you trust as your own account. Bringing a session here also needs its Claude config folder to be a folder in your home, such as `~/.claude` or `~/.claude2`.

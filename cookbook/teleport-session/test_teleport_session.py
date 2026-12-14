@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -97,6 +99,50 @@ class Move(unittest.TestCase):
         (self.dst_config / "projects" / "q" / f"{ID}.jsonl").write_text("{}\n")
         with self.assertRaisesRegex(tp.TeleportError, "conversation already exists"):
             tp.check(str(self.dst_repo), str(self.dst_wt), "feature", str(self.dst_config), ID, need, "a", "")
+
+
+class Extract(unittest.TestCase):
+    def test_refuses_members_that_write_outside_or_replace_git(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "rc").write_text("mine\n")
+            cases = [[("files/x", str(outside / "rc")), ("files/x", b"evil\n")],
+                     [("files/./a", str(outside)), ("files/a/rc", b"evil\n")],
+                     [("files/.git", b"gitdir: /elsewhere\n")],
+                     [(f"transcript/{ID}.jsonl", str(outside / "rc"))],
+                     [("files", str(outside))]]
+            for i, members in enumerate(cases):
+                buf = io.BytesIO()
+                with tarfile.open(fileobj=buf, mode="w") as tar:
+                    for name, body in members:
+                        member = tarfile.TarInfo(name)
+                        if isinstance(body, str):
+                            member.type, member.linkname = tarfile.SYMTYPE, body
+                            tar.addfile(member)
+                        else:
+                            member.size = len(body)
+                            tar.addfile(member, io.BytesIO(body))
+                buf.seek(0)
+                (root / f"s{i}").mkdir()
+                with self.subTest(i), self.assertRaises(tp.TeleportError):
+                    tp.extract(buf, root / f"s{i}")
+            self.assertEqual(["rc"], os.listdir(outside))
+            self.assertEqual("mine\n", (outside / "rc").read_text())
+
+
+class Remap(unittest.TestCase):
+    def test_inbound_path_through_a_symlink_out_of_the_prefix_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / "src").mkdir()
+            (root / "elsewhere").mkdir()
+            (root / "src" / "link").symlink_to(root / "elsewhere")
+            maps = [("h", str(root / "src"), "/home/u/src")]
+            self.assertEqual(str(root / "src" / "wt"), tp.remap(maps, "h", "/home/u/src/wt", False))
+            with self.assertRaisesRegex(tp.TeleportError, "leads outside"):
+                tp.remap(maps, "h", "/home/u/src/link/wt", False)
 
 
 class FindClaude(unittest.TestCase):

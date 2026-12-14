@@ -29,6 +29,8 @@ PATH_PREFIX = 'PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"'
 BOOTSTRAP = "import sys; n = int(sys.argv[1]); exec(compile(sys.stdin.buffer.read(n), 'teleport-session', 'exec'))"
 SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
 UNSAFE = re.compile(r"[\\\x00-\x1f\x7f]")
+CONFIG = re.compile(r"^~/\.[A-Za-z0-9_-][A-Za-z0-9._-]*$")
+OID = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})$")
 INTERPRETERS = re.compile(r"^(sh|bash|zsh|fish|env|node|bun|deno|python[0-9.]*)$", re.IGNORECASE)
 UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 PROMPT = ("This session was moved by agterm's Teleport session from {src}:{old} to {dst}:{new}, with its worktree. "
@@ -38,6 +40,11 @@ PROMPT = ("This session was moved by agterm's Teleport session from {src}:{old} 
 
 class TeleportError(Exception):
     """TeleportError carries a sentence for the panel the user sees."""
+
+
+def inside(root: str, path: str) -> bool:
+    real = os.path.realpath(root)
+    return os.path.commonpath([real, os.path.realpath(path)]) == real
 
 
 def check_line(parts: list[str]) -> None:
@@ -212,6 +219,8 @@ def check(repo: str, top: str, branch: str, config_spec: str, trip: str, need: s
     # an empty folder is what an earlier attempt that stopped before the copy leaves behind
     if os.path.lexists(top) and (os.path.islink(top) or not os.path.isdir(top) or os.listdir(top)):
         raise TeleportError(f"{top} already exists")
+    if branch.startswith("-") or not git_ok(repo, "check-ref-format", "--branch", branch):
+        raise TeleportError(f"{branch!r} is not a branch name")
     if git_ok(repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}"):
         raise TeleportError(f"branch {branch} already exists in {repo}")
     missing = [c for c in json.loads(need) if not git_ok(repo, "cat-file", "-e", f"{c}^{{commit}}")]
@@ -311,18 +320,21 @@ def pack(top: str, trip: str, config_spec: str) -> dict:
 
 
 def extract(stream, dest: Path) -> None:
-    links = set()
+    root = os.path.realpath(dest)
     # the tar filter (3.12+) keeps symlinks to anywhere, which a worktree may hold
     safe: dict = {"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}
     with tarfile.open(fileobj=stream, mode="r|") as tar:
         for member in tar:
             parts = Path(member.name).parts
-            if member.name.startswith("/") or ".." in parts or not (member.isfile() or member.isdir() or member.issym()) \
-                    or any(str(Path(*parts[:i])) in links for i in range(1, len(parts))):
+            target = os.path.join(root, member.name)
+            # pack sends none of these; each would write through a symlink, replace one, or hand the
+            # new worktree a .git of the sender's choosing (Apple's python3 has no tar filter)
+            if member.name.startswith("/") or ".." in parts or ".git" in (p.lower() for p in parts) \
+                    or not (member.isfile() or member.isdir() or (member.issym() and parts[0] == "files" and len(parts) > 1)) \
+                    or os.path.lexists(target) \
+                    or not inside(root, os.path.dirname(target)):
                 raise TeleportError(f"refusing archive member {member.name}")
-            if member.issym():
-                links.add(member.name)
-            tar.extract(member, str(dest), **safe)
+            tar.extract(member, root, **safe)
 
 
 def unpack(repo: str, top: str, branch: str, head: str, config_spec: str, cwd: str, trip: str, attempt: str) -> dict:
@@ -342,6 +354,8 @@ def unpack(repo: str, top: str, branch: str, head: str, config_spec: str, cwd: s
         if (scratch / "files").is_dir():
             shutil.copytree(str(scratch / "files"), top, symlinks=True, dirs_exist_ok=True)
         git(top, "reset", "-q")
+        if not inside(top, cwd):
+            raise TeleportError(f"Claude's folder {cwd} leads outside its worktree")
         # a working folder holding only ignored files is not in the archive, and both panes cd into it
         os.makedirs(cwd, exist_ok=True)
         project = Path(config_spec).expanduser() / "projects" / re.sub(r"[^A-Za-z0-9]", "-", cwd)
@@ -386,7 +400,10 @@ def remap(maps: list, host: str, path: str, outbound: bool) -> str:
     """remap moves `path` from this Mac's prefix to the host's (outbound) or back."""
     for entry_host, local, remote in maps:
         old, new = (local, remote) if outbound else (remote, local)
-        if entry_host == host and (path == old or path.startswith(old + "/")):
+        if entry_host == host and os.path.normpath(path) == path and (path == old or path.startswith(old + "/")):
+            # inbound the host picks the part below the prefix, and a symlink there must not lead out of it
+            if not outbound and not inside(new, new + path[len(old):]):
+                raise TeleportError(f"{path} leads outside {new} on this Mac")
             return new + path[len(old):]
     raise TeleportError(f"no TELEPORT_MAP for {host} covers {path}")
 
@@ -496,9 +513,16 @@ def teleport(direction: str, agt: Agt, window: str, sid: str) -> None:
             raise TeleportError("no window of this Mac is open to take the session")
         landing_window = local[0] if remote_window else window
     info = src.script("source", pane, origin)
+    # the far side's word reaches this Mac's shell and paths, so a host account cannot widen it
+    oids = [info.get("head"), *info.get("need", [])]
+    if not UUID.fullmatch(str(info.get("id"))) or not all(OID.fullmatch(str(c)) for c in oids) \
+            or not (outbound or CONFIG.fullmatch(str(info.get("config")))):
+        raise TeleportError("the other side described the session in a way this script does not accept")
     top, cwd = remap(maps, host, info["top"], outbound), remap(maps, host, info["cwd"], outbound)
     repo = remap(maps, host, info["repo"], outbound)
     check_line([top, cwd, repo, info["branch"]])
+    if cwd != top and not cwd.startswith(top + "/"):
+        raise TeleportError(f"Claude's folder {cwd} is outside its worktree {top}")
     attempt = str(uuid.uuid4())
     far = dst.script("check", repo, top, info["branch"], info["config"], info["id"], json.dumps(info["need"]), attempt,
                      "1" if outbound else "")
