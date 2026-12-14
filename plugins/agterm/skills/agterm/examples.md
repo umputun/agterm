@@ -875,7 +875,7 @@ agtermctl surface zoom hide --target "$surface"
 
 # Look at the session under a running overlay and come back; the overlay keeps running meanwhile.
 # The explicit id matters: with an overlay open, a bare `surface zoom` zooms the overlay itself.
-agtermctl surface zoom toggle --target "surface:$sid:left"
+agtermctl surface zoom toggle --target "surface:${sid}:left"
 
 # Read the current zoom back (the zoomed surface's control id; null when nothing is zoomed).
 agtermctl tree --json | jq -r '.result.tree.zoomedSurface'
@@ -925,7 +925,7 @@ agtermctl dashboard --mru --auto-size
 
 # name ONE pane of a split session with a :left/:right suffix, so the pane you don't want costs no cell.
 # a bare id still takes every pane, and the suffix works on any head (`active:left`, a unique prefix).
-agtermctl dashboard "$a:left" "$b:right" --auto-size
+agtermctl dashboard "${a}:left" "${b}:right" --auto-size
 
 # the payoff for an agent fleet: keep only the pane running the agent, whichever side it sits on.
 # `foreground`/`splitForeground` are argv ARRAYS (and null when the pane is at a bare prompt), so join

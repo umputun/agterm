@@ -42,7 +42,6 @@ class ControlAPITestCase: XCTestCase {
         socketPath = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("agtermc-\(UUID().uuidString.prefix(8)).sock")
         app = makeApp()
-        if enablesZmxForUITest { app.launchEnvironment["AGTERM_UITEST_ENABLE_ZMX"] = "1" }
         try seedSettingsIfNeeded()
         app.launchForUITest()
         // the seeded session row proves the window (and thus the control server's scene .task) is up.
@@ -67,6 +66,7 @@ class ControlAPITestCase: XCTestCase {
         app.launchEnvironment["AGTERM_STATE_DIR"] = stateDir.path
         app.launchEnvironment["AGTERM_CONTROL_SOCKET"] = socketPath
         app.launchEnvironment["M"] = markerDir.path
+        if enablesZmxForUITest { app.launchEnvironment["AGTERM_UITEST_ENABLE_ZMX"] = "1" }
         app.launchArguments += seededDefaults.flatMap { ["-\($0.key)", $0.value] }
         app.launchEnvironment.merge(launchEnvironmentOverrides) { $1 }
         return app

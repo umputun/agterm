@@ -4,22 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Documentation — agterm | a simply good terminal with a full control API</title>
-    <meta
-      name="description"
-      content="agterm documentation: install, workspaces and sessions, split panes, overlays, the agtermctl control CLI, agent status, keymaps, themes, and window management."
-    />
-    <meta
-      name="keywords"
-      content="agterm docs, agtermctl, agterm control api, agterm keymap, agterm agent skill, macOS terminal documentation"
-    />
+    <meta name="description" content="agterm documentation: install, workspaces and sessions, split panes, overlays, the agtermctl control CLI, agent status, keymaps, themes, and window management." />
+    <meta name="keywords" content="agterm docs, agtermctl, agterm control api, agterm keymap, agterm agent skill, macOS terminal documentation" />
     <meta name="author" content="umputun" />
     <link rel="canonical" href="https://agterm.com/docs" />
     <meta property="og:type" content="article" />
     <meta property="og:title" content="Documentation — agterm" />
-    <meta
-      property="og:description"
-      content="Install agterm, learn workspaces, sessions, overlays, and the agtermctl control CLI."
-    />
+    <meta property="og:description" content="Install agterm, learn workspaces, sessions, overlays, and the agtermctl control CLI." />
     <meta property="og:url" content="https://agterm.com/docs" />
     <meta property="og:image" content="https://agterm.com/assets/agterm-og.png" />
     <meta property="og:image:width" content="1200" />
@@ -28,148 +19,35 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@umputun" />
     <meta name="twitter:title" content="Documentation — agterm" />
-    <meta
-      name="twitter:description"
-      content="Install agterm, learn workspaces, sessions, overlays, and the agtermctl control CLI."
-    />
+    <meta name="twitter:description" content="Install agterm, learn workspaces, sessions, overlays, and the agtermctl control CLI." />
     <meta name="twitter:image" content="https://agterm.com/assets/agterm-og.png" />
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png" />
-    <meta name="theme-color" content="#1b263a" />
-    <link rel="preload" href="/assets/fonts/fragment-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css?v=7" />
-    <style>
-      .doc-v2 h2 { font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 32px; letter-spacing: -0.015em;
-        margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(218, 229, 249, 0.08); }
-      .doc-v2 h3 { font-family: "Hanken Grotesk", system-ui, sans-serif; font-weight: 600; font-size: 20px; color: #e9ede9;
-        margin: 40px 0 12px; scroll-margin-top: 88px; }
-      .doc-v2 h4 { font-family: "Hanken Grotesk", system-ui, sans-serif; font-weight: 600; font-size: 16px; color: #e9ede9;
-        margin: 28px 0 10px; scroll-margin-top: 88px; }
-      .doc-v2 p, .doc-v2 li { font-size: 16px; line-height: 1.7; color: #c8ccd4; }
-      .doc-v2 p { margin: 0 0 16px; }
-      .doc-v2 ul, .doc-v2 ol { margin: 0 0 16px; padding-left: 22px; }
-      .doc-v2 li { margin: 0 0 6px; }
-      .doc-v2 li::marker { color: #b4cdf2; }
-      .doc-v2 strong { color: #e9ede9; }
-      .doc-v2 a { color: #b4cdf2; }
-      .doc-v2 code { font-family: "Fragment Mono", monospace; font-size: 0.9em; color: #e9ede9;
-        background: rgba(218, 229, 249, 0.06); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
-      .doc-v2 pre { margin: 4px 0 20px; padding: 14px 18px; background: #182234; border: 1px solid rgba(218, 229, 249, 0.1);
-        border-radius: 8px; overflow-x: auto; }
-      .doc-v2 pre code { background: none; padding: 0; font-size: 13.5px; line-height: 1.7; overflow-wrap: normal;
-        white-space: pre; color: #e9ede9; }
-      .doc-v2 table { width: 100%; border-collapse: collapse; margin: 4px 0 20px; font-size: 15px; line-height: 1.55;
-        table-layout: auto; }
-      .doc-v2 th, .doc-v2 td { text-align: left; vertical-align: top; padding: 9px 12px; color: #c8ccd4;
-        border-bottom: 1px solid rgba(218, 229, 249, 0.08); }
-      .doc-v2 th { color: #e9ede9; font-weight: 600; background: #212d44; }
-      .doc-v2 td:first-child, .doc-v2 th:first-child { width: 30%; color: #e9ede9; }
-      .doc-v2 figure { width: fit-content; max-width: 100%; margin: 8px 0 24px; background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08);
-        border-radius: 8px; overflow: hidden; }
-      .doc-v2 figure img { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(218, 229, 249, 0.06); }
-      .doc-v2 figcaption { contain: inline-size; padding: 12px 16px; font-size: 13.5px; color: #a7afbb; }
-    </style>
+    <meta name="theme-color" content="#242e55" />
+    <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css?v=8" />
   </head>
   <body>
-    <div
-      style="
-        background: #1b263a;
-        color: #e9ede9;
-        font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-        -webkit-font-smoothing: antialiased;
-        min-height: 100vh;
-      "
-    >
+
       <!-- ===== NAV ===== -->
-      <div
-        style="
-          position: sticky;
-          top: 0;
-          z-index: 50;
-          background: rgba(27, 38, 58, 0.8);
-          backdrop-filter: blur(14px);
-          border-bottom: 1px solid rgba(218, 229, 249, 0.07);
-        "
-      >
-        <div
-          class="site-nav-bar"
-          style="
-            max-width: 1240px;
-            margin: 0 auto;
-            padding: 0 28px;
-            height: 64px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-          "
-        >
-          <a href="/" style="display: flex; align-items: center; gap: 11px; color: #e9ede9">
-            <svg width="27" height="27" viewBox="0 0 100 100" fill="none" style="display: block; border-radius: 22%">
-              <rect width="100" height="100" rx="24" fill="#1e40d8"></rect>
-              <rect x="26" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
-              <rect x="54" y="26" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
-              <rect x="26" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
-              <rect x="54" y="54" width="20" height="20" rx="5" stroke="#fff" stroke-width="5"></rect>
-            </svg>
-            <span
-              style="
-                font-family: &quot;Newsreader&quot;, Georgia, serif;
-                font-weight: 600;
-                font-size: 20px;
-                letter-spacing: -0.01em;
-              "
-              >agterm</span
-            >
-            <span
-              style="
-                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                font-size: 12px;
-                color: #949dac;
-                border-left: 1px solid rgba(218, 229, 249, 0.12);
-                padding-left: 11px;
-                margin-left: 2px;
-              "
-              >docs</span
-            >
+      <header class="site-nav">
+        <div class="site-nav-bar">
+          <a class="site-brand" href="/"><img src="/assets/favicon-180.png" width="36" height="36" alt="" />
+            <span>agterm</span>
+            <span class="site-tag">docs</span>
           </a>
-          <div
-            class="site-nav-desktop"
-            style="
-              display: flex;
-              align-items: center;
-              gap: 6px;
-              font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-              font-size: 13.5px;
-            "
-          >
-            <a href="/" style="color: #a7afbb; padding: 8px 12px; border-radius: 7px" class="hv1">← home</a>
-            <a href="/commands" style="color: #a7afbb; padding: 8px 12px; border-radius: 7px" class="hv1">commands</a>
-            <a
-              href="https://github.com/umputun/agterm"
-              style="
-                color: #c8ccd4;
-                border: 1px solid rgba(218, 229, 249, 0.16);
-                background: rgba(218, 229, 249, 0.03);
-                padding: 7px 14px;
-                border-radius: 7px;
-                font-weight: 500;
-              "
-              class="hv8"
-              >GitHub ↗</a
-            >
-          </div>
+          <nav class="site-nav-desktop">
+            <a href="/">← home</a>
+            <a href="/commands">commands</a>
+            <a href="https://github.com/umputun/agterm">GitHub ↗</a>
+          </nav>
           <details class="site-nav-mobile">
             <summary>menu</summary>
             <nav aria-label="Mobile navigation" onclick="this.parentElement.open=false">
-              <button
-                type="button"
-                class="doc-drawer-trigger"
-                aria-controls="doc-navigation"
-                onclick="document.getElementById('doc-drawer').checked=true; document.querySelector('#doc-navigation a').focus()"
-              >
+              <button type="button" class="doc-drawer-trigger" aria-controls="doc-navigation" onclick="document.getElementById('doc-drawer').checked=true; document.querySelector('#doc-navigation a').focus()">
                 contents
               </button>
               <a href="/">← home</a>
@@ -178,204 +56,121 @@
             </nav>
           </details>
         </div>
-      </div>
+      </header>
 
       <input class="doc-drawer-toggle" type="checkbox" id="doc-drawer" />
-      <button
-        type="button"
-        class="doc-drawer-overlay"
-        aria-label="Close documentation navigation"
-        onclick="document.getElementById('doc-drawer').checked=false; document.querySelector('.site-nav-mobile summary').focus()"
-      ></button>
+      <button type="button" class="doc-drawer-overlay" aria-label="Close documentation navigation" onclick="document.getElementById('doc-drawer').checked=false; document.querySelector('.site-nav-mobile summary').focus()"></button>
 
       <!-- ===== LAYOUT ===== -->
-      <div
-        class="doc-layout"
-        style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 236px 1fr; gap: 48px; padding: 0 28px"
-      >
+      <div class="doc-layout">
         <!-- SIDEBAR -->
-        <aside
-          id="doc-navigation"
-          class="doc-scroll"
-          style="
-            position: sticky;
-            top: 64px;
-            align-self: start;
-            height: calc(100vh - 64px);
-            overflow-y: auto;
-            padding: 38px 0 60px;
-            font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-          "
-        >
-          <nav
-            aria-label="Documentation sections"
-            onclick="document.getElementById('doc-drawer').checked=false; document.querySelector('.site-nav-mobile summary').focus()"
-            style="display: flex; flex-direction: column; gap: 4px; font-size: 13.5px"
-          >
-            <a href="#overview" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Overview</a>
-            <a href="#install" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Install</a>
-            <a href="#extend" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Extend agterm</a>
-            <div style="height: 16px"></div>
-            <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">CONCEPTS</span>
-            <a href="#workspaces" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9"
-              >Workspaces &amp; sessions</a
-            >
-            <a href="#terminals" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Terminals</a>
-            <a href="#navigation" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Navigation</a>
-            <a href="#windows" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Windows</a>
-            <a href="#remote-sessions" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Remote sessions</a>
-            <a href="#remote-server" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Remote server</a>
-            <a href="#phone" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">iPhone</a>
-            <a href="#notifications" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Notifications</a>
-            <a href="#accessibility" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Accessibility</a>
-            <a href="#settings" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Customization</a>
-            <a href="#keymap" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9"
-              >Custom commands &amp; keys</a
-            >
-            <a href="#hooks" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Event hooks</a>
-            <div style="height: 16px"></div>
-            <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">SCRIPTING</span>
-            <a href="#agtermctl" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">agtermctl reference</a>
-            <a href="#page-bridge" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Page bridge</a>
-            <a href="/commands" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Command reference ↗</a>
-            <a
-              href="https://github.com/umputun/agterm/tree/master/cookbook"
-              style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px"
-              class="hv9"
-              >Cookbook ↗</a
-            >
-            <a href="#ghostty" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Ghostty config</a>
-            <a href="#status" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Agent status</a>
-            <div style="height: 16px"></div>
-            <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">HELP</span>
-            <a href="#restore" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Restore &amp; persistence</a>
-            <a href="#troubleshooting" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9"
-              >Troubleshooting</a
-            >
-            <a href="#related" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Related projects</a>
+        <aside id="doc-navigation" class="doc-scroll">
+          <nav aria-label="Documentation sections" onclick="document.getElementById('doc-drawer').checked=false; document.querySelector('.site-nav-mobile summary').focus()">
+            <a href="#overview">Overview</a>
+            <a href="#install">Install</a>
+            <a href="#extend">Extend agterm</a>
+
+            <strong class="doc-group">Concepts</strong>
+            <a href="#workspaces">Workspaces &amp; sessions</a>
+            <a href="#terminals">Terminals</a>
+            <a href="#navigation">Navigation</a>
+            <a href="#windows">Windows</a>
+            <a href="#remote-sessions">Remote sessions</a>
+            <a href="#remote-server">Remote server</a>
+            <a href="#phone">iPhone</a>
+            <a href="#notifications">Notifications</a>
+            <a href="#accessibility">Accessibility</a>
+            <a href="#settings">Customization</a>
+            <a href="#keymap">Custom commands &amp; keys</a>
+            <a href="#hooks">Event hooks</a>
+
+            <strong class="doc-group">Scripting</strong>
+            <a href="#agtermctl">agtermctl reference</a>
+            <a href="#page-bridge">Page bridge</a>
+            <a href="/commands">Command reference ↗</a>
+            <a href="https://github.com/umputun/agterm/tree/master/cookbook">Cookbook ↗</a>
+            <a href="#ghostty">Ghostty config</a>
+            <a href="#status">Agent status</a>
+
+            <strong class="doc-group">Help</strong>
+            <a href="#restore">Restore &amp; persistence</a>
+            <a href="#troubleshooting">Troubleshooting</a>
+            <a href="#related">Related projects</a>
           </nav>
         </aside>
 
         <!-- CONTENT -->
-        <main class="doc-content" style="min-width: 0; padding: 48px 0 120px; max-width: 760px">
+        <main class="doc-content">
           <!-- title -->
-          <div
-            style="
-              font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-              font-size: 12px;
-              color: #b4cdf2;
-              margin-bottom: 14px;
-            "
-          >
+          <div class="doc-kind">
             Documentation
           </div>
-          <h1
-            style="
-              font-family: &quot;Newsreader&quot;, Georgia, serif;
-              font-weight: 500;
-              font-size: clamp(32px, 5vw, 48px);
-              letter-spacing: -0.025em;
-              line-height: 1.02;
-              margin: 0 0 20px;
-            "
-          >
+          <h1>
             agterm
           </h1>
-          <p style="font-size: 19px; line-height: 1.6; color: #b5bbc6; margin: 0 0 8px">
+          <p class="lead">
             A native macOS terminal with a deliberately small interface and a full control API.
           </p>
 
           <!-- OVERVIEW -->
-          <section id="overview" style="scroll-margin-top: 88px; padding-top: 48px">
-            <h2
-              style="
-                font-family: &quot;Newsreader&quot;, Georgia, serif;
-                font-weight: 500;
-                font-size: 32px;
-                letter-spacing: -0.015em;
-                margin: 0 0 16px;
-                padding-bottom: 12px;
-                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
-              "
-            >
+          <section id="overview">
+            <h2>
               Overview
             </h2>
-            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 16px">
+            <p>
               agterm is intentionally opinionated: rather than scattering shells across tabs, it organizes them into named
               workspaces, each holding the sessions for one project or context. That hierarchy is the whole model, and there is
               nothing else to learn before it is useful.
             </p>
-            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 16px">
+            <p>
               Everything the model holds is also an object a script can address. Almost anything you can do by hand,
-              <span style="font-family: &quot;Fragment Mono&quot;, monospace; color: #e9ede9">agtermctl</span> can do over a local
+              <code>agtermctl</code> can do over a local
               socket, and every state it sets it reads back. That is what keeps a screen of concurrent coding agents in order, but
               nothing here is limited to agents: with nothing scripted at all it is a capable general-purpose terminal.
             </p>
-            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 24px">
+            <p>
               For the real terminal work — rendering, VT parsing, and shell I/O — agterm embeds
-              <a href="https://ghostty.org" style="color: #b4cdf2">Ghostty</a>'s engine (libghostty); everything above is agterm's
+              <a href="https://ghostty.org">Ghostty</a>'s engine (libghostty); everything above is agterm's
               own.
             </p>
-            <div
-              style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 8px"
-            >
-              <div
-                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
-              >
-                <div
-                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #b4cdf2; margin-bottom: 6px"
-                >
+            <div class="doc-cards">
+              <div>
+                <div class="card-title">
                   Workspace organization
                 </div>
-                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
+                <p>
                   A vertical, two-level sidebar groups sessions under named workspaces.
                 </p>
               </div>
-              <div
-                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
-              >
-                <div
-                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #b4cdf2; margin-bottom: 6px"
-                >
+              <div>
+                <div class="card-title">
                   Programmatic control
                 </div>
-                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
+                <p>
                   agtermctl drives almost everything over a local socket.
                 </p>
               </div>
-              <div
-                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
-              >
-                <div
-                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #7ece8f; margin-bottom: 6px"
-                >
+              <div>
+                <div class="card-title">
                   Splits, scratch &amp; overlays
                 </div>
-                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
+                <p>
                   Split a session into two shells, drop a scratch over it, or run a program in an overlay.
                 </p>
               </div>
-              <div
-                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
-              >
-                <div
-                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #b18cf2; margin-bottom: 6px"
-                >
+              <div>
+                <div class="card-title">
                   Agent skill
                 </div>
-                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
+                <p>
                   An installable skill teaches Claude Code or Codex to drive agterm through agtermctl.
                 </p>
               </div>
-              <div
-                style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px"
-              >
-                <div
-                  style="font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif; font-size: 13px; color: #f2b45c; margin-bottom: 6px"
-                >
+              <div>
+                <div class="card-title">
                   Status at a glance
                 </div>
-                <p style="font-size: 13.5px; color: #a7afbb; margin: 0; line-height: 1.55">
+                <p>
                   Tinted glyphs show which of many agents needs you.
                 </p>
               </div>
@@ -383,7 +178,7 @@
           </section>
 
           <!-- INSTALL -->
-          <section id="install" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="install">
 <h2>Install</h2>
 <p>Signed, notarized builds for Apple Silicon (arm64) Macs running macOS 14 or later are published on the <a href="https://github.com/umputun/agterm/releases">releases page</a>. They open without any Gatekeeper workaround.</p>
 <p><strong>Homebrew</strong></p>
@@ -442,7 +237,7 @@ cd agtermCore &amp;&amp; swift test   # unit tests, no Xcode needed</code></pre>
 </section>
 
           <!-- EXTEND -->
-          <section id="extend" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="extend">
 <h2>Extend agterm</h2>
 <p>agterm ships a small set of features on purpose. Many tools you might wish it shipped are one line in <code>keymap.conf</code>, built from three pieces:</p>
 <ul>
@@ -483,7 +278,7 @@ command &quot;Session here&quot; ctrl+a&gt;n agtermctl session new --cwd &quot;$
 <p>From here, <a href="#keymap">Custom commands &amp; keys</a> has the full keymap syntax and bindable actions, the <a href="/commands">command reference</a> lists every <code>agtermctl</code> command, and the cookbook collects recipes to copy and edit.</p>
 </section>
           <!-- WORKSPACES -->
-          <section id="workspaces" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="workspaces">
 <h2>Workspaces &amp; sessions</h2>
 <p>A <strong>session</strong> is one running shell with a name, a working directory and its own scrollback: the unit you work in, and a row in the sidebar. A <strong>workspace</strong> is a named group of sessions for one project or context. A session can move between workspaces while it runs, keeping its shell and scrollback. A session can also sit outside any workspace, among the window's <a href="#workspaces-top-level">top-level sessions</a>.</p>
 <h3 id="workspaces-sidebar">The sidebar</h3>
@@ -497,7 +292,7 @@ command &quot;Session here&quot; ctrl+a&gt;n agtermctl session new --cwd &quot;$
 <li><strong>Reveal in Finder</strong> opens the focused pane's directory, and is greyed out when that directory no longer exists.</li>
 </ul>
 <figure>
-<img src="/assets/docs-context-menu.webp" alt="Session context menu" width="650" height="450" loading="lazy">
+<a href="/assets/docs-context-menu.webp" title="Enlarge"><img src="/assets/docs-context-menu.webp" alt="Session context menu" width="650" height="450" loading="lazy"></a>
 <figcaption>
 A session's right-click context menu.
 </figcaption>
@@ -517,7 +312,7 @@ A session's right-click context menu.
 <h3 id="companions">Companions</h3>
 <p>A companion keeps a related shell or program next to a session: a log tail, a watcher, a second shell for the same task. It is an ordinary session pinned to its parent, listed right after it and indented under it.</p>
 <figure>
-<img src="/assets/docs-companions.webp" alt="Two sessions with companions indented under them, one companion blocked" width="655" height="233" loading="lazy">
+<a href="/assets/docs-companions.webp" title="Enlarge"><img src="/assets/docs-companions.webp" alt="Two sessions with companions indented under them, one companion blocked" width="655" height="233" loading="lazy"></a>
 <figcaption>
 Two parents, each with its companions indented under it; the blocked <code>logs</code> companion shows its own status.
 </figcaption>
@@ -603,7 +398,7 @@ agtermctl session overlay open --html report.html --page</code></pre>
 </section>
 
           <!-- TERMINALS -->
-          <section id="terminals" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="terminals">
 <h2>Terminals: split, scratch, quick, search, overlay</h2>
 <table>
 <colgroup>
@@ -721,7 +516,7 @@ agtermctl session overlay open --html report.html --page</code></pre>
 <h3 id="terminals-dashboard">Dashboard</h3>
 <p>Watch several agents or builds at once: sessions' live output in one view-only grid over the window.</p>
 <figure>
-<img src="/assets/docs-dashboard.webp" alt="The dashboard with two Claude Code sessions, a codex session and a build" width="1457" height="1126" loading="lazy">
+<a href="/assets/docs-dashboard.webp" title="Enlarge"><img src="/assets/docs-dashboard.webp" alt="The dashboard with two Claude Code sessions, a codex session and a build" width="1457" height="1126" loading="lazy"></a>
 <figcaption>
 Two Claude Code sessions, codex and a build in one grid. The amber chip is codex waiting on a question.
 </figcaption>
@@ -735,15 +530,15 @@ Two Claude Code sessions, codex and a build in one grid. The amber chip is codex
 <li>It cannot be open together with terminal zoom.</li>
 </ul>
 <p>From a script:</p>
-<pre class="bash"><code>agtermctl dashboard &quot;$a&quot; &quot;$b&quot; &quot;$c&quot;          # these sessions
-agtermctl dashboard --mru                   # the window&#39;s most recently used sessions
-agtermctl dashboard &quot;$a:left&quot; &quot;$b:right&quot;    # one pane each, keeping the others out of the nine
-agtermctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-size scales it to the grid</code></pre>
+<pre class="bash"><code>agtermctl dashboard &quot;$a&quot; &quot;$b&quot; &quot;$c&quot;           # these sessions
+agtermctl dashboard --mru                    # the window&#39;s most recently used sessions
+agtermctl dashboard &quot;${a}:left&quot; &quot;${b}:right&quot; # one pane each, keeping the others out of the nine
+agtermctl dashboard --mru --font-size 11     # a fixed cell font size; --auto-size scales it to the grid</code></pre>
 <p>The <code>:left</code>/<code>:right</code> form is what <code>tree --json</code> reports in <code>dashboardMembers</code>.</p>
 </section>
 
           <!-- NAVIGATION -->
-          <section id="navigation" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="navigation">
 <h2>Navigation</h2>
 <p>agterm runs from the keyboard: every action has a shortcut and a menu item.</p>
 <table>
@@ -785,7 +580,7 @@ agtermctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-siz
 </tbody>
 </table>
 <figure>
-<img src="/assets/docs-palette.webp" alt="The action palette open over a split session, Attach Remote greyed out" width="1457" height="540" loading="lazy">
+<a href="/assets/docs-palette.webp" title="Enlarge"><img src="/assets/docs-palette.webp" alt="The action palette open over a split session, Attach Remote greyed out" width="1457" height="540" loading="lazy"></a>
 <figcaption>
 The action palette over a split session. Attach Remote is greyed out: listed, but unavailable right now.
 </figcaption>
@@ -794,7 +589,7 @@ The action palette over a split session. Attach Remote is greyed out: listed, bu
 <p><strong>Ctrl-Tab</strong> walks the recently used sessions: hold Ctrl and tap Tab (Shift-Tab goes back, Esc cancels), release Ctrl to switch. A single tap flips straight back to the session you came from. The order survives a relaunch. The title-bar clock button opens the same recent list for the mouse.</p>
 <p><strong>Back and Forward</strong> (⌘[ and ⌘], also in the Navigate menu and the action palette) work like a browser's. Back returns to the session you were on before your last move, and Forward steps to the next available visit. Every move of your own counts: a sidebar click, the palettes, Ctrl-Tab, next and previous, attention navigation, a new or reopened session. It records the session you leave, even one an agent switched to, and a move after Back clears Forward, as in a browser. A selection made through <code>agtermctl</code>, by auto-follow, or after a close or a filter change adds no step of its own. Each window keeps its own list of up to 50 visits, which starts empty at launch. Closed sessions drop out of it, and sessions hidden by the flagged view or the workspace filter are skipped until they show again. For the mouse, turn on the <strong>Back and forward</strong> title-bar buttons in <a href="#settings-interface">Settings ▸ Interface</a>.</p>
 <figure>
-<img src="/assets/docs-back-forward.webp" alt="Title bar with the sidebar toggle followed by the Back and Forward pair in one pill, then the db shell session name" width="680" height="165" loading="lazy">
+<a href="/assets/docs-back-forward.webp" title="Enlarge"><img src="/assets/docs-back-forward.webp" alt="Title bar with the sidebar toggle followed by the Back and Forward pair in one pill, then the db shell session name" width="680" height="165" loading="lazy"></a>
 <figcaption>
 Back and Forward after the sidebar toggle, both available after a step back.
 </figcaption>
@@ -810,7 +605,7 @@ Back and Forward after the sidebar toggle, both available after a step back.
 </section>
 
           <!-- WINDOWS -->
-          <section id="windows" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="windows">
 <h2>Windows</h2>
 <p>A window is a macOS window with its own sidebar, workspaces and sessions, so "work" and "personal" can run side by side, each with its own tree. agterm keeps a library of windows: open one per screen, and create, rename or delete them from the File menu (New Window ⌥⌘N) or the action palette.</p>
 <ul>
@@ -820,7 +615,7 @@ Back and Forward after the sidebar toggle, both available after a step back.
 </section>
 
           <!-- REMOTE SERVER -->
-          <section id="remote-sessions" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="remote-sessions">
 <h2>Remote sessions</h2>
 <p>Open a session that runs on another Mac in this sidebar, as a row marked remote, splits and companions included. Its programs keep running over there; this Mac shows them at its own window size. A session on a Linux host running agterm-server attaches here the same way, or the whole host opens in a remote window (<a href="#remote-server">Remote server</a>); a remote window can also show a whole window of another Mac (<a href="#remote-window-mac">A window of another Mac</a>).</p>
 <h3 id="remote-sessions-setup">Set up the other Mac</h3>
@@ -1008,7 +803,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <p><strong>Keepalive.</strong> When your ssh config sets no <code>ServerAliveInterval</code> for the host, or sets 0, agterm adds <code>ServerAliveInterval 5</code> and <code>ServerAliveCountMax 2</code>, so a dead connection is noticed within about 15 seconds. Set a large value to opt out. A connection that joins an existing ControlMaster ignores these; the master's settings decide.</p>
 </section>
 
-          <section id="remote-server" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="remote-server">
 <h2>Remote server</h2>
 <p>agterm-server runs agterm sessions on a Linux host, and a remote window on the Mac shows them over ssh. The server keeps the workspaces, sessions and shells, so closing the Mac, losing the network or quitting agterm leaves every shell running, and the next connection finds them as they were.</p>
 <h3 id="remote-server-install">Install</h3>
@@ -1175,7 +970,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 </section>
 
           <!-- PHONE -->
-          <section id="phone" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="phone">
 <h2>iPhone</h2>
 <p>The agterm iPhone app lists the sessions of a Mac or an agterm-server host and opens one pane at a time to read and type into. A question Claude Code's main agent asks while you are away from your Macs waits on the phone's list as a card. The phone reaches the host over ssh with a key of its own, so nothing new listens on the host; only <a href="#phone-alerts">alerts</a> pass through agterm's push relay.</p>
 <p>The app is not on the App Store yet. To try it, run <code>scripts/setup-ios.sh</code> in a checkout, generate the project with <code>xcodegen</code> in <code>ios/</code>, and build it in Xcode signed with your own team.</p>
@@ -1244,7 +1039,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 </section>
 
           <!-- NOTIFICATIONS -->
-          <section id="notifications" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="notifications">
 <h2>Notifications</h2>
 <p>A program in any session can raise a desktop notification with OSC 9 or OSC 777, or with <code>agtermctl notify</code>. It shows as a macOS banner and as an unseen-count badge on the session's sidebar row; the workspace row shows the total of its sessions, folded or not.</p>
 <ul>
@@ -1270,7 +1065,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>A remote session shows its bar too, since a program's report arrives in the pane's output. A Mac that attaches to a session on another Mac gets each pane's current bar, with the time it has left; a Mac viewing a pane on an agterm-server host picks up the program's bar when the program next reports. A <code>session progress</code> write on the Mac or host a session runs on reaches the Macs viewing it, unless one sets <code>progress-style = false</code>. A write on a viewing Mac stays there, and a later report from the session's own machine can replace it. An agterm-server host's own <code>tree</code> and <code>events</code> list only bars set with <code>session progress</code>, and it accepts a write to a pane held at its exit prompt by <code>--wait</code>. That bar goes away 15 seconds after its last write. An overlay shown on another Mac reports there only: the Mac it runs on lists no progress for it, and a <code>session progress</code> write to that overlay goes to the Mac showing it.</li>
 </ul>
 <figure>
-<img src="/assets/docs-progress-bars.webp" alt="Sidebar with a blue bar at 62 percent under release build, a red bar at 30 percent under ui tests and an orange bar at 70 percent under asset sync" width="220" height="145" loading="lazy">
+<a href="/assets/docs-progress-bars.webp" title="Enlarge"><img src="/assets/docs-progress-bars.webp" alt="Sidebar with a blue bar at 62 percent under release build, a red bar at 30 percent under ui tests and an orange bar at 70 percent under asset sync" width="220" height="145" loading="lazy"></a>
 <figcaption>
 A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
 </figcaption>
@@ -1278,7 +1073,7 @@ A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
 </section>
 
           <!-- ACCESSIBILITY -->
-          <section id="accessibility" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="accessibility">
 <h2>Accessibility</h2>
 <p><strong>Dictation tools.</strong> MacWhisper and similar apps that look for a focused text field work over the terminal: the pane on screen presents itself to macOS as an editable text area, so a hold-to-dictate widget anchors to it and the text lands at the prompt.</p>
 <ul>
@@ -1294,9 +1089,9 @@ A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
 </section>
 
           <!-- SETTINGS -->
-          <section id="settings" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="settings">
 <h2>Customization &amp; settings</h2>
-<p><strong>Themes.</strong> View ▸ Select Theme… (also in the action palette) previews each of the 512 bundled themes on the open terminals as you move through the list. Enter keeps the theme and saves it to Settings; Esc goes back to the one you started on.</p>
+<p><strong>Themes.</strong> View ▸ Select Theme… (also in the action palette) previews each of the more than 800 bundled themes on the open terminals as you move through the list. Enter keeps the theme and saves it to Settings; Esc goes back to the one you started on.</p>
 <p><strong>Settings (⌘,)</strong> has seven tabs. Most changes apply at once; a change of restore mode applies at the next launch. Hovering a setting's label explains what it does.</p>
 <h3 id="settings-general">General</h3>
 <ul>
@@ -1313,7 +1108,7 @@ A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
 </ul>
 <h3 id="settings-appearance">Appearance</h3>
 <figure>
-<img src="/assets/docs-settings-appearance.webp" alt="Settings Appearance tab" width="360" height="532" loading="lazy">
+<a href="/assets/docs-settings-appearance.webp" title="Enlarge"><img src="/assets/docs-settings-appearance.webp" alt="Settings Appearance tab" width="360" height="532" loading="lazy"></a>
 <figcaption>
 The Appearance tab.
 </figcaption>
@@ -1330,7 +1125,7 @@ The Appearance tab.
 <p><strong>Reduce Transparency and Reduce Motion.</strong> With macOS Reduce Transparency on, translucent windows, palettes and switchers show opaque and unblurred; your saved opacity and blur are kept and come back when it is off. <strong>Ignore Reduce Transparency</strong> (off by default) keeps the window's opacity and blur anyway; palettes and switchers stay opaque. Reduce Motion keeps status colors and glyphs but stops their pulsing in the sidebar and the dashboard.</p>
 <h3 id="settings-interface">Interface</h3>
 <figure>
-<img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles, including Back and forward" width="360" height="559" loading="lazy">
+<a href="/assets/docs-settings-interface.webp" title="Enlarge"><img src="/assets/docs-settings-interface.webp" alt="Settings Interface tab with title bar and sidebar toggles, including Back and forward" width="360" height="559" loading="lazy"></a>
 <figcaption>
 The Interface tab: title-bar and sidebar controls. A toggle for a button shows that button's icon.
 </figcaption>
@@ -1356,7 +1151,7 @@ The Interface tab: title-bar and sidebar controls. A toggle for a button shows t
 <p>The folder holding <code>keymap.conf</code>, a list of parse errors, and a reload button (<a href="#keymap">Custom commands &amp; keys</a>).</p>
 <p><strong>Layout in agterm</strong> (off by default) picks one of the keyboard layouts enabled in macOS and selects it when focus enters agterm, including overlays, pickers, dialogs and rename fields. Your earlier layout returns when you move to another app. <strong>Mode</strong> decides what happens when you switch layouts inside agterm: <em>Lock</em> (the default) undoes the switch at once; <em>Switch on focus</em> keeps it until you leave agterm, and the next return selects the chosen layout again. A crash or force quit leaves the current layout selected.</p>
 <figure>
-<img src="/assets/screenshot-keymap-editor.webp" alt="Keymap editor" width="1187" height="696" loading="lazy">
+<a href="/assets/screenshot-keymap-editor.webp" title="Enlarge"><img src="/assets/screenshot-keymap-editor.webp" alt="Keymap editor" width="1187" height="696" loading="lazy"></a>
 <figcaption>
 The keymap editor.
 </figcaption>
@@ -1366,7 +1161,7 @@ The keymap editor.
 </section>
 
           <!-- KEYMAP -->
-          <section id="keymap" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="keymap">
 <h2>Custom commands &amp; keys</h2>
 <p><code>~/.config/agterm/keymap.conf</code> rebinds built-in shortcuts and defines your own shell commands, bound to keys and listed in the custom-commands palette (⌃⇧O). The file is optional: a commented starter is written on first launch, and <strong>Settings ▸ Key Mapping</strong> can point to another folder. It uses kitty-style syntax with four verbs; blank lines and <code>#</code> comments are ignored.</p>
 <pre><code># rebind a built-in to a chord (modifiers joined by +)
@@ -1552,7 +1347,7 @@ open Makefile,*.go,*.tex code -g &quot;$AGT_PATH:${AGT_LINE:-1}&quot;</code></pr
 </section>
 
           <!-- HOOKS -->
-          <section id="hooks" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="hooks">
 <h2>Event hooks</h2>
 <p>A hook is a shell line agterm runs when an event fires: an agent status change, a notification, a session created or closed, a split or scratch shown or hidden, the sidebar tree changing. Nothing has to stay running to react.</p>
 <p>Hooks live in <code>~/.config/agterm/hooks.conf</code>, beside <code>keymap.conf</code>. A commented starter is written on first launch. File ▸ Edit Hooks… opens it, and File ▸ Reload Hooks or <code>agtermctl hooks reload</code> applies it. Each line is <code>on &lt;kind&gt; &lt;shell line&gt;</code>; blank lines and <code>#</code> comments are ignored.</p>
@@ -1643,7 +1438,7 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 </section>
 
           <!-- AGTERMCTL -->
-          <section id="page-bridge" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="page-bridge">
 <h2>Page bridge</h2>
 <p>A page shown with <code>session overlay open --html</code> can run any agterm command: read the tree, switch sessions, rename one, set a status, or hand a value back to the script that opened it.</p>
 <ul>
@@ -1741,7 +1536,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 &lt;form data-agterm=&quot;session.overlay.submit&quot;&gt;&lt;input name=&quot;value&quot; placeholder=&quot;other&quot;&gt;&lt;/form&gt;</code></pre>
 <p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code> and <code>session.companion.page.attach</code>), and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
 </section>
-          <section id="agtermctl" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="agtermctl">
 <h2>agtermctl</h2>
 <p><code>agtermctl</code> drives agterm from scripts over a local socket: create and arrange workspaces and sessions, type into them, run actions, open overlays and dialogs, and poll an event feed for status and lifecycle changes. It does not stream terminal output. Every command, with arguments, results and errors, is in the <a href="/commands">Command reference</a>.</p>
 <h3 id="agtermctl-addressing">Addressing</h3>
@@ -1904,7 +1699,7 @@ agtermctl pick result &quot;$id&quot;
 agtermctl pick cancel &quot;$id&quot;
 agtermctl tree --json | jq -r &#39;.result.tree.pickPending // empty&#39;</code></pre>
 <figure>
-<img src="/assets/docs-pick.webp" alt="agterm picker with three deploy targets, each with a subtitle and a status glyph" width="565" height="220" loading="lazy">
+<a href="/assets/docs-pick.webp" title="Enlarge"><img src="/assets/docs-pick.webp" alt="agterm picker with three deploy targets, each with a subtitle and a status glyph" width="565" height="220" loading="lazy"></a>
 <figcaption>
 Items with subtitles and status glyphs; the prompt is the field placeholder.
 </figcaption>
@@ -1983,7 +1778,7 @@ agtermctl ask &quot;Open which?&quot; --multiple --choice 398=&quot;issue #398&q
 </tbody>
 </table>
 <figure>
-<img src="/assets/docs-ask-styles.webp" alt="The same yes/no question in the terminal style and in the gui style" width="771" height="162" loading="lazy">
+<a href="/assets/docs-ask-styles.webp" title="Enlarge"><img src="/assets/docs-ask-styles.webp" alt="The same yes/no question in the terminal style and in the gui style" width="771" height="162" loading="lazy"></a>
 <figcaption>
 The same question in the default terminal style and with <code>--style gui</code>.
 </figcaption>
@@ -2004,7 +1799,7 @@ The same question in the default terminal style and with <code>--style gui</code
 </ul>
 <p><strong>Forms</strong></p>
 <figure class="narrow">
-<img src="/assets/docs-ask-list.webp" alt="Question with a checkbox list, subtitles and a Something else row" width="270" height="244" loading="lazy">
+<a href="/assets/docs-ask-list.webp" title="Enlarge"><img src="/assets/docs-ask-list.webp" alt="Question with a checkbox list, subtitles and a Something else row" width="270" height="244" loading="lazy"></a>
 <figcaption>
 <code>--multiple</code> with subtitles and <code>--other</code>.
 </figcaption>
@@ -2155,7 +1950,7 @@ agtermctl session hud update --file status.md --markdown --position top-right</c
 <p><code>tree --json</code> reports the panel as the session's <code>hud</code> object, with a pane HUD's current role in <code>hud.pane</code> and <code>overlay</code> false beside it. There is no event; poll the tree.</p>
 <h3 id="messages">Messages between panes</h3>
 <p>A program in one pane can leave a message for another pane without typing into its terminal, so nothing has to guess when the receiver is ready.</p>
-<pre class="bash"><code>agtermctl msg send &quot;build done&quot; --to &quot;$AGTERM_SESSION_ID:right&quot;   # the split pane
+<pre class="bash"><code>agtermctl msg send &quot;build done&quot; --to &quot;${AGTERM_SESSION_ID}:right&quot;   # the split pane
 agtermctl msg send --all &quot;deploy starting&quot;                        # every live pane but this one
 agtermctl msg read                                                # oldest first; removes nothing
 agtermctl msg ack ID                                              # remove what was handled
@@ -2170,7 +1965,7 @@ agtermctl msg read --ack --wait --timeout 60                      # wait for mai
 </ul>
 <p>Two agents in one split can hold a conversation this way, each reading the other's messages as they arrive: see the <a href="https://github.com/umputun/agterm/tree/master/cookbook/two-agent-mailbox-chat">two-agent mailbox chat</a> recipe.</p>
 <figure>
-<img src="/assets/docs-mailbox.webp" alt="Claude Code and codex in one split session, exchanging messages through their pane mailboxes" width="1457" height="1126" loading="lazy">
+<a href="/assets/docs-mailbox.webp" title="Enlarge"><img src="/assets/docs-mailbox.webp" alt="Claude Code and codex in one split session, exchanging messages through their pane mailboxes" width="1457" height="1126" loading="lazy"></a>
 <figcaption>
 Claude Code (left) asks codex (right) to check its reading; the reply arrives in Claude's pane as a message, with nothing typed into either prompt.
 </figcaption>
@@ -2182,7 +1977,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 </section>
 
           <!-- GHOSTTY -->
-          <section id="ghostty" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="ghostty">
 <h2>Ghostty config</h2>
 <p>agterm builds its terminal config from four sources. Each one overrides the one before it:</p>
 <ol type="1">
@@ -2363,14 +2158,14 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <p><strong>JSON Lines pages</strong> show the file as written, one record per line, colored as JSON. Expand lays every record out over indented rows, numbered by its line in the file, and keeps the record you were reading under the bar; the page keeps the choice until it closes. A line that is not a JSON object or array, or does not parse, stays as written, and so does a record that does not fit the page's 4 MB layout budget. A file over 4 MB does not open: the click reveals it in Finder. A <code>.jsonl</code> opened as a log (<code>--tail</code>, <code>--follow-file</code>) stays as written and has no Expand.</p>
 <p><strong>Log pages</strong> show the last 5,000 lines, read from the end so a log of any size opens, and follow the file as it grows. The bar shows whether it follows. Scroll up to pause; scroll back to the bottom or press Resume to follow again. A rotated or truncated log is picked up, and a missing one shows waiting until it returns. <code>app.log:120</code> opens the plain page at that line instead.</p>
 <figure>
-<img src="/assets/docs-page-diff.webp" alt="A patch shown as a diff page with change and file navigation, green and red bands for added and removed lines" width="760" height="535" loading="lazy">
+<a href="/assets/docs-page-diff.webp" title="Enlarge"><img src="/assets/docs-page-diff.webp" alt="A patch shown as a diff page with change and file navigation, green and red bands for added and removed lines" width="760" height="535" loading="lazy"></a>
 <figcaption>
 A clicked <code>.patch</code>: the bar steps between changes and between files.
 </figcaption>
 </figure>
 <p><strong>Diff pages</strong> color each file's code in its language over green and red bands for added and removed lines. A change is a run of removed and added lines; the page counts them, marks the one a step reached, and after a scroll steps on from what is shown. The file button names the file in view; its list narrows as you type, arrows and Return pick, and Escape closes it. A pick shows that file's header and marks its first change.</p>
 <figure>
-<img src="/assets/docs-page-markdown.webp" alt="A markdown file rendered as a page in the terminal theme" width="1112" height="490" loading="lazy">
+<a href="/assets/docs-page-markdown.webp" title="Enlarge"><img src="/assets/docs-page-markdown.webp" alt="A markdown file rendered as a page in the terminal theme" width="1112" height="490" loading="lazy"></a>
 <figcaption>
 A clicked <code>.md</code> file, rendered in the terminal's theme.
 </figcaption>
@@ -2392,17 +2187,17 @@ A clicked <code>.md</code> file, rendered in the terminal's theme.
 </section>
 
           <!-- STATUS -->
-          <section id="status" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="status">
 <h2>Agent status</h2>
 <p>A coding agent running in a session can put its status on that session's sidebar row, so you can tell at a glance which of many agents needs you. The glyph sits just left of the notification badge on every session that is not idle.</p>
 <figure>
-<img src="/assets/docs-status-agents.webp" alt="Two Claude Code sessions finished with green glyphs and a codex session waiting with an amber one" width="650" height="170" loading="lazy">
+<a href="/assets/docs-status-agents.webp" title="Enlarge"><img src="/assets/docs-status-agents.webp" alt="Two Claude Code sessions finished with green glyphs and a codex session waiting with an amber one" width="650" height="170" loading="lazy"></a>
 <figcaption>
 Claude Code and codex reporting through the installed hooks: two finished (green), codex waiting on its question (amber).
 </figcaption>
 </figure>
 <figure>
-<img src="/assets/docs-status-rows.webp" alt="Sidebar with info lines under each session, active, completed and blocked statuses drawn as a bolt, a star and a diamond, a teal tinted session, a purple tinted workspace, a companion with its own status and a top-level session" width="345" height="440" loading="lazy">
+<a href="/assets/docs-status-rows.webp" title="Enlarge"><img src="/assets/docs-status-rows.webp" alt="Sidebar with info lines under each session, active, completed and blocked statuses drawn as a bolt, a star and a diamond, a teal tinted session, a purple tinted workspace, a companion with its own status and a top-level session" width="345" height="440" loading="lazy"></a>
 <figcaption>
 Active, completed and blocked statuses with per-call shapes (bolt, star, diamond); an info line under each session; a tinted session and a tinted workspace; a companion carrying its own status.
 </figcaption>
@@ -2440,13 +2235,13 @@ Active, completed and blocked statuses with per-call shapes (bolt, star, diamond
 <h3 id="status-shapes">Colors and shapes</h3>
 <p>Every state draws a filled circle by default, so the color tells them apart. <strong>Settings ▸ Agent Status ▸ Colors and Shapes</strong> gives each state its own color and shape. A distinct shape per state adds a second signal, so the states stay apart at a glance from the corner of your eye and without depending on color.</p>
 <figure class="narrow">
-<img src="/assets/docs-settings-status.webp" alt="Colors and Shapes settings with a color well and a shape picker for Active, Blocked and Completed" width="480" height="165" loading="lazy">
+<a href="/assets/docs-settings-status.webp" title="Enlarge"><img src="/assets/docs-settings-status.webp" alt="Colors and Shapes settings with a color well and a shape picker for Active, Blocked and Completed" width="480" height="165" loading="lazy"></a>
 <figcaption>
 One row per state: color, then shape.
 </figcaption>
 </figure>
 <figure class="narrow">
-<img src="/assets/docs-status-shapes.webp" alt="Twelve sidebar rows, each named after the status shape it shows" width="220" height="370" loading="lazy">
+<a href="/assets/docs-status-shapes.webp" title="Enlarge"><img src="/assets/docs-status-shapes.webp" alt="Twelve sidebar rows, each named after the status shape it shows" width="220" height="370" loading="lazy"></a>
 <figcaption>
 The twelve shapes, each row named after its own.
 </figcaption>
@@ -2762,7 +2557,7 @@ timeout = 5</code></pre>
 </section>
 
           <!-- RESTORE -->
-          <section id="restore" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
+          <section id="restore">
 <h2>Restore &amp; persistence</h2>
 <p>When agterm opens again, your workspaces, sessions, splits, directories and font sizes come back. What happens to running programs depends on <strong>Settings ▸ General ▸ Restore sessions</strong>:</p>
 <table>
@@ -2793,7 +2588,7 @@ timeout = 5</code></pre>
 </table>
 <p>A new mode applies after agterm restarts. <code>agtermctl restore mode</code> reads or sets it.</p>
 <figure>
-<img src="/assets/docs-restore-mode.webp" alt="Restore sessions picker in Settings, General tab, set to Live sessions" width="470" height="190" loading="lazy">
+<a href="/assets/docs-restore-mode.webp" title="Enlarge"><img src="/assets/docs-restore-mode.webp" alt="Restore sessions picker in Settings, General tab, set to Live sessions" width="470" height="190" loading="lazy"></a>
 <figcaption>
 Settings ▸ General ▸ Restore sessions. The note under it is a reminder that a new mode applies after a restart.
 </figcaption>
@@ -2890,7 +2685,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <p>The dialog shows how many sessions the reset can affect. It can include working sessions that predate the last Live update or still use an earlier session host. Their running work stops, and recorded commands restart where possible; agent conversations may need resuming by hand. Other sessions are untouched. Another Mac attached to a reset session may need to attach it again.</p>
 <p>With banners on, a notification appears only when something went wrong: some sessions could not be reset (run it again for the rest), or the session list could not be read and nothing was reset. <code>agtermctl zmx reset --force</code> skips the dialog.</p>
 <figure class="narrow">
-<img src="/assets/docs-reset-live-sessions.webp" alt="Reset Live Sessions confirmation dialog saying three live sessions will be reset" width="260" height="362" loading="lazy">
+<a href="/assets/docs-reset-live-sessions.webp" title="Enlarge"><img src="/assets/docs-reset-live-sessions.webp" alt="Reset Live Sessions confirmation dialog saying three live sessions will be reset" width="260" height="362" loading="lazy"></a>
 <figcaption>
 The confirmation names how many sessions it resets and why.
 </figcaption>
@@ -2978,224 +2773,99 @@ The confirmation names how many sessions it resets and why.
 </section>
 
           <!-- TROUBLESHOOTING -->
-          <section id="troubleshooting" style="scroll-margin-top: 88px; padding-top: 56px">
-            <h2
-              style="
-                font-family: &quot;Newsreader&quot;, Georgia, serif;
-                font-weight: 500;
-                font-size: 32px;
-                letter-spacing: -0.015em;
-                margin: 0 0 16px;
-                padding-bottom: 12px;
-                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
-              "
-            >
+          <section id="troubleshooting">
+            <h2>
               Troubleshooting
             </h2>
-            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 20px">
+            <p>
               Where the logs and config live, how to read them, and the common problems (a keymap editor that won't open, a custom
               action that does nothing, missing notifications) are covered in the repo's troubleshooting guide.
             </p>
-            <div style="display: flex; flex-wrap: wrap; gap: 12px">
-              <a
-                href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md"
-                style="
-                  font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                  font-size: 13.5px;
-                  color: #e9ede9;
-                  border: 1px solid rgba(218, 229, 249, 0.15);
-                  padding: 11px 18px;
-                  border-radius: 9px;
-                "
-                class="hv10"
-                >troubleshooting.md ↗</a
-              >
-              <a
-                href="https://github.com/umputun/agterm/issues/new"
-                style="
-                  font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                  font-size: 13.5px;
-                  color: #e9ede9;
-                  border: 1px solid rgba(218, 229, 249, 0.15);
-                  padding: 11px 18px;
-                  border-radius: 9px;
-                "
-                class="hv10"
-                >Open an issue ↗</a
-              >
-              <a
-                href="https://github.com/umputun/agterm/discussions/new"
-                style="
-                  font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                  font-size: 13.5px;
-                  color: #e9ede9;
-                  border: 1px solid rgba(218, 229, 249, 0.15);
-                  padding: 11px 18px;
-                  border-radius: 9px;
-                "
-                class="hv10"
-                >Start a discussion ↗</a
-              >
+            <div class="doc-buttons">
+              <a href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md" class="doc-button">troubleshooting.md ↗</a>
+              <a href="https://github.com/umputun/agterm/issues/new" class="doc-button">Open an issue ↗</a>
+              <a href="https://github.com/umputun/agterm/discussions/new" class="doc-button">Start a discussion ↗</a>
             </div>
           </section>
 
           <!-- RELATED PROJECTS -->
-          <section id="related" style="scroll-margin-top: 88px; padding-top: 56px">
-            <h2
-              style="
-                font-family: &quot;Newsreader&quot;, Georgia, serif;
-                font-weight: 500;
-                font-size: 32px;
-                letter-spacing: -0.015em;
-                margin: 0 0 16px;
-                padding-bottom: 12px;
-                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
-              "
-            >
+          <section id="related">
+            <h2>
               Related projects
             </h2>
-            <p style="font-size: 16px; line-height: 1.7; color: #c8ccd4; margin: 0 0 24px">
+            <p>
               A small ecosystem has grown around agterm. These are independent projects, not maintained here.
             </p>
 
-            <p
-              style="
-                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                font-size: 12px;
-                color: #b4cdf2;
-                margin: 0 0 12px;
-              "
-            >
+            <p class="doc-label">
               Built on agterm
             </p>
-            <ul style="list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-direction: column; gap: 14px">
-              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
-                <span
-                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
-                  >›</span
-                ><strong style="color: #e9ede9"
-                  ><a href="https://github.com/melonamin/agterm-linux" style="color: #e9ede9" class="hv11">agterm-linux</a></strong
-                >
+            <ul class="doc-links">
+              <li>
+                <span class="mark">›</span><strong><a href="https://github.com/melonamin/agterm-linux">agterm-linux</a></strong>
                 is a Linux port (GTK4/libadwaita) built on the shared, host-free
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace; color: #c8ccd4">agtermCore</span>, by melonamin. The
+                <code>agtermCore</code>, by melonamin. The
                 macOS app stays here; the Linux frontend lives in that fork.
               </li>
             </ul>
 
-            <p
-              style="
-                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                font-size: 12px;
-                color: #b4cdf2;
-                margin: 0 0 12px;
-              "
-            >
+            <p class="doc-label">
               Reimplementation
             </p>
-            <ul style="list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-direction: column; gap: 14px">
-              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
-                <span
-                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
-                  >›</span
-                ><strong style="color: #e9ede9"
-                  ><a href="https://github.com/yeroo/agwinterm" style="color: #e9ede9" class="hv11">agwinterm</a></strong
-                >
+            <ul class="doc-links">
+              <li>
+                <span class="mark">›</span><strong><a href="https://github.com/yeroo/agwinterm">agwinterm</a></strong>
                 by yeroo is a native Windows terminal for AI coding agents (C#, Win32/Direct2D), an independent from-scratch homage
                 to agterm's design.
               </li>
             </ul>
 
-            <p
-              style="
-                font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-                font-size: 12px;
-                color: #b4cdf2;
-                margin: 0 0 12px;
-              "
-            >
+            <p class="doc-label">
               Companion tools
             </p>
-            <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px">
-              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
-                <span
-                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
-                  >›</span
-                ><strong style="color: #e9ede9"
-                  ><a href="https://github.com/k0nsta/agterm-remote" style="color: #e9ede9" class="hv11">agterm-remote</a></strong
-                >
+            <ul class="doc-links">
+              <li>
+                <span class="mark">›</span><strong><a href="https://github.com/k0nsta/agterm-remote">agterm-remote</a></strong>
                 carries agterm's agent-status colors and pushes to agents running in a remote tmux over SSH.
               </li>
-              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
-                <span
-                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
-                  >›</span
-                ><strong style="color: #e9ede9"
-                  ><a href="https://github.com/khanton/pi-agterm" style="color: #e9ede9" class="hv11">pi-agterm</a></strong
-                >
+              <li>
+                <span class="mark">›</span><strong><a href="https://github.com/khanton/pi-agterm">pi-agterm</a></strong>
                 is a pi extension that reports agent status onto agterm's status indicator.
               </li>
-              <li style="font-size: 15px; line-height: 1.65; color: #c8ccd4; padding-left: 22px; position: relative">
-                <span
-                  style="position: absolute; left: 0; top: 2px; color: #b4cdf2; font-family: &quot;Fragment Mono&quot;, monospace"
-                  >›</span
-                ><strong style="color: #e9ede9"
-                  ><a href="https://github.com/rashpile/agterm-experimental" style="color: #e9ede9" class="hv11"
-                    >agterm-experimental</a
-                  ></strong
-                >
+              <li>
+                <span class="mark">›</span><strong><a href="https://github.com/rashpile/agterm-experimental">agterm-experimental</a></strong>
                 collects custom skills and scripts for agterm.
               </li>
             </ul>
           </section>
 
           <!-- attribution -->
-          <div
-            style="
-              margin-top: 64px;
-              padding-top: 24px;
-              border-top: 1px solid rgba(218, 229, 249, 0.07);
-              font-size: 13.5px;
-              line-height: 1.7;
-              color: #949dac;
-            "
-          >
-            agterm embeds <strong style="color: #a7afbb">libghostty</strong>, the terminal engine from
-            <a href="https://github.com/ghostty-org/ghostty" style="color: #a7afbb" class="hv11">Ghostty</a> (MIT) — rendering, VT
+          <div class="doc-credits">
+            agterm embeds <strong>libghostty</strong>, the terminal engine from
+            <a href="https://github.com/ghostty-org/ghostty">Ghostty</a> (MIT) — rendering, VT
             parsing, and shell I/O, built from upstream source at a pinned commit. The way agterm drives libghostty's C API from a
             SwiftUI/AppKit app was learned from
-            <a href="https://github.com/thdxg/macterm" style="color: #a7afbb" class="hv11">macterm</a> (MIT), and SwiftUI guidance
+            <a href="https://github.com/thdxg/macterm">macterm</a> (MIT), and SwiftUI guidance
             came from the
-            <a href="https://github.com/AvdLee/SwiftUI-Agent-Skill" style="color: #a7afbb" class="hv11">SwiftUI Agent Skill</a>
+            <a href="https://github.com/AvdLee/SwiftUI-Agent-Skill">SwiftUI Agent Skill</a>
             (MIT). The model, sidebar, persistence, control channel, and multi-window code are original to agterm.
           </div>
         </main>
       </div>
 
       <!-- ===== FOOTER ===== -->
-      <div style="border-top: 1px solid rgba(218, 229, 249, 0.07); background: #182234">
-        <div
-          style="
-            max-width: 1240px;
-            margin: 0 auto;
-            padding: 32px 28px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 20px;
-            justify-content: space-between;
-            align-items: center;
-            font-family: &quot;Hanken Grotesk&quot;, system-ui, sans-serif;
-          "
-        >
-          <a href="/" style="display: flex; align-items: center; gap: 10px; color: #a7afbb; font-size: 13.5px" class="hv7"
-            >← agterm.com</a
-          >
-          <div style="display: flex; gap: 24px; font-size: 13px">
-            <a href="https://github.com/umputun/agterm" style="color: #a7afbb" class="hv7">GitHub</a>
-            <a href="https://github.com/umputun/agterm/issues" style="color: #a7afbb" class="hv7">Issues</a>
-            <a href="https://github.com/umputun/agterm/discussions" style="color: #a7afbb" class="hv7">Discussions</a>
+      <footer class="site-foot">
+        <div>
+          <a href="/">← agterm.com</a>
+          <div>
+            <a href="https://github.com/umputun/agterm">GitHub</a>
+            <a href="https://github.com/umputun/agterm/issues">Issues</a>
+            <a href="https://github.com/umputun/agterm/discussions">Discussions</a>
           </div>
         </div>
-      </div>
-    </div>
+      </footer>
+
+  <script src="/zoom.js?v=1"></script>
+  <script src="/docs.js?v=1"></script>
   </body>
 </html>
