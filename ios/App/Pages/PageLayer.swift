@@ -6,15 +6,18 @@ import WebKit
 /// at zero opacity; the pane screen's own bars carry each page's name and controls, `PageBar` builds them.
 struct PageLayer: View {
     let pages: PanePages
-    /// interactive is whether the top page takes touches and keys: the phone leads the pane and no card covers it.
+    /// interactive is whether the top page takes touches and keys.
     let interactive: Bool
+    /// loads is whether a failed page can be loaded again now.
+    var loads = true
     let theme: (String?) -> HtmlOverlayTheme
 
     var body: some View {
         let top = pages.covering
         ZStack {
             ForEach(pages.shown) { page in
-                PageContent(page: page, pages: pages, interactive: interactive && page === top, theme: theme(page.backgroundColor))
+                PageContent(page: page, pages: pages, interactive: interactive && page === top, loads: loads,
+                            theme: theme(page.backgroundColor))
                     .opacity(page.hidden ? 0 : 1)
                     .allowsHitTesting(page === top)
                     .accessibilityHidden(page !== top)
@@ -114,6 +117,7 @@ private struct PageContent: View {
     let page: PhonePage
     let pages: PanePages
     let interactive: Bool
+    let loads: Bool
     let theme: HtmlOverlayTheme
 
     private var overlay: HtmlOverlay { page.overlay }
@@ -142,7 +146,7 @@ private struct PageContent: View {
                 Text(error).font(.footnote).multilineTextAlignment(.center).textSelection(.enabled)
             }
             if !overlay.loadFailurePinned {
-                Button("Reload") { pages.reload(page) }.disabled(!interactive)
+                Button("Reload") { pages.reload(page) }.disabled(!interactive || !loads)
             }
         }
         .foregroundStyle(foreground)

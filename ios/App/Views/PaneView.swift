@@ -191,6 +191,7 @@ struct ReconnectingBanner: View {
 struct PaneCard: View {
     let title: String
     var action: String?
+    var dismissal = "Close"
     let close: () -> Void
     var run: () -> Void = {}
 
@@ -198,7 +199,7 @@ struct PaneCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline)
             HStack {
-                Button("Close", action: close)
+                Button(dismissal, action: close)
                 Spacer()
                 if let action { Button(action, action: run).bold() }
             }

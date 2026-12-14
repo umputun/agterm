@@ -58,6 +58,8 @@ final class PageSession {
 
     func connected() {
         if phase == .opening || phase == .reconnecting { open() }
+        // a web page has no channel whose return would load it again after iOS ended its process in the background
+        if phase == .live { pages.reloadFailed() }
     }
 
     func catalog(_ session: CatalogSession?) {
@@ -96,6 +98,7 @@ final class PageSession {
                 return
             case .unreachable:
                 failures += 1
+                phase = .reconnecting
                 await env.sleep(RemoteRetryBackoff.delay(afterFailures: failures))
             }
         }
@@ -135,13 +138,14 @@ final class PageSession {
             return .refused("\(host.name) cannot be addressed")
         }
         let result = await env.run(argv)
-        guard result.status >= 0 else { return .unreachable }
-        let response = result.stdout.split(separator: "\n").last.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }
-        if response?.ok == true, let page = response?.result?.companionPage { return .page(page) }
-        if response?.error == PageAttachmentBook.loopbackRefusal {
+        let reply = result.stdout.split(separator: "\n").last.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }
+        // no reply is agterm restarting there, which says nothing about the page
+        guard result.status >= 0, let reply else { return .unreachable }
+        if reply.ok, let page = reply.result?.companionPage { return .page(page) }
+        if reply.error == PageAttachmentBook.loopbackRefusal {
             return .refused("\(name) is a page on \(host.name)'s localhost, which opens only there")
         }
-        return .refused(response?.error ?? "\(host.name) did not hand the page over")
+        return .refused(reply.error ?? "\(host.name) did not hand the page over")
     }
 
     private func pageEnvironment() -> PageEnvironment {

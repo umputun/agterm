@@ -40,17 +40,23 @@ struct PageSessionTests {
         }
     }
 
-    @Test func aReloadTriedWhileDisconnectedLoadsTheSamePageOnceTheChannelIsBack() async throws {
-        let offered = PresentationPage(page: UUID().uuidString, token: "t1", source: .file(path: "/docs/index.html", grantRoot: "/docs"),
-                                       identity: "index.html", chromeless: false, javascript: false, navigation: true, browse: false,
-                                       persistent: false, backgroundColor: nil, pane: nil, sizePercent: nil, follow: false)
-        let reply = try JSONEncoder().encode(ControlResponse(ok: true, result: ControlResult(companionPage: offered)))
+    @Test func aHostRestartKeepsThePageAndLoadsAgainWhatFailedMeanwhile() async throws {
+        var asks = 0
+        let reply = { () -> (Int32, String) in
+            asks += 1
+            guard asks != 2 else { return (1, "") }
+            let offered = PresentationPage(page: UUID().uuidString, token: "t\(asks)", source: .file(path: "/docs/index.html", grantRoot: "/docs"),
+                                           identity: "index.html", chromeless: false, javascript: false, navigation: true, browse: false,
+                                           persistent: false, backgroundColor: nil, pane: nil, sizePercent: nil, follow: false)
+            let response = ControlResponse(ok: true, result: ControlResult(companionPage: offered))
+            return (0, (try? JSONEncoder().encode(response)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+        }
         let sleep = ManualSleep()
         var channels: [Channel] = []
         let host = PageHost(channel: { _ in channels.append(Channel()); return channels[channels.count - 1] },
                             forward: { _, _ in nil }, upgradeKey: { .current })
         let session = PageSession(session: CatalogFixture.session("docs"), window: nil, host: .init(name: "studio", address: "127.0.0.1"),
-                                  environment: .init(run: { _ in (0, String(decoding: reply, as: UTF8.self)) }, pageHost: host,
+                                  environment: .init(run: { _ in reply() }, pageHost: host,
                                                      sleep: sleep.sleep))
         defer { session.close() }
         session.open()
@@ -65,6 +71,9 @@ struct PageSessionTests {
         session.pages.reload(page)
         try #require(await eventually { page.overlay.loadState == .failed })
         try #require(await eventually { !sleep.pending.isEmpty })
+        sleep.pending.forEach { sleep.fire($0) }
+        try #require(await eventually { asks == 2 && !sleep.pending.isEmpty })
+        #expect(session.phase == .reconnecting && session.pages.covering === page)
         sleep.pending.forEach { sleep.fire($0) }
 
         try #require(await eventually { session.phase == .live && page.overlay.loadState == .loaded })

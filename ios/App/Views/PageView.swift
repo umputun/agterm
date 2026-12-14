@@ -13,7 +13,7 @@ struct PageView: View {
                 ReconnectingBanner(text: "Reconnecting…").accessibilityIdentifier("page-reconnecting")
             }
             ZStack {
-                PageLayer(pages: page.pages, interactive: interactive, theme: page.theme(background:))
+                PageLayer(pages: page.pages, interactive: interactive, loads: page.phase == .live, theme: page.theme(background:))
                 if page.phase == .opening { ProgressView().controlSize(.large) }
                 if let card { card.padding() }
             }
@@ -40,14 +40,15 @@ struct PageView: View {
         .onDisappear { [page, sessions] in sessions.closePage(page) }
     }
 
-    private var bar: PageBar { PageBar(pages: page.pages, interactive: interactive) }
+    // its buttons load through the channel, so while that is gone they would only replace the page with an error
+    private var bar: PageBar { PageBar(pages: page.pages, interactive: page.phase == .live) }
 
     private var interactive: Bool { page.phase == .live || page.phase == .reconnecting }
 
     private var card: PaneCard? {
         switch page.phase {
-        case .gone: PaneCard(title: "\(page.name) ended on \(page.host.name)", close: { dismiss() })
-        case .failed(let reason): PaneCard(title: reason, action: "Retry", close: { dismiss() }, run: { page.open() })
+        case .gone: PaneCard(title: "\(page.name) ended on \(page.host.name)", dismissal: "Back", close: { dismiss() })
+        case .failed(let reason): PaneCard(title: reason, action: "Retry", dismissal: "Back", close: { dismiss() }, run: { page.open() })
         default: nil
         }
     }

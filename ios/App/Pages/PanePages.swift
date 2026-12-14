@@ -18,6 +18,8 @@ final class PhonePage: Identifiable {
     @ObservationIgnored fileprivate var record: ReplicaPage
     fileprivate(set) var view: HtmlOverlayPage?
     @ObservationIgnored fileprivate var channel: PageServeClient?
+    /// cutShort is a channel lost while the page loaded: WebKit still reports it loaded, without the files it missed.
+    @ObservationIgnored fileprivate var cutShort = false
     @ObservationIgnored fileprivate var forward: PhoneForward?
     /// upgrading is a key upgrade already asked for, so the refusals of a page's other connections ask nothing more.
     @ObservationIgnored fileprivate var upgrading = false
@@ -51,7 +53,8 @@ struct PageEnvironment {
     /// ownSession is a page session's page: it reloads and navigates only here, as each Mac showing it does, and a lost
     /// channel leaves it on screen for `rejoin`.
     var ownSession = false
-    /// interactive is whether the phone leads the shown pane with nothing over it, the only time a page takes input.
+    /// interactive is whether a page takes input: the phone leads the shown pane with nothing over it, or a page session
+    /// shows its page, with or without a connection.
     var interactive: @MainActor () -> Bool
     /// covered reports a change in what covers the terminal, so its input gate is checked again.
     var covered: @MainActor () -> Void
@@ -197,17 +200,22 @@ final class PanePages {
     }
 
     /// rejoin gives the page session's page a new channel under `offered`, loading it again only when its last load did
-    /// not finish; false when `offered` is not the page on screen.
+    /// not finish; false when `offered` is not the page on screen. Its id is not compared: a restarted host has a new one.
     func rejoin(_ offered: PresentationPage) -> Bool {
-        guard let page = page(origin: offered.page), page.overlay.source == AppStore.replicaSource(offered.source) else { return false }
+        guard let page = pages.first, page.overlay.source == AppStore.replicaSource(offered.source) else { return false }
         guard offered.source.usesChannel, let argv = try? RemoteSession.pageServeCommand(host: env.address, token: offered.token) else { return true }
         page.channel?.onClose = nil
         page.channel?.close("replaced")
         let channel = PageServeClient()
         page.channel = channel
         open(channel, argv, for: page)
-        if page.overlay.loadState != .loaded { _ = reload(page, target: .current) }
+        if page.cutShort || page.overlay.loadState != .loaded { _ = reload(page, target: .current) }
+        page.cutShort = false
         return true
+    }
+
+    func reloadFailed() {
+        for page in pages where page.overlay.loadState == .failed { _ = reload(page, target: .current) }
     }
 
     // the web view is built only once the listener is up, so its first load reaches the host
@@ -364,6 +372,7 @@ final class PanePages {
     private func lose(_ id: UUID) {
         guard let page = pages.first(where: { $0.id == id }) else { return }
         if env.ownSession {
+            if page.overlay.loadState != .loaded { page.cutShort = true }
             // the page stays, so its own close later must not read as this loss
             var lost = page.record
             lost.channelLost = true
