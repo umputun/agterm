@@ -15,4 +15,17 @@ struct AppStoreRecencyTests {
         let members = store.dashboardMRUMembers(limit: DashboardLayout.maxCells)
         #expect(members.map(\.session) == terminals.reversed().map(\.id))
     }
+
+    @Test func mruDashboardFollowsTheFocusFilter() throws {
+        let store = makeStore()
+        let work = store.addWorkspace(name: "work")
+        let personal = store.addWorkspace(name: "personal")
+        let inSet = try #require(store.addSession(toWorkspace: work.id, cwd: "/a"))
+        let hidden = try #require(store.addSession(toWorkspace: personal.id, cwd: "/b"))
+        store.selectSession(hidden.id)
+        store.setFocusMembership(work.id, member: true)
+        store.setFocusEnabled(true)
+
+        #expect(store.recentSessions(limit: DashboardLayout.maxCells) == [inSet.id])
+    }
 }

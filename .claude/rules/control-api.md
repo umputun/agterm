@@ -1487,8 +1487,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - Resolve targets in order and deduplicate by session+pane, then cap panes app-side at
   `DashboardLayout.maxCells` 9. Append dropped-pane text to unresolved text with `;`. Guard emptiness on the
   EXPANDED members, never the resolved ids: with pane refs they diverge, and opening on an empty set clears
-  zoom and silently closes a live dashboard. MRU takes up to nine valid terminal recency entries before
-  expansion and errors on an empty window.
+  zoom and silently closes a live dashboard. MRU takes up to nine valid terminal recency entries in the
+  window's `navigableSessions` scope before expansion and errors when that scope has none.
 - `closePrimaryPane` promotes a split survivor into the primary slot, so `DashboardController`
   `promoteSplitMember` rewrites that session's `.split` cell to `.primary` from `agtermApp.handlePaneExit`.
   Reconcile cannot do this: `closeSplit` and `closePrimaryPane` leave identical `hasSplit == false` state,

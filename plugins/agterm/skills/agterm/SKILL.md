@@ -668,7 +668,8 @@ enters/exits only this zoom mode, not macOS window zoom.
 
 **dashboard** — `dashboard <ids…> [--font-size N | --auto-size] [--window W]` opens a view-only grid
 showing the named sessions' live panes; `dashboard --mru [--font-size N | --auto-size] [--window W]`
-opens the window's most-recently-used sessions instead of naming ids; `dashboard --close [--window W]`
+opens the window's most-recently-used sessions instead of naming ids (within the flagged view or the workspace
+filter while one is on); `dashboard --close [--window W]`
 closes it. The cell unit is a session+pane: a non-split session is one cell, and a SPLIT session shows as
 TWO cells (its left/primary pane and its right/split pane) — unless the id carries a `:left`/`:right` pane
 suffix (`dashboard <a>:left <b>:right`), which places THAT PANE ALONE; the suffix is the same form
