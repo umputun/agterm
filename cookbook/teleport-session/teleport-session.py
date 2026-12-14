@@ -66,12 +66,6 @@ class Runner:
             return line
         return ["ssh", *SSH_OPTIONS, self.dest, shlex.join(["/bin/sh", "-c", f"{PATH_PREFIX} && exec {shlex.join(line)}"])]
 
-    def run(self, argv: list[str], env: dict[str, str] | None = None, stdin: bytes = b"") -> str:
-        done = subprocess.run(self.argv(argv, env), input=stdin, capture_output=True, check=False)
-        if done.returncode != 0:
-            raise TeleportError(f"{self.where()}: {' '.join(argv[:3])} failed: {last_line(done.stderr)}")
-        return done.stdout.decode()
-
     def script_argv(self, args: list[str]) -> tuple[list[str], bytes]:
         source = own_source()
         return self.argv([self.python, "-c", BOOTSTRAP, str(len(source)), *args]), source
@@ -161,10 +155,22 @@ def index_path(worktree: str) -> Path:
     return Path(worktree, git(worktree, "rev-parse", "--git-path", "index"))
 
 
+def unchecked_file(worktree: str) -> str:
+    """unchecked_file is a file git is told not to check for edits (assume-unchanged or skip-worktree), empty
+    for none: `add -A` keeps its index entry, so an edit there would neither travel nor block a cleanup."""
+    for entry in git(worktree, "ls-files", "-v", "-z").split("\0"):
+        if entry and (entry[0].islower() or entry[0] == "S"):
+            return entry[2:]
+    return ""
+
+
 def snapshot_trees(worktree: str) -> tuple[str, str]:
     """snapshot_trees returns the content tree C and the index tree I, changing nothing."""
     if git(worktree, "ls-files", "-u"):
         raise TeleportError(f"{worktree} has unresolved conflicts")
+    hidden = unchecked_file(worktree)
+    if hidden:
+        raise TeleportError(f"git is told not to check {hidden} for edits (assume-unchanged or skip-worktree), so it cannot travel")
     with tempfile.TemporaryDirectory() as tmp:
         env = {"GIT_INDEX_FILE": seed_index(worktree, tmp)}
         git(worktree, "add", "-A", env=env)
@@ -461,7 +467,8 @@ def probe_out(repo: str, path: str, branch: str, config_dir: str, cwd: str, trip
              "config_env": config_env(config), "trusted": folder_trusted(config, cwd),
              "trust_dir": str(next(p for p in (Path(cwd), *Path(cwd).parents) if p.is_dir())),
              "transcripts": [str(p) for p in sorted([*config.glob(f"projects/*/{trip}.jsonl"), *config.glob(f"projects/*/{trip}")])],
-             "running": session_running(config, trip), "repo": Path(repo).is_dir() and git_ok(repo, "rev-parse", "--git-dir")}
+             "running": session_running(config, trip), "repo": Path(repo).is_dir() and git_ok(repo, "rev-parse", "--git-dir"),
+             "real": {p: os.path.realpath(p) for p in (repo, path)}}
     if not reply["repo"]:
         return reply
     ref = f"refs/heads/{branch}"
@@ -521,6 +528,10 @@ def out_blockers(probe: dict, host: str, path: str, branch: str) -> list[str]:
         return [f"Claude's config folder {probe['config_dir']} does not exist on {host}"]
     if not probe["repo"]:
         return [f"there is no clone of this repository at the mapped path on {host}"]
+    # git reports physical paths, so a symlinked prefix would make every later return look like another session
+    bent = [(p, real) for p, real in probe["real"].items() if p != real]
+    if bent:
+        return [f"{bent[0][0]} resolves to {bent[0][1]} on {host}; use the physical path in TELEPORT_MAP"]
     found = []
     if probe["path_exists"]:
         found.append(f"{path} already exists on {host}")
@@ -904,12 +915,16 @@ def launcher_of(argv: list | None) -> str:
     raise TeleportError("cannot tell which program started Claude in this pane")
 
 
-def vacated(node: dict, panes: tuple[str, str]) -> bool:
-    """vacated reports whether both panes are still the shells a stopped run left: same ids, no program started."""
+def occupant(node: dict, panes: tuple[str, str]) -> str:
+    """occupant is why closing the session would end more than the shells a stopped run left, empty when nothing
+    else lives there; a scratch terminal counts shown or hidden, with or without a view."""
+    if node.get("scratchPaneID") or any(s.get("kind") == "scratch" for s in node.get("surfaces") or []):
+        return "it has a scratch terminal"
     if (pane_id(node, "left"), pane_id(node, "right")) != panes:
-        return False
-    return not node.get("foreground") and bool(node.get("foregroundShell")) and \
+        return "something was started in it"
+    vacant = not node.get("foreground") and bool(node.get("foregroundShell")) and \
         (not panes[1] or (not node.get("splitForeground") and bool(node.get("splitForegroundShell"))))
+    return "" if vacant else "something was started in it"
 
 
 def process_rows() -> tuple[dict, dict]:
@@ -1060,6 +1075,9 @@ def worktree_facts(cwd: str) -> dict:
         raise TeleportError(f"a git operation is in progress in this worktree ({busy[0]}); finish it first")
     if (Path(top) / ".gitmodules").exists():
         raise TeleportError("this worktree has submodules, which Teleport does not carry")
+    hidden = unchecked_file(top)
+    if hidden:
+        raise TeleportError(f"git is told not to check {hidden} for edits (assume-unchanged or skip-worktree), so it cannot travel")
     branch = git(top, "symbolic-ref", "-q", "--short", "HEAD") if git_ok(top, "symbolic-ref", "-q", "HEAD") else ""
     if not branch:
         raise TeleportError("this worktree is not on a branch")
@@ -1543,14 +1561,15 @@ class MoveOut:
                 notes.append(outcome_note(err, "switching to it"))
         self.ui.close_cover()
         _, current = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)
-        if vacated(current, self.panes):
+        held = occupant(current, self.panes)
+        if not held:
             try:
                 self.agt.call("session", "close", "--window", self.window, "--target", self.source, "--expect-companions", "")
                 notes.append("the source session was closed")
             except TeleportError as err:
                 notes.append(outcome_note(err, "closing the source session"))
         else:
-            notes.append("the source session was left open because something was started in it")
+            notes.append(f"the source session was left open because {held}")
         if node.get("parent"):
             notes.append("it lands after its old group, which holds this Mac's sessions only")
         notes.append(f"on {rec.host} it sits {self.far_where}")
@@ -2055,8 +2074,9 @@ class MoveIn(MoveOut):
         """close_source ends the host session and then removes the host worktree and copy, each only when safe."""
         try:
             # an attached row's own foreground is its ssh client, so vacancy is read where the panes run
-            if not vacated(self.read_origin(), self.origin_panes):
-                return [f"the session on {self.host_name} was left open because something was started in it"]
+            held = occupant(self.read_origin(), self.origin_panes)
+            if held:
+                return [f"the session on {self.host_name} was left open because {held}", f"the worktree on {self.host_name} was kept"]
             self.agt.call("session", "close", "--terminate", "--target", self.source, "--window", self.window)
         except TeleportError as err:
             return [outcome_note(err, f"closing the session on {self.host_name}"), f"the worktree on {self.host_name} was kept"]
@@ -2125,7 +2145,10 @@ class MoveIn(MoveOut):
         if pane_id(node, "left") != self.origin_panes[0] or node.get("foreground") or not node.get("foregroundShell"):
             return "changed"
         transcript = str(Path(claude["transcript_dir"], f"{claude['id']}.jsonl"))
-        baseline = self.host.script("size", transcript)["size"]
+        try:
+            baseline = self.host.script("size", transcript)["size"]
+        except TeleportError:
+            return "refused"
         line = shlex.join(["/bin/sh", "-c", f"cd {shlex.quote(claude['cwd'])} && exec " + shlex.join(
             ["env", *claude["config_env"], claude["launcher"], "--resume", claude["id"], prompt])])
         try:
@@ -2135,9 +2158,12 @@ class MoveIn(MoveOut):
             return "refused" if left_untouched(err) else "unknown"
         deadline = time.monotonic() + CONFIRM_WAIT
         while time.monotonic() < deadline:
-            seen = self.host.script("confirm", claude["config_dir"], claude["id"], self.origin_panes[0], transcript,
-                                    str(baseline), prompt)
-            if seen["running"] and seen["prompted"]:
+            try:
+                seen = self.host.script("confirm", claude["config_dir"], claude["id"], self.origin_panes[0], transcript,
+                                        str(baseline), prompt)
+            except TeleportError:
+                seen = {}
+            if seen.get("running") and seen.get("prompted"):
                 return "resumed"
             time.sleep(2)
         return "unknown"
@@ -2162,8 +2188,6 @@ def teleport(direction: str) -> int:
 
 def run_subcommand(args: list[str]) -> dict:
     name, rest = args[0], args[1:]
-    if name == "snapshot":
-        return worktree_state(rest[0])
     if name == "freeze":
         return freeze(rest[0], check_id(rest[1]), force=True)
     if name == "probe-out":

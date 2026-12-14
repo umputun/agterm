@@ -191,6 +191,22 @@ class TestRoundTrip(Fixture):
         self.assertEqual(1, len(self.leave_far(rec, far, arrival)))
         self.assertEqual("secret\n", (self.host_wt / "debug.log").read_text())
 
+    def test_host_edit_hidden_by_assume_unchanged_keeps_the_host_worktree(self) -> None:
+        rec = self.leave()
+        far, arrival = self.come_back(rec)
+        sh(self.host_wt, "update-index", "--assume-unchanged", "a.txt")
+        (self.host_wt / "a.txt").write_text("host only\n")
+        self.assertEqual(1, len(self.leave_far(rec, far, arrival)))
+        self.assertEqual("host only\n", (self.host_wt / "a.txt").read_text())
+
+    def test_symlinked_host_prefix_is_refused_before_anything_lands(self) -> None:
+        link = self.root / "hostlink"
+        link.symlink_to(self.root / "host")
+        self.host_repo, self.host_wt = link / "repo", link / "wt"
+        with self.assertRaisesRegex(tp.TeleportError, "physical path"):
+            self.leave()
+        self.assertFalse((self.root / "host" / "wt").exists())
+
     def test_confirmed_return_removes_host_copies(self) -> None:
         rec = self.leave()
         far, arrival = self.come_back(rec)
@@ -294,6 +310,12 @@ class TestLookup(unittest.TestCase):
         envs.update(extra or {})
         with mock.patch.object(tp, "process_rows", return_value=(parents, envs)):
             return tp.find_claude("P1", "S1")
+
+    def test_scratch_terminal_keeps_a_vacated_session_open_shown_hidden_or_daemon_only(self) -> None:
+        node = {"surfaces": [{"kind": "left", "paneID": "L"}], "foregroundShell": "zsh"}
+        self.assertEqual("", tp.occupant(node, ("L", "")))
+        self.assertIn("scratch", tp.occupant({**node, "scratchPaneID": "X"}, ("L", "")))
+        self.assertIn("scratch", tp.occupant({**node, "surfaces": [*node["surfaces"], {"kind": "scratch"}]}, ("L", "")))
 
     def test_picks_claude_under_a_shell_and_wrapper_and_skips_its_claude_p_grandchild(self) -> None:
         parents = {100: 1, 101: 100, 102: 101, 103: 102, 104: 103}
