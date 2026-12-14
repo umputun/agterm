@@ -295,7 +295,7 @@ prefix>` lines, parsed, never sourced. `AGTERMCTL` honored per CONTRIBUTING.
 - [x] `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved` if a hosted
       run rewrote it
 - [x] `ruff check --ignore EXE001` on the recipe and `python3 test_teleport_session.py` pass
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ### ➕ Task 5: one-way minimal rewrite
 
