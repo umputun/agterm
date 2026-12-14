@@ -41,7 +41,7 @@ paths:
 - Stage a feature the way Eugene runs it: read his settings, keymap and past sessions first. Clicked files open
   as 95% overlays, an agent's documents as chromeless page companions.
 - Show both a rich sidebar and Eugene's own plain one (`plainSidebar` in `ScreenshotUITests`): no info lines, round
-  status dots, and a sidebar only as wide as its names, about 15% of the window.
+  status dots, and a sidebar barely wider than its names, about 17% of the window.
 - An agent's words in a shot come from a real session, and no caption presents staged content as something that
   happened. An agterm screenshot is never the sample file in a viewer.
 - A home page mockup is the complete page, companions and page sessions included. Illustrations communicate an

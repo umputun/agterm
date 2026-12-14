@@ -808,6 +808,7 @@
       }
       .ovwide h3,
       .ovresult h3,
+      .theme-try h3,
       .look-settings h3 {
         font-size: 31px;
       }
@@ -919,6 +920,15 @@
       }
       .compare-looks strong {
         color: var(--gold);
+      }
+      .theme-try {
+        margin-top: 28px;
+        padding-top: 44px;
+        border-top: 1px solid var(--line);
+      }
+      .theme-try > div > p {
+        max-width: 62ch;
+        margin: 12px 0 24px;
       }
       .look-settings {
         grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
@@ -1204,6 +1214,7 @@
         }
         .ovwide h3,
         .ovresult h3,
+        .theme-try h3,
         .look-settings h3 {
           font-size: 26px;
         }
@@ -3246,6 +3257,58 @@ fi</code></pre>
               </figcaption>
             </figure>
           </div>
+          <div class="theme-try">
+            <div>
+              <h3>Try a theme on your own work</h3>
+              <p>
+                Open <strong>View ▸ Select Theme…</strong> and type part of a name. Every terminal and the sidebar
+                change as you move through the list. Return keeps the theme, Escape goes back to the one you had.
+              </p>
+            </div>
+            <div class="strip">
+              <div role="group" aria-label="Themes">
+                <button aria-pressed="true">Trapped in Amber</button><button aria-pressed="false">Cyberpunk</button
+                ><button aria-pressed="false">Everforest</button>
+              </div>
+              <div aria-live="polite">
+                <figure>
+                  <a href="/assets/screenshot-theme-amber.webp" title="Enlarge"
+                    ><img
+                      src="/assets/screenshot-theme-amber.webp"
+                      width="2374"
+                      height="1392"
+                      loading="lazy"
+                      alt="The theme picker over a split session, with code, git history and the sidebar in amber on near-black."
+                  /></a>
+                  <figcaption>
+                    More than 800 themes are built in. The picker previews each one on the sessions you have open.
+                  </figcaption>
+                </figure>
+                <figure hidden>
+                  <a href="/assets/screenshot-theme-cyberpunk.webp" title="Enlarge"
+                    ><img
+                      src="/assets/screenshot-theme-cyberpunk.webp"
+                      width="2374"
+                      height="1392"
+                      loading="lazy"
+                      alt="The same split session in Cyberpunk: pale text with violet and turquoise on deep purple."
+                  /></a>
+                  <figcaption>Type a few letters and the first match shows at once.</figcaption>
+                </figure>
+                <figure hidden>
+                  <a href="/assets/screenshot-theme-everforest.webp" title="Enlarge"
+                    ><img
+                      src="/assets/screenshot-theme-everforest.webp"
+                      width="2374"
+                      height="1392"
+                      loading="lazy"
+                      alt="The same split session in Everforest Dark Hard: muted greens and sand on dark green-gray."
+                  /></a>
+                  <figcaption>Everforest comes in dark and light, each in three contrasts.</figcaption>
+                </figure>
+              </div>
+            </div>
+          </div>
           <div class="look-settings">
             <div>
               <h3>Choose what stays visible</h3>
@@ -3335,7 +3398,7 @@ fi</code></pre>
             </div>
             <div>
               <dt><a href="/docs#settings">Themes</a></dt>
-              <dd>Preview 512 bundled themes. Return applies one, Escape reverts.</dd>
+              <dd>Preview more than 800 bundled themes. Return applies one, Escape reverts.</dd>
             </div>
             <div>
               <dt><a href="/docs#keymap">Custom commands</a></dt>

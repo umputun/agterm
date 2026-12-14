@@ -35,8 +35,10 @@ final class ScreenshotUITests: ControlAPITestCase {
     }
 
     private var plainSidebar: Bool {
-        ["testDocsCompanion", "testAgentQuestion", "testDiffNote"].contains { name.contains($0) }
+        ["testDocsCompanion", "testAgentQuestion", "testDiffNote", "testThemePicker"].contains { name.contains($0) }
     }
+
+    private let plainSidebarWidth = "200"
 
     private var plainChrome: [String: Any] {
         ["hiddenInterfaceElements": ["dashboard", "quickTerminal", "windowName", "workspaceAddSession"],
@@ -656,7 +658,7 @@ final class ScreenshotUITests: ControlAPITestCase {
     func testAgentQuestion() throws {
         let seeded = try activeSessionID()
         try sizeWindow(heroSize)
-        try ctl("sidebar", "width", "175")
+        try ctl("sidebar", "width", plainSidebarWidth)
         try nameSeededWorkspace(seeded, "agterm")
 
         let prompt = """
@@ -681,7 +683,7 @@ final class ScreenshotUITests: ControlAPITestCase {
     func testDiffNote() throws {
         let seeded = try activeSessionID()
         try sizeWindow(heroSize)
-        try ctl("sidebar", "width", "175")
+        try ctl("sidebar", "width", plainSidebarWidth)
         try nameSeededWorkspace(seeded, "agterm")
 
         let change = try row("app nap", in: "agterm",
@@ -769,7 +771,7 @@ final class ScreenshotUITests: ControlAPITestCase {
     func testDocsCompanion() throws {
         let seeded = try activeSessionID()
         try sizeWindow(heroSize)
-        try ctl("sidebar", "width", "175")
+        try ctl("sidebar", "width", plainSidebarWidth)
         try nameSeededWorkspace(seeded, "agterm")
 
         let work = try row("sidebar drag", in: "agterm", info: "🌿 **drag-companions** ^[● 3](color: \"orange\")", select: true)
@@ -875,6 +877,41 @@ final class ScreenshotUITests: ControlAPITestCase {
         try ctl("session", "select", "--target", agent)
         try readyFrame()
         try capture("look-minimal", size: heroSize)
+    }
+
+    func testThemePicker() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try ctl("sidebar", "width", plainSidebarWidth)
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let file = "agtermCore/Sources/agtermCore/ThemeCatalog.swift"
+        let edit = try row("theme catalog", in: "agterm",
+                           command: "/bin/zsh -lc 'exec bat --theme=ansi --style=numbers --paging=always \(file)'", select: true)
+        try ctl("session", "close", "--target", seeded)
+        try ctl("session", "split", "on", "--target", edit)
+        try ctl("session", "focus", "left", "--target", edit)
+        XCTAssertTrue(poll(until: self.paneText(edit, pane: "right", window: nil) != nil, timeout: 30), "the split shell should start")
+        try ctl("session", "type", "--target", edit, "--pane", "right",
+                "clear; eza -l --git --group-directories-first; git log --graph -12 --decorate-refs=refs/heads/master " +
+                "--format='%C(yellow)%h%C(auto)%d %C(reset)%<(44,trunc)%s'\n")
+        try testsCompanion(of: edit)
+        let release = try stageProject()
+        try ctl("session", "status", "active", "--target", release)
+        XCTAssertTrue(poll(until: (self.paneText(edit, pane: "left", window: nil) ?? "").contains("ThemeCatalog") &&
+                           (self.paneText(edit, pane: "right", window: nil) ?? "").contains("(master)"), timeout: 30),
+                      "the file and the history should draw")
+        try readyFrame()
+
+        let field = try openPalette("Select Theme…", menu: "View")
+        for (query, row, shot) in [("amber", 2, "theme-amber"), ("cyberpunk", 0, "theme-cyberpunk"), ("everforest", 0, "theme-everforest")] {
+            field.typeKey("a", modifierFlags: .command)
+            field.typeText(query)
+            XCTAssertTrue(poll(until: field.value as? String == query, timeout: 5), "the picker should search for \(query)")
+            for _ in 0..<row { field.typeKey(.downArrow, modifierFlags: []) }
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            try capture(shot, size: heroSize)
+        }
     }
 
     func testOverlayKinds() throws {
@@ -1562,12 +1599,11 @@ final class ScreenshotUITests: ControlAPITestCase {
         return id
     }
 
-    /// Opens a palette from the Navigate menu, as the palette tests do, and returns its search field.
     @discardableResult
-    private func openPalette(_ menuTitle: String) throws -> XCUIElement {
-        app.menuBars.menuBarItems["Navigate"].click()
+    private func openPalette(_ menuTitle: String, menu: String = "Navigate") throws -> XCUIElement {
+        app.menuBars.menuBarItems[menu].click()
         let item = app.menuItems[menuTitle]
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "Navigate should offer \(menuTitle)")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "\(menu) should offer \(menuTitle)")
         item.click()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "\(menuTitle) should open its palette")
