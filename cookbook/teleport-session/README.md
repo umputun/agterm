@@ -37,11 +37,21 @@ command "Teleport session here" ctrl+cmd+shift+h /path/to/teleport-session.py he
 
 ## Usage
 
-Press "Teleport session to" in a session where Claude is running. With more than one other host in `remotes.conf` a picker asks where to; this Mac is never offered. A panel says the move is under way and that the session closes once Claude starts on the other side. The new session opens with the old one's name, running `claude --resume`, and the old session closes. ⌘Z reopens it while the close grace lasts.
+Press "Teleport session to" in a session where Claude is running. With more than one other host in `remotes.conf` a picker asks where to; this Mac is never offered. A panel says the move is under way and that the session closes after the copy. The new session opens with the old one's name and panes: Claude resumes on the left, and a split, when the old session had one, starts the same program in Claude's directory. The old session closes; ⌘Z reopens it while the close grace lasts.
 
 Press "Teleport session here" on a session running on a host to bring it to this Mac. An attached session lands right after the row; a session from a remote window lands in the first local window.
 
-Nothing stops until the checks pass: the destination clone exists and has the base commits, the worktree path and branch do not exist there, the conversation is not already there, and `claude` is on the login PATH. A refusal leaves Claude running and says why. A failure after Claude stopped says what failed and gives the `claude --resume` line to start it again.
+Nothing stops until the checks pass: the destination clone exists and has the base commits, the worktree path and branch do not exist there, the conversation is not already there, and `claude` is on the login PATH. A refusal leaves Claude running and says why. A failure after Claude stopped says what failed and where Claude is, and gives the `claude --resume` line when it is safe to start it again.
+
+## How it works
+
+The script runs its own subcommands on the far side with `python3 -c` over ssh, always started from this Mac, and streams the copy through this Mac.
+
+1. It finds Claude by the pane's `AGTERM_PANE_ID` in the process environment and its conversation id in `<config>/sessions/<pid>.json`.
+2. It checks the destination and creates the empty worktree folder there.
+3. It creates the new session, unselected, with both panes waiting for a ready file this attempt writes last.
+4. It stops Claude with SIGTERM, then sends a tar of the worktree's tracked and untracked files, a git bundle of unpushed commits and the conversation. The far side adds the worktree on the same branch, lays the files in, publishes the conversation and writes the ready file.
+5. It selects and renames the new session and closes the old one.
 
 ## Limits
 
