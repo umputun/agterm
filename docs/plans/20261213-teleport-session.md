@@ -482,20 +482,22 @@ both sides need Python 3.9 or later and nothing platform-specific.
 **Files:**
 - Modify: `cookbook/teleport-session/teleport-session.py`, `test_teleport_session.py`
 
-- [ ] probe (needs the second Mac reachable and Claude signed in there; Claude Code asks Eugene before running
-      it, and the trust preflight waits on it) in a throwaway companion against a second Mac: `claude --resume` in a host directory Claude has never
-      seen, never answering a trust prompt; record what decides it and write the trust preflight check from that
-- [ ] Claude lookup, launcher rule, peer rule; refusal of a remote row and a main checkout
-- [ ] host choice from `remote list` minus self, `pick` only for two or more; path mapping; one ssh preflight
+- [x] probe in a throwaway companion: `claude --resume` in a directory Claude has never seen, never answering a
+      trust prompt; record what decides it and write the trust preflight check from that. Ran on this Mac (same
+      Claude version as the second Mac): ssh logins on the second Mac cannot reach its keychain, and the live build
+      refuses a remote companion. Result: an untrusted folder stops on the trust question; trust in a parent folder
+      covers it; trust lives in `~/.claude.json` for the default config dir, `<dir>/.claude.json` otherwise
+- [x] Claude lookup, launcher rule, peer rule; refusal of a remote row and a main checkout
+- [x] host choice from `remote list` minus self, `pick` only for two or more; path mapping; one ssh preflight
       covering every "Preflight" item for the destination; landing preparation
-- [ ] stop, recheck, publish, push, apply, transcript, launch, confirmation and the outcomes
-- [ ] placement: the landing in the source's place (group and Flagged order included) and the best-match
+- [x] stop, recheck, publish, push, apply, transcript, launch, confirmation and the outcomes
+- [x] placement: the landing in the source's place (group and Flagged order included) and the best-match
       placement on the far machine
-- [ ] the "No surprises" rules: blocking progress cover, `--no-select` preparation, selecting the landing,
+- [x] the "No surprises" rules: blocking progress cover, `--no-select` preparation, selecting the landing,
       result panel or `notify` fallback for every outcome
-- [ ] test: the lookup picks Claude under a shell and a wrapper, skips a Bash-tool `claude -p` grandchild, and
+- [x] test: the lookup picks Claude under a shell and a wrapper, skips a Bash-tool `claude -p` grandchild, and
       refuses two unrelated matches (the wrong process means the wrong conversation moves)
-- [ ] `ruff check --ignore EXE001` and `python3 test_teleport_session.py` pass
+- [x] `ruff check --ignore EXE001` and `python3 test_teleport_session.py` pass
 
 ### Task 4: Teleport session here, README and gates
 

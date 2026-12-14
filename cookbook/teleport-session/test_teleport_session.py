@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -45,7 +46,10 @@ class Fixture(unittest.TestCase):
         sh(self.repo, "worktree", "add", "-q", "-b", "feature", str(self.wt))
         self.host_wt = self.root / "host" / "wt"
         self.project = self.root / "local" / "projects" / "p"
-        self.host_project = self.root / "host" / "projects" / "q"
+        self.host_config = self.root / "host" / "config"
+        self.host_config.mkdir(parents=True)
+        (self.host_config / ".claude.json").write_text(json.dumps({"projects": {str(self.root): {"hasTrustDialogAccepted": True}}}))
+        self.host_project = tp.project_dir(self.host_config, str(self.host_wt))
         (self.project / ID).mkdir(parents=True)
         (self.project / f"{ID}.jsonl").write_text('{"type":"user"}\n')
         (self.project / ID / "tool.txt").write_text("output\n")
@@ -57,10 +61,12 @@ class Fixture(unittest.TestCase):
         rec = tp.Record(id=ID, host="host", branch=frozen["branch"], head=frozen["head"], content=frozen["content"],
                         index=frozen["index"], content_commit=frozen["content_commit"], index_commit=frozen["index_commit"],
                         local_repo=str(self.repo), local_worktree=str(self.wt), far_repo=str(self.host_repo),
-                        far_worktree=str(self.host_wt), config_dir="", far_config_dir="", transcript_dir=str(self.project),
+                        far_worktree=str(self.host_wt), config_dir="", transcript_dir=str(self.project),
                         far_transcript_dir=str(self.host_project), transcript_hash=tp.transcript_hash(str(self.project), ID),
-                        launcher="claude")
-        return tp.depart(self.here, self.host, rec)
+                        launcher="claude", far_config_dir=str(self.host_config), far_cwd=str(self.host_wt))
+        self.leg = tp.Leg(published=True)
+        tp.depart(self.here, self.host, rec, self.leg)
+        return rec
 
     def come_back(self, rec):
         far = tp.freeze_far(self.host, rec)
@@ -182,10 +188,10 @@ class TestRoundTrip(Fixture):
 class TestRollback(Fixture):
     def test_retry_after_rollback_going_out_passes_preflight(self) -> None:
         rec = self.leave()
-        self.assertEqual([], tp.undo_depart(self.host, rec))
-        probe = self.host.script("probe-out", str(self.host_repo), str(self.host_wt), "feature", str(self.host_project), ID)
-        self.assertEqual({"repo": True, "path_exists": False, "branch": "", "checked_out": False, "teleport_refs": False,
-                          "transcript": False}, probe)
+        self.assertEqual([], tp.undo_depart(self.host, rec, self.leg))
+        probe = self.host.script("probe-out", str(self.host_repo), str(self.host_wt), "feature", str(self.host_config),
+                                 str(self.host_wt), ID)
+        self.assertEqual([], tp.out_blockers(probe, "host", str(self.host_wt), "feature"))
         self.assertIsNone(tp.read_record(ID))
         self.leave()
 
@@ -218,7 +224,7 @@ class TestRollback(Fixture):
     def test_rollback_going_out_keeps_a_worktree_holding_ignored_files(self) -> None:
         rec = self.leave()
         (self.host_wt / "local.log").write_text("made after landing\n")
-        self.assertEqual([str(self.host_wt)], tp.undo_depart(self.host, rec))
+        self.assertEqual([str(self.host_wt)], tp.undo_depart(self.host, rec, self.leg))
         self.assertEqual("made after landing\n", (self.host_wt / "local.log").read_text())
         self.assertEqual(rec.head, sh(self.host_repo, "rev-parse", "feature"))
 
@@ -254,6 +260,40 @@ class TestRollback(Fixture):
                          self.state(landed))
         self.assertEqual(("staged", "working\n"), (self.staged(landed, "a.txt"), (landed / "a.txt").read_text()))
         self.assertTrue((self.root / "local" / "projects" / "t" / f"{ID}.jsonl").is_file())
+
+
+class TestLookup(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.config = Path(temp.name) / "claude"
+        (self.config / "sessions").mkdir(parents=True)
+        self.env = {"AGTERM_PANE_ID": "P1", "AGTERM_SESSION_ID": "S1", "CLAUDE_CONFIG_DIR": str(self.config)}
+        start = mock.patch.object(tp, "process_start", return_value="")
+        start.start()
+        self.addCleanup(start.stop)
+
+    def lookup(self, parents: dict, registered: list[int], extra: dict | None = None) -> dict:
+        for pid in registered:
+            (self.config / "sessions" / f"{pid}.json").write_text(f'{{"sessionId": "{ID}", "cwd": "/w"}}')
+        envs = {pid: self.env for pid in parents if pid > 1}
+        envs.update(extra or {})
+        with mock.patch.object(tp, "process_rows", return_value=(parents, envs)):
+            return tp.find_claude("P1", "S1")
+
+    def test_picks_claude_under_a_shell_and_wrapper_and_skips_its_claude_p_grandchild(self) -> None:
+        parents = {100: 1, 101: 100, 102: 101, 103: 102, 104: 103}
+        found = self.lookup(parents, registered=[102, 104])
+        self.assertEqual((102, ID, str(self.config)), (found["pid"], found["id"], found["config_dir"]))
+
+    def test_two_unrelated_claudes_in_one_pane_are_refused(self) -> None:
+        with self.assertRaises(tp.TeleportError):
+            self.lookup({100: 1, 102: 100, 200: 1}, registered=[102, 200])
+
+    def test_a_claude_of_another_pane_is_not_a_candidate(self) -> None:
+        other = {**self.env, "AGTERM_PANE_ID": "P2"}
+        found = self.lookup({100: 1, 102: 100, 200: 1}, registered=[102, 200], extra={200: other})
+        self.assertEqual(102, found["pid"])
 
 
 if __name__ == "__main__":
