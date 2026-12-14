@@ -53,7 +53,7 @@ final class CatalogFeed {
         let current = generation
         link = transport.open(argv, onLine: { [weak self] line in self?.receive(line, current) },
                               onClose: { [weak self] _ in self?.ended(current) })
-        send(.hello(CatalogHello(version: CatalogCodec.version, window: window?.uuidString, activity: true)))
+        send(.hello(CatalogHello(version: CatalogCodec.version, pageRows: true, window: window?.uuidString, activity: true)))
         listen(current)
     }
 

@@ -43,6 +43,7 @@ final class HostSessions {
     private(set) var kind: Host.Kind?
     /// pane is the session shown on the phone, one at a time: a connection has one attach and one presentation slot.
     private(set) var pane: PaneSession?
+    private(set) var page: PageSession?
     /// notice says why the last session opened from the list did not open.
     var notice: String?
     /// foldedWindows are the collapsed window blocks of a Mac with more than one window.
@@ -167,6 +168,42 @@ final class HostSessions {
     func connected() {
         load()
         pane?.connected()
+        page?.connected()
+    }
+
+    enum Opened {
+        case pane(PaneSession)
+        case page(PageSession)
+    }
+
+    func open(_ id: UUID, window: UUID?, pane showing: UUID? = nil) -> Opened? {
+        if let snapshot = catalogs.first(where: { $0.window == window })?.snapshot,
+           let session = Self.session(id, in: snapshot), session.fields.page != nil {
+            return openPage(session, window: window).map(Opened.page)
+        }
+        return openPane(id, window: window, pane: showing).map(Opened.pane)
+    }
+
+    private func openPage(_ session: CatalogSession, window: UUID?) -> PageSession? {
+        notice = nil
+        if let page, page.sessionID == session.id, page.phase != .closed, page.phase != .gone { return page }
+        guard let host = store.hosts.first(where: { $0.id == hostID }), session.fields.lifecycle == .live else { return nil }
+        page?.close()
+        let next = PageSession(session: session, window: window, host: .init(name: host.name, address: host.address),
+                               environment: .init(run: { [link] in await link.run($0) }, pageHost: pageHost, sleep: sleep))
+        page = next
+        next.open()
+        return next
+    }
+
+    func closePage(_ shown: PageSession) {
+        shown.close()
+        if page === shown { page = nil }
+    }
+
+    private var pageHost: PageHost {
+        PageHost(channel: { [link] in link.pageLink($0) }, forward: { [link] in link.pageForward($0, onRefused: $1) },
+                 upgradeKey: { [link] in await link.upgradeKey() })
     }
 
     /// openPane shows `id` from the catalog of `window`, on `pane` when given, after the pane shown before it has left.
@@ -190,8 +227,7 @@ final class HostSessions {
             presence.show(pane, acknowledged: acknowledged)
         }
         environment.presenceCleared = { await presence.cleared() }
-        environment.pageHost = PageHost(channel: { [link] in link.pageLink($0) }, forward: { [link] in link.pageForward($0, onRefused: $1) },
-                                        upgradeKey: { [link] in await link.upgradeKey() })
+        environment.pageHost = pageHost
         let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: environment, showing: showing)
         let previous = pane
@@ -421,6 +457,7 @@ final class HostSessions {
     /// snapshot the waiting lookups and the folds.
     private func updated(_ window: UUID?, _ snapshot: CatalogSnapshot, whole: Bool) {
         if let pane, pane.window == window, let session = Self.session(pane.sessionID, in: snapshot) { pane.catalog(session) }
+        if let page, page.window == window { page.catalog(Self.session(page.sessionID, in: snapshot)) }
         settle(window, snapshot, whole: whole)
         guard whole else { return }
         for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.answer.fire(Self.lookup(waiter.session, in: snapshot)) }
@@ -442,6 +479,7 @@ final class HostSessions {
         for window in windows {
             for waiter in waiters.removeValue(forKey: window) ?? [] { waiter.answer.fire(.missing) }
             alerted[window] = nil
+            if page?.window == window { page?.catalog(nil) }
         }
     }
 

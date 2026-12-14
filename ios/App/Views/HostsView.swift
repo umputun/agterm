@@ -12,6 +12,7 @@ struct HostsView: View {
         case host(Host.ID)
         case mismatch(Host.ID)
         case pane(Host.ID, PaneSession)
+        case page(Host.ID, PageSession)
     }
 
     var body: some View {
@@ -42,8 +43,11 @@ struct HostsView: View {
             }
             .navigationDestination(for: Route.self) { destination($0) }
             .onChange(of: path) { _, path in
-                guard case .pane(let host, let pane)? = path.last else { return model.showing = nil }
-                model.showing = (host, pane.sessionID)
+                model.showing = switch path.last {
+                case .pane(let host, let pane): (host, pane.sessionID)
+                case .page(let host, let page): (host, page.sessionID)
+                default: nil
+                }
             }
             .onChange(of: model.opening, initial: true) { _, id in
                 guard let id else { return }
@@ -74,13 +78,19 @@ struct HostsView: View {
             }
         case .pane(let id, let pane):
             if let sessions = model.sessions[id] { PaneView(pane: pane, sessions: sessions) }
+        case .page(let id, let page):
+            if let sessions = model.sessions[id] { PageView(page: page, sessions: sessions) }
         }
     }
 
-    /// show pushes a pane over its host's list, only while that list is the screen under it.
-    private func show(_ pane: PaneSession, on id: Host.ID) {
+    /// show pushes a session's screen over its host's list, only while that list is the screen under it.
+    private func show(_ opened: HostSessions.Opened, on id: Host.ID) {
         guard path.first == .host(id) else { return }
-        let next: [Route] = [.host(id), .pane(id, pane)]
+        let screen: Route = switch opened {
+        case .pane(let pane): .pane(id, pane)
+        case .page(let page): .page(id, page)
+        }
+        let next: [Route] = [.host(id), screen]
         if path != next { path = next }
     }
 

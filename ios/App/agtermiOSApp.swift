@@ -14,7 +14,10 @@ struct AgtermiOSApp: App {
                 .preferredColorScheme(.dark)
                 .onAppear { delegate.attach(model) }
         }
-        .onChange(of: phase, initial: true) { _, phase in model.scene(phase) }
+        .onChange(of: phase, initial: true) { _, phase in
+            if phase == .active { SystemAppearance.shared.refresh() }
+            model.scene(phase)
+        }
     }
 }
 

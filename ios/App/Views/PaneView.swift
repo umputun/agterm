@@ -16,13 +16,7 @@ struct PaneView: View {
         VStack(spacing: 0) {
             if pane.panes.count > 1 { switcher }
             if pane.phase == .reconnecting {
-                Label("Reconnecting… input paused.", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.callout)
-                    .frame(maxWidth: .infinity)
-                    .padding(6)
-                    .background(Color.orange)
-                    .foregroundStyle(.black)
-                    .accessibilityIdentifier("pane-reconnecting")
+                ReconnectingBanner(text: "Reconnecting… input paused.").accessibilityIdentifier("pane-reconnecting")
             }
             ZStack {
                 // the terminal keeps its size under a page, so hiding or showing one never resizes the pty
@@ -180,10 +174,24 @@ struct PaneView: View {
     }
 }
 
+struct ReconnectingBanner: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "arrow.triangle.2.circlepath")
+            .font(.callout)
+            .frame(maxWidth: .infinity)
+            .padding(6)
+            .background(Color.orange, ignoresSafeAreaEdges: [])
+            .foregroundStyle(.black)
+    }
+}
+
 /// PaneCard says why the pane is not live, with Close and the one action that can change it.
-private struct PaneCard: View {
+struct PaneCard: View {
     let title: String
     var action: String?
+    var dismissal = "Close"
     let close: () -> Void
     var run: () -> Void = {}
 
@@ -191,7 +199,7 @@ private struct PaneCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline)
             HStack {
-                Button("Close", action: close)
+                Button(dismissal, action: close)
                 Spacer()
                 if let action { Button(action, action: run).bold() }
             }

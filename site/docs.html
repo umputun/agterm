@@ -1016,6 +1016,16 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>With <code>--persistent</code>, a web page keeps cookies and logins in a store on the phone. <code>agtermctl browser clear</code> on a Mac empties only that Mac's store.</li>
 <li>Pages need a current agterm on the host. With an older one a page stays on the Mac as before, and agterm-server holds it until an attached Mac can show it. Update every host the phone pairs with: once the phone updates its key line for forwarding, an older agterm there no longer lists that phone and cannot remove it.</li>
 </ul>
+<h3 id="phone-page-sessions">Page sessions on the phone</h3>
+<p>A page session or page companion is in the phone's list with the Mac sidebar's page icon. Tap it to open its page full screen. The phone shows a view of its own: scrolling, following links and reloading there change nothing on the host.</p>
+<ul>
+<li>Back returns to the list and leaves the session open on the host.</li>
+<li>The page follows the iPhone's light or dark setting, also in the <code>--agterm-*</code> colors, while the rest of the app stays dark. A change of the setting shows when you come back to the app or close Control Center; on a web page the <code>--agterm-*</code> colors change at its next load. A page opened with <code>--background-color</code> keeps that background and takes the look that reads on it.</li>
+<li>The bar names the session for a file and the current site for a web page.</li>
+<li>The page stays on screen while the phone reconnects, so switching to another app and back keeps your place in it.</li>
+<li>When the session closes on the host, the phone says it ended. A page button that sends <a href="#page-bridge"><code>session.overlay.close</code></a> closes the session on the host; a page's own <code>window.close()</code> only returns the phone to the list.</li>
+<li>A page session on the host's <code>localhost</code> opens only on the host.</li>
+</ul>
 <h3 id="phone-claude">Claude's questions on the phone</h3>
 <p>A question Claude Code's main agent asks with its question tool waits on the phone's list while nobody is at a Mac: the row shows the question under <strong>NEEDS YOU</strong>, and tapping it opens a card. It needs a paired phone and the <a href="#status-hooks">agent hooks</a> installed on the host. A subagent's question, or one too large for the cards to carry whole, stays in Claude.</p>
 <ul>

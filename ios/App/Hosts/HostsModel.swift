@@ -14,7 +14,7 @@ final class HostsModel {
     private(set) var sessions: [Host.ID: HostSessions] = [:]
     /// opening is the host a tapped alert opens; the host list shows it and clears it.
     var opening: Host.ID?
-    /// showing is the session whose terminal is on screen, kept by the host list.
+    /// showing is the session on screen, its terminal or its page, kept by the host list.
     @ObservationIgnored var showing: (host: Host.ID, session: UUID)?
 
     @ObservationIgnored private var keySource: DeviceKeySource?
@@ -65,7 +65,7 @@ final class HostsModel {
         sync()
     }
 
-    /// banners tells whether an alert arriving while the app is open shows: not for the terminal already on screen.
+    /// banners tells whether an alert arriving while the app is open shows: not for the session already on screen.
     func banners(_ alert: PushAlert) -> Bool {
         showing?.host != alert.host || showing?.session != alert.session
     }
