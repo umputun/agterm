@@ -48,6 +48,7 @@ extension AppActions {
             hasRemotes: !configuredRemotes.isEmpty,
             terminalZoomActive: terminalZoomActive,
             dashboardOpen: frontmostDashboard?.isOpen == true,
+            hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,

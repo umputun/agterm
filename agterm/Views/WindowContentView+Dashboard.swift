@@ -119,7 +119,7 @@ extension WindowContentView {
     /// Title-bar opener for the view-only grid — the frontmost window's most-recently-used sessions,
     /// auto-sized (the `AppActions.toggleDashboard` / ⌘⇧G / Navigate ▸ Dashboard path). A single glyph,
     /// never a 2-state toggle: an open dashboard swaps the whole titlebar for `dashboardTitlebar`, so this
-    /// renders only while closed. Disabled with no sessions; non-private so `titlebarRow` can place it.
+    /// renders only while closed. Non-private so `titlebarRow` can place it.
     var dashboardButton: some View {
         Button {
             actions.toggleDashboard()
@@ -127,7 +127,7 @@ extension WindowContentView {
             Label("Dashboard", systemImage: InterfaceElement.dashboard.symbolName!)
         }
         .toolTip(helpHint("Dashboard", .dashboard), isShown: titlebarTipsShown)
-        .disabled(store.activeSession == nil)
+        .disabled(pick.modalPending || store.recentSessions(limit: 1).isEmpty)
         .accessibilityIdentifier("dashboard-toggle-button")
     }
 
