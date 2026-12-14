@@ -102,13 +102,14 @@ extension AppDelegate {
         let dashboardHasContent = !(store?.recentSessions(limit: 1).isEmpty ?? true)
         addDockMenuItem(
             "Dashboard",
-            enabled: dashboard != nil && terminalZoom?.target == nil
+            enabled: dashboard != nil && terminalZoom?.target == nil && actions?.pickActive(for: windowID) == false
                 && (dashboard?.isOpen == true || dashboardHasContent),
             to: menu
         ) { [weak self, weak store] in
             guard let self, let store, let windowID,
                   let dashboard = DashboardControllerRegistry.shared.controller(for: windowID),
                   TerminalZoomRegistry.shared.controller(for: windowID)?.target == nil,
+                  actions?.pickActive(for: windowID) == false,
                   dashboard.isOpen == dashboardWasOpen,
                   dashboard.isOpen || !store.recentSessions(limit: 1).isEmpty,
                   activate(windowID: windowID, store: store)

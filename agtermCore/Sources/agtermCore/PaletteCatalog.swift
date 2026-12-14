@@ -49,6 +49,7 @@ public struct PaletteContext: Sendable, Equatable {
     public let terminalZoomActive: Bool
     public let dashboardOpen: Bool
     /// hasDashboardContent says the MRU grid has a recent terminal session in scope to open over.
+    /// defaults to true to keep Dashboard enabled for callers without recency information.
     public let hasDashboardContent: Bool
     /// pickerActive covers either a control picker or an ask dialog in the window.
     public let pickerActive: Bool
