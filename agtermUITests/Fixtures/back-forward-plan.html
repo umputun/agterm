@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session back/forward navigation</title>
+<style>
+:root { color-scheme: light dark; }
+.doc {
+  --fg: var(--agterm-foreground, CanvasText);
+  --bg: color-mix(in srgb, var(--agterm-background, Canvas) 80%, black);
+  --ok: var(--agterm-color-2, #2e9e5b);
+  --bad: var(--agterm-color-1, #d0463c);
+  --warn: var(--agterm-color-3, #c8961e);
+  --accent: var(--agterm-color-4, #3b7dd8);
+  --alt: var(--agterm-color-5, #9a5cc6);
+  --info: var(--agterm-color-6, #2a9fb0);
+  --muted: color-mix(in srgb, var(--fg) 62%, transparent);
+  --panel: color-mix(in srgb, var(--fg) 5%, transparent);
+  --line: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: color-mix(in srgb, var(--agterm-background, Canvas) 80%, black); color: var(--agterm-foreground, CanvasText);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+.doc { max-width: 1080px; margin: 0 auto; padding: 28px 32px 56px; }
+code, pre { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 13px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.top { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 22px; }
+.kind { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 6px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 13px; }
+.meta b { color: var(--fg); font-weight: 600; }
+html { scroll-behavior: smooth; }
+nav.toc { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center;
+  margin: 16px -32px 0; padding: 8px 32px; font-size: 13px; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--agterm-background, Canvas) 80%, black); }
+nav.toc a { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); }
+nav.toc a:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+nav.toc a.top { margin-left: auto; color: var(--muted); }
+[id] { scroll-margin-top: 52px; }
+:target { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+h2 { font-size: 18px; margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+p { margin: 8px 0; }
+ul { margin: 6px 0; padding-left: 22px; }
+li { margin: 3px 0; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid currentColor; background: color-mix(in srgb, currentColor 12%, transparent); }
+.pill.ok { color: var(--ok); }
+.pill.muted { color: var(--muted); }
+.tldr { border-left: 4px solid var(--accent); background: var(--panel); padding: 12px 16px; border-radius: 6px;
+  font-size: 16px; }
+.tldr > :first-child { margin-top: 0; }
+.tldr > :last-child { margin-bottom: 0; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+  overflow-x: auto; line-height: 1.45; }
+:not(pre) > code { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.muted { color: var(--muted); }
+footer { margin-top: 36px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+pre .k { color: var(--alt); }
+</style>
+</head>
+<body>
+<main class="doc" id="top">
+<header class="top">
+  <div class="kind">Plan</div>
+  <h1>Session back/forward navigation</h1>
+  <div class="meta"><span><b>Window state</b> <code>AppStore</code></span><span><b>Control</b> <code>session go --to back|forward</code></span><span><b>Server</b> no change</span><span><b>Tasks</b> 4</span></div>
+</header>
+
+<div class="tldr"><p><code>⌘[</code> steps back to the session you came from, <code>⌘]</code> returns, and repeated Back walks the path in order. Ctrl-Tab cannot do this: it reorders on every visit and has no Forward. History is per window, in memory, capped at 50 entries.</p></div>
+
+<nav class="toc"><a href="#records">What records a step</a><a href="#model">History model</a><a href="#control">Control API</a><a href="#tasks">Tasks</a><a href="#tests">Tests</a><a class="top" href="#top">top</a></nav>
+
+<h2 id="records">What records a step</h2>
+<p>The initiating action decides, not the store method. Recording in <code>selectSession</code> is opt-out, and control callers pass <code>recordsHistory: false</code>.</p>
+<table>
+  <tr><th>Action</th><th>Records</th><th>Why</th></tr>
+  <tr><td>Sidebar click, New Session, Duplicate, New Companion</td><td><span class="pill ok">yes</span></td><td>The user moved. The move records the session left and the session reached.</td></tr>
+  <tr><td>Reopen from Recent Closed, undo of a close</td><td><span class="pill ok">yes</span></td><td>Same as any user move, whether the session is rebuilt or still live.</td></tr>
+  <tr><td><code>session.select</code>, <code>session.go</code>, <code>workspace.select</code></td><td><span class="pill muted">no</span></td><td>The socket cannot tell the user from an agent, so a hand-typed command counts as automatic.</td></tr>
+  <tr><td>Auto-follow, remote presentation follow</td><td><span class="pill muted">no</span></td><td>Something else moved the selection. Back still returns to what was on screen before your next click.</td></tr>
+  <tr><td>Reselection after a close or a filter change</td><td><span class="pill muted">no</span></td><td>agterm repaired the selection; nobody navigated.</td></tr>
+</table>
+
+<h2 id="model">History model</h2>
+<p><code>NavigationHistory.swift</code> in <code>agtermCore</code>, a value type the store owns. A recorded move after Back drops the forward entries.</p>
+<pre><span class="k">public mutating func</span> record(to: UUID, from: UUID?) {
+    <span class="k">guard let</span> from, from != to <span class="k">else</span> { <span class="k">return</span> }
+    entries.removeSubrange((index + 1)...)
+    <span class="k">if</span> entries.last != from { entries.append(from) }
+    entries.append(to)
+    <span class="k">if</span> entries.count &gt; Self.limit { entries.removeFirst(entries.count - Self.limit) }
+    index = entries.count - 1
+}</pre>
+<ul>
+  <li><b>Closed sessions</b> are pruned at once, including at the start of an undoable close. An undo gets a fresh entry.</li>
+  <li><b>Hidden sessions</b> outside <code>navigableSessions</code> are skipped but kept, so they come back when the flagged or focused view widens.</li>
+  <li><b>Closing the current entry</b> leaves the cursor between the same survivors: after A, B, C and Back twice, a script selects X and A closes. Back is unavailable and Forward goes to B.</li>
+</ul>
+
+<h2 id="control">Control API</h2>
+<p><code>session.go</code> takes two new values instead of gaining a command, so the Linux fork needs no new <code>ControlActions</code> requirement. With no reachable target it answers <code>ok: false</code>.</p>
+<pre>agtermctl session go --to back
+agtermctl tree --json | jq '.result.tree | {canGoBack, canGoForward}'</pre>
+
+<h2 id="tasks">Tasks</h2>
+<table>
+  <tr><th>Task</th><th>Files</th></tr>
+  <tr><td>1. History model and store navigation</td><td><code>NavigationHistory.swift</code>, <code>AppStore+NavigationHistory.swift</code>, <code>AppStore.swift</code></td></tr>
+  <tr><td>2. Control API and CLI</td><td><code>ControlDispatcher.swift</code>, <code>ControlProjection.swift</code>, <code>SessionCommands.swift</code></td></tr>
+  <tr><td>3. Keys, menu, palette, title-bar buttons</td><td><code>BuiltinAction.swift</code>, <code>PaletteCatalog.swift</code>, <code>WindowContentView+Titlebar.swift</code></td></tr>
+  <tr><td>4. Docs, acceptance and gates</td><td><code>site/docs.html</code>, <code>site/commands.html</code>, <code>reference.md</code></td></tr>
+</table>
+
+<h2 id="tests">Tests</h2>
+<ul>
+  <li>Restore A, click B, then Back lands on A. There is no seeding.</li>
+  <li>Click B, then A. A script selects X. Click C: Back lands on X, then on A.</li>
+  <li>A, B, C, Back, then New Session D drops C.</li>
+  <li>With the flagged view on, Back skips an unflagged session without leaving the view.</li>
+</ul>
+
+<footer>docs/plans/completed/20261207-session-back-forward.md</footer>
+</main>
+</body>
+</html>

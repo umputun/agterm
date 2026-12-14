@@ -35,7 +35,7 @@ final class ScreenshotUITests: ControlAPITestCase {
     }
 
     private var plainSidebar: Bool {
-        ["testDocsCompanion", "testAgentQuestion", "testDiffNote", "testThemePicker"].contains { name.contains($0) }
+        ["testPlanCompanion", "testAgentQuestion", "testDiffNote", "testThemePicker"].contains { name.contains($0) }
     }
 
     private let plainSidebarWidth = "200"
@@ -768,32 +768,28 @@ final class ScreenshotUITests: ControlAPITestCase {
         return review
     }
 
-    func testDocsCompanion() throws {
+    func testPlanCompanion() throws {
         let seeded = try activeSessionID()
+        try ctl("window", "move", "active", "--x", "40", "--y", "40")
         try sizeWindow(heroSize)
         try ctl("sidebar", "width", plainSidebarWidth)
+        try ctl("theme", "set", "Mesa Blue")
         try nameSeededWorkspace(seeded, "agterm")
 
-        let work = try row("sidebar drag", in: "agterm", info: "🌿 **drag-companions** ^[● 3](color: \"orange\")", select: true)
+        let work = try row("session history", in: "agterm", info: "🌿 **back-forward** ^[● 3](color: \"orange\")", select: true)
         try ctl("session", "status", "active", "--target", work)
         try ctl("session", "close", "--target", seeded)
         try testsCompanion(of: work)
-        let server = try row("docs server", parent: work,
-                             command: "/usr/bin/python3 -m http.server 8766 --bind 127.0.0.1 --directory \(checkoutRoot)/site",
-                             info: "🌐 ^[localhost:8766](color: \"blue\")")
         try stageProject()
-        XCTAssertTrue(poll(until: (self.paneText(server, pane: "left", window: nil) ?? "").contains("Serving HTTP"), timeout: 30),
-                      "the docs server should listen")
-        try ctl("session", "overlay", "open", "--url", "http://127.0.0.1:8766/docs.html#companions", "--companion",
-                "--chromeless", "--target", work)
+        try ctl("session", "overlay", "open", "--html", "\(checkoutRoot)/agtermUITests/Fixtures/back-forward-plan.html",
+                "--companion", "--chromeless", "--target", work)
         let page = try XCTUnwrap(poll(until: self.companionPage(of: work) != nil, timeout: 30) ? companionPage(of: work) : nil,
-                                 "the guide should join the session as a page companion")
-        try ctl("session", "rename", "agterm guide", "--target", page)
+                                 "the plan should join the session as a page companion")
+        try ctl("session", "rename", "navigation plan", "--target", page)
         try ctl("session", "select", "--target", page)
-        XCTAssertTrue(poll(until: self.pageShows(page, "A companion keeps a related shell or program next to a session"), timeout: 30),
-                      "the guide should render its companions section")
+        XCTAssertTrue(poll(until: self.pageShows(page, "What records a step"), timeout: 30), "the plan should render")
         try readyFrame()
-        try capture("docs-companion", size: heroSize)
+        try capture("plan-companion", size: heroSize)
     }
 
     func testFileViewers() throws {
