@@ -1719,7 +1719,7 @@
 
       <div class="way">
         <nav class="rail" aria-label="Sections">
-          <a href="#companions">Companions</a><a href="#features">Sidebar</a><a href="#attention">Attention</a
+          <a href="#features">Sidebar</a><a href="#companions">Companions</a><a href="#attention">Attention</a
           ><a href="#decisions">Decisions</a><a href="#pair">Agent pairs</a><a href="#review">Review</a
           ><a href="#overlays">Overlays</a><a href="#viewers">Viewers</a><a href="#scripting">Scripts</a
           ><a href="#hosts">Remote</a><a href="#sessions">Terminal</a><a href="#looks">Appearance</a
@@ -1727,8 +1727,8 @@
         </nav>
         <select aria-label="Jump to section">
           <option value="top">Explore agterm</option>
-          <option value="companions">Companions</option>
           <option value="features">Sidebar</option>
+          <option value="companions">Companions</option>
           <option value="attention">Attention</option>
           <option value="decisions">Decisions</option>
           <option value="pair">Agents</option>
@@ -1744,72 +1744,6 @@
           <option value="install">Install</option></select
         ><a href="/docs#status">Agent status guide</a>
       </div>
-      <section class="rail space" id="companions">
-        <div class="opener">
-          <h2>Keep the docs with the work.</h2>
-          <p>
-            A <strong>companion</strong> is a session pinned under another session in the sidebar. Keep an agent’s
-            tests, dev server and documentation together. Each companion has its own status.
-          </p>
-        </div>
-        <figure>
-          <a href="/assets/screenshot-docs-companion.webp" title="Enlarge"
-            ><img
-              src="/assets/screenshot-docs-companion.webp"
-              width="2374"
-              height="1392"
-              alt="The agterm guide open to Companions. The sidebar lists core tests, docs server and agterm guide under sidebar drag."
-          /></a>
-          <figcaption>
-            The guide sits under “sidebar drag” alongside its docs server and the completed core tests.
-          </figcaption>
-        </figure>
-        <div class="decision-copy">
-          <div>
-            <h3>Group sessions by task</h3>
-            <p>
-              Drag a log or a second agent onto a session to make it a companion. Drag it back out to make it
-              independent. <strong>Duplicate as Companion</strong> copies a split layout and starts another copy of each
-              pane’s program.
-            </p>
-            <p>
-              Fold the parent to hide its companions. A small marker still shows when one has a status. Move the parent
-              and the group follows. Close it and the group closes too. <strong>Reopen Closed Item</strong> brings them
-              all back.
-            </p>
-          </div>
-          <div>
-            <h3>Give a page its own session</h3>
-            <p>
-              A <strong>page session</strong> shows an HTML file or URL in place of a shell. Pin the guide under the
-              session that needs it as a <strong>page companion</strong>. Or give a dashboard a top-level session and
-              pin its server underneath.
-            </p>
-            <p>
-              On this Mac, <a href="/docs#restore-pages">page sessions return after relaunch</a> with their companions.
-              Markdown files open in an overlay.
-            </p>
-          </div>
-        </div>
-        <div class="example">
-          <div>
-            <h3>Pin the agterm guide</h3>
-            <p>
-              With the repository’s <code>site</code> folder served on localhost port 8766, pin the guide under the
-              selected session. Replace <code>--companion</code> with <code>--page</code> to open it on its own.
-            </p>
-            <a href="/docs#companions">Working with companions</a>
-          </div>
-          <div class="snippet multiline">
-            <pre><code>agtermctl session overlay open \
-  --url "http://127.0.0.1:8766/docs.html#companions" \
-  --companion --chromeless --js</code></pre>
-            <button class="copy" aria-label="Copy command">
-              <svg><use href="#copy-icon" /></svg><span></span>
-            </button>
-          </div>
-        </div>
-      </section>
       <section class="wash">
         <div class="rail space" id="features">
           <div class="opener">
@@ -1935,6 +1869,73 @@
                 <figcaption>Repository history beside branch, review and test details in the sidebar.</figcaption>
               </figure>
             </div>
+          </div>
+        </div>
+      </section>
+      <section class="rail space" id="companions">
+        <div class="opener">
+          <h2>Keep the docs with the work.</h2>
+          <p>
+            A <strong>companion</strong> is a session pinned under another session in the sidebar. Keep an agent’s
+            tests, dev server and documentation together. Each companion has its own status.
+          </p>
+        </div>
+        <figure>
+          <a href="/assets/screenshot-docs-companion.webp" title="Enlarge"
+            ><img
+              src="/assets/screenshot-docs-companion.webp"
+              width="2374"
+              height="1392"
+              loading="lazy"
+              alt="The agterm guide open to Companions. The sidebar lists core tests, docs server and agterm guide under sidebar drag."
+          /></a>
+          <figcaption>
+            The guide sits under “sidebar drag” alongside its docs server and the completed core tests.
+          </figcaption>
+        </figure>
+        <div class="decision-copy">
+          <div>
+            <h3>Group sessions by task</h3>
+            <p>
+              Drag a log or a second agent onto a session to make it a companion. Drag it back out to make it
+              independent. <strong>Duplicate as Companion</strong> copies a split layout and starts another copy of each
+              pane’s program.
+            </p>
+            <p>
+              Fold the parent to hide its companions. A small marker still shows when one has a status. Move the parent
+              and the group follows. Close it and the group closes too. <strong>Reopen Closed Item</strong> brings them
+              all back.
+            </p>
+          </div>
+          <div>
+            <h3>Give a page its own session</h3>
+            <p>
+              A <strong>page session</strong> shows an HTML file or URL in place of a shell. Pin the guide under the
+              session that needs it as a <strong>page companion</strong>. Or give a dashboard a top-level session and
+              pin its server underneath.
+            </p>
+            <p>
+              On this Mac, <a href="/docs#restore-pages">page sessions return after relaunch</a> with their companions.
+              Markdown files open in an overlay.
+            </p>
+          </div>
+        </div>
+        <div class="example">
+          <div>
+            <h3>Pin the agterm guide</h3>
+            <p>
+              With the repository’s <code>site</code> folder served on localhost port 8766, pin the guide under the
+              selected session. Replace <code>--companion</code> with <code>--page</code> to open it on its own.
+            </p>
+            <a href="/docs#companions">Working with companions</a>
+          </div>
+          <div class="snippet multiline">
+            <pre><code>agtermctl session overlay open \
+  --url "http://127.0.0.1:8766/docs.html#companions" \
+  --companion --chromeless --js</code></pre>
+            <button class="copy" aria-label="Copy command">
+              <svg><use href="#copy-icon" /></svg><span></span>
+            </button>
           </div>
         </div>
       </section>
