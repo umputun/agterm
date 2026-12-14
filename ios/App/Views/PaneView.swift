@@ -182,7 +182,7 @@ struct ReconnectingBanner: View {
             .font(.callout)
             .frame(maxWidth: .infinity)
             .padding(6)
-            .background(Color.orange)
+            .background(Color.orange, ignoresSafeAreaEdges: [])
             .foregroundStyle(.black)
     }
 }
