@@ -53,11 +53,14 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
     }
 
-    func testTopLevelSessionsDroppedOnAnotherTopLevelRowBecomeItsCompanionsAndAMixedSelectionIsRefused() throws {
+    func testSessionsDragNestAndUnnestInBatchesAndAMixedSelectionIsRefused() throws {
         let group = try seed()
         let resident = try group.store.addCompanion(to: group.after.id, options: CompanionOptions(name: "resident")).get()
         let other = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "other"))
         let extra = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "extra"))
+        let host = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "host"))
+        let guest = try group.store.addCompanion(to: host.id, options: CompanionOptions(name: "guest")).get()
+        let dest = try XCTUnwrap(group.store.addSession(toWorkspace: group.work.id, cwd: "/tmp", name: "dest"))
         buildSidebar(for: group.store)
         let before = group.store.workspaces.first { $0.id == group.work.id }?.sessions.map(\.id)
 
@@ -75,6 +78,12 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
 
         XCTAssertTrue(try drop([other.id, extra.id], onRow: group.after.id))
         XCTAssertEqual([other.parentID, extra.parentID], [group.after.id, group.after.id])
+
+        XCTAssertTrue(try drop([resident.id, guest.id], onRow: dest.id))
+        XCTAssertEqual([resident.parentID, guest.parentID], [dest.id, dest.id])
+
+        XCTAssertTrue(try drop([resident.id, guest.id], onto: group.work.id, childIndex: 0))
+        XCTAssertEqual([resident.parentID, guest.parentID], [nil, nil])
     }
 
     private func drop(_ ids: [UUID], onRow target: UUID) throws -> Bool {

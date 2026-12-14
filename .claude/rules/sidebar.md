@@ -326,10 +326,14 @@ paths:
 - In the ordinary tree one dragged companion moves under another top-level session (`SidebarDrop.companionReparent`):
   a drop on that row puts it first in the group, a gap in another group at that gap, a drop on another group's
   companion right after it, and each asks `canMoveCompanion`. Within its own group it reorders among its siblings. Dropped on a workspace row or
-  in a gap among top-level rows, the root's included, it becomes top-level there (`resolveCompanionPromotion`, asking `canPromoteCompanion`).
-  Several companions keep the sibling-only rule and ask `canMoveSessions`. A drag holding a top-level session nests only on the center of
-  another top-level row: every dragged row must be top-level, and they land first in its group in sidebar order with their own
-  companions (`AppActions.moveCompanions`: slots from `nestSlots` locally and on attached rows, while a server window sends the
+  in a gap among top-level rows, the root's included, it becomes top-level there (`resolveCompanionPromotion`, asking `canPromoteCompanion`),
+  and so do several companions, in sidebar order: each lands before the top-level row at that slot (`promotionAnchor`), while a
+  server window sends the original slot's placement, in reverse when it is an after-anchor.
+  Several companions dropped in a gap within a group or on a companion keep the sibling-only rule and ask `canMoveSessions`;
+  on the center of a top-level row they nest.
+  A drag holding a top-level session nests only on such a center. Either way every dragged row is top-level or every one a companion,
+  and they land first in its group in sidebar order, a top-level one with its own companions
+  (`AppActions.moveCompanions`: slots from `nestSlots` locally and on attached rows, while a server window sends the
   rows in reverse at one mapped index); a refused nest refuses the drop rather than reordering. No flagged drag changes a parent: the flagged tree keeps
   siblings, and the flat and plain lists reorder `flaggedOrder` (`moveFlagged`). Move Under is the reparenting path there.
 - `syncSelection` reveals on a change of the selected row's parent as well as of the selection

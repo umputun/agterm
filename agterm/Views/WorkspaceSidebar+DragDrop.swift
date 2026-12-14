@@ -50,7 +50,7 @@ extension WorkspaceSidebar.Coordinator {
             outlineView.setDropItem(reparent.dropItem, dropChildIndex: reparent.dropChildIndex)
             return .move
         }
-        if isTopLevelNestDrop(from: info, item: item, childIndex: index) {
+        if isNestDrop(from: info, item: item, childIndex: index) {
             guard let nest = resolveNestDrop(from: info, item: item) else {
                 cancelSpringLoadedExpansion()
                 return []
@@ -122,14 +122,14 @@ extension WorkspaceSidebar.Coordinator {
             dropSucceeded = true
             return true
         }
-        if isTopLevelNestDrop(from: info, item: item, childIndex: index) {
+        if isNestDrop(from: info, item: item, childIndex: index) {
             guard let nest = resolveNestDrop(from: info, item: item) else { return false }
             actions.moveCompanions(nest.sessions, under: nest.parent, in: store)
             dropSucceeded = true
             return true
         }
         if let promotion = resolveCompanionPromotion(from: info, item: item, childIndex: index) {
-            actions.promoteCompanion(promotion.companion, to: .workspace(promotion.workspace, slot: promotion.slot), in: store)
+            actions.promoteCompanions(promotion.companions, inWorkspace: promotion.workspace, slot: promotion.slot, in: store)
             dropSucceeded = true
             return true
         }
@@ -306,12 +306,13 @@ extension WorkspaceSidebar.Coordinator {
                                      dropChildIndex: onParentRow ? SidebarDrop.onItemIndex : move.slot)
     }
 
-    // a drag holding a top-level session on another top-level row's center means nest: a refused nest refuses the drop
-    // instead of falling through to resolveSessionMove's reorder
-    private func isTopLevelNestDrop(from info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+    // a top-level session, or several rows, dragged onto another top-level row's center means nest: a refused nest refuses
+    // the drop instead of falling through to resolveSessionMove's reorder
+    private func isNestDrop(from info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
         guard nestsCompanions, index == SidebarDrop.onItemIndex, let rowNode = item as? SidebarNode, rowNode.kind == .session,
               store.session(withID: rowNode.id)?.parentID == nil else { return false }
-        return draggedSessionIDs(from: info).contains { store.session(withID: $0)?.parentID == nil }
+        let ids = draggedSessionIDs(from: info)
+        return ids.count > 1 || ids.contains { store.session(withID: $0)?.parentID == nil }
     }
 
     private struct NestDrop {
@@ -321,29 +322,34 @@ extension WorkspaceSidebar.Coordinator {
 
     private func resolveNestDrop(from info: NSDraggingInfo, item: Any?) -> NestDrop? {
         let ids = draggedSessionIDs(from: info)
-        guard let parent = (item as? SidebarNode)?.id else { return nil }
-        let nestable = ids.allSatisfy { id in
-            guard store.session(withID: id)?.parentID == nil, case .success = store.canMoveCompanion(id, under: parent) else { return false }
-            return true
-        }
-        return nestable ? NestDrop(sessions: ids, parent: parent) : nil
+        guard let parent = (item as? SidebarNode)?.id,
+              store.companions(of: parent).prefix(ids.count).map(\.id) != ids else { return nil }
+        let topLevel = ids.map { store.session(withID: $0)?.parentID == nil }
+        guard Set(topLevel).count == 1, ids.allSatisfy({
+            if case .success = store.canMoveCompanion($0, under: parent) { return true }
+            return false
+        }) else { return nil }
+        return NestDrop(sessions: ids, parent: parent)
     }
 
     private struct CompanionPromotionDrop {
-        let companion: UUID
+        let companions: [UUID]
         let workspace: UUID
         let slot: Int?
     }
 
     // a workspace row's children in the ordinary tree are its top-level sessions, and the root's are the outline's
-    // leading rows, so a proposed gap index is already the top-level slot the companion lands before
+    // leading rows, so a proposed gap index is already the top-level slot the companions land before
     private func resolveCompanionPromotion(from info: NSDraggingInfo, item: Any?, childIndex index: Int) -> CompanionPromotionDrop? {
         let ids = draggedSessionIDs(from: info)
-        guard nestsCompanions, ids.count == 1, let id = ids.first, store.session(withID: id)?.parentID != nil,
+        guard nestsCompanions, !ids.isEmpty, ids.allSatisfy({ store.session(withID: $0)?.parentID != nil }),
               let (rowID, rowKind) = dropRow(item: item, childIndex: index), rowKind == .workspace else { return nil }
         let slot = index == SidebarDrop.onItemIndex ? nil : index
-        guard case .success = store.canPromoteCompanion(id, to: .workspace(rowID, slot: slot)) else { return nil }
-        return CompanionPromotionDrop(companion: id, workspace: rowID, slot: slot)
+        guard ids.allSatisfy({
+            if case .success = store.canPromoteCompanion($0, to: .workspace(rowID, slot: slot)) { return true }
+            return false
+        }) else { return nil }
+        return CompanionPromotionDrop(companions: ids, workspace: rowID, slot: slot)
     }
 
     private func outlineSlot(forFlatIndex flat: Int, in workspaceID: UUID, moving ids: [UUID]) -> (SidebarNode?, Int) {

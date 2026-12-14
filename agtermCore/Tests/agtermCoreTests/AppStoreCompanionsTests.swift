@@ -358,4 +358,15 @@ extension AppStoreCompanionsTests {
         #expect(g.order == [g.after.id, g.parent.id, g.first.id, g.second.id, other.id, otherChild.id, existing.id])
         #expect([g.parent, g.first, g.second, other, otherChild].allSatisfy { $0.parentID == g.after.id })
     }
+
+    @Test func promotingSeveralCompanionsAtASlotKeepsTheirOrder() throws {
+        let g = try CompanionGroup()
+        let other = try #require(g.store.addSession(toWorkspace: g.work.id, cwd: "/other"))
+        let otherChild = try g.store.addCompanion(to: other.id, options: CompanionOptions(cwd: "/other-child")).get()
+
+        try g.store.promoteCompanions([g.first.id, otherChild.id], inWorkspace: g.work.id, slot: 1).get()
+
+        #expect(g.order == [g.parent.id, g.second.id, g.first.id, otherChild.id, g.after.id, other.id])
+        #expect(g.first.parentID == nil && otherChild.parentID == nil)
+    }
 }
