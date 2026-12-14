@@ -449,7 +449,7 @@ struct Dashboard: RequestCommand {
         """) var ids: [String] = []
     @Option(name: .customLong("font-size"), help: "Absolute cell font size in points (mutually exclusive with --auto-size).") var fontSize: Double?
     @Flag(name: .long, help: "Size cells relative to the Settings default font, shrinking as the grid grows.") var autoSize = false
-    @Flag(name: .long, help: "Populate the grid from the window's most-recently-used sessions (up to 9).") var mru = false
+    @Flag(name: .long, help: "Populate the grid from the window's most-recently-used sessions, limited to the flagged view or workspace filter while one is on (up to 9).") var mru = false
     @Flag(name: .long, help: "Close the open dashboard (takes no ids, --mru, or font options).") var close = false
     @OptionGroup var options: ClientOptions
 

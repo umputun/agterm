@@ -43,7 +43,7 @@ extension AppStore {
 
     /// The window's most-recently-used sessions (`recentSessions(limit:)`) expanded into capped dashboard pane
     /// cells — the GUI `toggleDashboard`'s MRU open. `limit` bounds BOTH the session pull and the pane cap;
-    /// empty when the window has no recent sessions.
+    /// empty when no recent terminal session is in the navigation scope.
     public func dashboardMRUMembers(limit: Int) -> [DashboardMember] {
         dashboardMembers(for: recentSessions(limit: limit), limit: limit).members
     }

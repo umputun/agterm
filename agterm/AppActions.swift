@@ -859,7 +859,7 @@ final class AppActions {
     /// Toggle the frontmost window's dashboard, the ⌘⇧G / Navigate ▸ Dashboard MRU grid, equivalent to
     /// `agtermctl dashboard --mru --auto-size`. Inert while terminal zoom or a pending picker is up, but NOT
     /// while the dashboard itself is open, so the grid stays its own escape hatch. Open → close and refocus;
-    /// closed → open over the window's most-recently-used sessions, auto-sized; no-op with none.
+    /// closed → open over the window's most-recently-used sessions in scope, auto-sized; no-op with none.
     func toggleDashboard() {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         guard let dashboard = frontmostDashboard else { return }
