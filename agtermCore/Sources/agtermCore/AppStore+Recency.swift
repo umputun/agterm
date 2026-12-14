@@ -1,11 +1,11 @@
 import Foundation
 
 extension AppStore {
-    /// Up to `limit` most-recently-used session ids across all workspaces, most-recent first, skipping
-    /// stale/closed ids (so fewer than `limit` when fewer qualify). Read by the `dashboard --mru` open to
-    /// populate the grid from the window's recent sessions.
+    /// Up to `limit` most-recently-used terminal session ids across all workspaces, most-recent first, for the
+    /// `dashboard --mru` grid. Page sessions are dropped before the limit: counted, they would leave it short.
     public func recentSessions(limit: Int) -> [UUID] {
-        sessionRecency.top(limit, in: Set(workspaces.flatMap { $0.sessions.map(\.id) }))
+        let terminals = workspaces.flatMap(\.sessions).filter { $0.content == .terminal }
+        return sessionRecency.top(limit, in: Set(terminals.map(\.id)))
     }
 
     /// The recent-session navigation candidates shared by the title-bar popover and Dock menu: most-recent
