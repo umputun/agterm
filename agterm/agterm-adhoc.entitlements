@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- ad-hoc Release builds (scripts/build.sh, make deploy, contributors): the shipping set plus
-     disable-library-validation, without which an ad-hoc app under the hardened runtime refuses the
-     embedded Sparkle.framework at launch. The Developer ID sign in scripts/release.sh re-signs the app
-     with agterm.entitlements, so a notarized release never carries it. -->
+<!-- ad-hoc Release builds (scripts/build.sh, contributors, make deploy without a Developer ID): the
+     shipping set plus disable-library-validation, without which an ad-hoc app under the hardened runtime
+     refuses the embedded Sparkle.framework at launch. The Developer ID sign in scripts/sign.sh, run by
+     release.sh and by make deploy, re-signs the app with agterm.entitlements, so neither carries it. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.cs.disable-library-validation</key>

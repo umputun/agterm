@@ -58,7 +58,7 @@ if [ "$PUBLISH" = "1" ]; then
   git fetch -q origin master
   for manifest in "${PLUGIN_MANIFESTS[@]}"; do
     rel="${manifest#"$ROOT"/}"
-    if ! git show "origin/master:$rel" 2>/dev/null | grep -q "\"version\"[[:space:]]*:[[:space:]]*\"$VERSION\""; then
+    if ! grep -q "\"version\"[[:space:]]*:[[:space:]]*\"$VERSION\"" <<<"$(git show "origin/master:$rel" 2>/dev/null)"; then
       echo "==> $rel on origin/master is not at $VERSION — push master first" >&2
       exit 1
     fi
@@ -72,12 +72,9 @@ SPARKLE_BIN="$BUILD_DIR/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
 NOTARY_PROFILE="${AGTERM_NOTARY_PROFILE:-agterm-notary}"
 TAP_REPO="umputun/homebrew-apps"
 
-# resolve the signing identity: explicit override, else the first Developer ID
-# Application identity in the keychain, else ad-hoc dry-run.
-SIGN_ID="${AGTERM_SIGN_IDENTITY:-}"
-if [ -z "$SIGN_ID" ]; then
-  SIGN_ID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/{print $2; exit}')"
-fi
+# shellcheck source=scripts/sign.sh
+. "$ROOT/scripts/sign.sh"
+SIGN_ID="$(sign_identity)"
 if [ -n "$SIGN_ID" ]; then
   SIGNED=1
   echo "==> signing identity: $SIGN_ID"
@@ -163,35 +160,10 @@ xcodebuild -project agterm.xcodeproj -scheme agterm -configuration Release \
 # written before the seal below, which then covers it
 (cd "$BUILD_DIR/server" && shasum -a 256 "${SERVER_TARBALLS[@]##*/}") >"$APP/Contents/Resources/agterm-server.sha256"
 
-# authoritative Developer ID signing — AFTER xcodebuild so nothing clobbers it,
-# with a secure --timestamp on every Mach-O (notarization requires it). Sign the
-# nested helpers first (inside-out), then re-sign + seal the app bundle. Helpers are signed without
-# entitlements, and --deep must never be added to the app sign below because it would stamp the app's
-# TCC grants onto standalone executables. Same constraint as the build-phase re-seal in project.yml.
+# authoritative Developer ID signing, AFTER xcodebuild so nothing clobbers it
 if [ "$SIGNED" = "1" ]; then
   echo "==> signing Developer ID (timestamped)"
-  for helper in agtermctl zmx agterm-session-host; do
-    codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP/Contents/MacOS/$helper"
-  done
-  # sign Sparkle's executables before the framework that holds them; library validation needs it on the app's team
-  sparkle="$APP/Contents/Frameworks/Sparkle.framework"
-  for nested in "$sparkle/Versions/B/XPCServices/Installer.xpc" "$sparkle/Versions/B/XPCServices/Downloader.xpc" \
-    "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" "$sparkle"; do
-    codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$nested"
-  done
-  codesign --force --options runtime --timestamp \
-    --entitlements "$ROOT/agterm/agterm.entitlements" --sign "$SIGN_ID" "$APP"
-  codesign --verify --deep --strict "$APP"
-  for helper in agtermctl zmx agterm-session-host; do
-    if codesign -d --entitlements - "$APP/Contents/MacOS/$helper" 2>/dev/null | grep -q 'com.apple.security'; then
-      echo "$helper carries entitlements: --deep must not be used on the app sign above" >&2
-      exit 1
-    fi
-  done
-  if codesign -d --entitlements - "$APP" 2>/dev/null | grep -q 'com.apple.security.cs.'; then
-    echo "the Developer ID app carries a hardened-runtime exception; it must be signed with agterm.entitlements" >&2
-    exit 1
-  fi
+  sign_app "$APP" "$SIGN_ID"
 else
   # the checksum file joined the bundle after the build sealed it; the helpers are untouched, so only the app re-seals
   codesign --force --entitlements "$ROOT/agterm/agterm.entitlements" --sign - "$APP"
