@@ -399,7 +399,7 @@ likewise under `$XDG_STATE_HOME`, default `~/.local/state`, so the real run can 
 `TELEPORT_MAP`, `TELEPORT_PEER` (peer command, default `codex`). Script basics per CONTRIBUTING: shebang,
 executable bit, `AGTERMCTL` from the environment defaulting to `agtermctl`, every local call carrying
 `--socket "$AGT_SOCKET"` (calls run on the host over ssh use the host's own default), no personal launcher names, hosts or addresses in code or README. Host-side steps
-(lookup, `snapshot_trees`, hashing) run as the same script's subcommands piped to `python3 -` over ssh, so
+(lookup, `snapshot_trees`, hashing) run as the same script's subcommands piped to `python3 -c <bootstrap>` over ssh, so
 both sides need Python 3.9 or later and nothing platform-specific.
 
 **Security.**
@@ -462,12 +462,12 @@ both sides need Python 3.9 or later and nothing platform-specific.
 - Create: `cookbook/teleport-session/teleport-session.py` (shebang, executable)
 - Create: `cookbook/teleport-session/test_teleport_session.py`
 
-- [ ] `snapshot_trees`, `publish_snapshot`, fresh-path apply, return apply through the far refs with seeded
+- [x] `snapshot_trees`, `publish_snapshot`, fresh-path apply, return apply through the far refs with seeded
       two-tree read-tree and verification, departure record, transcript hash and backup-then-replace
-- [ ] one runner interface for host and local operations, lines built under the Shell lines rule
-- [ ] rollback both ways: going out removes this run's host artifacts and the local refs and record; coming back
+- [x] one runner interface for host and local operations, lines built under the Shell lines rule
+- [x] rollback both ways: going out removes this run's host artifacts and the local refs and record; coming back
       restores HEAD, C, I and the transcript backup
-- [ ] tests: an untracked file deleted on the host disappears locally on return; a force-added ignored file
+- [x] tests: an untracked file deleted on the host disappears locally on return; a force-added ignored file
       survives; staged v1 with working v2 round-trips; a local edit, a local commit or a branch switch after
       departure is refused with nothing changed; a host edit after preflight is caught by the post-stop recheck;
       a far branch that does not descend from the departure HEAD is refused; an incoming path over a local
@@ -475,7 +475,7 @@ both sides need Python 3.9 or later and nothing platform-specific.
       departure is refused untouched; a retry after a pre-launch rollback passes preflight in both directions; a
       first import with no record creates the local branch from `far-head` and lands the far content and index; a
       host commit whose trees equal the fetched ones still keeps the host worktree
-- [ ] `ruff check --ignore EXE001` and `python3 test_teleport_session.py` pass
+- [x] `ruff check --ignore EXE001` and `python3 test_teleport_session.py` pass
 
 ### Task 3: Teleport session to
 
