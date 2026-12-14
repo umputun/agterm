@@ -270,9 +270,10 @@ record they land under the mapped cwd's project folder. The shared project folde
 
 **Launch.** In the prepared session: start the peer with `session restart --pane-id <split> --command <line>`
 and wait for it to be the split's foreground program, then start Claude the same way in the main pane with
-`env CLAUDE_CONFIG_DIR=<destination config dir> <launcher> --resume <id> <continue prompt>`, so a host launcher
-with a different default still finds the copied conversation; the README requires a launcher that passes the
-environment through. Claude starts last because its first resumed turn may talk to
+`<launcher> --resume <id> <continue prompt>`, prefixed with `env CLAUDE_CONFIG_DIR=<destination config dir>` only
+when that dir is not the default `~/.claude`: an explicit value also moves Claude's own state file from
+`~/.claude.json` into the folder, which would lose the default setup's trust and sign-in state. The README requires
+a launcher that passes the environment through. Claude starts last because its first resumed turn may talk to
 the peer. The continue prompt carries what Claude cannot see for itself: "This session was moved by agterm's
 Teleport session from <source host>:<old path> to <destination host>:<new path>. The conversation, the worktree
 (uncommitted and staged changes included) and the git index came with it; paths under <old path> in earlier
@@ -290,7 +291,8 @@ message after the copied history.
 - Confirmed coming back: select the landing, recheck the origin has no companions, then `session close
   --terminate` on the attached session; once that close is confirmed, remove the host worktree only when its
   branch and HEAD and its `snapshot_trees` still equal what was fetched and no ignored file would be lost,
-  remove the host transcript only when the record says this recipe copied it there and its hash still matches,
+  remove the host transcript only while its hash still equals what was copied (the copy this recipe made there,
+  or a host-born session's original, which would otherwise refuse a later move to that host),
   and delete the local backup, refs and record.
 - A confirmed move whose source close fails or has an unknown result, or whose cleanup is skipped, is still a
   move. The result panel on the landing says Claude resumed there, then either that the source closed and which
@@ -507,11 +509,11 @@ both sides need Python 3.9 or later and nothing platform-specific.
   result panel, from the real run)
 - Modify: `cookbook/README.md` (index row, group "Agent status and workflows", author @umputun)
 
-- [ ] source resolution: an attached row needs `remoteSessionID` and `originPaneID`; a remote-window row uses its
+- [x] source resolution: an attached row needs `remoteSessionID` and `originPaneID`; a remote-window row uses its
       own session id and `surfaces[].paneID`; the host Claude matched on session and pane together
-- [ ] with-record and no-record preflights, local landing preparation, stop on the host, recheck, fetch, apply,
+- [x] with-record and no-record preflights, local landing preparation, stop on the host, recheck, fetch, apply,
       transcript, launch, confirmation and the outcomes, under the same "No surprises" rules
-- [ ] README with the six headings and `Author: [@umputun](https://github.com/umputun)`: Requirements "agterm X or
+- [x] README with the six headings and `Author: [@umputun](https://github.com/umputun)`: Requirements "agterm X or
       later" with what shipped in it (`remote list`, `session new --remote --no-select` and `--workspace`), a
       launcher that honors `CLAUDE_CONFIG_DIR`, Live sessions on this Mac and on a host Mac, Python 3.9 or
       later, git, tar and ssh on both sides, Claude signed in on the host under the same config dir, a host
@@ -519,10 +521,10 @@ both sides need Python 3.9 or later and nothing platform-specific.
       the keymap lines, saying the config and record paths follow `XDG_CONFIG_HOME`/`XDG_STATE_HOME` from
       agterm's own environment, not the shell's rc files; Usage walking through what the user sees, as in "What the user sees"; Limits in plain sentences: it kills the running tool mid-call, stops the split's agent and its conversation
       (a fresh one starts on the far side), closes the source
-      session, ends the host session, removes the host worktree, removes the host transcript copy it made,
+      session, ends the host session, removes the host worktree, removes the host transcript,
       replaces the local transcript; it carries the transcript to the host and trusts it on return; worktrees
       only, Claude only; ignored files (`.env`, `node_modules`, build output) and LFS objects do not travel
-- [ ] real run setup: the agterm-server container (`scripts/server-container.sh`) provisioned with git, Python 3,
+- [x] real run setup: the agterm-server container (`scripts/server-container.sh`) provisioned with git, Python 3,
       tar, a clone of a scratch repository and uniquely named stub launcher and peer (never `claude` or `codex`,
       which an interactive login shell's rc files could resolve to the real programs) that write
       `sessions/<pid>.json` and append the prompt to the transcript, named through the launcher rule and
@@ -532,13 +534,13 @@ both sides need Python 3.9 or later and nothing platform-specific.
       the two commands in `<stateDir>/config/keymap.conf`, run with `keymap run --socket <isolated>`, so nothing
       touches `~/.claude` or the real recipe config and records; reached as `ssh://agterm@127.0.0.1:2222` through the gate's own key
       and ssh wrapper (`scripts/remote-window-gate.sh`), never Eugene's keys or Claude credentials
-- [ ] real run: "to" and "here" with a dirty scratch worktree against that container from an isolated Debug
+- [x] real run: "to" and "here" with a dirty scratch worktree against that container from an isolated Debug
       instance on an isolated socket, never the live one; this is a simulated-agent trial, and the
       authenticated Claude trial stays in Post-Completion; show Eugene the cover, the panels and the landing
       running before the PR
-- [ ] `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved` if a hosted
+- [x] `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved` if a hosted
       run rewrote it
-- [ ] `ruff check --ignore EXE001` on the recipe and `python3 test_teleport_session.py` pass
+- [x] `ruff check --ignore EXE001` on the recipe and `python3 test_teleport_session.py` pass
 - [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion

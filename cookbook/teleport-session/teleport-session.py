@@ -542,11 +542,13 @@ def land_out(repo: str, path: str, branch: str, trip: str, head: str, content_co
     return {"landed": path}
 
 
-def drop_refs(repo: str, trip: str, expected: dict[str, str] | None = None) -> None:
+def drop_refs(repo: str, trip: str, expected: dict[str, str | None] | None = None) -> None:
+    """drop_refs deletes the trip's refs: all of them, or those named in `expected` while they hold its value
+    (any value for None)."""
     for line in git(repo, "for-each-ref", "--format=%(refname) %(objectname)", f"refs/teleport/{trip}/").splitlines():
         ref, sha = line.split()
         kind = ref.rsplit("/", 1)[1]
-        if expected is None or expected.get(kind) == sha:
+        if expected is None or (kind in expected and expected[kind] in (None, sha)):
             git(repo, "update-ref", "-d", ref, sha)
 
 
@@ -583,13 +585,15 @@ def leave_far(repo: str, path: str, trip: str, far: dict, project: str, copied_h
     """leave_far removes the far worktree and transcript after a confirmed return, only when nothing would be lost."""
     kept = []
     expected = (far["content"], far["index"])
-    if unchanged_worktree(path, far["branch"], far["head"], expected) and not ignored_files(path):
-        git(repo, "worktree", "remove", "--force", path)
+    if not unchanged_worktree(path, far["branch"], far["head"], expected):
+        kept.append(f"{path}, which changed after the copy")
+    elif ignored_files(path):
+        kept.append(f"{path}, which holds ignored files that did not travel")
     else:
-        kept.append(path)
+        git(repo, "worktree", "remove", "--force", path)
     drop_refs(repo, trip, {"content": far["content_commit"], "index": far["index_commit"]})
     if copied_hash and not drop_transcript(project, trip, copied_hash):
-        kept.append(str(Path(project, f"{trip}.jsonl")))
+        kept.append(f"{Path(project, f'{trip}.jsonl')}, which changed after the copy")
     return {"kept": kept}
 
 
@@ -654,14 +658,6 @@ def check_return(rec: Record, far: dict) -> None:
         raise TeleportError(f"incoming files would overwrite ignored local files: {', '.join(hits[:3])}")
 
 
-def freeze_far(host: Runner, rec: Record) -> dict:
-    """freeze_far snapshots the far worktree, fetches it as refs/teleport/<id>/far-*, and checks it can come back."""
-    far = host.script("freeze", rec.far_worktree, rec.id)
-    fetch_far(host, rec.local_repo, rec.far_repo, rec.branch, rec.id)
-    check_return(rec, far)
-    return far
-
-
 @dataclass
 class Arrival:
     """Arrival is what one `receive` attempt changed on this Mac, filled in as each step succeeds."""
@@ -690,16 +686,6 @@ def undo_receive(rec: Record, far: dict, arrival: Arrival) -> list[str]:
     return kept
 
 
-def finish_receive(host: Runner, rec: Record, far: dict, arrival: Arrival) -> list[str]:
-    """finish_receive runs after a confirmed return: far cleanup, then the local backup, refs and record."""
-    copied = arrival.host_hash if rec.copied_transcript else ""
-    kept = host.script("leave-far", rec.far_repo, rec.far_worktree, rec.id, arg_json(far), rec.far_transcript_dir, copied)["kept"]
-    drop_backup(rec.transcript_dir, rec.id)
-    drop_refs(rec.local_repo, rec.id)
-    delete_record(rec.id)
-    return kept
-
-
 @dataclass
 class Import:
     """Import is a first arrival on this Mac of a session that never left from here."""
@@ -720,7 +706,7 @@ def check_import(imp: Import) -> None:
         raise TeleportError(f"{imp.local_worktree} already exists on this Mac")
     if f"branch refs/heads/{imp.branch}" in git(imp.local_repo, "worktree", "list", "--porcelain").splitlines():
         raise TeleportError(f"{imp.branch} is checked out in another worktree on this Mac")
-    if transcript_hash(imp.transcript_dir, imp.id):
+    if transcript_hash(imp.transcript_dir, imp.id) or os.path.lexists(Path(imp.transcript_dir, imp.id)):
         raise TeleportError(f"a transcript for {imp.id} already exists on this Mac")
 
 
@@ -769,11 +755,12 @@ CONTINUE_PROMPT = (
 RECOVERY_PROMPT = (
     "A Teleport session move to {host} did not happen; you are still at {path}. A tool call may have been "
     "interrupted; check its effects before retrying it. Continue where you left off.")
-INTERPRETERS = re.compile(r"^(sh|bash|zsh|fish|env|node|python[0-9.]*)$")
+INTERPRETERS = re.compile(r"^(sh|bash|zsh|fish|env|node|python[0-9.]*)$", re.IGNORECASE)
 LAUNCHER = re.compile(r"^[A-Za-z0-9._-]+$")
 TOOLS_MARK = "teleport-tools"
 STOP_WAIT = 10
 CONFIRM_WAIT = 60
+PEER_EXIT_WAIT = 5
 PANEL_LIMIT = 256
 
 
@@ -889,6 +876,10 @@ def find_session(tree: dict, sid: str) -> tuple[dict, dict]:
         if session.get("id", "").lower() == sid.lower():
             return workspace, session
     raise TeleportError("the session is no longer in this window")
+
+
+def session_node(tree: dict, sid: str) -> dict:
+    return next((s for _, s in tree_sessions(tree) if s.get("id", "").lower() == sid.lower()), {})
 
 
 def pane_id(node: dict, kind: str) -> str:
@@ -1191,10 +1182,13 @@ class Ui:
         self.wait_overlay(False)
         self.cover_open = False
 
-    def panel(self, target: str, message: str, detail: str = "", success: bool = False, alert: bool = False) -> None:
-        """panel posts a result HUD on `target`, a notification when it cannot open or when `alert` is set."""
+    def panel(self, target: str, message: str, detail: str = "", success: bool = False, alert: bool = False,
+              window: str = "") -> None:
+        """panel posts a result HUD on `target` in `window` (the source's by default), a notification when it cannot
+        open or when `alert` is set."""
         self.close_cover()
-        args = ["session", "hud", "open", short(message), "--target", target, "--window", self.window]
+        window = window or self.window
+        args = ["session", "hud", "open", short(message), "--target", target, "--window", window]
         if detail:
             args += ["--detail", short(detail)]
         if success:
@@ -1206,7 +1200,7 @@ class Ui:
         if alert:
             with contextlib.suppress(TeleportError):
                 self.agt.call("notify", short(f"{message} {detail}".strip()), "--title", self.title, "--target", target,
-                              "--window", self.window)
+                              "--window", window)
 
 
 def run_cover(status: str, runner_pid: int) -> int:
@@ -1248,6 +1242,9 @@ class MoveOut:
         self.origin_window = ""
         self.far_parent = ""
         self.far_where = ""
+        self.peer_stopped = False
+        self.land_window = window
+        self.landing_name = ""
         self.leg = Leg()
         self.rec: Record | None = None
         self.claude: dict = {}
@@ -1400,9 +1397,18 @@ class MoveOut:
                     all(s.get("paneID") and s.get("originPaneID") for s in (left, right)):
                 self.landing_panes = (left["paneID"], right["paneID"])
                 self.origin_panes = (left["originPaneID"], right["originPaneID"])
+                self.name_landing(node, self.window)
                 return
             time.sleep(0.5)
         raise TeleportError(f"the new session on {rec.host} did not connect")
+
+    def name_landing(self, node: dict, window: str) -> None:
+        # the user may have to find this session from a failure panel, and its default name says nothing; an
+        # attached row takes its origin's name until it connects, so this runs once it has
+        with contextlib.suppress(TeleportError):
+            name = f"{node.get('name') or 'Claude'} (teleport)"
+            self.agt.call("session", "rename", name, "--target", self.landing, "--window", window)
+            self.landing_name = name
 
     def far_place(self, far_tree: dict, workspace: dict, node: dict) -> str:
         """far_place picks where the session lands on the host: under a same-named parent, in a same-named
@@ -1414,12 +1420,12 @@ class MoveOut:
                        if s.get("name") == parent.get("name") and not s.get("parent") and not s.get("remoteHost")]
             if len(matches) == 1:
                 self.far_parent = matches[0]["id"]
-                self.far_where = f"under {parent.get('name')}"
+                self.far_where = f'under "{parent.get("name")}"'
                 return "root"
         if not workspace.get("root"):
             matches = [w for w in far_tree.get("workspaces", []) if not w.get("root") and w.get("name") == workspace.get("name")]
             if len(matches) == 1:
-                self.far_where = f"in workspace {workspace.get('name')}"
+                self.far_where = f'in workspace "{workspace.get("name")}"'
                 return matches[0]["id"]
         self.far_where = "among the top-level sessions"
         return "root"
@@ -1440,8 +1446,10 @@ class MoveOut:
         if not terminate(pid):
             raise TeleportError("Claude did not stop after SIGTERM")
         self.stage = "stopped"
-        if self.peer_group and not terminate(self.peer_group, group=True):
-            raise TeleportError("the split pane's agent did not stop, so nothing was copied")
+        if self.peer_group:
+            if not terminate(self.peer_group, group=True):
+                raise TeleportError("the split pane's agent did not stop, so nothing was copied")
+            self.peer_stopped = True
 
     def transfer(self, rec: Record) -> None:
         self.rec = rec
@@ -1490,12 +1498,19 @@ class MoveOut:
         name = Path(self.cfg.peer[0]).name
         origin = self.landing_origin()
         scope = ["--window", self.origin_window] if self.origin_window else []
-        deadline = time.monotonic() + 20
+        deadline, shell_since = time.monotonic() + 20, None
         while time.monotonic() < deadline:
             node = find_session(self.host_agt.call("tree", *scope).get("tree", {}), origin)[1]
             with contextlib.suppress(TeleportError):
                 if launcher_of(node.get("splitForeground")) == name:
                     return
+            # a shell holding the pane this long is the one left after the peer exited, not a login still starting
+            if node.get("splitForegroundShell"):
+                shell_since = shell_since or time.monotonic()
+                if time.monotonic() - shell_since > PEER_EXIT_WAIT:
+                    raise TeleportError(f"{name} exited right after it started in the split pane on {self.host_name}")
+            else:
+                shell_since = None
             time.sleep(0.5)
         raise TeleportError(f"{name} did not start in the split pane on {self.host_name}")
 
@@ -1544,6 +1559,10 @@ class MoveOut:
                       f"Peer {Path(self.cfg.peer[0]).name} started; {'; '.join(notes)}; the local worktree stays for the return.",
                       success=True, alert=not followed)
 
+    def landing_label(self) -> str:
+        where = f"this run opened for {self.host_name or 'the host'}"
+        return f'"{self.landing_name}" {where}' if self.landing_name else where
+
     def landing_origin(self) -> str:
         landing = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.landing)[1]
         return landing.get("remoteSessionID", "")
@@ -1563,10 +1582,10 @@ class MoveOut:
         if not self.landing:
             return ""
         try:
-            self.agt.call("session", "close", "--terminate", "--target", self.landing, "--window", self.window)
+            self.agt.call("session", "close", "--terminate", "--target", self.landing, "--window", self.land_window)
             return ""
         except TeleportError:
-            return f" The session prepared on {self.host_name} could not be closed; close it yourself."
+            return f" The session {self.landing_label()} could not be closed; close it yourself."
 
     def fail(self, reason: str) -> None:
         try:
@@ -1577,35 +1596,45 @@ class MoveOut:
                               self.ui.title, "--target", self.source, "--window", self.window)
 
     def report_failure(self, reason: str) -> None:
-        host = self.host_name or "the host"
         if self.stage in ("check", "prepared"):
             extra = self.release()
             self.ui.panel(self.source, f"Teleport stopped: {reason}.", f"Nothing was stopped or moved.{extra}", alert=True)
             return
         if self.stage == "launched":
-            self.ui.panel(self.landing, f"Teleported to {host}: Claude resumed there, but finishing failed: {reason}.",
-                          "Check this session's place in the sidebar and the session it came from.", alert=True)
+            self.ui.panel(self.landing, f"Teleported to {self.destination()}: Claude resumed there, but finishing failed: {reason}.",
+                          "Check this session's place in the sidebar and the session it came from.", alert=True,
+                          window=self.land_window)
             return
         if self.stage == "stopped":
             extra = self.release()
-            kept = []
-            if self.rec is not None:
-                try:
-                    kept = undo_depart(self.host, self.rec, self.leg)
-                except TeleportError as err:
-                    kept = [f"cleanup on {host} failed: {err}"]
+            try:
+                kept = self.undo_transfer()
+            except TeleportError as err:
+                kept = [f"cleanup on {self.transfer_side()} failed: {err}"]
             outcome = self.resume_here()
-            left = f" Left on {host} because it changed: {', '.join(kept)}." if kept else ""
-            self.ui.panel(self.source, f"Teleport stopped: {reason}.", f"{outcome}{left}{extra}", alert=True)
+            left = f" Left on {self.transfer_side()} because it changed: {', '.join(kept)}." if kept else ""
+            peer = " The split pane's agent was stopped and not restarted; start it there again." if self.peer_stopped else ""
+            self.ui.panel(self.source, f"Teleport stopped: {reason}.", f"{outcome}{peer}{left}{extra}", alert=True)
             return
-        self.ui.panel(self.source, f"Teleport to {host} is unconfirmed: {reason}.",
-                      f"Look at the session this run opened for {host} before starting anything; "
-                      "do not start a second copy of this conversation.", alert=True)
+        peer = " The split pane's agent was stopped." if self.peer_stopped else ""
+        self.ui.panel(self.source, f"Teleport to {self.destination()} is unconfirmed: {reason}.",
+                      f"Look at the session {self.landing_label()} before starting anything; "
+                      f"do not start a second copy of this conversation.{peer}", alert=True)
+
+    def destination(self) -> str:
+        return self.host_name or "the host"
+
+    def transfer_side(self) -> str:
+        return self.host_name or "the host"
+
+    def undo_transfer(self) -> list[str]:
+        return undo_depart(self.host, self.rec, self.leg) if self.rec is not None else []
 
     def resume_here(self) -> str:
         claude = self.claude
-        prompt = RECOVERY_PROMPT.format(host=self.host_name or "the host", path=claude["cwd"])
-        command = shlex.join([*config_env(Path(claude["config_dir"])), claude["launcher"], "--resume", claude["id"]])
+        prompt = RECOVERY_PROMPT.format(host=self.destination(), path=claude["cwd"])
+        env = claude["config_env"] if "config_env" in claude else config_env(Path(claude["config_dir"]))
+        command = shlex.join([*env, claude["launcher"], "--resume", claude["id"]])
         outcome = self.restart_source(prompt)
         if outcome == "refused":
             try:
@@ -1647,7 +1676,474 @@ class MoveOut:
         return "unknown"
 
 
-def teleport_to() -> int:
+def unmap_path(cfg: Config, host: str, path: str) -> str:
+    """unmap_path is the inverse of map_path: `path` on the host back under this Mac's local prefix."""
+    for entry_host, local, remote in cfg.maps:
+        if entry_host == host and (path == remote or path.startswith(remote + "/")):
+            return local + path[len(remote):]
+    raise TeleportError(f"no TELEPORT_MAP for {host} covers {path}")
+
+
+def source_in(pane: str, session: str, peer_pane: str) -> dict:
+    """source_in reports, on the host, the Claude in agterm pane `pane` of session `session`, its worktree, the
+    transcript folder and the peer's process group in `peer_pane` (empty for none)."""
+    claude = find_claude(pane, session)
+    found = sorted(Path(claude["config_dir"]).glob(f"projects/*/{claude['id']}.jsonl"))
+    if len(found) != 1:
+        raise TeleportError("cannot find this conversation's transcript in Claude's config folder on the host")
+    return {"claude": {**claude, "config_spec": far_config_spec(claude["config_dir"]),
+                       "config_env": config_env(Path(claude["config_dir"])), "transcript_dir": str(found[0].parent),
+                       "transcript_size": found[0].stat().st_size},
+            "facts": worktree_facts(claude["cwd"]), "peer_group": pane_foreground_group(peer_pane) if peer_pane else 0}
+
+
+def stop_in(pid: int, started: str, config_dir: str, trip: str, worktree: str, branch: str, peer_pane: str,
+            peer_group: int) -> dict:
+    """stop_in rechecks, on the host, that Claude is still the pane's foreground job in the same conversation and
+    branch and that `peer_pane` still runs `peer_group`, then stops both; `peer_stopped` reports whether the peer is
+    gone."""
+    if peer_pane and pane_foreground_group(peer_pane) != peer_group:
+        raise TeleportError("the split pane's program changed while Teleport was preparing")
+    if not foreground_job(pid, started):
+        raise TeleportError("Claude is no longer the program running in this pane")
+    if session_of(config_dir, pid) != trip:
+        raise TeleportError("Claude switched to another conversation while Teleport was preparing")
+    if worktree_state(worktree)["branch"] != branch:
+        raise TeleportError(f"the worktree is no longer on {branch}")
+    if not terminate(pid):
+        raise TeleportError("Claude did not stop after SIGTERM")
+    return {"stopped": True, "peer_stopped": bool(peer_group) and terminate(peer_group, group=True)}
+
+
+class MoveIn(MoveOut):
+    """MoveIn brings a session running on a host (an attached row or a remote window's row) back to this Mac."""
+
+    def __init__(self, agt: Agt, cfg: Config, window: str, source: str) -> None:
+        super().__init__(agt, cfg, window, source)
+        self.ui.title = "Teleport session here"
+        self.ui.state["title"] = self.ui.title
+        self.origin = ""
+        self.origin_scope: list[str] = []
+        self.imp: Import | None = None
+        self.far: dict = {}
+        self.arrival = Arrival()
+        self.local_config = Path()
+        self.local_cwd = ""
+        self.origin_node: dict = {}
+
+    def move(self) -> None:
+        workspace, node = self.read_source()
+        if not self.land_window:
+            return
+        self.ui.open_cover()
+        self.ui.step(f"checking {self.host_name} and this Mac")
+        self.plan()
+        self.ui.step("preparing a session on this Mac")
+        self.prepare_local(workspace, node)
+        self.stage = "prepared"
+        self.ui.step(f"stopping Claude on {self.host_name}")
+        self.stop()
+        self.ui.step("copying worktree and conversation", stopped=f"Claude has stopped on {self.host_name}; it continues on "
+                     "this Mac once the move completes.")
+        self.transfer_in()
+        self.ui.step("starting Claude on this Mac")
+        self.launch_local()
+        self.finish_in(node)
+
+    def read_source(self) -> tuple[dict, dict]:
+        windows = self.agt.call("window", "list").get("windows", [])
+        window = next((w for w in windows if w.get("id", "").lower() == self.window.lower()), {})
+        tree = self.agt.call("tree", "--window", self.window).get("tree", {})
+        workspace, node = find_session(tree, self.source)
+        remote_window = bool(window.get("remote"))
+        host = node.get("remoteHost") or ((tree.get("remote") or {}).get("host") if remote_window else "")
+        if not host:
+            raise TeleportError("this session runs on this Mac; use Teleport session to")
+        self.host_name = host
+        self.host = Runner(host)
+        self.host_agt = Agt(self.host)
+        self.panes = (pane_id(node, "left"), pane_id(node, "right"))
+        left, right = surface(node, "left"), surface(node, "right")
+        if remote_window:
+            self.origin = node.get("id", "")
+            self.origin_panes = (left.get("paneID", ""), right.get("paneID", ""))
+            local = [w for w in windows if w.get("open") and not w.get("remote")]
+            if not local:
+                raise TeleportError("no window of this Mac is open to take the session")
+            self.land_window = local[0]["id"] if len(local) == 1 else self.pick_window(local)
+            if not self.land_window:
+                return workspace, node
+        else:
+            self.origin = node.get("remoteSessionID", "")
+            self.origin_panes = (left.get("originPaneID", ""), right.get("originPaneID", ""))
+        if not self.origin or not self.origin_panes[0] or (node.get("hasSplit") and not self.origin_panes[1]):
+            raise TeleportError("agterm did not report which session and panes this row shows on the host")
+        self.origin_node = self.read_origin()
+        reply = self.host.script("source-in", self.origin_panes[0], self.origin, self.split_pane())
+        self.claude, self.facts, self.peer_group = reply["claude"], reply["facts"], reply["peer_group"]
+        if self.split_pane() and not self.peer_group:
+            raise TeleportError(f"cannot tell which process runs in the split pane on {self.host_name}")
+        self.claude["launcher"] = launcher_of(self.origin_node.get("foreground"))
+        return workspace, node
+
+    def pick_window(self, windows: list) -> str:
+        items = [{"id": w["id"], "label": w.get("name") or w["id"], "subtitle": "bring the session into this window"}
+                 for w in windows]
+        picked = self.agt.modal(["pick", "open", "--prompt", "Teleport this session into", "--session", self.source,
+                                 "--window", self.window], json.dumps(items).encode())
+        return picked["id"] if picked else ""
+
+    def read_origin(self) -> dict:
+        """read_origin is the session's node in the host's own tree, refusing one with companions there."""
+        scope = []
+        if not self.host_agt.call("version").get("headless"):
+            windows = [w for w in self.host_agt.call("window", "list").get("windows", []) if w.get("open") and not w.get("remote")]
+            scope = next((["--window", w["id"]] for w in windows
+                          if session_node(self.host_agt.call("tree", "--window", w["id"]).get("tree", {}), self.origin)), None)
+            if scope is None:
+                raise TeleportError(f"the session is no longer open on {self.host_name}")
+        self.origin_scope = scope
+        tree = self.host_agt.call("tree", *scope).get("tree", {})
+        node = find_session(tree, self.origin)[1]
+        if any(s.get("parent", "").lower() == self.origin.lower() for _, s in tree_sessions(tree)):
+            raise TeleportError(f"this session has companions on {self.host_name}; close or move them first")
+        if not node.get("backedByZmx"):
+            raise TeleportError(f"the session on {self.host_name} does not run in Live sessions")
+        return node
+
+    def split_pane(self) -> str:
+        """split_pane is the host pane of the peer to stop, empty for no split or one at its shell."""
+        node = self.origin_node
+        if not node.get("hasSplit") or (not node.get("splitForeground") and node.get("splitForegroundShell")):
+            return ""
+        if launcher_of(node.get("splitForeground")) != Path(self.cfg.peer[0]).name:
+            raise TeleportError("the split pane runs a program other than the peer; stop it first")
+        return self.origin_panes[1]
+
+    def plan(self) -> None:
+        claude, facts, host = self.claude, self.facts, self.host_name
+        trip = claude["id"]
+        rec = read_record(trip)
+        if rec is not None:
+            if rec.host != host or rec.far_worktree != facts["top"]:
+                raise TeleportError(f"this conversation left this Mac for {rec.host}:{rec.far_worktree}, not this session")
+            self.rec, self.local_config, self.local_cwd = rec, Path(rec.config_dir), rec.cwd
+        else:
+            self.local_config = Path(claude["config_spec"]).expanduser()
+            self.local_cwd = unmap_path(self.cfg, host, claude["cwd"])
+            local_repo, local_top = unmap_path(self.cfg, host, facts["repo"]), unmap_path(self.cfg, host, facts["top"])
+            check_line([self.local_cwd, local_repo, local_top])
+            if not (Path(local_repo).is_dir() and git_ok(local_repo, "rev-parse", "--git-dir")):
+                raise TeleportError(f"there is no clone at {local_repo} on this Mac")
+            self.imp = Import(id=trip, branch=facts["branch"], local_repo=local_repo, local_worktree=local_top,
+                              transcript_dir=str(project_dir(self.local_config, self.local_cwd)))
+            check_import(self.imp)
+        blockers = []
+        own = Path(self.rec.transcript_dir) if self.rec is not None else None
+        if any(p.parent != own for p in [*self.local_config.glob(f"projects/*/{trip}.jsonl"), *self.local_config.glob(f"projects/*/{trip}")]):
+            blockers.append("another copy of this conversation's transcript exists on this Mac")
+        if not self.local_config.is_dir():
+            blockers.append(f"Claude's config folder {self.local_config} does not exist on this Mac")
+        elif not folder_trusted(self.local_config, self.local_cwd):
+            trust = next(p for p in (Path(self.local_cwd), *Path(self.local_cwd).parents) if p.is_dir())
+            blockers.append(f"Claude would ask to trust {self.local_cwd} on this Mac; start Claude once in {trust} and trust it")
+        if session_running(self.local_config, trip):
+            blockers.append("this conversation is already running on this Mac")
+        missing = [name for name, ok in login_tools([claude["launcher"], self.cfg.peer[0]]).items() if not ok]
+        if missing:
+            blockers.append(f"{missing[0]} is not on the login PATH on this Mac")
+        if blockers:
+            raise TeleportError(blockers[0])
+        self.check_far()
+
+    def check_far(self) -> None:
+        """check_far freezes and fetches the host worktree and checks it can land; run before the stop as a preview,
+        after it as the snapshot that moves."""
+        if self.rec is not None:
+            # assigned before the fetch and the check, so a failure there still drops the refs this freeze made
+            self.far = self.host.script("freeze", self.rec.far_worktree, self.rec.id)
+            fetch_far(self.host, self.rec.local_repo, self.rec.far_repo, self.rec.branch, self.rec.id)
+            check_return(self.rec, self.far)
+            return
+        imp, facts = self.imp, self.facts
+        self.far = self.host.script("freeze", facts["top"], imp.id)
+        fetch_far(self.host, imp.local_repo, facts["repo"], imp.branch, imp.id)
+        ref = f"refs/heads/{imp.branch}"
+        local = git(imp.local_repo, "rev-parse", "-q", "--verify", ref) if git_ok(imp.local_repo, "rev-parse", "-q", "--verify", ref) else ""
+        if local and not git_ok(imp.local_repo, "merge-base", "--is-ancestor", local, self.far["head"]):
+            raise TeleportError(f"the local {imp.branch} has commits the host's does not; nothing was moved")
+
+    def prepare_local(self, workspace: dict, node: dict) -> None:
+        repo = self.rec.local_repo if self.rec is not None else self.imp.local_repo
+        args = ["session", "new", "--window", self.land_window, "--no-select", "--cwd", repo]
+        if self.land_window.lower() == self.window.lower():
+            args += ["--after", self.source]
+        else:
+            args += ["--workspace", self.local_place(workspace, node)]
+        self.landing = self.agt.call(*args).get("id", "")
+        if not self.landing:
+            raise TeleportError("agterm did not report the session it created on this Mac")
+        self.name_landing(node, self.land_window)
+        self.agt.call("session", "split", "on", "--target", self.landing, "--window", self.land_window)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            landing = find_session(self.agt.call("tree", "--window", self.land_window).get("tree", {}), self.landing)[1]
+            left, right = surface(landing, "left"), surface(landing, "right")
+            if landing.get("backedByZmx") and left.get("paneID") and right.get("paneID") and landing.get("splitForegroundShell"):
+                self.landing_panes = (left["paneID"], right["paneID"])
+                return
+            time.sleep(0.5)
+        raise TeleportError("the new session on this Mac did not start in Live sessions")
+
+    def local_place(self, workspace: dict, node: dict) -> str:
+        """local_place applies the far-placement rule to this Mac's window for a remote window's session."""
+        tree = self.agt.call("tree", "--window", self.land_window).get("tree", {})
+        parent = session_node(self.agt.call("tree", "--window", self.window).get("tree", {}), node["parent"]) \
+            if node.get("parent") else {}
+        if parent:
+            matches = [s for _, s in tree_sessions(tree)
+                       if s.get("name") == parent.get("name") and not s.get("parent") and not s.get("remoteHost")]
+            if len(matches) == 1:
+                self.far_parent = matches[0]["id"]
+                self.far_where = f'under "{parent.get("name")}"'
+                return "root"
+        named = [w for w in tree.get("workspaces", []) if not w.get("root") and w.get("name") == workspace.get("name")]
+        if len(named) == 1:
+            self.far_where = f'in workspace "{named[0]["name"]}"'
+            return named[0]["id"]
+        self.far_where = "among the top-level sessions"
+        return "root"
+
+    def stop(self) -> None:
+        claude = self.claude
+        node = find_session(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)[1]
+        if (pane_id(node, "left"), pane_id(node, "right")) != self.panes:
+            raise TeleportError("the session's panes changed while Teleport was preparing")
+        self.origin_node = self.read_origin()
+        left, right = surface(self.origin_node, "left"), surface(self.origin_node, "right")
+        if (left.get("paneID", ""), right.get("paneID", "")) != self.origin_panes:
+            raise TeleportError(f"the session's panes on {self.host_name} changed while Teleport was preparing")
+        peer_pane = self.split_pane()
+        if bool(peer_pane) != bool(self.peer_group):
+            raise TeleportError("the split pane's program changed while Teleport was preparing")
+        args = [str(claude["pid"]), claude["started"], claude["config_dir"], claude["id"], self.facts["top"],
+                self.facts["branch"], peer_pane, str(self.peer_group)]
+        try:
+            reply = self.host.script("stop-in", *args)
+        except TeleportError as err:
+            try:
+                alive = self.host.script("alive", str(claude["pid"]), claude["started"])["alive"]
+            except TeleportError:
+                self.stage = "stop-unknown"
+                raise TeleportError(f"{err}; whether Claude stopped on {self.host_name} is unknown") from err
+            if not alive:
+                self.stage = "stopped"
+            raise
+        self.stage = "stopped"
+        self.peer_stopped = reply["peer_stopped"]
+        if self.peer_group and not reply["peer_stopped"]:
+            raise TeleportError("the split pane's agent did not stop, so nothing was copied")
+
+    def transfer_in(self) -> None:
+        self.check_far()
+        if self.rec is not None:
+            receive(Runner(None), self.host, self.rec, self.far, self.arrival)
+            return
+        import_far(Runner(None), self.host, self.imp, self.far, self.claude["transcript_dir"])
+
+    def launch_local(self) -> None:
+        cwd, trip = self.local_cwd, self.claude["id"]
+        peer = shlex.join(["/bin/sh", "-c", f"cd {shlex.quote(cwd)} && exec {shlex.join(self.cfg.peer)}"])
+        self.agt.call("session", "restart", "--pane-id", self.landing_panes[1], "--target", self.landing,
+                      "--window", self.land_window, "--command", peer)
+        self.wait_peer()
+        self.prompt = CONTINUE_PROMPT.format(src=self.host_name, old=self.claude["cwd"], dst=platform.node(), new=cwd)
+        check_line([self.prompt])
+        transcript = Path(self.rec.transcript_dir if self.rec is not None else self.imp.transcript_dir) / f"{trip}.jsonl"
+        baseline = transcript.stat().st_size
+        claude = shlex.join(["env", *config_env(self.local_config), self.claude["launcher"], "--resume", trip, self.prompt])
+        line = shlex.join(["/bin/sh", "-c", f"cd {shlex.quote(cwd)} && exec {claude}"])
+        self.stage = "launching"
+        try:
+            self.agt.call("session", "restart", "--pane-id", self.landing_panes[0], "--target", self.landing,
+                          "--window", self.land_window, "--command", line)
+        except TeleportError as err:
+            if left_untouched(err):
+                self.stage = "stopped"
+            raise
+        deadline = time.monotonic() + CONFIRM_WAIT
+        while time.monotonic() < deadline:
+            seen = launch_confirmed(str(self.local_config), trip, self.landing_panes[0], str(transcript), baseline, self.prompt)
+            if seen["running"] and seen["prompted"]:
+                self.stage = "launched"
+                return
+            time.sleep(2)
+        raise TeleportError("Claude's start on this Mac could not be confirmed in time")
+
+    def wait_peer(self) -> None:
+        name = Path(self.cfg.peer[0]).name
+        deadline, shell_since = time.monotonic() + 20, None
+        while time.monotonic() < deadline:
+            node = find_session(self.agt.call("tree", "--window", self.land_window).get("tree", {}), self.landing)[1]
+            with contextlib.suppress(TeleportError):
+                if launcher_of(node.get("splitForeground")) == name:
+                    return
+            if node.get("splitForegroundShell"):
+                shell_since = shell_since or time.monotonic()
+                if time.monotonic() - shell_since > PEER_EXIT_WAIT:
+                    raise TeleportError(f"{name} exited right after it started in the split pane on this Mac")
+            else:
+                shell_since = None
+            time.sleep(0.5)
+        raise TeleportError(f"{name} did not start in the split pane on this Mac")
+
+    def finish_in(self, node: dict) -> None:
+        self.clear_local()
+        notes = []
+        windows = self.agt.call("window", "list").get("windows", [])
+        current = session_node(self.agt.call("tree", "--window", self.window).get("tree", {}), self.source)
+        follow = current.get("active") and any(w.get("active") and w.get("id", "").lower() == self.window.lower() for w in windows)
+        for step, args in self.placement_in(node):
+            try:
+                self.agt.call(*args)
+            except TeleportError as err:
+                notes.append(outcome_note(err, step))
+        if self.far_parent:
+            try:
+                self.agt.call("session", "move", "--target", self.landing, "--parent", self.far_parent, "--window", self.land_window)
+            except TeleportError as err:
+                self.far_where = "among the top-level sessions" if isinstance(err, Refused) else f"{self.far_where} (unconfirmed)"
+                notes.append(outcome_note(err, "placing it under its parent"))
+        if self.land_window.lower() != self.window.lower():
+            notes.append(f"it sits {self.far_where}")
+        elif node.get("parent"):
+            notes.append("it lands after its old group")
+        followed = False
+        if follow:
+            try:
+                self.agt.call("window", "select", self.land_window)
+                self.agt.call("session", "select", "--target", self.landing, "--window", self.land_window)
+                self.agt.call("session", "focus", "primary", "--target", self.landing, "--window", self.land_window)
+                followed = True
+            except TeleportError as err:
+                notes.append(outcome_note(err, "switching to it"))
+        self.ui.close_cover()
+        notes.extend(self.close_source())
+        self.ui.source = self.landing
+        self.ui.panel(self.landing, f"Teleported from {self.host_name}: Claude resumed in {self.local_cwd} on this Mac.",
+                      f"Peer {Path(self.cfg.peer[0]).name} started; {'; '.join(notes)}.", success=True, alert=not followed,
+                      window=self.land_window)
+
+    def placement_in(self, node: dict) -> list:
+        win = ["--target", self.landing, "--window", self.land_window]
+        steps = [("renaming it", ["session", "rename", node["name"], *win])] if node.get("name") else []
+        if node.get("flagged"):
+            steps.append(("flagging it", ["session", "flag", "on", *win]))
+            if self.land_window.lower() == self.window.lower():
+                steps.append(("ordering its flag", ["session", "flag", "move", "--after", self.source, *win]))
+        return steps
+
+    def clear_local(self) -> None:
+        """clear_local drops this Mac's trip state once Claude runs here, whatever happens to the host copy."""
+        trip = self.claude["id"]
+        if self.rec is not None:
+            drop_backup(self.rec.transcript_dir, trip)
+            delete_record(trip)
+        drop_refs(self.rec.local_repo if self.rec is not None else self.imp.local_repo, trip)
+
+    def close_source(self) -> list[str]:
+        """close_source ends the host session and then removes the host worktree and copy, each only when safe."""
+        try:
+            # an attached row's own foreground is its ssh client, so vacancy is read where the panes run
+            if not vacated(self.read_origin(), self.origin_panes):
+                return [f"the session on {self.host_name} was left open because something was started in it"]
+            self.agt.call("session", "close", "--terminate", "--target", self.source, "--window", self.window)
+        except TeleportError as err:
+            return [outcome_note(err, f"closing the session on {self.host_name}"), f"the worktree on {self.host_name} was kept"]
+        # a host-born session's original goes too: it now continues here, and a stale copy there would refuse a later move
+        copied = (self.arrival.host_hash if self.rec.copied_transcript else "") if self.rec is not None else self.imp.copied_hash
+        project = self.rec.far_transcript_dir if self.rec is not None else self.claude["transcript_dir"]
+        try:
+            kept = self.host.script("leave-far", self.facts["repo"], self.facts["top"], self.claude["id"], arg_json(self.far),
+                                    project, copied)["kept"]
+        except TeleportError as err:
+            return [f"the session on {self.host_name} was closed", f"cleanup there failed: {err}"]
+        notes = [f"the session on {self.host_name} was closed"]
+        if kept:
+            notes.append(f"kept on {self.host_name}: {'; '.join(kept)}")
+        return notes
+
+    def report_failure(self, reason: str) -> None:
+        try:
+            if self.stage == "stop-unknown":
+                extra = self.release()
+                self.ui.panel(self.source, f"Teleport stopped: {reason}.",
+                              f"Nothing was copied. Look at this session on {self.host_name} before starting anything; "
+                              f"Claude may have stopped there.{extra}", alert=True)
+            else:
+                super().report_failure(reason)
+        finally:
+            if self.stage in ("check", "prepared", "stopped", "stop-unknown") and self.far:
+                with contextlib.suppress(TeleportError):
+                    self.drop_attempt_refs()
+
+    def drop_attempt_refs(self) -> None:
+        """drop_attempt_refs removes the refs this attempt's freeze and fetch made on both machines; a record's
+        departure refs here stay."""
+        far, trip = self.far, self.claude["id"]
+        try:
+            # a preview fetch and the final one share these names and only this attempt writes them
+            drop_refs(self.rec.local_repo if self.rec is not None else self.imp.local_repo, trip,
+                      {"far-head": None, "far-content": None, "far-index": None})
+        finally:
+            self.host.script("drop-refs", self.facts["repo"], trip, arg_json({"content": far["content_commit"],
+                                                                              "index": far["index_commit"]}))
+
+    def destination(self) -> str:
+        return platform.node()
+
+    def transfer_side(self) -> str:
+        return "this Mac"
+
+    def landing_label(self) -> str:
+        return f'"{self.landing_name}" this run opened on this Mac' if self.landing_name else "this run opened on this Mac"
+
+    def undo_transfer(self) -> list[str]:
+        if not self.far:
+            return []
+        if self.rec is not None:
+            return undo_receive(self.rec, self.far, self.arrival)
+        return undo_import(self.imp, self.far) if self.imp is not None else []
+
+    def restart_source(self, prompt: str) -> str:
+        """restart_source resumes Claude in its host pane after a failure, through the row this Mac shows."""
+        claude = self.claude
+        try:
+            node = find_session(self.host_agt.call("tree", *self.origin_scope).get("tree", {}), self.origin)[1]
+        except TeleportError:
+            return "unknown"
+        if pane_id(node, "left") != self.origin_panes[0] or node.get("foreground") or not node.get("foregroundShell"):
+            return "changed"
+        transcript = str(Path(claude["transcript_dir"], f"{claude['id']}.jsonl"))
+        baseline = self.host.script("size", transcript)["size"]
+        line = shlex.join(["/bin/sh", "-c", f"cd {shlex.quote(claude['cwd'])} && exec " + shlex.join(
+            ["env", *claude["config_env"], claude["launcher"], "--resume", claude["id"], prompt])])
+        try:
+            self.agt.call("session", "restart", "--pane-id", self.panes[0], "--target", self.source, "--window", self.window,
+                          "--command", line)
+        except TeleportError as err:
+            return "refused" if left_untouched(err) else "unknown"
+        deadline = time.monotonic() + CONFIRM_WAIT
+        while time.monotonic() < deadline:
+            seen = self.host.script("confirm", claude["config_dir"], claude["id"], self.origin_panes[0], transcript,
+                                    str(baseline), prompt)
+            if seen["running"] and seen["prompted"]:
+                return "resumed"
+            time.sleep(2)
+        return "unknown"
+
+
+def teleport(direction: str) -> int:
     socket = os.environ.get("AGT_SOCKET", "")
     window, source = os.environ.get("AGT_WINDOW_ID", ""), os.environ.get("AGT_SESSION_ID", "")
     agt = Agt(Runner(None), socket)
@@ -1660,7 +2156,7 @@ def teleport_to() -> int:
     except TeleportError as err:
         Ui(agt, window, source, "Teleport session").panel(source, f"Teleport stopped: {err}.", alert=True)
         return 1
-    MoveOut(agt, cfg, window, source).run()
+    (MoveIn if direction == "here" else MoveOut)(agt, cfg, window, source).run()
     return 0
 
 
@@ -1682,6 +2178,17 @@ def run_subcommand(args: list[str]) -> dict:
         return undo_out(Record(**json.loads(rest[0])))
     if name == "leave-far":
         return leave_far(rest[0], rest[1], check_id(rest[2]), json.loads(rest[3]), rest[4], rest[5])
+    if name == "source-in":
+        return source_in(rest[0], rest[1], rest[2])
+    if name == "stop-in":
+        return stop_in(int(rest[0]), rest[1], rest[2], check_id(rest[3]), rest[4], rest[5], rest[6], int(rest[7]))
+    if name == "drop-refs":
+        drop_refs(rest[0], check_id(rest[1]), json.loads(rest[2]))
+        return {}
+    if name == "alive":
+        return {"alive": pid_alive(int(rest[0])) and process_start(int(rest[0])) == rest[1]}
+    if name == "size":
+        return {"size": Path(rest[0]).stat().st_size}
     if name == "transcript-hash":
         return {"hash": transcript_hash(rest[0], check_id(rest[1]))}
     if name == "pack":
@@ -1696,10 +2203,10 @@ def run_subcommand(args: list[str]) -> dict:
 
 def main(argv: list[str]) -> int:
     if not argv:
-        print("usage: teleport-session.py to", file=sys.stderr)
+        print("usage: teleport-session.py to|here", file=sys.stderr)
         return 2
-    if argv[0] == "to":
-        return teleport_to()
+    if argv[0] in ("to", "here"):
+        return teleport(argv[0])
     if argv[0] == "cover":
         return run_cover(argv[1], int(argv[2]))
     try:

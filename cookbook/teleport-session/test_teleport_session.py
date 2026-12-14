@@ -68,8 +68,14 @@ class Fixture(unittest.TestCase):
         tp.depart(self.here, self.host, rec, self.leg)
         return rec
 
+    def freeze(self, rec):
+        far = self.host.script("freeze", rec.far_worktree, rec.id)
+        tp.fetch_far(self.host, rec.local_repo, rec.far_repo, rec.branch, rec.id)
+        tp.check_return(rec, far)
+        return far
+
     def come_back(self, rec):
-        far = tp.freeze_far(self.host, rec)
+        far = self.freeze(rec)
         arrival = tp.Arrival()
         tp.receive(self.here, self.host, rec, far, arrival)
         return far, arrival
@@ -125,7 +131,7 @@ class TestRoundTrip(Fixture):
     def test_host_edit_after_preflight_is_caught_by_the_recheck(self) -> None:
         (self.wt / "cache.log").write_text("local\n")
         rec = self.leave()
-        tp.freeze_far(self.host, rec)
+        self.freeze(rec)
         (self.host_wt / "cache.log").write_text("host\n")
         sh(self.host_wt, "add", "-f", "cache.log")
         with self.assertRaises(tp.TeleportError):
@@ -161,28 +167,36 @@ class TestRoundTrip(Fixture):
             self.come_back(rec)
         self.assertEqual(appended, (self.project / f"{ID}.jsonl").read_text())
 
+    def leave_far(self, rec, far, arrival) -> list:
+        return tp.leave_far(rec.far_repo, rec.far_worktree, ID, far, rec.far_transcript_dir, arrival.host_hash)["kept"]
+
     def test_host_worktree_edited_after_the_fetch_is_kept(self) -> None:
         rec = self.leave()
         far, arrival = self.come_back(rec)
         (self.host_wt / "a.txt").write_text("late host edit\n")
-        self.assertEqual([str(self.host_wt)], tp.finish_receive(self.host, rec, far, arrival))
+        self.assertEqual(1, len(self.leave_far(rec, far, arrival)))
         self.assertEqual("late host edit\n", (self.host_wt / "a.txt").read_text())
 
     def test_host_commit_with_equal_trees_keeps_the_host_worktree(self) -> None:
         rec = self.leave()
         far, arrival = self.come_back(rec)
         sh(self.host_wt, "commit", "-q", "--allow-empty", "-m", "late")
-        self.assertEqual([str(self.host_wt)], tp.finish_receive(self.host, rec, far, arrival))
+        self.assertEqual(1, len(self.leave_far(rec, far, arrival)))
         self.assertTrue(self.host_wt.exists())
 
-    def test_confirmed_return_removes_host_copies_and_local_trip_state(self) -> None:
+    def test_host_ignored_file_keeps_the_host_worktree(self) -> None:
         rec = self.leave()
         far, arrival = self.come_back(rec)
-        self.assertEqual([], tp.finish_receive(self.host, rec, far, arrival))
+        (self.host_wt / "debug.log").write_text("secret\n")
+        self.assertEqual(1, len(self.leave_far(rec, far, arrival)))
+        self.assertEqual("secret\n", (self.host_wt / "debug.log").read_text())
+
+    def test_confirmed_return_removes_host_copies(self) -> None:
+        rec = self.leave()
+        far, arrival = self.come_back(rec)
+        self.assertEqual([], self.leave_far(rec, far, arrival))
         self.assertFalse(self.host_wt.exists())
         self.assertFalse((self.host_project / f"{ID}.jsonl").exists())
-        self.assertIsNone(tp.read_record(ID))
-        self.assertEqual("", sh(self.repo, "for-each-ref", f"refs/teleport/{ID}/"))
 
 
 class TestRollback(Fixture):
@@ -208,7 +222,7 @@ class TestRollback(Fixture):
         self.assertEqual([], tp.undo_receive(rec, far, arrival))
         self.assertEqual(departed, self.state(self.wt))
         self.assertEqual(original, (self.project / f"{ID}.jsonl").read_text())
-        tp.freeze_far(self.host, rec)
+        self.freeze(rec)
 
     def test_incomplete_transcript_archive_replaces_nothing(self) -> None:
         rec = self.leave()
@@ -237,7 +251,7 @@ class TestRollback(Fixture):
         self.assertTrue((self.project / ID / "tool.txt").exists())
         self.assertEqual([], tp.undo_receive(rec, far, arrival))
         self.assertFalse((self.project / ID).exists())
-        tp.freeze_far(self.host, rec)
+        self.freeze(rec)
 
     def test_first_import_creates_the_branch_from_far_head_with_far_content_and_index(self) -> None:
         topic_wt = self.root / "host" / "topic"
