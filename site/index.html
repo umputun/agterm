@@ -541,6 +541,49 @@
         min-width: 0;
       }
 
+      /* ===== building blocks ===== */
+      .blocks {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 38px 6%;
+      }
+      .blocks > div {
+        min-width: 0;
+      }
+      .blocks figure > a {
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+        background: #262626;
+        border-radius: 7px;
+        outline: 1px solid #8297ca;
+      }
+      .blocks img {
+        height: 100%;
+        object-fit: contain;
+        border-radius: 0;
+        outline: 0;
+        box-shadow: none;
+      }
+      /* the picker picture is cut at its lower edge */
+      .blocks > :first-child img {
+        object-position: bottom;
+      }
+      .blocks h3 {
+        margin-top: 18px;
+      }
+      .blocks h3 a {
+        color: inherit;
+      }
+      .blocks p {
+        margin-top: 8px;
+        color: var(--text);
+      }
+      .more {
+        margin: 34px 0 42px;
+        font-size: 19px;
+        color: var(--text);
+      }
+
       /* ===== companions ===== */
       #companions .example {
         padding-bottom: 0;
@@ -703,10 +746,6 @@
         margin-top: 74px;
         padding-top: 74px;
         border-top: 1px solid var(--line);
-      }
-      .reverse .strip figure:last-child {
-        max-width: 565px;
-        margin-inline: auto;
       }
 
       /* ===== decisions ===== */
@@ -1278,6 +1317,10 @@
 
       /* ===== phones ===== */
       @media (max-width: 760px) {
+        .blocks {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 30px;
+        }
         body {
           font-size: 17px;
         }
@@ -1719,15 +1762,16 @@
 
       <div class="way">
         <nav class="rail" aria-label="Sections">
-          <a href="#features">Sidebar</a><a href="#companions">Companions</a><a href="#attention">Attention</a
-          ><a href="#decisions">Decisions</a><a href="#pair">Agent pairs</a><a href="#review">Review</a
-          ><a href="#overlays">Overlays</a><a href="#viewers">Viewers</a><a href="#scripting">Scripts</a
-          ><a href="#hosts">Remote</a><a href="#sessions">Terminal</a><a href="#looks">Appearance</a
-          ><a href="#cookbook">Cookbook</a>
+          <a href="#features">Sidebar</a><a href="#agent-setup">Setup</a><a href="#companions">Companions</a
+          ><a href="#attention">Attention</a><a href="#decisions">Decisions</a><a href="#pair">Agent pairs</a
+          ><a href="#review">Review</a><a href="#overlays">Overlays</a><a href="#viewers">Viewers</a
+          ><a href="#scripting">Scripts</a><a href="#hosts">Remote</a><a href="#sessions">Terminal</a
+          ><a href="#looks">Appearance</a><a href="#cookbook">Cookbook</a>
         </nav>
         <select aria-label="Jump to section">
           <option value="top">Explore agterm</option>
           <option value="features">Sidebar</option>
+          <option value="agent-setup">Agent setup</option>
           <option value="companions">Companions</option>
           <option value="attention">Attention</option>
           <option value="decisions">Decisions</option>
@@ -1872,6 +1916,145 @@
           </div>
         </div>
       </section>
+      <section class="rail space" id="agent-setup">
+        <div class="opener">
+          <h2>Let your agent set up agterm.</h2>
+          <p>
+            agterm ships with status hooks for the major coding agents and a skill that teaches yours how agterm works.
+            Install both from the Help menu, then ask for what you want in plain words.
+          </p>
+        </div>
+        <div class="guide">
+          <div>
+            <h3>Agents that report their status</h3>
+            <p>
+              <a href="/docs#status-hooks">Help ▸ Install Agent Status Hooks</a> connects Claude Code, Codex, Pi,
+              OpenCode, Antigravity CLI and GitHub Copilot CLI, so the sidebar can show when each one is working,
+              waiting for you or done.
+            </p>
+          </div>
+          <div>
+            <h3>An agent that knows agterm</h3>
+            <p>
+              <a href="/docs#extend-agent">Help ▸ Install Agent Skill</a> teaches Claude Code or Codex to use, configure
+              and customize agterm: sessions and overlays, themes, shortcuts, custom commands and the
+              <a href="#cookbook">cookbook</a>. It needs <code>agtermctl</code>, which Homebrew installs and the same
+              menu can add.
+            </p>
+          </div>
+        </div>
+        <div class="example">
+          <div>
+            <h3>Ask for a shortcut</h3>
+            <p>
+              With lazygit installed, start a new Claude Code or Codex session and paste this. The agent writes the
+              command and reloads the keymap, and the shortcut works right away. There is no file to edit and nothing to
+              restart. For bigger ones, see the <a href="#building-blocks">building blocks</a> below.
+            </p>
+          </div>
+          <div class="snippet multiline">
+            <pre><code>Add a custom agterm command on Ctrl-A then G. Open lazygit in a 95% overlay over the current session. Check the keymap and reload it.</code></pre>
+            <button class="copy" aria-label="Copy prompt">
+              <svg><use href="#copy-icon" /></svg><span></span>
+            </button>
+          </div>
+        </div>
+      </section>
+      <section class="wash" id="building-blocks">
+        <div class="rail space">
+          <div class="opener">
+            <h2>Build commands from ready-made parts.</h2>
+            <p>
+              A shortcut can open lazygit in an overlay or run a whole release: pick a target, confirm the push and
+              watch it go. agterm draws the dialogs and sends your choices back to the script.
+            </p>
+          </div>
+          <div class="blocks">
+            <div>
+              <figure>
+                <a href="/assets/docs-pick.webp" title="Enlarge"
+                  ><img
+                    src="/assets/docs-pick.webp"
+                    width="1130"
+                    height="440"
+                    loading="lazy"
+                    alt="A picker titled “Deploy where?” with three targets and their status marks."
+                /></a>
+              </figure>
+              <h3><a href="/docs#agtermctl-pick">Picker</a></h3>
+              <p>Type to filter a list. Entries can have a description and a status mark.</p>
+            </div>
+            <div>
+              <figure>
+                <a href="/assets/block-question.webp" title="Enlarge"
+                  ><img
+                    src="/assets/block-question.webp"
+                    width="771"
+                    height="324"
+                    loading="lazy"
+                    alt="A “Continue?” dialog with Yes and No buttons."
+                /></a>
+              </figure>
+              <h3><a href="/docs#agtermctl-ask">Question dialog</a></h3>
+              <p>
+                Put a decision over the session, in the terminal’s style or with native buttons. It can also ask for
+                text.
+              </p>
+            </div>
+            <div>
+              <figure>
+                <a href="/assets/docs-ask-list.webp" title="Enlarge"
+                  ><img
+                    src="/assets/docs-ask-list.webp"
+                    width="540"
+                    height="488"
+                    loading="lazy"
+                    alt="A checklist titled “Open which?” with two entries and a “Something else” field."
+                /></a>
+              </figure>
+              <h3><a href="/docs#agtermctl-ask">Checklist</a></h3>
+              <p>Tick as many entries as you need. A script can also offer a field for an answer that isn’t listed.</p>
+            </div>
+            <div>
+              <figure>
+                <a href="/assets/block-hud.webp" title="Enlarge"
+                  ><img
+                    src="/assets/block-hud.webp"
+                    width="860"
+                    height="484"
+                    loading="lazy"
+                    alt="A HUD message with a spinner over scrolling test results."
+                /></a>
+              </figure>
+              <h3><a href="/docs#agtermctl-hud">HUD message</a></h3>
+              <p>Show what a script is doing, with a spinner if you like. You keep typing underneath.</p>
+            </div>
+          </div>
+          <p class="more">
+            Combine them with <a href="/docs#agtermctl-overlays">program and page overlays</a>,
+            <a href="/docs#companions">companions</a>, <a href="/docs#notifications">notifications</a>,
+            <a href="/docs#notifications-progress">progress bars</a>, <a href="/docs#status">status marks</a> and
+            <a href="/docs#hooks">event hooks</a>. <a href="/docs#extend">Extend agterm</a> shows how the parts fit
+            together.
+          </p>
+          <div class="example">
+            <div>
+              <h3>Ask for a whole workflow</h3>
+              <p>
+                A bigger request becomes a small script behind one shortcut. This one uses the status hooks to find the
+                sessions with recent agent activity. The cookbook has a finished version,
+                <a href="https://github.com/umputun/agterm/tree/master/cookbook/flag-recent-agents">Flag Recent</a>.
+              </p>
+            </div>
+            <div class="snippet multiline">
+              <pre><code>Add a custom agterm command on Ctrl-A then U. Show a checklist of this window's sessions with an agent working now or a status update in the last 30 minutes, all ticked. Replace the flags in this window with the ones I keep, and show only those in the sidebar. Check the keymap and reload it.</code></pre>
+              <button class="copy" aria-label="Copy prompt">
+                <svg><use href="#copy-icon" /></svg><span></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="rail space" id="companions">
         <div class="opener">
           <h2>Keep the docs with the work.</h2>
@@ -1942,9 +2125,8 @@
           <div>
             <h2>Find the next waiting agent.</h2>
             <p>
-              Choose <a href="/docs#status-hooks">Help ▸ Install Agent Status Hooks</a> to connect Claude Code, Codex,
-              Pi, OpenCode, Antigravity CLI and GitHub Copilot CLI. The sidebar shows active, blocked and completed
-              sessions. Idle ones have no mark.
+              With the <a href="#agent-setup">status hooks</a> installed, the sidebar shows active, blocked and
+              completed sessions. Idle ones have no mark.
             </p>
             <p>
               Press <kbd>Ctrl Shift I</kbd> to search the attention list across windows.
@@ -1978,45 +2160,23 @@
                 Choose an option or type an answer over the session that asked. In a split, selecting a blocked session
                 takes you to the pane that needs input.
               </p>
-              <p>
-                Scripts can ask too. Use a <a href="/docs#agtermctl-ask">question dialog</a> for a decision or a
-                <a href="/docs#agtermctl-pick">native picker</a> to filter a list.
-              </p>
             </div>
           </div>
           <div>
-            <div class="strip">
-              <div role="group" aria-label="Prompts">
-                <button aria-pressed="true">Agent question</button><button aria-pressed="false">Native picker</button>
-              </div>
-              <div aria-live="polite">
-                <figure>
-                  <a href="/assets/screenshot-agent-question.webp" title="Enlarge"
-                    ><img
-                      src="/assets/screenshot-agent-question.webp"
-                      width="2374"
-                      height="1392"
-                      loading="lazy"
-                      alt="Claude Code’s three choices for clearing a green completion mark, with the waiting session marked amber above its plan and tests."
-                  /></a>
-                  <figcaption>
-                    Claude Code asks when to clear the green mark. The amber dot shows which session is waiting for your
-                    answer.
-                  </figcaption>
-                </figure>
-                <figure hidden>
-                  <a href="/assets/docs-pick.webp" title="Enlarge"
-                    ><img
-                      src="/assets/docs-pick.webp"
-                      width="1130"
-                      height="440"
-                      loading="lazy"
-                      alt="A script offers deployment targets with status marks."
-                  /></a>
-                  <figcaption>A script offers deployment targets with status marks.</figcaption>
-                </figure>
-              </div>
-            </div>
+            <figure>
+              <a href="/assets/screenshot-agent-question.webp" title="Enlarge"
+                ><img
+                  src="/assets/screenshot-agent-question.webp"
+                  width="2374"
+                  height="1392"
+                  loading="lazy"
+                  alt="Claude Code’s three choices for clearing a green completion mark, with the waiting session marked amber above its plan and tests."
+              /></a>
+              <figcaption>
+                Claude Code asks when to clear the green mark. The amber dot shows which session is waiting for your
+                answer.
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -2659,8 +2819,8 @@ fi</code></pre>
           <h2>Give the agent the controls.</h2>
           <div>
             <p>
-              Choose <a href="/docs#extend-agent">Help ▸ Install Agent Skill</a> to teach Claude Code or Codex the
-              control API. Ask it to build a workspace, follow a log or arrange windows.
+              With the <a href="#agent-setup">agterm skill</a> installed, ask Claude Code or Codex to build a workspace,
+              follow a log or arrange windows.
             </p>
             <p>
               The bundled <a href="/commands">agtermctl</a> can create sessions, type into panes, read back text and
