@@ -417,7 +417,7 @@ omitted when expanded).
   `session move --top-level [WORKSPACE | --after SID | --before SID]` makes a companion a top-level session again,
   after its group when no destination is given (a workspace in Move to, or a drag onto a workspace row or between
   top-level rows).
-  `session overlay open --html FILE --companion` (or `--url URL --companion`) adds a page companion: a row
+  `session overlay open --companion --html FILE|--url URL|--markdown FILE` adds a page companion: a row
   under the target session that shows the page and runs no shell. `--page` instead of `--companion` opens a
   top-level page session after the target's group, which holds companions of its own. Every local page row is
   saved and comes back after a relaunch. Read back as the node's `content: "page"`; details in reference.md.

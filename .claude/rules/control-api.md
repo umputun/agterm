@@ -2756,8 +2756,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   only those inside each document's own folder, so a picture symlinked out of its subfolder shows remotely and
   falls to alt text locally. The grant rides `PresentationPage.markdownLinks` only to a presenter listing
   `PresentationHub.pageLinksKind`; any other gets `HtmlOverlay.withoutLinks()` in the request and in the record the
-  claim serves from, since an older presenter would fetch the original spelling and `.md` pictures. A markdown or
-  text page companion of a remote parent stays refused.
+  claim serves from, since an older presenter would fetch the original spelling and `.md` pictures. A text page
+  companion of a remote parent stays refused.
 - An accepting page (`--accept-files`, `HtmlOverlay.acceptFiles`, read back as `htmlOverlays[].acceptFiles`) goes only
   to a presenter listing `PresentationHub.pageAcceptKind` (`page.accept`). `presenterShows(_:log:accepts:owner:)`
   is the Boolean gate for presentation offers and moves; the Mac and agterm-server open preflights

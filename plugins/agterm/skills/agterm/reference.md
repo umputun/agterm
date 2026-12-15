@@ -1830,7 +1830,7 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   unanswered, at its `--timeout`. Log pages and `session overlay follow`, `search`, `wrap`, `changes` and `files`
   are served; a text action on a page held for no Mac answers `the viewer showing this overlay is gone`. `version` adds
   `headless: true` and `versions`.
-- Page rows on agterm-server: `session overlay open --page|--companion --html FILE|--url URL` makes a page session
+- Page rows on agterm-server: `session overlay open --page|--companion --html FILE|--url URL|--markdown FILE` makes a page session
   or page companion there, FILE a path on the host; a loopback `--url` is refused (`a page on agterm-server's
   loopback cannot be a page session: no Mac would reach it`), and terminal commands and a terminal `ask open` on the
   row answer `<cmd>: not available on a page session`; a GUI ask or a pick on it shows on the Mac presenting the row.

@@ -44,8 +44,7 @@ extension ControlServer: ControlActions {
             if let path = options.page?.imagePath { return openImageFile(in: store, sessionID: id, path: path, options: options) }
             if let path = options.page?.markdownPath {
                 if let refusal = markdownFileRefusal(path) { return refusal }
-                let links = options.navigation ? MarkdownPage.linkGrant(for: path) : nil
-                return openHtmlOverlay(in: store, sessionID: id, page: .markdown(path: path), options: options.with(markdownLinks: links))
+                return openHtmlOverlay(in: store, sessionID: id, page: .markdown(path: path), options: withMarkdownLinks(options))
             }
             if let path = options.page?.textPath, let refusal = textFileRefusal(path, log: options.textLog) { return refusal }
             if let path = options.page?.pdfPath, case .failure(let failure) = PdfPage.check(path: path) {

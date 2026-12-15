@@ -961,7 +961,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li><strong>Custom commands</strong> run on the Mac, with <code>AGT_*</code> tokens naming the server's session and host. An <code>agtermctl</code> call they make goes to agterm on the Mac, which passes the actions a remote row supports on to the server.</li>
 <li><strong>Pages at the host's loopback.</strong> A page at a loopback URL on the host, such as <code>http://localhost:3000</code>, opens through an ssh forward on a free local port kept for the page's life; a failed forward shows as the page's error.</li>
 </ul>
-<p><strong>Page rows.</strong> A page session or page companion made on the host (<code>agtermctl session overlay open --page --html FILE</code> with a path on the host, or <code>--url</code>) shows in the remote window as a page row, and the same command aimed at one of the window's rows makes one on the server.</p>
+<p><strong>Page sessions.</strong> A page session or page companion made on the host (<code>agtermctl session overlay open --page --html FILE</code> with a path on the host, <code>--markdown FILE</code> or <code>--url</code>) shows in the remote window, and the same command aimed at one of the window's sessions makes one on the server.</p>
 <ul>
 <li>A page at the host's own loopback is refused there, since no Mac would reach it.</li>
 <li>Each Mac shows the row through a view of its own. While it has none, the row shows why (waiting for the host, the host unreachable, or the page's connection ended) and keeps retrying until the page shows. A refusal from the server stays shown; detaching and reattaching the row tries again.</li>

@@ -8,11 +8,7 @@ extension ControlServer {
         return ControlResponse(ok: false, error: "session.overlay.open: \(failure)")
     }
 
-    func pageRowRefusal(_ options: ControlSessionOverlayOpenOptions) -> ControlResponse? {
-        options.page?.markdownPath.flatMap(markdownFileRefusal)
-    }
-
-    func pageRowOptions(_ options: ControlSessionOverlayOpenOptions) -> ControlSessionOverlayOpenOptions {
+    func withMarkdownLinks(_ options: ControlSessionOverlayOpenOptions) -> ControlSessionOverlayOpenOptions {
         guard let path = options.page?.markdownPath, options.navigation else { return options }
         return options.with(markdownLinks: MarkdownPage.linkGrant(for: path))
     }

@@ -158,6 +158,20 @@ final class RemoteCatalogActionsTests {
         #expect(script.lookupCalls.isEmpty)
     }
 
+    @Test func aServerCliThatRefusesAMarkdownPageRowIsAFinalAnswer() async throws {
+        install(snapshot())
+        script.commandStatus = 64
+        let page = try #require(RemotePageOptions(ControlSessionOverlayOpenOptions(
+            command: "", cwd: nil, wait: false, sizePercent: nil, backgroundColor: nil, page: .markdown(path: "/srv/notes.md"))))
+
+        let response = await send(.newPage(anchor: sessionID, companion: false, page: page))
+        await settleLookups()
+
+        #expect(!response.ok)
+        #expect(actions.marks.isEmpty)
+        #expect(script.lookupCalls.isEmpty)
+    }
+
     @Test func theSameActionOnTheSameRowIsHeldWhilePending() async {
         install(snapshot())
         queue(reply(.applied, rev: 5))

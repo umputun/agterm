@@ -64,8 +64,8 @@ extension ControlServer {
         }
         return resolver.resolveSession(target, window: window) { store, id in
             guard let page = requested.page else { return ControlResponse(ok: false, error: OverlayHtmlError.companionNeedsPage) }
-            if let refusal = pageRowRefusal(requested) { return refusal }
-            let options = pageRowOptions(requested)
+            if let refusal = requested.page?.markdownPath.flatMap(markdownFileRefusal) { return refusal }
+            let options = withMarkdownLinks(requested)
             if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
                 return ControlResponse(ok: false, error: "session.companion.page: \(failure)")
             }
@@ -90,8 +90,8 @@ extension ControlServer {
     func createPageSession(_ target: String?, window: String?, options requested: ControlSessionOverlayOpenOptions) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
             guard let page = requested.page else { return ControlResponse(ok: false, error: OverlayHtmlError.pageSessionNeedsPage) }
-            if let refusal = pageRowRefusal(requested) { return refusal }
-            let options = pageRowOptions(requested)
+            if let refusal = requested.page?.markdownPath.flatMap(markdownFileRefusal) { return refusal }
+            let options = withMarkdownLinks(requested)
             if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
                 return ControlResponse(ok: false, error: "session.page: \(failure)")
             }

@@ -343,8 +343,8 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-/// PageSnapshot is a page row's saved page: the file or URL it shows and the options it was opened with, the
-/// only two sources a page row holds, or the unreadable marker of a saved one this build could not use.
+/// PageSnapshot is a page row's saved page: the file, URL or markdown file it shows and the options it was opened
+/// with, or the unreadable marker of a saved one this build could not use.
 public struct PageSnapshot: Codable, Equatable, Sendable {
     public enum Source: Equatable, Sendable {
         case file(path: String, grantRoot: String?)
