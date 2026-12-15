@@ -543,8 +543,8 @@ struct OverlayPanelStyle: Equatable {
     /// A HUD keeps the opaque backing but drops the shadow for a stronger border and a tighter radius:
     /// neither a shadow nor a backdrop wash separates it from the text behind, so the border does that work
     /// alone and the panel reads as part of the terminal rather than a window hovering over it.
-    private static let hudCornerRadius: CGFloat = 8
-    private static let hudBorderOpacity = 0.30
+    private static let hudCornerRadius = CGFloat(HudLayout.cornerRadius)
+    private static let hudBorderOpacity = HudLayout.borderOpacity
 
     @MainActor static func resolve(_ session: Session) -> OverlayPanelStyle {
         let fraction = session.overlaySizePercent.map { CGFloat($0) / 100 } ?? 1

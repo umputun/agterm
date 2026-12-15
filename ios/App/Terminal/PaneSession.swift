@@ -84,10 +84,12 @@ final class PaneSession {
     private(set) var reachedLive = false
     /// ask is the host's ask shown over the pane; typing waits until it is taken down.
     private(set) var ask: PaneAsk?
-    /// sessionHud is the session's one HUD slot as the host last published it; `hud` is the part the shown pane gets.
+    /// sessionHud is the session's one HUD slot as the host last published it; `hud` is the part the shown pane gets until it is gone.
     private var sessionHud: PresentationHud?
     var hud: PresentationHud? {
-        guard let sessionHud, sessionHud.pane == nil || sessionHud.pane == .identity(pane.identity) else { return nil }
+        guard phase != .gone, let sessionHud, sessionHud.pane == nil || sessionHud.pane == .identity(pane.identity) else {
+            return nil
+        }
         return sessionHud
     }
     /// pageInput is whether a page over the pane takes touches and keys: the phone leads the pane and no ask covers it.

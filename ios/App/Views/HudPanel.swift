@@ -30,23 +30,30 @@ struct HudPanel: View {
                        cell: CGSize) -> some View {
         let background = Color(UIColor(agtermHex: Self.hex(spec.backgroundColor) ?? theme.background) ?? .black)
         let foreground = Color(UIColor(agtermHex: Self.hex(spec.textColor) ?? theme.foreground) ?? .white)
-        let corner = spec.frame ? cell.height / 2 : 0
-        return HStack(alignment: .top, spacing: 0) {
-            if let spinner = spec.spinner { SpinnerGlyph(style: spinner).frame(width: cell.width * 2, alignment: .leading) }
-            VStack(alignment: spec.markdown ? .leading : .center, spacing: 0) {
-                ForEach(Array(layout.rows.enumerated()), id: \.offset) { _, row in
+        let corner = spec.frame ? HudLayout.cornerRadius : 0
+        let gutter = spec.spinner == nil ? 0 : cell.width * 2
+        // as hud.sh lays it out: the glyph leads the first row; plain rows centre one by one, the glyph with its row,
+        // while a markdown block centres as a whole at its widest row and later rows keep the glyph's indent
+        return VStack(alignment: spec.markdown ? .leading : .center, spacing: 0) {
+            ForEach(Array(layout.rows.enumerated()), id: \.offset) { index, row in
+                HStack(spacing: 0) {
+                    if index == 0, let spinner = spec.spinner {
+                        SpinnerGlyph(style: spinner).frame(width: gutter, alignment: .leading)
+                    } else if spec.markdown {
+                        Color.clear.frame(width: gutter, height: 0)
+                    }
                     Text(text(row, foreground: foreground)).lineLimit(1)
                 }
             }
-            .frame(width: cell.width * CGFloat(layout.textColumns), alignment: spec.markdown ? .leading : .center)
         }
+        .frame(width: cell.width * CGFloat(layout.textColumns) + gutter)
         .font(Font(font))
         .foregroundStyle(foreground)
         .padding(.vertical, spec.frame ? cell.height : 0)
         .frame(maxWidth: .infinity)
         .background(background, in: RoundedRectangle(cornerRadius: corner))
         .overlay {
-            if spec.frame { RoundedRectangle(cornerRadius: corner).strokeBorder(foreground.opacity(0.4)) }
+            if spec.frame { RoundedRectangle(cornerRadius: corner).strokeBorder(Color.white.opacity(HudLayout.borderOpacity)) }
         }
     }
 

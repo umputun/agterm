@@ -376,6 +376,9 @@ public enum HudLayout {
     static let verticalPadding = 1
     /// Cells the spinner glyph and its trailing space claim, so turning the spinner on cannot rewrap text.
     static let spinnerWidth = 2
+    /// in points
+    public static let cornerRadius = 8.0
+    public static let borderOpacity = 0.30
 
     /// clampSizePercent bounds a width into the range a panel holding its edge margin may take. The maximum
     /// is the invariant `OverlayHudError.fullResize` states for `--full`, one layer down: a HUD is a message
@@ -554,7 +557,8 @@ public enum HudLayout {
     }
 
     /// nativeLayout lays `spec` out for a panel drawn with native text instead of the terminal helper: the width
-    /// the Mac's panel takes in `pane` and the rows it paints, wrapped at the panel's text columns and clipped to
+    /// the Mac's panel takes in `pane` and the rows it paints, wrapped at the panel's text columns (plain text at no
+    /// more than `maxColumns`, as `bodyLines` wraps it) and clipped to
     /// `maxSizePercent` of the pane's height with the same `… N more` row.
     public static func nativeLayout(for spec: HudSpec, pane: PaneMetrics)
         -> (widthPercent: Int, textColumns: Int, rows: [[HudMarkdown.Run]]) {
@@ -562,8 +566,9 @@ public enum HudLayout {
         let width = panelSize(for: spec, pane: pane).widthPercent
         let columns = pane.cellWidth > 0 ? Int((pane.paneWidth * Double(width) / 100 - pane.paddingWidth * 2) / pane.cellWidth) : maxColumns
         let text = textColumns(in: max(columns, 1), for: spec)
+        let plain = min(text, maxColumns)
         let rows = spec.markdown ? markdownRows(for: spec, columns: text)
-            : wrap(spec.message, columns: text).map { [HudMarkdown.Run(text: $0, style: [])] } + detailRows(for: spec, columns: text)
+            : wrap(spec.message, columns: plain).map { [HudMarkdown.Run(text: $0, style: [])] } + detailRows(for: spec, columns: plain)
         let height = pane.cellHeight > 0 ? Int(pane.paneHeight * Double(maxSizePercent) / 100 / pane.cellHeight) : rows.count
         return (width, text, HudMarkdown.fitted(rows, columns: text, rows: max(height - verticalPadding(for: spec) * 2, 1)))
     }
