@@ -3096,7 +3096,8 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
 - `phone push --key KEY [--clear]` is run by the iPhone app over its own ssh connection: it files the relay registration
   on stdin for the paired phone whose key line is `KEY`, or drops it with `--clear`, and prints `{"push":true|false}`.
   An unknown key or a malformed registration is refused. With a registration filed, a session that turns `blocked` or
-  holds a question for the phone, while no Mac views its pane and no phone has it open, sends one alert per wait,
+  holds a question for the phone, while no Mac views its pane and no phone has it open, sends at most one alert per wait,
+  none within 10 minutes of the last unless the wait holds a new question,
   `HOST: SESSION needs you`, through the relay at `push.agterm.com`, held until neither the host nor an attached Mac
   is in use; removing the phone stops its alerts.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps

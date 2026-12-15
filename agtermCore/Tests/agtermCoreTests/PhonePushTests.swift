@@ -7,13 +7,33 @@ struct PhonePushTests {
     actor Relay {
         var alerts: [PhonePush.Alert] = []
         var answer: PhonePush.Answer = .sent
+        private var holding = false
+        private var held: [CheckedContinuation<Void, Never>] = []
 
-        func take(_ alert: PhonePush.Alert) -> PhonePush.Answer {
+        func take(_ alert: PhonePush.Alert) async -> PhonePush.Answer {
             alerts.append(alert)
+            if holding, alerts.count == 1 { await withCheckedContinuation { held.append($0) } }
             return answer
         }
 
         func answer(_ answer: PhonePush.Answer) { self.answer = answer }
+
+        func hold() { holding = true }
+
+        func release() {
+            holding = false
+            held.forEach { $0.resume() }
+            held = []
+        }
+
+        func taken(_ count: Int) async -> Bool {
+            var attempts = 0
+            while alerts.count < count, attempts < 6000 {
+                attempts += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            return alerts.count >= count
+        }
     }
 
     @MainActor
@@ -144,7 +164,7 @@ struct PhonePushTests {
     private func ask() -> PendingAsk {
         var ask = PendingAsk(id: UUID().uuidString, title: "where?", buttons: [ControlAskButton(id: "send", label: "Send")],
                              form: .choices(AskChoiceForm(choices: [ControlAskChoice(id: "0", label: "Mac")], other: nil)))
-        ask.deadline = Date().addingTimeInterval(180)
+        ask.deadline = clock.now.addingTimeInterval(180)
         return ask
     }
 
@@ -213,6 +233,20 @@ struct PhonePushTests {
         hold(pending, in: session)
         #expect(await settled.next())
         #expect(await relay.alerts.map(\.question) == [nil, pending.id])
+    }
+
+    @Test func aFlipWhileTheAlertIsStillSendingStaysQuiet() async throws {
+        try enroll()
+        await relay.hold()
+        let session = try session()
+        block(session)
+        #expect(await relay.taken(1))
+        host.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
+        block(session)
+        #expect(await settled.next())
+        await relay.release()
+        #expect(await settled.next())
+        #expect(await relay.alerts.count == 1)
     }
 
     @Test func anAlertNoPhoneTookLeavesTheNextEpisodeLoud() async throws {

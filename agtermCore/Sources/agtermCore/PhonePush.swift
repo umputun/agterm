@@ -212,9 +212,10 @@ public final class PhonePush {
         self.now = now
     }
 
-    /// waiting is a hold or a `blocked` status in `session`. The first of an episode alerts the phones when no Mac is
-    /// in use and `target` builds one both before and after the host's `paneQuiet`, for the same pane, and the episode is
-    /// still the same. An episode arriving past `inFlightLimit` goes unannounced, so a burst starts no unbounded view checks.
+    /// waiting is a hold or a `blocked` status in `session`. The first of an episode, or a hold in a muted one, alerts the
+    /// phones when no Mac is in use, `target` builds one both before and after the host's `paneQuiet`, for the same pane,
+    /// the episode is still the same, and it repeats no recent alert (`repeatQuiet`). An episode arriving past
+    /// `inFlightLimit` goes unannounced, so a burst starts no unbounded view checks.
     func waiting(_ session: UUID, blocked: Bool, target: @escaping @MainActor () -> Target?) {
         if var episode = episodes[session] {
             episode.blocked = episode.blocked || blocked
