@@ -71,6 +71,7 @@ public struct RemotePageOptions: Equatable, Sendable {
         let page: [String] = switch source {
         case .file(let path, let grant): ["--html=" + path] + (grant.map { ["--cwd=" + $0] } ?? [])
         case .url(let url): ["--url=" + url.absoluteString]
+        case .markdown(let path): ["--markdown=" + path]
         default: []
         }
         let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.acceptFiles, "--accept-files"),

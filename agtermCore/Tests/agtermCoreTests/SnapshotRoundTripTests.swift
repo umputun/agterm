@@ -367,6 +367,24 @@ struct SnapshotRoundTripTests {
         #expect(row.locallyManagedPaneIdentities.isEmpty)
     }
 
+    @Test func aMarkdownPageRowRoundTripsWithItsLinks() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let path = "/tmp/docs/guide.md"
+        let grant = try #require(MarkdownPage.linkGrant(for: path))
+        let overlay = HtmlOverlay(source: .markdown(path: path), navigation: true, markdownLinks: grant)
+        let page = try addPageRow(to: store, workspace: ws.id, overlay: overlay)
+
+        let snapshot = try throughDisk(store.snapshot())
+        let restored = makeStore()
+        restored.restore(from: snapshot)
+
+        let shown = try #require(restored.session(withID: page.id)?.htmlOverlay)
+        #expect(shown.source == .markdown(path: path))
+        #expect(shown.navigation)
+        #expect(shown.markdownLinks == grant)
+    }
+
     @Test func aPageParentRoundTripsWithTerminalAndPageCompanions() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

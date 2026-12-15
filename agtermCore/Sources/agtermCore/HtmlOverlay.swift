@@ -318,7 +318,8 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     public init(pageRow source: HtmlSource, options: ControlSessionOverlayOpenOptions) {
         self.init(source: source, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse)
+                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse,
+                  markdownLinks: options.markdownLinks)
     }
 
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and

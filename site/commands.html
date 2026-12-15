@@ -2086,8 +2086,9 @@
               with back and forward in the strip and through <code>session overlay navigate</code>; links that leave the
               folder, name a non-markdown file or resolve through a symlink to one stay inert. A file directly in
               <code>/</code> or the home folder opens with links as text and no navigation. The page gets no bridge, and
-              Open in Browser and Show in Finder are refused; the other page flags, <code>--cwd</code>,
-              <code>--block</code> and <code>--companion</code> are refused. A path that is not a regular file or a file
+              Open in Browser and Show in Finder are refused; the other page flags, <code>--cwd</code> and
+              <code>--block</code> are refused. With <code>--companion</code> or <code>--page</code> the file opens as a
+              page companion or page session, described below. A path that is not a regular file or a file
               over 4 MB is refused before the open answers. The wire field is <code>markdownFile</code>, apart from the
               HUD's <code>markdown</code> flag. A markdown page opens on a presenting Mac like an image page. Read back
               <code>markdown</code> (the file opened), <code>navigation</code>, and <code>page</code>,
@@ -2229,7 +2230,7 @@
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay open --html FILE|--url URL --companion [page flags] [--follow] [--target T]
+              agtermctl session overlay open --html FILE|--url URL|--markdown FILE --companion [page flags] [--follow] [--target T]
               [--window W]
             </div>
             <div class="wire">session.companion.page</div>
@@ -2239,13 +2240,14 @@
               or origin (a rename wins), with a page icon. The page flags above apply (<code>--navigation</code>,
               <code>--chromeless</code>, <code>--js</code>, <code>--persistent</code>, <code>--browse</code>,
               <code>--background-color</code>, <code>--cwd</code> and <code>--accept-files</code> for
-              <code>--html</code>); <code>--follow</code> selects the new row. The wire target is the parent, a
+              <code>--html</code>; a <code>--markdown</code> page takes only <code>--navigation</code> and
+              <code>--background-color</code>); <code>--follow</code> selects the new row. The wire target is the parent, a
               companion meaning its parent, and the parent's own overlay slot is never touched. <strong>Returns</strong>
               <code>result.id</code> (the new companion, which the human output prints), <code>result.parent</code> and
               <code>result.pageID</code> for <code class="nowrap">session overlay result --page</code>.
             </p>
             <p class="note">
-              <code>--companion</code> requires <code>--html</code> or <code>--url</code> and refuses
+              <code>--companion</code> requires <code>--html</code>, <code>--url</code> or <code>--markdown</code> and refuses
               <code>--pane</code>, <code>--size-percent</code>, <code>--width</code> and <code>--height</code>; an
               <code>--html</code> companion takes <code>--block</code>, which waits on the page's outcome as for any
               page. Against an app too old for companions the CLI prints
@@ -2279,7 +2281,7 @@
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay open --html FILE|--url URL --page [page flags] [--follow] [--target T] [--window
+              agtermctl session overlay open --html FILE|--url URL|--markdown FILE --page [page flags] [--follow] [--target T] [--window
               W]
             </div>
             <div class="wire">session.page</div>

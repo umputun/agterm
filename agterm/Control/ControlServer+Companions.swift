@@ -50,20 +50,22 @@ extension ControlServer {
         return ids.filter { store.session(withID: $0)?.parentID.map(named.contains) != true }
     }
 
-    func createPageCompanion(_ target: String?, window: String?, options: ControlSessionOverlayOpenOptions) async -> ControlResponse {
+    func createPageCompanion(_ target: String?, window: String?, options requested: ControlSessionOverlayOpenOptions) async -> ControlResponse {
         if case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window),
            store.session(withID: id)?.remoteHost != nil {
             // the page would load the origin's loopback here, where nothing answers for it
-            if case .url(let url) = options.page, HtmlSource.namesLoopback(url.absoluteString) {
+            if case .url(let url) = requested.page, HtmlSource.namesLoopback(url.absoluteString) {
                 return ControlResponse(ok: false, error: "a loopback page cannot be a companion of a remote session")
             }
-            if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
+            if requested.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
                 return ControlResponse(ok: false, error: "session.companion.page: \(failure)")
             }
-            return await createRemoteCompanion(.page(options), of: id, in: store, selection: AttachSelection(select: options.follow))
+            return await createRemoteCompanion(.page(requested), of: id, in: store, selection: AttachSelection(select: requested.follow))
         }
         return resolver.resolveSession(target, window: window) { store, id in
-            guard let page = options.page else { return ControlResponse(ok: false, error: "a page companion needs --html or --url") }
+            guard let page = requested.page else { return ControlResponse(ok: false, error: OverlayHtmlError.companionNeedsPage) }
+            if let refusal = pageRowRefusal(requested) { return refusal }
+            let options = pageRowOptions(requested)
             if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
                 return ControlResponse(ok: false, error: "session.companion.page: \(failure)")
             }
@@ -85,9 +87,11 @@ extension ControlServer {
     }
 
     /// createPageSession opens a top-level page after the target's group; a remote target only places it.
-    func createPageSession(_ target: String?, window: String?, options: ControlSessionOverlayOpenOptions) -> ControlResponse {
+    func createPageSession(_ target: String?, window: String?, options requested: ControlSessionOverlayOpenOptions) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            guard let page = options.page else { return ControlResponse(ok: false, error: OverlayHtmlError.pageSessionNeedsPage) }
+            guard let page = requested.page else { return ControlResponse(ok: false, error: OverlayHtmlError.pageSessionNeedsPage) }
+            if let refusal = pageRowRefusal(requested) { return refusal }
+            let options = pageRowOptions(requested)
             if options.persistent, let failure = HtmlOverlayRegistry.shared.persistentStoreFailure() {
                 return ControlResponse(ok: false, error: "session.page: \(failure)")
             }
