@@ -128,6 +128,12 @@ C-boundary concurrency before changing the bridge.
   - `make prep|build|run|release|deploy|test|test-app|test-ios|lint|clean`; `make dist VERSION=x.y.z [PUBLISH=1]`.
 - Text written into the phone's compose editor through accessibility in Device Hub does not reach its SwiftUI binding
   until a real keystroke arrives; one arrow key after the write synced it.
+- A simulator build made with `CODE_SIGNING_ALLOWED=NO` has no keychain access, so pairing fails with `KeychainError`
+  error 1. Build it without that flag; `ios/project.yml` signs simulator builds ad hoc.
+- Device Hub's shared clipboard copies the Mac's clipboard into the simulator and overrides `xcrun simctl pbcopy`,
+  an empty Mac clipboard included. Put a value on the Mac with `pbcopy`, then push it with Edit ▸ Send Clipboard.
+- A firewall such as Little Snitch rules on each simulator install path. After a reinstall, if sshd logs a connection and
+  sends its version string but receives nothing back, ask Eugene to check for a firewall prompt for the new app path.
 - `make lint` runs strict SwiftLint from the root. Root limits are 200-column lines, 1000-line source
   files, and 800-line types; test configs raise file/type limits to 2000 and inherit all other rules.
   Disabled/tuned rules reflect deliberate conventions. Zero findings are required.
