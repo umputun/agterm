@@ -25,6 +25,7 @@ struct AppStoreAttachedRestoreTests {
         #expect(back.remoteSessionID == "o1")
         #expect(back.remotePresentation?.binding == row.remotePresentation?.binding)
         #expect(back.awaitsOriginCheck)
+        #expect(back.effectiveCwd == "/a")
         #expect(!back.ended)
         #expect(back.commandWait)
         #expect(back.initialCommand != nil)
@@ -59,6 +60,20 @@ struct AppStoreAttachedRestoreTests {
         #expect(!right.claim)
         #expect(right.reclaim == nil)
         #expect(back.splitInitialCommand?.contains(ZmxLeadAttachment.reclaimVariable) == false)
+    }
+
+    // a row saved with this Mac's home kept that folder's name, since nothing replaced it with the origin's
+    @Test func anOriginCheckRepairsARowSavedWithThisMacsHome() throws {
+        let store = makeStore()
+        let work = store.addWorkspace(name: "work")
+        let row = try addAttachedRow(to: store, workspace: work.id, cwd: NSHomeDirectory())
+        let restored = relaunched(store)
+        let back = try #require(restored.session(withID: row.id))
+
+        restored.adoptOriginCwd("/far/agterm", forSession: row.id)
+
+        #expect(back.effectiveCwd == "/far/agterm")
+        #expect(back.displayName == "agterm")
     }
 
     @Test func aFileWithoutAttachedRowsOrWithAnUnreadableListStillRestoresItsSessions() throws {

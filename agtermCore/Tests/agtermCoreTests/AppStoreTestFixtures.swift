@@ -115,8 +115,9 @@ final class SpySurface: PaneRoleMutableSurface {
 let attachedEndpoint = ControlZmxEndpoint(executable: "/bin/zmx", socketDirectory: "/tmp/zmx")
 
 @MainActor func addAttachedRow(to store: AppStore, workspace: UUID, host: String = "box", origin: String = "o1",
-                               page: Bool = false, split: Bool = false, catalogOwned: Bool = false, version: Int? = 1) throws -> Session {
-    let row = try #require(store.addSession(toWorkspace: workspace, cwd: "/a", remoteHost: host, remoteSessionID: origin,
+                               page: Bool = false, split: Bool = false, catalogOwned: Bool = false, version: Int? = 1,
+                               cwd: String = "/a") throws -> Session {
+    let row = try #require(store.addSession(toWorkspace: workspace, cwd: cwd, remoteHost: host, remoteSessionID: origin,
                                             content: page ? .page : .terminal))
     var daemons: [UUID: String] = page ? [:] : [row.paneIdentity: ZmxSupport.daemonName(for: UUID())]
     if split {

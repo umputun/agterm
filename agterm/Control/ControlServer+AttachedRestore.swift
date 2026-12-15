@@ -50,6 +50,9 @@ extension ControlServer {
             } else {
                 // a terminal row attaches by itself, so an inconclusive answer leaves it attaching
                 row.awaitsOriginCheck = false
+                if let origin = listed[row.originKey] {
+                    library.store(forSession: row.id)?.adoptOriginCwd(origin.cwd, forSession: row.id)
+                }
                 RemoteEndBook.shared.resolved(session: row.id)
             }
         }

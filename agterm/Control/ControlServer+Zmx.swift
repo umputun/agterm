@@ -302,10 +302,8 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "\(host) reported a session agterm cannot address")
         }
         let store = placement.store
-        // the LOCAL working directory, not the remote one: libghostty chdirs the ssh process here, and a
-        // path that exists on the far side may not exist on this Mac. The attached shell reports its real
-        // cwd through the terminal stream anyway.
-        guard let created = store.addSession(toWorkspace: placement.workspace, cwd: NSHomeDirectory(),
+        // `Session.localWorkingDirectory` starts the local ssh launch in home when the origin's path is missing here
+        guard let created = store.addSession(toWorkspace: placement.workspace, cwd: remote.cwd,
                                              command: primary, name: remote.name, wait: true, at: placement.index,
                                              select: placement.select, remoteHost: host, remoteSessionID: remote.id,
                                              parentID: placement.parent, recordsHistory: placement.recordsHistory) else {

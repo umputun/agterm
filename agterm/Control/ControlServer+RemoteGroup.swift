@@ -63,9 +63,13 @@ extension ControlServer {
         guard !missing.isEmpty else { return ControlResponse(ok: true, result: result) }
         let reasons = missing.map { "\($0.0.name) (\($0.1.error ?? "not attached"))" }.joined(separator: ", ")
         let kept = outcomes.count - missing.count
+        let hint = missing.contains { $0.1.error == Self.memberUnavailable(on: host) }
+            ? "; if a split is hidden there, show it and attach that companion on its own" : ""
         return ControlResponse(ok: false, result: result, error: "kept \(remote.name) (\(parentID.uuidString)) and "
-                               + "\(kept) companion(s); not attached: \(reasons)")
+                               + "\(kept) companion(s); not attached: \(reasons)\(hint)")
     }
+
+    private static func memberUnavailable(on host: String) -> String { "unavailable on \(host)" }
 
     // the parent's store and workspace are read again for every member: a page member's ssh wait lets the row move or close
     private func attachMember(_ member: ControlRemoteMember, of parentID: UUID, from tree: ControlRemoteTree,
@@ -75,7 +79,7 @@ extension ControlServer {
             return ControlRemoteGroupMember(origin: member.id, error: "parent row was closed")
         }
         guard let row = tree.sessions.first(where: { $0.id == member.id }) else {
-            return ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(host)")
+            return ControlRemoteGroupMember(origin: member.id, error: Self.memberUnavailable(on: host))
         }
         let reply = row.content == "page"
             ? await attachRemotePage(row.id, origin: RemoteBinding.Origin(host: host, endpoint: tree.endpoint, sessionName: row.name),
