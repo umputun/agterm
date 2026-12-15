@@ -107,6 +107,10 @@ paths:
   date-based `CURRENT_PROJECT_VERSION` (`202612151`).
   Upload only after `release.sh --publish`: a phone on the new build can rewrite its key line on an older host, which
   then cannot list or remove it, so hosts must be able to update first.
+- After the upload, Claude finishes external distribution with `agent-browser --headed` on App Store Connect:
+  Eugene signs in there once, then Claude adds the build to the `Beta testers` group, fills What to Test from the
+  release's iPhone changelog entries and submits it for review.
+  Computer use cannot do it: it grants browsers view-only access.
 - A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
   `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
   `Failed to Use Accounts` with Xcode ▸ Settings ▸ Accounts signed in means the command line sees no account
