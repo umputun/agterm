@@ -148,6 +148,10 @@ C-boundary concurrency before changing the bridge.
 - The app build's Bundle helper executables phase runs `swift build` on `agtermCore/.build`, so any SwiftPM
   process holding that directory (a hung `swift test` included) stalls `xcodebuild` there with no output;
   check `ps` for one before reading a quiet build as compiling.
+- After an Xcode update, `make test-ios` can stall with no output at its `simctl list` step: Xcode's `simctl` is a
+  wrapper that runs `xcodebuild -runFirstLaunch` while the installed CoreSimulator is older than it expects, which sat
+  idle for 10 minutes in one run; ask Eugene to run it. The unsigned device build in `scripts/test-ios.sh` needs no
+  simulator and still runs.
 - Every `xcodebuild` hosted run, `make test-app` or `-only-testing`, rewrites `agtermCore/Package.resolved`'s Sparkle
   pin and hash; `xcodebuild -showBuildSettings` rewrites the hash.
   Revert it with `git checkout -- agtermCore/Package.resolved` before committing; it is never part of a
