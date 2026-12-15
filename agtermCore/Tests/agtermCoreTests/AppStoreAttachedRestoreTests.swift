@@ -61,6 +61,20 @@ struct AppStoreAttachedRestoreTests {
         #expect(back.splitInitialCommand?.contains(ZmxLeadAttachment.reclaimVariable) == false)
     }
 
+    // an origin with no manual name left the relaunched row named after this Mac's home folder
+    @Test func aRelaunchedRowWithoutAnOriginNameIsNamedForTheOriginFolder() throws {
+        let store = makeStore()
+        let work = store.addWorkspace(name: "work")
+        let row = try addAttachedRow(to: store, workspace: work.id, cwd: "/far/agterm", name: "o1")
+
+        let restored = relaunched(store)
+        restored.applyRemoteName("", forSession: row.id)
+
+        let back = try #require(restored.session(withID: row.id))
+        #expect(back.customName == nil)
+        #expect(back.displayName == "agterm")
+    }
+
     @Test func aFileWithoutAttachedRowsOrWithAnUnreadableListStillRestoresItsSessions() throws {
         let store = makeStore()
         let work = store.addWorkspace(name: "work")

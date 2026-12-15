@@ -75,7 +75,7 @@ extension ControlServer {
             return ControlRemoteGroupMember(origin: member.id, error: "parent row was closed")
         }
         guard let row = tree.sessions.first(where: { $0.id == member.id }) else {
-            return ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(host)")
+            return ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(host); if a split is hidden there, show it and attach this companion on its own")
         }
         let reply = row.content == "page"
             ? await attachRemotePage(row.id, origin: RemoteBinding.Origin(host: host, endpoint: tree.endpoint, sessionName: row.name),
