@@ -302,8 +302,7 @@ extension ControlServer {
             return ControlResponse(ok: false, error: "\(host) reported a session agterm cannot address")
         }
         let store = placement.store
-        // the origin's directory names the row until the shell reports one; the local ssh launch resolves it through
-        // `Session.localWorkingDirectory`, so a path missing on this Mac starts in home
+        // `Session.localWorkingDirectory` starts the local ssh launch in home when the origin's path is missing here
         guard let created = store.addSession(toWorkspace: placement.workspace, cwd: remote.cwd,
                                              command: primary, name: remote.name, wait: true, at: placement.index,
                                              select: placement.select, remoteHost: host, remoteSessionID: remote.id,

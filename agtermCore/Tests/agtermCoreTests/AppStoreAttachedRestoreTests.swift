@@ -25,6 +25,7 @@ struct AppStoreAttachedRestoreTests {
         #expect(back.remoteSessionID == "o1")
         #expect(back.remotePresentation?.binding == row.remotePresentation?.binding)
         #expect(back.awaitsOriginCheck)
+        #expect(back.effectiveCwd == "/a")
         #expect(!back.ended)
         #expect(back.commandWait)
         #expect(back.initialCommand != nil)
@@ -61,17 +62,17 @@ struct AppStoreAttachedRestoreTests {
         #expect(back.splitInitialCommand?.contains(ZmxLeadAttachment.reclaimVariable) == false)
     }
 
-    // an origin with no manual name left the relaunched row named after this Mac's home folder
-    @Test func aRelaunchedRowWithoutAnOriginNameIsNamedForTheOriginFolder() throws {
+    // a row saved with this Mac's home kept that folder's name, since nothing replaced it with the origin's
+    @Test func anOriginCheckRepairsARowSavedWithThisMacsHome() throws {
         let store = makeStore()
         let work = store.addWorkspace(name: "work")
-        let row = try addAttachedRow(to: store, workspace: work.id, cwd: "/far/agterm", name: "o1")
-
+        let row = try addAttachedRow(to: store, workspace: work.id, cwd: NSHomeDirectory())
         let restored = relaunched(store)
-        restored.applyRemoteName("", forSession: row.id)
-
         let back = try #require(restored.session(withID: row.id))
-        #expect(back.customName == nil)
+
+        restored.adoptOriginCwd("/far/agterm", forSession: row.id)
+
+        #expect(back.effectiveCwd == "/far/agterm")
         #expect(back.displayName == "agterm")
     }
 
