@@ -155,6 +155,15 @@ struct AppearanceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings-sidebar-density")
 
+                Picker(selection: sidebarWorkspaceWeight) {
+                    ForEach(SidebarWorkspaceWeight.allCases, id: \.self) { weight in
+                        Text(weight.displayName).tag(weight)
+                    }
+                } label: {
+                    Text("Workspace name weight").help("Font weight of workspace names; Regular matches session names")
+                }
+                .accessibilityIdentifier("settings-sidebar-workspace-weight")
+
                 Stepper(value: interfaceFontSize, in: AppSettings.interfaceFontSizeRange, step: 1) {
                     Text("Palette and switcher font size: \(Int(model.settings.effectiveInterfaceFontSize))")
                         .help("Text size in the command palettes, pickers, the Ctrl-Tab switcher and title-bar lists")
@@ -203,6 +212,10 @@ struct AppearanceSettingsView: View {
 
     private var sidebarDensity: Binding<SidebarDensity> {
         Binding(get: { model.settings.effectiveSidebarDensity }, set: { model.setSidebarDensity($0) })
+    }
+
+    private var sidebarWorkspaceWeight: Binding<SidebarWorkspaceWeight> {
+        Binding(get: { model.settings.effectiveSidebarWorkspaceWeight }, set: { model.setSidebarWorkspaceWeight($0) })
     }
 
     /// The palette, picker and session-switcher text size.

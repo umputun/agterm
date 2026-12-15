@@ -369,7 +369,8 @@ omitted by an agterm-server host), `linkOpenMode` (`browser`, `overlay`, `overla
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
-app-wide), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
+app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold` — the font weight of workspace
+names, the read side of `sidebar workspace-weight`; app-wide), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
@@ -2154,6 +2155,12 @@ and their indent; `default` restores the standard spacing. `toggle` is the defau
 error. APP-WIDE, the same setting as Settings ▸ Appearance ▸ Sidebar density: no `--window`, no open window
 needed, and every window's sidebar follows at once. Returns the resulting density in `result.text`; read back
 as the tree's top-level `sidebarDensity`.
+
+`agtermctl sidebar workspace-weight <light|regular|medium|semibold|bold>` — set the font weight of workspace names in
+the sidebar. `regular` matches session names, `medium` is the default, `semibold` and `bold` make workspace names
+stand out. The weight is required; an unknown one is an error. APP-WIDE, the same setting as Settings ▸ Appearance ▸
+Workspace name weight: no `--window`, no open window needed. Returns the weight in `result.text`; read back as the
+tree's top-level `sidebarWorkspaceWeight`.
 
 `agtermctl sidebar expand [--window W]` — expand every workspace row in a window's sidebar tree.
 Defaults to the frontmost window; `--window` (id / prefix / `active`) targets any OPEN window, so a

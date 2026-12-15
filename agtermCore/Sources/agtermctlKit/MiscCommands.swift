@@ -738,7 +738,8 @@ struct ModalCommandRunner {
 struct Sidebar: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Sidebar visibility and view mode.",
-        subcommands: [Visibility.self, Mode.self, FlaggedLayout.self, Density.self, Expand.self, Collapse.self, Width.self],
+        subcommands: [Visibility.self, Mode.self, FlaggedLayout.self, Density.self, WorkspaceWeight.self, Expand.self,
+                      Collapse.self, Width.self],
         defaultSubcommand: Visibility.self
     )
 
@@ -804,6 +805,24 @@ struct Sidebar: ParsableCommand {
 
         func makeRequest() throws -> ControlRequest {
             ControlRequest(cmd: .sidebarDensity, args: ControlArgs(mode: density))
+        }
+    }
+
+    /// app-wide, so no `--window`.
+    struct WorkspaceWeight: RequestCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "workspace-weight", abstract: "Workspace name weight in the sidebar (light|regular|medium|semibold|bold).")
+        @Argument(help: "Weight: light, regular (like session names), medium (default), semibold, or bold.") var weight: String
+        @OptionGroup var options: BasicOptions
+
+        func validate() throws {
+            guard SidebarWorkspaceWeight(rawValue: weight) != nil else {
+                throw ValidationError("weight must be light, regular, medium, semibold, or bold")
+            }
+        }
+
+        func makeRequest() throws -> ControlRequest {
+            ControlRequest(cmd: .sidebarWorkspaceWeight, args: ControlArgs(mode: weight))
         }
     }
 

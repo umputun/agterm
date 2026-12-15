@@ -169,6 +169,7 @@ public protocol ControlActions {
     func setSidebarViewMode(_ mode: ControlSidebarViewMode) -> ControlResponse
     func setFlaggedViewLayout(_ mode: ControlFlaggedLayoutMode) -> ControlResponse
     func setSidebarDensity(_ mode: ControlSidebarDensityMode) -> ControlResponse
+    func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) -> ControlResponse
     func expandSidebar(window: String?) -> ControlResponse
     func collapseSidebar(window: String?) -> ControlResponse
     func setSidebarWidth(_ points: Double, window: String?) -> ControlResponse

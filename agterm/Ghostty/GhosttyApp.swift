@@ -144,6 +144,7 @@ final class GhosttyApp {
     private(set) var sidebarFontSize: CGFloat = CGFloat(AppSettings.defaultSidebarFontSize)
     /// The sidebar row spacing; the Coordinator reads it with `sidebarFontSize`. Settings-mirrored.
     private(set) var sidebarDensity: SidebarDensity = .standard
+    private(set) var sidebarWorkspaceWeight: SidebarWorkspaceWeight = .medium
     /// The sizes the palette/picker and session switcher derive from the separate `interfaceFontSize`,
     /// resolved once per settings change rather than per row.
     private(set) var interfaceMetrics = InterfaceMetrics(fontSize: AppSettings.defaultInterfaceFontSize)
@@ -342,6 +343,10 @@ final class GhosttyApp {
 
     func setSidebarDensity(_ density: SidebarDensity) {
         sidebarDensity = density
+    }
+
+    func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) {
+        sidebarWorkspaceWeight = weight
     }
 
     /// `InterfaceMetrics` clamps its own input, so a hand-edited out-of-range value lands in range here too.

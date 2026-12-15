@@ -143,6 +143,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.density"))
     }
 
+    func setSidebarWorkspaceWeight(_: SidebarWorkspaceWeight) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.workspace-weight"))
+    }
+
     func moveFlaggedSession(_: String?, window _: String?, anchor _: String,
                             placement _: FlaggedOrderPlacement) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.flag move"))
