@@ -20,8 +20,12 @@ struct VTCell: Equatable, Sendable {
 /// VTFrame is the viewport as drawn: cells by row, soft wraps, default colors and the cursor.
 struct VTFrame: Equatable, Sendable {
     struct Cursor: Equatable, Sendable {
+        /// Shape is what the program asked for with DECSCUSR; a block draws hollow so the character under it stays readable.
+        enum Shape: Sendable { case block, bar, underline }
+
         let x: Int
         let y: Int
+        var shape: Shape = .block
     }
 
     var cols: Int
@@ -277,7 +281,15 @@ final class VTerminal {
         let shown = cursor.visible && cursor.viewport_has_value
         return VTFrame(cols: cols, rows: rows, cells: cells, wraps: wraps, foreground: Self.pack(colors.foreground),
                        background: Self.pack(colors.background),
-                       cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y)) : nil)
+                       cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style)) : nil)
+    }
+
+    private static func shape(_ style: GhosttyRenderStateCursorVisualStyle) -> VTFrame.Cursor.Shape {
+        switch style {
+        case GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_BAR: .bar
+        case GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_UNDERLINE: .underline
+        default: .block
+        }
     }
 
     private func readRow() -> [VTCell] {

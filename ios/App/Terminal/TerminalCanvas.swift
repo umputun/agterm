@@ -96,9 +96,19 @@ final class TerminalCanvas: UIView {
         }
         drawSelection(frame, in: context)
         if let cursor = frame.cursor {
-            context.setStrokeColor(Self.color(frame.foreground))
-            context.stroke(CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y) * cell.height, width: cell.width, height: cell.height)
-                .insetBy(dx: 0.5, dy: 0.5))
+            let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y) * cell.height, width: cell.width, height: cell.height)
+            let line = max(1, (cell.height / 10).rounded())
+            switch cursor.shape {
+            case .block:
+                context.setStrokeColor(Self.color(frame.foreground))
+                context.stroke(box.insetBy(dx: 0.5, dy: 0.5))
+            case .bar:
+                context.setFillColor(Self.color(frame.foreground))
+                context.fill(CGRect(x: box.minX, y: box.minY, width: line, height: box.height))
+            case .underline:
+                context.setFillColor(Self.color(frame.foreground))
+                context.fill(CGRect(x: box.minX, y: box.maxY - line, width: box.width, height: line))
+            }
         }
     }
 

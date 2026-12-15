@@ -26,6 +26,10 @@ struct PaneView: View {
                                      showKeyboard: { if pane.inputOpen { keyboard = true } },
                                      zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
                         .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
+                        if let hud = pane.hud {
+                            HudPanel(spec: hud.spec, theme: pane.screen.pageTheme(background: nil),
+                                     fontSize: TerminalFontSize.stored(in: .standard))
+                        }
                         if pane.phase == .opening { ProgressView().controlSize(.large) }
                     }
                     KeyRow(screen: pane.screen, keyboard: $keyboard)

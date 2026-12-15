@@ -117,8 +117,8 @@ final class HostsModel {
     }
 
     /// pairing makes the one pairing the app runs at a time; the scene suspends and resumes it with the links.
-    func pairing(_ code: PairingCode) throws -> Pairing {
-        let pairing = Pairing(code: code, store: store, keys: try keys(), deviceName: UIDevice.current.name) { [weak self] in
+    func pairing(_ code: PairingCode, name: String) throws -> Pairing {
+        let pairing = Pairing(code: code, store: store, keys: try keys(), deviceName: name) { [weak self] in
             self?.sync()
             self?.alerts()
         }

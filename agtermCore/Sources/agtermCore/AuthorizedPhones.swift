@@ -413,7 +413,7 @@ public struct AuthorizedPhones: Sendable {
 
     /// cleanName drops control characters, whitespace and quotes: the name ends agterm's marker comment, which must stay
     /// one unquoted field for the entry to read back as agterm's.
-    static func cleanName(_ name: String) -> String {
+    public static func cleanName(_ name: String) -> String {
         let dropped = CharacterSet.controlCharacters.union(.whitespacesAndNewlines).union(CharacterSet(charactersIn: "\"'`‘’“”"))
         return String(String(String.UnicodeScalarView(name.unicodeScalars.filter { !dropped.contains($0) })).prefix(nameLimit))
     }

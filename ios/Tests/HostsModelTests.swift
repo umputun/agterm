@@ -45,7 +45,7 @@ struct HostsModelTests {
             TestSSHServer.Reply.redeemed($0) ?? ($0.contains("version") ? .silent : .exit(stdout: #"{"push":false}"#, status: 0))
         }
         defer { server.stop() }
-        let pairing = try model.pairing(code(server))
+        let pairing = try model.pairing(code(server), name: "iPhone")
         pairing.start()
         #expect(await eventually { server.seen.commands.count == 2 })
         pairing.cancel()

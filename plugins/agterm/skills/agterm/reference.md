@@ -3072,7 +3072,7 @@ own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never 
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
 - `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
-  it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y`; any
+  it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y` or `yes`, NAME being the name shown on the phone's Add Host screen; any
   other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
   defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
   adds the code as text for a phone without a camera. The code carries a throwaway ssh key, installed until it expires
