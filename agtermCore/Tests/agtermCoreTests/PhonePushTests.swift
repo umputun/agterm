@@ -89,6 +89,10 @@ struct PhonePushTests {
         }
     }
 
+    final class Clock: @unchecked Sendable {
+        var now = Date()
+    }
+
     static let key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI= agterm-phone"
     static let key2 = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBM5WeA4dtj5H4TbeSx+FRmhKUls9WK/PlvaiY8nGm3v48YqWoCW3ObHMW+/kQ2VYQT5aSH0epkUm2DkjKLIhEFQ= agterm-phone"
 
@@ -96,6 +100,7 @@ struct PhonePushTests {
     let window = UUID()
     let relay = Relay()
     let settled = Settled()
+    let clock = Clock()
     let host: AppStore
     let held = HeldQuestions { [start = Date()] in start }
     let push: PhonePush
@@ -106,10 +111,10 @@ struct PhonePushTests {
     init() throws {
         host = AppStore(persistence: PersistenceStore(directory: root.appendingPathComponent("store")), paneFinalizer: nil,
                         headless: false, askRegistry: AskRegistry())
-        let relay = relay
+        let (relay, clock) = (relay, clock)
         push = PhonePush(book: PhonePushBook(file: root.appendingPathComponent("state/phone-push.json")),
                          phones: AuthorizedPhones(file: root.appendingPathComponent("authorized_keys")),
-                         hostName: "studio", send: { await relay.take($0) })
+                         hostName: "studio", now: { clock.now }, send: { await relay.take($0) })
         host.heldQuestions = held
         host.mayHoldQuestion = { _, _ in true }
         use(push)
@@ -186,6 +191,37 @@ struct PhonePushTests {
         #expect(held.answer(pending.id, button: "send", text: nil, selected: ["0"]) == .accepted)
         block(session)
         #expect(await relay.alerts.count == 1)
+        host.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
+        clock.now += PhonePush.repeatQuiet
+        block(session)
+        #expect(await settled.next())
+        #expect(await relay.alerts.count == 2)
+    }
+
+    // a session flipping blocked and back sounded the phone on every flip
+    @Test func aRepeatEpisodeStaysQuietUnlessItHoldsANewQuestion() async throws {
+        try enroll()
+        let session = try session()
+        block(session)
+        #expect(await settled.next())
+        host.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
+        block(session)
+        #expect(await settled.next())
+        #expect(await relay.alerts.count == 1)
+
+        let pending = ask()
+        hold(pending, in: session)
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.question) == [nil, pending.id])
+    }
+
+    @Test func anAlertNoPhoneTookLeavesTheNextEpisodeLoud() async throws {
+        try enroll()
+        await relay.answer(.failed)
+        let session = try session()
+        block(session)
+        #expect(await settled.next())
+        await relay.answer(.sent)
         host.setAgentIndicator(AgentIndicator(status: .active), forSession: session.id)
         block(session)
         #expect(await settled.next())
