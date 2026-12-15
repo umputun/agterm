@@ -319,9 +319,13 @@ relay registrations keyed by the phone key's base64, 0600, replaced by rename un
 not a managed phone is refused, and `reconciled` drops keys no longer in `authorized_keys` at each send, so
 `phone remove` ends alerts with no second write. `phone list --json` reads `push` from the book.
 `PhonePush` owns the episode rule: an episode runs from a session's first held question or first turn into `blocked`
-until it has no hold and is not blocked, and only its first event alerts, when the store builds a `Target` (live
-session, no phone has the pane open) both before and after the host's `paneQuiet`, for the same pane. `paneQuiet` and the
-Mac's pane check count an attached Mac as viewing only through `view.report`: its tick reports the origin panes it
+until it has no hold and is not blocked, and alerts at most once, when the store builds a `Target` (live
+session, no phone has the pane open) both before and after the host's `paneQuiet`, for the same pane.
+A session that alerted less than `PhonePush.repeatQuiet` ago stays quiet unless the target holds a question other than
+the one last alerted; a muted episode retries when a hold arrives in it, and only an alert the relay accepted for a phone
+starts the quiet period, while one still in flight mutes plain blocks and
+the same question.
+`paneQuiet` and the Mac's pane check count an attached Mac as viewing only through `view.report`: its tick reports the origin panes it
 shows while in use, repeated every `viewRefresh` and honored for `PresentationHub.viewLife`, since an attached Mac keeps
 every row's stream and daemon open.
 Delivery also waits on `PhonePush.away`, and hold admission uses the same check (`ControlServer.macsAway` on a Mac): the host's own `macInUse` on a Mac (`MacActivity` with the
