@@ -86,6 +86,26 @@ struct HostsModelTests {
         return (server, link, shown)
     }
 
+    // a failed key read at launch left stored hosts hidden after unlock
+    @Test func aKeyUnreadableAtLaunchIsReadAgainWhenTheAppComesToTheFront() throws {
+        defer { removeKey() }
+        try store.add(Host(name: "studio", address: "127.0.0.1", port: 1, user: "me",
+                           hostKey: String(openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey)))
+        var locked = true
+        let model = HostsModel(store: store, loadKey: { [service] in
+            if locked { throw KeychainError(status: errSecInteractionNotAllowed) }
+            return try DeviceKey.loadOrCreate(service: service)
+        }, notifications: .init(allowed: { false }, ask: { false }, register: {}), pushKeychain: Keychain(service: service, account: "push"))
+        #expect(model.links.isEmpty)
+
+        locked = false
+        model.scene(.active)
+
+        #expect(model.links[store.hosts[0].id] != nil)
+        #expect(model.sessions[store.hosts[0].id] != nil)
+        model.scene(.background)
+    }
+
     @Test func backgroundingHandsTheShownPaneBackBeforeTheLinkGoes() async throws {
         defer { removeKey() }
         var held: [(() async -> Void, () -> Void)] = []

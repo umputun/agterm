@@ -133,6 +133,8 @@ final class HostsModel {
     func scene(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            // a launch while the phone is locked cannot read the key, which leaves stored hosts without links
+            sync()
             foreground = true
             sceneChanges += 1
             alerts()
