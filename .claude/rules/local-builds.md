@@ -100,6 +100,13 @@ paths:
   The archive's own .app is development-signed (`aps-environment` development), which the push relay rejects.
   An "Unable to Verify App" that a retry does not clear was once a stuck Secure Enclave attestation,
   fixed by restarting the phone.
+- A TestFlight archive is built from the release tag's commit after `scripts/setup-ios.sh` and `xcodegen generate` in
+  `ios/`, with `ios/Package.resolved` swapped into `agtermCore/Package.resolved` and restored after, as
+  `scripts/test-ios.sh` does. Archive Release for `generic/platform=iOS` with `-onlyUsePackageVersionsFromResolvedFile`,
+  `-allowProvisioningUpdates`, the ad-hoc signing overrides above, `MARKETING_VERSION` set to the release and a
+  date-based `CURRENT_PROJECT_VERSION` (`202612151`).
+  Upload only after `release.sh --publish`: a phone on the new build can rewrite its key line on an older host, which
+  then cannot list or remove it, so hosts must be able to update first.
 - A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
   `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
   `Failed to Use Accounts` with Xcode ▸ Settings ▸ Accounts signed in means the command line sees no account
