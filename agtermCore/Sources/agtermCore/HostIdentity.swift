@@ -140,10 +140,12 @@ public struct HostIdentity: Sendable {
     /// pairing makes the code for `address` and `port` when an ssh server there presents one of this host's ed25519 or
     /// ECDSA keys; the code accepts exactly those.
     public func pairing(address: String, port: Int, config: Config?) -> Pairing {
+        // the scan goes first: macOS writes the host key files on sshd's first connection after Remote Login is enabled
+        let scanned = scan(address: address, port: port)
         let keys = hostKeys(config)
         let all = keys.compactMap { fingerprint($0.file) }
         guard !keys.isEmpty else { return .unconfirmed(.noKeyFiles, fingerprints: []) }
-        guard let scanned = scan(address: address, port: port) else {
+        guard let scanned else {
             return .unconfirmed(.noListener(address: address, port: port), fingerprints: all)
         }
         let matched = keys.filter { scanned.contains($0.blob) }.compactMap { fingerprint($0.file) }

@@ -157,7 +157,7 @@ public enum HudSpinner: String, Codable, CaseIterable, Sendable {
         (allCases.map(\.rawValue) + [noneName]).joined(separator: ", ")
     }
 
-    var frames: [String] {
+    public var frames: [String] {
         switch self {
         case .bar: return ["|", "/", "-", "\\"]
         case .braille: return ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -174,7 +174,7 @@ public enum HudSpinner: String, Codable, CaseIterable, Sendable {
     /// Seconds between frames, as the literal text the helper hands `sleep`. A STRING rather than a Double
     /// because that text goes into a shell command line: a formatter honouring a comma decimal separator
     /// would hand `sleep` an argument it rejects, and the panel would stop repainting.
-    var interval: String {
+    public var interval: String {
         switch self {
         case .bar: return "0.1"
         case .braille, .blocks: return "0.08"
@@ -376,6 +376,9 @@ public enum HudLayout {
     static let verticalPadding = 1
     /// Cells the spinner glyph and its trailing space claim, so turning the spinner on cannot rewrap text.
     static let spinnerWidth = 2
+    /// in points
+    public static let cornerRadius = 8.0
+    public static let borderOpacity = 0.30
 
     /// clampSizePercent bounds a width into the range a panel holding its edge margin may take. The maximum
     /// is the invariant `OverlayHudError.fullResize` states for `--full`, one layer down: a HUD is a message
@@ -553,15 +556,33 @@ public enum HudLayout {
         return header + lines.map { $0 + "\n" }.joined()
     }
 
+    /// nativeLayout lays `spec` out for a panel drawn with native text instead of the terminal helper: the width
+    /// the Mac's panel takes in `pane` and the rows it paints, wrapped at the panel's text columns (plain text at no
+    /// more than `maxColumns`, as `bodyLines` wraps it) and clipped to
+    /// `maxSizePercent` of the pane's height with the same `… N more` row.
+    public static func nativeLayout(for spec: HudSpec, pane: PaneMetrics)
+        -> (widthPercent: Int, textColumns: Int, rows: [[HudMarkdown.Run]]) {
+        let spec = spec.withSizePercent(spec.sizePercent.map { clampSizePercent($0, for: spec) })
+        let width = panelSize(for: spec, pane: pane).widthPercent
+        let columns = pane.cellWidth > 0 ? Int((pane.paneWidth * Double(width) / 100 - pane.paddingWidth * 2) / pane.cellWidth) : maxColumns
+        let text = textColumns(in: max(columns, 1), for: spec)
+        let plain = min(text, maxColumns)
+        let rows = spec.markdown ? markdownRows(for: spec, columns: text)
+            : wrap(spec.message, columns: plain).map { [HudMarkdown.Run(text: $0, style: [])] } + detailRows(for: spec, columns: plain)
+        let height = pane.cellHeight > 0 ? Int(pane.paneHeight * Double(maxSizePercent) / 100 / pane.cellHeight) : rows.count
+        return (width, text, HudMarkdown.fitted(rows, columns: text, rows: max(height - verticalPadding(for: spec) * 2, 1)))
+    }
+
     /// markdownRows lays a markdown spec out unclipped: the message's rows at `columns`, then, when a
     /// detail is set, a blank row and the detail's rows dimmed.
     static func markdownRows(for spec: HudSpec, columns: Int) -> [[HudMarkdown.Run]] {
-        var rows = HudMarkdown.rows(HudMarkdown.lines(spec.message), width: columns)
+        HudMarkdown.rows(HudMarkdown.lines(spec.message), width: columns) + detailRows(for: spec, columns: columns)
+    }
+
+    static func detailRows(for spec: HudSpec, columns: Int) -> [[HudMarkdown.Run]] {
         let detail = wrap(spec.detail ?? "", columns: columns)
-        guard !detail.isEmpty else { return rows }
-        rows.append([])
-        rows += detail.map { [HudMarkdown.Run(text: $0, style: .dim)] }
-        return rows
+        guard !detail.isEmpty else { return [] }
+        return [[]] + detail.map { [HudMarkdown.Run(text: $0, style: .dim)] }
     }
 
     /// markdownBody wraps the markdown rows at `grid` less its padding and the spinner's gutter, clips what

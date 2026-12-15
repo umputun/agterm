@@ -84,6 +84,14 @@ final class PaneSession {
     private(set) var reachedLive = false
     /// ask is the host's ask shown over the pane; typing waits until it is taken down.
     private(set) var ask: PaneAsk?
+    /// sessionHud is the session's one HUD slot as the host last published it; `hud` is the part the shown pane gets until it is gone.
+    private var sessionHud: PresentationHud?
+    var hud: PresentationHud? {
+        guard phase != .gone, let sessionHud, sessionHud.pane == nil || sessionHud.pane == .identity(pane.identity) else {
+            return nil
+        }
+        return sessionHud
+    }
     /// pageInput is whether a page over the pane takes touches and keys: the phone leads the pane and no ask covers it.
     private(set) var pageInput = false
     @ObservationIgnored private(set) lazy var pages = PanePages(session: sessionID, environment: pageEnvironment())
@@ -129,6 +137,7 @@ final class PaneSession {
     @ObservationIgnored private var sent: Set<PresentationClearReason> = []
     /// askCount fences an ask's expiry against the ask that replaced it.
     @ObservationIgnored private var askCount = 0
+    @ObservationIgnored private var hudExpiry: Task<Void, Never>?
     /// acknowledged is the pane the host confirmed the phone shows; typing waits for it, or a key such as Esc could
     /// reach an agent whose question the host still holds for the list.
     @ObservationIgnored private var acknowledged: UUID?
@@ -345,6 +354,7 @@ final class PaneSession {
         withdrawing = true
         client?.refreshLeads()
         dropAsk(refuse: true)
+        showHud(nil)
         endAttach()
         client?.stop()
         client = nil
@@ -361,7 +371,7 @@ final class PaneSession {
         RemotePresentationEffects(
             status: { [weak self] in self?.update($0) },
             snapshotStatus: { [weak self] in self?.update($0) },
-            hud: { _ in }, notify: { _ in },
+            hud: { [weak self] in self?.showHud($0) }, notify: { _ in },
             connection: { [weak self] in self?.presentation($0) },
             askRequest: { [weak self] in self?.offered($0) ?? false },
             askDismiss: { [weak self] in self?.dismissed($0) },
@@ -434,6 +444,24 @@ final class PaneSession {
         return true
     }
 
+    /// showHud keeps the origin's HUD for what is left of its time there, never its configured time again.
+    private func showHud(_ next: PresentationHud?) {
+        hudExpiry?.cancel()
+        hudExpiry = nil
+        guard agreed, let next, next.remaining != 0 else {
+            sessionHud = nil
+            return
+        }
+        sessionHud = next
+        guard let remaining = next.remaining else { return }
+        let sleep = env.sleep
+        hudExpiry = Task { [weak self] in
+            await sleep(remaining)
+            guard !Task.isCancelled else { return }
+            self?.sessionHud = nil
+        }
+    }
+
     private func dismissed(_ ref: PresentationAskRef) {
         guard let ask, ask.matches(ref) else { return }
         dropAsk(refuse: false)
@@ -499,12 +527,14 @@ final class PaneSession {
         case .unsupported:
             agreed = false
             dropAsk(refuse: false)
+            showHud(nil)
             pages.takeDown()
             endAttach()
             phase = .needsUpdate
         default:
             agreed = false
             dropAsk(refuse: false)
+            showHud(nil)
             pages.takeDown()
             syncInput()
         }
@@ -736,6 +766,7 @@ final class PaneSession {
     }
 
     private func sessionEnded() {
+        showHud(nil)
         dropAsk(refuse: false)
         endAttach()
         pages.takeDown()

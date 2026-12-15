@@ -8,6 +8,9 @@ struct AddHostView: View {
     let done: () -> Void
     @State private var pairing: Pairing?
     @State private var problem: String?
+    // without Apple's user-assigned-device-name entitlement UIDevice.name is only "iPhone"
+    @AppStorage("pairingName") private var name = "iPhone"
+    @FocusState private var naming: Bool
 
     var body: some View {
         NavigationStack {
@@ -35,11 +38,34 @@ struct AddHostView: View {
 
     private var scanList: some View {
         List {
+            Section {
+                TextField("Name", text: $name)
+                    .focused($naming)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onChange(of: name) { _, typed in
+                        let clean = AuthorizedPhones.cleanName(typed)
+                        if clean != typed { name = clean }
+                    }
+                    .accessibilityIdentifier("add-name")
+            } header: {
+                Text("This iPhone's name on the host")
+            } footer: {
+                Text("No spaces or quotes.")
+            }
             if Self.canScan {
                 Section {
-                    CodeScanner { take($0) }
-                        .frame(height: 320)
-                        .listRowInsets(EdgeInsets())
+                    // a scan starts pairing at once, so the camera waits until the name is finished
+                    if naming {
+                        Text("Scanning resumes when the name is done.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 320)
+                    } else {
+                        CodeScanner { take($0) }
+                            .frame(height: 320)
+                            .listRowInsets(EdgeInsets())
+                    }
                 }
             }
             Section {
@@ -52,7 +78,10 @@ struct AddHostView: View {
                 // isolation and the runtime check aborts the app
                 PasteButton(payloadType: String.self) { @Sendable strings in
                     let text = strings.first ?? ""
-                    Task { @MainActor in take(text) }
+                    Task { @MainActor in
+                        naming = false
+                        take(text)
+                    }
                 }
                 .accessibilityIdentifier("add-paste")
             } footer: {
@@ -76,6 +105,10 @@ struct AddHostView: View {
 
     private func take(_ text: String) {
         guard pairing == nil else { return }
+        guard !name.isEmpty else {
+            problem = "Type this iPhone's name first."
+            return
+        }
         let code: PairingCode
         switch Self.code(from: text) {
         case .success(let scanned): code = scanned
@@ -84,7 +117,7 @@ struct AddHostView: View {
             return
         }
         do {
-            let pairing = try model.pairing(code)
+            let pairing = try model.pairing(code, name: name)
             pairing.start()
             self.pairing = pairing
             problem = nil

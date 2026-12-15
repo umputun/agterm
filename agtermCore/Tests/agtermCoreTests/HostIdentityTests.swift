@@ -64,6 +64,24 @@ import Testing
         #expect(calls.withLock { $0.contains(["ssh-keyscan", "-T", "3", "-p", "2222", "100.64.1.2"]) })
     }
 
+    // macos writes sshd's host keys only on the first connection after Remote Login is turned on
+    @Test func keysTheFirstScanCreatesStillMakeACode() throws {
+        let empty = keys.appendingPathComponent("fresh")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        let pub = empty.appendingPathComponent("ssh_host_ed25519_key.pub")
+        let identity = HostIdentity(user: "me", home: "/Users/me", keyDirectory: empty.path) { argv in
+            switch argv[0] {
+            case "ssh-keyscan":
+                try? Data("\(Self.ed25519) root@host\n".utf8).write(to: pub)
+                return HostIdentity.Output(status: 0, stdout: Data("host \(Self.ed25519)\n".utf8))
+            case "ssh-keygen": return HostIdentity.Output(status: 0, stdout: Data("256 SHA256:k root@host (ED25519)\n".utf8))
+            default: return nil
+            }
+        }
+        #expect(identity.pairing(address: "127.0.0.1", port: 22, config: nil)
+            == .code(PairingCode(host: "127.0.0.1", port: 22, user: "me", fingerprints: ["SHA256:k"])))
+    }
+
     @Test(arguments: ["-oProxyCommand=touch /tmp/x", "a,b", "10.0.0.0/8", "mac local"])
     func anAddressThatIsNotOneHostIsNeverScanned(address: String) {
         _ = identity(scanned: [Self.ed25519]).pairing(address: address, port: 22, config: nil)
