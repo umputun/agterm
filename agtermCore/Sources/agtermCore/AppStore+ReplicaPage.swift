@@ -145,7 +145,7 @@ extension AppStore {
         guard let origin = UUID(uuidString: page.page), let source = replicaSource(page.source) else { return nil }
         return HtmlOverlay(source: source, navigation: page.navigation, javascript: page.javascript,
                            acceptFiles: page.acceptFiles == true, chromeless: page.chromeless, persistent: page.persistent,
-                           browse: page.browse, replicaOf: origin)
+                           browse: page.browse, replicaOf: origin, markdownLinks: page.markdownLinks)
     }
 
     private func showReplicaPage(_ overlay: HtmlOverlay, backgroundColor: String?,

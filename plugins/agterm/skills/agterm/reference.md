@@ -1379,7 +1379,7 @@ error keeps those names for compatibility.
   file directly in `/` or the home folder opens with links as text and `navigation` omitted, as does a page
   shown on an older agterm on another Mac. No bridge; Open in
   Browser and Show in Finder are refused. Refuses a COMMAND, `--html`, `--url`, `--image`, the other page
-  flags, `--cwd`, `--wait`, `--block` and `--companion`; a relative FILE resolves
+  flags, `--cwd`, `--wait` and `--block`; with `--companion` or `--page` it opens as a page companion or page session (below). A relative FILE resolves
   against the caller's directory. Refused: a path that is not a regular readable file (`unreadable markdown
   file`) and a file over 4 MB (`markdown file too large`). The wire field is `markdownFile`, apart from the
   HUD's `markdown` flag. Opens on a presenting Mac like an image page, following links there too unless that
@@ -1457,13 +1457,14 @@ error keeps those names for compatibility.
   page, and `remote page: expand it on the Mac that shows it` from a presenting agterm without `page.expand`. Wire
   `mode`. Read back `htmlOverlays[].text.expand`, true while expanded and omitted otherwise. The page's Expand button
   and `e` toggle the same state.
-- `session overlay open --html FILE|--url URL --companion [page flags] [--follow] [--target] [--window W]`
+- `session overlay open --html FILE|--url URL|--markdown FILE --companion [page flags] [--follow] [--target] [--window W]`
   - open the page as a page companion of the target instead of in its overlay slot: a companion session
   (see `session new --parent`) that shows the page and never starts a shell. Its row sits under the parent,
   labelled with the page's file name or origin (a rename wins), with a page icon. The page flags of the two
   entries above apply (`--navigation`, `--chromeless`, `--js`, `--persistent`, `--browse`,
-  `--background-color`, `--cwd` and `--accept-files` for `--html`); `--follow` selects the new row. `--companion` requires
-  `--html` or `--url` and refuses `--pane`, `--size-percent`, `--width` and `--height`; an `--html` companion
+  `--background-color`, `--cwd` and `--accept-files` for `--html`); `--follow` selects the new row; a `--markdown` row takes
+  only `--navigation` and `--background-color`. `--companion` requires
+  `--html`, `--url` or `--markdown` and refuses `--pane`, `--size-percent`, `--width` and `--height`; an `--html` companion
   takes `--block`, which waits on the page's outcome as for any page. Wire
   command `session.companion.page`, target the parent (a companion target means its parent); the parent's
   own overlay slot is never touched. Returns `result.id` (the new companion; the human output prints it),
@@ -1489,7 +1490,7 @@ error keeps those names for compatibility.
   the page explicitly. Close, rename, flag, tint, status, notify, and the page's own reload, navigate,
   result and submit keep working. The dashboard leaves page sessions out. Read back from the tree node's
   `content`.
-- `session overlay open --html FILE|--url URL --page [page flags] [--follow] [--target] [--window W]` - open the
+- `session overlay open --html FILE|--url URL|--markdown FILE --page [page flags] [--follow] [--target] [--window W]` - open the
   page as a top-level page session: a sidebar row of its own that shows the page and never starts a shell,
   placed right after the target's group (the target and its companions) in the target's workspace;
   `session move` puts it anywhere else. It holds companions like any session (`session new --parent`, New
@@ -1829,7 +1830,7 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   unanswered, at its `--timeout`. Log pages and `session overlay follow`, `search`, `wrap`, `changes` and `files`
   are served; a text action on a page held for no Mac answers `the viewer showing this overlay is gone`. `version` adds
   `headless: true` and `versions`.
-- Page rows on agterm-server: `session overlay open --page|--companion --html FILE|--url URL` makes a page session
+- Page rows on agterm-server: `session overlay open --page|--companion --html FILE|--url URL|--markdown FILE` makes a page session
   or page companion there, FILE a path on the host; a loopback `--url` is refused (`a page on agterm-server's
   loopback cannot be a page session: no Mac would reach it`), and terminal commands and a terminal `ask open` on the
   row answer `<cmd>: not available on a page session`; a GUI ask or a pick on it shows on the Mac presenting the row.

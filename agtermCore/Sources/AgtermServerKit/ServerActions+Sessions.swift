@@ -182,7 +182,12 @@ extension ServerActions {
             if case .url(let url) = page, HtmlSource.namesLoopback(url.absoluteString) {
                 return ControlResponse(ok: false, error: OverlayHtmlError.serverLoopbackRow)
             }
-            let overlay = HtmlOverlay(pageRow: page, options: options)
+            let checked: ControlSessionOverlayOpenOptions
+            switch Self.checkedPage(page, options: options) {
+            case .failure(let failure): return ControlResponse(ok: false, error: "session.overlay.open: \(failure.message)")
+            case .success(let options): checked = options
+            }
+            let overlay = HtmlOverlay(pageRow: page, options: checked)
             guard case .success(let row) = create(session, overlay) else {
                 return ControlResponse(ok: false, error: "could not create page session")
             }

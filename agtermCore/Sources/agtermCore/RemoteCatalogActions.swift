@@ -71,6 +71,7 @@ public struct RemotePageOptions: Equatable, Sendable {
         let page: [String] = switch source {
         case .file(let path, let grant): ["--html=" + path] + (grant.map { ["--cwd=" + $0] } ?? [])
         case .url(let url): ["--url=" + url.absoluteString]
+        case .markdown(let path): ["--markdown=" + path]
         default: []
         }
         let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.acceptFiles, "--accept-files"),
@@ -683,12 +684,13 @@ public final class RemoteCatalogActions {
         return asked
     }
 
-    // what an origin too old for `operation` lacks: its own command, or a page row's `--accept-files` its CLI refused;
-    // an older running server drops that field and opens a plain page, which `htmlOverlays[].acceptFiles` reads back
+    // what an origin too old for `operation` lacks: its own command, or a page row flag its CLI refused;
+    // an older running server can silently ignore --accept-files, so only a CLI refusal settles that case
     private static func tooOld(_ outcome: Outcome, for operation: RemoteOperation) -> String? {
         if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
-        if case .refusedArguments = outcome, case .newPage(_, _, let page) = operation, page.options.acceptFiles {
-            return "--accept-files"
+        if case .refusedArguments = outcome, case .newPage(_, let companion, let page) = operation {
+            if page.options.acceptFiles { return "--accept-files" }
+            if case .markdown = page.source { return companion ? "--markdown with --companion" : "--markdown with --page" }
         }
         return nil
     }

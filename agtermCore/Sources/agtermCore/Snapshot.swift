@@ -343,12 +343,13 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-/// PageSnapshot is a page row's saved page: the file or URL it shows and the options it was opened with, the
-/// only two sources a page row holds, or the unreadable marker of a saved one this build could not use.
+/// PageSnapshot is a page row's saved page: the file, URL or markdown file it shows and the options it was opened
+/// with, or the unreadable marker of a saved one this build could not use.
 public struct PageSnapshot: Codable, Equatable, Sendable {
     public enum Source: Equatable, Sendable {
         case file(path: String, grantRoot: String?)
         case url(URL)
+        case markdown(path: String)
         case unreadable(String)
     }
 
@@ -382,8 +383,9 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
         switch overlay.source {
         case .file(let path, let grantRoot): source = .file(path: path, grantRoot: grantRoot)
         case .url(let url): source = .url(url)
+        case .markdown(let path): source = .markdown(path: path)
         case .unreadable(let reason): source = .unreadable(reason)
-        case .replica, .image, .markdown, .text, .document, .pdf: return nil
+        case .replica, .image, .text, .document, .pdf: return nil
         }
         javascript = overlay.javascript
         acceptFiles = overlay.acceptFiles
@@ -397,13 +399,18 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
     /// makeOverlay builds the page under a fresh page id; an unreadable one starts failed with its reason.
     public func makeOverlay() -> HtmlOverlay {
         let html: HtmlSource
+        var links: MarkdownLinkGrant?
         switch source {
         case .file(let path, let grantRoot): html = .file(path: path, grantRoot: grantRoot)
         case .url(let url): html = .url(url)
+        case .markdown(let path):
+            html = .markdown(path: path)
+            // reopening a saved path follows its current symlink target
+            links = navigation ? MarkdownPage.linkGrant(for: path) : nil
         case .unreadable(let reason): html = .unreadable(reason: reason)
         }
         var overlay = HtmlOverlay(source: html, navigation: navigation, javascript: javascript, acceptFiles: acceptFiles,
-                                  chromeless: chromeless, persistent: persistent, browse: browse)
+                                  chromeless: chromeless, persistent: persistent, browse: browse, markdownLinks: links)
         if case .unreadable(let reason) = source {
             overlay.loadState = .failed
             overlay.loadError = reason
@@ -412,7 +419,7 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case file, grantRoot, url, unreadable, javascript, acceptFiles, navigation, chromeless, persistent, browse, backgroundColor
+        case file, grantRoot, url, markdown, unreadable, javascript, acceptFiles, navigation, chromeless, persistent, browse, backgroundColor
     }
 
     // the source is strict and throws on a descriptor naming neither a file nor a web URL, which
@@ -423,6 +430,8 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
             source = .unreadable(reason)
         } else if let path = try c.decodeIfPresent(String.self, forKey: .file) {
             source = .file(path: path, grantRoot: (try? c.decodeIfPresent(String.self, forKey: .grantRoot)) ?? nil)
+        } else if let path = try c.decodeIfPresent(String.self, forKey: .markdown) {
+            source = .markdown(path: path)
         } else if let url = HtmlSource.webURL(try c.decode(String.self, forKey: .url)) {
             source = .url(url)
         } else {
@@ -446,6 +455,8 @@ public struct PageSnapshot: Codable, Equatable, Sendable {
             try c.encodeIfPresent(grantRoot, forKey: .grantRoot)
         case .url(let url):
             try c.encode(url.absoluteString, forKey: .url)
+        case .markdown(let path):
+            try c.encode(path, forKey: .markdown)
         case .unreadable(let reason):
             try c.encode(reason, forKey: .unreadable)
         }

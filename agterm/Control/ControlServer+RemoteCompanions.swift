@@ -25,6 +25,9 @@ enum RemoteCompanionRequest {
     /// tooOld words the error for an origin whose CLI refused the command line.
     func tooOld(on host: String) -> String {
         if case .page(let options) = self, options.acceptFiles { return "the agterm on \(host) is too old for --accept-files" }
+        if case .page(let options) = self, options.page?.markdownPath != nil {
+            return "the agterm on \(host) is too old for --markdown with --companion"
+        }
         return "the agterm on \(host) is too old for companions"
     }
 
@@ -59,7 +62,8 @@ enum RemoteCompanionRequest {
             arguments += ["--html", path]
             if let grantRoot { arguments += ["--cwd", grantRoot] }
         case .url(let url): arguments += ["--url", url.absoluteString]
-        case .replica, .image, .markdown, .text, .document, .pdf, .unreadable, nil: break
+        case .markdown(let path): arguments += ["--markdown", path]
+        case .replica, .image, .text, .document, .pdf, .unreadable, nil: break
         }
         let flags: [(Bool, String)] = [(options.navigation, "--navigation"), (options.javascript, "--js"),
                                        (options.acceptFiles, "--accept-files"), (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),

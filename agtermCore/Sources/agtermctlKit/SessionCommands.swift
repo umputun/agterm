@@ -644,13 +644,13 @@ struct Session: ParsableCommand {
             @Flag(name: .long, help: "Keep the overlay open after COMMAND exits (press any key to close).") var wait = false
             @Flag(name: .long, help: Open.blockHelp) var block = false
             @Flag(name: .long, help: """
-                Open the --html/--url page as a page companion under the target session: a sidebar row of its own, \
+                Open the --html/--url/--markdown page as a page companion under the target session, \
                 full size, that closes with its page. Refuses --pane, --size-percent, --width and --height.
                 """)
             var companion = false
             @Flag(name: .long, help: """
-                Open the --html/--url page as a top-level page session placed after the target session's group: a sidebar \
-                row of its own that can hold companions. Refuses --pane, --size-percent, --width and --height.
+                Open the --html/--url/--markdown page as a top-level page session placed after the target session's group, which can \
+                hold companions. Refuses --pane, --size-percent, --width and --height.
                 """)
             var page = false
             @Flag(name: .long, help: """
@@ -705,7 +705,7 @@ struct Session: ParsableCommand {
             func validate() throws {
                 if companion, page { throw ValidationError("--page cannot be combined with --companion") }
                 if operation.opID != nil, rowFlag == nil { throw ValidationError("--op-id requires --companion or --page") }
-                if let rowFlag, html == nil && url == nil { throw ValidationError("\(rowFlag) requires --html or --url") }
+                if let rowFlag, html == nil && url == nil && markdown == nil { throw ValidationError("\(rowFlag) requires --html, --url or --markdown") }
                 if let rowFlag, pane != nil || sizePercent != nil || width != nil || height != nil {
                     throw ValidationError("\(rowFlag) is full size: it takes no --pane, --size-percent, --width or --height")
                 }
@@ -934,9 +934,8 @@ extension Session.Overlay.Open {
         let pageOnlyFlags = "--companion, --page, --block, --wait, --navigation, --js, --accept-files, --chromeless, --persistent, "
             + "--browse or --cwd"
         if image != nil, pageOnly { throw ValidationError("--image takes no \(pageOnlyFlags)") }
-        if markdown != nil, [rowFlag != nil, block, wait, javascript, acceptFiles, chromeless, persistent, browse, cwd != nil].contains(true) {
-            throw ValidationError("--markdown takes no --companion, --page, --block, --wait, --js, --accept-files, --chromeless, "
-                                  + "--persistent, --browse or --cwd")
+        if markdown != nil, [block, wait, javascript, acceptFiles, chromeless, persistent, browse, cwd != nil].contains(true) {
+            throw ValidationError("--markdown takes no --block, --wait, --js, --accept-files, --chromeless, --persistent, --browse or --cwd")
         }
         if text != nil, pageOnly { throw ValidationError("--text takes no \(pageOnlyFlags)") }
         if pdf != nil, pageOnly { throw ValidationError("--pdf takes no \(pageOnlyFlags)") }

@@ -559,7 +559,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A claim, an expired token, an unanswered reply or EOF ends only that view,
   never `endRemotePage`; `HtmlOverlayReleases.onServedRelease` at the page's final release ends every view, so a
   soft-closed page keeps serving through undo. URL pages get the same channel for lifetime only (no bridge), and a
-  loopback URL is refused at both ends. `zmx tree` lists a page companion with no panes when its parent is listed; the
+  loopback URL is refused at both ends. A markdown page row's offer and channel carry its link grant; a viewer before
+  v0.41 cannot decode a markdown source and fails that attach, accepted rather than negotiated. `zmx tree` lists a page companion with no panes when its parent is listed; the
   Attach Remote picker hides those rows, and `zmx attach` places one only under the single row bound to its parent.
   A top-level page is a group root: listed with no panes and its `companions`, offered by the picker, and attached by
   `zmx attach` or `zmx.attach.group` as a top-level replica row (`addReplicaPageRoot`) in the destination workspace,
@@ -654,11 +655,12 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   window's zoom target, and never refuses a zoom hide, which stays idempotent.
 - `AppStore.closeOverlay` on a page session closes the session before slot teardown; the strip X and ⌘W go
   through `AppActions.closeSession`, so they keep the close confirmation and the grace-period undo.
-- A local page row is saved with a `PageSnapshot` (file or URL, its options) once its page is placed, so the
+- A local page row is saved with a `PageSnapshot` (file, URL or markdown file, its options) once its page is placed, so the
   save inside `addSession` leaves it out and `addPageCompanion` saves after the open; a replica row never is.
   It writes no pane identity, and `persistedClaims` and `PaneIdentityInventory.upgrade` skip it as
   `locallyManagedPaneIdentities` does. `openRestoredPages` reopens it after its group is placed, in every
   restart mode and on a Recent Closed reopen, with no source check: a failed load is the row's failed state.
+  A markdown row's link grant is not saved but computed again from its path, as a fresh open of it would.
 - A saved `page` key that does not decode, in any shape, restores as `HtmlSource.unreadable`: a page row in the
   failed state with no pane identity, saved back as `{"unreadable": reason}`, never shared with another Mac.
   An absent or null page value restores a terminal.
@@ -2754,8 +2756,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   only those inside each document's own folder, so a picture symlinked out of its subfolder shows remotely and
   falls to alt text locally. The grant rides `PresentationPage.markdownLinks` only to a presenter listing
   `PresentationHub.pageLinksKind`; any other gets `HtmlOverlay.withoutLinks()` in the request and in the record the
-  claim serves from, since an older presenter would fetch the original spelling and `.md` pictures. A markdown or
-  text page companion of a remote parent stays refused.
+  claim serves from, since an older presenter would fetch the original spelling and `.md` pictures. A text page
+  companion of a remote parent stays refused.
 - An accepting page (`--accept-files`, `HtmlOverlay.acceptFiles`, read back as `htmlOverlays[].acceptFiles`) goes only
   to a presenter listing `PresentationHub.pageAcceptKind` (`page.accept`). `presenterShows(_:log:accepts:owner:)`
   is the Boolean gate for presentation offers and moves; the Mac and agterm-server open preflights

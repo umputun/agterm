@@ -8,6 +8,11 @@ extension ControlServer {
         return ControlResponse(ok: false, error: "session.overlay.open: \(failure)")
     }
 
+    func withMarkdownLinks(_ options: ControlSessionOverlayOpenOptions) -> ControlSessionOverlayOpenOptions {
+        guard let path = options.page?.markdownPath, options.navigation else { return options }
+        return options.with(markdownLinks: MarkdownPage.linkGrant(for: path))
+    }
+
     /// openMarkdownLink rechecks eligibility after the off-main file check, since the session may have changed meanwhile.
     func openMarkdownLink(_ url: URL, session id: UUID, sizePercent: Int?, forward: Int? = nil,
                           completion: @escaping @MainActor (Bool) -> Void) {

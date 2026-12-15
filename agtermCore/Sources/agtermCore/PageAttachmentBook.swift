@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 public final class PageAttachmentBook {
     /// The refusals no later request can change, which a viewer following companions treats as final.
-    public nonisolated static let contentRefusal = "a markdown, text or document page cannot be shown on another Mac"
+    public nonisolated static let contentRefusal = "a text or document page cannot be shown on another Mac"
     public nonisolated static let loopbackRefusal = "a page on this Mac's loopback cannot be shown on another Mac"
 
     /// Offer is one attachment handed out and not claimed yet.
@@ -54,8 +54,9 @@ public final class PageAttachmentBook {
         guard let source = AppStore.presentationSource(overlay.source) else {
             return ControlResponse(ok: false, error: "not a page session")
         }
-        if source.isContent {
-            return ControlResponse(ok: false, error: Self.contentRefusal)
+        switch source {
+        case .markdown: break
+        default: if source.isContent { return ControlResponse(ok: false, error: Self.contentRefusal) }
         }
         // a loopback address names the host's own server, which the other Mac would never reach
         if case .url(let url) = overlay.source, HtmlSource.namesLoopback(url.absoluteString) {
@@ -70,7 +71,7 @@ public final class PageAttachmentBook {
             page: overlay.id.uuidString, token: token, source: source, identity: overlay.identity,
             chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
             browse: overlay.browse, persistent: overlay.persistent, backgroundColor: session.overlayBackgroundColor,
-            pane: nil, sizePercent: nil, follow: false, acceptFiles: overlay.acceptFiles)
+            pane: nil, sizePercent: nil, follow: false, markdownLinks: overlay.markdownLinks, acceptFiles: overlay.acceptFiles)
         return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, parent: session.parentID?.uuidString,
                                                                companionPage: page))
     }
@@ -91,9 +92,9 @@ public final class PageAttachmentBook {
     public func adopt(descriptor: Int32, claim: UUID, host: some PageServeHost) -> Bool {
         guard let serving = claims.removeValue(forKey: claim) else { return false }
         let attachment = PageServeStream.Attachment(claim: claim, session: serving.session)
-        if let stream = PageServeStream.adopt(descriptor: descriptor, page: serving.page,
-                                              source: servedPage(serving.session, serving.page)?.source,
-                                              attachment: attachment, host: host) {
+        let page = servedPage(serving.session, serving.page)
+        if let stream = PageServeStream.adopt(descriptor: descriptor, page: serving.page, source: page?.source,
+                                              links: page?.markdownLinks, attachment: attachment, host: host) {
             streams[claim] = stream
         }
         return true
