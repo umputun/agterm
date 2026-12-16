@@ -440,6 +440,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             /// The row's own tint, so a recolor or a clear reloads just that row.
             var tint: SidebarTint?
             var foldedAttention: [CompanionStatus] = []
+            var workspaceWeight: SidebarWorkspaceWeight?
             // a text-only relabel leaves the companion accessibility label stale
             var companion = false
             /// info is the shown info line; a change reloads the row and re-asks its height.
@@ -543,10 +544,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// The visible content of a workspace row. One builder shared by `reloadChangedContentRows` and
         /// `snapshotRowContent` so the snapshot and the diff can't drift.
         private func rowContent(forWorkspace workspace: Workspace) -> RowContent {
-            RowContent(label: workspace.name, hasSplit: false, splitAxis: .leftRight,
-                       unseen: effectiveUnseen(displayedUnseen(for: workspace)),
-                       indicator: AgentIndicator(), flagged: false,
-                       focusMember: store.focusedWorkspaceIDs.contains(workspace.id), tint: workspace.tint)
+            RowContent(label: workspace.name, hasSplit: false, splitAxis: .leftRight, unseen: effectiveUnseen(displayedUnseen(for: workspace)),
+                       indicator: AgentIndicator(), flagged: false, focusMember: store.focusedWorkspaceIDs.contains(workspace.id),
+                       tint: workspace.tint, workspaceWeight: GhosttyApp.shared.sidebarWorkspaceWeight)
         }
 
         /// The visible content of a session row. One builder shared by `reloadChangedContentRows` and

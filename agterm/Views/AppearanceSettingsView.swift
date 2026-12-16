@@ -63,18 +63,24 @@ struct AppearanceSettingsView: View {
 
                 // the CURRENT appearance's theme; while following, the on-screen side. The "default ghostty"
                 // row shows only when NOT following — a dual conditional needs two named themes.
-                Picker(selection: themeForCurrentAppearance) {
-                    if !following { Text("default ghostty").tag(String?.none) }
-                    ForEach(themes, id: \.self) { Text($0).tag(String?.some($0)) }
-                } label: {
-                    Text("Theme").help("The terminal color theme. While following the system, the one for the appearance you are in")
-                }
-                .accessibilityIdentifier("settings-theme")
+                HStack(spacing: 16) {
+                    Picker(selection: themeForCurrentAppearance) {
+                        if !following { Text("default ghostty").tag(String?.none) }
+                        ForEach(themes, id: \.self) { Text($0).tag(String?.some($0)) }
+                    } label: {
+                        Text("Theme").help("The terminal color theme. While following the system, the one for the appearance you are in")
+                    }
+                    .accessibilityIdentifier("settings-theme")
+                    .frame(maxWidth: .infinity)
 
-                Toggle(isOn: followSystemAppearance) {
-                    Text("Follow system appearance").help("Add a theme for the other macOS appearance, so the theme follows light and dark mode")
+                    Divider()
+
+                    Toggle(isOn: followSystemAppearance) {
+                        Text("Follow system appearance").help("Add a theme for the other macOS appearance, so the theme follows light and dark mode")
+                    }
+                    .accessibilityIdentifier("settings-follow-appearance")
+                    .frame(maxWidth: .infinity)
                 }
-                .accessibilityIdentifier("settings-follow-appearance")
 
                 // only while following: the OTHER appearance's theme. ghostty resolves the active side at
                 // runtime, so a light/dark flip rewrites no config.
@@ -140,20 +146,35 @@ struct AppearanceSettingsView: View {
                         .frame(width: 64, alignment: .trailing)
                 }
 
-                Stepper(value: sidebarFontSize, in: AppSettings.sidebarFontSizeRange, step: 1) {
-                    Text("Sidebar font size: \(Int(model.settings.effectiveSidebarFontSize))")
-                        .help("Text size of sidebar rows, which also sets their height")
-                }
-                .accessibilityIdentifier("settings-sidebar-font-size")
+                HStack(spacing: 16) {
+                    Stepper(value: sidebarFontSize, in: AppSettings.sidebarFontSizeRange, step: 1) {
+                        Text("Sidebar font size: \(Int(model.settings.effectiveSidebarFontSize))")
+                            .help("Text size of sidebar rows, which also sets their height")
+                    }
+                    .accessibilityIdentifier("settings-sidebar-font-size")
+                    .frame(maxWidth: .infinity)
 
-                Picker(selection: sidebarDensity) {
-                    ForEach(SidebarDensity.allCases, id: \.self) { density in
-                        Text(density.displayName).tag(density)
+                    Divider()
+
+                    Picker(selection: sidebarDensity) {
+                        ForEach(SidebarDensity.allCases, id: \.self) { density in
+                            Text(density.displayName).tag(density)
+                        }
+                    } label: {
+                        Text("Sidebar density").help("Compact gives shorter sidebar rows and a smaller indent")
+                    }
+                    .accessibilityIdentifier("settings-sidebar-density")
+                    .frame(maxWidth: .infinity)
+                }
+
+                Picker(selection: sidebarWorkspaceWeight) {
+                    ForEach(SidebarWorkspaceWeight.allCases, id: \.self) { weight in
+                        Text(weight.displayName).tag(weight)
                     }
                 } label: {
-                    Text("Sidebar density").help("Compact gives shorter sidebar rows and a smaller indent")
+                    Text("Workspace name weight").help("Font weight of workspace names; Regular matches session names")
                 }
-                .accessibilityIdentifier("settings-sidebar-density")
+                .accessibilityIdentifier("settings-sidebar-workspace-weight")
 
                 Stepper(value: interfaceFontSize, in: AppSettings.interfaceFontSizeRange, step: 1) {
                     Text("Palette and switcher font size: \(Int(model.settings.effectiveInterfaceFontSize))")
@@ -203,6 +224,10 @@ struct AppearanceSettingsView: View {
 
     private var sidebarDensity: Binding<SidebarDensity> {
         Binding(get: { model.settings.effectiveSidebarDensity }, set: { model.setSidebarDensity($0) })
+    }
+
+    private var sidebarWorkspaceWeight: Binding<SidebarWorkspaceWeight> {
+        Binding(get: { model.settings.effectiveSidebarWorkspaceWeight }, set: { model.setSidebarWorkspaceWeight($0) })
     }
 
     /// The palette, picker and session-switcher text size.

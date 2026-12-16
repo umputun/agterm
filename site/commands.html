@@ -411,6 +411,9 @@
               side of <code class="nowrap">sidebar flagged-layout</code>; app-wide, so every window reports the same
               value, under the ordinary tree too), <code>sidebarDensity</code> (<code>default</code> or
               <code>compact</code>, the read side of <code class="nowrap">sidebar density</code>; app-wide),
+              <code>sidebarWorkspaceWeight</code> (<code>light</code>, <code>regular</code>, <code>medium</code>,
+              <code>semibold</code> or <code>bold</code>, the read side of
+              <code class="nowrap">sidebar workspace-weight</code>; app-wide),
               <code>flaggedOrder</code> (the window's flagged session ids in the flat list's saved order, the read side
               of <code class="nowrap">session flag move</code>; omitted when nothing is flagged),
               <code>sidebarWidth</code> (the sidebar divider position in points, the read side of
@@ -3325,6 +3328,19 @@
               errors. App-wide, the same setting as Settings ▸ Appearance: it takes no <code>--window</code>, needs no
               open window, and applies to every window's sidebar at once. <strong>Returns</strong> the resulting density
               in <code>result.text</code>. Read back via the tree's <code>sidebarDensity</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar workspace-weight &lt;light|regular|medium|semibold|bold&gt;</div>
+            <div class="wire">sidebar.workspace-weight</div>
+            <p>
+              Set the font weight of workspace names in the sidebar: <code>regular</code> matches session names,
+              <code>medium</code> is the default, and <code>semibold</code> or <code>bold</code> make workspace names
+              stand out. The weight is required; an unknown one errors. App-wide, the same setting as Settings ▸
+              Appearance: it takes no <code>--window</code>, needs no open window, and applies to every window's
+              sidebar at once. <strong>Returns</strong> the weight in <code>result.text</code>. Read back via the tree's
+              <code>sidebarWorkspaceWeight</code>.
             </p>
           </div>
 

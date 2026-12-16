@@ -76,6 +76,11 @@ extension ControlServer {
         return ControlResponse(ok: true, result: ControlResult(text: want.rawValue))
     }
 
+    func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) -> ControlResponse {
+        settingsModel.setSidebarWorkspaceWeight(weight)
+        return ControlResponse(ok: true, result: ControlResult(text: weight.rawValue))
+    }
+
     /// Expand every workspace in a window's sidebar tree; `--window` picks the OPEN target, default frontmost.
     /// Idempotent, and a graceful no-op under the flat flagged list (no workspace rows); a closed or absent
     /// window errors.

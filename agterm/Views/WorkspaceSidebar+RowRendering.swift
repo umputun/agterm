@@ -83,7 +83,7 @@ extension WorkspaceSidebar.Coordinator {
             cell.statusIcon.apply(AgentIndicator())
             cell.setProgress(nil)
             field.stringValue = workspace?.name ?? ""
-            field.font = .systemFont(ofSize: GhosttyApp.shared.sidebarFontSize, weight: .medium)
+            field.font = .systemFont(ofSize: GhosttyApp.shared.sidebarFontSize, weight: GhosttyApp.shared.sidebarWorkspaceWeight.fontWeight)
             field.setAccessibilityIdentifier("workspace-row")
             // expose the workspace name so app.staticTexts["workspace 1"] resolves
             field.setAccessibilityLabel(workspace?.name ?? "")
@@ -383,5 +383,17 @@ extension WorkspaceSidebar.Coordinator {
         guard let session = store.session(withID: id) else { return "" }
         let workspaceName = flaggedLayout == .flat ? store.workspace(forSession: id)?.name ?? "" : ""
         return rowLabel(for: session, workspaceName: workspaceName)
+    }
+}
+
+private extension SidebarWorkspaceWeight {
+    var fontWeight: NSFont.Weight {
+        switch self {
+        case .light: .light
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        }
     }
 }

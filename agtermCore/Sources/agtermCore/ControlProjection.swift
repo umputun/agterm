@@ -809,6 +809,9 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// sidebarDensity is the app-wide row spacing, `SidebarDensity.rawValue` (`default` | `compact`), the same on
     /// every window's `tree`. The read side of `sidebar.density`.
     public let sidebarDensity: String?
+    /// sidebarWorkspaceWeight is the app-wide `SidebarWorkspaceWeight.rawValue` (`light` … `bold`), the
+    /// read side of `sidebar.workspace-weight`.
+    public let sidebarWorkspaceWeight: String?
     /// flaggedOrder is the window's saved flagged order as session ids, the flat and plain rows' order and the
     /// read side of `session.flag move`; omitted when nothing is flagged.
     public let flaggedOrder: [String]?
@@ -890,12 +893,14 @@ public struct ControlTree: Codable, Sendable, Equatable {
                 dashboardFontMode: String? = nil, pickPending: String? = nil, askPending: String? = nil,
                 app: AppIdentity? = nil, liveReset: ControlLiveResetReadback? = nil,
                 indexUnsaved: Bool? = nil, snapshotUnsaved: Bool? = nil, linkOpenMode: String? = nil,
-                sidebarDensity: String? = nil, canGoBack: Bool? = nil, canGoForward: Bool? = nil) {
+                sidebarDensity: String? = nil, sidebarWorkspaceWeight: String? = nil, canGoBack: Bool? = nil,
+                canGoForward: Bool? = nil) {
         self.workspaces = workspaces
         self.canGoBack = canGoBack
         self.canGoForward = canGoForward
         self.snapshotUnsaved = snapshotUnsaved
         self.sidebarDensity = sidebarDensity
+        self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
         self.linkOpenMode = linkOpenMode
         self.liveReset = liveReset
         self.indexUnsaved = indexUnsaved

@@ -340,9 +340,14 @@ paths:
   The control catalog carries it as `sidebar.flagged-layout` ([[control-api]]).
 - `sidebarDensity` is a raw `SidebarDensity` (`default`|`compact`), nil for the default, resolved by
   `effectiveSidebarDensity` and mirrored to `GhosttyApp.sidebarDensity`; app-wide. `SidebarDensity` owns every
-  metric it changes, and [[sidebar]] owns how a mounted outline applies them. Its picker sits under Sidebar font
-  size in Appearance, which must not scroll.
+  metric it changes, and [[sidebar]] owns how a mounted outline applies them. Its picker shares a row with Sidebar font
+  size in Appearance, which must not scroll with Follow system appearance on; Theme and that toggle share a row
+  for the same reason.
   The control catalog carries it as `sidebar.density`.
+- `sidebarWorkspaceWeight` is a raw `SidebarWorkspaceWeight` (`light`…`bold`), nil for `medium`, resolved by
+  `effectiveSidebarWorkspaceWeight` and mirrored to `GhosttyApp.sidebarWorkspaceWeight`; app-wide. It sets only the
+  workspace name's font weight, and `RowContent.workspaceWeight` reloads those rows on a change. Its picker sits under
+  that row in Appearance. The control catalog carries it as `sidebar.workspace-weight`.
 - `terminalInputSource` is a macOS input source id, nil = off. `InputSourceLock` in `agtermCore` decides and
   `TerminalInputSource` is the only caller of Text Input Source selection: it selects the id while agterm
   is active and any of its windows is key, whatever holds first responder there (terminals, pages, palettes,
