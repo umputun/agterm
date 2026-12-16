@@ -31,7 +31,7 @@ struct PaneView: View {
                             if pane.phase == .opening { ProgressView().controlSize(.large) }
                         }
                         .anchorPreference(key: TerminalArea.self, value: .bounds) { $0 }
-                        KeyRow(screen: pane.screen, keyboard: $keyboard)
+                        KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose)
                     }
                     .allowsHitTesting(pageBar.covering == nil)
                     .accessibilityHidden(pageBar.covering != nil)
@@ -106,11 +106,13 @@ struct PaneView: View {
 
     private var pageBar: PageBar { PageBar(pages: pane.pages, interactive: pane.pageInput) }
 
+    private func startCompose() {
+        compose.start(pane: pane.pane.identity)
+        if copiedPane == pane.pane.identity { copiedPane = nil }
+    }
+
     private var composeButton: some View {
-        Button {
-            compose.start(pane: pane.pane.identity)
-            if copiedPane == pane.pane.identity { copiedPane = nil }
-        } label: {
+        Button(action: startCompose) {
             Image(systemName: "square.and.pencil")
         }
         .accessibilityLabel("Compose")
