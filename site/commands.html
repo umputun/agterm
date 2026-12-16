@@ -1821,15 +1821,17 @@
             </p>
             <p class="note">
               The override is written now and consumed on the <em>next</em> launch — it never touches the running
-              session — and it is <em>sticky</em>: it fires again on every restart until cleared. It wins over the
+              session — and it is <em>sticky</em>: it stays set until cleared. It wins over the
               session's own <code class="nowrap">session new --command</code> as well as the captured foreground — a
               pinned line (or <code>--none</code>) suppresses it, so a restored command session no longer takes the exec
-              path or its <code>--wait</code> close-on-exit behavior. The pin runs only in <code>rerun</code> mode. In
-              fresh-shell or live mode, a command or <code>--none</code> still saves policy for a future rerun launch
+              path, nor in rerun mode its <code>--wait</code> close-on-exit behavior. The pin runs in <code>rerun</code> mode, and in
+              <code>live</code> mode when the pane's live shell is gone, as after a Mac restart; a shell that survived
+              reconnects without running it.
+              In fresh-shell mode, a command or <code>--none</code> still saves policy for a future rerun or live launch
               and returns a note naming the active mode; <code>--clear</code> works in every mode. A pin never opts one
               session out of live mode. Deliberate pins bypass <code>restore-denylist.conf</code>, since it names its
               command deliberately. A split hidden at quit keeps its identity and pin; showing it after restart creates
-              the pane and applies the saved rerun policy. It exists for non-idempotent commands like
+              the pane and applies the saved policy. It exists for non-idempotent commands like
               <code class="nowrap">claude --resume … --fork-session</code>: a <code>SessionStart</code> hook can rewrite
               it to the live session id on every start so the next restart reattaches instead of forking.
             </p>

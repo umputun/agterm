@@ -43,7 +43,7 @@ extension ControlServer {
 
     /// captureRestoreCommands saves every open window's running commands on demand. unlike a `ForegroundAutosave`
     /// sample, it keeps a program running outside its pane's directory. it refuses unless rerun is configured for
-    /// the next launch, where `session.restore` saves future rerun policy with a note.
+    /// the next launch, where `session.restore` saves policy in every mode, with a note in `none`.
     func captureRestoreCommands() -> ControlResponse {
         let configuredMode = settingsModel.settings.effectiveRestoreMode
         guard configuredMode == .rerun else {

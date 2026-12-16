@@ -136,11 +136,12 @@ agtermctl restore mode live     # for the next launch
 
 `session restore` pins a shell line that a pane re-runs on the NEXT launch, overriding the captured
 foreground. It is written now and consumed at the next launch (it never touches the running session), and
-it is sticky — it fires again on every restart until cleared. Read it back on `tree` as the node's
+it is sticky — it stays set until cleared. Read it back on `tree` as the node's
 `restoreCommand` / `splitRestoreCommand`.
 
-In fresh-shell or live mode, a command or `--none` is saved for a future rerun launch and the response
-names the active mode. `--clear` works in every mode. A pin never opts one session out of live mode.
+It runs in rerun mode, and in live mode when the pane's live shell is gone. In fresh-shell mode, a command or
+`--none` is saved for a future rerun or live launch and the response names the active mode. `--clear` works
+in every mode. A pin never opts one session out of live mode.
 
 ```bash
 agtermctl session restore "claude --resume abc123" --target "$AGTERM_SESSION_ID"  # pin a shell line

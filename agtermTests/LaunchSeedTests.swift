@@ -114,16 +114,31 @@ final class LaunchSeedTests: XCTestCase {
                           suppressedDaemons: suppressed ? [configuration.daemonName] : []))
     }
 
-    func testSuppressedPrimaryAttachesWithoutReplayOrCommand() throws {
+    func testSuppressedPrimaryAttachesWithoutReplayPinOrCommand() throws {
         let session = restoredSession()
         session.pendingForegroundCommand = ["npm", "run", "dev"]
         session.initialCommand = "htop"
+        session.pendingRestoreCommand = "tail -f /tmp/log"
 
         let provider = wrappedProvider(session: session, pane: .left, suppressed: true)
 
         XCTAssertFalse(provider.shouldPace)
-        let command = try XCTUnwrap(provider.resolve(.left).command)
-        XCTAssertFalse(command.contains("npm"))
-        XCTAssertFalse(command.contains("htop"))
+        XCTAssertEqual(provider.resolve(.left).command, configuration.command)
+        XCTAssertNil(session.pendingRestoreCommand)
+    }
+
+    func testAWrappedPinIsPacedAndAPinToNothingStartsNoProgram() {
+        let pinned = restoredSession()
+        pinned.pendingRestoreCommand = "tail -f /tmp/log"
+        let none = restoredSession()
+        none.pendingForegroundCommand = ["npm", "run", "dev"]
+        none.initialCommand = "htop"
+        none.pendingRestoreCommand = ""
+
+        XCTAssertTrue(wrappedProvider(session: pinned, pane: .left).shouldPace)
+        let provider = wrappedProvider(session: none, pane: .left)
+        XCTAssertFalse(provider.shouldPace)
+        XCTAssertEqual(provider.resolve(.left).command, configuration.command)
+        XCTAssertNil(none.pendingForegroundCommand)
     }
 }

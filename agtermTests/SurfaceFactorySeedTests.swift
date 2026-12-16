@@ -35,25 +35,25 @@ final class SurfaceFactorySeedTests: XCTestCase {
         paneID: "pane"
     )
 
-    func testWrappedPrimaryConsumesReplayOnceWithoutTouchingStickyOverride() throws {
+    func testWrappedPrimaryRunsItsPinOnceOverADenylistedCaptureAndKeepsItSticky() throws {
         let session = restoredSession()
-        session.pendingForegroundCommand = ["/usr/bin/tail", "-f", "/tmp/log file"]
-        session.restoreCommand = "sticky"
-        session.pendingRestoreCommand = "sticky"
+        session.pendingForegroundCommand = ["claude"]
+        session.restoreCommand = "claude --resume abc"
+        session.pendingRestoreCommand = "claude --resume abc"
 
         let first = try XCTUnwrap(ZmxLaunch.surfaceSeed(
-            disposition: .wrapped(configuration), session: session, pane: .left, denylist: []
+            disposition: .wrapped(configuration), session: session, pane: .left, denylist: ["claude"]
         ))
         XCTAssertEqual(first.command, ZmxSupport.attachCommand(
-            configuration, replaying: ["/usr/bin/tail", "-f", "/tmp/log file"], denylist: []
+            configuration, replaying: nil, creationCommand: "claude --resume abc", denylist: ["claude"]
         ))
         XCTAssertNil(first.initialInput)
         XCTAssertNil(session.pendingForegroundCommand)
-        XCTAssertEqual(session.restoreCommand, "sticky")
-        XCTAssertEqual(session.pendingRestoreCommand, "sticky")
+        XCTAssertNil(session.pendingRestoreCommand)
+        XCTAssertEqual(session.restoreCommand, "claude --resume abc")
 
         let second = try XCTUnwrap(ZmxLaunch.surfaceSeed(
-            disposition: .wrapped(configuration), session: session, pane: .left, denylist: []
+            disposition: .wrapped(configuration), session: session, pane: .left, denylist: ["claude"]
         ))
         XCTAssertEqual(second.command, configuration.command)
         XCTAssertNil(second.initialInput)

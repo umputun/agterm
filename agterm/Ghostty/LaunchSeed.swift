@@ -29,8 +29,8 @@ struct LaunchSeedPolicy {
     let restoreEnabled: Bool
     let denylist: Set<String>
     let runningNames: Set<String>?
-    /// Daemons whose reset could not be confirmed at this launch: the pane attaches with neither its
-    /// captured replay nor its durable command, so a process that may still be running is not started twice.
+    /// Daemons whose reset could not be confirmed at this launch: the pane attaches with no captured replay, pin
+    /// or durable command, so a process that may still be running is not started twice.
     var suppressedDaemons: Set<String> = []
     /// receivingShell is the shell an ordinary pane's replayed line is typed into.
     var receivingShell: String?
@@ -105,7 +105,9 @@ extension LaunchSeedProvider {
             // an observed daemon is attached to, which runs no program.
             if policy.runningNames?.contains(configuration.daemonName) == true { return false }
             if policy.suppressedDaemons.contains(configuration.daemonName) { return false }
-            // the pending `session.restore` pin is deliberately absent: `surfaceSeed` never reads it.
+            if let pin = peekRestoreOverride(session: session, pane: pane) {
+                return CommandRestore.pinnedLine(pin) != nil
+            }
             if let capture = peekCapture(session: session, pane: pane) {
                 return CommandRestore.shouldRestore(argv: capture, denylist: policy.denylist)
             }

@@ -1107,17 +1107,21 @@ error keeps those names for compatibility.
   Tri-state, read back on the tree node as `restoreCommand` (main pane) / `splitRestoreCommand` (split
   pane): omitted = auto-capture, `""` = pinned to nothing, a command = the pinned line.
   The override is written NOW and consumed on the next launch — it never touches the running session — and
-  it is STICKY: it fires again on every restart until cleared. It wins over EVERYTHING else the pane could
+  it is STICKY: it stays set until cleared. It wins over EVERYTHING else the pane could
   restore: the captured foreground AND the session's own `session new --command`, which a pinned line (or
-  `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as typed input
-  rather than the exec path, and its `--wait` close-on-exit behavior no longer applies.
-  It runs only in `rerun` mode. In fresh-shell or live mode, a command or `--none` still saves policy for a
-  future rerun launch and returns a note in `result.text` naming the active mode; `--clear` works in every
-  mode. A pin never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`
-  (it names its command deliberately, so the denylist is never the reason it does not fire). It is typed
+  `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as a shell line
+  rather than the exec path, and in rerun mode its `--wait` close-on-exit behavior no longer applies.
+  It runs in `rerun` mode, and in `live` mode when the pane's live shell is gone (after a Mac restart, say):
+  the new live shell runs it, before its interactive prompt, so aliases, functions and unexported variables
+  the line sets do not carry over. A shell that survived reconnects and the pin does not run, even when the
+  program it ran has exited. In fresh-shell
+  mode, a command or `--none` still saves policy for a future rerun or live launch and returns a note in
+  `result.text` naming the active mode; `--clear` works in every mode. A pin never opts one session out of
+  live mode. Deliberate pins bypass `restore-denylist.conf`
+  (it names its command deliberately, so the denylist is never the reason it does not fire). It runs
   verbatim as a shell line, so `cd x && claude --resume y` works as written.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
-  the saved rerun policy. On a session attached from another Mac the pin is set on that Mac's pane; on one from
+  the saved policy. On a session attached from another Mac the pin is set on that Mac's pane; on one from
   agterm-server, or in its window, it is refused with `agterm-server keeps every pane running`.
   It exists for NON-IDEMPOTENT commands — `claude --resume <id> --fork-session` mints a NEW session on every
   restart, so restoring it verbatim never reattaches the session the user was in. A Claude Code
