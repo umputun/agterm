@@ -208,11 +208,11 @@
 - [x] run `scripts/test-ios.sh` - must pass before task 5
 
 ### Task 5: Gates and docs
-- [ ] add the `appearance` kind and frame to `.claude/rules/control-api.md`'s presentation contract and a clause to
+- [x] add the `appearance` kind and frame to `.claude/rules/control-api.md`'s presentation contract and a clause to
       `ARCHITECTURE.md`'s iOS `Terminal` line
-- [ ] run the full gate once: `make test`, `make test-app`, `make lint`, `make test-ios`
-- [ ] revert `agtermCore/Package.resolved` if a hosted run rewrote it
-- [ ] verify every Overview rule holds, then move this plan to `docs/plans/completed/`
+- [x] run the full gate once: `make test`, `make test-app`, `make lint`, `make test-ios`
+- [x] revert `agtermCore/Package.resolved` if a hosted run rewrote it
+- [x] verify every Overview rule holds, then move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 - On an iPhone build attached to a Mac with a light theme, an underline blinking cursor and a custom cursor color:

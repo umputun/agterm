@@ -2629,6 +2629,12 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   One negotiated kind, `PresentationHub.nameKind`, covers the `name` frame, `snapshot.name`, `rename` and
   `rename.result`; the hub strips `snapshot.name` for a viewer without it. Once a name arrives, `dropCopiedName`
   clears a `customName` equal to the attach label.
+- The host's terminal look travels as `PresentationAppearance` (`snapshot.appearance` and the `appearance` frame),
+  only to a phone listing `PresentationHub.appearanceKind`: a Mac viewer draws with its own config.
+  `GhosttyApp.presentationAppearance` builds it on the side the Mac shows; `ControlServer` publishes it on attach
+  and on each `.agtermAppearanceChanged`, and the hub sends only a change. agterm-server sends none, so the phone
+  keeps its dark defaults there. The phone applies it as libghostty-vt defaults, so a program's OSC colors and
+  DECSCUSR still win, and sets the cursor defaults only when they change, since either setter undoes DEC mode 12.
 - A rename of an attached terminal row goes through `AppStore.renameSession(_:to:origin:)`: local for a page, an
   observer, a pre-stream binding, or a connected origin without the kind; refused `notConnected` with no client or
   with a stream that is connecting or failed, checked before the kind, and `notPresenter` unless this Mac presents
