@@ -37,6 +37,8 @@ public struct RemotePresentationEffects {
     public var context: @MainActor (String?) -> Void
     /// name carries the origin's manual name, `""` for none; a snapshot sends it too, nil from an origin that predates it.
     public var name: @MainActor (String?) -> Void
+    /// appearance carries the origin's terminal look; a snapshot sends it too, nil from an origin that sends none.
+    public var appearance: @MainActor (PresentationAppearance?) -> Void
     /// info carries the origin's sidebar info line, nil for none; a snapshot sends it too.
     public var info: @MainActor (PresentationInfo?) -> Void
     public var layout: @MainActor (PresentationLayout) -> Void
@@ -99,6 +101,7 @@ public struct RemotePresentationEffects {
                 connection: @escaping @MainActor (RemotePresentationConnection) -> Void,
                 context: @escaping @MainActor (String?) -> Void = { _ in },
                 name: @escaping @MainActor (String?) -> Void = { _ in },
+                appearance: @escaping @MainActor (PresentationAppearance?) -> Void = { _ in },
                 info: @escaping @MainActor (PresentationInfo?) -> Void = { _ in },
                 mode: @escaping @MainActor (PresentationMode) -> Void = { _ in },
                 askRequest: @escaping @MainActor (PresentationAsk) -> Bool = { _ in false },
@@ -138,6 +141,7 @@ public struct RemotePresentationEffects {
         self.connection = connection
         self.context = context
         self.name = name
+        self.appearance = appearance
         self.info = info
         self.layout = layout
         self.mode = mode
@@ -429,6 +433,7 @@ public final class RemotePresentationClient {
             effects.hud(snapshot.hud)
             effects.context(snapshot.context)
             effects.name(snapshot.name)
+            effects.appearance(snapshot.appearance)
             effects.info(snapshot.info)
             effects.mail(snapshot.mail)
             effects.companions(snapshot.companions)
@@ -440,6 +445,7 @@ public final class RemotePresentationClient {
         case .status(let status): effects.status(status)
         case .context(let context): effects.context(context)
         case .name(let name): effects.name(name)
+        case .appearance(let appearance): effects.appearance(appearance)
         case .renameResult(let result): finishRename(result)
         case .info(let info): effects.info(info)
         case .layout(let layout): applyLayout(layout)

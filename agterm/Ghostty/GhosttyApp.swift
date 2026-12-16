@@ -37,6 +37,15 @@ final class GhosttyApp {
     private(set) var terminalPalette: [String] = []
     /// The config's `split-divider-color`, nil when unset.
     private(set) var configuredSplitDividerColor: NSColor?
+    /// terminalCursor is the effective raw `cursor-color` (nil when unset or a cell color), `cursor-style` and
+    /// `cursor-style-blink`, for a viewer that draws its own cursor.
+    private(set) var terminalCursor: (color: String?, style: String?, blink: Bool?) = (nil, nil, nil)
+
+    var presentationAppearance: PresentationAppearance {
+        PresentationAppearance(foreground: terminalForegroundColor.map(Self.hex), background: terminalBackgroundColor.map(Self.hex),
+                               cursor: terminalCursor.color, palette: terminalPalette, cursorStyle: terminalCursor.style,
+                               cursorBlink: terminalCursor.blink)
+    }
 
     /// The color `SplitRatioAccessor` paints the split divider with: the configured key, else the theme.
     var splitDividerColor: NSColor {
@@ -511,6 +520,8 @@ final class GhosttyApp {
         terminalForegroundColor = Self.color(from: config, key: "foreground")
         terminalPalette = Self.palette(from: config)
         configuredSplitDividerColor = Self.configuredSplitDividerColor(from: config)
+        terminalCursor = (Self.resolveCursorColor(inputs, isDark: isDark), Self.string(from: config, key: "cursor-style"),
+                          Self.bool(from: config, key: "cursor-style-blink"))
         refreshSelectionColors(isDark: isDark)
     }
 
@@ -543,9 +554,18 @@ final class GhosttyApp {
                                                isDark: Bool) -> (NSColor?, NSColor?) {
         let config = configSources(ghosttyConfigPath: ghosttyConfigPath, inheritGlobalConfig: inheritGlobalConfig)
             .flatMap(keyValues(ofFileAt:))
+        let theme = themePairs(of: config, isDark: isDark)
+        func color(_ key: String) -> NSColor? {
+            GhosttyConfigText.lastSetting(of: key, in: config, parse: parseHexColor)
+                .over(GhosttyConfigText.lastSetting(of: key, in: theme, parse: parseHexColor))
+        }
+        return (color("selection-background"), color("selection-foreground"))
+    }
+
+    /// themePairs reads the theme file `config` names, found as libghostty finds it. The settings conf carries the
+    /// raw dual `theme = light:,dark:` (ghostty picks the terminal side itself), so this picks the appearance side.
+    private static func themePairs(of config: [(key: String, value: String)], isDark: Bool) -> [(key: String, value: String)] {
         let themeName = GhosttyConfigText.lastSetting(of: "theme", in: config) { $0 }.over(.unset) ?? ""
-        // the settings conf carries the raw dual `theme = light:,dark:` (ghostty picks the terminal side
-        // itself), so pick the appearance side.
         let side = ThemeName.resolved(from: themeName, isDark: isDark)
         let candidates = ThemeName.candidatePaths(
             for: ThemeName.expandingHome(side, home: NSHomeDirectory()),
@@ -553,12 +573,29 @@ final class GhosttyApp {
                 environment: ProcessInfo.processInfo.environment, home: NSHomeDirectory()),
             bundledThemesDirectory: Bundle.main.url(forResource: "ghostty", withExtension: nil)?
                 .appendingPathComponent("themes", isDirectory: true).path)
-        let theme = candidates.first { FileManager.default.fileExists(atPath: $0) }.map(keyValues(ofFileAt:)) ?? []
-        func color(_ key: String) -> NSColor? {
-            GhosttyConfigText.lastSetting(of: key, in: config, parse: parseHexColor)
-                .over(GhosttyConfigText.lastSetting(of: key, in: theme, parse: parseHexColor))
+        return candidates.first { FileManager.default.fileExists(atPath: $0) }.map(keyValues(ofFileAt:)) ?? []
+    }
+
+    /// resolveCursorColor reads `cursor-color` by hand, because `ghostty_config_get` cannot return a color that may
+    /// be `cell-foreground` or `cell-background`; those, like an unset key, resolve to nil. Any other value is passed
+    /// raw for the viewer's own ghostty color parser, which takes the X11 names and `rgb:` forms this side cannot.
+    private static func resolveCursorColor(_ inputs: ConfigInputs, isDark: Bool) -> String? {
+        let sources = configSources(ghosttyConfigPath: inputs.scopedURL.path,
+                                    inheritGlobalConfig: inputs.inheritGlobalConfig)
+        let pairs = GhosttyConfigText.keyValues(loading: sources, home: NSHomeDirectory()) {
+            try? String(contentsOfFile: $0, encoding: .utf8)
         }
-        return (color("selection-background"), color("selection-foreground"))
+        func parse(_ value: String) -> String?? {
+            value == "cell-foreground" || value == "cell-background" ? .some(nil) : .some(value)
+        }
+        let theme = GhosttyConfigText.lastSetting(of: "cursor-color", in: themePairs(of: pairs, isDark: isDark), parse: parse)
+        return GhosttyConfigText.lastSetting(of: "cursor-color", in: pairs, parse: parse).over(theme) ?? nil
+    }
+
+    private static func hex(_ color: NSColor) -> String {
+        let srgb = color.usingColorSpace(.sRGB) ?? color
+        return String(format: "#%02x%02x%02x", Int((srgb.redComponent * 255).rounded()),
+                      Int((srgb.greenComponent * 255).rounded()), Int((srgb.blueComponent * 255).rounded()))
     }
 
     /// configSources lists the files `loadConfig` reads before its `config-file` includes, in its order.
@@ -780,6 +817,18 @@ final class GhosttyApp {
                        green: CGFloat(color.g) / 255.0,
                        blue: CGFloat(color.b) / 255.0,
                        alpha: 1)
+    }
+
+    /// string reads an enum key's case name, as `ghostty_config_get` reports it.
+    private static func string(from config: ghostty_config_t, key: String) -> String? {
+        var value: UnsafePointer<CChar>?
+        guard key.withCString({ ghostty_config_get(config, &value, $0, UInt(key.utf8.count)) }) else { return nil }
+        return value.map { String(cString: $0) }
+    }
+
+    private static func bool(from config: ghostty_config_t, key: String) -> Bool? {
+        var value = false
+        return key.withCString { ghostty_config_get(config, &value, $0, UInt(key.utf8.count)) } ? value : nil
     }
 
     // MARK: - Resources

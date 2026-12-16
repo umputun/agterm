@@ -87,17 +87,18 @@
 
 ## Technical Details
 - `PresentationAppearance` (agtermCore, `Codable, Equatable, Sendable`), every field raw so a value this build does
-  not know drops that value rather than the stream: `foreground`, `background`, `cursor` (`#rrggbb` strings; `cursor`
-  nil when unset or `cell-foreground`/`cell-background`), `palette` (16 `#rrggbb` strings), `cursorStyle` (raw ghostty
+  not know drops that value rather than the stream: `foreground`, `background`, `cursor` (`#rrggbb` strings, except
+  `cursor`: the raw effective ghostty value the phone parses with `ghostty_color_parse`, nil when unset or
+  `cell-foreground`/`cell-background`), `palette` (16 `#rrggbb` strings), `cursorStyle` (raw ghostty
   name: `block`, `bar`, `underline`, `block_hollow`), `cursorBlink: Bool?` (nil is Ghostty's default: blinks, DEC mode
   12 honored). The phone maps an unknown or unparseable value to its own default.
 - `PresentationSnapshot.appearance: PresentationAppearance?`; `PresentationFrame.Body.appearance(PresentationAppearance)`,
   kind `appearance`, in both the encode and decode switches and `CodingKeys`.
 - `PresentationHub.publishAppearance(_ value: PresentationAppearance)`: stores the host-wide value and sends it to
   every subscriber listing the kind when it differs from the stored one.
-- Mac read paths: `background`, `foreground`, palette and `cursor-style` through `ghostty_config_get` as today;
-  `cursor-color` and `cursor-style-blink` from `GhosttyConfigText.keyValues(loading:home:read:)` over the config
-  sources, as `resolveCommand` reads them, so the settings conf and `config-file` includes keep Ghostty's last-wins
+- Mac read paths: `background`, `foreground`, palette, `cursor-style` and `cursor-style-blink` (an optional bool the
+  getter reports unset) through `ghostty_config_get`; `cursor-color` from `GhosttyConfigText.keyValues(loading:home:read:)`
+  over the config sources, as `resolveCommand` reads them, so the settings conf and `config-file` includes keep Ghostty's last-wins
   order, plus the theme file found by `resolveSelectionColors`' lookup for a theme's `cursor-color`. A light/dark
   theme pair sends the side the Mac resolved.
 - Phone: `RemotePresentationClient` gains an `appearance` effect defaulting to a no-op (the Mac's call sites stay
@@ -147,18 +148,18 @@
 - Modify: `agterm/Control/ControlServer+Presentation.swift`
 - Modify: `agtermCore/Tests/agtermCoreTests/PresentationHubTests.swift`
 
-- [ ] stage the iOS libghostty-vt (`scripts/setup-ios.sh`) and confirm the color, default-cursor and blinking names
+- [x] stage the iOS libghostty-vt (`scripts/setup-ios.sh`) and confirm the color, default-cursor and blinking names
       in its header before fixing the wire shape
-- [ ] add `PresentationAppearance`, the snapshot field, the `appearance` frame in both codec switches, and the kind
+- [x] add `PresentationAppearance`, the snapshot field, the `appearance` frame in both codec switches, and the kind
       in `hostKinds` and `phoneKinds` only
-- [ ] add the hub's host-wide value, `publishAppearance`, the `takes` gate and the snapshot strip for viewers not
+- [x] add the hub's host-wide value, `publishAppearance`, the `takes` gate and the snapshot strip for viewers not
       listing the kind; add the defaulted `appearance` effect to `RemotePresentationClient`
-- [ ] resolve cursor color, style and blink beside the theme colors in `GhosttyApp` along the read paths in Technical
+- [x] resolve cursor color, style and blink beside the theme colors in `GhosttyApp` along the read paths in Technical
       Details, and publish from `attachPresentationHub` and on `.agtermAppearanceChanged`, which the light/dark reload
       also posts
-- [ ] extend `PresentationHubTests`: a viewer not listing `appearance` gets neither the snapshot field nor the frame
+- [x] extend `PresentationHubTests`: a viewer not listing `appearance` gets neither the snapshot field nor the frame
       (older peers), one listing it gets the frame once per change, across sessions
-- [ ] run `make test` and a Debug app build - must pass before task 3
+- [x] run `make test` and a Debug app build - must pass before task 3
 
 ### Task 3: Phone applies the host's colors and cursor
 

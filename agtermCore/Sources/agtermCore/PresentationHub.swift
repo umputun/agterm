@@ -103,12 +103,14 @@ public final class PresentationHub {
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
     public static let jobProgressKind = "job.progress"
     /// hostKinds are what this origin agrees with a viewer: the desktop's kinds and those only a phone lists.
-    static let hostKinds = supportedKinds + [asksOnlyKind]
+    static let hostKinds = supportedKinds + [asksOnlyKind, appearanceKind]
     /// phoneKinds are what a phone lists in its hello.
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
                                     leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, pageContentKind, pageDocumentKind,
                                     pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageForwardKind,
-                                    pageAcceptKind] + pageKinds
+                                    pageAcceptKind, appearanceKind] + pageKinds
+    /// appearanceKind is a phone's capability of drawing the origin's terminal look; a Mac viewer keeps its own.
+    public static let appearanceKind = "appearance"
     /// asksOnlyKind is a viewer's word that no overlay or pick goes to it; it still takes the pages its kinds show.
     public static let asksOnlyKind = "asks.only"
     /// companionsKind is a viewer's capability of following the session's companion membership.
@@ -205,6 +207,7 @@ public final class PresentationHub {
     private var lastOffer = 0
     private var layouts: [UUID: PresentationLayout] = [:]
     private var heldPanes: [UUID: Set<UUID>] = [:]
+    private var appearance: PresentationAppearance?
     private var grant = PresenterGrant()
 
     /// onOwnerLost runs with a session and the token of a viewer of it whose stream ended, after any role it held is
@@ -258,6 +261,7 @@ public final class PresentationHub {
         if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
         if let panes = heldPanes[session], subscriber.kinds.contains(Self.heldQuestionKind) { state.heldPanes = PresentationHeldPanes(panes) }
         if !subscriber.kinds.contains(Self.nameKind) { state.name = nil }
+        state.appearance = subscriber.kinds.contains(Self.appearanceKind) ? appearance : nil
         // presenter is offered only to a viewer that asked for it, so a slice-1 viewer stays a mirror
         let answer = PresentationHello(version: version, kinds: kinds, mode: hello.mode)
         for body in [.hello(answer), .snapshot(state)] + held where takes(body, subscriber) {
@@ -375,6 +379,7 @@ public final class PresentationHub {
         case .progress: subscriber.kinds.contains(Self.progressKind)
         case .heldPanes: subscriber.kinds.contains(Self.heldQuestionKind)
         case .name: subscriber.kinds.contains(Self.nameKind)
+        case .appearance: subscriber.kinds.contains(Self.appearanceKind)
         default: true
         }
     }
@@ -411,6 +416,13 @@ public final class PresentationHub {
         for session in Set(previous.keys).union(heldPanes.keys) where previous[session] != heldPanes[session] {
             publish(.heldPanes(PresentationHeldPanes(heldPanes[session] ?? [])), session: session)
         }
+    }
+
+    /// publishAppearance replaces the origin's terminal look and sends a change to every viewer listing the kind.
+    public func publishAppearance(_ value: PresentationAppearance) {
+        guard value != appearance else { return }
+        appearance = value
+        for session in Set(subscribers.values.map(\.session)) { publish(.appearance(value), session: session) }
     }
 
     public func publish(_ body: PresentationFrame.Body, session: UUID) {
