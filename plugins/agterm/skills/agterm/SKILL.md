@@ -425,7 +425,8 @@ omitted when expanded).
 - `session close [--target T ...] [--undoable] [--terminate]` — close one session, or repeat `--target` to close a batch with one
   grace-period undo. `--undoable` gives a single target that grace too, as ⌘W does, so undo (⌘Z) or, for a local
   session, `recent open` inside it brings the running shell back; `result.undoable` says whether it applied (false when Settings turns undo off).
-  An undoable close answers `result.undoID`; `session undo --target UNDO_ID` brings it back while the grace lasts.
+  An undoable close answers `result.undoID` and `result.undoSeconds`, the grace Settings ▸ General sets (3 seconds
+  by default); `session undo --target UNDO_ID` brings it back while the grace lasts.
   A single close answers `result.recentID`, the Recent Closed entry `recent open` takes. Closing a session attached
   from another host only detaches it; `--terminate` ends it on that host too. Restart, `zmx kill`, Convert, Duplicate,
   split, scratch and `session restore` on such a session run on its host and the result attaches here.

@@ -384,6 +384,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// where the sidebar matches the terminal background.
     public static let defaultSidebarBackgroundShift = 5
 
+    /// The undo lengths Settings offers after a close, in seconds. The first is the default and equals
+    /// `AppStore.pendingCloseGraceInterval`, which a host without the setting keeps.
+    public static let closeGraceUndoChoices = [3, 5, 10, 30, 60]
+
     /// The sidebar row-text point size used when `sidebarFontSize` is nil; matches macOS `.body` (13pt).
     public static let defaultSidebarFontSize: Double = 13
 
@@ -517,6 +521,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Whether GUI closes keep a short undo grace period before final teardown; nil = on. When off they
     /// are immediate but still enter File > Open Recent.
     public var closeGraceUndoEnabled: Bool?
+    /// closeGraceUndoSeconds is how long that grace lasts, nil for the default; read it through
+    /// `effectiveCloseGraceUndoSeconds`.
+    public var closeGraceUndoSeconds: Int?
     /// The idle timeout that auto-follows the window's selection to the oldest blocked session, an
     /// `AutoFollowAttention` raw value; nil = `off`. Per-window, drives `AppStore`'s idle controller.
     public var autoFollowAttention: String?
@@ -602,7 +609,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 newSessionDirectory: String? = nil, newSessionCustomDirectory: String? = nil,
                 newSessionPlacement: String? = nil,
                 confirmCloseSession: Bool? = nil, confirmQuit: Bool? = nil, closeGraceUndoEnabled: Bool? = nil,
-                autoFollowAttention: String? = nil,
+                closeGraceUndoSeconds: Int? = nil, autoFollowAttention: String? = nil,
                 autoFollowStayOnActive: Bool? = nil, attentionIncludesActive: Bool? = nil,
                 attentionNavigationAcrossWindows: Bool? = nil, sidebarFontSize: Double? = nil,
                 interfaceFontSize: Double? = nil, quickTerminalSizePercent: Int? = nil,
@@ -660,6 +667,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.confirmCloseSession = confirmCloseSession
         self.confirmQuit = confirmQuit
         self.closeGraceUndoEnabled = closeGraceUndoEnabled
+        self.closeGraceUndoSeconds = closeGraceUndoSeconds
         self.autoFollowAttention = autoFollowAttention
         self.autoFollowStayOnActive = autoFollowStayOnActive
         self.attentionIncludesActive = attentionIncludesActive
@@ -852,6 +860,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
         guard let quickTerminalSizePercent,
               QuickTerminalMetrics.sizePercentChoices.contains(quickTerminalSizePercent) else { return nil }
         return quickTerminalSizePercent
+    }
+
+    /// effectiveCloseGraceUndoSeconds is how long a close stays undoable, nil when the undo is off. A stored
+    /// length outside `closeGraceUndoChoices` resolves to the default.
+    public var effectiveCloseGraceUndoSeconds: Int? {
+        guard closeGraceUndoEnabled ?? true else { return nil }
+        guard let closeGraceUndoSeconds, Self.closeGraceUndoChoices.contains(closeGraceUndoSeconds) else {
+            return Self.closeGraceUndoChoices[0]
+        }
+        return closeGraceUndoSeconds
+    }
+
+    /// setCloseGraceUndoSeconds stores how long a close stays undoable, nil for closing at once. The default
+    /// length is stored as nil, and off as the flag an older build reads.
+    public mutating func setCloseGraceUndoSeconds(_ seconds: Int?) {
+        closeGraceUndoEnabled = seconds == nil ? false : nil
+        closeGraceUndoSeconds = seconds == Self.closeGraceUndoChoices[0] ? nil : seconds
     }
 
     /// effectiveMacIdleMinutes is the inactivity timer, nil for none, which a stored value outside

@@ -47,7 +47,7 @@ final class ControlServerSessionCloseTests: XCTestCase {
         let undo = try XCTUnwrap(store.pendingCloseID(ofSession: session.id)).uuidString
         XCTAssertEqual(response, ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, undoable: true,
                                                                                  closed: [session.id.uuidString], recentID: recentEntry(),
-                                                                                 undoID: undo)))
+                                                                                 undoID: undo, undoSeconds: 3)))
         XCTAssertNil(store.session(withID: session.id))
         XCTAssertTrue(store.undoPendingClose())
         XCTAssertTrue(store.session(withID: session.id) === session)
@@ -60,12 +60,13 @@ final class ControlServerSessionCloseTests: XCTestCase {
         let (_, fourth) = try addSession()
 
         let soft = await close(first.id.uuidString, targets: [first.id.uuidString, second.id.uuidString], undoable: true)
-        settingsModel.setCloseGraceUndoEnabled(false)
+        settingsModel.setCloseGraceUndoSeconds(nil)
         let hard = await close(third.id.uuidString, targets: [third.id.uuidString, fourth.id.uuidString], undoable: true)
 
         let undo = try XCTUnwrap(store.pendingCloseID(ofSession: first.id)).uuidString
         XCTAssertEqual(soft, ControlResponse(ok: true, result: ControlResult(affected: 2, undoable: true,
-                                                                             closed: [first.id.uuidString, second.id.uuidString], undoID: undo)))
+                                                                             closed: [first.id.uuidString, second.id.uuidString], undoID: undo,
+                                                                             undoSeconds: 3)))
         XCTAssertEqual(hard, ControlResponse(ok: true, result: ControlResult(affected: 2, undoable: false,
                                                                              closed: [third.id.uuidString, fourth.id.uuidString])))
         XCTAssertNil(store.session(withID: third.id))

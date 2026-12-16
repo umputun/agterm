@@ -366,8 +366,8 @@ final class SettingsModel {
     func setConfirmCloseSession(_ value: Bool?) { settings.confirmCloseSession = value; try? save() }
     /// Persist whether quitting asks first (nil = on). `AppDelegate` reads it at quit time.
     func setConfirmQuit(_ value: Bool?) { settings.confirmQuit = value; try? save() }
-    /// Persist whether GUI closes use the short undo grace period. nil = on; false = close immediately.
-    func setCloseGraceUndoEnabled(_ value: Bool?) { settings.closeGraceUndoEnabled = value; try? save() }
+    /// Persist how long a close stays undoable, nil for closing at once. Read at close time, so it only saves.
+    func setCloseGraceUndoSeconds(_ seconds: Int?) { settings.setCloseGraceUndoSeconds(seconds); try? save() }
     /// stepHtmlOverlayZoom moves every HTML page's zoom by a font binding action and persists it. Saves and
     /// mirrors only: no chrome or config depends on it.
     func stepHtmlOverlayZoom(_ action: String) {

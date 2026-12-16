@@ -14,7 +14,8 @@ extension ServerActions {
             return ControlResponse(ok: true, result: ControlResult(
                 id: session.id.uuidString, affected: closing.count > 1 ? closing.count : nil, undoable: journaled,
                 closed: closing.map(\.uuidString), recentID: recentID,
-                undoID: journaled ? store.pendingCloseID(ofSession: session.id)?.uuidString : nil))
+                undoID: journaled ? store.pendingCloseID(ofSession: session.id)?.uuidString : nil,
+                undoSeconds: journaled ? AppStore.pendingCloseGraceInterval : nil))
         }
     }
 
@@ -37,7 +38,8 @@ extension ServerActions {
         let journaled = !closed.isEmpty && keepsGrace(closed)
         return ControlResponse(ok: true, result: ControlResult(
             affected: closed.count, undoable: journaled, closed: closed.map(\.uuidString),
-            undoID: journaled ? closed.first.flatMap(store.pendingCloseID(ofSession:))?.uuidString : nil))
+            undoID: journaled ? closed.first.flatMap(store.pendingCloseID(ofSession:))?.uuidString : nil,
+            undoSeconds: journaled ? AppStore.pendingCloseGraceInterval : nil))
     }
 
     public func undoClose(_ undoID: String) -> ControlResponse {

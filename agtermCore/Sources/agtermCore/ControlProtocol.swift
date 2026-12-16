@@ -829,6 +829,9 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var recentID: String?
     /// undoID names an undoable close's pending record, which `session.undo` takes while the grace lasts.
     public var undoID: String?
+    /// undoSeconds is how long that grace lasts, counted from the close; a host that predates the field keeps
+    /// `AppStore.pendingCloseGraceInterval`.
+    public var undoSeconds: Double?
     /// The page a `session.companion.page.attach` handed out, token included.
     public var companionPage: PresentationPage?
     /// messageID is the id every copy of a `msg.send` shares.
@@ -862,7 +865,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
                 restart: ControlRestartReceipt? = nil, installed: AppIdentity? = nil,
                 recent: [ControlRecentItem]? = nil, recentOpen: ControlRecentOpen? = nil, undoable: Bool? = nil,
                 parent: String? = nil, closed: [String]? = nil, recentID: String? = nil, undoID: String? = nil,
-                companionPage: PresentationPage? = nil,
+                undoSeconds: Double? = nil, companionPage: PresentationPage? = nil,
                 messageID: String? = nil, delivered: [String]? = nil, rejected: [MessageRejection]? = nil,
                 messages: [BusMessage]? = nil, remaining: Int? = nil, acked: [String]? = nil,
                 remoteGroup: ControlRemoteGroup? = nil, macCatalog: CatalogVersions? = nil,
@@ -882,6 +885,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
         self.closed = closed
         self.recentID = recentID
         self.undoID = undoID
+        self.undoSeconds = undoSeconds
         self.undoable = undoable
         self.recent = recent
         self.recentOpen = recentOpen

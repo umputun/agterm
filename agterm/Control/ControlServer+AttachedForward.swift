@@ -367,7 +367,8 @@ extension ControlServer {
             }
             if reply.result?.undoable == true, let undoID = reply.result?.undoID, let window = plan.window {
                 library.noteAttachedUndo(AttachedUndo(host: group.origin.host, undoID: undoID, sessions: reply.result?.closed ?? group.sessions,
-                                                      initiated: plan.initiated), window: window)
+                                                      initiated: plan.initiated), window: window,
+                                         grace: reply.result?.undoSeconds ?? AppStore.pendingCloseGraceInterval)
             }
             if plan.undoable { undoable = (undoable ?? true) && reply.result?.undoable == true }
         }

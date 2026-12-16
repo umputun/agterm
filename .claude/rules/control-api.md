@@ -375,6 +375,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `session.terminate` of an attached row: the origin's id stays in `WindowLibrary.attachedUndos` for ⌘Z in the
   window that asked, and adding it to the aggregate reply would be a new wire contract. Past the grace it
   answers `AppStore.closeNoLongerUndoable` and never reopens, which stays `recent.open`'s job.
+  Beside `undoID` rides `result.undoSeconds`, the grace the host applied: the `closeGraceUndoSeconds` setting
+  on a Mac, `AppStore.pendingCloseGraceInterval` on agterm-server.
+  A closing Mac keeps its ⌘Z entry that long (`RemoteCatalogActions.noteUndo`, `WindowLibrary.noteAttachedUndo`);
+  a host predating the field omits it and is assumed to keep the constant.
   `recent.*` and `session.undo` go to a server window's server only when `--window` names it; the bare forms stay this
   Mac's, so a script never reaches a server it did not name.
 - `session.move` accepts exactly one placement intent:

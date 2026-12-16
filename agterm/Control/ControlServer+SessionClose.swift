@@ -29,23 +29,25 @@ extension ControlServer {
                 guard let id = ids.first else { return ControlResponse(ok: false, error: "session.close requires at least one --target") }
                 return closeResolvedSession(id, in: store, undoable: undoable)
             }
-            let soft = closeGraceUndoEnabled
+            let grace = closeUndoGrace
             let closing = closingGroup(ids, in: store)
             let closed: [UUID]
-            if soft {
+            if let grace {
                 // one grouped grace record is the batch behavior scripts cannot reproduce by looping.
-                closed = store.softCloseSessions(ids) ? closing : []
+                closed = store.softCloseSessions(ids, grace: grace) ? closing : []
             } else {
                 // match the GUI's immediate batch-close path when grace undo is disabled.
                 for id in closeRoots(ids, in: store) where store.session(withID: id) != nil { store.closeSession(id) }
                 closed = closing.filter { store.session(withID: $0) == nil }
             }
             // `ok` with the count (0 included) mirrors `placeSessions` — every id resolved, so no error arm.
-            let undoID = soft && !closed.isEmpty ? closed.first.flatMap(store.pendingCloseID(ofSession:)) : nil
+            let soft = grace != nil && !closed.isEmpty
+            let undoID = soft ? closed.first.flatMap(store.pendingCloseID(ofSession:)) : nil
             return ControlResponse(ok: true, result: ControlResult(affected: closed.count,
-                                                                   undoable: undoable ? soft && !closed.isEmpty : nil,
+                                                                   undoable: undoable ? soft : nil,
                                                                    closed: closed.map(\.uuidString),
-                                                                   undoID: undoable ? undoID?.uuidString : nil))
+                                                                   undoID: undoable ? undoID?.uuidString : nil,
+                                                                   undoSeconds: undoable && soft ? grace : nil))
         }
     }
 
@@ -53,12 +55,13 @@ extension ControlServer {
     private func closeResolvedSession(_ id: UUID, in store: AppStore, undoable: Bool) -> ControlResponse {
         let closing = closingGroup([id], in: store)
         let group = closing.count > 1 ? closing.count : nil
-        if undoable, closeGraceUndoEnabled {
-            guard store.softCloseSession(id) else { return ControlResponse(ok: false, error: "could not close session") }
+        if undoable, let grace = closeUndoGrace {
+            guard store.softCloseSession(id, grace: grace) else { return ControlResponse(ok: false, error: "could not close session") }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, affected: group, undoable: true,
                                                                    closed: closing.map(\.uuidString),
                                                                    recentID: store.pendingRecentID(ofClosedSession: id)?.uuidString,
-                                                                   undoID: store.pendingCloseID(ofSession: id)?.uuidString))
+                                                                   undoID: store.pendingCloseID(ofSession: id)?.uuidString,
+                                                                   undoSeconds: grace))
         }
         let recent = store.closeSession(id)
         let closed = closing.filter { store.session(withID: $0) == nil }
@@ -87,7 +90,7 @@ extension ControlServer {
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
     }
 
-    private var closeGraceUndoEnabled: Bool {
-        settingsModel.settings.closeGraceUndoEnabled ?? true
+    private var closeUndoGrace: TimeInterval? {
+        settingsModel.settings.effectiveCloseGraceUndoSeconds.map(TimeInterval.init)
     }
 }

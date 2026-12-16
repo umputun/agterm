@@ -52,7 +52,7 @@ final class ControlServerCompanionsTests: XCTestCase {
 
     // a child named before its parent was archived on its own, so reopening the parent lost the child
     func testAHardBatchNamingTheChildFirstKeepsTheGroupInOneRecentEntry() throws {
-        settings.setCloseGraceUndoEnabled(false)
+        settings.setCloseGraceUndoSeconds(nil)
         let (store, parent, children) = try group()
 
         let reply = server.closeSessions([children[1].id.uuidString, parent.id.uuidString], window: nil)

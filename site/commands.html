@@ -1039,8 +1039,11 @@
               back, as after ⌘W, and so does Reopen Last Closed Item for a local session. With the flag the reply
               carries <code>result.undoable</code>: true for an undoable close, false when close grace is disabled and
               it closed at once; an app predating the flag omits it. Every undoable reply, single or batch, also carries
-              <code>result.undoID</code>, which <code>session undo</code> takes, except a <code>--terminate</code> of a
-              row attached from another host, whose undo id stays with Reopen Closed Item (⌘Z) in the window that asked.
+              <code>result.undoID</code>, which <code>session undo</code> takes, and <code>result.undoSeconds</code>,
+              how long the grace lasts: the length Settings ▸ General sets on the Mac the session runs on, 3 on
+              agterm-server, and absent from an app predating the field, which keeps 3. The exception is a
+              <code>--terminate</code> of a row attached from another host, whose undo id stays with Reopen Closed
+              Item (⌘Z) in the window that asked.
               The human output appends <code>(undoable)</code> or <code>(not undoable)</code>.
             </p>
             <p class="note">
@@ -3914,7 +3917,7 @@
               This kills a backend process. It reaches a pane no window is showing and takes down every client attached
               to that daemon, so there is no sensible default for who is affected. Killing a shown split closes that
               split; killing a primary promotes its split survivor, or closes the session when there is none. None of
-              these gets the three-second undo. It refuses a daemon already gone, one zmx could not read, and a session
+              these gets the undo grace. It refuses a daemon already gone, one zmx could not read, and a session
               inside its undo window.
             </p>
             <p class="note">

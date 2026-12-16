@@ -290,6 +290,13 @@ paths:
   nil and previews.
 - `confirmCloseSession` defaults off and is read on demand, without a mirror. Prompt only for GUI active
   close and sidebar row close; skip under XCUITest. Control `session.close` must never prompt.
+- `closeGraceUndoSeconds` is how long a GUI or `--undoable` close stays undoable, nil for the first of
+  `AppSettings.closeGraceUndoChoices`. `effectiveCloseGraceUndoSeconds` is the one read point: nil when
+  `closeGraceUndoEnabled` is false, the default for a stored length outside the choices.
+  One General picker writes both fields, and Off stores `closeGraceUndoEnabled` false, so a file an older
+  build wrote keeps its meaning. Read on demand, without a mirror: `AppActions` and `ControlServer` pass it
+  as the soft close's `grace`. No command sets it; `session.close` answers it as `result.undoSeconds`
+  ([[control-api]]).
 - `confirmQuit` defaults on (nil) and is read on demand. Off (false) skips only the plain quit alert, never
   "Restart to update?"; the alert's "Don't ask again" box writes false only when Quit is chosen, and its
   text names Settings ▸ General as where to turn it back on.

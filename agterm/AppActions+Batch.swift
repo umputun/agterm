@@ -17,8 +17,8 @@ extension AppActions {
         let companions = sessions.flatMap { store.companions(of: $0.id) }.filter { !selected.contains($0.id) }
         guard confirmCloseSessions(sessions, companions: companions) else { return }
         withAnimation(.easeInOut(duration: 0.16)) {
-            if closeGraceUndoEnabled {
-                _ = store.softCloseSessions(sessions.map(\.id))
+            if let grace = closeUndoGrace {
+                _ = store.softCloseSessions(sessions.map(\.id), grace: grace)
             } else {
                 for session in sessions {
                     store.closeSession(session.id)

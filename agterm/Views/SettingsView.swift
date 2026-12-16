@@ -167,9 +167,14 @@ private struct GeneralSettingsView: View {
                     Text("Confirm before quitting").help("Ask before ⌘Q quits. Don't ask again in that dialog turns this off")
                 }
                 .accessibilityIdentifier("settings-confirm-quit")
-                Toggle(isOn: closeGraceUndoEnabled) {
+                Picker(selection: closeGraceUndoSeconds) {
+                    Text("Off").tag(Int?.none)
+                    ForEach(AppSettings.closeGraceUndoChoices, id: \.self) { seconds in
+                        Text("\(seconds) sec").tag(Int?.some(seconds))
+                    }
+                } label: {
                     Text("Allow undo after closing sessions and workspaces")
-                        .help("Keep a closed session or workspace a few seconds so ⌘Z brings it back. Off closes at once, still listed in Open Recent")
+                        .help("Keep a closed session or workspace this long so ⌘Z brings it back. Off closes at once, still listed in Open Recent")
                 }
                 .accessibilityIdentifier("settings-close-grace-undo")
                 Picker(selection: flaggedViewLayout) {
@@ -215,10 +220,10 @@ private struct GeneralSettingsView: View {
                 set: { model.setConfirmQuit($0 ? nil : false) })
     }
 
-    /// Default ON; turning it off stores false and makes GUI closes immediate.
-    private var closeGraceUndoEnabled: Binding<Bool> {
-        Binding(get: { model.settings.closeGraceUndoEnabled ?? true },
-                set: { model.setCloseGraceUndoEnabled($0 ? nil : false) })
+    /// How long a close stays undoable, in seconds; nil is off and makes GUI closes immediate.
+    private var closeGraceUndoSeconds: Binding<Int?> {
+        Binding(get: { model.settings.effectiveCloseGraceUndoSeconds },
+                set: { model.setCloseGraceUndoSeconds($0) })
     }
 
     private var inheritGlobalGhosttyConfig: Binding<Bool> {

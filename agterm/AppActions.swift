@@ -383,14 +383,18 @@ final class AppActions {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    var closeGraceUndoEnabled: Bool {
-        settingsModel?.settings.closeGraceUndoEnabled ?? true
+    var closeGraceUndoEnabled: Bool { closeUndoGrace != nil }
+
+    /// closeUndoGrace is how long a close stays undoable, nil when Settings turns the undo off.
+    var closeUndoGrace: TimeInterval? {
+        guard let settings = settingsModel?.settings else { return AppStore.pendingCloseGraceInterval }
+        return settings.effectiveCloseGraceUndoSeconds.map(TimeInterval.init)
     }
 
     private func closeSessionAfterConfirmation(_ id: UUID, in store: AppStore) {
-        if closeGraceUndoEnabled {
+        if let grace = closeUndoGrace {
             withAnimation(.easeInOut(duration: 0.16)) {
-                _ = store.softCloseSession(id)
+                _ = store.softCloseSession(id, grace: grace)
             }
         } else {
             store.closeSession(id)
@@ -501,9 +505,9 @@ final class AppActions {
         guard store.canRemoveWorkspace,
               let workspace = store.workspaces.first(where: { $0.id == workspaceID }) else { return }
         if !workspace.sessions.isEmpty, !confirmDeleteWorkspace(workspace) { return }
-        if closeGraceUndoEnabled {
+        if let grace = closeUndoGrace {
             withAnimation(.easeInOut(duration: 0.16)) {
-                _ = store.softRemoveWorkspace(workspaceID)
+                _ = store.softRemoveWorkspace(workspaceID, grace: grace)
             }
         } else {
             store.removeWorkspace(workspaceID)

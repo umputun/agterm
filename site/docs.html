@@ -945,7 +945,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 </tbody>
 </table>
 <ul>
-<li>Terminate on a server that keeps Recent Closed has the same undo grace as a local close: Reopen Closed Item (⌘Z) brings it back for a few seconds. While the remote window is frontmost, File ▸ Open Recent and Reopen Last Closed Item read that server's list; <code>agtermctl recent list|open|clear --window W</code> reaches it from a script. An older server ends it with no undo.</li>
+<li>Terminate on a server that keeps Recent Closed has an undo grace like a local close: Reopen Closed Item (⌘Z) brings it back for 3 seconds on agterm-server, or for the undo time set on the other Mac. While the remote window is frontmost, File ▸ Open Recent and Reopen Last Closed Item read that server's list; <code>agtermctl recent list|open|clear --window W</code> reaches it from a script. An older server ends it with no undo.</li>
 <li>Running overlays close either way.</li>
 <li><strong>File ▸ Detached Sessions…</strong> (<code>detached_sessions</code>) brings a detached session or workspace back. <code>agtermctl session detach|reattach</code> and <code>workspace detach|reattach</code> do the same from a script.</li>
 </ul>
@@ -1117,6 +1117,7 @@ A build at 62%, a test run stopped on an error at 30%, and a paused sync at 70%.
 <li>Where a new session opens: your home directory (default), the current session's directory, or a folder you pick; and whether New Session adds it at the end of the workspace or right after the current session.</li>
 <li><strong>Restore mode</strong>: fresh shells, re-run commands, or Live sessions (<a href="#restore">Restore &amp; persistence</a>).</li>
 <li>An optional confirmation before closing a session.</li>
+<li><strong>Allow undo after closing sessions and workspaces</strong>: how long Reopen Closed Item (⌘Z) brings a closed session or workspace back with its programs still running, from 3 seconds (the default) to 60. Off closes at once. Either way the close is listed in File ▸ Open Recent.</li>
 <li><strong>Confirm before quitting</strong> (on by default). Ticking <strong>Don't ask again</strong> in the Quit Agterm? dialog and quitting turns it off; turn it back on here.</li>
 <li>Whether to load your global Ghostty config (<a href="#ghostty">Ghostty config</a>).</li>
 </ul>

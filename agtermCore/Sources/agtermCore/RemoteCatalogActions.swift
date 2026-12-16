@@ -405,6 +405,7 @@ public final class RemoteCatalogActions {
     public private(set) var undoIDs: [String] = []
     /// undoRows are the rows each undoable close answered it closed, which its undo brings back.
     @ObservationIgnored private var undoRows: [String: [UUID]] = [:]
+    /// undoGrace is how long an undo id is kept when the server's reply names no `undoSeconds`.
     @ObservationIgnored var undoGrace: TimeInterval = AppStore.pendingCloseGraceInterval
     /// onChange runs after every change to the operations this window tracks, for read-back that caches them.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
@@ -522,7 +523,8 @@ public final class RemoteCatalogActions {
                 mirror.collapseWhenShown(id)
             }
             if reply.ok, reply.result?.undoable == true, let undoID = reply.result?.undoID {
-                noteUndo(undoID, rows: reply.result?.closed?.compactMap(UUID.init(uuidString:)) ?? [])
+                noteUndo(undoID, rows: reply.result?.closed?.compactMap(UUID.init(uuidString:)) ?? [],
+                         grace: reply.result?.undoSeconds ?? undoGrace)
             }
             return reply
         case .reply, .lost, .refusedArguments:
@@ -536,10 +538,10 @@ public final class RemoteCatalogActions {
         undoIDs.popLast()
     }
 
-    private func noteUndo(_ undoID: String, rows: [UUID]) {
+    private func noteUndo(_ undoID: String, rows: [UUID], grace: TimeInterval) {
         undoIDs = Array((undoIDs + [undoID]).suffix(Self.undoDepth))
         undoRows[undoID] = rows
-        Task { @MainActor [weak self, grace = undoGrace] in
+        Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(grace))
             self?.undoIDs.removeAll { $0 == undoID }
             self?.undoRows[undoID] = nil

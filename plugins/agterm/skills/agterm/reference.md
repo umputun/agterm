@@ -691,7 +691,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   the grace lapses: undo (Reopen Closed Item) brings it back, and for a local session so do Reopen Last Closed
   Item and `recent open`. With `--undoable` the reply carries
   `result.undoable`: true for an undoable close, false when Settings turned undo off, or an agterm-server could not record the close, and it closed at once.
-  Every undoable reply, single or batch, also carries `result.undoID`, which `session undo` takes, except a
+  Every undoable reply, single or batch, also carries `result.undoID`, which `session undo` takes, and
+  `result.undoSeconds`, how long the grace lasts: the length Settings ▸ General sets on the Mac the session runs
+  on, 3 on agterm-server, and absent from an app predating the field, which keeps 3. The exception is a
   `--terminate` of a row attached from another host: that host's undo id stays with Reopen Closed Item (⌘Z) in the
   window that asked. An
   app predating the flag ignores it and closes a single target at once, so for a single target an ok reply
@@ -2682,7 +2684,7 @@ it. All three are required: this kills a backend process, reaches a pane no wind
 down every client attached to that daemon, so there is no sensible default for who is affected. Killing a
 shown split closes that split; killing a primary promotes its split survivor, or closes the session when
 there is none; a pane whose window is closed simply comes back as a fresh shell. None of these gets the
-three-second undo. It refuses a daemon already gone, one zmx could not read (forcing that can unlink a
+undo grace. It refuses a daemon already gone, one zmx could not read (forcing that can unlink a
 live daemon's socket and leave it running unreachable), and a session inside its undo window. Killing the
 daemon of the pane you are typing in can kill the calling `agtermctl` before it reads the reply.
 `--pane-id TOKEN` pins the kill to that pane (wire command `zmx.kill.pane`): it is refused, killing nothing, when
