@@ -63,6 +63,16 @@ struct ComposeSheet: View {
                 }
             }
             .padding(.horizontal)
+            .safeAreaInset(edge: .bottom) {
+                Button(action: insert) {
+                    Text("Insert").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(insertDisabled)
+                .padding()
+                .accessibilityIdentifier("compose-insert-bottom")
+            }
             .navigationTitle("Compose")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -71,7 +81,7 @@ struct ComposeSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Insert", action: insert)
-                        .disabled(draft.text.isEmpty || blocker != nil)
+                        .disabled(insertDisabled)
                         .accessibilityIdentifier("compose-insert")
                 }
             }
@@ -79,6 +89,8 @@ struct ComposeSheet: View {
         .interactiveDismissDisabled(!draft.text.isEmpty)
         .onChange(of: draft.text) { refusal = nil }
     }
+
+    private var insertDisabled: Bool { draft.text.isEmpty || blocker != nil }
 
     private var blocker: String? {
         draft.blocker(shown: pane.pane.identity, open: pane.inputOpen)

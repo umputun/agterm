@@ -373,6 +373,7 @@ final class KeyInputView: UIView, UIKeyInput {
 struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
+    let compose: () -> Void
     @State private var repeater: KeyRepeat?
     @State private var pasteRefused = false
 
@@ -394,6 +395,7 @@ struct KeyRow: View {
                     screen.onInput()
                     if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
                 }
+                button("compose", system: "square.and.pencil", action: compose)
             }
             GridRow {
                 button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
@@ -402,6 +404,7 @@ struct KeyRow: View {
                 ArrowKey(key: .down, name: "down", repeater: repeater, send: { screen.input.key($0) })
                 ArrowKey(key: .right, name: "right", repeater: repeater, send: { screen.input.key($0) })
                 button("return", system: "return") { screen.input.key(.enter) }
+                    .gridCellColumns(2)
             }
         }
         .padding(.horizontal, 8)
