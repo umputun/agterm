@@ -1,6 +1,7 @@
 import agtermCore
 import Foundation
 import Observation
+import UIKit
 
 /// TerminalScreen is what one pane view shows and sends: its terminal, replaced with a fresh one for every attach since
 /// each attach starts with a snapshot, and the input that writes to it.
@@ -20,14 +21,26 @@ final class TerminalScreen {
     @ObservationIgnored var replies: ((Data) -> Void)? {
         didSet { terminal.onReply = replies }
     }
-    /// appearance is the host's terminal look, kept across attaches and applied to every fresh terminal.
+    /// appearance is the host's terminal look, kept across attaches; nil or `.empty` leaves the phone's own.
     @ObservationIgnored var appearance: PresentationAppearance? {
         didSet {
             guard appearance != oldValue else { return }
-            terminal.apply(appearance)
+            restyle()
             redraw()
         }
     }
+    @ObservationIgnored var systemDark = true {
+        didSet {
+            guard systemDark != oldValue else { return }
+            restyle()
+            redraw()
+        }
+    }
+    private(set) var look = PresentationAppearance.empty
+    /// hostDark is whether the host's look is dark, nil while the terminal draws the phone's own; the pane follows it.
+    private(set) var hostDark: Bool?
+    /// restyled is the pane's, told after every change of `look` so its pages take it too.
+    @ObservationIgnored var restyled: () -> Void = {}
     /// titles gets every title the stream sets, in parse order.
     @ObservationIgnored var titles: ((String) -> Void)? {
         didSet { terminal.onTitle = titles }
@@ -39,12 +52,24 @@ final class TerminalScreen {
         var current: () -> VTerminal? = { nil }
         input = TerminalInput { current() }
         current = { [weak self] in self?.terminal }
+        restyle()
+    }
+
+    private func restyle() {
+        let host = appearance.flatMap { $0 == .empty ? nil : $0 }
+        let next = host ?? .phone(dark: systemDark)
+        terminal.apply(next)
+        // from the host's own background: the terminal's reflects a program's OSC 11 too
+        hostDark = host.map { UIColor(agtermHex: $0.background ?? "")?.isDark ?? true }
+        guard next != look else { return }
+        look = next
+        restyled()
     }
 
     /// reset starts a fresh terminal at the attach's grid, keeping the callbacks.
     func reset(cols: Int, rows: Int) {
         terminal = VTerminal(cols: cols, rows: rows)
-        terminal.apply(appearance)
+        restyle()
         terminal.onReply = replies
         terminal.onTitle = titles
         redraw()

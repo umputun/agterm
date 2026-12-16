@@ -4,6 +4,10 @@ import agtermCore
 /// The streams themselves are agtermCore's `PresentationStreamHost`, shared with agterm-server; this Mac adds the
 /// store wiring and its respawn generations.
 extension ControlServer: PresentationStreamHost {
+    var phoneAppearance: PresentationAppearance {
+        settingsModel.settings.phonesUseTheme == true ? GhosttyApp.shared.presentationAppearance : .empty
+    }
+
     /// Answers `zmx.present`. The stream itself starts only after this reply is on the wire.
     func openPresentation(session target: String) -> ControlResponse {
         // a session in its undo grace keeps its stream, and one removed for good is answered `ended` on it
@@ -55,7 +59,7 @@ extension ControlServer: PresentationStreamHost {
             self?.library.store(forSession: job.session)?.finishRemoteOverlay(job)
         }
         library.presentationHub = presentationHub
-        presentationHub.publishAppearance(GhosttyApp.shared.presentationAppearance)
+        presentationHub.publishAppearance(phoneAppearance)
         for entry in library.windows {
             guard let store = library.store(for: entry.id) else { continue }
             store.presentationHub = presentationHub

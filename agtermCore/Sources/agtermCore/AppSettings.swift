@@ -574,6 +574,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// macIdleMinutes is how long without keyboard or mouse input this Mac counts as away for the phone, nil for no
     /// inactivity timer; read it through `effectiveMacIdleMinutes`.
     public var macIdleMinutes: Int?
+    /// phonesUseTheme is whether phones draw sessions in the theme and cursor this Mac uses; nil/false = off, where
+    /// a phone follows its own light or dark mode.
+    public var phonesUseTheme: Bool?
     /// pairingSshd is the non-standard ssh server Add Phone pairs through, nil for the system sshd; read it through
     /// `resolved`, since a disabled entry keeps its fields.
     public var pairingSshd: PairingSshd?
@@ -608,9 +611,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 linkOpenMode: String? = nil, terminalInputSource: String? = nil,
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
                 sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil,
-                pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil) {
+                pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil, phonesUseTheme: Bool? = nil) {
         self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
         self.macIdleMinutes = macIdleMinutes
+        self.phonesUseTheme = phonesUseTheme
         self.pairingSshd = pairingSshd
         self.inputSourceMode = inputSourceMode
         self.sessionInfoDisplay = sessionInfoDisplay

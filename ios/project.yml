@@ -75,8 +75,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         # the nested keys INFOPLIST_KEY_ cannot express: a plain-http page on a LAN or loopback address loads, and the
-        # launch screen is black. preferredColorScheme alone makes the app dark: a UIUserInterfaceStyle key would hide
-        # the iPhone's own setting, which page sessions follow
+        # launch screen takes the system background. No UIUserInterfaceStyle key: the app follows the iPhone's setting,
+        # and a pane showing the host's look sets its own scheme with preferredColorScheme
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Agterm
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

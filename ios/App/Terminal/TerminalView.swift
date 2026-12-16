@@ -91,7 +91,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         self.pasteboard = pasteboard
         canvas = TerminalCanvas(size: TerminalFontSize.stored(in: defaults))
         super.init(frame: .zero)
-        backgroundColor = .black
+        backgroundColor = .clear
         addSubview(canvas)
         addSubview(keys)
         keys.latchChanged = { [weak self] in self?.stopGlide() }

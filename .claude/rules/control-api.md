@@ -2631,9 +2631,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   clears a `customName` equal to the attach label.
 - The host's terminal look travels as `PresentationAppearance` (`snapshot.appearance` and the `appearance` frame),
   only to a phone listing `PresentationHub.appearanceKind`: a Mac viewer draws with its own config.
-  `GhosttyApp.presentationAppearance` builds it on the side the Mac shows; `ControlServer` publishes it on attach
-  and on each `.agtermAppearanceChanged`, and the hub sends only a change. agterm-server sends none, so the phone
-  keeps its dark defaults there. The phone applies it as libghostty-vt defaults, so a program's OSC colors and
+  `GhosttyApp.presentationAppearance` builds it on the side the Mac shows; `ControlServer.phoneAppearance` publishes
+  it on attach and on each `.agtermAppearanceChanged` while `phonesUseTheme` is on, and `PresentationAppearance.empty`
+  otherwise, which withdraws a look already sent without a frame a 0.47.1 phone cannot read; the hub sends only a
+  change. agterm-server sends none. Without a look the phone draws iOS's own light or dark colors
+  (`PresentationAppearance.phone`). The phone applies a look as libghostty-vt defaults, so a program's OSC colors and
   DECSCUSR still win, and sets the cursor defaults only when they change, since either setter undoes DEC mode 12.
 - A rename of an attached terminal row goes through `AppStore.renameSession(_:to:origin:)`: local for a page, an
   observer, a pre-stream binding, or a connected origin without the kind; refused `notConnected` with no client or

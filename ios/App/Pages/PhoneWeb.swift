@@ -126,7 +126,11 @@ extension UIView {
 
 extension TerminalScreen {
     /// pageTheme is the terminal's own colors as a page sees them; `background` replaces the terminal background.
+    /// In the phone's own look a page's `background` takes the iOS colors readable on it instead.
     func pageTheme(background: String?) -> HtmlOverlayTheme {
+        if hostDark == nil, background.flatMap({ UIColor(agtermHex: $0) }) != nil {
+            return .phone(background: background, dark: systemDark)
+        }
         let colors = terminal.defaultColors()
         let hex = { (value: UInt32) in String(format: "#%06x", value & 0xFFFFFF) }
         let shown = background.flatMap { UIColor(agtermHex: $0) != nil ? $0 : nil } ?? hex(colors.background)
