@@ -43,6 +43,8 @@ paths:
   If a stopped Debug instance this session started still shows `exited-with-subordinates` with no live process,
   check its `loadedJobs` for `com.umputun.agterm.debug.session-host.*`.
   If `launchctl list` shows no PID for that exact label, run `launchctl remove <label>`.
+  A live PID there is the instance's sessions, which outlive the app by design; once the instance is done,
+  `launchctl remove <label>` stops that host too.
 - Debug Swift code lives in `agterm.debug.dylib`; inspect it or object files, not the stub executable.
 - For throwaway launch-time probes, append to a temp file. `NSLog` from `open -n` is unreliable; production
   logging uses `os.Logger`.
