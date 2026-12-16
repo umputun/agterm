@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.47.2 - 2026-12-16
+
+### Improved
+
+- iPhone app: the whole app follows the iPhone's light or dark setting, the terminal included, in iOS colors. Settings ▸ Phones ▸ Use this Mac's theme on phones, off by default, gives a pane the Mac's theme and cursor instead, and the pane then turns light or dark with that theme's background. A Mac still on 0.47.1 shares its theme with the phone whatever the setting #1251 @umputun
+
 ## v0.47.1 - 2026-12-16
 
 ### Improved
