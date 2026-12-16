@@ -49,6 +49,11 @@ final class TerminalInput {
         return .sent
     }
 
+    /// scrollRoute is where a drag goes now; closed input leaves every drag to the local viewport.
+    var scrollRoute: ScrollRoute {
+        gesture == nil ? .local : terminal()?.scrollRoute ?? .local
+    }
+
     /// scroll sends a drag of `delta` rows to the program when its modes take it, and answers whether they did; false
     /// leaves the drag to the local viewport, as does closed input.
     func scroll(_ delta: Int, at cell: TerminalSelection.Point) -> Bool {

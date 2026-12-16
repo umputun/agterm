@@ -42,6 +42,10 @@ struct VTFrame: Equatable, Sendable {
     var cursor: Cursor?
 }
 
+enum ScrollRoute: Equatable, Sendable {
+    case wheel, arrows, local
+}
+
 /// PaneKey is a key the phone sends that is not plain text.
 enum PaneKey: Equatable, Sendable {
     case enter, backspace, escape, tab, shiftTab
@@ -152,14 +156,23 @@ final class VTerminal {
         return screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
     }
 
-    /// scrollInput gives what a drag of `delta` rows sends the program, routed as the Mac's Ghostty routes a wheel: nil
-    /// for a local scroll, and empty data when the program owns the drag but its mode reports nothing.
-    func scrollInput(_ delta: Int, at cell: TerminalSelection.Point) -> Data? {
+    /// scrollRoute is where a drag goes, as the Mac's Ghostty routes a wheel: mouse reports to a tracking program, arrow
+    /// keys to a full-screen program asking for them (mode 1007), otherwise the local viewport.
+    var scrollRoute: ScrollRoute {
         var tracking = false
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking)
-        if tracking { return Data(repeatElement(wheel(up: delta < 0, at: cell), count: abs(delta)).joined()) }
-        guard alternateScreen, mode(1007) else { return nil }
-        return Data(repeatElement(encode(delta < 0 ? .up : .down), count: abs(delta)).joined())
+        if tracking { return .wheel }
+        return alternateScreen && mode(1007) ? .arrows : .local
+    }
+
+    /// scrollInput gives what a drag of `delta` rows sends the program: nil for a local scroll, and empty data when the
+    /// program owns the drag but its mode reports nothing.
+    func scrollInput(_ delta: Int, at cell: TerminalSelection.Point) -> Data? {
+        switch scrollRoute {
+        case .wheel: Data(repeatElement(wheel(up: delta < 0, at: cell), count: abs(delta)).joined())
+        case .arrows: Data(repeatElement(encode(delta < 0 ? .up : .down), count: abs(delta)).joined())
+        case .local: nil
+        }
     }
 
     private func wheel(up: Bool, at cell: TerminalSelection.Point) -> Data {

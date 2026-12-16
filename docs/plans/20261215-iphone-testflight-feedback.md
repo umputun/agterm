@@ -196,16 +196,16 @@
 - Modify: `site/docs.html`
 - Delete: `docs/backlog/iphone-scroll-has-no-momentum.md`
 
-- [ ] add a route query beside `VTerminal.scrollInput` (wheel, arrows or local) so a tick can compare it with the route
+- [x] add a route query beside `VTerminal.scrollInput` (wheel, arrows or local) so a tick can compare it with the route
       fixed at lift; the wheel keeps the lift cell
-- [ ] on pan end, start the decay from the pan's velocity with `DecelerationRate.normal`, advanced by a display link
+- [x] on pan end, start the decay from the pan's velocity with `DecelerationRate.normal`, advanced by a display link
       torn down when the host leaves its window or the app backgrounds
-- [ ] stop it on a touch-down (a `touchesBegan` hook), typed input (through `TerminalScreen`'s input wrapper), a cover
+- [x] stop it on a touch-down (a `touchesBegan` hook), typed input (through `TerminalScreen`'s input wrapper), a cover
       or page from `PaneView`, a pane or input change, a selection, or a changed route
-- [ ] drive the decay by an injected tick in tests; extend `TerminalViewTests` with the arrow route: a typed key and a
+- [x] drive the decay by an injected tick in tests; extend `TerminalViewTests` with the arrow route: a typed key and a
       touch each end the decay with no arrow sent after them
-- [ ] mention momentum in the phone section of `site/docs.html`; `git rm` the backlog item
-- [ ] run `scripts/test-ios.sh` - must pass before task 5
+- [x] mention momentum in the phone section of `site/docs.html`; `git rm` the backlog item
+- [x] run `scripts/test-ios.sh` - must pass before task 5
 
 ### Task 5: Gates and docs
 - [ ] add the `appearance` kind and frame to `.claude/rules/control-api.md`'s presentation contract and a clause to

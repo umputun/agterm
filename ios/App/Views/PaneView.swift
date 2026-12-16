@@ -24,6 +24,7 @@ struct PaneView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
+                                         covered: pageBar.covering != nil || pane.ask != nil || card != nil || compose.open != nil,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } },
                                          zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
