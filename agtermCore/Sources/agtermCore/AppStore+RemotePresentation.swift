@@ -108,6 +108,13 @@ extension AppStore {
         withdrawRemoteReplicas(of: session)
     }
 
+    /// setRemoteStreamPaused records whether `id`'s stream waits for an explicit retry.
+    public func setRemoteStreamPaused(_ paused: Bool, forSession id: UUID) {
+        guard let session = session(withID: id), let state = session.remotePresentation, state.streamPaused != paused else { return }
+        session.remotePresentation?.streamPaused = paused
+        session.remoteConnectionRevision += 1
+    }
+
     /// sendToOrigin hands `body` to the origin of a session this Mac presents or leads a pane of; false when it does
     /// neither or the origin does not take the frame, and the caller then keeps to what this Mac decides alone.
     func sendToOrigin(_ body: PresentationFrame.Body, forSession id: UUID) -> Bool {
@@ -346,12 +353,13 @@ extension AppStore {
     /// The `tree` read-back of this Mac's stream to `session`'s origin, nil for a local session.
     func presentationNode(of session: Session) -> ControlPresentationNode? {
         guard let state = session.remotePresentation else { return nil }
+        let paused: Bool? = state.streamPaused ? true : nil
         switch state.connection {
-        case .connecting: return ControlPresentationNode(state: "connecting", mode: state.mode.rawValue)
-        case .connected: return ControlPresentationNode(state: "connected", mode: state.mode.rawValue)
-        case .unsupported: return ControlPresentationNode(state: "unsupported", mode: state.mode.rawValue)
+        case .connecting: return ControlPresentationNode(state: "connecting", mode: state.mode.rawValue, paused: paused)
+        case .connected: return ControlPresentationNode(state: "connected", mode: state.mode.rawValue, paused: paused)
+        case .unsupported: return ControlPresentationNode(state: "unsupported", mode: state.mode.rawValue, paused: paused)
         case .failed(let reason):
-            return ControlPresentationNode(state: "failed", mode: state.mode.rawValue, error: reason)
+            return ControlPresentationNode(state: "failed", mode: state.mode.rawValue, error: reason, paused: paused)
         }
     }
 
@@ -403,11 +411,21 @@ extension Session {
         return remotePresentation?.connection
     }
 
+    /// remoteStreamPaused is `RemotePresentationState.streamPaused`, read so a change redraws.
+    public var remoteStreamPaused: Bool {
+        _ = remoteConnectionRevision
+        return remotePresentation?.streamPaused == true
+    }
+
     /// remoteRowNotice is the line under a remote row: an ended session names its host, others say what their
     /// presentation stream is doing, nil when there is nothing to say.
     public var remoteRowNotice: String? {
         guard let host = remoteHost, remotePresentation?.originEnded != true else { return nil }
         if ended { return "Ended on \(host)" }
+        if remoteStreamPaused {
+            return "The SSH agent refused to sign the login to \(host), so agterm stopped retrying. "
+                + "Choose Retry Connection from the session's menu to try again."
+        }
         return remoteConnection?.rowNotice(host: host)
     }
 

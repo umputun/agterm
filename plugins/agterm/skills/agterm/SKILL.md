@@ -831,8 +831,8 @@ saved and attached again at the next launch; one whose session is gone from the 
 under the session on the origin later attach under a top-level row by themselves; see
 [details](reference.md#restore). An attached page row from another Mac shows the origin's page over its page channel and mirrors
 nothing beyond following its companions; one from agterm-server and an attached terminal row mirrors the origin session's status, context, `notify`
-notifications, HUD and the layout of attached panes over a stream that reconnects by itself
-([details](reference.md#restore)); read
+notifications, HUD and the layout of attached panes over a stream that reconnects by itself, except after the
+SSH agent refused its login, which `session reconnect` retries ([details](reference.md#restore)); read
 `presentation.state` in `tree`, and expect mirrored status, context and HUD to clear while it is down. An
 `ask open` or `session overlay open` newly aimed at the session on the origin goes to the attached Mac leading
 the target pane (session-wide work: the primary pane), else to the row holding the presenter role, and on a

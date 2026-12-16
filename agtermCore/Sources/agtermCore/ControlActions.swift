@@ -323,6 +323,7 @@ public protocol ControlActions {
     /// detachSessions hides `targets`, rows of one remote window, on this Mac; reattachSession shows a detached one
     /// again. A local window's rows refuse both.
     func detachSessions(_ targets: [String], window: String?) -> ControlResponse
+    func reconnectSession(_ target: String?, window: String?) -> ControlResponse
     func reattachSession(_ target: String, window: String?) -> ControlResponse
     func detachWorkspace(_ target: String?, window: String?) -> ControlResponse
     func reattachWorkspace(_ target: String, window: String?) -> ControlResponse

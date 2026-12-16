@@ -2819,7 +2819,11 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   about the panes' ssh connections. An origin too old for it reads `unsupported` and the attach still works.
 - When the stream drops, the mirrored status, context, info line and HUD are cleared here and come back on reconnect. Retries
   run after 1, 2, 4, 8, 16 then 30 seconds, slow to every 5 minutes after eight failures in a row, and
-  never stop; a wake or a network change retries at once and starts that schedule over.
+  keep going until it is back, except after an agent refusal (next item); a wake or a network change retries at once and starts that schedule over.
+- A stream whose ssh login the SSH agent refused stops retrying, so a
+  confirming agent is not asked again every few minutes; `presentation.paused` reads `true` and a wake does
+  not retry it. `agtermctl session reconnect --target ID` (Retry Connection in the session's menu) or a reattach
+  starts it again; the command also retries any stream that is down now, and refuses a session with no stream.
 - A notification raised while the stream is down is never shown here; status, context, info line and HUD are restored.
 - A terminal notification (OSC 9/777) is not mirrored: it already arrives in the pane's bytes and is
   raised here once. A mirrored `notify` records a `notify` event on each app.

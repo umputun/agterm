@@ -1448,6 +1448,22 @@
           </div>
 
           <div class="cmd">
+            <div class="sig">agtermctl session reconnect [--target T] [--window W]</div>
+            <div class="wire">session.reconnect</div>
+            <p>
+              Start a session's stream to the Mac or agterm-server it was attached from now, without waiting for the
+              next retry. It is the only way, besides reattaching, to restart a stream that stopped retrying after the
+              SSH agent refused its login. A stream that is already up answers ok and is left alone.
+            </p>
+            <p class="note">
+              A session with no stream, a local one or one whose origin predates the stream, answers
+              <code>session has no stream to its origin to reconnect</code>. Read the stream from <code>tree</code>'s
+              <code>presentation.state</code>; <code>presentation.paused</code> is <code>true</code> while it waits for
+              this command.
+            </p>
+          </div>
+
+          <div class="cmd">
             <div class="sig">
               agtermctl session scratch [on|off|toggle] [--command CMD] [--follow] [--target T] [--window W]
             </div>

@@ -89,6 +89,20 @@ public enum RemotePresentationConnection: Equatable, Sendable {
     case unsupported
     case failed(String)
 
+    /// agentRefusedReason closes a stream whose login the SSH agent refused to sign. It waits for an explicit
+    /// retry, since each automatic one is another prompt from a confirming agent.
+    public static let agentRefusedReason = "the SSH agent refused to sign the login"
+
+    /// refusedByAgent says ssh's exit status and stderr show a login failed by an agent refusal. The denial line
+    /// matters too: without it the refusal was one key declined before another got in.
+    public static func refusedByAgent(exitStatus: Int32, stderr: [String]) -> Bool {
+        exitStatus == 255 && stderr.contains { $0.contains("agent refused operation") }
+            && stderr.contains { $0.contains("Permission denied (") }
+    }
+
+    /// pausesStream says the stream stopped retrying and waits for `session.reconnect`.
+    public var pausesStream: Bool { self == .failed(Self.agentRefusedReason) }
+
     /// What a remote row tells the user while its stream is not up, nil when there is nothing to say. Read
     /// from the state itself, so the notice clears the moment the stream is back. An origin too old for the
     /// stream gets none: nothing the user does here changes it.
@@ -107,6 +121,9 @@ public struct RemotePresentationState: Equatable, Sendable {
     public internal(set) var binding: RemoteBinding
     public var connection: RemotePresentationConnection
     public var mode: PresentationMode = .mirror
+    /// streamPaused is set while the stream waits for an explicit retry after the agent refused its login. Kept
+    /// apart from `connection`, which a page row's page channel also writes.
+    public internal(set) var streamPaused = false
     public internal(set) var layout: PresentationLayout?
     /// originEnded is set once the origin said it removed the session for good. Unlike `Session.ended`, which a
     /// catalog or headless row keeps, the row itself is on its way out.

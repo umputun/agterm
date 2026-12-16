@@ -263,6 +263,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `window.new`, `.list`, `.select`, `.go`, `.close`, `.rename`, `.delete`, `.resize`, `.move`, `.zoom`,
   `.fullscreen`, `.minimize`, `.remote.open`, `.remote.dismiss`
 - `session.detach`, `session.reattach`, `workspace.detach`, `workspace.reattach`: a remote window's rows only
+- `session.reconnect`
 - `keymap.reload`, `keymap.list`, `keymap.run`, `hooks.reload`, `hooks.list`, `browser.clear`, `browser.links`, `config.reload`, `theme.set`, `theme.list`,
   `restore.capture`,
   `restore.clear`, `restore.mode`, `version`, `update.check`, `remote.list`
@@ -2547,6 +2548,16 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   on the origin and reaches the origin's socket, so without a stream the viewer sees terminal bytes only.
   Every terminal attach opens one; a page row has only its page channel. The viewer runs `ssh -T <host> agtermctl zmx present <session>`, whose far end
   bridges stdio to a `zmx.present` connection. The far-side `agtermctl` PATH precondition above applies.
+- A stream whose ssh exits 255 with `agent refused operation` and a `Permission denied (` line among its last stderr
+  lines closes with `RemotePresentationConnection.agentRefusedReason` (`refusedByAgent`, read by `ProcessLink`, which
+  drains stderr and waits for its end before closing) and stops retrying (#1253): a confirming agent such as Secretive
+  would otherwise prompt on every retry. The pause is the one exception to the stream's never-ending retry; a pane's
+  reconnect probe is still never classified. `RemotePresentationState.streamPaused` holds it apart from `connection`,
+  which a page root's page channel also writes, so its membership observer pauses with a notice too. A wake's
+  `retryNow` skips it; Retry Connection in the row menu and `session.reconnect` share `RemoteAttaching.reconnectStream`,
+  and a reattach builds a new client. Read back `presentation.paused`. Only a direct stream waits
+  `ControlServer.sshLoginWait` for its hello; a pooled one waits the 30 s stale limit, its login being the pool's, and
+  a pool's failed login reaches the stream as a generic reason, so a remote window's stream never pauses.
 - The stream is newline-delimited JSON, `PresentationFrame` with `gen`, `rev` and a body. The hub registers
   a subscriber BEFORE it takes the snapshot and holds deltas until the snapshot is sent, so nothing falls
   between the two. A viewer drops a frame from another generation or an old revision, and skips an unknown

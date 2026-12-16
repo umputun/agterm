@@ -47,6 +47,10 @@ protocol RemoteAttaching: AnyObject {
     /// renameSession renames `id` in `store`, through its origin when it is attached from another host; nil when done,
     /// else why it was refused.
     func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String?
+    /// streamWaiting says row `id`'s stream to its origin has no link, so a retry would launch it now.
+    func streamWaiting(_ id: UUID) -> Bool
+    /// reconnectStream launches row `id`'s stream now; false when it has none to launch.
+    func reconnectStream(_ id: UUID) -> Bool
 }
 
 extension ControlServer: RemoteAttaching {
@@ -57,6 +61,10 @@ extension ControlServer: RemoteAttaching {
     func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String? {
         await store.renameSession(id, to: name, origin: remoteClients[id])
     }
+
+    func streamWaiting(_ id: UUID) -> Bool { remoteClients[id]?.waiting == true }
+
+    func reconnectStream(_ id: UUID) -> Bool { remoteClients[id]?.reconnect() == true }
 }
 
 extension AppActions {
@@ -74,6 +82,10 @@ extension AppActions {
             self?.showActionRefusal(reason, action: "Rename Session", over: id, in: store)
         }
     }
+
+    func canRetryConnection(_ id: UUID) -> Bool { remoteAttacher?.streamWaiting(id) == true }
+
+    func retryConnection(_ id: UUID) { _ = remoteAttacher?.reconnectStream(id) }
 
     /// forwardAttached sends a GUI action on a row attached from another host to its origin, showing the ssh wait and a
     /// failure in a HUD over the row; false when `id` is not such a row, which then runs here as before.

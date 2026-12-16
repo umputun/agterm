@@ -65,6 +65,8 @@ public struct ControlDispatcher {
             return await dispatchZmxCommand(request)
         case .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .windowRemoteDismiss:
             return dispatchDetachCommand(request)
+        case .sessionReconnect:
+            return actions.reconnectSession(request.target, window: request.args?.window)
         case .catalogSubscribe:
             return await actions.catalogSubscribe()
         case .catalogOp:

@@ -192,6 +192,8 @@ public final class RemotePresentationClient {
     private let transport: RemotePresentationTransport
     private let effects: RemotePresentationEffects
     private let now: () -> Date
+    /// firstFrameAfter bounds the wait for a launch's hello, which can include an ssh login waiting on the user.
+    private let firstFrameAfter: TimeInterval
 
     private var link: RemotePresentationLink?
     /// Counts launches. A transport callback carries the count it was made under, and one from an earlier
@@ -238,11 +240,14 @@ public final class RemotePresentationClient {
     private let device: PresentationDevice?
 
     /// `kinds` replaces the default hello kinds as given. `acceptsFiles` adds `page.accept` only to the default
-    /// presenter kinds: a client says so when its page renderer takes drops and pastes as paths.
+    /// presenter kinds: a client says so when its page renderer takes drops and pastes as paths. `firstFrameAfter`
+    /// nil waits for a hello as long as for any other frame.
     public init(argv: [String], presentationVersion: Int?, transport: RemotePresentationTransport,
                 effects: RemotePresentationEffects, now: @escaping () -> Date = Date.init, observer: Bool = false,
-                activeMirror: Bool = false, acceptsFiles: Bool = false, kinds: [String]? = nil, device: PresentationDevice? = nil) {
+                activeMirror: Bool = false, acceptsFiles: Bool = false, kinds: [String]? = nil, device: PresentationDevice? = nil,
+                firstFrameAfter: TimeInterval? = nil) {
         self.argv = argv
+        self.firstFrameAfter = firstFrameAfter ?? Self.staleAfter
         self.presentationVersion = presentationVersion
         self.transport = transport
         self.effects = effects
@@ -278,6 +283,19 @@ public final class RemotePresentationClient {
         failures = 0
         guard retryAt != nil else { return }
         retryAt = now()
+    }
+
+    /// waiting says the stream is meant to run and has no link: it is waiting for a retry, or paused for one.
+    public var waiting: Bool { running && link == nil }
+
+    /// reconnect launches a running stream with no link now, the one way out of a pause. A stream already linked
+    /// answers true with nothing done; a stopped one answers false.
+    public func reconnect() -> Bool {
+        guard running else { return false }
+        guard link == nil else { return true }
+        failures = 0
+        launch()
+        return true
     }
 
     /// originSupports says whether the origin agreed `kind` on the current link.
@@ -357,8 +375,9 @@ public final class RemotePresentationClient {
     public func tick() {
         expireRenames(before: now())
         guard running else { return }
-        if link != nil, now().timeIntervalSince(lastFrameAt) > Self.staleAfter {
-            fail("no frames for \(Int(Self.staleAfter)) seconds")
+        let limit = generation == nil ? firstFrameAfter : Self.staleAfter
+        if link != nil, now().timeIntervalSince(lastFrameAt) > limit {
+            fail("no frames for \(Int(limit)) seconds")
             return
         }
         if link == nil, let retryAt, now() >= retryAt { launch() }
@@ -569,6 +588,7 @@ public final class RemotePresentationClient {
         report(.failed(reason))
         // the role goes with the link it was granted to
         report(.mirror)
+        guard !RemotePresentationConnection.failed(reason).pausesStream else { return }
         retryAt = now().addingTimeInterval(RemoteRetryBackoff.delay(afterFailures: failures))
     }
 

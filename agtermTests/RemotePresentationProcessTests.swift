@@ -39,4 +39,15 @@ final class RemotePresentationProcessTests: XCTestCase {
         XCTAssertEqual(order.last, "close")
         _ = link
     }
+
+    // the stderr reader was stopped by stdout's end before it read the last lines that name the cause
+    func testALoginTheAgentRefusedClosesWithTheRefusalReason() {
+        let link = open(["/bin/sh", "-c", "echo 'sign_and_send_pubkey: signing failed from agent: agent refused operation' >&2; "
+                         + "printf 'me@host: Permission denied (publickey).' >&2; exit 255"])
+
+        waitUntil { !self.closes.isEmpty }
+
+        XCTAssertEqual(closes, [RemotePresentationConnection.agentRefusedReason])
+        _ = link
+    }
 }
