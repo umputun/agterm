@@ -21,7 +21,7 @@ struct VTCell: Equatable, Sendable {
 /// VTFrame is the viewport as drawn: cells by row, soft wraps, default colors and the cursor.
 struct VTFrame: Equatable, Sendable {
     struct Cursor: Equatable, Sendable {
-        /// Shape is what the program asked for with DECSCUSR; a block draws hollow so the character under it stays readable.
+        /// Shape is the host's cursor-style unless a program set one with DECSCUSR; a block draws hollow so the character under it stays readable.
         enum Shape: Sendable { case block, bar, underline }
 
         let x: Int

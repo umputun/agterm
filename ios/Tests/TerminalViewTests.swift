@@ -15,7 +15,7 @@ struct TerminalViewTests {
         }
     }
 
-    @Test(arguments: ["typing", "touch", "cover", "ctrl"])
+    @Test(arguments: ["typing", "touch", "cover", "ctrl", "route"])
     func anyInputOrACoverEndsAGlideOnTheArrowRouteWithNoArrowAfterIt(brake: String) {
         let screen = TerminalScreen(cols: 20, rows: 5)
         var arrows: [Data] = []
@@ -34,6 +34,7 @@ struct TerminalViewTests {
         case "typing": screen.input.key(.enter)
         case "touch": host.touchesBegan([], with: nil)
         case "ctrl": screen.input.ctrlLatched = true
+        case "route": screen.feed(Data("\u{1b}[?1000h".utf8))
         default: host.covered = true
         }
         host.tick(0.05)

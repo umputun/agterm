@@ -13,8 +13,8 @@ final class TerminalScreen {
     @ObservationIgnored let input: TerminalInput
     /// redraw is the view's, told after every change to the terminal's contents.
     @ObservationIgnored var redraw: () -> Void = {}
-    /// onTyping is the view's, told before each typed write.
-    @ObservationIgnored var onTyping: () -> Void = {}
+    /// onInput is the view's, told before each typed write and each paste attempt.
+    @ObservationIgnored var onInput: () -> Void = {}
     /// replies gets the terminal's own answers to queries; nil answers nothing. Kept apart from typed input: the pane's
     /// current leader answers even while the keyboard is closed.
     @ObservationIgnored var replies: ((Data) -> Void)? {
@@ -64,7 +64,7 @@ final class TerminalScreen {
     /// viewport to the bottom. Until it opens, typing is dropped and a drag scrolls locally.
     func openInput(typed: @escaping (Data) -> Void, gesture: @escaping (Data) -> Void) {
         input.send = { [weak self] data in
-            self?.onTyping()
+            self?.onInput()
             self?.terminal.scrollToBottom()
             self?.redraw()
             typed(data)

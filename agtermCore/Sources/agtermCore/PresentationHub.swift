@@ -422,7 +422,7 @@ public final class PresentationHub {
     public func publishAppearance(_ value: PresentationAppearance) {
         guard value != appearance else { return }
         appearance = value
-        for session in Set(subscribers.values.map(\.session)) { publish(.appearance(value), session: session) }
+        for session in subscribedSessions { publish(.appearance(value), session: session) }
     }
 
     public func publish(_ body: PresentationFrame.Body, session: UUID) {

@@ -117,7 +117,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         self.screen = screen
         keys.input = screen.input
         screen.redraw = { [weak self] in self?.canvas.setNeedsDisplay() }
-        screen.onTyping = { [weak self] in self?.stopGlide() }
+        screen.onInput = { [weak self] in self?.stopGlide() }
     }
 
     override func didMoveToWindow() {
@@ -391,6 +391,7 @@ struct KeyRow: View {
                 .accessibilityIdentifier("key-ctrl")
                 button("⇧tab") { screen.input.key(.shiftTab) }
                 button("paste", system: "doc.on.clipboard") {
+                    screen.onInput()
                     if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
                 }
             }
