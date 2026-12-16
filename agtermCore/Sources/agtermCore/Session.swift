@@ -281,9 +281,8 @@ public final class Session: Identifiable {
     /// nil, so nothing fires. The ONLY restore-override state a surface factory may read: it freezes what was
     /// eligible at process start, so a command written over the socket during this run never executes in it.
     @ObservationIgnored public var pendingRestoreCommand: String?
-    /// The split analogue of `pendingRestoreCommand`, seeded only when the restored split was SHOWN
-    /// (`isSplit`) — a hidden split builds no right surface at bootstrap, so a pending payload would instead
-    /// fire on a later manual ⌘D.
+    /// The split analogue of `pendingRestoreCommand`, seeded for a shown or hidden restored split; a hidden
+    /// split keeps it until its pane is shown.
     @ObservationIgnored public var pendingSplitRestoreCommand: String?
 
     /// The main pane's TRANSIENT captured foreground command for THIS launch, copied from the persisted
