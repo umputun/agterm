@@ -611,9 +611,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 linkOpenMode: String? = nil, terminalInputSource: String? = nil,
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
                 sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil,
-                pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil) {
+                pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil, phonesUseTheme: Bool? = nil) {
         self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
         self.macIdleMinutes = macIdleMinutes
+        self.phonesUseTheme = phonesUseTheme
         self.pairingSshd = pairingSshd
         self.inputSourceMode = inputSourceMode
         self.sessionInfoDisplay = sessionInfoDisplay

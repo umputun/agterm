@@ -21,7 +21,7 @@ final class SystemAppearance {
 }
 
 extension HtmlOverlayTheme {
-    /// phone is the theme of a page shown apart from any terminal: iOS's own colors, light or dark as `system` says.
+    /// phone is the theme of a page drawn in iOS's own colors, light or dark as `system` says.
     /// A page opened with its own `background` takes the look that stays readable on it.
     @MainActor static func phone(background: String?, dark system: Bool) -> HtmlOverlayTheme {
         let chosen = background.flatMap { UIColor(agtermHex: $0) }
@@ -50,8 +50,8 @@ struct SystemAppearanceSync: ViewModifier {
 }
 
 extension PresentationAppearance {
-    /// phone is a terminal look from iOS's own colors, light or dark, the same ones a page drawn apart from a terminal
-    /// takes; the cursor is left to libghostty-vt.
+    /// phone is a terminal look from iOS's own colors, light or dark, the same ones a page in them takes; cursor color
+    /// and shape are left to libghostty-vt.
     @MainActor static func phone(dark: Bool) -> PresentationAppearance {
         let theme = HtmlOverlayTheme.phone(background: nil, dark: dark)
         return PresentationAppearance(foreground: theme.foreground, background: theme.background, cursor: nil,

@@ -610,6 +610,7 @@ final class PaneSession {
         guard leaving == nil else { return }
         phase = .live
         reachedLive = true
+        retheme()
         syncPageInput()
         awaitingOutput = true
         Task { [weak self, env] in
