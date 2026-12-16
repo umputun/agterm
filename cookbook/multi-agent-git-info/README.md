@@ -69,6 +69,9 @@ The CLI defaults to `agtermctl` on `PATH`.
 Set `AGTERMCTL` to its full path in the agents' environment when it lives elsewhere.
 Every call passes `--socket "$AGTERM_SOCKET"` explicitly.
 
+To opt into the icons from `claude-git-info`, export `AGTERM_GIT_INFO_ICONS=1` in each agent's environment before starting it. A line then begins with 🌿 for an upstream branch, 🌱 for a local branch, or 📍 for detached HEAD; changed files are orange. Leave the variable unset for the original display.
+Set it consistently in both panes: whichever hook runs last formats the entire line.
+
 Remove another Git-info writer from this session before enabling this one:
 `session info` is one replaceable line, so two independent writers would overwrite each other.
 This recipe only needs its own script and the hook groups above.
