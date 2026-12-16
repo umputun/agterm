@@ -93,6 +93,32 @@ struct PresentationHubTests {
 
     static let heldHello = PresentationHello(version: 1, kinds: [PresentationHub.heldQuestionKind], mode: .mirror)
 
+    @Test func onlyAPhoneGetsTheOriginsLookInItsSnapshotAndOnceForEachChangeInEverySession() throws {
+        let hub = makeHub()
+        let look = PresentationAppearance(foreground: "#ffffff", background: "#000000", cursor: nil, palette: [], cursorStyle: "bar",
+                                          cursorBlink: nil)
+        var changed = look
+        changed.background = "#fdf6e3"
+        hub.publishAppearance(look)
+        let (mac, phone, otherPhone) = (Sink(), Sink(), Sink())
+        let desktop = PresentationHello(version: 1, kinds: PresentationHub.supportedKinds, mode: .mirror)
+        let phoneHello = PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror)
+        try hub.subscribe(session: Self.session, hello: desktop, sink: mac) { PresentationSnapshot(status: nil, hud: nil, appearance: look) }
+        try hub.subscribe(session: Self.session, hello: phoneHello, sink: phone) { Self.empty }
+        try hub.subscribe(session: UUID(), hello: phoneHello, sink: otherPhone) { Self.empty }
+
+        hub.publishAppearance(changed)
+        hub.publishAppearance(changed)
+
+        let snapshots = { (sink: Sink) in sink.bodies.compactMap { if case .snapshot(let snapshot) = $0 { snapshot } else { nil } } }
+        let looks = { (sink: Sink) in sink.bodies.compactMap { if case .appearance(let look) = $0 { look } else { nil } } }
+        #expect(snapshots(mac).map(\.appearance) == [nil])
+        #expect(looks(mac).isEmpty)
+        #expect(snapshots(phone).map(\.appearance) == [look])
+        #expect(looks(phone) == [changed])
+        #expect(looks(otherPhone) == [changed])
+    }
+
     @Test func aHandBackReachesTheHostOnlyForAPaneHeldInTheViewersOwnSession() throws {
         final class Calls { var list: [[UUID]] = [] }
         let hub = makeHub()

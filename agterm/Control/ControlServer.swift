@@ -329,6 +329,10 @@ final class ControlServer {
         NotificationCenter.default.addObserver(forName: .agtermSidebarVisibilityChanged, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshWindowCache() }
         }
+        // a config reload or theme flip changes what a phone draws with; every such path posts this after it
+        NotificationCenter.default.addObserver(forName: .agtermAppearanceChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.presentationHub.publishAppearance(GhosttyApp.shared.presentationAppearance) }
+        }
         // refresh before a catalog-changing GUI action returns
         NotificationCenter.default.addObserver(forName: .agtermWindowCatalogChanged, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshWindowCache() }

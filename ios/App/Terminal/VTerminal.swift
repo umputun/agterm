@@ -1,3 +1,4 @@
+import agtermCore
 import Foundation
 import GhosttyVt
 
@@ -20,12 +21,15 @@ struct VTCell: Equatable, Sendable {
 /// VTFrame is the viewport as drawn: cells by row, soft wraps, default colors and the cursor.
 struct VTFrame: Equatable, Sendable {
     struct Cursor: Equatable, Sendable {
-        /// Shape is what the program asked for with DECSCUSR; a block draws hollow so the character under it stays readable.
+        /// Shape is the host's cursor-style unless a program set one with DECSCUSR; a block draws hollow so the character under it stays readable.
         enum Shape: Sendable { case block, bar, underline }
 
         let x: Int
         let y: Int
         var shape: Shape = .block
+        /// color is the cursor color a program or the host set; nil draws it in the foreground.
+        var color: UInt32?
+        var blinking = false
     }
 
     var cols: Int
@@ -38,11 +42,15 @@ struct VTFrame: Equatable, Sendable {
     var cursor: Cursor?
 }
 
+enum ScrollRoute: Equatable, Sendable {
+    case wheel, arrows, local
+}
+
 /// PaneKey is a key the phone sends that is not plain text.
 enum PaneKey: Equatable, Sendable {
     case enter, backspace, escape, tab, shiftTab
     case up, down, left, right
-    /// ctrl is a control chord with a letter a to z.
+    /// ctrl is a control chord with a printable ASCII character, keyed as on a US keyboard.
     case ctrl(Character)
 }
 
@@ -64,6 +72,8 @@ final class VTerminal {
     private var rowCells: GhosttyRenderStateRowCells?
     private var encoder: GhosttyKeyEncoder?
     private var mouse: GhosttyMouseEncoder?
+    // the cursor defaults `apply` last set, nil being libghostty-vt's built-in one
+    private var cursorDefaults: (style: GhosttyTerminalCursorStyle?, blink: Bool?) = (nil, nil)
     // the one cell size a program learns, from resize and size reports; wheel positions use it so a pixel report (1016) is the
     // touched cell
     private static let cellPixels = (width: 8, height: 16)
@@ -146,14 +156,23 @@ final class VTerminal {
         return screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
     }
 
-    /// scrollInput gives what a drag of `delta` rows sends the program, routed as the Mac's Ghostty routes a wheel: nil
-    /// for a local scroll, and empty data when the program owns the drag but its mode reports nothing.
-    func scrollInput(_ delta: Int, at cell: TerminalSelection.Point) -> Data? {
+    /// scrollRoute is where a drag goes, as the Mac's Ghostty routes a wheel: mouse reports to a tracking program, arrow
+    /// keys to a full-screen program asking for them (mode 1007), otherwise the local viewport.
+    var scrollRoute: ScrollRoute {
         var tracking = false
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking)
-        if tracking { return Data(repeatElement(wheel(up: delta < 0, at: cell), count: abs(delta)).joined()) }
-        guard alternateScreen, mode(1007) else { return nil }
-        return Data(repeatElement(encode(delta < 0 ? .up : .down), count: abs(delta)).joined())
+        if tracking { return .wheel }
+        return alternateScreen && mode(1007) ? .arrows : .local
+    }
+
+    /// scrollInput gives what a drag of `delta` rows sends the program: nil for a local scroll, and empty data when the
+    /// program owns the drag but its mode reports nothing.
+    func scrollInput(_ delta: Int, at cell: TerminalSelection.Point) -> Data? {
+        switch scrollRoute {
+        case .wheel: Data(repeatElement(wheel(up: delta < 0, at: cell), count: abs(delta)).joined())
+        case .arrows: Data(repeatElement(encode(delta < 0 ? .up : .down), count: abs(delta)).joined())
+        case .local: nil
+        }
     }
 
     private func wheel(up: Bool, at cell: TerminalSelection.Point) -> Data {
@@ -187,17 +206,17 @@ final class VTerminal {
     }
 
     /// encode gives the bytes the terminal's current modes ask for, the way the Mac's Ghostty encodes the same key.
-    func encode(_ key: PaneKey) -> Data {
-        guard let (code, mods, text) = Self.event(key) else { return Data() }
+    func encode(_ key: PaneKey, ctrl: Bool = false) -> Data {
+        guard let press = Self.event(key) else { return Data() }
         var event: GhosttyKeyEvent?
         ghostty_key_event_new(nil, &event)
         defer { ghostty_key_event_free(event) }
         ghostty_key_event_set_action(event, GHOSTTY_KEY_ACTION_PRESS)
-        ghostty_key_event_set_key(event, code)
-        ghostty_key_event_set_mods(event, mods)
+        ghostty_key_event_set_key(event, press.code)
+        ghostty_key_event_set_mods(event, press.mods | (ctrl ? GhosttyMods(GHOSTTY_MODS_CTRL) : 0))
         ghostty_key_encoder_setopt_from_terminal(encoder, terminal)
-        guard let text, let scalar = text.unicodeScalars.first else { return encode(event) }
-        ghostty_key_event_set_unshifted_codepoint(event, scalar.value)
+        guard let text = press.text, let unshifted = press.unshifted else { return encode(event) }
+        ghostty_key_event_set_unshifted_codepoint(event, unshifted.value)
         // the event borrows the text, so it is encoded while the C string is alive
         return text.withCString { utf8 in
             ghostty_key_event_set_utf8(event, utf8, text.utf8.count)
@@ -212,24 +231,55 @@ final class VTerminal {
         return Data(buffer[0..<written].map { UInt8(bitPattern: $0) })
     }
 
-    private static func event(_ key: PaneKey) -> (GhosttyKey, GhosttyMods, String?)? {
+    private struct KeyPress {
+        let code: GhosttyKey
+        var mods: GhosttyMods = 0
+        var text: String?
+        var unshifted: Unicode.Scalar?
+    }
+
+    private static func event(_ key: PaneKey) -> KeyPress? {
         switch key {
-        case .enter: return (GHOSTTY_KEY_ENTER, 0, nil)
-        case .backspace: return (GHOSTTY_KEY_BACKSPACE, 0, nil)
-        case .escape: return (GHOSTTY_KEY_ESCAPE, 0, nil)
-        case .tab: return (GHOSTTY_KEY_TAB, 0, nil)
-        case .shiftTab: return (GHOSTTY_KEY_TAB, GhosttyMods(GHOSTTY_MODS_SHIFT), nil)
-        case .up: return (GHOSTTY_KEY_ARROW_UP, 0, nil)
-        case .down: return (GHOSTTY_KEY_ARROW_DOWN, 0, nil)
-        case .left: return (GHOSTTY_KEY_ARROW_LEFT, 0, nil)
-        case .right: return (GHOSTTY_KEY_ARROW_RIGHT, 0, nil)
-        case .ctrl(let letter):
-            let lower = Character(letter.lowercased())
-            guard let ascii = lower.asciiValue, ascii >= 97, ascii <= 122 else { return nil }
-            let code = GhosttyKey(rawValue: GHOSTTY_KEY_A.rawValue + Int32(ascii - 97))
-            return (code, GhosttyMods(GHOSTTY_MODS_CTRL), String(lower))
+        case .enter: return KeyPress(code: GHOSTTY_KEY_ENTER)
+        case .backspace: return KeyPress(code: GHOSTTY_KEY_BACKSPACE)
+        case .escape: return KeyPress(code: GHOSTTY_KEY_ESCAPE)
+        case .tab: return KeyPress(code: GHOSTTY_KEY_TAB)
+        case .shiftTab: return KeyPress(code: GHOSTTY_KEY_TAB, mods: GhosttyMods(GHOSTTY_MODS_SHIFT))
+        case .up: return KeyPress(code: GHOSTTY_KEY_ARROW_UP)
+        case .down: return KeyPress(code: GHOSTTY_KEY_ARROW_DOWN)
+        case .left: return KeyPress(code: GHOSTTY_KEY_ARROW_LEFT)
+        case .right: return KeyPress(code: GHOSTTY_KEY_ARROW_RIGHT)
+        case .ctrl(let character):
+            // a letter chords unshifted whatever its case, as ctrl+C does on the Mac; ctrl+shift+C is a different key there
+            let typed = character.isLetter ? Character(character.lowercased()) : character
+            guard let place = usKeys[typed], let unshifted = place.base.unicodeScalars.first else { return nil }
+            let shift = place.base != typed ? GhosttyMods(GHOSTTY_MODS_SHIFT) : 0
+            return KeyPress(code: place.code, mods: GhosttyMods(GHOSTTY_MODS_CTRL) | shift, text: String(typed), unshifted: unshifted)
         }
     }
+
+    private static let usKeys: [Character: (code: GhosttyKey, base: Character)] = {
+        var keys: [Character: (code: GhosttyKey, base: Character)] = [" ": (GHOSTTY_KEY_SPACE, " ")]
+        for (offset, letter) in "abcdefghijklmnopqrstuvwxyz".enumerated() {
+            keys[letter] = (GhosttyKey(rawValue: GHOSTTY_KEY_A.rawValue + Int32(offset)), letter)
+        }
+        for (offset, (digit, shifted)) in zip("0123456789", ")!@#$%^&*(").enumerated() {
+            let code = GhosttyKey(rawValue: GHOSTTY_KEY_DIGIT_0.rawValue + Int32(offset))
+            keys[digit] = (code, digit)
+            keys[shifted] = (code, digit)
+        }
+        let symbols: [(GhosttyKey, Character, Character)] = [
+            (GHOSTTY_KEY_BACKQUOTE, "`", "~"), (GHOSTTY_KEY_MINUS, "-", "_"), (GHOSTTY_KEY_EQUAL, "=", "+"),
+            (GHOSTTY_KEY_BRACKET_LEFT, "[", "{"), (GHOSTTY_KEY_BRACKET_RIGHT, "]", "}"), (GHOSTTY_KEY_BACKSLASH, "\\", "|"),
+            (GHOSTTY_KEY_SEMICOLON, ";", ":"), (GHOSTTY_KEY_QUOTE, "'", "\""), (GHOSTTY_KEY_COMMA, ",", "<"),
+            (GHOSTTY_KEY_PERIOD, ".", ">"), (GHOSTTY_KEY_SLASH, "/", "?")
+        ]
+        for (code, base, shifted) in symbols {
+            keys[base] = (code, base)
+            keys[shifted] = (code, base)
+        }
+        return keys
+    }()
 
     /// paste gives the bytes for pasted text, bracketed when the program asked for it, or nil for text that would run
     /// as typed lines: a line break outside a bracketed paste is the Return the user did not press.
@@ -242,6 +292,57 @@ final class VTerminal {
         var output = [CChar](repeating: 0, count: max(size, 1))
         guard ghostty_paste_encode(&input, input.count, bracketed, &output, output.count, &size) == GHOSTTY_SUCCESS else { return nil }
         return Data(output[0..<size].map { UInt8(bitPattern: $0) })
+    }
+
+    /// apply makes the host's look this terminal's defaults, so a program's own colors and DECSCUSR still win; nil, a
+    /// field missing or a value that does not parse keeps libghostty-vt's built-in default for it. An unset blink is
+    /// set on, because the Mac's Ghostty blinks by default and libghostty-vt does not.
+    func apply(_ look: PresentationAppearance?) {
+        func set(_ option: GhosttyTerminalOption, _ value: String?) {
+            guard var color = value.flatMap(Self.parse) else {
+                ghostty_terminal_set(terminal, option, nil)
+                return
+            }
+            ghostty_terminal_set(terminal, option, &color)
+        }
+        set(GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, look?.foreground)
+        set(GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, look?.background)
+        set(GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, look?.cursor)
+        if let colors = look?.palette, !colors.isEmpty {
+            var palette = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
+            ghostty_color_palette_default(&palette)
+            for (index, color) in colors.prefix(16).enumerated() {
+                if let parsed = Self.parse(color) { palette[index] = parsed }
+            }
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, &palette)
+        } else {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, nil)
+        }
+        // either setter re-selects the default cursor, which also undoes a program's DEC mode 12, so only a change sets them
+        let cursor = (style: look?.cursorStyle.flatMap { Self.cursorStyles[$0] }, blink: look.map { $0.cursorBlink ?? true })
+        guard cursor.style != cursorDefaults.style || cursor.blink != cursorDefaults.blink else { return }
+        cursorDefaults = cursor
+        if var style = cursor.style {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &style)
+        } else {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, nil)
+        }
+        if var blink = cursor.blink {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink)
+        } else {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, nil)
+        }
+    }
+
+    private static let cursorStyles: [String: GhosttyTerminalCursorStyle] = [
+        "block": GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK, "bar": GHOSTTY_TERMINAL_CURSOR_STYLE_BAR,
+        "underline": GHOSTTY_TERMINAL_CURSOR_STYLE_UNDERLINE, "block_hollow": GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK_HOLLOW,
+    ]
+
+    private static func parse(_ value: String) -> GhosttyColorRgb? {
+        var color = GhosttyColorRgb()
+        let parsed = value.utf8CString.withUnsafeBufferPointer { ghostty_color_parse($0.baseAddress, $0.count - 1, &color) }
+        return parsed == GHOSTTY_SUCCESS ? color : nil
     }
 
     /// defaultColors reads the terminal's current default colors and its first 16 palette slots.
@@ -281,7 +382,9 @@ final class VTerminal {
         let shown = cursor.visible && cursor.viewport_has_value
         return VTFrame(cols: cols, rows: rows, cells: cells, wraps: wraps, foreground: Self.pack(colors.foreground),
                        background: Self.pack(colors.background),
-                       cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style)) : nil)
+                       cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style),
+                                                      color: colors.cursor_has_value ? Self.pack(colors.cursor) : nil,
+                                                      blinking: cursor.blinking) : nil)
     }
 
     private static func shape(_ style: GhosttyRenderStateCursorVisualStyle) -> VTFrame.Cursor.Shape {

@@ -24,6 +24,7 @@ struct PaneView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
+                                         covered: covered || compose.open != nil,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } },
                                          zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
@@ -87,7 +88,7 @@ struct PaneView: View {
             }), pane: pane)
         }
         // a card or page sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
-        .onChange(of: pane.ask != nil || card != nil || pane.pages.covering != nil) { _, covered in if covered { compose.yield() } }
+        .onChange(of: covered) { _, covered in if covered { compose.yield() } }
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
@@ -95,6 +96,8 @@ struct PaneView: View {
         }
         .onDisappear { [pane, sessions] in Task { await sessions.closePane(pane) } }
     }
+
+    private var covered: Bool { pane.ask != nil || card != nil || pane.pages.covering != nil }
 
     private var pageBar: PageBar { PageBar(pages: pane.pages, interactive: pane.pageInput) }
 

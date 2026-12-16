@@ -55,6 +55,7 @@ extension ControlServer: PresentationStreamHost {
             self?.library.store(forSession: job.session)?.finishRemoteOverlay(job)
         }
         library.presentationHub = presentationHub
+        presentationHub.publishAppearance(GhosttyApp.shared.presentationAppearance)
         for entry in library.windows {
             guard let store = library.store(for: entry.id) else { continue }
             store.presentationHub = presentationHub

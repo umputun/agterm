@@ -7,20 +7,25 @@ import UIKit
 struct TerminalView: View {
     let screen: TerminalScreen
     let keyboard: Bool
+    /// covered is whether a card, page or sheet is over the terminal, which allows no scroll glide.
+    var covered = false
     var showKeyboard: () -> Void = {}
     /// zoomable answers, at each pinch step, whether the pane may take a new size now.
     var zoomable: () -> Bool = { false }
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     var body: some View {
-        TerminalHostView(screen: screen, keyboard: keyboard, showKeyboard: showKeyboard, zoomable: zoomable, grid: grid)
+        TerminalHostView(screen: screen, open: screen.open, keyboard: keyboard, covered: covered, showKeyboard: showKeyboard, zoomable: zoomable,
+                         grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
 
 private struct TerminalHostView: UIViewRepresentable {
     let screen: TerminalScreen
+    let open: Bool
     let keyboard: Bool
+    let covered: Bool
     let showKeyboard: () -> Void
     let zoomable: () -> Bool
     let grid: (_ cols: Int, _ rows: Int) -> Void
@@ -35,9 +40,12 @@ private struct TerminalHostView: UIViewRepresentable {
         host.tapped = showKeyboard
         host.zoomable = zoomable
         host.canvas.terminal = screen.terminal
+        host.inputOpen = open
+        host.covered = covered
         DispatchQueue.main.async {
-            if keyboard, !host.keys.isFirstResponder { host.keys.becomeFirstResponder() }
-            if !keyboard, host.keys.isFirstResponder { host.keys.resignFirstResponder() }
+            guard keyboard != host.keys.isFirstResponder else { return }
+            host.stopGlide()
+            if keyboard { host.keys.becomeFirstResponder() } else { host.keys.resignFirstResponder() }
         }
     }
 }
@@ -57,7 +65,23 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     private var pinchStart: CGFloat?
     private weak var screen: TerminalScreen?
     private var fitted: (cols: Int, rows: Int)?
+    /// inputOpen follows the pane's input; a change ends a glide, and the cursor blinks only while it is open.
+    var inputOpen = false {
+        didSet {
+            canvas.blinks = inputOpen
+            if inputOpen != oldValue { stopGlide() }
+        }
+    }
+    var covered = false {
+        didSet { if covered { stopGlide() } }
+    }
     private var dragged: CGFloat = 0
+    // a touch that stopped a glide does not also count as a tap, as in a scroll view
+    private var braked = false
+    private var glide: ScrollMomentum?
+    private weak var glideTerminal: VTerminal?
+    private var glideLink: CADisplayLink?
+    private var lastTick: CFTimeInterval?
     // taken as the menu opens: output arriving while it is up can scroll the selected rows away
     private var copied: String?
     private lazy var menu = UIEditMenuInteraction(delegate: self)
@@ -70,6 +94,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         backgroundColor = .black
         addSubview(canvas)
         addSubview(keys)
+        keys.latchChanged = { [weak self] in self?.stopGlide() }
         addInteraction(menu)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
         pan.maximumNumberOfTouches = 1
@@ -79,6 +104,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardWillChangeFrameNotification,
                                                object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(stopGlide), name: UIApplication.willResignActiveNotification, object: nil)
         accessibilityIdentifier = "pane-terminal"
     }
 
@@ -87,9 +113,22 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 
     func attach(_ screen: TerminalScreen) {
         guard self.screen !== screen else { return }
+        stopGlide()
         self.screen = screen
         keys.input = screen.input
         screen.redraw = { [weak self] in self?.canvas.setNeedsDisplay() }
+        screen.onInput = { [weak self] in self?.stopGlide() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { stopGlide() }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        braked = glide != nil
+        stopGlide()
+        super.touchesBegan(touches, with: event)
     }
 
     override func layoutSubviews() {
@@ -109,15 +148,56 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     }
 
     @objc private func scrolled(_ pan: UIPanGestureRecognizer) {
-        guard canvas.selection == nil, let terminal = canvas.terminal else { return }
+        guard canvas.selection == nil, canvas.terminal != nil else { return }
         if pan.state == .began { dragged = 0 }
-        let moved = pan.translation(in: self).y - dragged
-        let rows = Int(moved / canvas.cell.height)
-        guard rows != 0 else { return }
+        let cell = canvas.point(at: pan.location(in: canvas))
+        let rows = Int((pan.translation(in: self).y - dragged) / canvas.cell.height)
         dragged += CGFloat(rows) * canvas.cell.height
-        if screen?.input.scroll(-rows, at: canvas.point(at: pan.location(in: canvas))) == true { return }
-        terminal.scroll(-rows)
+        if rows != 0 { scroll(rows, at: cell) }
+        if pan.state == .ended { glide(velocity: pan.velocity(in: self).y, at: cell) }
+    }
+
+    private func scroll(_ rows: Int, at cell: TerminalSelection.Point) {
+        if screen?.input.scroll(-rows, at: cell) == true { return }
+        canvas.terminal?.scroll(-rows)
         canvas.setNeedsDisplay()
+    }
+
+    /// glide keeps a released drag moving at `velocity` points per second, slowing as a scroll view does.
+    func glide(velocity: CGFloat, at cell: TerminalSelection.Point) {
+        stopGlide()
+        guard !covered, let screen, let momentum = ScrollMomentum(velocity: velocity, rowHeight: canvas.cell.height, route: screen.input.scrollRoute,
+                                                        cell: cell) else { return }
+        glide = momentum
+        glideTerminal = canvas.terminal
+        guard window != nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(ticked(_:)))
+        link.add(to: .main, forMode: .common)
+        glideLink = link
+    }
+
+    @objc private func ticked(_ link: CADisplayLink) {
+        let seconds = lastTick.map { link.timestamp - $0 } ?? link.duration
+        lastTick = link.timestamp
+        tick(seconds)
+    }
+
+    /// tick moves the glide `seconds` on. A glide keeps the route it had at lift: on another one its arrow keys could
+    /// step shell history.
+    func tick(_ seconds: TimeInterval) {
+        guard var momentum = glide, let screen, canvas.selection == nil, canvas.terminal === glideTerminal,
+              screen.input.scrollRoute == momentum.route, let rows = momentum.advance(seconds, rowHeight: canvas.cell.height) else {
+            return stopGlide()
+        }
+        glide = momentum
+        if rows != 0 { scroll(rows, at: momentum.cell) }
+    }
+
+    @objc func stopGlide() {
+        glide = nil
+        glideLink?.invalidate()
+        glideLink = nil
+        lastTick = nil
     }
 
     @objc func pinched(_ pinch: UIPinchGestureRecognizer) {
@@ -163,6 +243,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     }
 
     @objc func tap() {
+        guard !braked else { return }
         guard canvas.selection == nil else {
             canvas.selection = nil
             return
@@ -185,16 +266,51 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     }
 }
 
+/// ScrollMomentum is the glide after a drag: the release velocity decaying at a scroll view's normal rate, handed out as
+/// whole rows.
+struct ScrollMomentum {
+    let route: ScrollRoute
+    let cell: TerminalSelection.Point
+    private var velocity: CGFloat
+    private var carry: CGFloat = 0
+    private static let rate = UIScrollView.DecelerationRate.normal.rawValue
+    // rows per second below which the glide ends rather than crawl a row at a time
+    private static let stopSpeed: CGFloat = 3
+
+    init?(velocity: CGFloat, rowHeight: CGFloat, route: ScrollRoute, cell: TerminalSelection.Point) {
+        guard abs(velocity) >= Self.stopSpeed * rowHeight else { return nil }
+        self.velocity = velocity
+        self.route = route
+        self.cell = cell
+    }
+
+    /// advance moves `seconds` along and returns the rows passed, nil once the glide has stopped. The rate is a per
+    /// millisecond factor, so the distance is the integral of `velocity * rate^ms`.
+    mutating func advance(_ seconds: TimeInterval, rowHeight: CGFloat) -> Int? {
+        guard abs(velocity) >= Self.stopSpeed * rowHeight else { return nil }
+        let decay = pow(Self.rate, CGFloat(seconds * 1000))
+        carry += velocity * (decay - 1) / (1000 * log(Self.rate))
+        velocity *= decay
+        let rows = Int(carry / rowHeight)
+        carry -= CGFloat(rows) * rowHeight
+        return rows
+    }
+}
+
 /// KeyInputView takes the keyboard and hands every key to the input as its own write.
 @MainActor
 final class KeyInputView: UIView, UIKeyInput {
     var input: TerminalInput? {
         didSet {
             oldValue?.latchChanged = {}
-            input?.latchChanged = { [weak self] in self?.offerLetters() }
+            input?.latchChanged = { [weak self] in
+                self?.offerLetters()
+                self?.latchChanged()
+            }
             offerLetters()
         }
     }
+    var latchChanged: () -> Void = {}
     var hasText: Bool { true }
     override var canBecomeFirstResponder: Bool { true }
 
@@ -215,7 +331,7 @@ final class KeyInputView: UIView, UIKeyInput {
 
     @objc private func escaped() { input?.key(.escape) }
 
-    // the latch accepts only ASCII letters, so a latched ctrl swaps in a Latin layout for its one letter
+    // ctrl reaches only ASCII keys, so a latched ctrl swaps in a Latin layout for its one key
     private func offerLetters() {
         let type: UIKeyboardType = input?.ctrlLatched == true ? .asciiCapable : .default
         guard keyboardType != type else { return }
@@ -275,6 +391,7 @@ struct KeyRow: View {
                 .accessibilityIdentifier("key-ctrl")
                 button("⇧tab") { screen.input.key(.shiftTab) }
                 button("paste", system: "doc.on.clipboard") {
+                    screen.onInput()
                     if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
                 }
             }

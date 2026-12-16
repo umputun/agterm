@@ -1,3 +1,4 @@
+import agtermCore
 import Foundation
 import Observation
 
@@ -12,10 +13,20 @@ final class TerminalScreen {
     @ObservationIgnored let input: TerminalInput
     /// redraw is the view's, told after every change to the terminal's contents.
     @ObservationIgnored var redraw: () -> Void = {}
+    /// onInput is the view's, told before each typed write and each paste attempt.
+    @ObservationIgnored var onInput: () -> Void = {}
     /// replies gets the terminal's own answers to queries; nil answers nothing. Kept apart from typed input: the pane's
     /// current leader answers even while the keyboard is closed.
     @ObservationIgnored var replies: ((Data) -> Void)? {
         didSet { terminal.onReply = replies }
+    }
+    /// appearance is the host's terminal look, kept across attaches and applied to every fresh terminal.
+    @ObservationIgnored var appearance: PresentationAppearance? {
+        didSet {
+            guard appearance != oldValue else { return }
+            terminal.apply(appearance)
+            redraw()
+        }
     }
     /// titles gets every title the stream sets, in parse order.
     @ObservationIgnored var titles: ((String) -> Void)? {
@@ -33,6 +44,7 @@ final class TerminalScreen {
     /// reset starts a fresh terminal at the attach's grid, keeping the callbacks.
     func reset(cols: Int, rows: Int) {
         terminal = VTerminal(cols: cols, rows: rows)
+        terminal.apply(appearance)
         terminal.onReply = replies
         terminal.onTitle = titles
         redraw()
@@ -52,6 +64,7 @@ final class TerminalScreen {
     /// viewport to the bottom. Until it opens, typing is dropped and a drag scrolls locally.
     func openInput(typed: @escaping (Data) -> Void, gesture: @escaping (Data) -> Void) {
         input.send = { [weak self] data in
+            self?.onInput()
             self?.terminal.scrollToBottom()
             self?.redraw()
             typed(data)

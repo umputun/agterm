@@ -373,6 +373,7 @@ final class PaneSession {
             snapshotStatus: { [weak self] in self?.update($0) },
             hud: { [weak self] in self?.showHud($0) }, notify: { _ in },
             connection: { [weak self] in self?.presentation($0) },
+            appearance: { [screen] in screen.appearance = $0 },
             askRequest: { [weak self] in self?.offered($0) ?? false },
             askDismiss: { [weak self] in self?.dismissed($0) },
             pageRequest: { [weak self] page in

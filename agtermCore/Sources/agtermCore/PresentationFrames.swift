@@ -479,11 +479,14 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     public var heldPanes: PresentationHeldPanes?
     /// name is the session's manual name, `""` when it has none; nil from an origin that predates mirrored names.
     public var name: String?
+    /// appearance is the origin's terminal look; nil from an origin that sends none and for a viewer not listing the kind.
+    public var appearance: PresentationAppearance?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
                 companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil,
-                leadDevices: PresentationLeadDevices? = nil, heldPanes: PresentationHeldPanes? = nil, name: String? = nil) {
+                leadDevices: PresentationLeadDevices? = nil, heldPanes: PresentationHeldPanes? = nil, name: String? = nil,
+                appearance: PresentationAppearance? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -496,6 +499,32 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
         self.leadDevices = leadDevices
         self.heldPanes = heldPanes
         self.name = name
+        self.appearance = appearance
+    }
+}
+
+/// PresentationAppearance is the origin's terminal look as its own Ghostty resolved it. Every value stays raw, so one
+/// this build cannot read falls back to the viewer's own default instead of failing the stream.
+public struct PresentationAppearance: Codable, Equatable, Sendable {
+    /// colors are `#rrggbb`, except `cursor`: a raw ghostty color value, nil when unset or drawn in the cell's colors.
+    public var foreground: String?
+    public var background: String?
+    public var cursor: String?
+    /// palette holds the first 16 palette colors.
+    public var palette: [String]
+    /// cursorStyle is a ghostty `cursor-style` name.
+    public var cursorStyle: String?
+    /// cursorBlink nil is ghostty's default: blinking, and a program's DEC mode 12 may change it.
+    public var cursorBlink: Bool?
+
+    public init(foreground: String?, background: String?, cursor: String?, palette: [String], cursorStyle: String?,
+                cursorBlink: Bool?) {
+        self.foreground = foreground
+        self.background = background
+        self.cursor = cursor
+        self.palette = palette
+        self.cursorStyle = cursorStyle
+        self.cursorBlink = cursorBlink
     }
 }
 
@@ -679,6 +708,8 @@ public struct PresentationFrame: Equatable, Sendable {
         case pendingCommit
         /// name replaces the session's manual name, `""` for none; sent only to a viewer listing the kind.
         case name(String)
+        /// appearance replaces the origin's terminal look; sent only to a viewer listing the kind.
+        case appearance(PresentationAppearance)
         case rename(PresentationRename)
         case renameResult(PresentationRenameResult)
         /// A kind this build does not speak. Kept, with its ordering, so a newer peer does not break the stream.
@@ -741,6 +772,7 @@ public struct PresentationFrame: Equatable, Sendable {
             case .pendingChunk: return "pending.chunk"
             case .pendingCommit: return "pending.commit"
             case .name: return "name"
+            case .appearance: return "appearance"
             case .rename: return "rename"
             case .renameResult: return "rename.result"
             case .unknown(let kind): return kind
