@@ -1801,6 +1801,10 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   expires there, `surface cursor` reads the daemon's screen, and `zmx list` and `zmx screen` cover its daemons.
 - `window remote dismiss [ID]`: drop the marks for actions whose outcome was lost; it neither undoes nor
   resends them. The window settles a mark through `catalog op` by itself when the server still knows it.
+- `window remote reconnect [ID]`: after the SSH agent refused the window's login, the window opens no new
+  connections to the host (`remote.paused` reads `true`, connections already up keep working); this lets it log in
+  again and connects what waits (the Retry button in its connection strip). `session reconnect` on its sessions
+  is refused while paused.
 - `session detach [--target T ...]` / `workspace detach [--target T]`: hide a remote window's rows on this
   Mac, leaving them running on the server; a parent takes its companions. `session close` ends them instead.
 - `session reattach --target ID` / `workspace reattach --target ID`: show a detached row again; ID as

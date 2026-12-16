@@ -448,3 +448,13 @@ extension Session {
         customName = nil
     }
 }
+
+extension AppStore {
+    /// remoteRowNotice is `session`'s notice, except that a row of a remote window whose new logins are paused says so
+    /// while its stream is down: its own Retry Connection cannot start that login.
+    public func remoteRowNotice(for session: Session) -> String? {
+        guard catalogPaused, let host = session.remoteHost, session.remotePresentation?.binding.catalogOwned == true,
+              !session.ended, case .failed = session.remoteConnection else { return session.remoteRowNotice }
+        return RemoteCatalogMirror.pausedNotice(host: host)
+    }
+}

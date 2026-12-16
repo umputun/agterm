@@ -64,6 +64,11 @@ public final class RemoteCatalogMirror {
         }
     }
 
+    /// pausedNotice is what a remote window says while its pool holds new logins after an agent refusal.
+    public static func pausedNotice(host: String) -> String {
+        "The SSH agent refused to sign a login to \(host), so agterm stopped opening new connections to it."
+    }
+
     public let host: String
     /// originWindow is the window of a Mac origin this mirror shows, nil for agterm-server's one catalog.
     public let originWindow: UUID?
@@ -105,6 +110,7 @@ public final class RemoteCatalogMirror {
         self.effects = effects
         self.viewState = viewState
         store.catalogState = state
+        store.catalogPaused = pool?.paused == true
         store.catalogDetachedSessions = Set(viewState.detachedSessions)
         store.catalogDetachedWorkspaces = Set(viewState.detachedWorkspaces)
     }
@@ -334,6 +340,13 @@ public final class RemoteCatalogMirror {
         guard let store, store.selectedSessionID.flatMap(store.session(withID:)) == nil else { return }
         let saved = viewState.selectedSessionID.flatMap(store.session(withID:))
         if let target = saved ?? store.displayWorkspaces.flatMap(\.sessions).first { store.selectSession(target.id, recordsHistory: false) }
+    }
+
+    func pauseChanged() {
+        guard let store, store.catalogPaused != (pool?.paused == true) else { return }
+        store.catalogPaused = pool?.paused == true
+        store.scheduleTreeChanged()
+        effects?.catalogStateChanged(state)
     }
 
     private func setState(_ next: State) {

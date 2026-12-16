@@ -331,6 +331,9 @@ public protocol ControlActions {
     func reconnectSession(_ target: String?, window: String?) -> ControlResponse
     /// dismissRemoteUnknown drops window `window`'s marks for actions with an unknown outcome.
     func dismissRemoteUnknown(window: String?) -> ControlResponse
+    /// reconnectRemoteWindow lifts window `window`'s pause on new logins and connects its stream, rows and panes that
+    /// wait for one now; a window that is not remote is refused.
+    func reconnectRemoteWindow(window: String?) -> ControlResponse
     /// heldQuestions is the book of agent questions this host holds for the phone list; nil holds none.
     var heldQuestions: HeldQuestions? { get }
 

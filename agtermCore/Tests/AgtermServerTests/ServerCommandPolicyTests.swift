@@ -7,7 +7,7 @@ struct ServerCommandPolicyTests {
         "Mac view state of a server window": [
             .sessionBackground, .sessionCollapse, .sessionExpand, .workspaceFocus, .workspaceFilter,
             .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .workspaceCollapse, .workspaceExpand,
-            .windowRemoteDismiss,
+            .windowRemoteDismiss, .windowRemoteReconnect,
         ],
         "Mac selection and clipboard": [.sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionOverlayCopy, .sessionOverlayText],
         "needs the daemon to report bracketed paste mode": [.sessionPasteText],

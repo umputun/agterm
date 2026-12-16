@@ -230,6 +230,7 @@ public extension ControlActions {
     func detachWorkspace(_: String?, window _: String?) -> ControlResponse { Self.remoteWindowOnly("workspace.detach") }
     func reattachWorkspace(_: String, window _: String?) -> ControlResponse { Self.remoteWindowOnly("workspace.reattach") }
     func dismissRemoteUnknown(window _: String?) -> ControlResponse { Self.remoteWindowOnly("window.remote.dismiss") }
+    func reconnectRemoteWindow(window _: String?) -> ControlResponse { Self.remoteWindowOnly("window.remote.reconnect") }
 
     func reconnectSession(_: String?, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.reconnect"))

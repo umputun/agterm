@@ -22,6 +22,8 @@ extension ControlDispatcher {
             return actions.reattachWorkspace(target, window: window)
         case .windowRemoteDismiss:
             return actions.dismissRemoteUnknown(window: request.target)
+        case .windowRemoteReconnect:
+            return actions.reconnectRemoteWindow(window: request.target)
         default:
             return ControlResponse(ok: false, error: "unknown command \(request.cmd.rawValue)")
         }

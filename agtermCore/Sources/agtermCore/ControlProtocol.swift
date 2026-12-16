@@ -120,6 +120,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case windowRemoteOpen = "window.remote.open"
     /// windowRemoteDismiss drops a remote window's marks for actions whose outcome it could not learn.
     case windowRemoteDismiss = "window.remote.dismiss"
+    /// windowRemoteReconnect lets a remote window start new logins again after the SSH agent refused one, and
+    /// connects what waits for one now.
+    case windowRemoteReconnect = "window.remote.reconnect"
     /// sessionDetach hides a remote window's sessions on this Mac and leaves them running on its server; a parent
     /// takes its companions with it. sessionReattach shows a detached one again.
     case sessionDetach = "session.detach"

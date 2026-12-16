@@ -214,6 +214,7 @@ private final class FakeAttacher: RemoteAttaching {
     func renameSession(_: UUID, to _: String, in _: AppStore) async -> String? { nil }
     func streamWaiting(_: UUID) -> Bool { false }
     func reconnectStream(_: UUID) -> Bool { false }
+    func reconnectRemoteWindow(window _: String?) -> ControlResponse { ControlResponse(ok: false) }
 
     func answerTree(_ response: ControlResponse, call: Int = 0) {
         trees[call].resume(returning: response)

@@ -140,7 +140,7 @@ struct Window: ParsableCommand {
 
     struct Remote: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Windows mirroring an agterm-server or another Mac.",
-                                                        subcommands: [Open.self, Dismiss.self])
+                                                        subcommands: [Open.self, Dismiss.self, Reconnect.self])
 
         struct Open: RequestCommand {
             static let configuration = CommandConfiguration(

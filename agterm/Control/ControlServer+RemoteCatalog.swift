@@ -26,9 +26,9 @@ extension ControlServer {
         guard remoteCatalogs[id] == nil, let source = library.windows.first(where: { $0.id == id })?.source else { return }
         let host = source.host
         let runner = remoteRunner
-        let pool = SshConnectionPool(host: host, root: Self.sshPoolRoot, key: "\(socketPath)|\(id.uuidString)") { argv in
-            await runner.run(argv, deadline: 15).status
-        }
+        let pool = SshConnectionPool(host: host, root: Self.sshPoolRoot, key: "\(socketPath)|\(id.uuidString)",
+                                     login: { await runner.run($0, deadline: Self.sshLoginWait).status },
+                                     runner: { await runner.run($0, deadline: 15).status })
         let effects = RemoteCatalogWindow(window: id, server: self, pool: pool)
         let mirror = RemoteCatalogMirror(host: host, store: store, effects: effects, viewState: library.remoteViewState(for: id),
                                          pool: pool, originWindow: source.originWindow, claimOnOpen: library.takeOpenClaim(id))

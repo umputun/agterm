@@ -1,8 +1,8 @@
 import SwiftUI
 import agtermCore
 
-/// RemoteConnectionStrip is a line a remote window shows over its terminals: its catalog stream is not up, or
-/// actions whose outcome it could not learn, with the button that dismisses them.
+/// RemoteConnectionStrip is a line a remote window shows over its terminals about its connection, with an optional
+/// button that acts on it.
 struct RemoteConnectionStrip: View {
     let notice: String
     var symbol = "icloud.slash"

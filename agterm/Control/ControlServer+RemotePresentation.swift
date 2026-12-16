@@ -48,7 +48,12 @@ extension ControlServer {
     static let sshLoginWait: TimeInterval = 120
 
     func reconnectSession(_ target: String?, window: String?) -> ControlResponse {
-        resolver.resolveSession(target, window: window) { _, id in
+        resolver.resolveSession(target, window: window) { store, id in
+            if let pool = catalogPool(forSession: id), pool.paused {
+                let window = library.windowID(for: store)?.uuidString ?? ""
+                return ControlResponse(ok: false, error: "the window's logins to \(pool.host) are paused after the SSH agent refused one: "
+                                                         + "run window remote reconnect \(window)")
+            }
             guard reconnectStream(id) else {
                 return ControlResponse(ok: false, error: "session has no stream to its origin to reconnect")
             }

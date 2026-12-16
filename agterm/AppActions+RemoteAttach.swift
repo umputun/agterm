@@ -47,10 +47,12 @@ protocol RemoteAttaching: AnyObject {
     /// renameSession renames `id` in `store`, through its origin when it is attached from another host; nil when done,
     /// else why it was refused.
     func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String?
-    /// streamWaiting says row `id`'s stream to its origin has no link, so a retry would launch it now.
+    /// streamWaiting says row `id`'s stream to its origin has no link, so a retry would launch it now; never while its
+    /// window's logins are paused, which only the window's retry lifts.
     func streamWaiting(_ id: UUID) -> Bool
     /// reconnectStream launches row `id`'s stream now when it has no link; true while it runs, false when it has none.
     func reconnectStream(_ id: UUID) -> Bool
+    func reconnectRemoteWindow(window: String?) -> ControlResponse
 }
 
 extension ControlServer: RemoteAttaching {
@@ -62,7 +64,7 @@ extension ControlServer: RemoteAttaching {
         await store.renameSession(id, to: name, origin: remoteClients[id])
     }
 
-    func streamWaiting(_ id: UUID) -> Bool { remoteClients[id]?.waiting == true }
+    func streamWaiting(_ id: UUID) -> Bool { remoteClients[id]?.waiting == true && catalogPool(forSession: id)?.paused != true }
 
     func reconnectStream(_ id: UUID) -> Bool { remoteClients[id]?.reconnect() == true }
 }
@@ -86,6 +88,8 @@ extension AppActions {
     func canRetryConnection(_ id: UUID) -> Bool { remoteAttacher?.streamWaiting(id) == true }
 
     func retryConnection(_ id: UUID) { _ = remoteAttacher?.reconnectStream(id) }
+
+    func retryRemoteWindow(_ id: UUID) { _ = remoteAttacher?.reconnectRemoteWindow(window: id.uuidString) }
 
     /// forwardAttached sends a GUI action on a row attached from another host to its origin, showing the ssh wait and a
     /// failure in a HUD over the row; false when `id` is not such a row, which then runs here as before.

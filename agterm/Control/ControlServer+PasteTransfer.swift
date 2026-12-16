@@ -73,6 +73,10 @@ extension ControlServer {
         let user = "paste:\(UUID().uuidString)"
         let controlPath = pool?.lease(user)
         defer { pool?.release(user) }
+        // without its master the copy's own ssh would log in itself
+        if let pool, let controlPath, await !pool.ready(controlPath) {
+            return .failure(PasteFailure("the origin cannot be reached for this paste"))
+        }
         guard let command = try? RemoteSession.pasteReceiveCommand(host: host, controlPath: controlPath) else {
             return .failure(PasteFailure("the origin cannot be reached for this paste"))
         }

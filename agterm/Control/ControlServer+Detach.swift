@@ -45,6 +45,22 @@ extension ControlServer {
         }
     }
 
+    func reconnectRemoteWindow(window: String?) -> ControlResponse {
+        resolver.resolvePlacementStore(window) { store in
+            guard let id = library.windowID(for: store), let link = remoteCatalogs[id] else {
+                return ControlActionsDefaultsRefusal.detach("window.remote.reconnect")
+            }
+            if case .refused(let reason) = store.catalogState { return ControlResponse(ok: false, error: reason) }
+            link.pool.resume()
+            link.client.reconnect()
+            let sessions = Set(store.workspaces.flatMap(\.sessions).map(\.id))
+            for session in sessions { remoteClients[session]?.retryNow() }
+            RemoteReconnectBook.shared.retryNow(sessions: sessions, now: hudClock())
+            tickReconnects()
+            return ControlResponse(ok: true)
+        }
+    }
+
     private func reattach(_ target: String, kind: WindowLibrary.DetachedKind, window: String?,
                           _ body: (RemoteCatalogMirror, UUID) -> String?) -> ControlResponse {
         var windowID: UUID?
