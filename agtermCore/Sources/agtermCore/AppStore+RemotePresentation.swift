@@ -412,7 +412,7 @@ extension Session {
     }
 
     /// remoteStreamPaused is `RemotePresentationState.streamPaused`, read so a change redraws.
-    public var remoteStreamPaused: Bool {
+    var remoteStreamPaused: Bool {
         _ = remoteConnectionRevision
         return remotePresentation?.streamPaused == true
     }
@@ -425,6 +425,10 @@ extension Session {
         if remoteStreamPaused {
             return "The SSH agent refused to sign the login to \(host), so agterm stopped retrying. "
                 + "Choose Retry Connection from the session's menu to try again."
+        }
+        // a page row's failure can come from its page channel, which Retry Connection does not reopen
+        if content != .terminal, case .failed(let reason) = remoteConnection {
+            return "Lost the connection to \(host) (\(reason)), retrying. Close and reattach the session to retry now."
         }
         return remoteConnection?.rowNotice(host: host)
     }

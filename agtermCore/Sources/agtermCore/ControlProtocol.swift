@@ -124,12 +124,12 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// takes its companions with it. sessionReattach shows a detached one again.
     case sessionDetach = "session.detach"
     case sessionReattach = "session.reattach"
-    /// sessionReconnect launches a row's stream to its origin now, the way out of the pause a login refused by the
-    /// SSH agent leaves.
-    case sessionReconnect = "session.reconnect"
     /// workspaceDetach and workspaceReattach do the same for a remote window's workspace and everything in it.
     case workspaceDetach = "workspace.detach"
     case workspaceReattach = "workspace.reattach"
+    /// sessionReconnect launches a row's stream to its origin now, the way out of the pause a login refused by the
+    /// SSH agent leaves.
+    case sessionReconnect = "session.reconnect"
     case keymapReload = "keymap.reload"
     case keymapList = "keymap.list"
     case keymapRun = "keymap.run"

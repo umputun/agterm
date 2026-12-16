@@ -4,7 +4,7 @@ import agtermCore
 extension Session {
     struct Reconnect: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Reconnect an attached session's stream to its origin now, including one paused by an SSH agent refusal.")
+            abstract: "Start an attached session's stream to its origin when it is down, including one paused by an SSH agent refusal.")
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
 

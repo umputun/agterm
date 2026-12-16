@@ -2823,7 +2823,8 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
 - A stream whose ssh login the SSH agent refused stops retrying, so a
   confirming agent is not asked again every few minutes; `presentation.paused` reads `true` and a wake does
   not retry it. `agtermctl session reconnect --target ID` (Retry Connection in the session's menu) or a reattach
-  starts it again; the command also retries any stream that is down now, and refuses a session with no stream.
+  starts it again; the command also starts any other stream that is down, leaves one connecting or up alone, and
+  refuses a session with no stream.
 - A notification raised while the stream is down is never shown here; status, context, info line and HUD are restored.
 - A terminal notification (OSC 9/777) is not mirrored: it already arrives in the pane's bytes and is
   raised here once. A mirrored `notify` records a `notify` event on each app.

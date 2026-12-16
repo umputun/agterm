@@ -43,6 +43,7 @@ final class RemotePresentationProcessTests: XCTestCase {
     // the stderr reader was stopped by stdout's end before it read the last lines that name the cause
     func testALoginTheAgentRefusedClosesWithTheRefusalReason() {
         let link = open(["/bin/sh", "-c", "echo 'sign_and_send_pubkey: signing failed from agent: agent refused operation' >&2; "
+                         + "for i in 1 2 3 4 5 6 7 8 9 10; do echo \"debug3: fallback key $i\" >&2; done; "
                          + "printf 'me@host: Permission denied (publickey).' >&2; exit 255"])
 
         waitUntil { !self.closes.isEmpty }

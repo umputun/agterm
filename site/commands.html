@@ -355,7 +355,9 @@
               origin too old to stream, or a page row from another Mac, which reads
               <code>followsCompanions</code> instead) or <code>failed</code> with the reason in <code>error</code>, and
               <code>mode</code> is <code>presenter</code> when this row's stream holds the presenter role or
-              <code>mirror</code> when it does not; it reports the stream, not the panes' ssh connections),
+              <code>mirror</code> when it does not; <code>paused</code> is <code>true</code> while the stream waits for
+              <code>session reconnect</code> after the SSH agent refused its login, omitted otherwise; it reports the
+              stream, not the panes' ssh connections),
               <code>presenters</code> (on an origin session: <code>viewers</code>, how many streams show it, one per
               attached row and not per Mac, a page root attached from another Mac included, <code>mirrors</code>, those
               without the presenter role, and <code>presenter</code>, true when one holds it; omitted when none does; an
@@ -1453,7 +1455,7 @@
             <p>
               Start a session's stream to the Mac or agterm-server it was attached from now, without waiting for the
               next retry. It is the only way, besides reattaching, to restart a stream that stopped retrying after the
-              SSH agent refused its login. A stream that is already up answers ok and is left alone.
+              SSH agent refused its login. A stream that is connecting or up answers ok and is left alone.
             </p>
             <p class="note">
               A session with no stream, a local one or one whose origin predates the stream, answers

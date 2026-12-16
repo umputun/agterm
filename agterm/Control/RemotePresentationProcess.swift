@@ -28,7 +28,9 @@ private final class ProcessLink: RemotePresentationLink {
     private var exitStatus: Int32?
     private var outputEnded = false
     private var errorsEnded = false
-    private var errorTail: [String] = []
+    /// diagnostics holds the stderr lines that can mark an agent refusal, filled by the reader and read at the
+    /// close, which may come before the reader ends: a ProxyCommand helper can keep stderr open past ssh's exit.
+    private let diagnostics = OSAllocatedUnfairLock(initialState: [String]())
     private var readersEnded = false
     private let onClose: @MainActor (String) -> Void
 
@@ -72,18 +74,17 @@ private final class ProcessLink: RemotePresentationLink {
         }, ended: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.outputDidEnd() } }
         })
-        // the tail stays on the reader and reaches the main actor once, so a chatty child costs no main-actor backlog
-        let tail = OSAllocatedUnfairLock(initialState: [String]())
+        let diagnostics = diagnostics
         Self.readLines(from: errors.fileHandleForReading, wake: wake, drains: true, deliver: { line in
             let text = String(decoding: line, as: UTF8.self)
             processLogger.notice("presentation bridge: \(text, privacy: .public)")
-            tail.withLock { lines in
+            guard RemotePresentationConnection.refusalMarkers.contains(where: { text.contains($0) }) else { return }
+            diagnostics.withLock { lines in
                 lines.append(text)
                 if lines.count > 8 { lines.removeFirst() }
             }
         }, ended: { [weak self] in
-            let lines = tail.withLock { $0 }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.errorsDidEnd(lines) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.errorsDidEnd() } }
         })
     }
 
@@ -123,15 +124,15 @@ private final class ProcessLink: RemotePresentationLink {
         stop() // nothing more can be read, so the child is of no use
     }
 
-    private func errorsDidEnd(_ lines: [String]) {
+    private func errorsDidEnd() {
         errorsEnded = true
-        errorTail = lines
         if exitReason != nil, outputEnded { finishExit() }
     }
 
     private func finishExit() {
         guard let exitReason, let exitStatus else { return }
-        let refused = RemotePresentationConnection.refusedByAgent(exitStatus: exitStatus, stderr: errorTail)
+        let lines = diagnostics.withLock { $0 }
+        let refused = RemotePresentationConnection.refusedByAgent(exitStatus: exitStatus, stderr: lines)
         finish(refused ? RemotePresentationConnection.agentRefusedReason : exitReason)
     }
 

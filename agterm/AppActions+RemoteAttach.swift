@@ -49,7 +49,7 @@ protocol RemoteAttaching: AnyObject {
     func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String?
     /// streamWaiting says row `id`'s stream to its origin has no link, so a retry would launch it now.
     func streamWaiting(_ id: UUID) -> Bool
-    /// reconnectStream launches row `id`'s stream now; false when it has none to launch.
+    /// reconnectStream launches row `id`'s stream now when it has no link; true while it runs, false when it has none.
     func reconnectStream(_ id: UUID) -> Bool
 }
 

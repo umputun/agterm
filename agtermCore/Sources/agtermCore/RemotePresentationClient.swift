@@ -176,7 +176,8 @@ public struct RemotePresentationEffects {
 }
 
 /// RemotePresentationClient keeps one attached session's presentation stream up: it opens the bridge, applies
-/// the snapshot and the deltas behind it, and reconnects when the link ends or goes quiet.
+/// the snapshot and the deltas behind it, and reconnects when the link ends or goes quiet, except after the SSH
+/// agent refused the login, which waits for `reconnect`.
 ///
 /// Event-driven, with no timer of its own: the owner calls `tick` on its clock, which is what makes the
 /// backoff and the stale check deterministic to test.
