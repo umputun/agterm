@@ -125,16 +125,16 @@
 - Modify: `site/docs.html`
 - Delete: `docs/backlog/iphone-ctrl-latch-skips-non-letter-keys.md`
 
-- [ ] give `PaneKey` a ctrl modifier for its named keys (⇧tab keeping shift) and a printable-ASCII case mapped to its
+- [x] give `PaneKey` a ctrl modifier for its named keys (⇧tab keeping shift) and a printable-ASCII case mapped to its
       US-layout Ghostty key, all encoded through `VTerminal.event` mods
-- [ ] apply and clear the latch in `TerminalInput.key` and `insert` per the Solution Overview rules (keyboard text, ^C
+- [x] apply and clear the latch in `TerminalInput.key` and `insert` per the Solution Overview rules (keyboard text, ^C
       button, held arrow, paste, multi-character insert, non-ASCII); update the `ctrlLatched` doc and `offerLetters`'
       comment
-- [ ] extend the existing `aLatchedCtrl...` test (renamed to match) with Return after the program enabled the kitty
+- [x] extend the existing `aLatchedCtrl...` test (renamed to match) with Return after the program enabled the kitty
       keyboard protocol (`CSI > 1 u`), where ctrl+Return differs from plain Return; its existing non-ASCII case keeps
       covering the plain path
-- [ ] update the phone section's ctrl sentence in `site/docs.html`; `git rm` the backlog item
-- [ ] run `scripts/test-ios.sh` - must pass before task 2
+- [x] update the phone section's ctrl sentence in `site/docs.html`; `git rm` the backlog item
+- [x] run `scripts/test-ios.sh` - must pass before task 2
 
 ### Task 2: Host sends its terminal appearance
 

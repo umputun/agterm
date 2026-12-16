@@ -11,7 +11,7 @@ final class TerminalInput {
     @ObservationIgnored var send: ((Data) -> Void)?
     /// gesture carries a drag the program takes; open and closed with `send`, but never counted as typing.
     @ObservationIgnored var gesture: ((Data) -> Void)?
-    /// ctrlLatched makes the next typed letter a to z a control chord; the key row's ctrl shows and sets this one value.
+    /// ctrlLatched is consumed even by a paste or text that cannot form a chord; the key row's ctrl shows and sets it.
     var ctrlLatched = false {
         didSet { if ctrlLatched != oldValue { latchChanged() } }
     }
@@ -24,18 +24,17 @@ final class TerminalInput {
 
     /// insert sends keyboard text, splitting each line break off as its own Return.
     func insert(_ text: String) {
-        if ctrlLatched, text.count == 1, let letter = text.first, letter.isLetter {
-            ctrlLatched = false
-            if letter.isASCII {
-                key(.ctrl(letter))
-                return
-            }
+        if ctrlLatched, text.count == 1, let typed = text.first {
+            if typed.isNewline { return key(.enter) }
+            if let ascii = typed.asciiValue, (0x20..<0x7f).contains(ascii) { return key(.ctrl(typed)) }
         }
+        ctrlLatched = false
         for write in Self.writes(text, enter: encoded(.enter)) { send?(write) }
     }
 
     func key(_ key: PaneKey) {
-        let bytes = encoded(key)
+        let bytes = terminal()?.encode(key, ctrl: ctrlLatched) ?? Data()
+        ctrlLatched = false
         guard !bytes.isEmpty else { return }
         send?(bytes)
     }
@@ -43,6 +42,7 @@ final class TerminalInput {
     /// paste writes `text` as one paste and answers whether it went out.
     @discardableResult
     func paste(_ text: String) -> PasteOutcome {
+        ctrlLatched = false
         guard let send, let terminal = terminal() else { return .closed }
         guard let bytes = terminal.paste(text) else { return .refused }
         if !bytes.isEmpty { send(bytes) }

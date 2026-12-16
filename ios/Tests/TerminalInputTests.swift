@@ -20,13 +20,16 @@ struct TerminalInputTests {
         #expect(TerminalInput.writes(text, enter: Data("\r".utf8)).map { String(decoding: $0, as: UTF8.self) } == writes)
     }
 
-    @Test(arguments: [("c", "\u{3}"), ("C", "\u{3}"), ("с", "с"), ("é", "é")])
-    func aLatchedCtrlChordsOnlyASCIILettersAndTypesAnyOtherLetter(letter: String, sent: String) {
+    @Test(arguments: [("c", "", "\u{3}"), ("C", "", "\u{3}"), ("с", "", "с"), ("é", "", "é"),
+                      ("\n", "\u{1b}[>1u", "\u{1b}[13;5u")])
+    func aLatchedCtrlChordsTheNextASCIIKeyAndTypesAnyOtherCharacter(typed: String, modes: String, sent: String) {
         let writes = Box()
-        let input = input(VTerminal(cols: 20, rows: 5), writes)
+        let terminal = VTerminal(cols: 20, rows: 5)
+        terminal.feed(Data(modes.utf8))
+        let input = input(terminal, writes)
 
         input.ctrlLatched = true
-        input.insert(letter)
+        input.insert(typed)
 
         #expect(writes.items == [sent])
         #expect(!input.ctrlLatched)

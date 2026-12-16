@@ -215,7 +215,7 @@ final class KeyInputView: UIView, UIKeyInput {
 
     @objc private func escaped() { input?.key(.escape) }
 
-    // the latch accepts only ASCII letters, so a latched ctrl swaps in a Latin layout for its one letter
+    // ctrl reaches only ASCII keys, so a latched ctrl swaps in a Latin layout for its one key
     private func offerLetters() {
         let type: UIKeyboardType = input?.ctrlLatched == true ? .asciiCapable : .default
         guard keyboardType != type else { return }

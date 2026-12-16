@@ -42,7 +42,7 @@ struct VTFrame: Equatable, Sendable {
 enum PaneKey: Equatable, Sendable {
     case enter, backspace, escape, tab, shiftTab
     case up, down, left, right
-    /// ctrl is a control chord with a letter a to z.
+    /// ctrl is a control chord with a printable ASCII character, keyed as on a US keyboard.
     case ctrl(Character)
 }
 
@@ -187,17 +187,17 @@ final class VTerminal {
     }
 
     /// encode gives the bytes the terminal's current modes ask for, the way the Mac's Ghostty encodes the same key.
-    func encode(_ key: PaneKey) -> Data {
-        guard let (code, mods, text) = Self.event(key) else { return Data() }
+    func encode(_ key: PaneKey, ctrl: Bool = false) -> Data {
+        guard let press = Self.event(key) else { return Data() }
         var event: GhosttyKeyEvent?
         ghostty_key_event_new(nil, &event)
         defer { ghostty_key_event_free(event) }
         ghostty_key_event_set_action(event, GHOSTTY_KEY_ACTION_PRESS)
-        ghostty_key_event_set_key(event, code)
-        ghostty_key_event_set_mods(event, mods)
+        ghostty_key_event_set_key(event, press.code)
+        ghostty_key_event_set_mods(event, press.mods | (ctrl ? GhosttyMods(GHOSTTY_MODS_CTRL) : 0))
         ghostty_key_encoder_setopt_from_terminal(encoder, terminal)
-        guard let text, let scalar = text.unicodeScalars.first else { return encode(event) }
-        ghostty_key_event_set_unshifted_codepoint(event, scalar.value)
+        guard let text = press.text, let unshifted = press.unshifted else { return encode(event) }
+        ghostty_key_event_set_unshifted_codepoint(event, unshifted.value)
         // the event borrows the text, so it is encoded while the C string is alive
         return text.withCString { utf8 in
             ghostty_key_event_set_utf8(event, utf8, text.utf8.count)
@@ -212,24 +212,55 @@ final class VTerminal {
         return Data(buffer[0..<written].map { UInt8(bitPattern: $0) })
     }
 
-    private static func event(_ key: PaneKey) -> (GhosttyKey, GhosttyMods, String?)? {
+    private struct KeyPress {
+        let code: GhosttyKey
+        var mods: GhosttyMods = 0
+        var text: String?
+        var unshifted: Unicode.Scalar?
+    }
+
+    private static func event(_ key: PaneKey) -> KeyPress? {
         switch key {
-        case .enter: return (GHOSTTY_KEY_ENTER, 0, nil)
-        case .backspace: return (GHOSTTY_KEY_BACKSPACE, 0, nil)
-        case .escape: return (GHOSTTY_KEY_ESCAPE, 0, nil)
-        case .tab: return (GHOSTTY_KEY_TAB, 0, nil)
-        case .shiftTab: return (GHOSTTY_KEY_TAB, GhosttyMods(GHOSTTY_MODS_SHIFT), nil)
-        case .up: return (GHOSTTY_KEY_ARROW_UP, 0, nil)
-        case .down: return (GHOSTTY_KEY_ARROW_DOWN, 0, nil)
-        case .left: return (GHOSTTY_KEY_ARROW_LEFT, 0, nil)
-        case .right: return (GHOSTTY_KEY_ARROW_RIGHT, 0, nil)
-        case .ctrl(let letter):
-            let lower = Character(letter.lowercased())
-            guard let ascii = lower.asciiValue, ascii >= 97, ascii <= 122 else { return nil }
-            let code = GhosttyKey(rawValue: GHOSTTY_KEY_A.rawValue + Int32(ascii - 97))
-            return (code, GhosttyMods(GHOSTTY_MODS_CTRL), String(lower))
+        case .enter: return KeyPress(code: GHOSTTY_KEY_ENTER)
+        case .backspace: return KeyPress(code: GHOSTTY_KEY_BACKSPACE)
+        case .escape: return KeyPress(code: GHOSTTY_KEY_ESCAPE)
+        case .tab: return KeyPress(code: GHOSTTY_KEY_TAB)
+        case .shiftTab: return KeyPress(code: GHOSTTY_KEY_TAB, mods: GhosttyMods(GHOSTTY_MODS_SHIFT))
+        case .up: return KeyPress(code: GHOSTTY_KEY_ARROW_UP)
+        case .down: return KeyPress(code: GHOSTTY_KEY_ARROW_DOWN)
+        case .left: return KeyPress(code: GHOSTTY_KEY_ARROW_LEFT)
+        case .right: return KeyPress(code: GHOSTTY_KEY_ARROW_RIGHT)
+        case .ctrl(let character):
+            // a letter chords unshifted whatever its case, as ctrl+C does on the Mac; ctrl+shift+C is a different key there
+            let typed = character.isLetter ? Character(character.lowercased()) : character
+            guard let place = usKeys[typed], let unshifted = place.base.unicodeScalars.first else { return nil }
+            let shift = place.base != typed ? GhosttyMods(GHOSTTY_MODS_SHIFT) : 0
+            return KeyPress(code: place.code, mods: GhosttyMods(GHOSTTY_MODS_CTRL) | shift, text: String(typed), unshifted: unshifted)
         }
     }
+
+    private static let usKeys: [Character: (code: GhosttyKey, base: Character)] = {
+        var keys: [Character: (code: GhosttyKey, base: Character)] = [" ": (GHOSTTY_KEY_SPACE, " ")]
+        for (offset, letter) in "abcdefghijklmnopqrstuvwxyz".enumerated() {
+            keys[letter] = (GhosttyKey(rawValue: GHOSTTY_KEY_A.rawValue + Int32(offset)), letter)
+        }
+        for (offset, (digit, shifted)) in zip("0123456789", ")!@#$%^&*(").enumerated() {
+            let code = GhosttyKey(rawValue: GHOSTTY_KEY_DIGIT_0.rawValue + Int32(offset))
+            keys[digit] = (code, digit)
+            keys[shifted] = (code, digit)
+        }
+        let symbols: [(GhosttyKey, Character, Character)] = [
+            (GHOSTTY_KEY_BACKQUOTE, "`", "~"), (GHOSTTY_KEY_MINUS, "-", "_"), (GHOSTTY_KEY_EQUAL, "=", "+"),
+            (GHOSTTY_KEY_BRACKET_LEFT, "[", "{"), (GHOSTTY_KEY_BRACKET_RIGHT, "]", "}"), (GHOSTTY_KEY_BACKSLASH, "\\", "|"),
+            (GHOSTTY_KEY_SEMICOLON, ";", ":"), (GHOSTTY_KEY_QUOTE, "'", "\""), (GHOSTTY_KEY_COMMA, ",", "<"),
+            (GHOSTTY_KEY_PERIOD, ".", ">"), (GHOSTTY_KEY_SLASH, "/", "?")
+        ]
+        for (code, base, shifted) in symbols {
+            keys[base] = (code, base)
+            keys[shifted] = (code, base)
+        }
+        return keys
+    }()
 
     /// paste gives the bytes for pasted text, bracketed when the program asked for it, or nil for text that would run
     /// as typed lines: a line break outside a bracketed paste is the Return the user did not press.
