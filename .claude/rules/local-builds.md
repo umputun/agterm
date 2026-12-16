@@ -109,9 +109,12 @@ paths:
   date-based `CURRENT_PROJECT_VERSION` (`202612151`).
   Upload only after `release.sh --publish`: a phone on the new build can rewrite its key line on an older host, which
   then cannot list or remove it, so hosts must be able to update first.
-- After the upload, Claude finishes external distribution with `agent-browser --headed` on App Store Connect:
-  Eugene signs in there once, then Claude adds the build to the `Beta testers` group, fills What to Test from the
-  release's iPhone changelog entries and submits it for review.
+- Claude does every App Store Connect step through `agent-browser --session asc --headed`, never Safari: adding
+  testers, and after an upload adding the build to the `Beta testers` group, filling What to Test from the release's
+  iPhone changelog entries and submitting it for review.
+  Eugene signs in there once, and the login lives only in that running browser, so never `close` that session.
+  After an agent-browser update, the next call restarts its daemon (`Daemon version mismatch detected, restarting...`)
+  and drops the login.
   Computer use cannot do it: it grants browsers view-only access.
 - A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
   `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
