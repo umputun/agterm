@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.47.1 - 2026-12-16
+
+### Improved
+
+- **Markdown files as sidebar pages.** `agtermctl session overlay open --markdown FILE` takes `--page` and `--companion`, so a markdown file stays in the sidebar as a page session or page companion, rendered like the markdown overlay, and comes back after a relaunch and from Recent Closed. With `--navigation` it follows relative links to other markdown files in its folder, with back and forward. The Mac or agterm-server host that holds the page needs this release. Another Mac viewing it needs v0.41 to show it, and this release to follow its links and to load a `--navigation` page reliably when its path goes through a symlink #1244 @umputun
+- Settings ▸ Appearance ▸ Workspace name weight sets how heavy workspace names are in the sidebar, from Light to Bold; Medium keeps today's look. `agtermctl sidebar workspace-weight` sets it and `agtermctl tree --json` reports `sidebarWorkspaceWeight`. Sidebar font size now shares a row with Sidebar density, and Theme with Follow system appearance #1248 @KVladislav #1249 @umputun
+- attaching a session with its companions from another Mac lists the companions unavailable there, and suggests showing any hidden split on that Mac and then attaching the companion on its own #1243 @umputun
+- iPhone app: the terminal takes the Mac's colors and its cursor shape, color and blinking, while a program's own colors and cursor requests still win. This needs the Mac on this release; with an older Mac or an agterm-server host the phone keeps its dark look #1250 @umputun
+- iPhone app: a flick keeps scrolling and slows down, in local history and in programs that scroll by wheel or arrow keys. A touch, a key or covering the pane stops it #1250 @umputun
+- iPhone app: Add Host has a name field, kept for the next host, so the host lists each phone by that name instead of "iPhone" for all of them. An existing pairing keeps its name until the phone is removed on both sides and paired again #1246 @umputun
+- iPhone app: a HUD posted over a session or over the pane the phone shows appears on the phone for the time it has left on the host #1246 @umputun
+
+### Bug Fixes
+
+- **One session could alert the phone every few seconds.** A session whose status flipped to blocked and back several times a minute sounded the paired iPhone on every flip. After an alert the session stays quiet for 10 minutes, unless it holds a question other than the one already sent. Update agterm-server too, for its sessions #1247 @umputun
+- a session attached from another Mac whose origin had no manual name showed this Mac's home folder as its name. It now takes the origin's folder, and sessions saved by earlier builds are repaired when they reconnect #1243 @umputun
+- pairing a phone with a Mac that had just turned on Remote Login could fail on the first try, because macOS had not yet written the host keys #1246 @umputun
+- iPhone app: with ctrl latched, only letters got ctrl. Return, Tab, Esc, the arrows and backspace now go out with ctrl too, and a paste clears the latch #1250 @umputun
+- iPhone app: the cursor was always a block; bar and underline cursors a program asks for now draw as such #1246 @umputun
+
 ## v0.47.0 - 2026-12-15
 
 ### New Features
