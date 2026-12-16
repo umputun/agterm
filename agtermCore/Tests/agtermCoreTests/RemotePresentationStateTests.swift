@@ -35,6 +35,25 @@ struct RemotePresentationStateTests {
         #expect(session.remotePresentation?.connection == .failed("connection reset"))
     }
 
+    nonisolated static let refusal = "sign_and_send_pubkey: signing failed for ED25519 \"secretive\" from agent: agent refused operation"
+    nonisolated static let denied = "me@buildbox: Permission denied (publickey)."
+
+    @Test(arguments: [(255, [refusal, denied], true), (255, [refusal], false), (255, [denied], false), (1, [refusal, denied], false)])
+    func onlyALoginFailedByAnAgentRefusalPausesTheStream(status: Int32, stderr: [String], refused: Bool) {
+        #expect(RemotePresentationConnection.refusedByAgent(exitStatus: status, stderr: stderr) == refused)
+    }
+
+    @Test func aPageChannelWriteKeepsTheStreamPauseAndItsNotice() throws {
+        let (store, session) = try attached()
+        store.setRemoteStreamPaused(true, forSession: session.id)
+
+        store.setRemoteConnection(.connected, forSession: session.id)
+
+        #expect(session.remoteStreamPaused)
+        #expect(session.remoteRowNotice != nil)
+        #expect(store.presentationNode(of: session)?.paused == true)
+    }
+
     private func handedOver(pane: PresentationPane? = nil) -> PresentationAsk {
         PresentationAsk(PendingAsk(id: UUID().uuidString, title: "deploy?",
                                    buttons: [ControlAskButton(id: "yes", label: "Yes"), ControlAskButton(id: "no", label: "No")]),

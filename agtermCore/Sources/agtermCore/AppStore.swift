@@ -167,6 +167,9 @@ public final class AppStore {
     /// catalogState is a remote window's connection to its server, nil for a local window. Observed: the window
     /// strip draws it.
     public internal(set) var catalogState: RemoteCatalogMirror.State?
+    /// catalogPaused is set while a remote window's pool holds new logins after the SSH agent refused one. Observed: the
+    /// window strip and the rows' notices draw it.
+    public internal(set) var catalogPaused = false
     /// remoteActions sends a remote window's structural actions to its server; nil for a local window, whose actions
     /// change this store directly.
     @ObservationIgnored public weak var remoteActions: RemoteCatalogActions?

@@ -84,7 +84,8 @@ struct RemotePresentationClientTests {
                                             changedAt: nil)
 
     func makeClient(version: Int? = 1, observer: Bool = false, activeMirror: Bool = false, acceptsFiles: Bool = false,
-                    kinds: [String]? = nil, device: PresentationDevice? = nil) -> RemotePresentationClient {
+                    kinds: [String]? = nil, device: PresentationDevice? = nil,
+                    firstFrameAfter: TimeInterval? = nil) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
@@ -135,7 +136,8 @@ struct RemotePresentationClientTests {
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
                                         transport: transport, effects: effects, now: { clock.now }, observer: observer, activeMirror: activeMirror,
-                                        acceptsFiles: acceptsFiles, kinds: kinds, device: device)
+                                        acceptsFiles: acceptsFiles, kinds: kinds, device: device,
+                                        firstFrameAfter: firstFrameAfter)
     }
 
     func line(_ body: PresentationFrame.Body, gen: Int = 7, rev: Int) -> Data {
@@ -314,6 +316,46 @@ struct RemotePresentationClientTests {
 
         #expect(transport.links[0].stopped)
         #expect(recorder.connections.last == .failed("no frames for 30 seconds"))
+    }
+
+    @Test func aLoginTheAgentRefusedWaitsForReconnectThroughTicksAndWakes() {
+        let client = makeClient()
+        client.start()
+
+        transport.close(RemotePresentationConnection.agentRefusedReason)
+        client.retryNow()
+        clock.now += 3600
+        client.tick()
+
+        #expect(transport.launches.count == 1)
+        #expect(recorder.connections.last?.pausesStream == true)
+        #expect(client.waiting)
+        #expect(client.reconnect())
+        #expect(transport.launches.count == 2)
+        #expect(recorder.connections.last == .connecting)
+    }
+
+    @Test func aLaunchWaitsItsFirstFrameLimitForTheHelloThenTheHeartbeatLimit() {
+        let client = makeClient(firstFrameAfter: 120)
+        client.start()
+
+        clock.now += 119
+        client.tick()
+        #expect(!transport.links[0].stopped)
+        connect(client)
+        clock.now += 31
+        client.tick()
+
+        #expect(transport.links[0].stopped)
+        #expect(recorder.connections.last == .failed("no frames for 30 seconds"))
+    }
+
+    @Test func reconnectRefusesAStreamThatIsNotRunning() {
+        let client = makeClient(version: nil)
+        client.start()
+
+        #expect(!client.reconnect())
+        #expect(transport.launches.isEmpty)
     }
 
     // a queued callback outlived its link and was taken for the current link's first frame

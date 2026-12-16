@@ -29,7 +29,8 @@ extension ControlServer {
         let client = RemotePresentationClient(argv: argv, presentationVersion: observer ? PresentationCodec.version : binding.presentationVersion,
                                               transport: transport ?? remoteTransport,
                                               effects: observer ? observerEffects(for: id) : remoteEffects(for: id),
-                                              now: hudClock, observer: observer, acceptsFiles: true)
+                                              now: hudClock, observer: observer, acceptsFiles: true,
+                                              firstFrameAfter: transport == nil ? Self.sshLoginWait : nil)
         remoteClients[id] = client
         renewOpenerConnection(id)
         // a row back from Undo keeps the flag its old stream set; a new stream follows nothing before its snapshot
@@ -40,6 +41,24 @@ extension ControlServer {
         ZmxLeadBook.shared.onChange = { [weak self] in self?.paneLeadsChanged() }
         client.start()
         startRemoteTick()
+    }
+
+    /// sshLoginWait bounds a direct stream's wait for its hello, which includes a login that may wait on the user at an
+    /// agent prompt; a pooled stream's login is the pool's, with its own limit.
+    static let sshLoginWait: TimeInterval = 120
+
+    func reconnectSession(_ target: String?, window: String?) -> ControlResponse {
+        resolver.resolveSession(target, window: window) { store, id in
+            if let pool = catalogPool(forSession: id), pool.paused {
+                let window = library.windowID(for: store)?.uuidString ?? ""
+                return ControlResponse(ok: false, error: "the window's logins to \(pool.host) are paused after the SSH agent refused one: "
+                                                         + "run window remote reconnect \(window)")
+            }
+            guard reconnectStream(id) else {
+                return ControlResponse(ok: false, error: "session has no stream to its origin to reconnect")
+            }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
     }
 
     /// sendToOrigin hands a `status.clear` or `status.seen` to an origin that agreed the kind, from the presenter or
@@ -118,7 +137,10 @@ extension ControlServer {
     private func observerEffects(for id: UUID) -> RemotePresentationEffects {
         RemotePresentationEffects(
             status: { _ in }, snapshotStatus: { _ in }, hud: { _ in }, notify: { _ in },
-            connection: { [weak self] connection in self?.companionStreamChanged(connection, forSession: id) },
+            connection: { [weak self] connection in
+                self?.companionStreamChanged(connection, forSession: id)
+                self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
+            },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
             inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in self?.forgetCompanionFollow(id) },
@@ -148,6 +170,7 @@ extension ControlServer {
                 }
                 self?.companionStreamChanged(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteConnection(connection, forSession: id)
+                self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
             },
             context: { [weak self] context in
                 self?.library.store(forSession: id)?.applyRemoteContext(context, forSession: id)

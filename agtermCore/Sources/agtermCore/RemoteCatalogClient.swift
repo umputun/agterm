@@ -2,7 +2,8 @@ import Foundation
 
 /// RemoteCatalogClient connects one remote window to its server: it asks `version` first, so an origin that
 /// cannot serve a catalog is refused with a message rather than retried, then carries the catalog stream into
-/// the mirror, subscribing again on a gap and backing off after a lost link.
+/// the mirror, subscribing again on a gap and backing off after a lost link. While its pool holds new logins after an
+/// agent refusal it waits for `reconnect` rather than retry.
 @MainActor
 public final class RemoteCatalogClient {
     /// Runner runs one short ssh command and returns its exit status and output.
@@ -41,10 +42,19 @@ public final class RemoteCatalogClient {
         self.runner = runner
         self.sleep = sleep
         self.now = now
+        pool?.onPauseChange = { [weak mirror] in mirror?.pauseChanged() }
     }
 
     public func start() {
         guard !stopped, !probing, pending == nil, link == nil else { return }
+        pending = Task { @MainActor [weak self] in await self?.connect() }
+    }
+
+    /// reconnect connects now when the stream is down, rather than at the end of a backoff or a pause.
+    public func reconnect() {
+        guard !stopped, !probing, link == nil else { return }
+        pending?.cancel()
+        attempt = 0
         pending = Task { @MainActor [weak self] in await self?.connect() }
     }
 
@@ -138,6 +148,7 @@ public final class RemoteCatalogClient {
     private func lost(_ reason: String) {
         if case .refused = mirror.state { return }
         mirror.connectionLost(reason)
+        guard pool?.paused != true else { return }
         let delay = Self.retryDelays[min(attempt, Self.retryDelays.count - 1)]
         attempt += 1
         pending = Task { @MainActor [weak self] in
@@ -147,9 +158,29 @@ public final class RemoteCatalogClient {
         }
     }
 
+    /// resubscribe reopens the stream on its master; with the master gone the stream's own ssh would log in itself,
+    /// so a pooled one waits for the pool, showing Connecting meanwhile, and fails like a lost link without it.
     private func resubscribe() {
         drop()
-        open()
+        guard let pool else {
+            open()
+            return
+        }
+        mirror.subscribing()
+        pending = Task { @MainActor [weak self] in
+            guard let self else { return }
+            pending = nil
+            guard !stopped, !probing else { return }
+            probing = true
+            let ready = await pool.ready(pool.lease("catalog"))
+            probing = false
+            guard !stopped else { return }
+            guard ready else {
+                lost("\(host) did not answer")
+                return
+            }
+            open()
+        }
     }
 
     private func drop() {

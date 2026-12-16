@@ -72,4 +72,13 @@ extension Window.Remote {
 
         func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .windowRemoteDismiss, target: id) }
     }
+
+    struct Reconnect: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Let a remote window start new logins again after the SSH agent refused one, and connect what waits.")
+        @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
+        @OptionGroup var options: BasicOptions
+
+        func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .windowRemoteReconnect, target: id) }
+    }
 }

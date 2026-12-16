@@ -1801,6 +1801,10 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   expires there, `surface cursor` reads the daemon's screen, and `zmx list` and `zmx screen` cover its daemons.
 - `window remote dismiss [ID]`: drop the marks for actions whose outcome was lost; it neither undoes nor
   resends them. The window settles a mark through `catalog op` by itself when the server still knows it.
+- `window remote reconnect [ID]`: after the SSH agent refused the window's login, the window opens no new
+  connections to the host (`remote.paused` reads `true`, connections already up keep working); this lets it log in
+  again and connects what waits (the Retry button in its connection strip). `session reconnect` on its sessions
+  is refused while paused.
 - `session detach [--target T ...]` / `workspace detach [--target T]`: hide a remote window's rows on this
   Mac, leaving them running on the server; a parent takes its companions. `session close` ends them instead.
 - `session reattach --target ID` / `workspace reattach --target ID`: show a detached row again; ID as
@@ -2819,7 +2823,12 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   about the panes' ssh connections. An origin too old for it reads `unsupported` and the attach still works.
 - When the stream drops, the mirrored status, context, info line and HUD are cleared here and come back on reconnect. Retries
   run after 1, 2, 4, 8, 16 then 30 seconds, slow to every 5 minutes after eight failures in a row, and
-  never stop; a wake or a network change retries at once and starts that schedule over.
+  keep going until it is back, except after an agent refusal (next item); a wake or a network change retries at once and starts that schedule over.
+- A stream whose ssh login the SSH agent refused stops retrying, so a
+  confirming agent is not asked again every few minutes; `presentation.paused` reads `true` and a wake does
+  not retry it. `agtermctl session reconnect --target ID` (Retry Connection in the session's menu) or a reattach
+  starts it again; the command also starts any other stream that is down, leaves one connecting or up alone, and
+  refuses a session with no stream.
 - A notification raised while the stream is down is never shown here; status, context, info line and HUD are restored.
 - A terminal notification (OSC 9/777) is not mirrored: it already arrives in the pane's bytes and is
   raised here once. A mirrored `notify` records a `notify` event on each app.

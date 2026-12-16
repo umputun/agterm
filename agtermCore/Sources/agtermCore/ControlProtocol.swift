@@ -120,6 +120,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case windowRemoteOpen = "window.remote.open"
     /// windowRemoteDismiss drops a remote window's marks for actions whose outcome it could not learn.
     case windowRemoteDismiss = "window.remote.dismiss"
+    /// windowRemoteReconnect lets a remote window start new logins again after the SSH agent refused one, and
+    /// connects what waits for one now.
+    case windowRemoteReconnect = "window.remote.reconnect"
     /// sessionDetach hides a remote window's sessions on this Mac and leaves them running on its server; a parent
     /// takes its companions with it. sessionReattach shows a detached one again.
     case sessionDetach = "session.detach"
@@ -127,6 +130,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// workspaceDetach and workspaceReattach do the same for a remote window's workspace and everything in it.
     case workspaceDetach = "workspace.detach"
     case workspaceReattach = "workspace.reattach"
+    /// sessionReconnect launches a row's stream to its origin now, the way out of the pause a login refused by the
+    /// SSH agent leaves.
+    case sessionReconnect = "session.reconnect"
     case keymapReload = "keymap.reload"
     case keymapList = "keymap.list"
     case keymapRun = "keymap.run"

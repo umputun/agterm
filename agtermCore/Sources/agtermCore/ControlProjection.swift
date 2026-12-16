@@ -688,11 +688,14 @@ public struct ControlPresentationNode: Codable, Sendable, Equatable {
     public let state: String
     public let mode: String
     public let error: String?
+    /// paused is true while the stream waits for `session.reconnect` after the agent refused its login.
+    public let paused: Bool?
 
-    public init(state: String, mode: String, error: String? = nil) {
+    public init(state: String, mode: String, error: String? = nil, paused: Bool? = nil) {
         self.state = state
         self.mode = mode
         self.error = error
+        self.paused = paused
     }
 }
 

@@ -130,6 +130,10 @@ public final class RemoteReconnectBook {
         for pane in entries.keys { retryNow(pane: pane, now: now) }
     }
 
+    public func retryNow(sessions: Set<UUID>, now: Date) {
+        for (pane, entry) in entries where sessions.contains(entry.session) { retryNow(pane: pane, now: now) }
+    }
+
     public func cancel(pane: UUID) {
         entries[pane] = nil
         resumed[pane] = nil

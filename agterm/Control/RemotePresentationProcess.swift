@@ -25,7 +25,12 @@ private final class ProcessLink: RemotePresentationLink {
     private let wake = Pipe()
     private var closed = false
     private var exitReason: String?
+    private var exitStatus: Int32?
     private var outputEnded = false
+    private var errorsEnded = false
+    /// diagnostics holds the stderr lines that can mark an agent refusal, filled by the reader and read at the
+    /// close, which may come before the reader ends: a ProxyCommand helper can keep stderr open past ssh's exit.
+    private let diagnostics = OSAllocatedUnfairLock(initialState: [String]())
     private var readersEnded = false
     private let onClose: @MainActor (String) -> Void
 
@@ -46,8 +51,9 @@ private final class ProcessLink: RemotePresentationLink {
         _ = fcntl(writeEnd, F_SETNOSIGPIPE, 1)
 
         process.terminationHandler = { [weak self] finished in
+            let status = finished.terminationReason == .exit ? finished.terminationStatus : -1
             let reason = "exit \(finished.terminationStatus)"
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.exited(reason) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.exited(reason, status: status) } }
         }
         do {
             try process.run()
@@ -68,9 +74,18 @@ private final class ProcessLink: RemotePresentationLink {
         }, ended: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.outputDidEnd() } }
         })
-        Self.readLines(from: errors.fileHandleForReading, wake: wake, deliver: { line in
-            processLogger.notice("presentation bridge: \(String(decoding: line, as: UTF8.self), privacy: .public)")
-        }, ended: {})
+        let diagnostics = diagnostics
+        Self.readLines(from: errors.fileHandleForReading, wake: wake, drains: true, deliver: { line in
+            let text = String(decoding: line, as: UTF8.self)
+            processLogger.notice("presentation bridge: \(text, privacy: .public)")
+            guard RemotePresentationConnection.refusalMarkers.contains(where: { text.contains($0) }) else { return }
+            diagnostics.withLock { lines in
+                lines.append(text)
+                if lines.count > 8 { lines.removeFirst() }
+            }
+        }, ended: { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.errorsDidEnd() } }
+        })
     }
 
     func send(_ line: Data) {
@@ -89,21 +104,36 @@ private final class ProcessLink: RemotePresentationLink {
         process.terminate()
     }
 
-    /// The close waits for stdout's end, queued behind the last line, so the frames a child wrote just
-    /// before exiting are delivered first. A descendant can hold the pipe open past the exit, hence the
-    /// deadline.
-    private func exited(_ reason: String) {
+    // the close waits for both outputs' ends, so the child's last frames are delivered and its last stderr
+    // lines can name the cause; a descendant can hold a pipe open past the exit, hence the deadline
+    private func exited(_ reason: String, status: Int32) {
         exitReason = reason
-        if outputEnded { finish(reason); return }
+        exitStatus = status
+        if outputEnded, errorsEnded { finishExit(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            MainActor.assumeIsolated { self?.finish(reason) }
+            MainActor.assumeIsolated { self?.finishExit() }
         }
     }
 
     private func outputDidEnd() {
         outputEnded = true
-        if let exitReason { finish(exitReason); return }
+        if exitReason != nil {
+            if errorsEnded { finishExit() }
+            return
+        }
         stop() // nothing more can be read, so the child is of no use
+    }
+
+    private func errorsDidEnd() {
+        errorsEnded = true
+        if exitReason != nil, outputEnded { finishExit() }
+    }
+
+    private func finishExit() {
+        guard let exitReason, let exitStatus else { return }
+        let lines = diagnostics.withLock { $0 }
+        let refused = RemotePresentationConnection.refusedByAgent(exitStatus: exitStatus, stderr: lines)
+        finish(refused ? RemotePresentationConnection.agentRefusedReason : exitReason)
     }
 
     /// A descendant of the child can hold its pipes open for good, so the readers never wait on their end.
@@ -121,10 +151,11 @@ private final class ProcessLink: RemotePresentationLink {
         onClose(reason)
     }
 
+    // `drains`: stdout's end can wake stderr before it reads the last login diagnostic, which may lack a newline
     /// Reads `handle` on a thread of its own, one line at a time, until its end or a byte on `wake`, then
     /// closes it and calls `ended`. A line over the frame limit ends the read undelivered, which the child
     /// sees as a closed pipe.
-    private nonisolated static func readLines(from handle: FileHandle, wake: Pipe,
+    private nonisolated static func readLines(from handle: FileHandle, wake: Pipe, drains: Bool = false,
                                               deliver: @escaping @Sendable (Data) -> Void,
                                               ended: @escaping @Sendable () -> Void) {
         let readPipe: @Sendable () -> Void = {
@@ -133,13 +164,25 @@ private final class ProcessLink: RemotePresentationLink {
                           pollfd(fd: wake.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)]
             var buffer = Data()
             var chunk = [UInt8](repeating: 0, count: 16 * 1024)
+            // bytes left to drain once woken: only what the pipe held at the wake (a pipe's st_size), so a
+            // descendant still writing cannot keep the reader going and no read can block
+            var remaining: Int?
             reading: while true {
-                let ready = poll(&polled, 2, -1)
-                if ready < 0, errno == EINTR { continue }
-                guard ready > 0, polled[1].revents == 0 else { break }
-                let count = read(fd, &chunk, chunk.count)
+                if remaining == nil {
+                    let ready = poll(&polled, 2, -1)
+                    if ready < 0, errno == EINTR { continue }
+                    guard ready > 0 else { break }
+                    if polled[1].revents != 0 {
+                        var held = stat()
+                        guard drains, fstat(fd, &held) == 0 else { break }
+                        remaining = Int(held.st_size)
+                    }
+                }
+                if remaining == 0 { break }
+                let count = read(fd, &chunk, min(chunk.count, remaining ?? chunk.count))
                 if count < 0, errno == EINTR { continue }
                 guard count > 0 else { break }
+                remaining = remaining.map { $0 - count }
                 buffer.append(contentsOf: chunk[0..<count])
                 while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
                     guard newline - buffer.startIndex <= PresentationCodec.maxFrameBytes else { break reading }
@@ -148,6 +191,7 @@ private final class ProcessLink: RemotePresentationLink {
                 }
                 guard buffer.count <= PresentationCodec.maxFrameBytes else { break }
             }
+            if drains, !buffer.isEmpty, buffer.count <= PresentationCodec.maxFrameBytes { deliver(buffer) }
             try? handle.close()
             ended()
         }

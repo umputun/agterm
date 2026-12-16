@@ -838,8 +838,8 @@ final class ControlServer {
                 .sessionBackground, .sessionText, .quick, .quickType, .quickText,
                 .windowNew, .windowList, .windowSelect, .windowGo,
                 .windowClose, .windowRename, .windowDelete, .windowResize, .windowMove, .windowZoom,
-                .windowFullscreen, .windowMinimize, .windowRemoteOpen, .windowRemoteDismiss,
-                .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach,
+                .windowFullscreen, .windowMinimize, .windowRemoteOpen, .windowRemoteDismiss, .windowRemoteReconnect,
+                .sessionDetach, .sessionReattach, .sessionReconnect, .workspaceDetach, .workspaceReattach,
                 .restoreClear, .restoreCapture, .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree,
                 .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
                 .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence:

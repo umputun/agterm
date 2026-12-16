@@ -7,7 +7,7 @@ struct ServerCommandPolicyTests {
         "Mac view state of a server window": [
             .sessionBackground, .sessionCollapse, .sessionExpand, .workspaceFocus, .workspaceFilter,
             .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .workspaceCollapse, .workspaceExpand,
-            .windowRemoteDismiss,
+            .windowRemoteDismiss, .windowRemoteReconnect,
         ],
         "Mac selection and clipboard": [.sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionOverlayCopy, .sessionOverlayText],
         "needs the daemon to report bracketed paste mode": [.sessionPasteText],
@@ -17,6 +17,7 @@ struct ServerCommandPolicyTests {
         "the Mac app's own updater": [.updateCheck],
         "closes a local Mac session group": [.sessionCloseChecked],
         "makes a Mac viewer": [.zmxAttach, .zmxAttachGroup, .sessionRemoteNew],
+        "a viewer's stream to its origin": [.sessionReconnect],
         "UI-test seam": [.debugAppearance],
         "no remotes.conf on a server": [.remoteList],
         "deferred to docs/backlog/server-user-event-hooks.md": [.hooksList, .hooksReload],

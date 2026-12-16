@@ -427,7 +427,11 @@ struct WindowContentView: View {
     @ViewBuilder private var remoteConnectionLayer: some View {
         if let state = store.catalogState, let host = library.windows.first(where: { $0.id == windowID })?.source?.host {
             VStack(spacing: 6) {
-                if let notice = state.windowNotice(host: host) {
+                if store.catalogPaused, !state.isRefused {
+                    RemoteConnectionStrip(notice: RemoteCatalogMirror.pausedNotice(host: host), symbol: "exclamationmark.icloud",
+                                          action: ("Retry", { actions.retryRemoteWindow(windowID) }),
+                                          chromeText: chromeText, terminalColor: terminalColor)
+                } else if let notice = state.windowNotice(host: host) {
                     RemoteConnectionStrip(notice: notice, symbol: state.isRefused ? "exclamationmark.icloud" : "icloud.slash",
                                           chromeText: chromeText, terminalColor: terminalColor)
                 }

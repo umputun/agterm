@@ -11,9 +11,10 @@ final class SshConnectionPoolTests {
     private var holdStarts = false
     private var holdChecks = false
     private var gateOpen = false
+    private var startLog: String?
 
-    private func pool(key: String = "window-1") -> SshConnectionPool {
-        SshConnectionPool(host: "box", root: "/tmp/agterm-ssh-501", key: key) { [weak self] argv in
+    private func pool(key: String = "window-1", root: String = "/tmp/agterm-ssh-501") -> SshConnectionPool {
+        SshConnectionPool(host: "box", root: root, key: key) { [weak self] argv in
             guard let self else { return 255 }
             ran.append(argv)
             let path = argv.joined(separator: " ").components(separatedBy: "ControlPath=").last?
@@ -23,6 +24,7 @@ final class SshConnectionPoolTests {
                 return alive.contains(path) ? 0 : 255
             }
             if holdStarts, !gateOpen { await withCheckedContinuation { gate = $0 } }
+            if let startLog { try? Self.append(startLog, to: path + ".log") }
             if startStatus == 0 { alive.insert(path) }
             return startStatus
         }
@@ -38,6 +40,14 @@ final class SshConnectionPoolTests {
     private func held() async -> Bool {
         for _ in 0..<1000 where gate == nil { await Task.yield() }
         return gate != nil
+    }
+
+    private static func append(_ text: String, to path: String) throws {
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        let handle = try #require(FileHandle(forWritingAtPath: path))
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((text + "\n").utf8))
     }
 
     private func openGate() {
@@ -90,6 +100,44 @@ final class SshConnectionPoolTests {
 
         #expect(starts == 1)
         #expect(ran.last == SshConnectionPool.exitCommand(host: "box", path: path))
+    }
+
+    @Test func anAgentRefusalHoldsEveryStartUntilResumeAndNothingElseDoes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString.prefix(8))").path
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let pool = pool(root: root)
+        let refusal = "sign_and_send_pubkey: signing failed for ECDSA \"key\" from agent: agent refused operation\n"
+            + "user@box: Permission denied (publickey)."
+        let live = pool.lease("catalog")
+        #expect(await pool.ready(live))
+        startStatus = 255
+        var user = 0
+        while pool.load.count < 2 {
+            pool.lease("pane:\(user)")
+            user += 1
+        }
+        let path = pool.leaseOnce().path
+        await settle()
+        try Self.append(refusal, to: path + ".log")
+        startLog = "ssh: connect to host box port 22: Operation timed out"
+
+        #expect(await !pool.ready(path))
+        #expect(!pool.paused)
+        startLog = refusal
+        #expect(await !pool.ready(path))
+        #expect(pool.paused)
+        let refused = starts
+        pool.lease("pane:new")
+        #expect(await !pool.ready(pool.leaseOnce().path))
+        #expect(await pool.ready(live))
+        await settle()
+        #expect(starts == refused)
+
+        pool.resume()
+        startStatus = 0
+        #expect(await pool.ready(path))
+        #expect(starts == refused + 1)
     }
 
     @Test func theConnectionStartsDetachedFromTheRunnersPipes() {

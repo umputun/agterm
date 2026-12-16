@@ -165,7 +165,7 @@ extension WorkspaceSidebar.Coordinator {
     }
 
     /// presentationNotice is the line a remote row shows while it has ended or its stream is not up.
-    func presentationNotice(for session: Session) -> String? { session.remoteRowNotice }
+    func presentationNotice(for session: Session) -> String? { store.remoteRowNotice(for: session) }
 
     /// Shows the unseen-notification `count` capsule on the row (hidden, zero-width when 0, so the
     /// name reclaims the space). The `notify-badge` accessibility hook lives on `BadgeView`.

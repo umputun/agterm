@@ -355,7 +355,9 @@
               origin too old to stream, or a page row from another Mac, which reads
               <code>followsCompanions</code> instead) or <code>failed</code> with the reason in <code>error</code>, and
               <code>mode</code> is <code>presenter</code> when this row's stream holds the presenter role or
-              <code>mirror</code> when it does not; it reports the stream, not the panes' ssh connections),
+              <code>mirror</code> when it does not; <code>paused</code> is <code>true</code> while the stream waits for
+              <code>session reconnect</code> after the SSH agent refused its login, omitted otherwise; it reports the
+              stream, not the panes' ssh connections),
               <code>presenters</code> (on an origin session: <code>viewers</code>, how many streams show it, one per
               attached row and not per Mac, a page root attached from another Mac included, <code>mirrors</code>, those
               without the presenter role, and <code>presenter</code>, true when one holds it; omitted when none does; an
@@ -1444,6 +1446,24 @@
               A pane that already leads answers ok. One whose terminal reports no lead answers
               <code>pane has no lead to take</code>, and a scratch outside Live sessions
               <code>the scratch terminal has no lead</code>. Read each pane's <code>lead</code> from <code>tree</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl session reconnect [--target T] [--window W]</div>
+            <div class="wire">session.reconnect</div>
+            <p>
+              Start a session's stream to the Mac or agterm-server it was attached from now, without waiting for the
+              next retry. It is the only way, besides reattaching, to restart a stream that stopped retrying after the
+              SSH agent refused its login. A stream that is connecting or up answers ok and is left alone. In a remote
+              window that stopped opening connections after a refusal it is refused and names
+              <code>window remote reconnect</code>.
+            </p>
+            <p class="note">
+              A session with no stream, a local one or one whose origin predates the stream, answers
+              <code>session has no stream to its origin to reconnect</code>. Read the stream from <code>tree</code>'s
+              <code>presentation.state</code>; <code>presentation.paused</code> is <code>true</code> while it waits for
+              this command.
             </p>
           </div>
 
@@ -4264,7 +4284,8 @@
               the last two; omitted for a closed window), <code>detachedSessions</code> and
               <code>detachedWorkspaces</code> (ids hidden here and still running on the server),
               <code>origin</code> (<code>mac</code> for a Mac's window) with <code>originWindow</code> (the Mac's window
-              id), both omitted for agterm-server, and <code>operations</code>, each
+              id), both omitted for agterm-server, <code>paused</code> (<code>true</code> while the window opens no new
+              connections after the SSH agent refused a login, omitted otherwise), and <code>operations</code>, each
               <code>{id, action, session?, workspace?, state}</code> for an action still on its way or whose outcome was
               lost. Each list is omitted when empty. Its session rows add <code>ended</code> (the server lost the
               primary and split panes; a scratch may still run), <code>pending</code> (<code>pending</code> or
@@ -4279,6 +4300,15 @@
             <p>
               Drop a remote window's marks for actions whose outcome it could not learn. It neither undoes nor resends
               them. ID defaults to <code>active</code>.
+            </p>
+          </div>
+          <div class="cmd">
+            <div class="sig">agtermctl window remote reconnect [ID]</div>
+            <div class="wire">window.remote.reconnect</div>
+            <p>
+              Let a remote window open new connections again after the SSH agent refused a login, and connect at once
+              the sidebar and the session streams that wait for one. It is the Retry button in the window's connection
+              strip. ID defaults to <code>active</code>; a window that is not remote is refused.
             </p>
           </div>
           <div class="cmd">
