@@ -135,8 +135,10 @@ def escape(text: str) -> str:
 
 def colorize(line: str) -> str:
     head, _, tail = line.partition(" ")
-    parts = [f"**{escape(head)}**"]
-    colors = {"✓": "green", "●": "yellow", "↑": "blue", "↓": "purple"}
+    icons = os.environ.get("AGTERM_GIT_INFO_ICONS") == "1"
+    icon = ("📍" if "detached" in tail else "🌱" if "local only" in tail else "🌿") if icons else ""
+    parts = [f"{icon + ' ' if icon else ''}**{escape(head)}**"]
+    colors = {"✓": "green", "●": "orange" if icons else "yellow", "↑": "blue", "↓": "purple"}
     for token in re.split(r"(✓ clean|● \d+|↑\d+|↓\d+|local only|detached)", tail):
         if not token:
             continue

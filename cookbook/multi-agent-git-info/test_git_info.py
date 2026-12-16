@@ -231,6 +231,15 @@ class GitInfoTest(unittest.TestCase):
             with mock.patch.object(GI, "run", side_effect=["99 sh", "98 copilot", "97 sh", "90 copilot", "1 agterm"]):
                 self.assertIsNone(GI.owner())
 
+    def test_opt_in_icons_keep_default_rendering(self) -> None:
+        with mock.patch.dict(os.environ, {"AGTERM_GIT_INFO_ICONS": "1"}):
+            self.assertEqual(GI.colorize("main ● 2 local only"),
+                             '🌱 **main** ^[● 2](color: "orange") ^[local only](dim: true)')
+            self.assertTrue(GI.colorize("abc detached ✓ clean").startswith("📍 **abc**"))
+            self.assertTrue(GI.colorize("main ✓ clean").startswith("🌿 **main**"))
+        self.assertEqual(GI.colorize("main ● 2 local only"),
+                         '**main** ^[● 2](color: "yellow") ^[local only](dim: true)')
+
     def test_combined_panes_deduplicate_and_exit_preserves_peer(self) -> None:
         self.exercise_panes(different=False)
 
