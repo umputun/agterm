@@ -163,7 +163,11 @@ final class PaneSession {
     /// only a live pane does it, and a page built later takes the look at creation.
     private func retheme() {
         guard phase == .live else { return }
-        for page in pages.pages { page.view?.applyTheme(screen.pageTheme(background: page.backgroundColor)) }
+        for page in pages.pages {
+            let theme = screen.pageTheme(background: page.backgroundColor)
+            page.view?.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
+            page.view?.applyTheme(theme)
+        }
     }
 
     /// asking is the pane the session's status came from, for the split switch's mark.
@@ -406,9 +410,12 @@ final class PaneSession {
             interactive: { [weak self] in self?.pageInput ?? false },
             covered: { [weak self] in self?.syncInput() },
             build: { [screen] overlay, sink, background, replica in
-                HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: background, theme: screen.pageTheme(background: background),
-                                browser: PhoneBrowser(), sharing: PhoneSharing(),
-                                storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica)
+                let theme = screen.pageTheme(background: background)
+                let view = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: background, theme: theme,
+                                           browser: PhoneBrowser(), sharing: PhoneSharing(),
+                                           storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica)
+                view.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
+                return view
             })
     }
 
