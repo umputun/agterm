@@ -31,8 +31,16 @@ final class TerminalCanvas: UIView {
         }
     }
     var cell: CGSize { face.cell }
+    /// blinks is whether a blinking cursor may blink now; the host sets it while input is open.
+    var blinks = false {
+        didSet { if blinks != oldValue { syncBlink() } }
+    }
     private var rows: [Row] = []
     private var face: Face
+    // the cursor has a layer of its own so a blink toggles it without redrawing the rows
+    private let cursorLayer = CAShapeLayer()
+    private var cursorBlinks = false
+    private var blinkTimer: Timer?
 
     /// Run is text drawn from column `x`, scaled down when a glyph is wider than its cells.
     private struct Run {
@@ -56,6 +64,7 @@ final class TerminalCanvas: UIView {
         super.init(frame: .zero)
         isOpaque = true
         contentMode = .redraw
+        layer.addSublayer(cursorLayer)
     }
 
     /// Face is the three fonts of one size and the cell they share.
@@ -95,21 +104,62 @@ final class TerminalCanvas: UIView {
             draw(row, at: CGFloat(y) * cell.height, in: context)
         }
         drawSelection(frame, in: context)
-        if let cursor = frame.cursor {
-            let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y) * cell.height, width: cell.width, height: cell.height)
-            let line = max(1, (cell.height / 10).rounded())
-            switch cursor.shape {
-            case .block:
-                context.setStrokeColor(Self.color(frame.foreground))
-                context.stroke(box.insetBy(dx: 0.5, dy: 0.5))
-            case .bar:
-                context.setFillColor(Self.color(frame.foreground))
-                context.fill(CGRect(x: box.minX, y: box.minY, width: line, height: box.height))
-            case .underline:
-                context.setFillColor(Self.color(frame.foreground))
-                context.fill(CGRect(x: box.minX, y: box.maxY - line, width: box.width, height: line))
-            }
+        drawCursor(frame)
+    }
+
+    private func drawCursor(_ frame: VTFrame) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        cursorBlinks = frame.cursor?.blinking ?? false
+        syncBlink()
+        guard let cursor = frame.cursor else {
+            cursorLayer.path = nil
+            return
         }
+        let color = Self.color(cursor.color ?? frame.foreground)
+        let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y) * cell.height - shift, width: cell.width, height: cell.height)
+        let line = max(1, (cell.height / 10).rounded())
+        cursorLayer.lineWidth = 1
+        switch cursor.shape {
+        case .block:
+            cursorLayer.path = CGPath(rect: box.insetBy(dx: 0.5, dy: 0.5), transform: nil)
+            cursorLayer.strokeColor = color
+            cursorLayer.fillColor = nil
+        case .bar:
+            cursorLayer.path = CGPath(rect: CGRect(x: box.minX, y: box.minY, width: line, height: box.height), transform: nil)
+            cursorLayer.strokeColor = nil
+            cursorLayer.fillColor = color
+        case .underline:
+            cursorLayer.path = CGPath(rect: CGRect(x: box.minX, y: box.maxY - line, width: box.width, height: line), transform: nil)
+            cursorLayer.strokeColor = nil
+            cursorLayer.fillColor = color
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        syncBlink()
+    }
+
+    // 0.6 s is Ghostty's blink interval
+    private func syncBlink() {
+        let run = cursorBlinks && blinks && window != nil
+        guard run != (blinkTimer != nil) else { return }
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        setCursorHidden(false)
+        guard run else { return }
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setCursorHidden(!(self?.cursorLayer.isHidden ?? true)) }
+        }
+    }
+
+    private func setCursorHidden(_ hidden: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cursorLayer.isHidden = hidden
+        CATransaction.commit()
     }
 
     /// prepare brings the row cache up to `frame`, rebuilding only rows whose cells or default colors changed.

@@ -328,6 +328,42 @@ struct PaneSessionTests {
         #expect(harness.pane.inputOpen)
     }
 
+    @Test func theHostsLookOutlivesAReattachAndNeverUndoesWhatTheProgramSet() async {
+        let harness = Harness()
+        await harness.live()
+        let look = PresentationAppearance(foreground: "#073642", background: "#fdf6e3", cursor: "red", palette: [], cursorStyle: "bar",
+                                          cursorBlink: nil)
+        harness.next(.appearance(look))
+
+        harness.attach.end(.lost("reset"))
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        await settle()
+        harness.attach.role("leader", 2)
+        harness.attach.print("$ ")
+
+        var frame = harness.pane.screen.terminal.frame()
+        #expect(frame.background == 0xfdf6e3)
+        #expect(frame.foreground == 0x073642)
+        #expect(frame.cursor?.shape == .bar)
+        #expect(frame.cursor?.color == 0xff0000)
+        #expect(frame.cursor?.blinking == true)
+
+        harness.attach.print("\u{1b}[?12l")
+        var lighter = look
+        lighter.background = "#eee8d5"
+        harness.next(.appearance(lighter))
+        frame = harness.pane.screen.terminal.frame()
+        #expect(frame.background == 0xeee8d5)
+        #expect(frame.cursor?.blinking == false)
+
+        harness.attach.print("\u{1b}]11;#000000\u{7}\u{1b}[1 q")
+        frame = harness.pane.screen.terminal.frame()
+        #expect(frame.background == 0)
+        #expect(frame.cursor?.shape == .block)
+        #expect(frame.cursor?.blinking == true)
+    }
+
     @Test func aTakenBackPaneWhoseAttachDropsReattachesWithoutAClaim() async {
         let harness = Harness()
         await harness.live()

@@ -105,8 +105,8 @@
   unchanged). `TerminalScreen` holds the value and `VTerminal` applies it with `ghostty_terminal_set` after `reset` and
   on arrival. Blink is the host value set as libghostty-vt's default blink (nil sets it on), and the canvas blinks
   exactly when the render state reports `blinking`, so a program's DECSCUSR and DEC mode 12 keep deciding through the
-  parser. [Unverified] whether libghostty-vt can make an explicit host value ignore mode 12 as the Mac does; Task 3
-  checks, and if it cannot, the phone follows mode 12 there and `site/docs.html` says so. `TerminalCanvas` draws the cursor in the
+  parser. libghostty-vt has no way to make an explicit host value ignore mode 12 as the Mac does (mode 12 sets the
+  blinking mode directly), so the phone follows mode 12 there and `site/docs.html` says so. `TerminalCanvas` draws the cursor in the
   effective cursor color when set, otherwise the foreground, and blinks it with a timer toggling a cursor-only layer,
   running only while a blinking cursor is visible, input is open and the view is in a window.
 
@@ -168,20 +168,21 @@
 - Modify: `ios/App/Terminal/TerminalScreen.swift`
 - Modify: `ios/App/Terminal/VTerminal.swift`
 - Modify: `ios/App/Terminal/TerminalCanvas.swift`
+- Modify: `ios/App/Terminal/TerminalView.swift`
 - Modify: `ios/Tests/PaneSessionTests.swift`
 - Modify: `site/docs.html`
 - Delete: `docs/backlog/iphone-terminal-theme.md`, `docs/backlog/iphone-ignores-mac-cursor-setting.md`
 
-- [ ] route the client's `appearance` effect to `TerminalScreen`, which keeps the value across `reset` and redraws on
+- [x] route the client's `appearance` effect to `TerminalScreen`, which keeps the value across `reset` and redraws on
       arrival
-- [ ] apply it in `VTerminal` with the default color, cursor style and blink setters; nil leaves today's defaults;
+- [x] apply it in `VTerminal` with the default color, cursor style and blink setters; nil leaves today's defaults;
       check whether an explicit host blink can ignore DEC mode 12, and document the phone's behavior if it cannot
-- [ ] draw the cursor in the effective cursor color, and blink it on a cursor-only layer under the conditions in
+- [x] draw the cursor in the effective cursor color, and blink it on a cursor-only layer under the conditions in
       Technical Details
-- [ ] extend `PaneSessionTests`: an appearance received before a reattach is applied to the fresh terminal
-- [ ] say in the phone section of `site/docs.html` that the terminal takes the host Mac's colors and cursor and that an
+- [x] extend `PaneSessionTests`: an appearance received before a reattach is applied to the fresh terminal
+- [x] say in the phone section of `site/docs.html` that the terminal takes the host Mac's colors and cursor and that an
       agterm-server host leaves the phone's defaults; `git rm` both backlog items
-- [ ] run `scripts/test-ios.sh` - must pass before task 4
+- [x] run `scripts/test-ios.sh` - must pass before task 4
 
 ### Task 4: Scroll momentum
 

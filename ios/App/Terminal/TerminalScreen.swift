@@ -1,3 +1,4 @@
+import agtermCore
 import Foundation
 import Observation
 
@@ -17,6 +18,14 @@ final class TerminalScreen {
     @ObservationIgnored var replies: ((Data) -> Void)? {
         didSet { terminal.onReply = replies }
     }
+    /// appearance is the host's terminal look, kept across attaches and applied to every fresh terminal.
+    @ObservationIgnored var appearance: PresentationAppearance? {
+        didSet {
+            guard appearance != oldValue else { return }
+            terminal.apply(appearance)
+            redraw()
+        }
+    }
     /// titles gets every title the stream sets, in parse order.
     @ObservationIgnored var titles: ((String) -> Void)? {
         didSet { terminal.onTitle = titles }
@@ -33,6 +42,7 @@ final class TerminalScreen {
     /// reset starts a fresh terminal at the attach's grid, keeping the callbacks.
     func reset(cols: Int, rows: Int) {
         terminal = VTerminal(cols: cols, rows: rows)
+        terminal.apply(appearance)
         terminal.onReply = replies
         terminal.onTitle = titles
         redraw()

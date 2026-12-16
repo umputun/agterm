@@ -1,3 +1,4 @@
+import agtermCore
 import Foundation
 import GhosttyVt
 
@@ -26,6 +27,9 @@ struct VTFrame: Equatable, Sendable {
         let x: Int
         let y: Int
         var shape: Shape = .block
+        /// color is the cursor color a program or the host set; nil draws it in the foreground.
+        var color: UInt32?
+        var blinking = false
     }
 
     var cols: Int
@@ -64,6 +68,8 @@ final class VTerminal {
     private var rowCells: GhosttyRenderStateRowCells?
     private var encoder: GhosttyKeyEncoder?
     private var mouse: GhosttyMouseEncoder?
+    // the cursor defaults `apply` last set, nil being libghostty-vt's built-in one
+    private var cursorDefaults: (style: GhosttyTerminalCursorStyle?, blink: Bool?) = (nil, nil)
     // the one cell size a program learns, from resize and size reports; wheel positions use it so a pixel report (1016) is the
     // touched cell
     private static let cellPixels = (width: 8, height: 16)
@@ -275,6 +281,57 @@ final class VTerminal {
         return Data(output[0..<size].map { UInt8(bitPattern: $0) })
     }
 
+    /// apply makes the host's look this terminal's defaults, so a program's own colors and DECSCUSR still win; nil, a
+    /// field missing or a value that does not parse keeps libghostty-vt's built-in default for it. An unset blink is
+    /// set on, because the Mac's Ghostty blinks by default and libghostty-vt does not.
+    func apply(_ look: PresentationAppearance?) {
+        func set(_ option: GhosttyTerminalOption, _ value: String?) {
+            guard var color = value.flatMap(Self.parse) else {
+                ghostty_terminal_set(terminal, option, nil)
+                return
+            }
+            ghostty_terminal_set(terminal, option, &color)
+        }
+        set(GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, look?.foreground)
+        set(GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, look?.background)
+        set(GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, look?.cursor)
+        if let colors = look?.palette, !colors.isEmpty {
+            var palette = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
+            ghostty_color_palette_default(&palette)
+            for (index, color) in colors.prefix(16).enumerated() {
+                if let parsed = Self.parse(color) { palette[index] = parsed }
+            }
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, &palette)
+        } else {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, nil)
+        }
+        // either setter re-selects the default cursor, which also undoes a program's DEC mode 12, so only a change sets them
+        let cursor = (style: look?.cursorStyle.flatMap { Self.cursorStyles[$0] }, blink: look.map { $0.cursorBlink ?? true })
+        guard cursor.style != cursorDefaults.style || cursor.blink != cursorDefaults.blink else { return }
+        cursorDefaults = cursor
+        if var style = cursor.style {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &style)
+        } else {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, nil)
+        }
+        if var blink = cursor.blink {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink)
+        } else {
+            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, nil)
+        }
+    }
+
+    private static let cursorStyles: [String: GhosttyTerminalCursorStyle] = [
+        "block": GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK, "bar": GHOSTTY_TERMINAL_CURSOR_STYLE_BAR,
+        "underline": GHOSTTY_TERMINAL_CURSOR_STYLE_UNDERLINE, "block_hollow": GHOSTTY_TERMINAL_CURSOR_STYLE_BLOCK_HOLLOW,
+    ]
+
+    private static func parse(_ value: String) -> GhosttyColorRgb? {
+        var color = GhosttyColorRgb()
+        let parsed = value.utf8CString.withUnsafeBufferPointer { ghostty_color_parse($0.baseAddress, $0.count - 1, &color) }
+        return parsed == GHOSTTY_SUCCESS ? color : nil
+    }
+
     /// defaultColors reads the terminal's current default colors and its first 16 palette slots.
     func defaultColors() -> (background: UInt32, foreground: UInt32, palette: [UInt32]) {
         ghostty_render_state_update(renderState, terminal)
@@ -312,7 +369,9 @@ final class VTerminal {
         let shown = cursor.visible && cursor.viewport_has_value
         return VTFrame(cols: cols, rows: rows, cells: cells, wraps: wraps, foreground: Self.pack(colors.foreground),
                        background: Self.pack(colors.background),
-                       cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style)) : nil)
+                       cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style),
+                                                      color: colors.cursor_has_value ? Self.pack(colors.cursor) : nil,
+                                                      blinking: cursor.blinking) : nil)
     }
 
     private static func shape(_ style: GhosttyRenderStateCursorVisualStyle) -> VTFrame.Cursor.Shape {

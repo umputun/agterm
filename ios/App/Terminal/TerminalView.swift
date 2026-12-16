@@ -13,13 +13,14 @@ struct TerminalView: View {
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     var body: some View {
-        TerminalHostView(screen: screen, keyboard: keyboard, showKeyboard: showKeyboard, zoomable: zoomable, grid: grid)
+        TerminalHostView(screen: screen, open: screen.open, keyboard: keyboard, showKeyboard: showKeyboard, zoomable: zoomable, grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
 
 private struct TerminalHostView: UIViewRepresentable {
     let screen: TerminalScreen
+    let open: Bool
     let keyboard: Bool
     let showKeyboard: () -> Void
     let zoomable: () -> Bool
@@ -35,6 +36,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.tapped = showKeyboard
         host.zoomable = zoomable
         host.canvas.terminal = screen.terminal
+        host.canvas.blinks = open
         DispatchQueue.main.async {
             if keyboard, !host.keys.isFirstResponder { host.keys.becomeFirstResponder() }
             if !keyboard, host.keys.isFirstResponder { host.keys.resignFirstResponder() }
