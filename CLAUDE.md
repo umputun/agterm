@@ -209,6 +209,10 @@ function, branch or parameter, or a coverage percentage.
   A chat peer's copy ends “`chat.py say` replies excepted.”, since that is its only way to answer.
 - Never kill or relaunch the live app (`/Applications/agterm.app` or `~/Applications/agterm.app`).
   Never run `pkill agterm` or `osascript … to quit` (both also reach dev instances).
+  Never use System Events to drive a Debug instance.
+  Even a process lookup by Unix PID can end up acting on the live app.
+  For UI scripting, use `AXUIElementCreateApplication` with the verified Debug PID and act only on
+  its controls.
   Deployment replaces files but the user decides when to restart.
 - Manual Debug UI work uses a separate `open -n` instance with isolated state and short socket. Address
   its CLI with `--socket` after the subcommand. Stop only its known PID with SIGTERM; clean quit triggers

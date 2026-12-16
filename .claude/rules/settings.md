@@ -123,6 +123,7 @@ paths:
   `help`. A button whose caption is the action gets none. A new control adds its label's help.
 - Every change that adds or moves a Settings control checks that its tab does not scroll: scroll the
   tab's last control and require it not to move, and look at the tab.
+  Check the tallest layout the tab can show, including conditional controls and hints.
   To capture it, have a throwaway XCUITest write `window.screenshot().pngRepresentation` to
   `NSTemporaryDirectory()` and read it from
   `~/Library/Containers/com.umputun.agtermUITests.xctrunner/Data/tmp`; xcresult attachment export
