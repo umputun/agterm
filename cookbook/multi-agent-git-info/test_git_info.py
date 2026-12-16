@@ -95,6 +95,29 @@ class GitInfoTest(unittest.TestCase):
                 self.assertEqual(len(matches), 1, event)
                 self.assertFalse(matches[0].get("async", False))
 
+    def test_copilot_hooks_use_shared_payload_and_ignore_subagents(self) -> None:
+        config = json.loads((ROOT / "copilot-hooks.json").read_text())
+        for name in ("SessionStart", "PostToolUse", "Stop", "SessionEnd"):
+            self.assertEqual(len(config["hooks"][name]), 1)
+            self.assertEqual(config["hooks"][name][0]["bash"],
+                             'python3 "$HOME/.local/bin/agterm-git-info.py"')
+            payload = {"hook_event_name": name, "session_id": "conversation", "cwd": str(self.repo)}
+            for child in (False, True):
+                with (
+                    self.subTest(name=name, child=child),
+                    mock.patch.object(GI.sys, "stdin", io.StringIO(json.dumps(
+                        {**payload, **({"agent_id": "child"} if child else {})}
+                    ))),
+                    mock.patch.object(GI, "owner", return_value=(101, "copilot")),
+                    mock.patch.object(GI, "refresh") as publish,
+                ):
+                    GI.main()
+                    if child:
+                        publish.assert_not_called()
+                    else:
+                        publish.assert_called_once_with(payload, 101, "copilot")
+        self.assertEqual(config["hooks"]["SessionEnd"][0]["timeoutSec"], 1)
+
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -194,12 +217,28 @@ class GitInfoTest(unittest.TestCase):
                 ],
             ):
                 self.assertIsNone(GI.owner())
+            with mock.patch.object(GI, "run", side_effect=["99 sh", "90 copilot", "1 agterm"]):
+                self.assertEqual(GI.owner(), (99, "copilot"))
+            with mock.patch.object(
+                GI, "run", side_effect=["99 sh", "98 copilot", "90 codex", "1 agterm"]
+            ):
+                self.assertIsNone(GI.owner())
+
+    def test_copilot_restart_supervisor_and_nested_shell(self) -> None:
+        with mock.patch.object(GI.os, "getppid", return_value=100):
+            with mock.patch.object(GI, "run", side_effect=["99 sh", "98 copilot", "90 copilot", "1 agterm"]):
+                self.assertEqual(GI.owner(), (99, "copilot"))
+            with mock.patch.object(GI, "run", side_effect=["99 sh", "98 copilot", "97 sh", "90 copilot", "1 agterm"]):
+                self.assertIsNone(GI.owner())
 
     def test_combined_panes_deduplicate_and_exit_preserves_peer(self) -> None:
         self.exercise_panes(different=False)
 
     def test_different_worktrees_stay_distinct(self) -> None:
         self.exercise_panes(different=True)
+
+    def test_copilot_exit_preserves_other_worktree(self) -> None:
+        self.exercise_panes(different=True, peer_agent="copilot")
 
     def test_hidden_split_without_pane_id_keeps_left_snapshot(self) -> None:
         node = {"surfaces": [{"paneID": "LEFT", "kind": "left"}, {"kind": "right"}]}
@@ -423,7 +462,7 @@ class GitInfoTest(unittest.TestCase):
             self.assertIn("L left:", lines[-1])
             self.assertIn("R right:", lines[-1])
 
-    def exercise_panes(self, *, different: bool) -> None:
+    def exercise_panes(self, *, different: bool, peer_agent: str = "claude") -> None:
         peer = self.repo / "subdir"
         if different:
             peer = self.root / "other"
@@ -441,7 +480,7 @@ class GitInfoTest(unittest.TestCase):
 
         def run(args: list[str]) -> str:
             if args[0] == "ps":
-                return "codex" if args[2] == "101" else "claude"
+                return "codex" if args[2] == "101" else peer_agent
             if args[0] == "agtermctl":
                 published.append(args)
                 return "ok"
@@ -456,7 +495,7 @@ class GitInfoTest(unittest.TestCase):
             GI.refresh(event, 101, "codex")
             os.environ["AGTERM_PANE_ID"] = "RIGHT"
             peer_event = {**event, "cwd": str(peer)}
-            GI.refresh(peer_event, 102, "claude")
+            GI.refresh(peer_event, 102, peer_agent)
             line = published[-1][3]
             main = '**main** ^[✓ clean](color: "green") ^[local only](dim: true)'
             other = '**peer** ^[✓ clean](color: "green") ^[local only](dim: true)'
@@ -472,7 +511,7 @@ class GitInfoTest(unittest.TestCase):
             GI.refresh(
                 {**peer_event, "hook_event_name": "SessionEnd", "session_id": "old"},
                 102,
-                "claude",
+                peer_agent,
             )
             self.assertEqual(published[-1][3], line)
             os.environ["AGTERM_PANE_ID"] = "LEFT"
@@ -480,7 +519,7 @@ class GitInfoTest(unittest.TestCase):
             expected = other if different else main
             self.assertEqual(published[-1][3], expected)
             os.environ["AGTERM_PANE_ID"] = "RIGHT"
-            GI.refresh({**peer_event, "hook_event_name": "SessionEnd"}, 102, "claude")
+            GI.refresh({**peer_event, "hook_event_name": "SessionEnd"}, 102, peer_agent)
             self.assertEqual(published[-1][3], "--clear")
             self.assertNotIn("--markdown", published[-1])
 
@@ -553,6 +592,7 @@ class GitInfoTest(unittest.TestCase):
         }
         for source, expected in (
             ("cli", True),
+            ("vscode", True),
             ("exec", False),
             ({"subagent": {"thread_spawn": {"parent_thread_id": "ROOT"}}}, False),
         ):

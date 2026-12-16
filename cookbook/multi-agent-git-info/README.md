@@ -1,6 +1,6 @@
 # Multi-agent Git info
 
-One sidebar Git snapshot for Claude Code, Codex, or both panes of an agterm split.
+One sidebar Git snapshot for Claude Code, Codex, or Copilot CLI, including agents in both panes of an agterm split.
 
 Author: [@megabyde](https://github.com/megabyde), based on
 [Umputun](https://github.com/umputun)'s [claude-git-info](../claude-git-info/) recipe.
@@ -29,7 +29,8 @@ An agent's normal exit removes only its contribution; the surviving pane keeps i
 - agterm 0.40.0 or later, which added `session info`.
 - Python 3.11 or later, using only the standard library.
 - Git 2.15 or later, for `--no-optional-locks`, and macOS `ps`.
-- Claude Code and/or Codex with SessionStart, PostToolUse, Stop, and SessionEnd command hooks.
+- Claude Code and/or Codex with SessionStart, PostToolUse, Stop, and SessionEnd command hooks,
+  or GitHub Copilot CLI with user hooks (Copilot CLI 1.0.117 or later).
   Live checks used Claude Code 2.1.318 and Codex 0.167.0 on macOS.
 
 ## Setup
@@ -44,8 +45,16 @@ install -m 755 git-info.py "$HOME/.local/bin/agterm-git-info.py"
 For Claude Code, merge the groups in `claude-hooks.json` into the matching arrays under `hooks`
 in `~/.claude/settings.json`.
 For Codex, append the groups in `codex-hooks.toml` to `~/.codex/config.toml`.
+For Copilot CLI, copy `copilot-hooks.json` to `${COPILOT_HOME:-$HOME/.copilot}/hooks/agterm-git-info.json`:
+
+```sh
+mkdir -p "${COPILOT_HOME:-$HOME/.copilot}/hooks"
+cp copilot-hooks.json "${COPILOT_HOME:-$HOME/.copilot}/hooks/agterm-git-info.json"
+```
+
+Copilot reads hooks at startup, so restart it after installation.
 Keep unrelated hooks and add each supplied group only once.
-Both supplied configurations run the same command:
+All three configurations run the same command:
 
 ```sh
 python3 "$HOME/.local/bin/agterm-git-info.py"
@@ -66,7 +75,7 @@ This recipe only needs its own script and the hook groups above.
 
 ## Usage
 
-Start either agent in a repository and work normally.
+Start an agent in a repository and work normally.
 In a split, either pane's next hook refreshes the combined snapshot.
 **Settings ▸ Interface ▸ Session info** controls whether agterm displays the line.
 Read its source and expiry policy back with:
@@ -94,11 +103,14 @@ The state and lock are keyed by socket path and session ID.
 Each refresh reads the current pane tokens, so swapping or promoting a pane does not change its owner.
 Git reads use `--no-optional-locks`; a rename counts as one changed file, including names with newlines.
 
-**Agent ownership.** An ancestry walk rejects a CLI nested under another Claude or Codex process.
+**Agent ownership.** An ancestry walk rejects a CLI nested under another Claude, Codex, or Copilot process.
 Claude's entrypoint and subagent ID exclude headless and in-process children.
 Codex also checks the first transcript record for a matching top-level CLI session;
 an in-process subagent can share its parent's PID, so ancestry alone is insufficient.
+It accepts conversations created in the Codex app and resumed in the CLI as well as CLI-created ones.
 The registered PID is checked directly, allowing an agent launched through a shell wrapper.
+Copilot events with an agent ID are ignored. Its PascalCase hooks provide the same fields as the shared writer expects. Consecutive Copilot processes are treated as a restarted CLI and its supervisor; a nested CLI started through a shell is rejected.
+Copilot's session start fires on the first prompt; its session end can also fire on `/clear`.
 
 **Hard kills.** Before every publication, `ps` checks each registered PID and command name.
 A missing process, a changed command, or a pane no longer in the session removes that entry
@@ -133,8 +145,14 @@ It does not edit repository files, fetch refs, type into a terminal, or stop an 
 - Process identity is a PID and command name.
   Reuse of a PID by another same-named agent cannot be distinguished from the recorded process.
 - Slow Git reads, unavailable process ancestry, or hook timeouts can skip a refresh.
-  Normal hooks have a five-second budget; SessionEnd has three seconds.
+  Normal hooks have a five-second budget; Claude and Codex SessionEnd have three seconds, and Copilot SessionEnd has one second.
 - Codex's transcript metadata is a CLI implementation detail.
   An unreadable or changed format makes the guard stay silent.
+- Copilot hooks require a session ID and working directory in their payload. A Copilot worker that shares
+  its parent's process and omits an agent ID cannot be distinguished from the top-level session.
+- A directly nested Copilot process can look like a `/restart` supervisor; shell-launched nested agents
+  are rejected.
+- Copilot gives all session-end hooks a shared 1.5-second budget, so exit cleanup can time out;
+  another pane's next refresh or the line's expiry eventually removes stale state.
 - Only local primary and split panes participate; scratch and attached remote sessions are skipped.
 - Another caller of `session info` still replaces this writer's entire line.

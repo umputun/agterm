@@ -25,13 +25,19 @@ def owner() -> tuple[int, str] | None:
     """Reject nested agents and an ancestry that cannot establish ownership."""
     pid = os.getppid()
     agents = []
+    previous = ""
     for _ in range(16):
         parent, command = run(["ps", "-p", str(pid), "-o", "ppid=,comm="]).strip().split(None, 1)
         name = Path(command).name
-        if name in {"claude", "codex"}:
+        # /restart leaves the old Copilot as the direct parent of the new one.
+        # A shell between agents instead indicates a nested invocation.
+        if name in {"claude", "codex", "copilot"} and not (
+            name == "copilot" and previous == "copilot"
+        ):
             agents.append((pid, name))
         if name in {"login", "agterm", "agterm-session-host"} or int(parent) <= 1:
             break
+        previous = name
         pid = int(parent)
     else:
         return None
@@ -54,7 +60,7 @@ def codex_root(event: dict[str, Any]) -> bool:
     payload = metadata.get("payload", {})
     return (
         metadata.get("type") == "session_meta"
-        and payload.get("source") == "cli"
+        and payload.get("source") in ("cli", "vscode")
         and payload.get("id") == event.get("session_id")
     )
 
@@ -236,6 +242,7 @@ def main() -> None:
             and (os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "cli" or event.get("agent_id"))
         )
         or (agent == "codex" and not codex_root(event))
+        or (agent == "copilot" and (event.get("agent_id") or not event.get("session_id")))
         or not event.get("cwd")
     ):
         return

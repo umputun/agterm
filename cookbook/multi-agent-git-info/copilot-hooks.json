@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "python3 \"$HOME/.local/bin/agterm-git-info.py\"",
+        "timeoutSec": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 \"$HOME/.local/bin/agterm-git-info.py\"",
+        "timeoutSec": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "python3 \"$HOME/.local/bin/agterm-git-info.py\"",
+        "timeoutSec": 5
+      }
+    ],
+    "SessionEnd": [
+      {
+        "type": "command",
+        "bash": "python3 \"$HOME/.local/bin/agterm-git-info.py\"",
+        "timeoutSec": 1
+      }
+    ]
+  }
+}
