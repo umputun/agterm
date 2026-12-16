@@ -202,15 +202,20 @@ public enum CommandRestore {
     }
 
     /// The `initial_input` for a pane: a pinned override (empty → nil, a plain shell) when one exists, else
-    /// the captured foreground input. The override is gated on `restoreEnabled`, keeping rerun mode the
-    /// single switch (like `initialCommand`, the other explicit user-set seed), and is typed
-    /// VERBATIM — never through `shellQuotedLine` — so `cd x && claude --resume y` works as written; the
-    /// captured input arrives already gated + denylist-filtered from the app side.
+    /// the captured foreground input. The override is gated on `restoreEnabled` (like `initialCommand`, the
+    /// other explicit user-set seed) and is typed VERBATIM — never through `shellQuotedLine` — so
+    /// `cd x && claude --resume y` works as written; the captured input arrives already gated +
+    /// denylist-filtered from the app side.
     public static func restoreInput(restoreEnabled: Bool, restoreOverride: String?,
                                     capturedInput: String?) -> String? {
         guard let restoreOverride else { return capturedInput }
-        guard restoreEnabled, !restoreOverride.isEmpty, !hasControlCharacter(restoreOverride) else { return nil }
-        return restoreOverride + "\n"
+        guard restoreEnabled, let line = pinnedLine(restoreOverride) else { return nil }
+        return line + "\n"
+    }
+
+    /// The shell line a pin runs: nil for `""` or a line with a control character.
+    public static func pinnedLine(_ restoreOverride: String) -> String? {
+        restoreOverride.isEmpty || hasControlCharacter(restoreOverride) ? nil : restoreOverride
     }
 
     /// Whether `value` carries a character the line editor would read as an editing command. `session.restore

@@ -126,10 +126,11 @@ Check these in order:
   restore mode as a header. `claimed` with zero clients is a CLOSED window's resting state, not a leak;
   `orphan` is what `zmx prune` takes. `unknown` means the pane inventory was incomplete, so nothing
   can be pruned until that is resolved.
-- **A missing daemon is recreated, running the captured command.** A reboot or a stale daemon leaves nothing
-  to attach, so agterm creates one under the saved name and replays the command that pane was running at the
-  last capture, taken every 5 minutes and at a clean quit. A fresh shell instead means no capture applied: the window
-  was closed before the quit, the process had exited, it started after the last capture, it ran outside its pane's
+- **A missing daemon is recreated, running the pin or the captured command.** A reboot or a stale daemon leaves nothing
+  to attach, so agterm creates one under the saved name and runs the pane's `session restore` pin, or else replays the
+  command that pane was running at the last capture, taken every 5 minutes and at a clean quit. A fresh shell
+  instead means no pin or capture applied: the window was closed before the quit, or the pane has no pin and the
+  process had exited, it started after the last capture, it ran outside its pane's
   directory when that capture was taken, its directory no longer exists, or the command is refused by `restore-denylist.conf`.
   `agtermctl zmx kill` is not one of these — it closes a shown split
   or promotes a primary rather than leaving a daemon to recreate. To check what was captured, read
@@ -200,8 +201,11 @@ after its neighbours came up is a different fault, not pacing.
 You set `session restore` but the pane came back as a plain shell (or re-ran the old captured command).
 Check, in order:
 
-- **The launch is not in `rerun` mode.** A `set`/`--none` still saves policy, and `result.text` names the
-  active mode. Select Re-run commands in General settings and restart agterm.
+- **The launch is in fresh-shell mode.** A `set`/`--none` still saves policy, and `result.text` names the
+  active mode. Select Re-run commands or Live sessions in General settings and restart agterm.
+- **The pane's live shell survived.** In live mode the pin runs only when the pane's live shell is gone, as
+  after a Mac restart. A surviving shell reconnects instead, even when the program it ran has exited, and the
+  pin waits for a launch that finds it gone.
 - **The pane resolved to the scratch, or you pinned `--pane right` on a session with no split.** Both are
   rejected at set time (`the scratch terminal is never restored` / `session has no split`), so nothing was
   pinned — re-read the command's output.
@@ -211,7 +215,7 @@ Check, in order:
   surface for the same pane in the SAME session (e.g. opening a fresh split with ⌘D) gets a plain shell. It
   is still pinned — `tree` reports `restoreCommand` — and fires again on the NEXT restart.
 - **The split is still hidden.** Its identity and pin survive restart, but the surface is created only when
-  the split is shown; the saved rerun policy applies then.
+  the split is shown; the saved policy applies then.
 - **You reopened a closed session or a closed window, not relaunched the app.** The override fires only on
   an app-launch restore — Reopen Closed Item and reopening a closed window deliberately do NOT arm it. Quit
   and relaunch agterm to see it fire.

@@ -539,10 +539,10 @@ omitted when expanded).
 - `session restore ("cmd" | --none | --clear) [--pane left|right] [--pane-id TOKEN]` — pin what a pane re-runs on
   the NEXT launch, overriding the captured foreground command. A `"cmd"` shell line pins it, `--none` pins
   nothing (a plain shell), `--clear` drops the override back to auto-capture. Written now, consumed on the
-  next launch (it never touches the running session), and STICKY — fires again on every restart until
-  cleared. It runs in `rerun` mode. In fresh-shell or live mode, a command or `--none` still saves policy
-  for a future rerun launch and returns a note naming the active mode; `--clear` works in every mode. A pin
-  never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`. Read back as the tree node's
+  next launch (it never touches the running session), and STICKY — stays set until
+  cleared. It runs in `rerun` mode, and in `live` mode when the pane's live shell is gone. In fresh-shell mode,
+  a command or `--none` still saves policy for a future rerun or live launch and returns a note naming the
+  active mode; `--clear` works in every mode. A pin never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`. Read back as the tree node's
   `restoreCommand`/`splitRestoreCommand`. `--pane right` needs a split; `scratch` is rejected. `--pane-id`
   (the shell's `$AGTERM_PANE_ID`) resolves the pane's live slot — unlike `session status`, a token that
   does not resolve errors unless `--pane` is also given. For a non-idempotent command like

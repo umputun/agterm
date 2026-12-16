@@ -2103,13 +2103,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - `CommandRestore.restorePlan` owns precedence. Honor the immutable `rerun` launch mode, bypass
   denylist for deliberate pins, and type text verbatim. Document that persisted shell code may enter
   history and must not contain secrets.
+- A Live pane takes its pending pin in `ZmxLaunch.surfaceSeed` with the same precedence over capture and
+  creation command, as a create-only payload: an attach to a surviving or suppressed daemon consumes it unrun.
 - Reuse command/mode/pane/paneID. Validate mode, required set command, no control characters including tab,
   maximum 1024 UTF-8 bytes, and left/right/scratch. Shell metacharacters are allowed.
 - Pane ID resolves first. Unlike status, unknown pane ID without an explicit pane errors to avoid writing
   main accidentally. Reject scratch and right without a split.
 - Save checked and roll back memory on failure; report that the previous value remains. This durable shell
-  payload must never acknowledge an unsaved clear. Outside `rerun`, successful set and none save policy for
-  a future rerun launch and return a note naming the active mode; clear works without a note in every mode.
+  payload must never acknowledge an unsaved clear. In `none` mode, successful set and none save policy for
+  a future rerun or live launch and return a note naming the active mode; clear works without a note in every mode.
   None of these commands opts one session out of `live`.
 - Promotion moves persisted and pending right pins to main; split close clears both. Soft-close paths clear
   pending before retaining objects; duplicate copies neither.

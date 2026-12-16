@@ -193,8 +193,8 @@ paths:
   slots, persists through `saveAllOpenChecked`, and replay stays launch-only and one-shot.
   The two automatic exit arms run when the configured mode is `rerun` or `live`. The on-demand arm remains
   rerun-only: it refuses when `none` or `live` is configured and names that mode. Deliberately unlike a
-  `session.restore` pin, which saves future rerun policy with an explanatory note, because a pin outlives
-  the mode and a capture only goes stale.
+  `session.restore` pin, which saves future rerun or live policy, with an explanatory note in `none`, because a
+  pin outlives the mode and a capture only goes stale.
   The `willClose` arm alone is guarded by `openIDs() == [windowID]` and skipped under `isTerminating`.
   A NON-last close captures nothing AND clears both persisted slots plus the pending pair: a launch
   restore can't tell that window's file from one open at exit, so its argv could replay via the

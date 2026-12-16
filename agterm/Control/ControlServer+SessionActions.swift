@@ -571,7 +571,7 @@ extension ControlServer: ControlActions {
     /// baked role `update.pane`, defaulting to main) with ONE divergence: an unresolvable `--pane-id`
     /// WITHOUT an explicit `--pane` is an ERROR here, since a bad fallback would overwrite the MAIN pane's
     /// persisted command when a hook meant the split (a status only puts a glyph on the wrong row).
-    /// `.scratch` and a `.right` without a split are rejected too. `set` and `none` outside rerun mode still
+    /// `.scratch` and a `.right` without a split are rejected too. `set` and `none` in fresh-shell mode still
     /// save policy and return a note naming the active mode; either clear form remains mode-independent.
     func setSessionRestore(_ target: String?, window: String?,
                            update: ControlSessionRestoreUpdate) -> ControlResponse {
@@ -601,8 +601,8 @@ extension ControlServer: ControlActions {
                                        error: "failed to save the restore override, the previous value is still in effect")
             }
             var result = ControlResult(id: id.uuidString, pane: pane.rawValue)
-            if update.pin != .unpin, self.launchRestoreMode != .rerun {
-                result.text = "saved for rerun mode; active restore mode is \(self.launchRestoreMode.rawValue)"
+            if update.pin != .unpin, self.launchRestoreMode == .none {
+                result.text = "saved for rerun and live modes; active restore mode is none"
             }
             return ControlResponse(ok: true, result: result)
         }
