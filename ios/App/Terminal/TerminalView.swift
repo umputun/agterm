@@ -368,8 +368,8 @@ final class KeyInputView: UIView, UIKeyInput {
     }
 }
 
-/// KeyRow is two rows of the keys the software keyboard lacks, every key one tap: esc, tab, ^C, ctrl, shift-tab and
-/// paste over the keyboard toggle, the arrows and return. A held arrow repeats (`KeyRepeat`).
+/// KeyRow is two rows of the keys the software keyboard lacks, every key one tap: esc, tab, ^C, ctrl, shift-tab, paste
+/// and compose over the keyboard toggle, the arrows and a two-cell return. A held arrow repeats (`KeyRepeat`).
 struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
@@ -467,7 +467,7 @@ private struct ArrowKey: View {
     }
 }
 
-/// KeyFace is the look every key in the row shares: an equal share of the row's width, the tint on a filled rounded key.
+/// KeyFace is the look every key in the row shares: the full width of its grid cells, the tint on a filled rounded key.
 private struct KeyFace<Content: View>: View {
     let pressed: Bool
     @ViewBuilder let content: Content
