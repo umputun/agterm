@@ -223,6 +223,15 @@ struct PhonesSettingsView: View {
             }
             sshServerSection
             Section {
+                Toggle(isOn: phonesUseTheme) {
+                    Text("Use this Mac's theme on phones")
+                        .help("Phones show sessions in the theme and cursor this Mac uses. Off, a phone follows its own light or dark mode")
+                }
+                .accessibilityIdentifier("settings-phones-theme")
+            } header: {
+                Text("Appearance")
+            }
+            Section {
                 Picker(selection: idleMinutes) {
                     Text("Off").tag(Int?.none)
                     ForEach(MacActivity.idleChoices, id: \.self) { minutes in
@@ -346,6 +355,10 @@ struct PhonesSettingsView: View {
             return
         }
         model.setPairingSshd(field: row.field, to: url.path)
+    }
+
+    private var phonesUseTheme: Binding<Bool> {
+        Binding(get: { model.settings.phonesUseTheme == true }, set: { model.setPhonesUseTheme($0) })
     }
 
     private var idleMinutes: Binding<Int?> {

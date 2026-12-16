@@ -59,7 +59,12 @@ struct PaneView: View {
                 }
             }
         }
-        .background(Color.black)
+        .background(Color(uiColor: UIColor(agtermHex: pane.screen.look.background ?? "") ?? .systemBackground))
+        .preferredColorScheme(pane.screen.hostDark.map { $0 ? .dark : .light })
+        .onChange(of: SystemAppearance.shared.dark, initial: true) { pane.screen.systemDark = $1 }
+        // while the host's look sets the scheme no flip of the iPhone's own reaches SystemAppearanceSync
+        .onChange(of: pane.screen.hostDark) { SystemAppearance.shared.refresh() }
+        .onDisappear { SystemAppearance.shared.refresh() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {

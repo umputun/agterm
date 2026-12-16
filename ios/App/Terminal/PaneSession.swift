@@ -156,6 +156,14 @@ final class PaneSession {
         let running = session.panes.filter { $0.held != true }
         pane = running.first { $0.identity == asking } ?? running.first ?? session.panes[0]
         axis = session.fields.axis
+        screen.restyled = { [weak self] in self?.retheme() }
+    }
+
+    /// retheme gives the pane's pages, hidden ones included, the terminal's new look; a file page reloads for it, so
+    /// only a live pane does it, and a page built later takes the look at creation.
+    private func retheme() {
+        guard phase == .live else { return }
+        for page in pages.pages { page.view?.applyTheme(screen.pageTheme(background: page.backgroundColor)) }
     }
 
     /// asking is the pane the session's status came from, for the split switch's mark.

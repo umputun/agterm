@@ -20,7 +20,7 @@ struct PageView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             bar.navigation
         }
-        .background(Color.black)
+        .background(Color(uiColor: .systemBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {

@@ -517,6 +517,11 @@ public struct PresentationAppearance: Codable, Equatable, Sendable {
     /// cursorBlink nil is ghostty's default: blinking, and a program's DEC mode 12 may change it.
     public var cursorBlink: Bool?
 
+    /// empty is what an origin sends while it does not share its look: every field unset, so the viewer draws its
+    /// own. A change to it withdraws a look sent earlier without a frame an older viewer cannot read.
+    public static let empty = PresentationAppearance(foreground: nil, background: nil, cursor: nil, palette: [],
+                                                     cursorStyle: nil, cursorBlink: nil)
+
     public init(foreground: String?, background: String?, cursor: String?, palette: [String], cursorStyle: String?,
                 cursorBlink: Bool?) {
         self.foreground = foreground

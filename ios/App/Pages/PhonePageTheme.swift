@@ -1,9 +1,10 @@
 import agtermCore
 import Observation
+import SwiftUI
 import UIKit
 
-/// SystemAppearance is the iPhone's own light or dark setting. It comes from the screen, since the app's own dark look
-/// overrides the scene and everything in it.
+/// SystemAppearance is the iPhone's own light or dark setting. It comes from the screen, since a pane drawn in the host's
+/// look sets the scene's scheme to match it.
 @MainActor
 @Observable
 final class SystemAppearance {
@@ -38,8 +39,28 @@ extension HtmlOverlayTheme {
     }
 }
 
-private extension UIColor {
-    var components: (red: CGFloat, green: CGFloat, blue: CGFloat) {
+/// SystemAppearanceSync reads the iPhone's setting again whenever the scheme the app is drawn in changes, which covers a
+/// flip while the app is in front; a pane showing the host's look changes it too, and the read still comes from the screen.
+struct SystemAppearanceSync: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.onChange(of: scheme) { SystemAppearance.shared.refresh() }
+    }
+}
+
+extension PresentationAppearance {
+    /// phone is a terminal look from iOS's own colors, light or dark, the same ones a page drawn apart from a terminal
+    /// takes; the cursor is left to libghostty-vt.
+    @MainActor static func phone(dark: Bool) -> PresentationAppearance {
+        let theme = HtmlOverlayTheme.phone(background: nil, dark: dark)
+        return PresentationAppearance(foreground: theme.foreground, background: theme.background, cursor: nil,
+                                      palette: theme.palette, cursorStyle: nil, cursorBlink: nil)
+    }
+}
+
+extension UIColor {
+    private var components: (red: CGFloat, green: CGFloat, blue: CGFloat) {
         var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
         getRed(&red, green: &green, blue: &blue, alpha: nil)
         return (red, green, blue)

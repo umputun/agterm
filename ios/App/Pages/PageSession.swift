@@ -125,7 +125,7 @@ final class PageSession {
         dark = SystemAppearance.shared.dark
         for page in pages.pages {
             let theme = theme(background: page.backgroundColor)
-            // the app is always dark, so a page with its own light and dark styles is told which to use
+            // a page with its own light and dark styles is told which to use, since its own background may differ
             page.view?.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
             page.view?.applyTheme(theme)
         }

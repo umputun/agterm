@@ -11,7 +11,7 @@ struct AgtermiOSApp: App {
     var body: some Scene {
         WindowGroup {
             HostsView(model: model)
-                .preferredColorScheme(.dark)
+                .modifier(SystemAppearanceSync())
                 .onAppear { delegate.attach(model) }
         }
         .onChange(of: phase, initial: true) { _, phase in

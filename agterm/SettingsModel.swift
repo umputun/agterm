@@ -379,6 +379,7 @@ final class SettingsModel {
     /// Persist that the first-run welcome has been shown, so it never appears again on this state directory.
     func setWelcomeShown(_ value: Bool?) { settings.welcomeShown = value; try? save() }
     func setMacIdleMinutes(_ value: Int?) { settings.macIdleMinutes = value; try? save() }
+    func setPhonesUseTheme(_ value: Bool) { settings.phonesUseTheme = value ? true : nil; persistAndApply() }
     func setPairingSshd<Value>(field: WritableKeyPath<PairingSshd, Value>, to value: Value) {
         var server = settings.pairingSshd ?? PairingSshd()
         server[keyPath: field] = value
