@@ -79,10 +79,14 @@ public final class AppStore {
                 for id in [oldValue, selectedSessionID].compactMap({ $0 }) { session(withID: id)?.lastSelectedAt = now }
             }
             emitSessionSelected(previous: oldValue)
+            // undo and reopen bypass selectSession; a reload, another Mac's change and the server's
+            // headless store move no selection anyone is looking at
+            if !restoringSelection && !headless { clearAutoResetIndicator(oldValue) }
         }
     }
 
-    /// restoringSelection is true while `restore(from:)` runs: a reload is not a selection.
+    /// restoringSelection is true while `restore(from:)` or `preservingSelection` runs: a reload or another Mac's
+    /// change is not a selection here.
     var restoringSelection = false
 
     /// Transient sidebar multi-selection, not persisted — `selectedSessionID` stays the durable active target.
@@ -468,8 +472,8 @@ public final class AppStore {
     /// current selection; nil always deselects. Backs the sidebar's `List(selection:)`, so a click persists
     /// (debounced) rather than waiting for the next structural mutation, and clears the visited session's
     /// unseen badge. An `autoReset` indicator (the one-time `completed` flash) must not persist once you leave
-    /// it, so it resets to idle on BOTH the session moved to and the one moved from; a non-`autoReset` one
-    /// (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane.
+    /// it, so it resets to idle on the session moved to here, and `selectedSessionID`'s observer resets the one
+    /// moved from; a non-`autoReset` one (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane.
     @discardableResult
     public func selectSession(_ sessionID: UUID?, sidebarSelection selectionIDs: [UUID]? = nil,
                               recordsHistory: Bool = true) -> AgentIndicator? {
@@ -486,7 +490,6 @@ public final class AppStore {
         disableFocusIfSelectionOutsideSet(sessionID)
         if let sessionID { markSeen(sessionID) }
         clearAutoResetIndicator(sessionID)
-        if previous != sessionID { clearAutoResetIndicator(previous) }
         recordRecency()
         scheduleSave()
         return destinationIndicator

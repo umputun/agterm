@@ -307,4 +307,67 @@ extension AppStoreTests {
         #expect(store.sidebarSelectionIDs == [a.id])
         #expect(store.sidebarSelectionTargets(forContextSession: a.id) == [a.id])
     }
+
+    enum Departure: CaseIterable { case select, newSession, reopen, undo, reopenWorkspace }
+
+    // a new session, an undo or a reopen took the selection without clearing the left session's completed flash
+    @Test(arguments: Departure.allCases)
+    func leavingASessionClearsItsAutoResetCompletion(_ departure: Departure) throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let left = try #require(store.addSession(toWorkspace: ws.id, cwd: "/left"))
+        let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/other", select: false))
+        let gone = store.addWorkspace(name: "gone")
+        _ = try #require(store.addSession(toWorkspace: gone.id, cwd: "/gone", select: false))
+        let goneSnapshot = store.workspaceSnapshot(try #require(store.workspaces.first { $0.id == gone.id }))
+        #expect(store.softRemoveWorkspace(gone.id, grace: 60))
+        store.finalizePendingClose(try #require(store.pendingCloseSummary?.id))
+        #expect(store.softCloseSession(other.id, grace: 60))
+        let otherClose = try #require(store.pendingCloseSummary?.id)
+        store.setAgentIndicator(AgentIndicator(status: .completed, autoReset: true), forSession: left.id)
+        #expect(store.selectedSessionID == left.id)
+
+        switch departure {
+        case .select:
+            store.selectSession(try #require(store.addSession(toWorkspace: ws.id, cwd: "/b", select: false)).id)
+        case .newSession:
+            _ = store.addSession(toWorkspace: ws.id, cwd: "/new")
+        case .reopen:
+            let entry = RecentClosedSession(workspaceID: ws.id, workspaceName: ws.name, workspaceIndex: 0, sessionIndex: 1,
+                                            snapshot: SessionSnapshot(id: UUID(), customName: nil, cwd: "/closed"))
+            #expect(store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "closed", subtitle: nil, session: entry)))
+        case .undo:
+            #expect(store.undoPendingClose(otherClose))
+        case .reopenWorkspace:
+            let entry = RecentClosedWorkspace(snapshot: goneSnapshot, selectedSessionID: goneSnapshot.sessions.first?.id)
+            #expect(store.restoreRecentClosed(RecentClosedItem(kind: .workspace, title: "gone", subtitle: nil, workspace: entry)))
+        }
+
+        #expect(store.selectedSessionID != left.id)
+        #expect(left.agentIndicator == AgentIndicator())
+    }
+
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)])
+    func aSelectionNobodyHereMovedKeepsTheLeftSessionsCompletion(headless: Bool, reusesLiveSession: Bool) async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
+        let store = AppStore(persistence: PersistenceStore(directory: dir), paneFinalizer: nil, headless: headless)
+        let ws = store.addWorkspace(name: "work")
+        let shown = try #require(store.addSession(toWorkspace: ws.id, cwd: "/shown"))
+        let live = try #require(store.addSession(toWorkspace: ws.id, cwd: "/live", select: false))
+        let completed = AgentIndicator(status: .completed, autoReset: true)
+        store.setAgentIndicator(completed, forSession: shown.id)
+        let entry = RecentClosedSession(workspaceID: ws.id, workspaceName: ws.name, workspaceIndex: 0, sessionIndex: 2,
+                                        snapshot: SessionSnapshot(id: reusesLiveSession ? live.id : UUID(), customName: nil,
+                                                                  cwd: "/closed"))
+        let reopen = { store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "closed", subtitle: nil, session: entry)) }
+
+        if headless {
+            #expect(reopen())
+        } else {
+            #expect(await store.preservingSelection(reopen))
+            #expect(store.selectedSessionID == shown.id)
+        }
+
+        #expect(shown.agentIndicator == completed)
+    }
 }

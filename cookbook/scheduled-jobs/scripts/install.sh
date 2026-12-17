@@ -142,7 +142,7 @@ for _ in $(seq 1 20); do
     pid="$(agent_pid || true)"
     if [ -n "$pid" ] && [ "$(port_owner || true)" = "$pid" ]; then
         headers="$(curl -fsSI --max-time 2 "http://127.0.0.1:$CRONN_PORT/api/v1/status" 2>/dev/null || true)"
-        if printf '%s' "$headers" | grep -qi '^App-Name: *cronn'; then
+        if grep -qi '^App-Name: *cronn' <<<"$headers"; then
             version="$(printf '%s' "$headers" | awk 'tolower($1)=="app-version:"{print $2}' | tr -d '\r')"
             echo "cronn ${version:-unknown} (pid $pid) serving on http://127.0.0.1:$CRONN_PORT"
             echo "jobs file: $CRONN_CONFIG_DIR/crontab.yml"

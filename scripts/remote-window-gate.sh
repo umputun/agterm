@@ -36,7 +36,7 @@ RESULTS="$STATE/gate-results.txt"
 [[ -x "$APP/Contents/MacOS/agtermctl" ]] || die "no Debug build at $APP; run make build or set AGTERM_GATE_APP"
 CTL="$APP/Contents/MacOS/agtermctl"
 [[ -f "$KEYS/id_ed25519" ]] || die "no container keys under $KEYS; run scripts/server-container.sh build"
-docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q true \
+grep -q true <<<"$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" \
   || die "the $CONTAINER container is not running; run scripts/server-container.sh start"
 
 # the app's ssh resolves through PATH, so a wrapper ahead of it gives every invocation the container's key and
@@ -102,7 +102,7 @@ launch() {
   env $vars open -n --env "AGTERM_STATE_DIR=$STATE" --env "PATH=$STATE/bin:$PATH" "$APP"
   for _ in $(seq 10); do
     for pid in $(ps -axo pid=,command= | awk -v bin="$APP/Contents/MacOS/agterm" '$2 == bin {print $1}'); do
-      ps eww -o command= -p "$pid" | grep -qE "(^| )AGTERM_STATE_DIR=$STATE( |$)" && APP_PID="$pid"
+      grep -qE "(^| )AGTERM_STATE_DIR=$STATE( |$)" <<<"$(ps eww -o command= -p "$pid")" && APP_PID="$pid"
     done
     [[ -z "$APP_PID" ]] || break
     sleep 1

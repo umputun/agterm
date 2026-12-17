@@ -114,8 +114,10 @@ paths:
   `SystemAccessibilityObserver` translates the workspace notification to
   `.agtermAccessibilityDisplayOptionsChanged`, and the sidebar reapplies visible glyphs. Dashboard pills
   gate their SwiftUI repeat with `accessibilityReduceMotion`. Retain `blink` so both resume when re-enabled.
-- `completed --auto-reset` clears both the session entered and the session left in
-  `AppStore.selectSession`; hooks cannot infer agterm selection.
+- `completed --auto-reset` clears the session entered in `AppStore.selectSession` and the session left in
+  `selectedSessionID`'s observer, so a new session, an undo or a reopen clears it too; hooks cannot infer
+  agterm selection. `restoringSelection` (a reload, or another Mac's change under `preservingSelection`)
+  and a `headless` store (agterm-server, whose selection nobody looks at) skip the departure clear.
 - Clear Status is the first row-menu item when non-idle and also appears in the menu bar and palette.
   Row menus target their node; global surfaces call `clearActiveSessionStatus`; all set an empty indicator.
 - Mark for Attention is the row-menu item for idle targets, with no menu bar, palette or keymap form.
