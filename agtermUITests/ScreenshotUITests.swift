@@ -1495,6 +1495,39 @@ final class ScreenshotUITests: ControlAPITestCase {
         try capture("progress-bars", size: heroSize)
     }
 
+    func testSidebarPanel() throws {
+        let seeded = try activeSessionID()
+        try ctl("window", "move", "active", "--x", "40", "--y", "40")
+        try sizeWindow(heroSize)
+        try nameSeededWorkspace(seeded, "agterm")
+        try row("sidebar panel", in: "agterm", select: true)
+        try ctl("session", "close", "--target", seeded)
+        try row("release notes", in: "agterm")
+        try row("docs", in: "site")
+
+        let page = markerDir.appendingPathComponent("usage.html")
+        try """
+        <!doctype html><meta charset="utf-8"><title>Usage</title>
+        <style>
+        body { margin: 10px 12px; font: 12px -apple-system; color: var(--agterm-foreground) }
+        p { margin: 0 0 3px; display: flex; justify-content: space-between } small { opacity: .6 }
+        i { display: block; height: 6px; margin-bottom: 10px; border-radius: 3px; background: var(--agterm-color-8) }
+        b { display: block; height: 100%; border-radius: 3px; background: var(--agterm-color-4) }
+        button { font: inherit; color: inherit; padding: 2px 10px; border-radius: 5px; border: 1px solid var(--agterm-color-8);
+                 background: transparent }
+        </style>
+        <p>Claude, 5 hours <small>41%</small></p><i><b style="width:41%"></b></i>
+        <p>Claude, week <small>68%</small></p><i><b style="width:68%"></b></i>
+        <p>Codex, week <small>23%</small></p><i><b style="width:23%"></b></i>
+        <button type="button" data-agterm="session.overlay.reload">Refresh</button>
+        """.write(to: page, atomically: true, encoding: .utf8)
+        try ctl("sidebar", "panel", "open", "--html", page.path, "--height", "160")
+        let loaded = { ((try? self.treeTop())?["sidebarPanel"] as? [String: Any])?["state"] as? String == "loaded" }
+        XCTAssertTrue(poll(until: loaded(), timeout: 30), "the panel page should load")
+        try readyFrame()
+        try capture("sidebar-panel", size: heroSize)
+    }
+
     func testBackForwardTitleBar() throws {
         let seeded = try activeSessionID()
         try ctl("window", "move", "active", "--x", "40", "--y", "40")

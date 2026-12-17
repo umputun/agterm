@@ -307,20 +307,20 @@ panel.
 - Create: `docs/backlog/sidebar-panel-from-server.md`, `docs/backlog/iphone-sidebar-panel.md`, the panel screenshot
   under `site/`
 
-- [ ] `site/docs.html`: the sidebar panel (what it is, the focus rule, height, collapse and the header menu, restore,
+- [x] `site/docs.html`: the sidebar panel (what it is, the focus rule, height, collapse and the header menu, restore,
       the bridge powers and trusted files, remote limits), with a screenshot; `site/commands.html`: the five commands,
       their refusals and the `sidebarPanel` read-back
-- [ ] the screenshot: a scene in `ScreenshotUITests.swift`, captured with `scripts/screenshots.sh` after asking Eugene
+- [x] the screenshot: a scene in `ScreenshotUITests.swift`, captured with `scripts/screenshots.sh` after asking Eugene
       (it holds his screen and keyboard for about 2 minutes); `git checkout -- agtermCore/Package.resolved`
-- [ ] the agent skill: a trigger in `SKILL.md`'s description ("show a panel at the bottom of the sidebar", "keep my usage
+- [x] the agent skill: a trigger in `SKILL.md`'s description ("show a panel at the bottom of the sidebar", "keep my usage
       limits in view") and the commands in `reference.md`
-- [ ] rules and `ARCHITECTURE.md`: the window-owned page, its lifetime, persistence paths and responder policy;
+- [x] rules and `ARCHITECTURE.md`: the window-owned page, its lifetime, persistence paths and responder policy;
       `control-api.md`'s Public catalog list and its `HtmlBridge` defaults bullet (the panel's session default, the
       `ownOverlay` mapping and refusal, the `allWindows` exception);
       `docs/backlog/window-overlay.md` notes the owner core this builds
-- [ ] the two backlog items through the backlog skill: panels opened from agterm-server or another Mac into its viewers,
+- [x] the two backlog items through the backlog skill: panels opened from agterm-server or another Mac into its viewers,
       and the iPhone showing a window's panel
-- [ ] full gate: `make test`, `make test-app`, `make lint`, `make test-ios`; `git checkout -- agtermCore/Package.resolved`
+- [x] full gate: `make test`, `make test-app`, `make lint`, `make test-ios`; `git checkout -- agtermCore/Package.resolved`
       after hosted runs
 - [ ] move this plan to `docs/plans/completed/`
 

@@ -7,8 +7,8 @@ added: 2026-11-13
 
 Requested in https://github.com/umputun/agterm/discussions/989 (a launcher that lists folders and opens a
 session there), but the feature is general: launchers, dashboards, any panel a user builds. Today every
-HTML page belongs to a session (overlay slot, pane slot or page row), so nothing can be shown in a window
-with no sessions, and a page over a session needs that session first. Postponed for its size, not doubt.
+HTML page over the terminal area belongs to a session (overlay slot, pane slot or page row), so nothing can cover a
+window with no sessions, and a page over a session needs that session first. Postponed for its size, not doubt.
 
 **Decided design**
 
@@ -35,7 +35,9 @@ with no sessions, and a page over a session needs that session first. Postponed 
 - Owner contract: `htmlOverlaySlot` (10 callers: registry, `LogFollower`, remote page, replica page,
   visibility) scans session slots only; it must also answer "the window". `HtmlBridgePage.session` is a
   non-optional UUID; `HtmlOverlayView`/`HtmlWebViewHost` take a `Session` (loading text, ask focus
-  deferral); `updateHtmlOverlay` and close/reload callbacks resolve through the session lookup.
+  deferral); `updateHtmlOverlay` and close/reload callbacks resolve through the session lookup. The sidebar panel's page goes
+  around these through its own wiring (`HtmlOverlayRegistry.panelPage`), which a cover over the terminal cannot reuse
+  as is.
 - Input: a window cover ahead of session focus routing. Keep `Session.coverOverlayVisible` and friends
   session-scoped; add the window cover at the window input boundary (`focusActiveSession`, split focus,
   `GhosttySurfaceView` focus retries, custom and built-in chords, Cmd-W ladder, auto-follow, quick terminal,
@@ -45,6 +47,13 @@ with no sessions, and a page over a session needs that session first. Postponed 
   a web view holds first responder: gate it while the window overlay is shown.
 - Window teardown must settle `--block` as dismissed and release the web view.
 - Read-back on the window node / tree top level (open, hidden, size, page id); `tree.changed` on real changes.
+
+**Already built by the sidebar panel** (https://github.com/umputun/agterm/discussions/1256): a window-owned
+page with no session. `AppStore.sidebarPanel` holds it; the registry hosts it by page id (`panelPage`);
+`HtmlBridge.request(from:panel:)` gives it the window's selected session as its default, refused with none;
+`releaseSidebarPanel` frees it at window teardown without clearing the saved descriptor; and it saves with the
+window, remote view state included. The panel takes clicks but never the keyboard, so the input boundary, `--block`, hide/show and
+the remote owner work above are still this item's.
 
 **Remote work** (largest part; codex's source map, 2026-11-13)
 

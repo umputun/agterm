@@ -36,6 +36,11 @@ session drag are out of scope.
   (`WindowSource`); nil is this Mac's own tree. One is raised by host plus origin window, never opened twice.
   A remote window is never seeded and saves no rows: its store loads empty with its saved
   `RemoteWindowViewState` and is filled from the catalog (`WindowLibrary+Remote`, `control-api.md`).
+- A window's sidebar panel (`AppStore.sidebarPanel`) is the window's own page, saved in its snapshot or, for a remote
+  window, in its view state, and reopened at load. `loadRemoteStore` applies it before the catalog; until
+  `catalogMirrored` a save rewrites only that field, leaving an unreadable state file alone, and `applyWindow` never
+  touches it. `closeWindow` and `removeWindow` call `releaseSidebarPanel`, which stops the page and keeps the field,
+  because the save before teardown already wrote it; `removeWindow` deletes the saved files with the window.
 - Host-free `WindowLibrary` owns ordered `WindowInfo` values, live stores, and `frontmostWindowID`.
   Use `WindowInfo`, not `Window`, to avoid framework name collisions. `WindowsIndex` has its own version,
   independent of `Snapshot.version`; `WindowEntry` stores ID, name, and open state.

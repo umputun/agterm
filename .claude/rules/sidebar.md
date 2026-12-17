@@ -54,6 +54,12 @@ paths:
   `setDropItem` for highlighting and the full-array index to `resolveWorkspace`.
 - Keep all remove/insert, drop-on-row, no-op, and index-space arithmetic host-free in `SidebarDrop`;
   the Coordinator only maps pasteboard IDs and store locations.
+- The sidebar panel (`SidebarPanelView`) stacks in the column's bottom inset above the footer, outside the outline
+  and every selection, filter and reorder rule. Its page never becomes first responder: `refusesFocus` plus WebKit's
+  private `_setShouldSuppressFirstResponderChanges:`, without which a page focusing its own element calls
+  `makeFirstResponder` itself; a macOS lacking the switch sets `AppStore.sidebarPanelUnavailable` at launch.
+  Text never enters it: `SidebarPanelView` turns drops off (`setDropsEnabled(false)`), and `refusesText` keeps a
+  right-click on an editable element from opening the menu that offers Paste.
 - The footer provides workspace creation and New Session/Open Directory. Workspace row menus repeat the
   session actions. Hover shows `workspace-add-session` only when `InterfaceElement.workspaceAddSession`
   is enabled.

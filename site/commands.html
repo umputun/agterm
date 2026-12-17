@@ -420,7 +420,11 @@
               of <code class="nowrap">session flag move</code>; omitted when nothing is flagged),
               <code>sidebarWidth</code> (the sidebar divider position in points, the read side of
               <code class="nowrap">sidebar width</code>, reported here and not on
-              <code class="nowrap">window list</code>), <code>workspaceFilter</code> (whether the workspace focus filter
+              <code class="nowrap">window list</code>), <code>sidebarPanel</code> (the window's sidebar panel:
+              <code>id</code>, <code>file</code>, <code>cwd</code>, <code>javascript</code> and <code>collapsed</code>
+              (each present only when true), the requested <code>height</code>, the page's <code>title</code>, <code>state</code>
+              (<code>loading</code>, <code>loaded</code> or <code>failed</code>) and <code>error</code>; omitted when
+              the window has none), <code>workspaceFilter</code> (whether the workspace focus filter
               is applied — the flag half of the focus set, the read side of
               <code class="nowrap">workspace filter</code>), <code>quickVisible</code>, and
               <code>pickPending</code> (the pending native picker's id, omitted when none is open),
@@ -3403,6 +3407,48 @@
               Terminal width is the window width minus the sidebar width minus a 1pt divider, so widening the sidebar is
               how a caller shrinks the terminal below what the window's own minimum width allows. agterm reports no
               column count, so fitting an exact number of columns means measuring the grid and correcting.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">
+              agtermctl sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]
+            </div>
+            <div class="wire">sidebar.panel.open</div>
+            <p>
+              Show an HTML file in a panel at the bottom of the window's sidebar, above its footer, replacing the panel
+              the window had. <code>--js</code>, <code>--cwd</code> and the page's bridge work as for
+              <code class="nowrap">session overlay open --html</code>, and the same grant checks apply; for the bridge's
+              targeting, see <a href="/docs#sidebar-panel">Sidebar panel</a>. <code>--height</code> is the panel's height in points, a
+              positive whole number (default 180), shown at most 40% of the sidebar.
+              <code>--all-windows</code> opens an independent copy in every window open now and prints how many; it
+              cannot be combined with <code>--window</code>. A single open prints <code>ok</code> and returns the page id as
+              <code>pageID</code> in <code>--json</code>. The panel never takes keyboard focus, is saved with its window,
+              and is read back from the tree's top-level <code>sidebarPanel</code>. Refused on agterm-server, and where
+              this macOS cannot keep the panel from taking focus.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar panel reload [--window W]</div>
+            <div class="wire">sidebar.panel.reload</div>
+            <p>Load the panel's file again. Answers <code>no sidebar panel</code> when the window has none, and is refused
+              where this macOS cannot keep the panel from taking focus.</p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar panel close [--window W]</div>
+            <div class="wire">sidebar.panel.close</div>
+            <p>Close the window's panel and stop its page. Answers <code>no sidebar panel</code> when there is none.</p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar panel collapse|expand [--window W]</div>
+            <div class="wire">sidebar.panel.collapse, sidebar.panel.expand</div>
+            <p>
+              Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
+              Idempotent. Answers <code>no sidebar panel</code> when the window has none. Read back from
+              <code>sidebarPanel.collapsed</code>.
             </p>
           </div>
         </section>

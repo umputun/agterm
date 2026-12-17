@@ -59,6 +59,7 @@ See `CLAUDE.md` for the socket lifecycle, addressing, command catalog, and the k
 - **Selection.** Only session rows are selectable; selecting one routes through `AppStore.selectSession`, and `store.selectedSessionID` is reflected back into the outline (guarded against re-entry).
 - **Rename.** Double-click or the `Rename` menu makes the row's `NSTextField` editable and first-responder; commit on end-editing, Escape cancels.
 - **Drag-and-drop.** Session rows are draggable (`pasteboardWriterForItem` writes the session UUID); a drop onto a different workspace validates as `.move` and calls `AppStore.moveSession`, preserving the same `Session` instance.
+- **Sidebar panel.** A window may dock one HTML file page above the bottom bar (`AppStore.sidebarPanel`, `SidebarPanelView`). It is a window-owned page on the same registry and bridge as overlay pages, keyed by its page id; it takes clicks but never first responder, is released with the window, and is saved with it. `.claude/rules/sidebar.md` owns the responder policy, `windows.md` the lifetime and persistence.
 - **Add affordances.** A bottom bar (SwiftUI, in `WindowContentView`) holds a workspace-add button and a session-add menu — **New Session** (home directory) and **Open Directory…** (`NSOpenPanel`); the same two session actions are also on each workspace row's context menu.
 - **Accessibility identifiers** (`session-row`, `workspace-row`, `edit-field`, `add-session`) back the `agtermUITests` XCUITests, which drive the real app for rename, move, close, drag, and add.
 

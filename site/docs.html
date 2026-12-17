@@ -395,6 +395,26 @@ agtermctl session overlay open --html report.html --page</code></pre>
 <li>Creating a workspace while the filter is on adds it to the set. Selecting a session outside the set suspends the filter rather than discarding it.</li>
 <li>The set is per window and remembered across restarts.</li>
 </ul>
+<h3 id="sidebar-panel">Sidebar panel</h3>
+<p>A sidebar panel keeps one HTML page of your own in view at the bottom of a window's sidebar, above its footer: agent usage limits, a build status, anything a page can show. Each window has at most one. Open it with <code>agtermctl</code> in the frontmost window, a window named with <code>--window</code>, or every open window:</p>
+<pre class="bash"><code>agtermctl sidebar panel open --html ~/panels/usage.html --js --cwd ~/panels --height 160
+# or
+agtermctl sidebar panel open --html ~/panels/usage.html --js --cwd ~/panels --all-windows</code></pre>
+<figure>
+<a href="/assets/docs-sidebar-panel.webp" title="Enlarge"><img src="/assets/docs-sidebar-panel.webp" alt="A Usage panel above the sidebar footer with three usage bars and a Refresh button" width="218" height="240" loading="lazy"></a>
+<figcaption>
+A usage page in the sidebar panel; its header folds the panel, and the Refresh button reloads the page.
+</figcaption>
+</figure>
+<ul>
+<li>Opening a panel on a window that has one replaces it. <code>--all-windows</code> gives every window open now its own copy; windows opened later are not affected.</li>
+<li>The panel never takes the keyboard. Clicks reach the page (buttons, tabs, links, <code>data-agterm</code> commands) and the wheel scrolls it, while your typing stays with whatever had the keyboard. A text field in a panel takes no typing, pasting or dropping; the page's own buttons are its input.</li>
+<li><code>--height</code> sets the panel's height in points (180 by default). It shows at most 40% of the sidebar, and the page scrolls inside.</li>
+<li>The header shows the page's <code>&lt;title&gt;</code>, or the file name without one. Its arrow folds the panel to the header and back; the page keeps running while folded. Right-click the header for <strong>Reload</strong> and <strong>Close</strong>.</li>
+<li>The panel is saved with its window and reopens with it, folded or not, the way <a href="#restore-pages">page sessions</a> do. A file that is gone shows its error in the panel until you reload it or close the panel.</li>
+</ul>
+<p>The page has the powers of any HTML file page: the theme's <code>--agterm-*</code> variables, the files under <code>--cwd</code>, <code>data-agterm</code> buttons, and with <code>--js</code> its own scripts and <code>agterm.request</code> (<a href="#page-bridge">Page bridge</a>). A command that takes a session and names none acts on the window's selected session, and is refused when the window has none. The page's own <code>session.overlay.close</code> and <code>reload</code> act on the panel; its other own-overlay commands are refused, since a panel has no overlay slot. Because these buttons run agterm commands, and the panel reopens at every launch, show only files you trust.</p>
+<p>A remote window shows this Mac's panel like a local one. An agterm-server host refuses the panel commands, and another Mac's panel stays on that Mac, never in the windows viewing its sessions. The iPhone app does not show panels.</p>
 </section>
 
           <!-- TERMINALS -->
@@ -1507,7 +1527,7 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 &lt;button type=&quot;button&quot; data-agterm=&quot;window.list&quot; data-agterm-into=&quot;#out&quot;&gt;Windows&lt;/button&gt;&lt;pre id=&quot;out&quot;&gt;&lt;/pre&gt;</code></pre>
 <p><strong>What a command acts on when the page leaves it out:</strong></p>
 <ul>
-<li>A session command that accepts a default target acts on the page's own session; a window command on the page's window.</li>
+<li>A session command that accepts a default target acts on the page's own session; a window command on the page's window. A <a href="#sidebar-panel">sidebar panel</a> page has no session of its own and follows its own rules there.</li>
 <li><code>session.close.checked</code> requires a local page, explicit full UUIDs in <code>target</code> and <code>args.window</code>, and an array of companion UUIDs in <code>args.expectCompanions</code>. Send <code>[]</code> when you expect no companions.</li>
 <li><code>session.overlay.close</code>, <code>reload</code>, <code>resize</code>, <code>navigate</code> and <code>submit</code> act on the page itself; <code>reload</code> re-reads the shown page.</li>
 <li><code>hide</code>, <code>show</code> and <code>toggle</code> act on the page's pane, or on every overlay of its session for a page that covers the whole session.</li>
