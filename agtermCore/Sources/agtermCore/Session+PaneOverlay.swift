@@ -20,13 +20,11 @@ extension Session {
 
     /// Which pane owns keyboard focus RIGHT NOW — the single predicate every pane-scoped cover, zoom and
     /// focus decision derives from, so none of them can disagree about which pane the user is looking at.
-    /// `.right` needs `splitFocused` AND a right pane that exists: shown side-by-side (`isSplit`, whose
-    /// surface may still be unrealized) or hidden-maximized with a live `splitSurface`. Without the second
-    /// term a promoted survivor that momentarily re-raised `splitFocused` would resolve `.right` (the
-    /// `activeSurface` idiom); without `isSplit` a freshly shown split whose lazy surface has not realized
-    /// yet would resolve `.left` while the user's caret sits in the right pane.
+    /// `.right` needs `splitFocused` AND a right pane that exists (`hasSplit`), shown or hidden, realized or not.
+    /// Without the second term a promoted survivor that momentarily re-raised `splitFocused` would resolve `.right`;
+    /// requiring a surface would resolve `.left` for a lazy split, which the deck then never mounts to realize.
     public var focusedPane: OverlayPane {
-        splitFocused && (isSplit || splitSurface != nil) ? .right : .left
+        splitFocused && hasSplit ? .right : .left
     }
 
     /// The focused pane's overlay pane, nil when that pane's slot is empty or its overlay hidden.

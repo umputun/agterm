@@ -60,7 +60,7 @@ final class ControlServerSurfaceIOTests: XCTestCase {
                                     options: ControlSessionBackgroundOptions(watermark: watermark, pane: pane))
     }
 
-    func testAPrimaryIDWithNoPrimarySurfaceIsNotPastedIntoTheSplit() async throws {
+    func testAPrimaryWithNoSurfaceIsNotPastedIntoTheSplit() async throws {
         let server = makeServer()
         let (_, session) = try makeSession(split: true)
         session.surface = nil
@@ -70,7 +70,7 @@ final class ControlServerSurfaceIOTests: XCTestCase {
         let bare = await server.pasteSessionText(id, window: nil, pane: nil, paneID: nil, text: "x")
 
         XCTAssertEqual(byID.error, "session not realized")
-        XCTAssertTrue(bare.ok, "\(bare)")
+        XCTAssertEqual(bare.error, "session not realized")
     }
 
     func testRepeatedLabelledSplitsLeaveNoTextFilesBehind() throws {

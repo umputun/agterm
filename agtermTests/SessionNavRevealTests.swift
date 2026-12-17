@@ -34,6 +34,23 @@ final class SessionNavRevealTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testVisitingACompletionRevealsAnUnrealizedHiddenSplit() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.activeSession)
+        store.setSplitVisibility(session.id, shown: true)
+        store.setSplitVisibility(session.id, shown: false)
+        session.splitFocused = false
+        store.applyControlStatus(AgentIndicator(status: .completed, autoReset: true, statusPane: .right), forSession: session.id)
+        XCTAssertNil(session.splitSurface)
+
+        let indicator = store.selectSession(session.id)
+        actions.revealActiveBlockedPane(captured: indicator)
+
+        XCTAssertFalse(session.isSplit)
+        XCTAssertEqual(session.renderedPanes, [.right])
+        XCTAssertEqual(session.agentIndicator.status, .idle)
+    }
+
     // `next` wraps within the filtered set, so a one-element set re-selects the current session, and
     // `selectSession` does not short-circuit a same-target select — it still returns an indicator, and
     // revealing on it would clear `splitFocused` on a keystroke that moved nothing. An UNTAGGED `blocked`

@@ -5,7 +5,7 @@ import Testing
 
 private final class RunningDaemons: @unchecked Sendable {
     var ids: Set<UUID> = []
-    func probe(_ id: UUID) -> DaemonProbe { ids.contains(id) ? .running(leader: 7) : .absent }
+    func probe(_ id: UUID) -> DaemonProbe { ids.contains(id) ? .running(7) : .absent }
 }
 
 private final class DraftCollector {

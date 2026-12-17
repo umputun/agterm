@@ -2348,6 +2348,10 @@ One row per state: color, then shape.
 The twelve shapes, each row named after its own.
 </figcaption>
 </figure>
+<p>An uncleared <code>completed</code> glyph on a primary or split pane comes back silently when its window reopens, agterm relaunches or its agterm-server restarts,
+but only on a pane whose program kept running, as in Live sessions mode or on an agterm-server.
+In Fresh shells, or when the pane starts a new shell, it does not return.
+Its usual reset behavior still applies, and <code>session wait --until completed</code> sees it return.</p>
 <h3 id="status-set">Set it from a script</h3>
 <pre class="bash"><code># the state is idle, active, completed or blocked
 agtermctl session status active --target &quot;$AGTERM_SESSION_ID&quot;
@@ -2400,7 +2404,7 @@ agtermctl session status idle --target &quot;$AGTERM_SESSION_ID&quot;       # cl
 <li><code>status</code> and <code>statusPane</code>, the pane that set it;</li>
 <li><code>statusColor</code> and <code>statusShape</code>, only while a per-call override is in effect;</li>
 <li><code>activePanes</code>, the panes still reporting <code>active</code> (<code>left</code>, <code>right</code>, <code>scratch</code>), an empty list when none, whatever the row shows. A script waiting for one pane's agent reads this rather than <code>status</code>, which can show the other pane's work;</li>
-<li><code>statusChangedAt</code>, epoch seconds of the last applied write. Every write counts, <code>idle</code> and a repeat of the same status included, except one another pane's status keeps off the row, and so do automatic and manual clears, so a script polling <code>tree</code> can tell how long ago the status was last written. It is absent before the first set and is not kept across a restart.</li>
+<li><code>statusChangedAt</code>, epoch seconds of the last applied write. Every write counts, <code>idle</code> and a repeat of the same status included, except one another pane's status keeps off the row, and so do automatic and manual clears, so a script polling <code>tree</code> can tell how long ago the status was last written. It is absent before the first set. A restored completion, or one whose split pane takes the main slot, keeps its last-set time.</li>
 </ul>
 <h3 id="status-pane">Which pane set it</h3>
 <ul>

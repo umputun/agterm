@@ -329,7 +329,8 @@ struct agtermApp: App {
                                              services: paneServices)
                         }
                         PaneLead.roleChanged = { [library] view in
-                            (view.session ?? view.scratchOwner).flatMap { library.store(forSession: $0.id) }?.leadRoleChanged()
+                            let store = (view.session ?? view.scratchOwner).flatMap { library.store(forSession: $0.id) }
+                            store?.leadRoleChanged(pane: UUID(uuidString: view.paneToken))
                         }
                         PaneLead.reconnect = { old, cover, reclaim in
                             Self.reattachPane(old, claim: false, cover: cover, reclaim: reclaim, services: paneServices)

@@ -6,10 +6,16 @@ import agtermCore
 public protocol ProcessTable: Sendable {
     /// snapshot is every process, nil when the table cannot be read.
     func snapshot() -> [ProcessRecord]?
+    /// record is `pid`'s row, nil when it is gone or cannot be read.
+    func record(of pid: Int32) -> ProcessRecord?
     func signal(_ signal: Int32, pids: [Int32])
 }
 
 extension ProcessTable {
+    public func record(of pid: Int32) -> ProcessRecord? {
+        snapshot()?.first { $0.pid == pid }
+    }
+
     /// hangup is the job holding `shell`'s terminal with the shell's row, nil when the table cannot be read.
     func hangup(of shell: Int32) -> Hangup? {
         snapshot().map { ProcessSweep.hangup(of: shell, in: $0) }
@@ -58,19 +64,31 @@ public struct ProcProcessTable: ProcessTable {
 
     public func snapshot() -> [ProcessRecord]? {
         #if os(Linux)
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: "/proc"),
-              let stat = try? String(contentsOfFile: "/proc/stat", encoding: .utf8),
-              let boot = Self.bootTime(stat) else { return nil }
-        let ticks = Int64(sysconf(Int32(_SC_CLK_TCK)))
-        return entries.compactMap { entry in
-            guard let pid = Int32(entry),
-                  let line = ProcFile.text(atPath: "/proc/\(pid)/stat") else { return nil }
-            return Self.record(pid: pid, stat: line, bootTime: boot, ticksPerSecond: ticks)
-        }
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: "/proc"), let read = Self.reader() else { return nil }
+        return entries.compactMap { Int32($0).flatMap(read) }
         #else
         return nil
         #endif
     }
+
+    public func record(of pid: Int32) -> ProcessRecord? {
+        #if os(Linux)
+        return Self.reader()?(pid)
+        #else
+        return nil
+        #endif
+    }
+
+    #if os(Linux)
+    /// reader reads one pid's row against the boot time it read once, nil when `/proc/stat` cannot be read.
+    private static func reader() -> ((Int32) -> ProcessRecord?)? {
+        guard let stat = try? String(contentsOfFile: "/proc/stat", encoding: .utf8), let boot = bootTime(stat) else { return nil }
+        let ticks = Int64(sysconf(Int32(_SC_CLK_TCK)))
+        return { pid in
+            ProcFile.text(atPath: "/proc/\(pid)/stat").flatMap { Self.record(pid: pid, stat: $0, bootTime: boot, ticksPerSecond: ticks) }
+        }
+    }
+    #endif
 
     public func signal(_ signal: Int32, pids: [Int32]) {
         for pid in pids { _ = kill(pid, signal) }

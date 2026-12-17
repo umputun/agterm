@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 @testable import AgtermServerKit
-import agtermCore
+@testable import agtermCore
 
 @MainActor
 struct AgtermServerTests {
@@ -16,6 +16,44 @@ struct AgtermServerTests {
         #expect(throws: AgtermServer.Failure.stateDirectoryHeld(scratch.state)) {
             try AgtermServer.start(configuration: scratch.configuration(), identity: identity)
         }
+    }
+
+    @Test(arguments: [Int64?.some(1), .some(2), nil])
+    func aCompletionReturnsAfterARestartOnlyWhenItsShellSurvived(_ shellStart: Int64?) async throws {
+        let survived = shellStart == 1
+        let scratch = try ServerScratch()
+        defer { scratch.remove() }
+        let runner = listingRunner()
+        let first = try AgtermServer.start(configuration: scratch.configuration(), identity: identity, runner: runner)
+        defer { first.stop() }
+        first.actions.panes.daemonLeaders = { _, _ in
+            runner.records.map { Dictionary($0.compactMap { record in record.leaderPID.map { (record.name, $0) } }) { _, last in last } }
+        }
+        let firstShells = FakeProcessTable()
+        firstShells.shell(100)
+        first.actions.processes = firstShells
+        let session = try newSession(first)
+        let reply = await first.handle(ControlRequest(cmd: .sessionStatus, target: session.id.uuidString,
+                                                      args: ControlArgs(status: "completed", autoReset: true)))
+        #expect(reply.ok)
+        first.stop()
+        let daemon = ZmxSupport.daemonName(for: session.paneIdentity)
+        runner.records = [ZmxSessionRecord(name: daemon, clients: nil, leaderPID: 100)]
+
+        let second = try AgtermServer.start(configuration: scratch.configuration(), identity: identity, runner: runner)
+        defer { second.stop() }
+        #expect(second.store.session(withID: session.id)?.unsettledCompletion != nil)
+        let secondShells = FakeProcessTable()
+        secondShells.table = shellStart.map { [ProcessRecord(pid: 100, started: $0, group: 100, foreground: 100)] }
+        second.actions.processes = secondShells
+        runner.records = shellStart == nil ? [] : [ZmxSessionRecord(name: daemon, clients: 0, leaderPID: 100)]
+        await second.observer.tick()
+        let tree = await second.handle(ControlRequest(cmd: .tree))
+        let node = tree.result?.tree?.workspaces.flatMap(\.sessions).first { $0.id == session.id.uuidString }
+        #expect(node?.status == (survived ? "completed" : nil))
+        if survived { #expect(node?.statusChangedAt == session.statusChangedAt?.timeIntervalSince1970) }
+        let saved = try PersistenceStore(directory: URL(fileURLWithPath: scratch.state)).loadChecked()
+        #expect((saved.workspaces.flatMap(\.sessions).first { $0.id == session.id }?.completion != nil) == survived)
     }
 
     @Test func aStopInsideTheGraceEndsTheDaemonAndKeepsTheEntry() async throws {

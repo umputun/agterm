@@ -301,7 +301,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// background, same translucency), `session.hud.open`'s panel background (same rules; `session.hud.update`
     /// cannot change it — the surface reads it once at creation, so an update IGNORES this field and the live
     /// panel's color survives into the read-back), and `session.status`'s per-call glyph tint,
-    /// riding the ephemeral indicator so it lasts only to the next `session.status` without a color
+    /// lasting until the next `session.status` without a color
     /// (nil = the Settings color).
     public var color: String?
     /// The `#rrggbb` color of the HUD panel's TEXT for `session.hud.open`/`.update`; nil = the terminal
@@ -310,7 +310,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// place.
     public var textColor: String?
     /// The per-call glyph-SILHOUETTE override for `session.status`: a `StatusShape` raw value
-    /// (`StatusShape.validNamesList`), dispatcher-validated. Rides the ephemeral indicator,
+    /// (`StatusShape.validNamesList`), dispatcher-validated. Rides the indicator,
     /// lasting until the next `session.status` without a shape; nil = the Settings shape, else a circle.
     public var shape: String?
     /// The `background-image-opacity` for `session.background` (image + text), 0...1; nil = ghostty's 1.0.

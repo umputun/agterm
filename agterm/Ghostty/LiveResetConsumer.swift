@@ -97,6 +97,7 @@ enum LaunchOrchestration {
         }
         inputs.context.runningNames = inputs.client.reap(knownPaneIdentities: inputs.context.launchInventory,
                                                          launchDecision: inputs.launchDecision).runningNames
+        inputs.library.settleRestoredCompletions()
         inputs.resolver.noteLifecycleChange()
         inputs.retireHosts(inputs.client.endpoint)
         return outcome

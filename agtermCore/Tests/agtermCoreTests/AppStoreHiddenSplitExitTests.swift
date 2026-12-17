@@ -34,7 +34,7 @@ struct AppStoreHiddenSplitExitTests {
     @Test func aSurfacelessSplitWhoseDaemonRunsTakesThePrimarySlot() throws {
         let probes = Probes()
         let f = try fixture(probes)
-        probes.states[f.split] = .running(leader: 100)
+        probes.states[f.split] = .running(100)
 
         #expect(f.store.closePrimaryPane(f.session.id) == .promoted)
 

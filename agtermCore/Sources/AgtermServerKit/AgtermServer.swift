@@ -72,6 +72,10 @@ public final class AgtermServer {
         let store = AppStore(persistence: persistence, recentClosedStore: recentClosed, recentClosedDidChange: { historyChanged?() },
                              controlEventSink: { events.receive($0) }, paneFinalizer: { identities in
             MainActor.assumeIsolated { panes.end(identities) }
+        }, daemonProbe: { pane in
+            // a name missing from a readable table proves nothing: the listing, not `/proc`, says a daemon is gone
+            let shell = MainActor.assumeIsolated { panes.daemonShells()?[ZmxSupport.daemonName(for: pane)].flatMap { panes.daemonShell($0) } }
+            return shell.map { DaemonProbe.running(leader: $0) } ?? .unknown
         }, headless: true)
         let fresh = !FileManager.default.fileExists(atPath: directory.appendingPathComponent("workspaces.json").path)
         if !fresh {

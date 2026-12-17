@@ -77,7 +77,9 @@ extension AppStore {
             AgentIndicator(status: $0.status, blink: $0.blink, autoReset: $0.autoReset ?? false, color: $0.color,
                            shape: $0.shape, statusPane: owner?.pane)
         } ?? AgentIndicator()
-        setAgentIndicator(indicator, forSession: id)
+        writeAgentIndicator(indicator, forSession: id, announce: status?.restored != true)
+        // kept so a promotion this Mac applies from the origin's layout re-tags it without announcing it
+        session.statusRestored = status?.restored == true
         // the origin's word replaces any local pane activity, which a later local clear would otherwise bring back
         session.paneActivity.removeAll()
         session.remotePresentation?.activePanes = status.map(\.activePanes) ?? []

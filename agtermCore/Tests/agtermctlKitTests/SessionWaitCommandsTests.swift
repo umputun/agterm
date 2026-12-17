@@ -18,6 +18,8 @@ struct SessionWaitCommandsTests {
     private final class FakeApp {
         var eventPages: [Result<ControlResponse, Error>] = []
         var trees: [String: ControlTree]
+        /// later replaces every tree after the first read.
+        var later: ControlTree?
         var windows: [ControlWindowNode]
         var requests: [ControlRequest] = []
         var sleeps: [TimeInterval] = []
@@ -35,6 +37,9 @@ struct SessionWaitCommandsTests {
                     switch request.cmd {
                     case .windowList: return ControlResponse(ok: true, result: ControlResult(windows: self.windows))
                     case .tree:
+                        if let later = self.later, self.requests.filter({ $0.cmd == .tree }).count > 1 {
+                            return ControlResponse(ok: true, result: ControlResult(tree: later))
+                        }
                         guard let tree = self.trees[request.args?.window ?? ""] else {
                             return ControlResponse(ok: false, error: "window not open")
                         }
@@ -91,7 +96,20 @@ struct SessionWaitCommandsTests {
         #expect(fake.requests.first?.args?.after == nil)
         #expect(fake.requests.last?.args?.after == "7")
         #expect(fake.requests.last?.args?.run == run.uuidString)
-        #expect(fake.requests.last?.args?.kinds == ["status", "session.closed"])
+        #expect(fake.requests.last?.args?.kinds == ["status", "session.closed", "tree.changed"])
+    }
+
+    @Test func aSilentChangeIsReadFromTheSessionsWindowTree() throws {
+        let fake = app()
+        fake.later = tree([session(worker, status: "completed")])
+        fake.eventPages = [
+            .success(fake.page([])),
+            .success(fake.page([ControlEvent(seq: 11, ts: 1, kind: .treeChanged, window: UUID().uuidString),
+                                ControlEvent(seq: 12, ts: 1, kind: .treeChanged, window: window.uuidString)])),
+        ]
+        let outcome = try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
+        #expect(outcome == .matched(id: worker, status: .completed))
+        #expect(fake.requests.filter { $0.cmd == .tree }.count == 2)
     }
 
     @Test func laterEventForTheSessionMatchesAndOthersAreIgnored() throws {

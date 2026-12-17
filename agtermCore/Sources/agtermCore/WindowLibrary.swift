@@ -410,6 +410,20 @@ public final class WindowLibrary {
         return info
     }
 
+    /// settleRestoredCompletions keeps a launch's saved completions only where the daemon that wrote them still runs,
+    /// which it can say only after the launch reap. Without a probe (any mode but Live) none survives. A socket the probe
+    /// cannot read counts as gone: nothing settles it again in this run.
+    public func settleRestoredCompletions() {
+        for store in stores.values { settleRestoredCompletions(of: store) }
+    }
+
+    private func settleRestoredCompletions(of store: AppStore) {
+        store.settleRestoredCompletions { pane in
+            guard case .running(let leader) = daemonProbe?(pane) else { return .absent }
+            return .running(leader: leader)
+        }
+    }
+
     /// Lazily builds (or returns the cached) `AppStore` from `windows/<id>.json`, marks the window open, and
     /// persists. Nil for an id with no index entry.
     ///
@@ -430,6 +444,8 @@ public final class WindowLibrary {
         let store = makeStore(for: id, persistence: persistence)
         let (snapshot, readable) = loadSnapshotForStore(persistence)
         store.restore(from: snapshot, launchRestore: launchRestore)
+        // a launch settles after its reap; a window reopened later has no reap to wait for
+        if !launchRestore { settleRestoredCompletions(of: store) }
         let minted = store.ensureRoot()
         stores[id] = store
         openSetVersion += 1

@@ -157,8 +157,8 @@ public enum StatusShape: String, Codable, Sendable, CaseIterable {
 }
 
 /// AgentIndicator is the per-session agent status value: state, blink, autoReset, per-call color and shape
-/// overrides, and the pane that set it. Ephemeral (never persisted) and set only via the control API.
-public struct AgentIndicator: Equatable, Sendable {
+/// overrides, and the pane that set it.
+public struct AgentIndicator: Codable, Equatable, Sendable {
     public var status: AgentStatus = .idle
     /// blink makes the visible glyph pulse for attention.
     public var blink: Bool = false
@@ -166,7 +166,7 @@ public struct AgentIndicator: Equatable, Sendable {
     /// status-agnostic, like blink.
     public var autoReset: Bool = false
     /// color, when set, is a `#rrggbb` hex overriding the Settings tint for this glyph only; it rides the
-    /// ephemeral indicator, so the next `session.status` without a color discards it. nil = the default tint.
+    /// indicator, so the next `session.status` without a color discards it. nil = the default tint.
     public var color: String?
     /// shape, when set, overrides the Settings-configured silhouette for this glyph only, discarded like
     /// `color`. nil falls back to the Settings shape, else the default plain circle.

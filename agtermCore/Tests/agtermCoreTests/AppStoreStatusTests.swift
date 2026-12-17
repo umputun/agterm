@@ -7,6 +7,12 @@ private final class DraftCollector {
     var kinds: [ControlEventKind] = []
 }
 
+@MainActor
+private final class DaemonBox {
+    var probe: DaemonProbe
+    init(_ probe: DaemonProbe) { self.probe = probe }
+}
+
 /// The `tree` projection of the agent-status change time, and the pane-precedence rule over a blocked
 /// status.
 @MainActor
@@ -84,6 +90,137 @@ struct AppStoreStatusTests {
         #expect(session.agentIndicator.status == .active)
         #expect(session.agentIndicator.statusPane == working)
         #expect(Array(session.paneActivity.keys) == [working])
+    }
+
+    private func savedCompletion(_ store: AppStore, _ id: UUID) throws -> CompletionSnapshot? {
+        try store.persistence.loadChecked().workspaces.flatMap(\.sessions).first { $0.id == id }?.completion
+    }
+
+    private func daemonSplitSession(backed: Bool = true) -> (AppStore, Session) {
+        let store = AppStore(persistence: makeStore().persistence, paneFinalizer: nil, daemonProbe: { _ in .running(100) })
+        let session = store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/repo")!
+        store.toggleSplit(session.id)
+        session.splitSurface = SpySurface(backedByZmx: backed)
+        return (store, session)
+    }
+
+    @Test(arguments: [false, true])
+    func aSurvivingCompletionReturnsSilentlyUntilVisitedOrKilled(_ killed: Bool) throws {
+        let (store, session) = daemonSplitSession()
+        let completed = AgentIndicator(status: .completed, blink: true, autoReset: true,
+                                       color: "#44ff22", shape: .star, statusPane: .right)
+        store.applyControlStatus(completed, forSession: session.id)
+        let stamp = session.statusChangedAt
+        let split = try #require(session.splitPaneIdentity)
+        let drafts = DraftCollector()
+        let restored = AppStore(persistence: store.persistence, controlEventSink: { drafts.kinds.append($0.kind) },
+                                paneFinalizer: nil, daemonProbe: { _ in .running(100) })
+        restored.restore(from: try store.persistence.loadChecked(), launchRestore: true)
+        restored.save()
+        #expect(try savedCompletion(restored, session.id) != nil)
+
+        drafts.kinds.removeAll()
+        restored.settleRestoredCompletions { $0 == split ? .running(100) : .absent }
+        restored.paneAttached(split)
+        restored.save()
+
+        let row = try #require(restored.session(withID: session.id))
+        #expect(row.agentIndicator == completed)
+        #expect(row.statusChangedAt == stamp)
+        #expect(drafts.kinds.contains(.treeChanged))
+        #expect(!drafts.kinds.contains(.status))
+        #expect(restored.presentationStatus(of: row)?.restored == true)
+        #expect(try savedCompletion(restored, session.id) != nil)
+
+        if killed {
+            restored.daemonKilled(split)
+        } else {
+            restored.selectSession(row.id)
+        }
+        #expect(row.agentIndicator.status == .idle)
+        #expect(try savedCompletion(restored, session.id) == nil)
+    }
+
+    @Test func aShellWithoutItsDaemonSavesNoCompletion() throws {
+        let (store, session) = daemonSplitSession(backed: false)
+
+        store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .right), forSession: session.id)
+
+        #expect(try savedCompletion(store, session.id) == nil)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aCompletionSavesOnlyWhileItsDaemonRunsAndKeepsThatThroughPromotion(_ running: Bool, _ mounted: Bool) throws {
+        let drafts = DraftCollector()
+        let daemon = DaemonBox(running ? .running(100) : .absent)
+        let store = AppStore(persistence: makeStore().persistence, controlEventSink: { drafts.kinds.append($0.kind) },
+                             paneFinalizer: nil, daemonProbe: { _ in daemon.probe })
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/repo"))
+        store.toggleSplit(session.id)
+        session.surface = SpySurface(backedByZmx: true)
+        if mounted { session.splitSurface = SpySurface(backedByZmx: true) }
+        store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .right), forSession: session.id)
+        let stamp = session.statusChangedAt
+        let split = try #require(session.splitPaneIdentity)
+        #expect((try savedCompletion(store, session.id) != nil) == running)
+        daemon.probe = .running(100, started: 2)
+        drafts.kinds.removeAll()
+
+        #expect(store.closePrimaryPane(session.id) == .promoted)
+
+        #expect(session.statusChangedAt == stamp)
+        #expect(!drafts.kinds.contains(.status))
+        let saved = try savedCompletion(store, session.id)
+        #expect(saved?.pane == (running ? split : nil))
+        #expect(saved?.leader == (running ? DaemonShell(pid: 100, started: 1) : nil))
+    }
+
+    @Test(arguments: [false, true])
+    func aCompletionDoesNotPassToAnotherShellUnderItsPaneOnTheSamePid(_ replacedBeforeLaunch: Bool) throws {
+        let (store, session) = daemonSplitSession()
+        store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .right), forSession: session.id)
+        let split = try #require(session.splitPaneIdentity)
+        let daemon = DaemonBox(replacedBeforeLaunch ? .running(100, started: 2) : .running(100))
+        let restored = AppStore(persistence: store.persistence, paneFinalizer: nil, daemonProbe: { _ in daemon.probe })
+        restored.restore(from: try store.persistence.loadChecked(), launchRestore: true)
+        restored.settleRestoredCompletions { _ in daemon.probe }
+        let row = try #require(restored.session(withID: session.id))
+        if !replacedBeforeLaunch {
+            #expect(row.agentIndicator.status == .completed)
+            daemon.probe = .running(100, started: 2)
+            restored.paneAttached(split)
+        }
+
+        #expect(row.agentIndicator.status == .idle)
+        #expect(try savedCompletion(restored, session.id) == nil)
+    }
+
+    @Test(arguments: [AgentStatus.active, .blocked, .idle])
+    func aNewStatusReplacesSavedCompletion(_ next: AgentStatus) throws {
+        let (store, session) = daemonSplitSession()
+        store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .right), forSession: session.id)
+        #expect(try savedCompletion(store, session.id) != nil)
+
+        store.applyControlStatus(AgentIndicator(status: next, statusPane: .right), forSession: session.id)
+
+        #expect(try savedCompletion(store, session.id) == nil)
+    }
+
+    @Test func aViewerShowsAndPromotesAnOriginsRestoredCompletionWithoutAStatusEvent() throws {
+        let drafts = DraftCollector()
+        let viewer = AppStore(persistence: makeStore().persistence, controlEventSink: { drafts.kinds.append($0.kind) })
+        let row = try addAttachedRow(to: viewer, workspace: viewer.addWorkspace(name: "work").id, split: true)
+        let local = try #require(row.splitPaneIdentity)
+        let split = try #require(row.remotePresentation?.binding.remotePane(forLocal: local))
+
+        viewer.applyRemoteSnapshotStatus(PresentationStatus(status: .completed, blink: false, color: nil, shape: nil,
+                                                            pane: .identity(split), changedAt: nil, restored: true),
+                                         forSession: row.id)
+        viewer.promoteSplit(row)
+
+        #expect(row.agentIndicator.status == .completed)
+        #expect(row.agentIndicator.statusPane == .left)
+        #expect(!drafts.kinds.contains(.status))
     }
 
     @MainActor

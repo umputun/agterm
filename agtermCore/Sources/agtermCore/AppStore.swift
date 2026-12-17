@@ -91,6 +91,8 @@ public final class AppStore {
     /// restoringSelection is true while `restore(from:)` or `preservingSelection` runs: a reload or another Mac's
     /// change is not a selection here.
     var restoringSelection = false
+    /// statusBatchNeedsSave is nil outside `batchStatusChanges`; inside, whether a saved completion changed.
+    @ObservationIgnored var statusBatchNeedsSave: Bool?
 
     /// unrevealedSelection is the session an `openSession(reveals: false)` selected, with its `parentMoves` then.
     var unrevealedSelection: (session: UUID, parentMoves: Int)?
@@ -249,12 +251,13 @@ public final class AppStore {
     @ObservationIgnored let paneFinalizer: (([UUID]) -> Void)?
     /// heldElsewhere reports what the library's other windows hold of this one's panes; nil outside a library.
     @ObservationIgnored var heldElsewhere: (() -> HeldElsewhere)?
-    /// daemonProbe reports a pane's Live daemon from the kernel. The app sets it only for a Live launch; without it
-    /// a pane with no realized surface takes no mail and a hidden split dies with the primary.
+    /// daemonProbe reports a pane's Live daemon from the kernel. The app sets it only for a Live launch, and the server
+    /// from its process table; without it no completion is saved, and on the app a pane with no realized surface takes
+    /// no mail and a hidden split dies with the primary.
     @ObservationIgnored let daemonProbe: ((UUID) -> DaemonProbe)?
-    /// daemonGenerations holds the leader pid first seen for a Live pane taking mail with no realized surface.
-    /// A different pid later means another daemon took the identity, so the earlier mail is dropped.
-    @ObservationIgnored var daemonGenerations: [UUID: Int32] = [:]
+    /// daemonGenerations holds the leader shell first seen for a Live pane taking mail with no realized surface.
+    /// A different shell later means another daemon took the identity, so the earlier mail is dropped.
+    @ObservationIgnored var daemonGenerations: [UUID: DaemonShell] = [:]
 
     /// Told the pane identities of every session or split leaving the visible model, hard or soft, which
     /// can happen before any view was built for them. The launch spawn pacer discards those keys, or an
@@ -570,7 +573,7 @@ public final class AppStore {
     private func closeSessionGroup(_ sessionID: UUID, companions: [Session], alreadyFinalized: UUID?) -> UUID? {
         // a parent closes with its companions; one Recent Closed entry carries the whole group
         // recorded before the companions close, which takes a page companion's page with it
-        let recorded = companions.filter(\.isPersistable).map(sessionSnapshot)
+        let recorded = companions.filter(\.isPersistable).map { sessionSnapshot($0) }
         for companion in companions.reversed() {
             _ = closeSession(companion.id, alreadyFinalized: alreadyFinalized, recordsRecent: false)
         }
