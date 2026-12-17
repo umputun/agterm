@@ -372,7 +372,9 @@ too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the 
 app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold` — the font weight of workspace
 names, the read side of `sidebar workspace-weight`; app-wide), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
-`sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
+`sidebar width`, reported here and nowhere else), `sidebarPanel` (the window's sidebar panel: `id`, `file`, `cwd`,
+`javascript` and `collapsed` (each present only when true), the requested `height`, the page's untrusted `title`, `state` — `loading`, `loaded` or
+`failed` — and `error`; omitted when the window has none), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
 `workspace filter`, so a script can record the filter state, restore it, or make the toggle idempotent),
 `quickVisible` (whether the quick terminal is currently shown — the read
@@ -1301,9 +1303,9 @@ error keeps those names for compatibility.
   `window.close|select|rename|delete|resize|move|zoom|fullscreen|minimize` get the page's window as target;
   anything else gets `--window`, except the app-global `hooks.*`, `browser.*`, `recent list`, `recent clear`
   and `update.check`, which get none. An explicit target, `active`, window or batch is used as given.
-  `zmx.attach`, `zmx.attach.group`, `dashboard` and `recent open` keep their ids and get the page's window
-  when they name none. `session.close.checked` needs a local page and explicit full UUIDs in `target` and
-  `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
+  `zmx.attach`, `zmx.attach.group`, `dashboard`, `recent open` and `session flag clear` (which ignores its
+  target) keep their ids and get the page's window when they name none. `session.close.checked` needs a local
+  page and explicit full UUIDs in `target` and `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
   defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, and any request from a frame. Escape outside text you put in a page: it
@@ -2194,6 +2196,39 @@ Terminal width is the window width minus the sidebar width minus a 1pt divider, 
 is how a caller shrinks the terminal below what the window's own minimum width allows. agterm reports no
 column count, so a caller fitting an exact number of columns measures its own grid and corrects; do not
 expect points to convert to columns without one.
+
+### Sidebar panel
+
+`agtermctl sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]` shows an
+HTML file in a panel docked at the bottom of a window's sidebar, above its footer. One panel per window; an open on
+a window that has one replaces it. `--all-windows` opens an independent copy in every window open now (windows
+opened later are not affected) and is refused beside `--window`; it prints `opened in N window(s)`. A single open returns
+the page id as `pageID`. `--height` is a positive whole number of points (default 180), shown at most 40% of the sidebar; the page scrolls
+inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
+
+The panel takes clicks (buttons, tabs, `data-agterm`) and never the keyboard: typing stays with whatever had it, and a
+text field in the page takes no typing, paste or drop, so a panel page uses buttons for input. A command that
+takes a session and names none acts on the window's selected session and is refused when the window has none; the page's own
+`session.overlay.close` and `.reload` act on the panel (the reload always loads the panel's file, `current` does not
+apply), and its other own-overlay commands are refused.
+
+`sidebar panel reload|close|collapse|expand [--window W]` reload the file, close the panel, fold it to its header
+(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one. The header's
+context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
+a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
+
+A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
+the windows viewing its sessions. Where macOS lacks the WebKit switch that keeps the panel from taking focus, open
+and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
+powers at every launch, so point it only at files you trust.
+
+A page refreshes itself with its own JavaScript, or a script rewrites the file and reloads it, naming the window so a
+change of frontmost window cannot reload another one's panel:
+
+```sh
+agtermctl sidebar panel open --html ~/panels/usage.html --cwd ~/panels --js --height 150 --window "$W"
+make-usage-page > ~/panels/usage.html && agtermctl sidebar panel reload --window "$W"
+```
 
 ## notify
 

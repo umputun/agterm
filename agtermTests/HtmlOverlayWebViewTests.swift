@@ -20,6 +20,27 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         return (overlay, page, window)
     }
 
+    func testAPanelPageFocusingItsOwnFieldLeavesTheKeyboardWhereItWas() async throws {
+        XCTAssertTrue(HtmlOverlayWebView.canSuppressFocusRequests)
+        let url = pages.appendingPathComponent("panel.html")
+        try "<input id='f' autofocus>".write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true)
+        store.openSidebarPanel(SidebarPanel(overlay: overlay, height: 180))
+        defer { store.closeSidebarPanel() }
+        let page = registry.panelPage(for: overlay, store: store)
+        let terminal = FocusableView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        let window = try host(page.webView)
+        defer { window.orderOut(nil) }
+        window.contentView?.addSubview(terminal)
+        window.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(window.makeFirstResponder(terminal))
+        try await waitForScript("document.getElementById('f') !== null", in: page.webView) { $0 == "true" }
+        let script = "document.getElementById('f').focus(); document.activeElement.id"
+        let focused = try await page.webView.evaluateJavaScript(script) as? String
+        XCTAssertEqual(focused, "f")
+        XCTAssertIdentical(window.firstResponder, terminal)
+    }
+
     func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnlyOnABareEscape() async throws {
         let (overlay, page, window) = try await failedViewer()
         defer { window.orderOut(nil) }
@@ -33,4 +54,8 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         XCTAssertEqual(window.cancels, 0)
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
+}
+
+private final class FocusableView: NSView {
+    override var acceptsFirstResponder: Bool { true }
 }

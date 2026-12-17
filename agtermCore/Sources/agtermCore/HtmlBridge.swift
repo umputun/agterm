@@ -30,6 +30,18 @@ public struct HtmlBridgePage: Sendable, Equatable {
     }
 }
 
+/// HtmlBridgePanel is where a sidebar panel page sits when its request arrives: its window and that window's selected
+/// session, nil with none. A panel has no slot of its own, so session defaults follow the selection at request time.
+public struct HtmlBridgePanel: Sendable, Equatable {
+    public let window: String?
+    public let session: UUID?
+
+    public init(window: String?, session: UUID?) {
+        self.window = window
+        self.session = session
+    }
+}
+
 /// HtmlBridgeError is why a page's message was not turned into a request.
 public struct HtmlBridgeError: Error, Equatable, Sendable {
     public let message: String
@@ -37,6 +49,9 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
     static func unsupported(_ cmd: String) -> HtmlBridgeError {
         HtmlBridgeError(message: "\(cmd) cannot be sent from a page")
     }
+
+    static let noSelectedSession = HtmlBridgeError(message: "no selected session in this window")
+    static let noOverlaySlot = HtmlBridgeError(message: "a sidebar panel has no overlay slot")
 }
 
 /// HtmlBridge turns a page's message into the socket's request, so a page speaks the wire protocol and nothing
@@ -68,6 +83,27 @@ public enum HtmlBridge {
     private static let placedLocally: Set<Command> = [.zmxAttach, .zmxAttachGroup, .dashboard, .recentOpen]
 
     public static func request(from data: Data, page: HtmlBridgePage) -> Result<ControlRequest, HtmlBridgeError> {
+        decode(data).flatMap { withDefaults($0, window: page.window, session: page.session, pane: page.pane) }
+    }
+
+    /// request(from:panel:) builds a sidebar panel page's request: its own close and reload act on the panel, its other
+    /// own-overlay commands have no slot, and a session default with no selected session is refused, never sent to
+    /// another window.
+    public static func request(from data: Data, panel: HtmlBridgePanel) -> Result<ControlRequest, HtmlBridgeError> {
+        decode(data).flatMap { request in
+            guard ownOverlay.contains(request.cmd), !addressed(request) else {
+                return withDefaults(request, window: panel.window, session: panel.session, pane: nil)
+            }
+            let args = ControlArgs(window: panel.window)
+            switch request.cmd {
+            case .sessionOverlayClose: return .success(ControlRequest(cmd: .sidebarPanelClose, args: args))
+            case .sessionOverlayReload: return .success(ControlRequest(cmd: .sidebarPanelReload, args: args))
+            default: return .failure(.noOverlaySlot)
+            }
+        }
+    }
+
+    private static func decode(_ data: Data) -> Result<ControlRequest, HtmlBridgeError> {
         let decoded: ControlRequest
         do {
             decoded = try JSONDecoder().decode(ControlRequest.self, from: data)
@@ -75,28 +111,43 @@ public enum HtmlBridge {
             return .failure(HtmlBridgeError(message: ControlWire.invalidRequestMessage(error)))
         }
         guard !refused.contains(decoded.cmd) else { return .failure(.unsupported(decoded.cmd.rawValue)) }
-        return .success(withDefaults(decoded, page: page))
+        return .success(decoded)
     }
 
-    private static func withDefaults(_ request: ControlRequest, page: HtmlBridgePage) -> ControlRequest {
+    private static func addressed(_ request: ControlRequest) -> Bool {
+        request.target != nil || request.args?.targets != nil || request.args?.window != nil
+    }
+
+    private static func withDefaults(_ request: ControlRequest, window: String?, session: UUID?,
+                                     pane: OverlayPane?) -> Result<ControlRequest, HtmlBridgeError> {
         var request = request
         var args = request.args ?? ControlArgs()
-        let addressed = request.target != nil || args.targets != nil || args.window != nil
         if request.cmd == .sessionOverlayReload, args.current == nil { args.current = true }
-        if placedLocally.contains(request.cmd) {
-            if args.window == nil { args.window = page.window }
-        } else if !addressed, !windowless.contains(request.cmd) {
+        if placedLocally.contains(request.cmd) || clearsFlags(request) {
+            if args.window == nil { args.window = window }
+        } else if !addressed(request), !windowless.contains(request.cmd), !opensInEveryWindow(request) {
             if isSessionTargeted(request.cmd, args: args) {
-                request.target = page.session.uuidString
-                if ownOverlay.contains(request.cmd), args.pane == nil { args.pane = page.pane?.rawValue }
+                guard let session else { return .failure(.noSelectedSession) }
+                request.target = session.uuidString
+                if ownOverlay.contains(request.cmd), args.pane == nil { args.pane = pane?.rawValue }
             } else if windowTargeted.contains(request.cmd) {
-                request.target = page.window
+                request.target = window
             } else {
-                args.window = page.window
+                args.window = window
             }
         }
         request.args = args == ControlArgs() ? nil : args
-        return request
+        return .success(request)
+    }
+
+    // clear unflags every row of the window it resolves and ignores any target, so it takes the page's window
+    private static func clearsFlags(_ request: ControlRequest) -> Bool {
+        request.cmd == .sessionFlag && request.args?.mode == "clear"
+    }
+
+    // an explicit window still reaches the dispatcher, which refuses it beside allWindows
+    private static func opensInEveryWindow(_ request: ControlRequest) -> Bool {
+        request.cmd == .sidebarPanelOpen && request.args?.allWindows == true
     }
 
     private static func isSessionTargeted(_ cmd: Command, args: ControlArgs) -> Bool {

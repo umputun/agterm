@@ -52,6 +52,7 @@ extension WindowLibrary {
     func loadRemoteStore(for id: UUID) -> AppStore {
         if let existing = stores[id] { return existing }
         let store = makeStore(for: id, persistence: remotePersistence(for: id), remote: true)
+        store.sidebarPanel = remoteViewState(for: id).sidebarPanel?.makePanel()
         stores[id] = store
         openSetVersion += 1
         saveIndex()
@@ -159,22 +160,40 @@ extension WindowLibrary {
     }
 
     /// saveRemoteViewState writes how `id` shows its rows; a failure is logged and leaves the last state on disk.
-    /// A store that has not received its catalog yet writes nothing, keeping the state it will apply.
+    /// A store that has not received its catalog yet writes only its panel, keeping the rest of the state it will apply.
     @discardableResult
     public func saveRemoteViewState(for id: UUID) -> Bool {
-        guard let store = stores[id], store.catalogMirrored, windows.first(where: { $0.id == id })?.isRemote == true else {
+        guard let store = stores[id], windows.first(where: { $0.id == id })?.isRemote == true else { return false }
+        guard let state = store.catalogMirrored ? RemoteWindowViewState.capture(from: store) : panelOnlyViewState(for: id, store: store) else {
             return false
         }
         do {
             try FileManager.default.createDirectory(at: remoteDirectory, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            try encoder.encode(RemoteWindowViewState.capture(from: store)).write(to: viewStateURL(for: id), options: .atomic)
+            try encoder.encode(state).write(to: viewStateURL(for: id), options: .atomic)
             return true
         } catch {
             log("remote window view state for \(id) could not be saved: \(error)")
             return false
         }
+    }
+
+    // before its catalog the store's rows are not the window's yet, so only its panel replaces the saved state; an
+    // unreadable saved state stays for the catalog's first save, and an unchanged panel writes nothing
+    private func panelOnlyViewState(for id: UUID, store: AppStore) -> RemoteWindowViewState? {
+        var state = RemoteWindowViewState()
+        let url = viewStateURL(for: id)
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(RemoteWindowViewState.self, from: data) else {
+                return nil
+            }
+            state = saved
+        }
+        let panel = store.sidebarPanelSnapshot
+        guard state.sidebarPanel != panel else { return nil }
+        state.sidebarPanel = panel
+        return state
     }
 
     func removeRemoteFiles(_ id: UUID) {

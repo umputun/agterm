@@ -160,7 +160,8 @@ extension AppStore {
                            sidebarDensity: sidebarDensity?.rawValue,
                            sidebarWorkspaceWeight: sidebarWorkspaceWeight?.rawValue,
                            canGoBack: headless ? nil : canNavigateHistory(.back),
-                           canGoForward: headless ? nil : canNavigateHistory(.forward))
+                           canGoForward: headless ? nil : canNavigateHistory(.forward),
+                           sidebarPanel: sidebarPanelNode())
     }
 
     /// The tree's `paneOverlays`: the panes covered by their own overlay, omitted when neither is.

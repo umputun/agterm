@@ -139,6 +139,7 @@ final class PersistenceTests {
             (#""sidebarVisible": "yes""#, { $0.sidebarVisible == nil }),
             (#""focusedWorkspaceID": "not-a-uuid""#, { $0.focusedWorkspaceIDs == nil && $0.focusEnabled == nil }),
             (#""focusEnabled": 42"#, { $0.focusEnabled == nil }),
+            (#""sidebarPanel": { "page": { "url": "ftp://x" }, "height": 120 }"#, { $0.sidebarPanel == nil }),
         ]
         for (bad, nilled) in cases {
             try Data(#"{ "version": 1, \#(bad), \#(tree) }"#.utf8).write(to: fileURL)

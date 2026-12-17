@@ -96,6 +96,11 @@ public final class AppStore {
     /// in `Snapshot`, flipped via `setSidebarMode(_:)` (bottom bar, View menu, palette, `sidebar.mode`).
     public var sidebarMode: SidebarMode = .tree
 
+    /// sidebarPanel is this window's page docked above the sidebar footer, nil with none (`AppStore+Sidebar`).
+    public internal(set) var sidebarPanel: SidebarPanel?
+    /// sidebarPanelReleased is set once the window's teardown freed the panel's page; the view then builds no page.
+    public internal(set) var sidebarPanelReleased = false
+
     /// flaggedOrder is the flagged working set's saved order, which the flat and plain layouts render;
     /// `Session.flagged` stays the membership. An id parked in a pending close keeps its slot.
     public internal(set) var flaggedOrder: [UUID] = []

@@ -498,6 +498,7 @@ public final class WindowLibrary {
             }
         }
         store.scheduleTreeChanged()
+        store.releaseSidebarPanel()
         stores[id] = nil
         openSetVersion += 1
         // the persisted `frontmost` is what the next launch's `reopen` fallback picks, and nil there
@@ -552,6 +553,7 @@ public final class WindowLibrary {
         // being closed) and would land after removeItem, re-creating windows/<id>.json as an orphan that a
         // future index loss resurrects via recoverOrphanedWindows().
         stores[id]?.cancelPendingSave()
+        stores[id]?.releaseSidebarPanel()
         // sweep each session's rendered `.text` watermark PNG before dropping the store: window-DELETE
         // destroys its sessions permanently and has no later sweep, unlike window-CLOSE. Ids come from the
         // live store when open, the persisted snapshot when closed — else a closed window's PNGs orphan in

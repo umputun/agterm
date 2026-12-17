@@ -19,3 +19,123 @@ extension AppStore {
         save()
     }
 }
+
+/// SidebarPanel is a window's page docked at the bottom of its sidebar: a file page that takes clicks and never the
+/// keyboard. `height` is the requested height in points; the view caps what it shows at `maxShare` of the column.
+public struct SidebarPanel: Equatable, Sendable {
+    public static let defaultHeight = 180
+    public static let maxShare = 0.4
+
+    public internal(set) var overlay: HtmlOverlay
+    public internal(set) var height: Int
+    public internal(set) var collapsed: Bool
+
+    public init(overlay: HtmlOverlay, height: Int = SidebarPanel.defaultHeight, collapsed: Bool = false) {
+        self.overlay = overlay
+        self.height = height
+        self.collapsed = collapsed
+    }
+}
+
+/// SidebarPanelSnapshot is a window's saved sidebar panel.
+public struct SidebarPanelSnapshot: Codable, Equatable, Sendable {
+    public var page: PageSnapshot
+    public var height: Int
+    public var collapsed: Bool?
+
+    public init(page: PageSnapshot, height: Int, collapsed: Bool? = nil) {
+        self.page = page
+        self.height = height
+        self.collapsed = collapsed
+    }
+
+    init?(panel: SidebarPanel) {
+        guard let page = PageSnapshot(overlay: panel.overlay, backgroundColor: nil) else { return nil }
+        self.init(page: page, height: panel.height, collapsed: panel.collapsed ? true : nil)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case page, height, collapsed
+    }
+
+    /// makePanel builds the saved panel under a fresh page id; nil for a saved URL or markdown page, so an edited
+    /// state file cannot restore a URL panel, and failed when its grant breaks the bounds `sidebar.panel.open` checks.
+    func makePanel() -> SidebarPanel? {
+        var source = page.source
+        switch source {
+        case .file(let path, let grantRoot):
+            if let error = HtmlOverlay.grantError(file: path, grantRoot: grantRoot) { source = .unreadable(error) }
+        case .unreadable: break
+        case .url, .markdown: return nil
+        }
+        let overlay = PageSnapshot(source: source, javascript: page.javascript).makeOverlay()
+        return SidebarPanel(overlay: overlay, height: height > 0 ? height : SidebarPanel.defaultHeight, collapsed: collapsed == true)
+    }
+}
+
+// replace and close release the old page, whose scripts would otherwise keep running
+extension AppStore {
+    public static let noSidebarPanel = "no sidebar panel"
+    /// sidebarPanelUnavailable is why this Mac cannot show a sidebar panel, set by the app at launch; nil when it can.
+    /// A panel restored here then reports this failure in `tree` whether or not its sidebar is shown.
+    public static var sidebarPanelUnavailable: String?
+
+    /// openSidebarPanel shows `panel` in this window, replacing and releasing any panel it had.
+    public func openSidebarPanel(_ panel: SidebarPanel) {
+        let old = sidebarPanel?.overlay
+        sidebarPanel = panel
+        sidebarPanelReleased = false
+        HtmlOverlayReleases.shared.release(old)
+        scheduleTreeChanged()
+        save()
+    }
+
+    /// closeSidebarPanel removes and releases this window's panel; false when it has none.
+    @discardableResult public func closeSidebarPanel() -> Bool {
+        guard let old = sidebarPanel else { return false }
+        sidebarPanel = nil
+        HtmlOverlayReleases.shared.release(old.overlay)
+        scheduleTreeChanged()
+        save()
+        return true
+    }
+
+    /// setSidebarPanelCollapsed folds the panel to its header or opens it again without a reload; false with no panel.
+    @discardableResult public func setSidebarPanelCollapsed(_ collapsed: Bool) -> Bool {
+        guard sidebarPanel != nil else { return false }
+        guard sidebarPanel?.collapsed != collapsed else { return true }
+        sidebarPanel?.collapsed = collapsed
+        scheduleTreeChanged()
+        save()
+        return true
+    }
+
+    /// reloadSidebarPanel asks the panel's page to load its file again; nil when it will.
+    public func reloadSidebarPanel() -> HtmlOverlayCommandFailure? {
+        guard sidebarPanel != nil else { return .noOverlay }
+        if let reason = AppStore.sidebarPanelUnavailable { return .pinned(reason) }
+        return sidebarPanel?.overlay.requestReload(.original)
+    }
+
+    var sidebarPanelSnapshot: SidebarPanelSnapshot? { sidebarPanel.flatMap(SidebarPanelSnapshot.init(panel:)) }
+
+    func sidebarPanelNode() -> ControlSidebarPanelNode? {
+        guard let panel = sidebarPanel else { return nil }
+        let page = panel.overlay
+        var file: String?, cwd: String?
+        if case .file(let path, let grantRoot) = page.source { (file, cwd) = (path, grantRoot) }
+        let unavailable = AppStore.sidebarPanelUnavailable
+        return ControlSidebarPanelNode(id: page.id.uuidString, file: file, cwd: cwd, javascript: page.javascript ? true : nil,
+                                       height: panel.height, collapsed: panel.collapsed ? true : nil, title: page.current?.title,
+                                       state: unavailable == nil ? page.loadState.rawValue : HtmlLoadState.failed.rawValue,
+                                       error: unavailable ?? page.loadError)
+    }
+
+    /// releaseSidebarPanel frees the panel's page as its window goes away, keeping `sidebarPanel` and saving nothing:
+    /// the window saved before its teardown, and clearing the field there would erase the panel it restores with.
+    func releaseSidebarPanel() {
+        guard let panel = sidebarPanel, !sidebarPanelReleased else { return }
+        sidebarPanelReleased = true
+        HtmlOverlayReleases.shared.release(panel.overlay)
+    }
+}
