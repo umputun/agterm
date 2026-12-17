@@ -69,8 +69,7 @@ public final class AppStore {
     /// from outliving a selection made outside `selectSession`. A same-value write must not, because
     /// reselecting the already-active session is what `navigateSession` with one visible session and
     /// `overlay open --follow` both do, and neither moves the user. `restore(from:)` clears explicitly —
-    /// it reloads state rather than selecting. The session left behind loses an `autoReset` status here
-    /// for the same reason, unless `restoringSelection` marks a reload or another Mac's change.
+    /// it reloads state rather than selecting.
     public var selectedSessionID: UUID? {
         didSet {
             guard selectedSessionID != oldValue else { return }
@@ -80,11 +79,14 @@ public final class AppStore {
                 for id in [oldValue, selectedSessionID].compactMap({ $0 }) { session(withID: id)?.lastSelectedAt = now }
             }
             emitSessionSelected(previous: oldValue)
-            if !restoringSelection { clearAutoResetIndicator(oldValue) }
+            // undo and reopen bypass selectSession; a reload, another Mac's change and the server's
+            // headless store move no selection anyone is looking at
+            if !restoringSelection && !headless { clearAutoResetIndicator(oldValue) }
         }
     }
 
-    /// restoringSelection is true while `restore(from:)` runs: a reload is not a selection.
+    /// restoringSelection is true while `restore(from:)` or `preservingSelection` runs: a reload or another Mac's
+    /// change is not a selection here.
     var restoringSelection = false
 
     /// Transient sidebar multi-selection, not persisted — `selectedSessionID` stays the durable active target.
@@ -470,8 +472,8 @@ public final class AppStore {
     /// current selection; nil always deselects. Backs the sidebar's `List(selection:)`, so a click persists
     /// (debounced) rather than waiting for the next structural mutation, and clears the visited session's
     /// unseen badge. An `autoReset` indicator (the one-time `completed` flash) must not persist once you leave
-    /// it, so it resets to idle on BOTH the session moved to and the one moved from (the latter in
-    /// `selectedSessionID`'s observer); a non-`autoReset` one (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane.
+    /// it, so it resets to idle on BOTH the session moved to and the one moved from; a non-`autoReset` one
+    /// (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane.
     @discardableResult
     public func selectSession(_ sessionID: UUID?, sidebarSelection selectionIDs: [UUID]? = nil,
                               recordsHistory: Bool = true) -> AgentIndicator? {

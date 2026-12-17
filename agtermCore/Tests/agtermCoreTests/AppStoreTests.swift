@@ -347,16 +347,25 @@ extension AppStoreTests {
         #expect(left.agentIndicator == AgentIndicator())
     }
 
-    @Test func aSessionOpenedFromAnotherMacKeepsTheShownSessionsCompletion() async throws {
-        let store = makeStore()
+    @Test(arguments: [false, true])
+    func aSelectionNobodyHereMovedKeepsTheLeftSessionsCompletion(headless: Bool) async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
+        let store = AppStore(persistence: PersistenceStore(directory: dir), paneFinalizer: nil, headless: headless)
         let ws = store.addWorkspace(name: "work")
         let shown = try #require(store.addSession(toWorkspace: ws.id, cwd: "/shown"))
         let completed = AgentIndicator(status: .completed, autoReset: true)
         store.setAgentIndicator(completed, forSession: shown.id)
+        let entry = RecentClosedSession(workspaceID: ws.id, workspaceName: ws.name, workspaceIndex: 0, sessionIndex: 1,
+                                        snapshot: SessionSnapshot(id: UUID(), customName: nil, cwd: "/closed"))
+        let reopen = { store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "closed", subtitle: nil, session: entry)) }
 
-        await store.preservingSelection { _ = store.addSession(toWorkspace: ws.id, cwd: "/remote") }
+        if headless {
+            #expect(reopen())
+        } else {
+            #expect(await store.preservingSelection(reopen))
+            #expect(store.selectedSessionID == shown.id)
+        }
 
-        #expect(store.selectedSessionID == shown.id)
         #expect(shown.agentIndicator == completed)
     }
 }
