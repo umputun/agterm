@@ -277,12 +277,11 @@ final class TerminalCanvas: UIView {
                                        y: min(rows - 1, max(0, Int((location.y + shift) / cell.height))))
     }
 
-    /// ink is the color a cell's text is drawn in. Text a program gave its own background's color is meant to be hidden
-    /// and is never raised. Faint is blended before the raise, since it is the blend that has to read.
+    /// ink is the color a cell's text is drawn in. Faint is blended before the raise, since it is the blend that has to read.
     private static func ink(_ cell: VTCell, colors: Colors) -> CGColor {
         let pair = (cell.fg ?? colors.fg, cell.bg ?? colors.bg)
         let (fg, bg) = cell.inverse ? (pair.1, pair.0) : pair
-        guard colors.readable, !isFill(cell.text), cell.fg == nil || cell.fg != cell.bg else {
+        guard colors.readable, !isFill(cell.text) else {
             return cell.faint ? color(fg).copy(alpha: 0.5) ?? color(fg) : color(fg)
         }
         return color(ContrastFloor.raise(cell.faint ? (fg & 0xfefefe) >> 1 + (bg & 0xfefefe) >> 1 : fg, on: bg))

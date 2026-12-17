@@ -12,6 +12,7 @@ struct VTCell: Equatable, Sendable {
     var faint = false
     var inverse = false
     var underline = false
+    /// invisible is concealed text, or text a program gave its own background's color.
     var invisible = false
     /// wide covers two columns; spacer is the tail column a wide glyph owns, drawn as nothing.
     var wide = false
@@ -425,10 +426,22 @@ final class VTerminal {
             let hasBg = ghostty_render_state_row_cells_get(rowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR, &bg) == GHOSTTY_SUCCESS
             line.append(VTCell(text: text, fg: hasFg ? Self.pack(fg) : nil, bg: hasBg ? Self.pack(bg) : nil, bold: style.bold,
                                italic: style.italic, faint: style.faint, inverse: style.inverse,
-                               underline: style.underline != Int32(GHOSTTY_SGR_UNDERLINE_NONE.rawValue), invisible: style.invisible,
+                               underline: style.underline != Int32(GHOSTTY_SGR_UNDERLINE_NONE.rawValue),
+                               invisible: style.invisible || Self.same(style.fg_color, style.bg_color),
                                wide: wide == GHOSTTY_CELL_WIDE_WIDE, spacer: wide == GHOSTTY_CELL_WIDE_SPACER_TAIL))
         }
         return line
+    }
+
+    /// same is whether a program asked for one color twice. Resolved colors cannot tell, since the phone's palette draws
+    /// white and bright black in one gray.
+    private static func same(_ fg: GhosttyStyleColor, _ bg: GhosttyStyleColor) -> Bool {
+        guard fg.tag == bg.tag else { return false }
+        switch fg.tag {
+        case GHOSTTY_STYLE_COLOR_PALETTE: return fg.value.palette == bg.value.palette
+        case GHOSTTY_STYLE_COLOR_RGB: return pack(fg.value.rgb) == pack(bg.value.rgb)
+        default: return false
+        }
     }
 
     private func installReplies() {
