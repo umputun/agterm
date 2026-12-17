@@ -20,8 +20,10 @@ struct SessionList: Equatable {
         var question: CatalogQuestion?
         /// window is the Mac window whose catalog lists the session, nil for agterm-server.
         var window: UUID?
-        /// parentName names a companion's parent on a needs-you row, which is listed apart from it.
+        /// parentName is shown before the name on a row listed apart from its parent: needs-you and the flagged list.
         var parentName: String?
+        /// companionOf is the parent's name for a companion, wherever the parent sits.
+        var companionOf: String?
         /// windowName names that window on a needs-you row of a Mac with more than one window.
         var windowName: String?
         /// stale is a row from a catalog being reached again: shown, but not acted on.
@@ -69,12 +71,12 @@ struct SessionList: Equatable {
     /// its parent, and a companion whose parent is not in its workspace at the top.
     static func build(_ snapshot: CatalogSnapshot, window: UUID? = nil) -> SessionList {
         let ordered = sidebarOrder(snapshot)
-        let workspaces = ordered.map { workspace in
-            Workspace(id: workspace.id, name: workspace.name, tint: CatalogTint.sidebarTint(workspace.tint, on: workspace.tintOn), root: workspace.root == true,
-                      rows: tree(workspace.sessions, window: window))
-        }
         let sessions = ordered.flatMap(\.sessions)
         let names = Dictionary(sessions.map { ($0.id, $0.fields.name) }, uniquingKeysWith: { first, _ in first })
+        let workspaces = ordered.map { workspace in
+            Workspace(id: workspace.id, name: workspace.name, tint: CatalogTint.sidebarTint(workspace.tint, on: workspace.tintOn), root: workspace.root == true,
+                      rows: tree(workspace.sessions, names: names, window: window))
+        }
         let needsYou = sessions.filter(waits).map { session in
             var listed = row(session, depth: 0, window: window)
             listed.parentName = session.fields.parent.flatMap { names[$0] }
@@ -84,13 +86,16 @@ struct SessionList: Equatable {
     }
 
     /// narrowed keeps the rows `narrowing` accepts and drops emptied workspaces; needs-you stays whole. Search and the
-    /// time filter keep a kept companion's parent for context, while flagged rows stand alone, as on the Mac.
+    /// time filter keep a kept companion's parent for context, while flagged rows stand alone as `parent › child`, as on the Mac.
     func narrowed(by narrowing: Narrowing) -> SessionList {
         let kept = workspaces.compactMap { workspace -> Workspace? in
             var rows: [Row] = []
             var parent: Row?
             for var row in workspace.rows {
-                if narrowing.flagged { row.depth = 0 }
+                if narrowing.flagged {
+                    row.depth = 0
+                    row.parentName = row.companionOf
+                }
                 if row.depth == 0 {
                     parent = row
                     if narrowing.keeps(row) { rows.append(row) }
@@ -123,14 +128,16 @@ struct SessionList: Equatable {
         return session.fields.question != nil || session.fields.status?.state == .blocked
     }
 
-    private static func tree(_ sessions: [CatalogSession], window: UUID?) -> [Row] {
+    private static func tree(_ sessions: [CatalogSession], names: [UUID: String], window: UUID?) -> [Row] {
         let ids = Set(sessions.map(\.id))
         let children = Dictionary(grouping: sessions.filter { $0.fields.parent.map(ids.contains) == true }) { $0.fields.parent }
         var rows: [Row] = []
         var listed: Set<UUID> = []
         func add(_ session: CatalogSession, depth: Int) {
             guard listed.insert(session.id).inserted else { return }
-            rows.append(row(session, depth: min(depth, 1), window: window))
+            var listed = row(session, depth: min(depth, 1), window: window)
+            listed.companionOf = session.fields.parent.flatMap { names[$0] }
+            rows.append(listed)
             for child in children[session.id] ?? [] { add(child, depth: depth + 1) }
         }
         for session in sessions where session.fields.parent.map(ids.contains) != true { add(session, depth: 0) }

@@ -367,7 +367,7 @@ private struct SessionTree: View {
     }
 
     private func rows(_ workspace: SessionList.Workspace) -> some View {
-        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), open: open, ask: ask) }
+        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), plainIcon: narrowing?.flagged == true, open: open, ask: ask) }
             .opacity(live ? 1 : 0.5)
             .disabled(!live)
     }
@@ -408,6 +408,8 @@ private struct SessionRow: View {
     let row: SessionList.Row
     /// cutoff is the recent filter's; a row changed since it shows when its status took its value.
     var cutoff: Date?
+    /// plainIcon drops the flagged fill where every row is flagged, as the Mac's flagged layouts do.
+    var plainIcon = false
     let open: (SessionList.Row) -> Void
     let ask: (SessionList.Row) -> Void
 
@@ -446,7 +448,7 @@ private struct SessionRow: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            TintedIcon(symbol: row.flagged ? "\(symbol).fill" : symbol, tint: row.tint)
+            TintedIcon(symbol: row.flagged && !plainIcon ? "\(symbol).fill" : symbol, tint: row.tint)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(row.parentName.map { "\($0) › \(row.name)" } ?? row.name)
