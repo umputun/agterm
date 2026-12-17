@@ -59,6 +59,8 @@ final class TerminalScreen {
         let host = appearance.flatMap { $0 == .empty ? nil : $0 }
         let next = host ?? .phone(dark: systemDark)
         terminal.apply(next)
+        // programs choose colors for the Mac's background, so they need raising only where the phone brings its own
+        terminal.readable = host == nil
         // from the host's own background: the terminal's reflects a program's OSC 11 too
         hostDark = host.map { UIColor(agtermHex: $0.background ?? "")?.isDark ?? true }
         guard next != look else { return }

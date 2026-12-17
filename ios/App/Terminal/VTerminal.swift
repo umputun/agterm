@@ -13,6 +13,8 @@ struct VTCell: Equatable, Sendable {
     var inverse = false
     var underline = false
     var invisible = false
+    /// blended marks matching explicit foreground and background colors, exempt from contrast adjustment.
+    var blended = false
     /// wide covers two columns; spacer is the tail column a wide glyph owns, drawn as nothing.
     var wide = false
     var spacer = false
@@ -39,6 +41,8 @@ struct VTFrame: Equatable, Sendable {
     var wraps: [Bool]
     var foreground: UInt32
     var background: UInt32
+    /// readable has the canvas raise text too close to its background's color.
+    var readable = false
     var cursor: Cursor?
 }
 
@@ -63,6 +67,7 @@ final class VTerminal {
     }
     /// onTitle gets every title the stream sets, in parse order, so two in one chunk arrive as two calls.
     var onTitle: ((String) -> Void)?
+    var readable = false
     private(set) var cols: Int
     private(set) var rows: Int
 
@@ -381,7 +386,7 @@ final class VTerminal {
         ghostty_render_state_clean(renderState)
         let shown = cursor.visible && cursor.viewport_has_value
         return VTFrame(cols: cols, rows: rows, cells: cells, wraps: wraps, foreground: Self.pack(colors.foreground),
-                       background: Self.pack(colors.background),
+                       background: Self.pack(colors.background), readable: readable,
                        cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style),
                                                       color: colors.cursor_has_value ? Self.pack(colors.cursor) : nil,
                                                       blinking: cursor.blinking) : nil)
@@ -423,9 +428,21 @@ final class VTerminal {
             line.append(VTCell(text: text, fg: hasFg ? Self.pack(fg) : nil, bg: hasBg ? Self.pack(bg) : nil, bold: style.bold,
                                italic: style.italic, faint: style.faint, inverse: style.inverse,
                                underline: style.underline != Int32(GHOSTTY_SGR_UNDERLINE_NONE.rawValue), invisible: style.invisible,
+                               blended: Self.same(style.fg_color, style.bg_color),
                                wide: wide == GHOSTTY_CELL_WIDE_WIDE, spacer: wide == GHOSTTY_CELL_WIDE_SPACER_TAIL))
         }
         return line
+    }
+
+    /// same is whether a program asked for one color twice. Resolved colors cannot tell, since the phone's palette draws
+    /// white and bright black in one gray.
+    private static func same(_ fg: GhosttyStyleColor, _ bg: GhosttyStyleColor) -> Bool {
+        guard fg.tag == bg.tag else { return false }
+        switch fg.tag {
+        case GHOSTTY_STYLE_COLOR_PALETTE: return fg.value.palette == bg.value.palette
+        case GHOSTTY_STYLE_COLOR_RGB: return pack(fg.value.rgb) == pack(bg.value.rgb)
+        default: return false
+        }
     }
 
     private func installReplies() {

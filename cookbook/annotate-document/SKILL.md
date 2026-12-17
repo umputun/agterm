@@ -242,7 +242,8 @@ On a phone (600 px wide or less with a touch pointer) the header buttons become 
 the bar, with tap targets at least 44 px square, their names kept as accessible labels, the key hints and the
 header path go, and while Cancel asks "Discard N notes?" or Submit shows "N unanswered" only those two buttons
 show. Submit keeps its place while Cancel asks, so a second tap on Cancel discards. The document rail keeps the
-`+`/`✎` marker without line numbers, and the rendered page scrolls by swipe. A narrow Mac panel keeps the desktop
+`+`/`✎` marker without line numbers, and the rendered page scrolls by swipe. A card's option shows its description
+under the label, and the page drops the tint that matches agterm's sidebar. A narrow Mac panel keeps the desktop
 layout.
 
 With agent notes, a click on a card outside its choices (or `Enter` on its focused text) opens the same editor
