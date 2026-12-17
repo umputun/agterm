@@ -14,7 +14,7 @@ struct SessionList: Equatable {
         /// split is the divider direction of a session that has a split, hidden or shown.
         let split: SplitAxis?
         /// depth is 1 for a companion listed under its parent.
-        let depth: Int
+        var depth: Int
         let ended: Bool
         /// question is the agent question the host holds for the list, answered from the row without opening the pane.
         var question: CatalogQuestion?
@@ -49,12 +49,13 @@ struct SessionList: Equatable {
         let rows: [Row]
     }
 
-    /// Narrowing is the recent filter and the search together; a row is kept only when it passes each one that is set.
     struct Narrowing {
         let cutoff: Date?
+        var flagged = false
         let query: String
 
         func keeps(_ row: Row) -> Bool {
+            if flagged, !row.flagged { return false }
             if let cutoff, !row.isBusyOrChanged(since: cutoff) { return false }
             return query.isEmpty || row.matches(query)
         }
@@ -82,19 +83,20 @@ struct SessionList: Equatable {
         return SessionList(needsYou: needsYou, workspaces: workspaces)
     }
 
-    /// keeping keeps the workspace rows `keep` accepts, and a parent row for any companion kept, so the companion stays
-    /// under it; a workspace left with no row drops out, and needs-you stays whole.
-    func keeping(_ keep: (Row) -> Bool) -> SessionList {
+    /// narrowed keeps the rows `narrowing` accepts and drops emptied workspaces; needs-you stays whole. Search and the
+    /// time filter keep a kept companion's parent for context, while flagged rows stand alone, as on the Mac.
+    func narrowed(by narrowing: Narrowing) -> SessionList {
         let kept = workspaces.compactMap { workspace -> Workspace? in
             var rows: [Row] = []
             var parent: Row?
-            for row in workspace.rows {
+            for var row in workspace.rows {
+                if narrowing.flagged { row.depth = 0 }
                 if row.depth == 0 {
                     parent = row
-                    if keep(row) { rows.append(row) }
+                    if narrowing.keeps(row) { rows.append(row) }
                     continue
                 }
-                guard keep(row) else { continue }
+                guard narrowing.keeps(row) else { continue }
                 if let shown = parent, rows.last?.id != shown.id, !rows.contains(where: { $0.id == shown.id }) { rows.append(shown) }
                 rows.append(row)
             }
