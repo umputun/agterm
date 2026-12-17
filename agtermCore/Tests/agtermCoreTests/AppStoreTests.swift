@@ -307,4 +307,43 @@ extension AppStoreTests {
         #expect(store.sidebarSelectionIDs == [a.id])
         #expect(store.sidebarSelectionTargets(forContextSession: a.id) == [a.id])
     }
+
+    enum Departure: CaseIterable { case select, newSession, reopen }
+
+    // a new session or a reopened one took the selection without clearing the left session's completed flash
+    @Test(arguments: Departure.allCases)
+    func leavingASessionClearsItsAutoResetCompletion(_ departure: Departure) throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let left = try #require(store.addSession(toWorkspace: ws.id, cwd: "/left"))
+        let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/other", select: false))
+        store.setAgentIndicator(AgentIndicator(status: .completed, autoReset: true), forSession: left.id)
+
+        switch departure {
+        case .select:
+            store.selectSession(other.id)
+        case .newSession:
+            _ = store.addSession(toWorkspace: ws.id, cwd: "/new")
+        case .reopen:
+            let entry = RecentClosedSession(workspaceID: ws.id, workspaceName: ws.name, workspaceIndex: 0, sessionIndex: 2,
+                                            snapshot: SessionSnapshot(id: UUID(), customName: nil, cwd: "/closed"))
+            #expect(store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "closed", subtitle: nil, session: entry)))
+        }
+
+        #expect(store.selectedSessionID != left.id)
+        #expect(left.agentIndicator == AgentIndicator())
+    }
+
+    @Test func aSessionOpenedFromAnotherMacKeepsTheShownSessionsCompletion() async throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let shown = try #require(store.addSession(toWorkspace: ws.id, cwd: "/shown"))
+        let completed = AgentIndicator(status: .completed, autoReset: true)
+        store.setAgentIndicator(completed, forSession: shown.id)
+
+        await store.preservingSelection { _ = store.addSession(toWorkspace: ws.id, cwd: "/remote") }
+
+        #expect(store.selectedSessionID == shown.id)
+        #expect(shown.agentIndicator == completed)
+    }
 }

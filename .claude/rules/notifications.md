@@ -116,6 +116,8 @@ paths:
   gate their SwiftUI repeat with `accessibilityReduceMotion`. Retain `blink` so both resume when re-enabled.
 - `completed --auto-reset` clears both the session entered and the session left in
   `AppStore.selectSession`; hooks cannot infer agterm selection.
+  `addSession` and a Recent Closed reopen clear the session they take the selection from, except inside
+  `preservingSelection`, where another Mac's change leaves this window's selection alone.
 - Clear Status is the first row-menu item when non-idle and also appears in the menu bar and palette.
   Row menus target their node; global surfaces call `clearActiveSessionStatus`; all set an empty indicator.
 - Mark for Attention is the row-menu item for idle targets, with no menu bar, palette or keymap form.

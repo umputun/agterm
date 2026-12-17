@@ -455,8 +455,10 @@ public final class AppStore {
         // ahead of the selection, so a consumer hears of the session before it hears it was selected
         emitSessionCreated(session, workspace: workspaceID)
         if select {
-            if recordsHistory { navigationHistory.record(to: session.id, from: selectedSessionID) }
+            let previous = selectedSessionID
+            if recordsHistory { navigationHistory.record(to: session.id, from: previous) }
             selectedSessionID = session.id
+            if !restoringSelection { clearAutoResetIndicator(previous) }
             disableFocusIfSelectionOutsideSet(session.id) // a control-driven add into another workspace must reveal it
             recordRecency()
         }
@@ -493,7 +495,7 @@ public final class AppStore {
     }
 
     /// Reset a session's indicator to idle when marked `autoReset`; no-op for nil, unknown, or non-autoReset.
-    private func clearAutoResetIndicator(_ id: UUID?) {
+    func clearAutoResetIndicator(_ id: UUID?) {
         guard let id, let session = session(withID: id), session.agentIndicator.autoReset else { return }
         clearStatus(id, reason: .select)
     }
