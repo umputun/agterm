@@ -490,7 +490,11 @@
               state, nor does a switch between <code>set</code> and <code>indeterminate</code>; read
               <code>tree</code> for those. A clear carries no exit status. The reason is <code>remove</code> (the
               program asked to remove the bar or reset the terminal, or <code>session progress clear</code> ran),
-              <code>expired</code> (15 seconds without a report), <code>exited</code>, <code>closed</code>,
+              <code>expired</code> (15 seconds without a report), <code>exited</code> (the pane stayed after its program
+              or its attach process ended: a <code>--wait</code> hold, a remote pane, a companion parent's restart, an
+              agterm-server session kept as Ended because the server lost its last pane's program, a remote scratch),
+              <code>closed</code> (the pane or overlay went away, which is also how a pane's own shell exit reports on
+              a Mac or an agterm-server host: a split side, a sole pane, a promotion),
               <code>replaced</code> (a restart or reattach gave the pane a new terminal, or a page took over from a
               program overlay), <code>link-lost</code> (a remote pane's connection dropped) or
               <code>disabled</code> (<code>progress-style = false</code>). The human line reads

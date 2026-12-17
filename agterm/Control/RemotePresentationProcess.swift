@@ -23,6 +23,11 @@ private final class ProcessLink: RemotePresentationLink {
     /// Closing a descriptor another thread is blocked reading is not an option: it does not reliably wake
     /// the reader and the number can be reused under it.
     private let wake = Pipe()
+    /// writer takes the frames for stdin off the main actor, in order; its cleanup alone closes the write end
+    private var writer: DispatchIO?
+    private var writerOpened = false
+    private var sent = 0
+    private var written = 0
     private var closed = false
     private var exitReason: String?
     private var exitStatus: Int32?
@@ -44,8 +49,7 @@ private final class ProcessLink: RemotePresentationLink {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors
-        // a frame is a few hundred bytes and the pipe holds 64 KiB, so a write that would block means the
-        // child stopped reading: fail it then, never stall the main actor on it
+        // a descendant can hold stdin's read end past the child, so a blocking write could never return
         let writeEnd = input.fileHandleForWriting.fileDescriptor
         _ = fcntl(writeEnd, F_SETFL, fcntl(writeEnd, F_GETFL) | O_NONBLOCK)
         _ = fcntl(writeEnd, F_SETNOSIGPIPE, 1)
@@ -62,6 +66,10 @@ private final class ProcessLink: RemotePresentationLink {
             DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in self?.finish(reason) } }
             return
         }
+        let inputHandle = input.fileHandleForWriting
+        let cleanup: @Sendable (Int32) -> Void = { _ in try? inputHandle.close() }
+        writer = DispatchIO(type: .stream, fileDescriptor: writeEnd, queue: Self.writeQueue, cleanupHandler: cleanup)
+        writerOpened = true
         // the reader stops reading past this many undelivered lines, so a busy main actor backs the child
         // up into its own pipe and never into this app's memory
         let inbound = DispatchSemaphore(value: 64)
@@ -89,15 +97,39 @@ private final class ProcessLink: RemotePresentationLink {
     }
 
     func send(_ line: Data) {
-        guard !closed else { return }
-        let fd = input.fileHandleForWriting.fileDescriptor
-        let written = line.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-        guard written != line.count else { return }
+        guard !closed, let writer else { return }
+        guard sent - written < PresentationCodec.maxPendingFrames else { return stopTakingInput() }
+        sent += 1
+        let index = sent
+        let done: @Sendable (Bool, DispatchData?, Int32) -> Void = { [weak self] finished, _, error in
+            guard finished else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.wrote(error: error) } }
+        }
+        writer.write(offset: 0, data: line.withUnsafeBytes { DispatchData(bytes: $0) }, queue: Self.writeQueue,
+                     ioHandler: done)
+        let timeout = PresentationStream.limits.writeTimeoutSeconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(timeout)) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.written < index else { return }
+                self.stopTakingInput()
+            }
+        }
+    }
+
+    private func wrote(error: Int32) {
+        written += 1
+        if error != 0 { stopTakingInput() }
+    }
+
+    private func stopTakingInput() {
+        guard writer != nil else { return }
         processLogger.notice("presentation bridge stopped taking input; ending it")
         stop()
     }
 
     func stop() {
+        writer?.close(flags: .stop)
+        writer = nil
         // the client releases a link right after stopping it, so no later callback can end the readers
         endReaders()
         guard process.isRunning else { return }
@@ -146,10 +178,14 @@ private final class ProcessLink: RemotePresentationLink {
     private func finish(_ reason: String) {
         guard !closed else { return }
         closed = true
-        try? input.fileHandleForWriting.close()
+        writer?.close(flags: .stop)
+        writer = nil
+        if !writerOpened { try? input.fileHandleForWriting.close() }
         endReaders()
         onClose(reason)
     }
+
+    private nonisolated static let writeQueue = DispatchQueue(label: "com.umputun.agterm.presentation.write")
 
     // `drains`: stdout's end can wake stderr before it reads the last login diagnostic, which may lack a newline
     /// Reads `handle` on a thread of its own, one line at a time, until its end or a byte on `wake`, then

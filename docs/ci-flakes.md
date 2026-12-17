@@ -619,7 +619,6 @@ Causes not found, left as backlog items with their capture steps:
 
 - `docs/backlog/hosted-tests-hang-in-ci-until-job-timeout.md`
 - `docs/backlog/fish-seam-payload-test-times-out-under-load.md`
-- `docs/backlog/session-host-fixture-start-stalls-before-pidfile.md`
 - `docs/backlog/session-host-sometimes-creates-an-app-rooted-daemon.md`
 - `docs/backlog/overlay-job-cancel-tests-fail-during-ci-stall.md`
 - `docs/backlog/control-calls-stall-under-title-flood-on-ci.md`, the `spam-8` stall, which the retired case no

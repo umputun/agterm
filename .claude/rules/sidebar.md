@@ -181,7 +181,7 @@ paths:
   and low. A text-default symbol counts as emoji only with VS16, and VS15 always keeps text form.
 - `AppSettings.sessionInfoDisplay` (`always`|`flagged`|`off`, nil = always) decides where the line shows,
   mirrored to `GhosttyApp.sessionInfoDisplay`. `flagged` shows it in the flagged view only. Hiding never
-  clears the line. The picker shares the Settings ▸ Interface Sidebar section's last row.
+  clears the line. The picker takes the Settings ▸ Interface Sidebar section's last row alone.
 
 ## Workspace focus
 

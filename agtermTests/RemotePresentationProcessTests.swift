@@ -51,4 +51,19 @@ final class RemotePresentationProcessTests: XCTestCase {
         XCTAssertEqual(closes, [RemotePresentationConnection.agentRefusedReason])
         _ = link
     }
+
+    // a frame over the pipe's 64 KiB, a maximal ask answer, was cut short and ended the link
+    func testAFrameLargerThanThePipeArrivesWholeAndInOrder() {
+        let big = String(repeating: "x", count: 128 * 1024)
+        let link = open(["/bin/cat"])
+
+        link.send(Data((big + "\n").utf8))
+        link.send(Data("marker\n".utf8))
+        waitUntil { self.lines.count == 2 || !self.closes.isEmpty }
+
+        XCTAssertEqual(lines.map(\.count), [big.count, 6])
+        XCTAssertEqual(lines.last, "marker")
+        XCTAssertEqual(closes, [])
+        link.stop()
+    }
 }
