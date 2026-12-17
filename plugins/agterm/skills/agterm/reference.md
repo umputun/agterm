@@ -90,10 +90,10 @@ The event kinds and payloads are:
   `transition` (`started`, `resumed` after a pause or error, `paused`, `error`, `cleared`), the resulting
   `state` (`set`|`error`|`indeterminate`|`pause`, absent on `cleared`), `percent` when the report carried one,
   and on `cleared` the `reason`: `remove` (the program asked to remove the bar or reset the terminal, or `session progress clear` ran),
-  `expired` (15 s with no report), `exited` (the pane stayed after its program or remote connection ended: a `--wait` hold, a remote pane,
-  a companion parent's restart, an agterm-server session whose last pane ended, a remote scratch), `closed` (the pane
-  or overlay went away, which is also how a local pane's own shell exit reports: a split side, a sole pane, a
-  promotion), `replaced` (a restart or reattach gave the pane a new
+  `expired` (15 s with no report), `exited` (the pane stayed after its program or its attach process ended: a `--wait` hold, a remote pane,
+  a companion parent's restart, an agterm-server session kept as Ended because the server lost its last pane's
+  program, a remote scratch), `closed` (the pane or overlay went away, which is also how a pane's own shell exit
+  reports on a Mac or an agterm-server host: a split side, a sole pane, a promotion), `replaced` (a restart or reattach gave the pane a new
   terminal, or a page took over from a program overlay), `link-lost` (a remote pane's connection dropped) or `disabled` (`progress-style = false`).
   A percent-only change emits nothing in any state, nor does a switch between `set` and `indeterminate`;
   read the tree's `progress` for those. A clear carries no exit status: cargo clears a failed build the same
