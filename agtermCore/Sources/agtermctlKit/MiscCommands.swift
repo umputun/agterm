@@ -739,7 +739,7 @@ struct Sidebar: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Sidebar visibility and view mode.",
         subcommands: [Visibility.self, Mode.self, FlaggedLayout.self, Density.self, WorkspaceWeight.self, Expand.self,
-                      Collapse.self, Width.self],
+                      Collapse.self, Width.self, Panel.self],
         defaultSubcommand: Visibility.self
     )
 

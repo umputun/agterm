@@ -828,7 +828,7 @@ final class ControlServer {
                 .browserLinks,
                 .configReload, .themeSet, .themeList,
                 .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand,
-                .sidebarCollapse, .sidebarWidth, .sessionType, .sessionCopy,
+                .sidebarCollapse, .sidebarWidth, .sidebarPanelOpen, .sidebarPanelClose, .sessionType, .sessionCopy,
                 .sessionPaste, .sessionPasteText, .sessionSelectAll,
                 .sessionSearch, .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize,
                 .sessionOverlayReload, .sessionOverlayNavigate,

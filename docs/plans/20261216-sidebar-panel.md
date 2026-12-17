@@ -96,9 +96,8 @@ the mockup page (`/tmp/mockup-1256-325bd963.html`) and `docs/backlog/window-over
 - `agtermCore`: `HtmlBridgeTests.swift` (panel routing), `PersistenceTests.swift` (a malformed panel row in
   `malformedOptionalScalarsDropToNilKeepingTree`), `WindowLibraryRemoteTests.swift` (pre-catalog changes, close before
   reconnect, a malformed panel field). `ServerCommandPolicyTests` already fails on an unclassified command.
-- `agtermTests/HtmlOverlayWebViewTests.swift` (`HtmlPageTestCase`): a click on an `autofocus` input page fires the
-  page's handler and leaves the first responder unchanged; it must fail with the focus refusal switched off (delivery
-  method in Task 1).
+- `agtermTests/HtmlOverlayWebViewTests.swift` (`HtmlPageTestCase`): a panel page focusing its own field leaves the
+  window's first responder unchanged; it fails with the private focus switch disabled.
 - No new behavioral UI test; one screenshot scene in `agtermUITests/ScreenshotUITests.swift` for the docs.
   XCUITests are not in the gate.
 - Gate, once at the end: `make test`, `make test-app`, `make lint`, `make test-ios` (the change touches `agtermCore`).
@@ -215,16 +214,16 @@ panel.
   `agtermCore/Sources/agtermctlKit/SidebarPanelCommands.swift`,
   `agtermCore/Sources/agtermCore/ControlDispatcher+SidebarPanel.swift`
 
-- [ ] the store's optional panel with set/replace/clear, collapse/expand and reload; `sidebar.panel.open` and `.close`
+- [x] the store's optional panel with set/replace/clear, collapse/expand and reload; `sidebar.panel.open` and `.close`
       for one window through the dispatcher, the app adapter and `agtermctl`; both classified in `HeadlessCommandPolicy`
-- [ ] the registry hosts the panel page by id and sets `refusesFocus`; `pageShown`, `closePageOnRequest`, `reload`,
+- [x] the registry hosts the panel page by id and sets `refusesFocus`; `pageShown`, `closePageOnRequest`, `reload`,
       `htmlOverlay(withID:)` and `updateHtmlOverlay` recognize it; release on replace and close through the store, and
       the release-only teardown from `WindowLibrary.closeWindow` and `removeWindow`
-- [ ] the panel bridge entry and the panel branch of `dispatchLocal`, so `data-agterm` and `agterm.request` work in the
+- [x] the panel bridge entry and the panel branch of `dispatchLocal`, so `data-agterm` and `agterm.request` work in the
       probe
-- [ ] `SidebarPanelView` in the bottom inset above the footer: header with title, disclosure and the Reload/Close menu,
+- [x] `SidebarPanelView` in the bottom inset above the footer: header with title, disclosure and the Reload/Close menu,
       the web view, the height cap
-- [ ] probe in an isolated Debug instance, with real mouse events from computer use or `CGEvent` clicks against the
+- [x] probe in an isolated Debug instance, with real mouse events from computer use or `CGEvent` clicks against the
       verified Debug PID (never System Events), after asking Eugene (about 10 minutes of his foreground): a page with
       JS buttons, `data-agterm` buttons, tabs, an `autofocus` text input, a JS `alert()` and content taller than the
       panel. Log every first-responder change, WebKit's inner views included; clicks fire, the wheel scrolls the page,
@@ -233,13 +232,25 @@ panel.
       panel. Record what `alert()`, a context-menu Paste and a text drag onto the input do, and bring any that puts
       text in the panel or takes focus to Eugene. Repeat after reload, collapse and expand; confirm an ordinary overlay
       page still takes focus. Record the result here and strip the probe logging
-- [ ] if the probe fails any of those, stop and bring Eugene the finding with the options
-- [ ] show Eugene the running Debug instance before writing tests
-- [ ] the hosted test in `agtermTests/HtmlOverlayWebViewTests.swift`: a click through `NSWindow.sendEvent`, or if that
-      does not reach the page in the hosted (never key) window, a direct mouse-down and mouse-up pair on the hit view
-      as `HtmlOverlayRegistryTests.click` sends; the handler fires within a bounded wait and the first responder is
-      unchanged. Keep the test only if it fails with `refusesFocus` off; otherwise drop it and rely on the probe
-- [ ] `cd agtermCore && swift test` and the touched hosted tests pass; `git checkout -- agtermCore/Package.resolved`
+- [x] if the probe fails any of those, stop and bring Eugene the finding with the options
+- ➕ probe result: `refusesFocus` alone failed. A page that focuses its own element (`autofocus`, `focus()`) makes
+  WebKit call `NSWindow.makeFirstResponder` itself, so the terminal resigned and the window kept the keys. Restoring
+  the previous responder still sent the terminal a focus-out. Eugene picked WebKit's private
+  `_setShouldSuppressFirstResponderChanges:`, set in the panel page's `prepare` before the first load; where it is
+  missing, `sidebar.panel.open` and Reload refuse and a restored panel shows the error instead of loading. With it:
+  no focus change or focus event across autofocus, reload, `focus()`, `window.focus()`, clicks into a field, a
+  non-key window made key, collapse and expand; ⌘A/⌘C/⌘V/⌘W act on the terminal, ⌘. does nothing in the panel; an
+  ask and a covering page keep the keys through panel clicks; an ordinary overlay page still takes focus. A
+  right-click Paste put text in a panel field, so (Eugene: clicks only) panel pages refuse drops and open no menu
+  over an editable element, inputs in an open shadow root included. `alert()` shows nothing, as on every page.
+  Terminal text cannot be dragged out; ⚠️ a text drag from another app onto a panel was not checked on screen (drops
+  are declined through `setDropsEnabled(false)`)
+- [x] show Eugene the running Debug instance before writing tests
+- [x] the hosted test in `agtermTests/HtmlOverlayWebViewTests.swift`: a panel page in an attached window whose first
+      responder is another view focuses its own field; the DOM reports the field focused and the window's first
+      responder is unchanged. ➕ It pins the probe's failure (the page focusing itself) instead of a click, and fails
+      with only the private setter call disabled (the window becomes first responder)
+- [x] `cd agtermCore && swift test` and the touched hosted tests pass; `git checkout -- agtermCore/Package.resolved`
 
 ### Task 2: The remaining commands, bridge routing and read-back
 

@@ -12,6 +12,8 @@ final class HtmlOverlayWebView: WKWebView {
     var onDetach: (() -> Void)?
     var onCancel: (() -> Void)?
     var viewer = false
+    /// refusesFocus keeps a sidebar panel's page off the keyboard: clicks reach the page, keys stay where they were.
+    var refusesFocus = false
     /// loadFailed reads the model live: a failed page's keys are agterm's, see `control-api.md`
     var loadFailed: (() -> Bool)?
     /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
@@ -65,7 +67,26 @@ final class HtmlOverlayWebView: WKWebView {
         onDetach?()
     }
 
+    private static let suppressFocusRequestsSelector = NSSelectorFromString("_setShouldSuppressFirstResponderChanges:")
+
+    static var canSuppressFocusRequests: Bool { WKWebView.instancesRespond(to: suppressFocusRequestsSelector) }
+    static let focusSuppressionUnavailable = "this macOS cannot keep a sidebar panel's page off the keyboard"
+
+    // a page focusing its own element (autofocus, focus()) makes WebKit call the window's makeFirstResponder, which
+    // takes the keyboard from the terminal before refusing here can help; only this private switch stops the call
+    func suppressFocusRequests() {
+        guard Self.canSuppressFocusRequests else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        let setter = unsafeBitCast(method(for: Self.suppressFocusRequestsSelector), to: Setter.self)
+        setter(self, Self.suppressFocusRequestsSelector, true)
+    }
+
+    override var acceptsFirstResponder: Bool { refusesFocus ? false : super.acceptsFirstResponder }
+
+    override var canBecomeKeyView: Bool { refusesFocus ? false : super.canBecomeKeyView }
+
     override func becomeFirstResponder() -> Bool {
+        if refusesFocus { return false }
         let became = super.becomeFirstResponder()
         if became { onFocus?() }
         return became
@@ -186,6 +207,7 @@ final class HtmlOverlayWebView: WKWebView {
 
     // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if refusesFocus { return false }
         let failed = loadFailed?() == true
         guard Self.cancels(event, failed: failed), window?.firstResponder === self else {
             return failed ? false : super.performKeyEquivalent(with: event)

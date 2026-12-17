@@ -100,6 +100,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarExpand = "sidebar.expand"
     case sidebarCollapse = "sidebar.collapse"
     case sidebarWidth = "sidebar.width"
+    case sidebarPanelOpen = "sidebar.panel.open"
+    case sidebarPanelClose = "sidebar.panel.close"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
@@ -456,8 +458,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// width is window.resize width in points, ask.open width as an integer percent (10...100), or a floating
     /// overlay's content width in points for session.overlay.open/resize.
     public var width: Int?
-    /// height is window.resize height in points, or a floating overlay's content height in points for
-    /// session.overlay.open/resize.
+    /// height is window.resize height in points, a floating overlay's content height in points for
+    /// session.overlay.open/resize, or the requested height of a sidebar panel.
     public var height: Int?
     /// The sidebar divider position in points for `sidebar.width`, clamped server-side to
     /// `AppStore.sidebarWidthMin...sidebarWidthMax`. `Double`, not `width`'s `Int`: the divider drag writes a
@@ -502,8 +504,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// instead of explicit ids (the CLI's `--mru`). Mutually exclusive with
     /// `targets`/`close`, composes with the font flags; resolved app-side, which needs the store's recency.
     public var mru: Bool?
-    /// html is the absolute path of the page `session.overlay.open --html` shows instead of running `command`; `cwd`
-    /// is then WebKit's read grant.
+    /// html is the absolute path of the page `session.overlay.open --html` shows instead of running `command`, or the
+    /// page `sidebar.panel.open` shows; `cwd` is then WebKit's read grant.
     public var html: String?
     /// current makes `session.overlay.reload` reload the page the user navigated to, not the original file.
     public var current: Bool?

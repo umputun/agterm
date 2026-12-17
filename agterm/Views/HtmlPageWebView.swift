@@ -16,6 +16,9 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: HtmlOverlayWebView
     let backgroundColor: String?
     private(set) var overlay: HtmlOverlay
+    /// refusesText keeps text out of a sidebar panel's fields: a right-click on one opens no menu, so nothing
+    /// offers Paste or AutoFill there. Set in `prepare`, before the scripts are installed.
+    var refusesText = false
     private weak var sink: (any HtmlPageSink)?
     private var appliedRevision: Int
     private let browser: any HtmlBrowser
@@ -28,6 +31,13 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var onScreen = true
     private var theme: HtmlOverlayTheme
     private static let themeWorld = WKContentWorld.world(name: "agterm-theme")
+    // macOS appends AutoFill to an editable spot's menu after willOpenMenu, so the menu is stopped before it exists
+    private static let textMenuGuardScript = """
+        addEventListener('contextmenu', e => {
+          const editable = n => n instanceof Element && (n.isContentEditable || n.matches('input, textarea'));
+          if (e.composedPath().some(editable)) e.preventDefault();
+        }, true);
+        """
     private static let markdownWorld = WKContentWorld.world(name: "agterm-markdown")
     private var observations: [NSKeyValueObservation] = []
     // a main-frame load in flight, explicit or started by the page; it must end loaded or failed, so a
@@ -173,6 +183,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: theme.script(themed: styled), injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true, in: Self.themeWorld))
+        if refusesText {
+            controller.addUserScript(WKUserScript(source: Self.textMenuGuardScript, injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false, in: Self.themeWorld))
+        }
         #if os(iOS)
         // the phone takes no files into a page, and before iOS 18.4 WebKit offers no open panel to refuse
         controller.addUserScript(WKUserScript(source: HtmlPhonePage.fileGuardScript, injectionTime: .atDocumentStart,

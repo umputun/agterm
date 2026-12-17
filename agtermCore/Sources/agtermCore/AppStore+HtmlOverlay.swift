@@ -362,6 +362,7 @@ extension AppStore {
 
     /// htmlOverlay(withID:) is page `id` as its slot holds it now, nil once the page left it.
     public func htmlOverlay(withID id: UUID) -> HtmlOverlay? {
+        if let panel = sidebarPanel?.overlay, panel.id == id { return panel }
         guard let slot = htmlOverlaySlot(id) else { return nil }
         return slot.pane.map { slot.session.paneOverlay($0)?.html } ?? slot.session.htmlOverlay
     }
@@ -441,6 +442,11 @@ extension AppStore {
     }
 
     private func updateHtmlOverlay(_ id: UUID, _ change: (inout HtmlOverlay) -> Void) {
+        if var panel = sidebarPanel, panel.overlay.id == id {
+            change(&panel.overlay)
+            sidebarPanel = panel
+            return
+        }
         let sessions = workspaces.flatMap(\.sessions) + pendingCloseMembers().map(\.session)
         var replica = false
         for session in sessions where session.updateHtmlOverlay(id, { change(&$0); replica = $0.replicaOf != nil }) {

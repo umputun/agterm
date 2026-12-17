@@ -48,10 +48,21 @@ final class HtmlOverlayRegistry {
     /// `replica` is the way back to the Mac that opened a page shown here for it.
     func page(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
               replica: HtmlReplicaLink? = nil) -> HtmlOverlayPage {
+        makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
+    }
+
+    /// panelPage is `page(for:)` for a window's sidebar panel.
+    func panelPage(for overlay: HtmlOverlay, store: AppStore) -> HtmlOverlayPage {
+        makePage(for: overlay, store: store) { $0.wirePanel(to: store) }
+    }
+
+    // prepare runs before the first load, so a panel page refuses focus before its autofocus can ask for it
+    private func makePage(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
+                          replica: HtmlReplicaLink? = nil, prepare: (HtmlOverlayPage) -> Void) -> HtmlOverlayPage {
         if let page = pages[overlay.id] { return page }
         let page = HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,
                                    theme: theme(backgroundColor: backgroundColor), browser: browser, sharing: sharing,
-                                   storage: storage(for: overlay), replica: replica) { $0.wire(to: store) }
+                                   storage: storage(for: overlay), replica: replica, prepare: prepare)
         page.webView.pageZoom = zoom
         pages[overlay.id] = page
         return page
@@ -176,8 +187,16 @@ final class HtmlOverlayRegistry {
     }
 
     @discardableResult func reload(_ id: UUID, target: HtmlReloadTarget, store: AppStore) -> HtmlOverlayCommandFailure? {
+        if store.sidebarPanel?.overlay.id == id { return reloadPanel(in: store) }
         guard let slot = store.htmlOverlaySlot(id) else { return .noOverlay }
         return reload(sessionID: slot.session.id, pane: slot.pane, target: target, store: store)
+    }
+
+    @discardableResult func reloadPanel(in store: AppStore) -> HtmlOverlayCommandFailure? {
+        guard HtmlOverlayWebView.canSuppressFocusRequests else { return .pinned(HtmlOverlayWebView.focusSuppressionUnavailable) }
+        if let failure = store.reloadSidebarPanel() { return failure }
+        if let overlay = store.sidebarPanel?.overlay { pages[overlay.id]?.apply(overlay) }
+        return nil
     }
 }
 
@@ -215,18 +234,38 @@ extension HtmlOverlayPage {
         }
         dispatchLocal = { [weak store] data, reply in
             guard let store, let slot = store.htmlOverlaySlot(id) else { return reply(nil, "page closed") }
-            let registry = HtmlOverlayRegistry.shared
-            let origin = HtmlBridgePage(window: registry.windowID?(store), session: slot.session.id, pane: slot.pane)
-            let request: ControlRequest
-            switch HtmlBridge.request(from: data, page: origin) {
-            case .success(let built): request = built
-            case .failure(let refusal): return reply(nil, refusal.message)
-            }
-            guard let dispatch = registry.dispatch else { return reply(nil, "control is unavailable") }
-            Task {
-                let (value, error) = HtmlOverlayBridge.reply(await dispatch(request))
-                reply(value, error)
-            }
+            let origin = HtmlBridgePage(window: HtmlOverlayRegistry.shared.windowID?(store), session: slot.session.id, pane: slot.pane)
+            Self.send(HtmlBridge.request(from: data, page: origin), reply: reply)
+        }
+    }
+
+    func wirePanel(to store: AppStore) {
+        wire(to: store)
+        let id = id
+        webView.refusesFocus = true
+        webView.suppressFocusRequests()
+        refusesText = true
+        webView.onFocus = nil
+        webView.onClick = nil
+        webView.onCancel = nil
+        dispatchLocal = { [weak store] data, reply in
+            guard let store, store.sidebarPanel?.overlay.id == id else { return reply(nil, "page closed") }
+            let panel = HtmlBridgePanel(window: HtmlOverlayRegistry.shared.windowID?(store), session: store.selectedSessionID)
+            Self.send(HtmlBridge.request(from: data, panel: panel), reply: reply)
+        }
+    }
+
+    private static func send(_ built: Result<ControlRequest, HtmlBridgeError>,
+                             reply: @escaping @MainActor (Any?, String?) -> Void) {
+        let request: ControlRequest
+        switch built {
+        case .success(let made): request = made
+        case .failure(let refusal): return reply(nil, refusal.message)
+        }
+        guard let dispatch = HtmlOverlayRegistry.shared.dispatch else { return reply(nil, "control is unavailable") }
+        Task {
+            let (value, error) = HtmlOverlayBridge.reply(await dispatch(request))
+            reply(value, error)
         }
     }
 
@@ -241,11 +280,12 @@ extension HtmlOverlayPage {
 }
 
 extension AppStore: HtmlPageSink {
-    func pageShown(_ id: UUID) -> Bool { htmlOverlaySlot(id) != nil }
+    func pageShown(_ id: UUID) -> Bool { htmlOverlaySlot(id) != nil || sidebarPanel?.overlay.id == id }
 
     // a page row closes through its session close, which its window's picker can refuse; any other page closes only its
     // overlay. A page with no slot sits in an undoable close and closes at its next mount.
     func closePageOnRequest(_ id: UUID) -> Bool {
+        if sidebarPanel?.overlay.id == id { return closeSidebarPanel() }
         guard let slot = htmlOverlaySlot(id) else { return false }
         if slot.pane == nil, slot.session.content == .page, let close = HtmlOverlayRegistry.shared.closePageSession {
             return close(self, slot.session.id)
