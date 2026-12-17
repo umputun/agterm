@@ -40,7 +40,7 @@ struct TerminalCanvasTests {
         screen.feed(Data("\u{1b}[37;100mA\u{1b}[90;100mB".utf8))
         let cells = screen.terminal.frame().cells[0]
         #expect(cells[0].fg == cells[0].bg)
-        #expect(cells.map(\.invisible) == [false, true])
+        #expect(cells.map(\.blended) == [false, true])
     }
 
     private func brightest(_ screen: TerminalScreen) throws -> UInt8 {

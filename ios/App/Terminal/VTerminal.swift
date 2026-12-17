@@ -12,8 +12,9 @@ struct VTCell: Equatable, Sendable {
     var faint = false
     var inverse = false
     var underline = false
-    /// invisible is concealed text, or text a program gave its own background's color.
     var invisible = false
+    /// blended marks matching explicit foreground and background colors, exempt from contrast adjustment.
+    var blended = false
     /// wide covers two columns; spacer is the tail column a wide glyph owns, drawn as nothing.
     var wide = false
     var spacer = false
@@ -426,8 +427,8 @@ final class VTerminal {
             let hasBg = ghostty_render_state_row_cells_get(rowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR, &bg) == GHOSTTY_SUCCESS
             line.append(VTCell(text: text, fg: hasFg ? Self.pack(fg) : nil, bg: hasBg ? Self.pack(bg) : nil, bold: style.bold,
                                italic: style.italic, faint: style.faint, inverse: style.inverse,
-                               underline: style.underline != Int32(GHOSTTY_SGR_UNDERLINE_NONE.rawValue),
-                               invisible: style.invisible || Self.same(style.fg_color, style.bg_color),
+                               underline: style.underline != Int32(GHOSTTY_SGR_UNDERLINE_NONE.rawValue), invisible: style.invisible,
+                               blended: Self.same(style.fg_color, style.bg_color),
                                wide: wide == GHOSTTY_CELL_WIDE_WIDE, spacer: wide == GHOSTTY_CELL_WIDE_SPACER_TAIL))
         }
         return line

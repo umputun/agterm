@@ -281,7 +281,7 @@ final class TerminalCanvas: UIView {
     private static func ink(_ cell: VTCell, colors: Colors) -> CGColor {
         let pair = (cell.fg ?? colors.fg, cell.bg ?? colors.bg)
         let (fg, bg) = cell.inverse ? (pair.1, pair.0) : pair
-        guard colors.readable, !isFill(cell.text) else {
+        guard colors.readable, !cell.blended, !isFill(cell.text) else {
             return cell.faint ? color(fg).copy(alpha: 0.5) ?? color(fg) : color(fg)
         }
         return color(ContrastFloor.raise(cell.faint ? (fg & 0xfefefe) >> 1 + (bg & 0xfefefe) >> 1 : fg, on: bg))
@@ -295,7 +295,7 @@ final class TerminalCanvas: UIView {
 
     private static func joins(_ next: VTCell, _ first: VTCell) -> Bool {
         !next.wide && !next.spacer && !next.invisible && next.fg == first.fg && next.bg == first.bg && next.bold == first.bold && next.italic == first.italic
-            && next.faint == first.faint && next.inverse == first.inverse && next.underline == first.underline && ascii(next.text)
+            && next.faint == first.faint && next.inverse == first.inverse && next.underline == first.underline && next.blended == first.blended && ascii(next.text)
             && !(next.text.unicodeScalars.first.map { BoxDrawing.arms($0) != nil } ?? false)
     }
 
