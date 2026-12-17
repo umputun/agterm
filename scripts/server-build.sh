@@ -40,7 +40,7 @@ mkdir -p "$out"
 # the scratch path are per architecture, so two builds can run at once
 docker run --rm --cpus 8 -v "$ROOT:/src:ro" -v "$bundle:/sdk.tar.gz:ro" -v agterm-server-build:/build -v "$out:/out" \
   -e SDK="$SDK" -e ARCH="$arch" -e VERSION="$version" -e STACK_SIZE="$STACK_SIZE" "$SWIFT_IMAGE" bash -euo pipefail -c '
-    swift sdk list --swift-sdks-path /build/sdks | grep -qx "$SDK" \
+    grep -qx "$SDK" <<<"$(swift sdk list --swift-sdks-path /build/sdks)" \
       || swift sdk install --swift-sdks-path /build/sdks /sdk.tar.gz >/dev/null
     rm -rf "/build/tree-$ARCH"
     mkdir -p "/build/tree-$ARCH"
