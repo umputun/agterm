@@ -9,11 +9,15 @@ extension agtermApp {
     @MainActor
     static func wireProgress(_ view: GhosttySurfaceView, sessionID: UUID, library: WindowLibrary) {
         view.onProgress = { [weak view] report in
-            guard let view, GhosttyApp.shared.progressStyle,
-                  let store = library.store(forSession: sessionID), let session = store.session(withID: sessionID),
-                  session.progressSlot(of: view) != nil
-            else { return }
-            store.reportProgress(report, token: view.progressToken, session: session)
+            guard let view, GhosttyApp.shared.progressStyle else { return }
+            // a snapshot from an older build can hold one session id in two windows, so match the slot, not the id
+            for windowID in library.openIDs() {
+                guard let store = library.store(for: windowID), let session = store.session(withID: sessionID),
+                      session.progressSlot(of: view) != nil
+                else { continue }
+                store.reportProgress(report, token: view.progressToken, session: session)
+                return
+            }
         }
     }
 }
