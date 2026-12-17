@@ -1797,8 +1797,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, an overlay's
   held exit included, `respawnPrimaryPane`, `markSessionEnded` and a remote scratch's own exit; `handlePaneExit`
   otherwise reaches a close, promotion or reattach),
-  `closed` (`AppStore+Panes` split close and promotion, `closeOverlay`, `closePaneOverlay`, a pane overlay torn
-  down with its pane, `dropOriginScratch`), `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
+  `closed` (`releaseLeavingSession` for a hard or soft close, workspace removal and window close,
+  `releaseScratchOwnedState` for a scratch close and `dropScratchDaemon`, `AppStore+Panes` split close and
+  promotion, `closeOverlay`, `closePaneOverlay`, a pane overlay torn down with its pane, `dropOriginScratch`),
+  `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
   catalog page replacing a program in its row), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch
   through `PaneLead.linkLost`) and `disabled`
   (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
