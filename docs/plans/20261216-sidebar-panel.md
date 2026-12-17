@@ -285,15 +285,17 @@ panel.
   `WindowLibrary.swift`, `WindowLibrary+Remote.swift`
 - Modify: `agtermCore/Tests/agtermCoreTests/PersistenceTests.swift`, `WindowLibraryRemoteTests.swift`
 
-- [ ] `SidebarPanelSnapshot` in the local snapshot, saved and restored independently of the selected session and of
+- [x] `SidebarPanelSnapshot` in the local snapshot, saved and restored independently of the selected session and of
       `openRestoredPages`; `try?` decoding in both decoders
-- [ ] remote windows: panel in `RemoteWindowViewState`, applied at store load, pre-catalog changes rewrite only the panel
+- [x] remote windows: panel in `RemoteWindowViewState`, applied at store load, pre-catalog changes rewrite only the panel
       field, `applyWindow` leaves it alone; `closeWindow` keeps the descriptor, `removeWindow` deletes it
-- [ ] tests: a malformed panel row in `malformedOptionalScalarsDropToNilKeepingTree`; in `WindowLibraryRemoteTests.swift`,
+- [x] tests: a malformed panel row in `malformedOptionalScalarsDropToNilKeepingTree`; in `WindowLibraryRemoteTests.swift`,
       open, replace and close on a remote window before its catalog arrives keep the other saved fields and survive
       reconnect and reopen, a close before reconnect does not bring the old panel back, and a malformed panel field keeps
       the rest of the view state
-- [ ] `cd agtermCore && swift test` passes
+- [x] `cd agtermCore && swift test` passes
+- ➕ a restored file panel whose grant breaks `sidebar.panel.open`'s bounds restores failed with that error; before the
+  catalog, an unreadable saved view state is left alone and an unchanged panel writes nothing
 
 ### Task 4: Docs, skill, backlog and the full gate
 

@@ -37,6 +37,42 @@ public struct SidebarPanel: Equatable, Sendable {
     }
 }
 
+/// SidebarPanelSnapshot is a window's saved sidebar panel.
+public struct SidebarPanelSnapshot: Codable, Equatable, Sendable {
+    public var page: PageSnapshot
+    public var height: Int
+    public var collapsed: Bool?
+
+    public init(page: PageSnapshot, height: Int, collapsed: Bool? = nil) {
+        self.page = page
+        self.height = height
+        self.collapsed = collapsed
+    }
+
+    init?(panel: SidebarPanel) {
+        guard let page = PageSnapshot(overlay: panel.overlay, backgroundColor: nil) else { return nil }
+        self.init(page: page, height: panel.height, collapsed: panel.collapsed ? true : nil)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case page, height, collapsed
+    }
+
+    /// makePanel builds the saved panel under a fresh page id; nil for a saved page that is not a file, so an edited
+    /// state file cannot restore a URL panel, and failed when its grant breaks the bounds `sidebar.panel.open` checks.
+    func makePanel() -> SidebarPanel? {
+        var source = page.source
+        switch source {
+        case .file(let path, let grantRoot):
+            if let error = HtmlOverlay.grantError(file: path, grantRoot: grantRoot) { source = .unreadable(error) }
+        case .unreadable: break
+        case .url, .markdown: return nil
+        }
+        let overlay = PageSnapshot(source: source, javascript: page.javascript).makeOverlay()
+        return SidebarPanel(overlay: overlay, height: height > 0 ? height : SidebarPanel.defaultHeight, collapsed: collapsed == true)
+    }
+}
+
 // replace and close release the old page, whose scripts would otherwise keep running
 extension AppStore {
     public static let noSidebarPanel = "no sidebar panel"
@@ -80,6 +116,8 @@ extension AppStore {
         if let reason = AppStore.sidebarPanelUnavailable { return .pinned(reason) }
         return sidebarPanel?.overlay.requestReload(.original)
     }
+
+    var sidebarPanelSnapshot: SidebarPanelSnapshot? { sidebarPanel.flatMap(SidebarPanelSnapshot.init(panel:)) }
 
     func sidebarPanelNode() -> ControlSidebarPanelNode? {
         guard let panel = sidebarPanel else { return nil }

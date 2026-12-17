@@ -215,4 +215,58 @@ final class WindowLibraryRemoteTests {
         #expect(reopened)
         #expect(!relaunched.takeOpenClaim(remote.id))
     }
+
+    private func panel(_ path: String) -> SidebarPanel {
+        SidebarPanel(overlay: HtmlOverlay(source: .file(path: path, grantRoot: nil)))
+    }
+
+    @Test func aPanelChangedBeforeTheCatalogKeepsTheSavedViewAndSurvivesReconnectAndReopen() throws {
+        let library = WindowLibrary(directory: directory)
+        let remote = library.newRemoteWindow(host: "buildbox")
+        let row = UUID()
+        let catalogID = UUID()
+        let (first, firstBinder) = try mirror(library, window: remote.id, host: "buildbox")
+        _ = first.receive(.snapshot(snapshot(catalogID, sessions: [catalogSession(row)])))
+        try #require(library.store(for: remote.id)).save()
+        #expect(library.remoteViewState(for: remote.id).selectedSessionID == row)
+        withExtendedLifetime(firstBinder) { library.closeWindow(remote.id) }
+
+        let offline = try #require(library.loadStore(for: remote.id))
+        offline.openSidebarPanel(panel("/p/one.html"))
+        offline.openSidebarPanel(panel("/p/two.html"))
+        let saved = library.remoteViewState(for: remote.id)
+        #expect(saved.selectedSessionID == row)
+        #expect(saved.sidebarPanel?.page.source == .file(path: "/p/two.html", grantRoot: nil))
+        library.closeWindow(remote.id)
+
+        let reopened = try #require(library.loadStore(for: remote.id))
+        #expect(reopened.sidebarPanel?.overlay.source == .file(path: "/p/two.html", grantRoot: nil))
+        let (second, secondBinder) = try mirror(library, window: remote.id, host: "buildbox", viewState: library.remoteViewState(for: remote.id))
+        _ = second.receive(.snapshot(snapshot(catalogID, sessions: [catalogSession(row)])))
+        reopened.save()
+        #expect(reopened.sidebarPanel?.overlay.source == .file(path: "/p/two.html", grantRoot: nil))
+        #expect(library.remoteViewState(for: remote.id).sidebarPanel?.page.source == .file(path: "/p/two.html", grantRoot: nil))
+        withExtendedLifetime(secondBinder) { library.closeWindow(remote.id) }
+
+        let beforeReconnect = try #require(library.loadStore(for: remote.id))
+        let (third, thirdBinder) = try mirror(library, window: remote.id, host: "buildbox", viewState: library.remoteViewState(for: remote.id))
+        #expect(beforeReconnect.closeSidebarPanel())
+        let closed = library.remoteViewState(for: remote.id)
+        #expect(closed.sidebarPanel == nil)
+        #expect(closed.selectedSessionID == row)
+        _ = third.receive(.snapshot(snapshot(catalogID, sessions: [catalogSession(row)])))
+        #expect(beforeReconnect.sidebarPanel == nil)
+        beforeReconnect.save()
+        withExtendedLifetime(thirdBinder) { library.closeWindow(remote.id) }
+        #expect(try #require(library.loadStore(for: remote.id)).sidebarPanel == nil)
+        #expect(library.remoteViewState(for: remote.id).sidebarPanel == nil)
+    }
+
+    @Test func aMalformedPanelKeepsTheRestOfTheRemoteViewState() throws {
+        let row = UUID()
+        let json = #"{ "flaggedOrder": ["\#(row.uuidString)"], "sidebarPanel": { "page": 5, "height": 120 } }"#
+        let state = try JSONDecoder().decode(RemoteWindowViewState.self, from: Data(json.utf8))
+        #expect(state.flaggedOrder == [row])
+        #expect(state.sidebarPanel == nil)
+    }
 }
