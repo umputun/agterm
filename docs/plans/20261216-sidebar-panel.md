@@ -184,8 +184,8 @@ focus, click and cancel callbacks, and makes `performKeyEquivalent` return false
 as other features do, leaving one routing line in `ControlDispatcher`'s switch. The `agtermctl` `Panel` group goes in a new `agtermCore/Sources/agtermctlKit/SidebarPanelCommands.swift`;
 the app adapter in a new `agterm/Control/ControlServer+SidebarPanel.swift`; the read-back node type in a new
 `agtermCore/Sources/agtermCore/ControlSidebarPanelNode.swift`. `ControlTree`'s new field still pushes
-`ControlProjection.swift` past 1000 lines, so `ControlTree` moves unchanged to its own `ControlTree.swift`; Eugene's
-answer in the go/no-go brief is recorded here before Task 2.
+`ControlProjection.swift` past 1000 lines, so `ControlTree` moves unchanged to its own `ControlTree.swift`; Eugene
+approved that split in the go/no-go brief (a clean submit of its "Needs your decision" section).
 
 **Security.** Untrusted input: the HTML file and what it loads. `data-agterm` buttons run agterm commands on a click
 even with `--js` off, and `--js` adds `agterm.request`, which can type into sessions and so run commands. `--cwd` limits
@@ -264,17 +264,19 @@ panel.
 - Create: `agtermCore/Sources/agtermCore/ControlSidebarPanelNode.swift` (and `ControlTree.swift` if approved)
 - Modify: `agtermCore/Tests/agtermCoreTests/HtmlBridgeTests.swift`
 
-- [ ] `reload`, `collapse`, `expand`, `--height`, `--all-windows` (windows open now, refused with `--window`) and their
+- [x] `reload`, `collapse`, `expand`, `--height`, `--all-windows` (windows open now, refused with `--window`) and their
       refusals, classified in `HeadlessCommandPolicy`; collapse keeps the page off screen without a reload
-- [ ] the rest of the bridge rules in Technical Details: `ownOverlay` mapping and refusal, `allWindows` without the
+- [x] the rest of the bridge rules in Technical Details: `ownOverlay` mapping and refusal, `allWindows` without the
       automatic window
-- [ ] `sidebarPanel` at the top level of `tree`
-- [ ] tests in `HtmlBridgeTests.swift`: a panel page's untargeted command reaches its own window's selected session and
+- [x] `sidebarPanel` at the top level of `tree`
+- [x] tests in `HtmlBridgeTests.swift`: a panel page's untargeted command reaches its own window's selected session and
       never another window's, is refused with no selection, keeps an explicit target; untargeted
       `session.overlay.close` acts on the panel and `session.overlay.hide` is refused; a `sidebar.panel.open` with
       `allWindows` from a session page gets no automatic window, and `tree` with a stray `allWindows` still does
-- [ ] `cd agtermCore && swift test` passes and the app builds (`scripts/build.sh`);
+- [x] `cd agtermCore && swift test` passes and the app builds (`scripts/build.sh`);
       `git checkout -- agtermCore/Package.resolved`
+- ➕ `AppStore.sidebarPanelUnavailable`, set by the app at launch where WebKit lacks the focus switch: `tree` reports a
+  panel failed with that reason and reload refuses it, mounted or not (a hidden sidebar never mounts the view)
 
 ### Task 3: Restore with the window, local and remote
 

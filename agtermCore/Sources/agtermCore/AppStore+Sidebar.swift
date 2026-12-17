@@ -40,6 +40,9 @@ public struct SidebarPanel: Equatable, Sendable {
 // replace and close release the old page, whose scripts would otherwise keep running
 extension AppStore {
     public static let noSidebarPanel = "no sidebar panel"
+    /// sidebarPanelUnavailable is why this Mac cannot show a sidebar panel, set by the app at launch; nil when it can.
+    /// A panel restored here then reports this failure in `tree` whether or not its sidebar is shown.
+    public static var sidebarPanelUnavailable: String?
 
     /// openSidebarPanel shows `panel` in this window, replacing and releasing any panel it had.
     public func openSidebarPanel(_ panel: SidebarPanel) {
@@ -74,7 +77,20 @@ extension AppStore {
     /// reloadSidebarPanel asks the panel's page to load its file again; nil when it will.
     public func reloadSidebarPanel() -> HtmlOverlayCommandFailure? {
         guard sidebarPanel != nil else { return .noOverlay }
+        if let reason = AppStore.sidebarPanelUnavailable { return .pinned(reason) }
         return sidebarPanel?.overlay.requestReload(.original)
+    }
+
+    func sidebarPanelNode() -> ControlSidebarPanelNode? {
+        guard let panel = sidebarPanel else { return nil }
+        let page = panel.overlay
+        var file: String?, cwd: String?
+        if case .file(let path, let grantRoot) = page.source { (file, cwd) = (path, grantRoot) }
+        let unavailable = AppStore.sidebarPanelUnavailable
+        return ControlSidebarPanelNode(id: page.id.uuidString, file: file, cwd: cwd, javascript: page.javascript ? true : nil,
+                                       height: panel.height, collapsed: panel.collapsed ? true : nil, title: page.current?.title,
+                                       state: unavailable == nil ? page.loadState.rawValue : HtmlLoadState.failed.rawValue,
+                                       error: unavailable ?? page.loadError)
     }
 
     /// releaseSidebarPanel frees the panel's page as its window goes away, keeping `sidebarPanel` and saving nothing:

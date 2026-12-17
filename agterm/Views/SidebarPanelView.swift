@@ -23,7 +23,9 @@ struct SidebarPanelView: View {
 
     // without the focus switch a page could take the keyboard, so a restored panel never loads
     @ViewBuilder private var page: some View {
-        if HtmlOverlayWebView.canSuppressFocusRequests {
+        if let reason = AppStore.sidebarPanelUnavailable {
+            failure(reason)
+        } else {
             let failed = panel.overlay.loadState == .failed
             // a failed reload leaves the old document loaded, so it is hidden rather than covered; kept mounted for
             // the next Reload
@@ -32,8 +34,6 @@ struct SidebarPanelView: View {
                 .opacity(failed ? 0 : 1)
                 .allowsHitTesting(!failed)
                 .overlay { if failed { failure(panel.overlay.loadError) } }
-        } else {
-            failure(HtmlOverlayWebView.focusSuppressionUnavailable)
         }
     }
 
@@ -60,7 +60,7 @@ struct SidebarPanelView: View {
         .onTapGesture { store.setSidebarPanelCollapsed(!panel.collapsed) }
         .contextMenu {
             Button("Reload") { HtmlOverlayRegistry.shared.reloadPanel(in: store) }
-                .disabled(!HtmlOverlayWebView.canSuppressFocusRequests)
+                .disabled(AppStore.sidebarPanelUnavailable != nil)
             Button("Close") { store.closeSidebarPanel() }
         }
         .accessibilityElement(children: .combine)

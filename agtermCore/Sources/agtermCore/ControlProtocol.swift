@@ -102,6 +102,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarWidth = "sidebar.width"
     case sidebarPanelOpen = "sidebar.panel.open"
     case sidebarPanelClose = "sidebar.panel.close"
+    case sidebarPanelReload = "sidebar.panel.reload"
+    case sidebarPanelCollapse = "sidebar.panel.collapse"
+    case sidebarPanelExpand = "sidebar.panel.expand"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
@@ -515,6 +518,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var url: String?
     /// javascript lets an `--html` or `--url` page run its own scripts (`--js`); off by default.
     public var javascript: Bool?
+    /// allWindows opens a `sidebar.panel.open` page in every window open now, each its own page; exclusive with `window`.
+    public var allWindows: Bool?
     /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`); on
     /// `session.companion.page.attach` it says the asking Mac shows such a page.
     public var acceptFiles: Bool?
@@ -601,7 +606,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 placeholder: String? = nil, choices: [ControlAskChoice]? = nil, multiple: Bool? = nil,
                 checked: [String]? = nil, other: String? = nil, undoable: Bool? = nil, expectCompanions: [String]? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, recipients: [String]? = nil,
-                identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil) {
+                identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil, allWindows: Bool? = nil) {
         self.name = name
         self.cwd = cwd
         self.targets = targets
@@ -712,6 +717,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.identity = identity
         self.ack = ack
         self.ids = ids
+        self.allWindows = allWindows
     }
 }
 

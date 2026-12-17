@@ -175,6 +175,8 @@ public protocol ControlActions {
     func setSidebarWidth(_ points: Double, window: String?) -> ControlResponse
     func openSidebarPanel(_ options: ControlSidebarPanelOpenOptions, window: String?) -> ControlResponse
     func closeSidebarPanel(window: String?) -> ControlResponse
+    func reloadSidebarPanel(window: String?) -> ControlResponse
+    func setSidebarPanelCollapsed(_ collapsed: Bool, window: String?) -> ControlResponse
     func setQuickTerminal(mode: String?) -> ControlResponse
     func typeQuick(text: String) async -> ControlResponse
     func readQuickText(all: Bool, lines: Int?) async -> ControlResponse

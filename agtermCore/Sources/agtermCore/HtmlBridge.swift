@@ -86,12 +86,20 @@ public enum HtmlBridge {
         decode(data).flatMap { withDefaults($0, window: page.window, session: page.session, pane: page.pane) }
     }
 
-    /// request(from:panel:) builds a sidebar panel page's request: its own-overlay commands have no slot to act on
-    /// unless addressed, and a session default with no selected session is refused, never sent to another window.
+    /// request(from:panel:) builds a sidebar panel page's request: its own close and reload act on the panel, its other
+    /// own-overlay commands have no slot, and a session default with no selected session is refused, never sent to
+    /// another window.
     public static func request(from data: Data, panel: HtmlBridgePanel) -> Result<ControlRequest, HtmlBridgeError> {
         decode(data).flatMap { request in
-            if ownOverlay.contains(request.cmd), !addressed(request) { return .failure(.noOverlaySlot) }
-            return withDefaults(request, window: panel.window, session: panel.session, pane: nil)
+            guard ownOverlay.contains(request.cmd), !addressed(request) else {
+                return withDefaults(request, window: panel.window, session: panel.session, pane: nil)
+            }
+            let args = ControlArgs(window: panel.window)
+            switch request.cmd {
+            case .sessionOverlayClose: return .success(ControlRequest(cmd: .sidebarPanelClose, args: args))
+            case .sessionOverlayReload: return .success(ControlRequest(cmd: .sidebarPanelReload, args: args))
+            default: return .failure(.noOverlaySlot)
+            }
         }
     }
 
@@ -117,7 +125,7 @@ public enum HtmlBridge {
         if request.cmd == .sessionOverlayReload, args.current == nil { args.current = true }
         if placedLocally.contains(request.cmd) {
             if args.window == nil { args.window = window }
-        } else if !addressed(request), !windowless.contains(request.cmd) {
+        } else if !addressed(request), !windowless.contains(request.cmd), !opensInEveryWindow(request) {
             if isSessionTargeted(request.cmd, args: args) {
                 guard let session else { return .failure(.noSelectedSession) }
                 request.target = session.uuidString
@@ -130,6 +138,11 @@ public enum HtmlBridge {
         }
         request.args = args == ControlArgs() ? nil : args
         return .success(request)
+    }
+
+    // an explicit window still reaches the dispatcher, which refuses it beside allWindows
+    private static func opensInEveryWindow(_ request: ControlRequest) -> Bool {
+        request.cmd == .sidebarPanelOpen && request.args?.allWindows == true
     }
 
     private static func isSessionTargeted(_ cmd: Command, args: ControlArgs) -> Bool {

@@ -193,7 +193,6 @@ final class HtmlOverlayRegistry {
     }
 
     @discardableResult func reloadPanel(in store: AppStore) -> HtmlOverlayCommandFailure? {
-        guard HtmlOverlayWebView.canSuppressFocusRequests else { return .pinned(HtmlOverlayWebView.focusSuppressionUnavailable) }
         if let failure = store.reloadSidebarPanel() { return failure }
         if let overlay = store.sidebarPanel?.overlay { pages[overlay.id]?.apply(overlay) }
         return nil

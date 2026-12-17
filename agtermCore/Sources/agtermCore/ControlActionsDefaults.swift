@@ -354,6 +354,15 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.close"))
     }
 
+    func reloadSidebarPanel(window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.reload"))
+    }
+
+    func setSidebarPanelCollapsed(_ collapsed: Bool, window _: String?) -> ControlResponse {
+        let command = collapsed ? "sidebar.panel.collapse" : "sidebar.panel.expand"
+        return ControlResponse(ok: false, error: ControlActionsUnsupported.message(command))
+    }
+
     func closeSession(_ target: String?, window: String?, undoable: Bool) -> ControlResponse {
         guard !undoable else {
             return ControlResponse(ok: false, error: "session.close --undoable is not supported by this control host")

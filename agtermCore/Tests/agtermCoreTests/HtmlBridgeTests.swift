@@ -72,4 +72,39 @@ struct HtmlBridgeTests {
         guard case .failure(let error) = build(#"{"cmd":"\#(cmd)"}"#) else { Issue.record("\(cmd) must be refused"); return }
         #expect(error.message == HtmlBridgeError.unsupported(cmd).message)
     }
+
+    private func panelRequest(_ json: String, selected: UUID?) -> Result<ControlRequest, HtmlBridgeError> {
+        HtmlBridge.request(from: Data(json.utf8), panel: HtmlBridgePanel(window: "W1", session: selected))
+    }
+
+    @Test func aPanelPageDefaultsToItsWindowsSelectedSessionAndNeverAnother() throws {
+        let built = try panelRequest(#"{"cmd":"session.rename","args":{"name":"x"}}"#, selected: session).get()
+        #expect(built.target == session.uuidString)
+        #expect(built.args?.window == nil)
+        #expect(try panelRequest(#"{"cmd":"session.rename","target":"other","args":{"name":"x"}}"#, selected: nil).get().target == "other")
+        guard case .failure(let error) = panelRequest(#"{"cmd":"session.rename","args":{"name":"x"}}"#, selected: nil) else {
+            Issue.record("a panel with no selected session must refuse a session default"); return
+        }
+        #expect(error == .noSelectedSession)
+    }
+
+    @Test func aPanelPagesOwnCloseAndReloadActOnThePanelAndItsOtherOverlayCommandsAreRefused() throws {
+        let close = try panelRequest(#"{"cmd":"session.overlay.close"}"#, selected: session).get()
+        #expect(close == ControlRequest(cmd: .sidebarPanelClose, args: ControlArgs(window: "W1")))
+        let reload = try panelRequest(#"{"cmd":"session.overlay.reload"}"#, selected: session).get()
+        #expect(reload == ControlRequest(cmd: .sidebarPanelReload, args: ControlArgs(window: "W1")))
+        guard case .failure(let error) = panelRequest(#"{"cmd":"session.overlay.hide"}"#, selected: session) else {
+            Issue.record("a panel page's hide must be refused"); return
+        }
+        #expect(error == .noOverlaySlot)
+        #expect(try panelRequest(#"{"cmd":"session.overlay.close","target":"9C41"}"#, selected: session).get().cmd == .sessionOverlayClose)
+    }
+
+    @Test func anAllWindowsPanelOpenGetsNoAutomaticWindow() throws {
+        let open = try request(#"{"cmd":"sidebar.panel.open","args":{"html":"/p.html","allWindows":true}}"#)
+        #expect(open.args?.window == nil)
+        let named = try request(#"{"cmd":"sidebar.panel.open","args":{"html":"/p.html","allWindows":true,"window":"W2"}}"#)
+        #expect(named.args?.window == "W2")
+        #expect(try request(#"{"cmd":"tree","args":{"allWindows":true}}"#).args?.window == "W1")
+    }
 }
