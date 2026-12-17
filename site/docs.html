@@ -2020,7 +2020,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <h2>Ghostty config</h2>
 <p>agterm builds its terminal config from four sources. Each one overrides the one before it:</p>
 <ol type="1">
-<li>ghostty's defaults.</li>
+<li>ghostty's defaults, with a few of agterm's own on top: wider padding, a block cursor that keeps its shape at the prompt, no window title taken from the shell's directory, ⌘C, ⌘V and ⌘A matched by key position so they work on any keyboard layout, and no click-to-move at the shell prompt. That last one is off because the first click of a double-click moved the cursor, so a following paste landed in the wrong place; <code>cursor-click-to-move = true</code> in <a href="#ghostty-conf">ghostty.conf</a> turns it back on.</li>
 <li><code>~/.config/ghostty/config</code>, your global Ghostty config. <strong>Off by default</strong>, so a config written for the standalone Ghostty.app never silently changes agterm. Turn on <strong>Settings ▸ General ▸ Use my global Ghostty config</strong> to fold it in.</li>
 <li><code>&lt;config dir&gt;/ghostty.conf</code> (default <code>~/.config/agterm/ghostty.conf</code>). Always loaded, and read only by agterm.</li>
 <li>agterm's Settings, which win. They set <code>font-family</code>, <code>font-size</code>, <code>theme</code>, <code>background-opacity</code>, <code>background-blur</code>, <code>mouse-scroll-multiplier</code> and <code>right-click-action</code>; the last three are set even when their controls are at the defaults. <code>background-blur</code> is always 0, because agterm blurs the window itself, so a ghostty blur or <code>macos-glass-*</code> value has no effect.</li>
