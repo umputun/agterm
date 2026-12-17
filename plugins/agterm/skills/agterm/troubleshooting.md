@@ -213,12 +213,12 @@ Check, in order:
   with the pane you meant.
 - **It already fired once this launch.** The override is consumed once per launch: after it runs, a second
   surface for the same pane in the SAME session (e.g. opening a fresh split with ⌘D) gets a plain shell. It
-  is still pinned — `tree` reports `restoreCommand` — and fires again on the NEXT restart.
+  is still pinned — `tree` reports `restoreCommand` — and the next launch arms it again.
 - **The split is still hidden.** Its identity and pin survive restart, but the surface is created only when
   the split is shown; the saved policy applies then.
 - **You reopened a closed session or a closed window, not relaunched the app.** The override fires only on
   an app-launch restore — Reopen Closed Item and reopening a closed window deliberately do NOT arm it. Quit
-  and relaunch agterm to see it fire.
+  and relaunch agterm to arm it; in live mode it then runs only if the pane's live shell is gone.
 - **It is not the denylist.** `restore-denylist.conf` is deliberately bypassed for overrides — an override
   names its command on purpose — so a denylisted basename is never the reason it did not run.
 

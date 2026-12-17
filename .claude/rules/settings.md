@@ -253,9 +253,10 @@ paths:
   since `parseProcArgs` decodes lossily and replaying it would run a different argument. A `!` refuses when
   the line is typed into csh or tcsh (`LaunchSeedPolicy.receivingShell`: ghostty `command`'s program, else
   the account's login shell), which expand history even inside single quotes; Live's zsh and fish wrappers
-  keep it literal, and a deliberate pin is not checked. All refuse at RENDER, keeping `hadForeground` true so a stale `initialCommand` stays preempted. A pin loaded from a
-  snapshot never passed the dispatcher's check, so `restoreInput` applies it again at the sink; both share
-  `CommandRestore.hasControlCharacter`. Feed captured argv once through
+  keep it literal, and a deliberate pin is not checked. All refuse at RENDER, keeping `hadForeground` true so a stale `initialCommand` stays preempted.
+  Loading a snapshot skips the dispatcher, so both sinks of a pin, `restoreInput` and `ZmxLaunch.surfaceSeed`,
+  refuse a control character through `CommandRestore.pinnedLine`; a new replay-time check goes there.
+  Feed captured argv once through
   shell-quoted `config.initial_input` in rerun mode, then nil it. A wrapped live pane consumes the pending
   argv only after configuration succeeds and passes it as a create-only zmx attach payload. An existing
   daemon ignores the payload; a missing daemon runs it, then starts the final integrated login shell.

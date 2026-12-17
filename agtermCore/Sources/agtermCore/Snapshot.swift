@@ -212,7 +212,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     public var paneBackgrounds: PaneBackgrounds?
     /// The main pane's restore-command override (`session.restore`), winning over `foregroundCommand` and
     /// `initialCommand` on the next launch. Tri-state: nil = no override, `""` = a plain shell, a command =
-    /// that shell line. Sticky — unlike `foregroundCommand` it is not consumed, so it fires every restart.
+    /// that shell line. Sticky — unlike `foregroundCommand` it is not consumed, so it stays set until changed.
     public var restoreCommand: String?
     /// The split (right) pane's restore-command override, the split analogue of `restoreCommand`.
     public var splitRestoreCommand: String?

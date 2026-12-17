@@ -269,7 +269,7 @@ public final class Session: Identifiable {
     /// The main pane's PERSISTED restore-command override, set via `session.restore`. Tri-state: nil = no
     /// override (auto-capture), `""` = pinned to a plain shell (suppressing both the capture and
     /// `initialCommand`), `"cmd"` = run that shell line. STICKY, unlike the capture: never cleared on read, so
-    /// it fires after every restart until changed. Needs its OWN slot — sharing `foregroundCommand` would let
+    /// it stays set until changed. Needs its OWN slot — sharing `foregroundCommand` would let
     /// the quit-time capture clobber it with the live process's argv.
     @ObservationIgnored public var restoreCommand: String?
     /// The split (right) pane's persisted restore-command override, the split analogue of `restoreCommand`.

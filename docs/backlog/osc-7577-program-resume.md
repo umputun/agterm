@@ -9,8 +9,8 @@ OSC 7577 (Program Resume Protocol, rev 0.5, 2026-11-25, https://www.superlogical
 lets a program report its own resume argv and cwd, signed with a per-pty `OSC7577_TOKEN`, so the terminal
 can restart it after the pty is lost. The gap it closes for agterm: when the pty is lost (Live daemon gone,
 or Re-run after a reboot), agterm can replay a saved foreground command but cannot recover a conversation
-id absent from it, and without a capture (unclean exit) it may open a plain shell. Only Re-run mode lets a
-SessionStart hook pin a conversation explicitly. A Live daemon that survives keeps the program itself.
+id absent from it, and without a capture (unclean exit) it may open a plain shell. A SessionStart hook can
+already pin the conversation in both modes. A Live daemon that survives keeps the program itself.
 
 Adoption at the time of writing: receivers Rex, codevisor, phux; Pi emits it (unreleased); Claude Code only
 through Rex's hook, native emission requested in anthropics/claude-code#112408.
