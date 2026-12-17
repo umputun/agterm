@@ -25,6 +25,10 @@ struct TerminalCanvasTests {
         screen.feed(Data("\u{1b}[?25l\u{1b}[38;2;0;0;0mMMMM".utf8))
         #expect(try brightest(screen) > 0x80)
 
+        screen.feed(Data("\r\u{1b}[48;2;0;0;0mMMMM".utf8))
+        #expect(try brightest(screen) == 0)
+
+        screen.feed(Data("\r\u{1b}[49mMMMM".utf8))
         screen.appearance = PresentationAppearance(foreground: "#ffffff", background: "#000000", cursor: nil, palette: [], cursorStyle: nil,
                                                    cursorBlink: nil)
         #expect(try brightest(screen) == 0)
