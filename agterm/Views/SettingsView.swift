@@ -84,6 +84,16 @@ struct SettingHint: View {
 private struct GeneralSettingsView: View {
     let model: SettingsModel
 
+    private var closeSessionHelp: String {
+        let keys = model.keymap.glyphHint(for: .closeSession).map { "\($0), " } ?? ""
+        return "Ask first when \(keys)the menu or the sidebar closes a session. agtermctl never asks"
+    }
+
+    private var undoCloseHelp: String {
+        let keys = model.keymap.glyphHint(for: .undoClose) ?? "Reopen Closed Item"
+        return "Keep a closed session or workspace a few seconds so \(keys) brings it back. Off closes at once, still listed in Open Recent"
+    }
+
     var body: some View {
         Form {
             Section("Mouse") {
@@ -160,7 +170,7 @@ private struct GeneralSettingsView: View {
                     SettingHint(reason)
                 }
                 Toggle(isOn: confirmCloseSession) {
-                    Text("Confirm before closing a session").help("Ask first when ⌘W, the menu or a sidebar row closes a session. agtermctl never asks")
+                    Text("Confirm before closing a session").help(closeSessionHelp)
                 }
                 .accessibilityIdentifier("settings-confirm-close-session")
                 Toggle(isOn: confirmQuit) {
@@ -169,7 +179,7 @@ private struct GeneralSettingsView: View {
                 .accessibilityIdentifier("settings-confirm-quit")
                 Toggle(isOn: closeGraceUndoEnabled) {
                     Text("Allow undo after closing sessions and workspaces")
-                        .help("Keep a closed session or workspace a few seconds so ⌘Z brings it back. Off closes at once, still listed in Open Recent")
+                        .help(undoCloseHelp)
                 }
                 .accessibilityIdentifier("settings-close-grace-undo")
                 Picker(selection: flaggedViewLayout) {
@@ -500,6 +510,12 @@ private struct AgentStatusSettingsView: View {
 
     let model: SettingsModel
 
+    private var attentionKeys: String {
+        let previous = model.keymap.glyphHint(for: .previousAttentionSession) ?? "Previous Attention Session"
+        let next = model.keymap.glyphHint(for: .nextAttentionSession) ?? "Next Attention Session"
+        return "\(previous) and \(next)"
+    }
+
     var body: some View {
         Form {
             Section("Colors and Shapes") {
@@ -533,11 +549,11 @@ private struct AgentStatusSettingsView: View {
 
             Section("Navigation") {
                 Toggle(isOn: attentionIncludesActive) {
-                    Text("Attention navigation includes active sessions").help("⌃⌥↑ and ⌃⌥↓ also stop on sessions whose agent is still working")
+                    Text("Attention navigation includes active sessions").help("\(attentionKeys) also stop on sessions whose agent is still working")
                 }
                 .accessibilityIdentifier("settings-attention-includes-active")
                 Toggle(isOn: attentionNavigationAcrossWindows) {
-                    Text("Attention navigation crosses windows").help("⌃⌥↑ and ⌃⌥↓ walk every open window, raising the one they land in")
+                    Text("Attention navigation crosses windows").help("\(attentionKeys) walk every open window, raising the one they land in")
                 }
                 .accessibilityIdentifier("settings-attention-across-windows")
                 Picker(selection: autoFollowAttention) {
