@@ -233,7 +233,7 @@ final class GhosttyApp {
         }
         app = createdApp
         config = cfg
-        readProgressStyle(cfg)
+        progressStyle = Self.readProgressStyle(cfg)
         // boot: no surface yet, so the NSApp read is the only side source and nothing rendered can disagree.
         resolveThemeColors(from: cfg, inputs: configInputs, isDark: Self.currentIsDark())
         // no poll timer (like Ghostty.app/conterm): ticks come from libghostty wakeups, coalesced in
@@ -494,7 +494,7 @@ final class GhosttyApp {
         let derivedConfig = callbacks.takeDerivedAppConfig()
         for surface in surfaces { surface.applyConfig(newConfig) }
         config = newConfig
-        readProgressStyle(newConfig)
+        progressStyle = Self.readProgressStyle(newConfig)
         // refresh the chrome colors BEFORE the watermark re-assert below: a default-tinted `.text` watermark
         // re-renders its PNG from `terminalForegroundColor`, so a stale foreground lags one reload behind a
         // theme change. The selection colors re-side from the passed-in `isDark`, never re-read from a view.
@@ -712,10 +712,10 @@ final class GhosttyApp {
     /// so the host drops them while it is false.
     private(set) var progressStyle = true
 
-    private func readProgressStyle(_ cfg: ghostty_config_t) {
+    static func readProgressStyle(_ cfg: ghostty_config_t) -> Bool {
         let key = "progress-style"
         var value = true
-        progressStyle = key.withCString { ghostty_config_get(cfg, &value, $0, UInt(key.utf8.count)) } ? value : true
+        return key.withCString { ghostty_config_get(cfg, &value, $0, UInt(key.utf8.count)) } ? value : true
     }
 
     /// The static `title` of the user's config, nil when unset. libghostty drops EVERY OSC title while that
