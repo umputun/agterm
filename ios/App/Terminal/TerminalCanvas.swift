@@ -49,10 +49,16 @@ final class TerminalCanvas: UIView {
         let scale: CGFloat
     }
 
+    private struct Colors: Equatable {
+        let fg: UInt32
+        let bg: UInt32
+        let readable: Bool
+    }
+
     /// Row is one row's drawing: merged backgrounds, text runs and box-drawing cells.
     private struct Row {
         let cells: [VTCell]
-        let colors: (fg: UInt32, bg: UInt32)
+        let colors: Colors
         var backgrounds: [(from: Int, to: Int, color: CGColor)] = []
         var runs: [Run] = []
         var boxes: [(x: Int, arms: BoxDrawing.Arms, color: CGColor)] = []
@@ -166,14 +172,14 @@ final class TerminalCanvas: UIView {
     func prepare(_ frame: VTFrame) {
         if rows.count > frame.cells.count { rows.removeLast(rows.count - frame.cells.count) }
         for (y, cells) in frame.cells.enumerated() {
-            let colors = (frame.foreground, frame.background)
+            let colors = Colors(fg: frame.foreground, bg: frame.background, readable: frame.readable)
             if y < rows.count, rows[y].cells == cells, rows[y].colors == colors { continue }
             let row = build(cells, colors: colors)
             if y < rows.count { rows[y] = row } else { rows.append(row) }
         }
     }
 
-    private func build(_ cells: [VTCell], colors: (fg: UInt32, bg: UInt32)) -> Row {
+    private func build(_ cells: [VTCell], colors: Colors) -> Row {
         var row = Row(cells: cells, colors: colors)
         for (x, cell) in cells.enumerated() {
             guard let bg = cell.inverse ? (cell.fg ?? colors.fg) : cell.bg else { continue }
@@ -193,14 +199,14 @@ final class TerminalCanvas: UIView {
 
     /// addRun adds the text that starts at `x` and returns the column after it. Narrow ASCII cells of one style join one
     /// run; a wide or non-ASCII glyph is drawn alone at its own column.
-    private func addRun(_ cells: [VTCell], at x: Int, colors: (fg: UInt32, bg: UInt32), to row: inout Row) -> Int {
+    private func addRun(_ cells: [VTCell], at x: Int, colors: Colors, to row: inout Row) -> Int {
         let cell = cells[x]
         let span = cell.wide ? 2 : 1
         // concealed text (SGR 8) keeps its background and draws nothing, as the Mac's Ghostty does
         guard !cell.spacer, !cell.invisible, !cell.text.isEmpty, cell.text != " " else { return x + 1 }
-        let fg = Self.color(cell.inverse ? (cell.bg ?? colors.bg) : (cell.fg ?? colors.fg))
+        let fg = Self.ink(cell, colors: colors)
         if let scalar = cell.text.unicodeScalars.first, cell.text.unicodeScalars.count == 1, let arms = BoxDrawing.arms(scalar) {
-            row.boxes.append((x, arms, cell.faint ? fg.copy(alpha: 0.5) ?? fg : fg))
+            row.boxes.append((x, arms, fg))
             return x + 1
         }
         var end = x + span
@@ -218,7 +224,7 @@ final class TerminalCanvas: UIView {
         }
         let attributes: [NSAttributedString.Key: Any] = [
             .init(kCTFontAttributeName as String): cell.bold ? face.bold : (cell.italic ? face.italic : face.regular),
-            .init(kCTForegroundColorAttributeName as String): cell.faint ? fg.copy(alpha: 0.5) ?? fg : fg,
+            .init(kCTForegroundColorAttributeName as String): fg,
             .init(kCTUnderlineStyleAttributeName as String): cell.underline ? CTUnderlineStyle.single.rawValue : 0,
         ]
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
@@ -269,6 +275,20 @@ final class TerminalCanvas: UIView {
         let rows = terminal?.rows ?? 1
         return TerminalSelection.Point(x: min(cols - 1, max(0, Int(location.x / cell.width))),
                                        y: min(rows - 1, max(0, Int((location.y + shift) / cell.height))))
+    }
+
+    /// ink is the color a cell's text is drawn in. Faint is blended first, since it is the blend that has to read.
+    private static func ink(_ cell: VTCell, colors: Colors) -> CGColor {
+        let pair = (cell.fg ?? colors.fg, cell.bg ?? colors.bg)
+        let (fg, bg) = cell.inverse ? (pair.1, pair.0) : pair
+        let text = cell.faint ? (fg & 0xfefefe) >> 1 + (bg & 0xfefefe) >> 1 : fg
+        return color(colors.readable && !isFill(cell.text) ? ContrastFloor.raise(text, on: bg) : text)
+    }
+
+    /// isFill is whether `text` is a block element or a powerline shape, whose color matches a neighboring background.
+    private static func isFill(_ text: String) -> Bool {
+        guard let value = text.unicodeScalars.first?.value else { return false }
+        return (0x2580...0x259f).contains(value) || (0xe0b0...0xe0d4).contains(value)
     }
 
     private static func joins(_ next: VTCell, _ first: VTCell) -> Bool {

@@ -39,6 +39,8 @@ struct VTFrame: Equatable, Sendable {
     var wraps: [Bool]
     var foreground: UInt32
     var background: UInt32
+    /// readable has the canvas raise text too close to its background's color.
+    var readable = false
     var cursor: Cursor?
 }
 
@@ -63,6 +65,7 @@ final class VTerminal {
     }
     /// onTitle gets every title the stream sets, in parse order, so two in one chunk arrive as two calls.
     var onTitle: ((String) -> Void)?
+    var readable = false
     private(set) var cols: Int
     private(set) var rows: Int
 
@@ -381,7 +384,7 @@ final class VTerminal {
         ghostty_render_state_clean(renderState)
         let shown = cursor.visible && cursor.viewport_has_value
         return VTFrame(cols: cols, rows: rows, cells: cells, wraps: wraps, foreground: Self.pack(colors.foreground),
-                       background: Self.pack(colors.background),
+                       background: Self.pack(colors.background), readable: readable,
                        cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style),
                                                       color: colors.cursor_has_value ? Self.pack(colors.cursor) : nil,
                                                       blinking: cursor.blinking) : nil)

@@ -1,3 +1,4 @@
+import agtermCore
 import Foundation
 import Testing
 import UIKit
@@ -16,5 +17,29 @@ struct TerminalCanvasTests {
         _ = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
 
         #expect(canvas.selection?.spans(cols: 10, rows: 4).isEmpty == true)
+    }
+
+    // text a program colored for a light terminal was drawn black on the phone's black
+    @Test func programColorsStayVisibleInThePhonesOwnLookOnly() throws {
+        let screen = TerminalScreen(cols: 4, rows: 1)
+        screen.feed(Data("\u{1b}[?25l\u{1b}[38;2;0;0;0mMMMM".utf8))
+        #expect(try brightest(screen) > 0x80)
+
+        screen.appearance = PresentationAppearance(foreground: "#ffffff", background: "#000000", cursor: nil, palette: [], cursorStyle: nil,
+                                                   cursorBlink: nil)
+        #expect(try brightest(screen) == 0)
+    }
+
+    private func brightest(_ screen: TerminalScreen) throws -> UInt8 {
+        let canvas = TerminalCanvas()
+        canvas.terminal = screen.terminal
+        canvas.frame = CGRect(x: 0, y: 0, width: canvas.cell.width * 4, height: canvas.cell.height)
+        let (width, height) = (Int(canvas.bounds.width), Int(canvas.bounds.height))
+        let image = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(try #require(image.cgImage), in: CGRect(x: 0, y: 0, width: width, height: height))
+        return try #require(pixels.max())
     }
 }
