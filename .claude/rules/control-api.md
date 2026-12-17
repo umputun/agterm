@@ -1279,14 +1279,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the `font.*` trio, `keymap.run` and a non-GUI `ask.open` or `ask.agent`), its pane
   for its own overlay commands, its window as `target` for the window-object commands and as `args.window`
   otherwise. An explicit target, `active`, window or batch resolves as over the socket; `zmx.attach`,
-  `zmx.attach.group`, `dashboard` and `recent.open` keep their ids and get the page's window when they name none, and `hooks.*`, which
+  `zmx.attach.group`, `dashboard`, `recent.open` and `session.flag clear` (`clearsFlags`: clear ignores its target, so it
+  would reach the frontmost window) keep their ids and get the page's window when they name none, and `hooks.*`, which
   refuse any window, and `browser.clear`, `browser.links`, `recent.list`, `recent.clear`, `update.check` and `remote.list` get none.
   `sidebar` and `sidebar.mode` read no window, so a page drives the frontmost one.
   A `sidebar.panel.open` carrying `allWindows` gets no window either; an explicit one stays for the dispatcher to refuse.
   A sidebar panel page builds through `request(from:panel:)`: its session default is its window's selected session
   at request time, refused `no selected session in this window` with none, never another window's; its untargeted
-  `session.overlay.close` and `.reload` become `sidebar.panel.close` and `.reload` for its window, and its other
-  own-overlay commands are refused `a sidebar panel has no overlay slot`.
+  `session.overlay.close` and `.reload` become `sidebar.panel.close` and `.reload` for its window (that reload loads the
+  panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
   `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them

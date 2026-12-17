@@ -58,7 +58,7 @@ public struct SidebarPanelSnapshot: Codable, Equatable, Sendable {
         case page, height, collapsed
     }
 
-    /// makePanel builds the saved panel under a fresh page id; nil for a saved page that is not a file, so an edited
+    /// makePanel builds the saved panel under a fresh page id; nil for a saved URL or markdown page, so an edited
     /// state file cannot restore a URL panel, and failed when its grant breaks the bounds `sidebar.panel.open` checks.
     func makePanel() -> SidebarPanel? {
         var source = page.source
@@ -133,7 +133,7 @@ extension AppStore {
 
     /// releaseSidebarPanel frees the panel's page as its window goes away, keeping `sidebarPanel` and saving nothing:
     /// the window saved before its teardown, and clearing the field there would erase the panel it restores with.
-    public func releaseSidebarPanel() {
+    func releaseSidebarPanel() {
         guard let panel = sidebarPanel, !sidebarPanelReleased else { return }
         sidebarPanelReleased = true
         HtmlOverlayReleases.shared.release(panel.overlay)

@@ -1303,9 +1303,9 @@ error keeps those names for compatibility.
   `window.close|select|rename|delete|resize|move|zoom|fullscreen|minimize` get the page's window as target;
   anything else gets `--window`, except the app-global `hooks.*`, `browser.*`, `recent list`, `recent clear`
   and `update.check`, which get none. An explicit target, `active`, window or batch is used as given.
-  `zmx.attach`, `zmx.attach.group`, `dashboard` and `recent open` keep their ids and get the page's window
-  when they name none. `session.close.checked` needs a local page and explicit full UUIDs in `target` and
-  `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
+  `zmx.attach`, `zmx.attach.group`, `dashboard`, `recent open` and `session flag clear` (which ignores its
+  target) keep their ids and get the page's window when they name none. `session.close.checked` needs a local
+  page and explicit full UUIDs in `target` and `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
   defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, and any request from a frame. Escape outside text you put in a page: it
@@ -2209,7 +2209,8 @@ inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`
 The panel takes clicks (buttons, tabs, `data-agterm`) and never the keyboard: typing stays with whatever had it, and a
 text field in the page takes no typing, paste or drop, so a panel page uses buttons for input. A command that
 takes a session and names none acts on the window's selected session and is refused when the window has none; the page's own
-`session.overlay.close` and `.reload` act on the panel, and its other own-overlay commands are refused.
+`session.overlay.close` and `.reload` act on the panel (the reload always loads the panel's file, `current` does not
+apply), and its other own-overlay commands are refused.
 
 `sidebar panel reload|close|collapse|expand [--window W]` reload the file, close the panel, fold it to its header
 (the page keeps running) and show it again; each answers `no sidebar panel` on a window without one. The header's

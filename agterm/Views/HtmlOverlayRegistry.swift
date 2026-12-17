@@ -187,7 +187,6 @@ final class HtmlOverlayRegistry {
     }
 
     @discardableResult func reload(_ id: UUID, target: HtmlReloadTarget, store: AppStore) -> HtmlOverlayCommandFailure? {
-        if store.sidebarPanel?.overlay.id == id { return reloadPanel(in: store) }
         guard let slot = store.htmlOverlaySlot(id) else { return .noOverlay }
         return reload(sessionID: slot.session.id, pane: slot.pane, target: target, store: store)
     }

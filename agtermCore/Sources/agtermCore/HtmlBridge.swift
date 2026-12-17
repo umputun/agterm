@@ -50,8 +50,8 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
         HtmlBridgeError(message: "\(cmd) cannot be sent from a page")
     }
 
-    public static let noSelectedSession = HtmlBridgeError(message: "no selected session in this window")
-    public static let noOverlaySlot = HtmlBridgeError(message: "a sidebar panel has no overlay slot")
+    static let noSelectedSession = HtmlBridgeError(message: "no selected session in this window")
+    static let noOverlaySlot = HtmlBridgeError(message: "a sidebar panel has no overlay slot")
 }
 
 /// HtmlBridge turns a page's message into the socket's request, so a page speaks the wire protocol and nothing
@@ -123,7 +123,7 @@ public enum HtmlBridge {
         var request = request
         var args = request.args ?? ControlArgs()
         if request.cmd == .sessionOverlayReload, args.current == nil { args.current = true }
-        if placedLocally.contains(request.cmd) {
+        if placedLocally.contains(request.cmd) || clearsFlags(request) {
             if args.window == nil { args.window = window }
         } else if !addressed(request), !windowless.contains(request.cmd), !opensInEveryWindow(request) {
             if isSessionTargeted(request.cmd, args: args) {
@@ -138,6 +138,11 @@ public enum HtmlBridge {
         }
         request.args = args == ControlArgs() ? nil : args
         return .success(request)
+    }
+
+    // clear unflags every row of the window it resolves and ignores any target, so it takes the page's window
+    private static func clearsFlags(_ request: ControlRequest) -> Bool {
+        request.cmd == .sessionFlag && request.args?.mode == "clear"
     }
 
     // an explicit window still reaches the dispatcher, which refuses it beside allWindows

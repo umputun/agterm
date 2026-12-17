@@ -100,6 +100,16 @@ struct HtmlBridgeTests {
         #expect(try panelRequest(#"{"cmd":"session.overlay.close","target":"9C41"}"#, selected: session).get().cmd == .sessionOverlayClose)
     }
 
+    // a page's flag clear, targeted or not, cleared the frontmost window's flags instead of its own window's
+    @Test func aPagesFlagClearActsOnItsOwnWindow() throws {
+        for json in [#"{"cmd":"session.flag","args":{"mode":"clear"}}"#, #"{"cmd":"session.flag","target":"9C41","args":{"mode":"clear"}}"#] {
+            #expect(try request(json).args?.window == "W1")
+            #expect(try panelRequest(json, selected: nil).get().args?.window == "W1")
+        }
+        let named = try request(#"{"cmd":"session.flag","args":{"mode":"clear","window":"W2"}}"#)
+        #expect(named.args?.window == "W2")
+    }
+
     @Test func anAllWindowsPanelOpenGetsNoAutomaticWindow() throws {
         let open = try request(#"{"cmd":"sidebar.panel.open","args":{"html":"/p.html","allWindows":true}}"#)
         #expect(open.args?.window == nil)
