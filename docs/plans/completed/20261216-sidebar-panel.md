@@ -322,7 +322,7 @@ panel.
       and the iPhone showing a window's panel
 - [x] full gate: `make test`, `make test-app`, `make lint`, `make test-ios`; `git checkout -- agtermCore/Package.resolved`
       after hosted runs
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 
