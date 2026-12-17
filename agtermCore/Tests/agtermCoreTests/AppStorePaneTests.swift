@@ -88,7 +88,6 @@ struct AppStorePaneTests {
         #expect(session.paneIdentity == splitIdentity)
         #expect(session.paneIdentity != primaryIdentity)
         #expect(session.splitPaneIdentity == nil)
-        // the `?? splitSurface` fallback is for a shown split pre-collapse, not for a promoted survivor.
         #expect(session.addressableSurface === split)
     }
 

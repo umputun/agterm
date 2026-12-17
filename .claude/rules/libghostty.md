@@ -113,6 +113,8 @@ paths:
   `Contents/Resources/terminfo`. Never set `TERMINFO`; libghostty derives and overwrites it at spawn.
 - Sessions own surfaces. The eager detail deck mounts every session once in a ZStack and toggles only
   opacity, hit testing, and active state. Rehosting through identity changes invalidates Metal drawables.
+- A focused hidden split shows the right pane alone and mounts an unrealized primary unseen behind it, so the
+  primary launches, takes its pacer turn, and a right-pane exit collapses to it (`closeSplitPane` reads `surface`).
 - `dismantleNSView` is a no-op. Every close and pane swap frees through `retireSurface` (scripts/ghostty-patches
   0003); `destroySurface` is the synchronous free. Both run `releaseCallbacksAndFiles` before the free: it reads
   the overlay exit status, deletes the HUD body file, then nils every store-capturing callback to break the

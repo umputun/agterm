@@ -513,7 +513,7 @@ extension ControlServer: ControlActions {
     /// TRANSITION into `blocked` plays the Settings "Blocked sound" (`blockedStatusSoundName`). Either sound
     /// goes to an attached presenter instead when the status pane follows it (`presentStatusSoundRemotely`).
     /// `update.color` (`#rrggbb` glyph tint) and `update.shape` (silhouette) are dispatcher-validated and
-    /// ride the EPHEMERAL indicator, lasting only until the next `session.status` without them.
+    /// ride the indicator, lasting until the next `session.status` without them.
     /// `update.pane` (`StatusPane`, dispatcher-validated, nil = `left`/main) records the pane that set the
     /// status, driving the pane-scoped keystroke-clear and pane-aware reveal. Renders on every non-idle one.
     /// `AppStore.applyControlStatus` decides what the row shows from every pane's report; a write the row does not

@@ -200,8 +200,7 @@ public enum ControlAttachWorkspace: Equatable, Sendable {
 }
 
 /// Parsed `session.status` payload. Sound validation and playback stay host-side; the dispatcher
-/// hex-validates the per-call `#rrggbb` `color`, and both overrides thread onto the ephemeral
-/// `AgentIndicator`.
+/// hex-validates the per-call `#rrggbb` `color`. Color and shape overrides belong to the `AgentIndicator`.
 public struct ControlSessionStatusUpdate: Equatable, Sendable {
     public let status: AgentStatus
     public let blink: Bool?

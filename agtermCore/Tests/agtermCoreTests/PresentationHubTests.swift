@@ -202,6 +202,23 @@ struct PresentationHubTests {
         #expect(line.contains("\"\(shape.rawValue)\"") == StatusShape.original.contains(shape))
     }
 
+    @Test func aViewerThatCannotTellARestoredCompletionGetsIdleInItsPlace() throws {
+        let hub = makeHub()
+        let old = Sink()
+        let current = Sink()
+        let restored = PresentationStatus(status: .completed, blink: false, color: nil, shape: nil, pane: nil, changedAt: 42,
+                                          restored: true)
+        let snapshot = PresentationSnapshot(status: restored, hud: nil)
+        let currentHello = PresentationHello(version: 1, kinds: Self.hello.kinds + [PresentationHub.statusRestoredKind], mode: .mirror)
+
+        try hub.subscribe(session: Self.session, hello: Self.hello, sink: old) { snapshot }
+        try hub.subscribe(session: Self.session, hello: currentHello, sink: current) { snapshot }
+        hub.publish(.status(restored), session: Self.session)
+
+        #expect(Array(old.bodies.dropFirst()) == [.snapshot(Self.empty), .status(nil)])
+        #expect(Array(current.bodies.dropFirst()) == [.snapshot(snapshot), .status(restored)])
+    }
+
     @Test(arguments: [true, false])
     func aNegotiatedKindReachesOnlyAPresenterThatAdvertisedIt(advertised: Bool) throws {
         let hub = makeHub()

@@ -172,6 +172,11 @@ final class ServerPanes {
         daemonLeaders(configuration.zmxSocketDirectory, configuration.zmxPath)
     }
 
+    /// daemonShell is the shell `leader` names, nil once it is gone or its start cannot be read.
+    func daemonShell(_ leader: Int32) -> DaemonShell? {
+        processes.record(of: leader).map { DaemonShell(pid: leader, started: $0.started) }
+    }
+
     /// hangups reads each named daemon's foreground job before a kill ends its shell; empty when the daemons' shells
     /// cannot be read.
     private func hangups(of names: [String]) -> [String: Hangup] {

@@ -15,17 +15,27 @@ enum ProcessTable {
             var procs = [kinfo_proc](repeating: kinfo_proc(), count: size / stride + margin)
             size = procs.count * stride
             if sysctl(&mib, u_int(mib.count), &procs, &size, nil, 0) == 0 {
-                return procs.prefix(size / stride).map { proc in
-                    let started = proc.kp_proc.p_starttime
-                    return ProcessRecord(pid: proc.kp_proc.p_pid,
-                                         started: Int64(started.tv_sec) * 1_000_000 + Int64(started.tv_usec),
-                                         group: proc.kp_eproc.e_pgid, foreground: proc.kp_eproc.e_tpgid,
-                                         stopped: Int32(proc.kp_proc.p_stat) == SSTOP)
-                }
+                return procs.prefix(size / stride).map { record($0) }
             }
             if errno != ENOMEM { return nil }
         }
         return nil
+    }
+
+    /// record returns `pid`'s row, nil once it has exited or when the kernel refuses.
+    static func record(of pid: pid_t) -> ProcessRecord? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var proc = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, u_int(mib.count), &proc, &size, nil, 0) == 0, size > 0 else { return nil }
+        return record(proc)
+    }
+
+    private static func record(_ proc: kinfo_proc) -> ProcessRecord {
+        let started = proc.kp_proc.p_starttime
+        return ProcessRecord(pid: proc.kp_proc.p_pid, started: Int64(started.tv_sec) * 1_000_000 + Int64(started.tv_usec),
+                             group: proc.kp_eproc.e_pgid, foreground: proc.kp_eproc.e_tpgid,
+                             stopped: Int32(proc.kp_proc.p_stat) == SSTOP)
     }
 }
 

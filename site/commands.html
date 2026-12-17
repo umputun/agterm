@@ -333,7 +333,7 @@
               when untinted), <code>status</code>, <code>statusPane</code>, <code>statusBlink</code>,
               <code>statusColor</code>, <code>statusShape</code>, <code>statusChangedAt</code> (when the status was last
               set, in epoch seconds on the same clock as an event's <code>ts</code>; omitted before any set, refreshed
-              by every set including idle and repeated values, and never persisted), <code>lastSelectedAt</code> (when
+              by every set including idle and repeated values, and retained for a restored or promoted completion), <code>lastSelectedAt</code> (when
               the session last became or stopped being its window's selected session, in epoch seconds; persisted,
               omitted when no selection has been recorded, including a session restored from a build that did not record
               it), <code>foreground</code> / <code>splitForeground</code> (each pane's live foreground argv, omitted at
@@ -1572,6 +1572,9 @@
               completion flash); <code>--if-idle</code> applies the status only while the session is idle and otherwise
               leaves it untouched and still succeeds, which is how a background subagent's <code>active</code> avoids
               overwriting the main agent's status.
+              An uncleared completion on a primary or split pane returns silently when its window reopens, agterm
+              relaunches or its agterm-server restarts, but only on a pane whose program kept running, as in Live
+              sessions mode or on an agterm-server.
             </p>
             <p class="note">
               <code>--sound</code> plays a one-shot sound: <code>default</code> or a system sound name
@@ -1623,7 +1626,9 @@
               <code>blocked</code>). It returns at once when the current status already matches, otherwise on the first
               later status event that does, so a <code>completed</code> that auto-reset clears right after is still
               seen. A status set before the wait started also matches: after reusing a session, wait for
-              <code>active</code> first, or the previous run's <code>completed</code> answers immediately.
+              <code>active</code> first, or the previous run's <code>completed</code> answers immediately. A
+              <code>completed</code> agterm restores after a restart sends no status event; the wait reads it from the
+              tree.
             </p>
             <p class="note">
               Prints the matched status, or <code>{"id":"…","status":"…"}</code> with <code>--json</code>. Exit 0 on a

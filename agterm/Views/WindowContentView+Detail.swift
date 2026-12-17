@@ -122,9 +122,12 @@ extension WindowContentView {
             Group {
                 if session.isSplit {
                     shownSplit(session, gates: gates, deckInteractive: deckInteractive)
-                } else if session.splitFocused, session.splitSurface != nil {
-                    // split hidden while the right pane had focus: show that pane maximized.
-                    deckPane(session, pane: .right, focused: true, gates: gates)
+                } else if session.focusedPane == .right {
+                    // a focused hidden split may have no surface yet, and only this mount realizes it
+                    ZStack {
+                        unrealizedPrimaryBehindSplit(session)
+                        deckPane(session, pane: .right, focused: true, gates: gates)
+                    }
                 } else {
                     deckPane(session, pane: .left, focused: true, gates: gates)
                 }
@@ -217,6 +220,22 @@ extension WindowContentView {
                 deckPane(session, pane: .right, focused: session.splitFocused, gates: gates)
             }
             .id("\(session.id.uuidString)-hsplit")
+        }
+    }
+
+    /// A primary that has not realized mounts unseen behind a focused hidden split, so its shell starts and the
+    /// launch pacer moves past it while the right pane stays on screen. Realized, it leaves on a later render,
+    /// detached as a shown primary is when the split hides with the right focused.
+    @ViewBuilder private func unrealizedPrimaryBehindSplit(_ session: Session) -> some View {
+        if session.content == .terminal, session.surface?.isRealized != true,
+           deckHostsSurface(session: session, surface: .primary) {
+            DeckPaneInset {
+                TerminalView(session: session, surfaceKeyPath: \.surface, makeSurface: makeSurface,
+                             isActive: false, deckVisible: false, viewOnly: true, onScreen: false)
+                    .id(primarySurfaceID(session))
+            }
+            .opacity(0)
+            .allowsHitTesting(false)
         }
     }
 

@@ -12,7 +12,7 @@ extension AppStore {
     /// if no PWD report arrived). Runs on `@MainActor`; the result is `Sendable`, safe to hand to a writer.
     public func snapshot() -> Snapshot {
         let workspaceSnapshots = workspaces.map { workspace in
-            var saved = workspaceSnapshot(workspace)
+            var saved = workspaceSnapshot(workspace, includeCompletion: true)
             #if !os(iOS)
             saved.attached = attachedSnapshots(of: workspace)
             #endif
@@ -45,7 +45,7 @@ extension AppStore {
         return recency.first ?? displayWorkspaces.flatMap(\.sessions).first { persistable.contains($0.id) }?.id
     }
 
-    func sessionSnapshot(_ session: Session) -> SessionSnapshot {
+    func sessionSnapshot(_ session: Session, includeCompletion: Bool = false) -> SessionSnapshot {
         // a page owns no pane, so it writes no identity a daemon claim or inventory could read
         if let page = session.pageSnapshot {
             return SessionSnapshot(id: session.id, customName: session.customName, cwd: session.currentCwd ?? session.initialCwd,
@@ -55,7 +55,7 @@ extension AppStore {
                                    snoozedUntil: session.snooze?.until.timeIntervalSince1970,
                                    snoozeMode: session.snooze?.mode.rawValue)
         }
-        return SessionSnapshot(id: session.id, paneIdentity: session.paneIdentity,
+        var snapshot = SessionSnapshot(id: session.id, paneIdentity: session.paneIdentity,
                         splitPaneIdentity: session.hasSplit ? session.splitPaneIdentity : nil,
                         customName: session.customName, cwd: session.effectiveCwd,
                         isSplit: session.isSplit, hasSplit: session.hasSplit ? true : nil,
@@ -80,6 +80,8 @@ extension AppStore {
                         leads: savedLeads(session),
                         snoozedUntil: session.snooze?.until.timeIntervalSince1970,
                         snoozeMode: session.snooze?.mode.rawValue)
+        if includeCompletion { snapshot.completion = session.completionSnapshot }
+        return snapshot
     }
 
     private func savedLeads(_ session: Session) -> [UUID: String]? {
@@ -92,9 +94,9 @@ extension AppStore {
     /// The single workspace-to-disk producer, used by the launch snapshot and by a closed workspace's
     /// Recent Closed record. Only a collapsed workspace writes the flag, so an all-expanded tree matches a
     /// legacy snapshot. Rows attached from another host are left out; the launch snapshot adds them as `attached`.
-    func workspaceSnapshot(_ workspace: Workspace) -> WorkspaceSnapshot {
+    func workspaceSnapshot(_ workspace: Workspace, includeCompletion: Bool = false) -> WorkspaceSnapshot {
         WorkspaceSnapshot(id: workspace.id, name: workspace.name,
-                          sessions: workspace.sessions.filter(\.isPersistable).map(sessionSnapshot),
+                          sessions: workspace.sessions.filter(\.isPersistable).map { sessionSnapshot($0, includeCompletion: includeCompletion) },
                           collapsed: workspace.isExpanded ? nil : true, tint: workspace.tint,
                           root: workspace.isRoot ? true : nil)
     }
@@ -212,7 +214,11 @@ extension AppStore {
         workspaces = snapshot.workspaces.reduce(into: [Workspace]()) { restored, workspaceSnapshot in
             let local = workspaceSnapshot.sessions
                 .filter { seenSessionIDs.insert($0.id).inserted }
-                .map { session(from: $0, launchRestore: launchRestore) }
+                .map { saved in
+                    let live = session(from: saved, launchRestore: launchRestore)
+                    live.unsettledCompletion = saved.completion
+                    return live
+                }
             #if os(iOS)
             let sessions = local
             #else

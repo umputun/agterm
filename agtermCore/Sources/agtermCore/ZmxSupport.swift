@@ -374,10 +374,21 @@ public enum ZmxSupport {
     }
 }
 
+/// DaemonShell is a daemon's shell by pid and start (`ProcessRecord.started`): a shell given a reused pid is another one.
+public struct DaemonShell: Codable, Hashable, Sendable {
+    public let pid: Int32
+    public let started: Int64
+
+    public init(pid: Int32, started: Int64) {
+        self.pid = pid
+        self.started = started
+    }
+}
+
 /// DaemonProbe is what the kernel shows of a pane's Live daemon: `absent` is no socket at the pane's name, the
 /// one answer acted on as an end; `unknown`, a socket with no leader found or a failed lookup, proves nothing.
 public enum DaemonProbe: Equatable, Sendable {
-    case running(leader: Int32)
+    case running(leader: DaemonShell)
     case absent
     case unknown
 }

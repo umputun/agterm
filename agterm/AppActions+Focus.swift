@@ -110,15 +110,11 @@ extension AppActions {
     /// selection — auto-follow, attention nav (⌃⌥↑/↓), session nav (⌥⌘↑/↓/first/last), the ⌃P/attention
     /// palettes, a sidebar row click, a title-bar bell popover row, a Dock-menu session row — and a no-op
     /// (plain `focusActiveSession`) for an idle or active session, so ordinary selections and a working agent's
-    /// informational pane tag never move the pane selection. `.right`, only when `splitSurface != nil`, flips
-    /// `splitFocused` then focuses the split surface via `focusSplitPane(wantSplit: true)` — a FIXED target,
-    /// NOT the `splitFocused`-following `focusActiveSession`: a SHOWN split's deck re-render churns first
+    /// informational pane tag never move the pane selection. `.right` with a split goes through `setSplitFocus`, a FIXED
+    /// target, NOT the `splitFocused`-following `focusActiveSession`: a SHOWN split's deck re-render churns first
     /// responder onto the main pane, whose `onFocusChange` writes `splitFocused = false`, so a follow-the-flag
     /// target chases the wrong pane while re-asserting the split surface wins the race (its `onFocusChange`
-    /// re-sets true). The gate is `splitSurface != nil`, NOT `hasSplit`, so a promoted split survivor
-    /// (`closePrimaryPane` re-tags its `.right` block to `.left`) and a STALE `right` tag on a single-pane
-    /// session (a manual `session.status --pane right`, or a collapsed split) both target the sole main pane
-    /// instead of setting `splitFocused = true` with no split surface — true only while the split pane exists.
+    /// re-sets true).
     /// `.scratch` shows the scratch only when hidden (never a bare toggle, which could HIDE a shown one) so
     /// `topmostSurface` resolves to it; `.left`/nil clear `splitFocused` and target the primary even when the
     /// right pane held focus before selection, the retry loops covering a surface materializing a beat later.
@@ -129,7 +125,7 @@ extension AppActions {
     /// status, so pane routing is identical across every entry point.
     func revealActiveBlockedPane(captured indicator: AgentIndicator?) {
         guard let indicator else { focusActiveSession(); return }
-        guard let session = store?.activeSession else { focusActiveSession(); return }
+        guard let store, let session = store.activeSession else { focusActiveSession(); return }
         // a no-op unless the status needs attention: the scratch-hide / split-focus side effects must never
         // fire on plain navigation to a still-active session, or one merely showing its keep-alive scratch.
         guard indicator.status.needsAttention else { focusActiveSession(); return }
@@ -137,13 +133,12 @@ extension AppActions {
         guard session.remotePresentation?.statusOwnerUnknown != true else { focusActiveSession(); return }
         let pane = indicator.statusPane
         // a shown scratch masks a non-scratch block; overlays are deliberately left alone.
-        if pane != .scratch, session.scratchActive, let store { setScratchShown(false, of: session, in: store) }
+        if pane != .scratch, session.scratchActive { setScratchShown(false, of: session, in: store) }
         switch pane {
-        case .right where session.splitSurface != nil:
-            session.splitFocused = true
-            focusSplitPane(session, wantSplit: true)
+        case .right where session.hasSplit:
+            setSplitFocus(true, of: session)
         case .scratch:
-            if !session.scratchActive, let store { setScratchShown(true, of: session, in: store) }
+            if !session.scratchActive { setScratchShown(true, of: session, in: store) }
             focusActiveSession()
         case .left, .right, .none:
             session.splitFocused = false

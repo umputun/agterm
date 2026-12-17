@@ -426,10 +426,16 @@ extension AppStore {
             case .right:
                 var promoted = session.agentIndicator
                 promoted.statusPane = .left
-                // a re-tag, not a write: the setter would take a mirrored glyph away from the bridge
-                let bridged = session.remotePresentation?.statusBridged ?? false
-                setAgentIndicator(promoted, forSession: session.id)
-                session.remotePresentation?.statusBridged = bridged
+                if promoted.status == .completed {
+                    // the same turn in the same daemon: a write would restamp it, rebind it and run its hooks again
+                    session.agentIndicator = promoted
+                    publishStatus(of: session)
+                } else {
+                    // a re-tag, not a write: the setter would take a mirrored glyph away from the bridge
+                    let bridged = session.remotePresentation?.statusBridged ?? false
+                    setAgentIndicator(promoted, forSession: session.id)
+                    session.remotePresentation?.statusBridged = bridged
+                }
             case .scratch: break
             }
         }

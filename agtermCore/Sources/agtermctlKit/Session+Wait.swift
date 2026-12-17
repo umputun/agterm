@@ -53,7 +53,8 @@ extension Session {
             Returns at once when the session's current status is already in the set, otherwise on the \
             first later status event for it that is. A status set before the wait started still \
             matches, so after reusing a session wait for active first, or the previous run's completed \
-            answers immediately. A completed that auto-reset cleared before the wait started is gone.
+            answers immediately. A completed that auto-reset cleared before the wait started is gone. A \
+            completed agterm restores after a restart sends no status event; the wait reads it from the tree.
 
             Prints the matched status, or {"id":"…","status":"…"} with --json. Exit 0 on a match, 2 when \
             the session leaves the open tree (closed, soft-closed or its window closed), \(timeoutExitCode) \
@@ -107,9 +108,9 @@ extension Session {
         /// status set between the two reads is still seen.
         func wait(dependencies: SessionWaitDependencies) throws -> SessionWaitOutcome {
             let deadline = timeout.map { dependencies.now() + $0 }
-            var stream = EventStreamState(kinds: [.status, .sessionClosed], limit: nil)
+            var stream = EventStreamState(kinds: [.status, .sessionClosed, .treeChanged], limit: nil)
             _ = try stream.consume(dependencies.send(stream.makeRequest()))
-            let (id, current) = try resolveSession(send: dependencies.send)
+            let (id, window, current) = try resolveSession(send: dependencies.send)
             if statuses.contains(current) { return .matched(id: id, status: current) }
 
             func pause(_ delay: TimeInterval) {
@@ -128,7 +129,15 @@ extension Session {
                     continue
                 }
                 let events = try stream.consume(response)
-                for event in events where event.session.flatMap(UUID.init(uuidString:)) == id {
+                for event in events {
+                    // a silent status change, a restored completion's, shows only as its window's tree change
+                    if event.kind == .treeChanged {
+                        guard event.window == window,
+                              let status = treeStatus(of: id, window: window, send: dependencies.send),
+                              statuses.contains(status) else { continue }
+                        return .matched(id: id, status: status)
+                    }
+                    guard event.session.flatMap(UUID.init(uuidString:)) == id else { continue }
                     if event.kind == .sessionClosed { return .closed }
                     if let status = event.payload.status.flatMap(AgentStatus.init(rawValue:)), statuses.contains(status) {
                         return .matched(id: id, status: status)
@@ -141,12 +150,13 @@ extension Session {
         /// Resolve `--target` the way the server does, across every open window's tree: `active` is the
         /// frontmost window's selected session, an id or unique prefix matches in any open window. An
         /// absent status reads as idle.
-        func resolveSession(send: (ControlRequest) throws -> ControlResponse) throws -> (UUID, AgentStatus) {
+        func resolveSession(send: (ControlRequest) throws -> ControlResponse) throws -> (UUID, window: String, AgentStatus) {
             let list = try send(ControlRequest(cmd: .windowList))
             guard list.ok, let windows = list.result?.windows else {
                 throw SocketClientError(list.error ?? "window.list response missing windows")
             }
             var sessions: [ControlSessionNode] = []
+            var windowOf: [String: String] = [:]
             var active: UUID?
             for window in windows where window.open {
                 var args = ControlArgs()
@@ -157,15 +167,27 @@ extension Session {
                 }
                 let nodes = tree.workspaces.flatMap(\.sessions)
                 sessions += nodes
+                nodes.forEach { windowOf[$0.id] = window.id }
                 if window.active { active = nodes.first(where: \.active).flatMap { UUID(uuidString: $0.id) } }
             }
             let resolution = ControlResolve.resolve(target.target, candidates: sessions.compactMap { UUID(uuidString: $0.id) },
                                                     active: active)
             guard case .resolved(let id) = resolution,
-                  let node = sessions.first(where: { UUID(uuidString: $0.id) == id }) else {
+                  let node = sessions.first(where: { UUID(uuidString: $0.id) == id }), let window = windowOf[node.id] else {
                 throw SocketClientError(ControlResolve.errorMessage(noun: "session", target: target.target, resolution: resolution))
             }
-            return (id, node.status.flatMap(AgentStatus.init(rawValue:)) ?? .idle)
+            return (id, window, node.status.flatMap(AgentStatus.init(rawValue:)) ?? .idle)
+        }
+
+        /// treeStatus is `id`'s status in `window`'s tree now; nil when the tree cannot be read or no longer holds it,
+        /// which `session.closed` reports.
+        func treeStatus(of id: UUID, window: String, send: (ControlRequest) throws -> ControlResponse) -> AgentStatus? {
+            var args = ControlArgs()
+            args.window = window
+            guard let reply = try? send(ControlRequest(cmd: .tree, args: args)), reply.ok,
+                  let node = reply.result?.tree?.workspaces.flatMap(\.sessions).first(where: { UUID(uuidString: $0.id) == id })
+            else { return nil }
+            return node.status.flatMap(AgentStatus.init(rawValue:)) ?? .idle
         }
 
         func output(id: UUID, status: AgentStatus) throws -> String {

@@ -17,10 +17,11 @@ extension AppStore {
         }
     }
 
-    /// daemonKilled drops the mail of a pane whose daemon a confirmed kill ended while no surface showed it; a pane
-    /// with a surface loses its mail through that surface's exit instead.
+    /// daemonKilled drops the mail and the completion of a pane whose daemon a confirmed kill ended while no surface
+    /// showed it; a pane with a surface loses both through that surface's exit instead.
     public func daemonKilled(_ pane: UUID) {
         disposeMailboxes([pane])
+        clearCompletion(ofPane: pane) { _ in true }
     }
 
     /// disposeMailbox drops the mailbox keyed by a surface's pane token, the scratch pane's only identity.

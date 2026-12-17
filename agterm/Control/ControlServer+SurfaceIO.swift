@@ -5,8 +5,7 @@ import agtermCore
 /// watermark, buffer read, in-terminal search, text injection. Split out for the swiftlint size limit.
 extension ControlServer {
     /// bindingSurface is the addressed pane of `session.paste`/`session.selectall`, never the focused one, with its
-    /// spawn expedited: nil and `.left` are `addressableSurface`, so a promoted split survivor is still reached, unless
-    /// `paneID` matched the primary, which then answers for itself; `.scratch` resolves while hidden.
+    /// spawn expedited: nil and `.left` are `addressableSurface`; `.scratch` resolves while hidden.
     /// `paneID` resolves before `pane` through `Session.paneAddress`.
     private func bindingSurface(_ target: String?, window: String?, pane requested: StatusPane?,
                                 paneID: String? = nil) -> ControlTargetResolver.Resolution<(GhosttySurfaceView, UUID)> {
@@ -24,11 +23,10 @@ extension ControlServer {
         case .unknownToken(let token): return .failure(Self.unknownPaneID(token))
         case .pane(let resolved): pane = resolved
         }
-        let matchedToken = paneID.map { session.paneRole(forToken: $0) != nil } ?? false
         let chosen: (any TerminalSurface)?
         switch pane {
         case nil, .left:
-            chosen = matchedToken ? session.surface : session.addressableSurface
+            chosen = session.addressableSurface
         case .right:
             guard let split = session.splitSurface else {
                 return .failure(ControlResponse(ok: false, error: Self.missingSplit(session)))
@@ -51,8 +49,8 @@ extension ControlServer {
     /// Runs a font binding action (`font.inc`/`font.dec`/`font.reset`) on a pane of the target session; a
     /// menu-driven change rides the same CELL_SIZE → persist path as the keybind. `pane` arrives parsed by
     /// the dispatcher, so no spelling reaches here: nil/`.left` is the main pane via `addressableSurface`
-    /// (the pre-pane behavior, still reaching a promoted split survivor); `.scratch` is settable while
-    /// hidden, its surface kept alive. A resolved-but-unrealized pane returns `session not realized` rather
+    /// (the pre-pane behavior); `.scratch` is settable while hidden, its surface kept alive.
+    /// A resolved-but-unrealized pane returns `session not realized` rather
     /// than silently no-opping in the layout beat after the pane is shown.
     /// Only the surface currently in the main role persists its size; split-role and scratch changes stay live-only.
     /// A pane under an HTML page steps the app-wide page zoom instead, as the keys do.
@@ -145,8 +143,7 @@ extension ControlServer {
     /// pipes it into another `session.type`). No surface → error; empty or absent selection → "no selection".
     func copySelection(_ target: String?, window: String?) -> ControlResponse {
         return resolver.resolveSession(target, window: window) { store, id in
-            // `addressableSurface`, not `surface`: must resolve the SAME pane `session.selectall` acted on,
-            // promoted split survivor included, or the documented selectall -> copy read-back breaks.
+            // `addressableSurface`: the SAME pane `session.selectall` acted on, or the selectall -> copy read-back breaks.
             guard let surface = store.session(withID: id)?.addressableSurface as? GhosttySurfaceView else {
                 return ControlResponse(ok: false, error: "session not realized")
             }

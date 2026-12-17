@@ -129,6 +129,24 @@ paths:
   `selectedSessionID`'s observer, so a new session, an undo or a reopen clears it too; hooks cannot infer
   agterm selection. `restoringSelection` (a reload, or another Mac's change under `preservingSelection`)
   and a `headless` store (agterm-server, whose selection nobody looks at) skip the departure clear.
+- Window and server snapshots keep a primary or split pane's shown completion by pane UUID and the shell of the
+  daemon it ran in when written, by pid and `ProcessRecord.started` (`Session.completionLeader`, read from
+  `daemonProbe`), until cleared; a shell whose start cannot be read is unknown, so a reused pid never matches.
+  No probe, no running daemon, or a mounted surface that is no zmx client saves none.
+  It returns, without a status event or sound, only while that daemon still runs the pane: another shell under the
+  same identity (a restart, a respawn, a hidden pane whose shell ended before its first attach) never takes it.
+  A restore holds it in `Session.unsettledCompletion` until `settleRestoredCompletions` compares the leader, and
+  `paneAttached`, on a pane's role report, clears a shown one whose attach found another leader.
+  A settled one keeps `Session.statusRestored` until the next write. It is announced only as `tree.changed`, which
+  `session wait` re-reads, and sent as `PresentationStatus.restored` to a viewer listing `status.restored`, which
+  shows it without a status event and keeps the flag; an older viewer gets idle in its place.
+  Promoting its split re-tags any completion in place (`promoteSplit`), keeping its time and leader.
+  The app settles once after the launch reap, or at once for a window reopened later; an unreadable socket counts
+  as gone, since nothing settles it again. The server settles on every listing; a record it cannot read
+  (`clients` nil) waits for a later listing.
+  A confirmed kill of a pane with no surface (`daemonKilled`) clears it, and a dropped one is saved away.
+  A clear whose save fails leaves the old snapshot on disk (`snapshotUnsaved`) until a later save succeeds: a crash
+  in between brings the completion back while the same shell still runs.
 - Clear Status is the first row-menu item when non-idle and also appears in the menu bar and palette.
   Row menus target their node; global surfaces call `clearActiveSessionStatus`; all set an empty indicator.
 - Mark for Attention is the row-menu item for idle targets, with no menu bar, palette or keymap form.

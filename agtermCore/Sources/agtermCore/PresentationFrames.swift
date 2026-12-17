@@ -70,9 +70,12 @@ public struct PresentationStatus: Codable, Equatable, Sendable {
     public var autoReset: Bool?
     /// activePanes lists the panes still reporting work, empty when none; absent from an older origin.
     public var activePanes: [PresentationPane]?
+    /// restored is true for a completion the origin restored at launch and has not rewritten since, which a viewer
+    /// shows without a status event; absent from an older origin.
+    public var restored: Bool?
 
     public init(status: AgentStatus, blink: Bool, color: String?, shape: StatusShape?, pane: PresentationPane?,
-                changedAt: Double?, autoReset: Bool? = nil, activePanes: [PresentationPane]? = nil) {
+                changedAt: Double?, autoReset: Bool? = nil, activePanes: [PresentationPane]? = nil, restored: Bool? = nil) {
         self.status = status
         self.blink = blink
         self.color = color
@@ -81,6 +84,7 @@ public struct PresentationStatus: Codable, Equatable, Sendable {
         self.changedAt = changedAt
         self.autoReset = autoReset
         self.activePanes = activePanes
+        self.restored = restored
     }
 }
 

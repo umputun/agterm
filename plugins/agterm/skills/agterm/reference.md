@@ -275,7 +275,7 @@ absent), `statusChangedAt` (when the status was last SET, in epoch seconds — t
 change of state, so a hook re-pushing `active` refreshes it and
 `now - statusChangedAt` reads as how long ago the status was last WRITTEN, including idle.
 Automatic and manual clears and pane promotion also count.
-Ephemeral like `unseen`: never persisted, so it is absent after a restart even for a restored session),
+A restored or promoted completion keeps this timestamp),
 `lastSelectedAt` (when the session last became or stopped being its window's selected session, in epoch
 seconds on the same clock; persisted, omitted when no selection has been recorded, which includes a
 session restored from a build that did not record it, so absence is not proof of never being used.
@@ -313,7 +313,7 @@ kept while Settings hides the sidebar bar; omitted when none reports, and never 
 when zero), `fontSize`/`splitFontSize`/`scratchFontSize` (the LIVE font size in points of each pane —
 the read side of `font --pane`; each omitted when that pane isn't realized. `fontSize` tracks the
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
-`font --pane left` writes); only the main pane's size survives a relaunch, so the split/scratch sizes and a
+`font --pane left` writes), never the split pane while both exist; only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
 of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
@@ -940,7 +940,8 @@ error keeps those names for compatibility.
   under `--json`). Errors when the session has no split. Resizing a hidden split updates the stored
   fraction; it takes effect when the split is next shown.
 - `session status <idle|active|completed|blocked> [--blink] [--auto-reset] [--if-idle] [--sound NAME] [--color #rrggbb] [--shape circle|square|triangle|triangle-down|play|diamond|capsule|seal|star|bolt|bell|checkmark] [--pane left|right|scratch] [--pane-id TOKEN] [--target] [--window W]` —
-  set the sidebar agent-status glyph. Every APPLIED write stamps the session node's
+  set the sidebar agent-status glyph. An uncleared completion on a primary or split pane returns silently when its window reopens, agterm relaunches or its agterm-server restarts, but only on a pane whose program kept running, as in Live sessions mode or on an agterm-server.
+  Every APPLIED write stamps the session node's
   `statusChangedAt`, including idle and one that re-pushes the same status, so a poller can read the last
   set time without keeping state of its own; a call another pane's status keeps off the row
   leaves the stamp alone. `--blink` requests an attention pulse; macOS Reduce Motion
@@ -1006,7 +1007,9 @@ error keeps those names for compatibility.
   anchors the event cursor, reads the current status from `tree` (absent means idle) and returns at once on
   a match, otherwise on the first later `status` event for the session that matches, so a `completed`
   cleared by auto-reset right after is still seen. A status set before the call also matches: in a reused
-  session wait for `active` first, or the previous run's `completed` answers at once. Prints the status, or
+  session wait for `active` first, or the previous run's `completed` answers at once. A `completed` agterm
+  restores after a restart has no `status` event; the wait reads it from its window's `tree` on
+  `tree.changed`. Prints the status, or
   `{"id":"<uuid>","status":"<status>"}` with `--json`. Exit 0 on a match; 2 on `session.closed` for it,
   which also fires on soft close and window close, so it means "left the open tree", not that the process
   ended; 124 when `--timeout` passes, enforced even while the app does not answer; 1 on any other failure,

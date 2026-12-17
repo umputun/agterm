@@ -506,12 +506,6 @@ final class WindowLibraryTests {
         #expect(hub.subscriberCount(session: session.id) == 0)
     }
 
-    private func addSession(to store: AppStore, status: AgentStatus) throws -> Session {
-        let session = try #require(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp"))
-        store.setAgentIndicator(AgentIndicator(status: status), forSession: session.id)
-        return session
-    }
-
     // MARK: - Root container
 
     @Test func anUndecodableWindowFileSurvivesTheLoadByteForByte() throws {
@@ -529,11 +523,33 @@ final class WindowLibraryTests {
 
     @Test func everyStoreAsksTheLibrarysDaemonProbe() throws {
         let pane = UUID()
-        let library = WindowLibrary(directory: directory, paneFinalizer: nil, daemonProbe: { $0 == pane ? .running(leader: 42) : .absent })
+        let library = WindowLibrary(directory: directory, paneFinalizer: nil, daemonProbe: { $0 == pane ? .running(42) : .absent })
         let work = library.newWindow(name: "work")
 
-        #expect(library.store(for: work.id)?.daemonProbe?(pane) == .running(leader: 42))
+        #expect(library.store(for: work.id)?.daemonProbe?(pane) == .running(42))
         #expect(WindowLibrary(directory: directory, paneFinalizer: nil).store(for: work.id)?.daemonProbe == nil)
+    }
+
+    @Test func aLaunchKeepsASavedCompletionOnlyWhereItsDaemonStillRuns() throws {
+        let first = WindowLibrary(directory: directory, paneFinalizer: nil, daemonProbe: { _ in .running(42) })
+        let store = try #require(first.activeStore)
+        func completed() throws -> Session {
+            let session = try #require(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp"))
+            session.surface = SpySurface(backedByZmx: true)
+            store.setAgentIndicator(AgentIndicator(status: .completed), forSession: session.id)
+            return session
+        }
+        let kept = try completed()
+        let lost = try completed()
+        func relaunch(_ probe: ((UUID) -> DaemonProbe)?) -> [AgentStatus?] {
+            let library = WindowLibrary(directory: directory, paneFinalizer: nil, daemonProbe: probe)
+            library.settleRestoredCompletions()
+            return [kept, lost].map { library.activeStore?.session(withID: $0.id)?.agentIndicator.status }
+        }
+
+        #expect(relaunch { $0 == kept.paneIdentity ? .running(42) : .absent } == [.completed, .idle])
+        #expect(relaunch { _ in .running(42) } == [.completed, .idle])
+        #expect(relaunch(nil) == [.idle, .idle])
     }
 
 }

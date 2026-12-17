@@ -18,7 +18,7 @@ struct AppStoreMessagesTests {
     private func fixture(split: Bool = false, scratch: Bool = false, leaders: DaemonLeaders? = nil) throws -> Fixture {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-tests-\(UUID().uuidString)")
         let store = AppStore(persistence: PersistenceStore(directory: dir), paneFinalizer: nil,
-                             daemonProbe: leaders.map { leaders in { leaders.states[$0] ?? leaders.pids[$0].map(DaemonProbe.running) ?? .absent } })
+                             daemonProbe: leaders.map { leaders in { leaders.states[$0] ?? leaders.pids[$0].map { DaemonProbe.running($0) } ?? .absent } })
         let work = store.addWorkspace(name: "work")
         _ = store.addWorkspace(name: "other")
         let session = try #require(store.addSession(toWorkspace: work.id, cwd: "/w"))
@@ -84,8 +84,8 @@ struct AppStoreMessagesTests {
         #expect(f.store.messageRecipient(session: f.session.id, pane: .role(.left)) == nil)
     }
 
-    @Test(arguments: [(DaemonProbe.running(leader: 100), true, true, 1), (.running(leader: 200), true, true, 0), (.unknown, true, false, 1),
-                      (.absent, true, false, 0), (.running(leader: 100), false, true, 0)])
+    @Test(arguments: [(DaemonProbe.running(100), true, true, 1), (.running(200), true, true, 0), (.unknown, true, false, 1),
+                      (.absent, true, false, 0), (.running(100), false, true, 0)])
     func aSurfaceThatAppearsKeepsTheMailOnlyOnTheSameDaemon(probe: DaemonProbe, backedByZmx: Bool, resolves: Bool, kept: Int) throws {
         let leaders = DaemonLeaders()
         let f = try fixture(leaders: leaders)

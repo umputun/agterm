@@ -338,7 +338,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// PER-CALL override only, exactly like `statusColor`.
     public let statusShape: String?
     /// When the status was last set, idle and repeated values included, as epoch seconds on the
-    /// `ControlEvent.ts` clock. Omitted before any set; never persisted.
+    /// `ControlEvent.ts` clock. Omitted before any set; retained for a restored completion.
     public let statusChangedAt: Double?
     /// activePanes lists the panes still reporting `active` (`"left"|"right"|"scratch"`), empty when none, whatever the row shows:
     /// a pane's turn end leaves the row on another pane's work, and this says which panes are working. Omitted
@@ -371,7 +371,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// so an absent pane inherits `background`; omitted when no pane has one.
     public let paneBackgrounds: PaneBackgrounds?
     /// The session's unseen-notification badge count; nil/omitted when zero. `notify` (and terminal OSC
-    /// 9/777) raise it, `session.seen` clears it. Ephemeral like `status` — never persisted, resets on restart.
+    /// 9/777) raise it, `session.seen` clears it. It resets on restart.
     public let unseen: Int?
     /// The default/left pane's live font size in points via `addressableSurface`: the main pane, or the
     /// promoted split survivor once the primary exited (the pane `font --pane left`, and the default, writes);

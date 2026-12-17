@@ -344,7 +344,8 @@ while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own stat
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
 `session.wait` command and nothing new to read back. It cannot be a server command: the inline accept loop
 would hold the very status writes it waits for. It anchors the cursor BEFORE reading the tree, so a status
-set between the two is replayed, and resolves `--target` client-side with `ControlResolve.resolve`, the
+set between the two is replayed, and re-reads its window's tree on `tree.changed`, the only signal of a silent
+status change (a restored completion). It resolves `--target` client-side with `ControlResolve.resolve`, the
 server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits indefinitely, so
 `SessionWaitWatchdog` enforces `--timeout` from a timer that exits 124 even while a send is blocked; a
 deadline check in the poll loop alone cannot.
@@ -751,8 +752,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`session.status`'s `parsePane`, so the role and position aliases resolve and a raw client gets the same
   pinned rejection) and the arm takes the parsed value, never a spelling. `.selectall` stays on main, its
   `session.copy` read-back having no pane either. Omitted, and for select-all always, the pane is
-  `Session.addressableSurface = surface ?? splitSurface`, never focus-aware `activeSurface`, so select-all
-  and copy share one pane. Read paste through text and select-all through copy.
+  `Session.addressableSurface`, never focus-aware `activeSurface`, so select-all and copy share one pane.
+  It is `surface` alone, as is an explicit left pane, by `--pane` or `--pane-id`, and `font.*`'s, so main-pane input
+  never reaches the split terminal; a promoted split survivor is already `surface`. Read paste through text and
+  select-all through copy.
 - `session.paste.text` (CLI `session paste --stdin`) is its own wire command, never a `text` field on
   `session.paste`: an older app already decodes `args.text` and would ignore it, pasting the clipboard instead.
   It goes through `bindingSurface` plus `--pane-id` (`Session.paneAddress`), then `insertPasted`, which is
@@ -1685,7 +1688,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 ## Status, notifications, and flags
 
 - `session.status` accepts idle/active/completed/blocked, blink, auto-reset, optional sound, `#rrggbb`
-  color, fixed shape set, and pane. Build a fresh ephemeral indicator so omitted overrides clear.
+  color, fixed shape set, and pane. Build a fresh indicator so omitted overrides clear.
   `ifIdle` makes a write on a non-idle row `StatusWriteResult.skipped`: ok, no change, stamp, event or sound.
   It is checked before pane precedence and records no pane activity.
 - Validate sound before mutation and target playback. `default`/`beep` beeps; named system/custom sounds
@@ -1710,7 +1713,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `ControlProtocol.swift` imports no Foundation. It shares the `ControlEvent.ts` clock so a poller can
   compare the two, and `setAgentIndicator` stamps it BEFORE the unchanged-indicator early return, which is
   what makes every set, including idle and repeated values, refresh the age. Automatic and manual clears
-  also count. Ephemeral: never persisted, absent before any set and after restore.
+  also count. The timestamp is retained for a restored or promoted completion. See [[notifications]].
 - Pane is left/right/scratch, nil meaning left. It controls pane-scoped keystroke clearing and GUI
   blocked/completed reveal. Control attention navigation changes selection only.
 - Pane also decides PRECEDENCE, and every write but an `ifIdle` skip is accepted. `Session.paneActivity` keeps the

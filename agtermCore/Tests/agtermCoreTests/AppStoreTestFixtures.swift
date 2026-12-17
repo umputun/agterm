@@ -2,6 +2,12 @@ import Foundation
 import Testing
 @testable import agtermCore
 
+extension DaemonProbe {
+    static func running(_ pid: Int32, started: Int64 = 1) -> DaemonProbe {
+        .running(leader: DaemonShell(pid: pid, started: started))
+    }
+}
+
 /// A store backed by a throwaway temp directory so mutation-time saves never
 /// touch the real Application Support path. PersistenceStore creates the
 /// directory lazily on first write.

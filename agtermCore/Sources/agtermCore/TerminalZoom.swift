@@ -45,9 +45,6 @@ public enum TerminalZoomSurface: String, CaseIterable, Codable, Equatable, Senda
     @MainActor public func isAvailable(in session: Session) -> Bool {
         switch self {
         case .primary:
-            if session.surface == nil, session.splitSurface != nil, session.splitFocused {
-                return false
-            }
             return true
         case .split:
             return session.hasSplit || session.splitSurface != nil

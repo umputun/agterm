@@ -382,7 +382,7 @@ final class GhosttyApp {
     }
 
     /// The SF Symbol for a status glyph, honoring a per-call shape OVERRIDE from `session.status --shape` (on
-    /// the ephemeral `AgentIndicator`). Precedence — override, else this status's Settings shape, else the
+    /// the `AgentIndicator`). Precedence — override, else this status's Settings shape, else the
     /// plain circle — lives in host-free `AgentStatus.symbolName(override:configured:)`; this supplies only the
     /// mirrored Settings value. Shared by the sidebar `StatusIconView` and SwiftUI `StatusGlyph` against drift.
     func statusSymbolName(for status: AgentStatus, override shape: StatusShape?) -> String {
@@ -420,7 +420,7 @@ final class GhosttyApp {
     }
 
     /// The tint for a status glyph, honoring a per-call `#rrggbb` OVERRIDE from `session.status --color` (set
-    /// on the ephemeral `AgentIndicator`); a valid override wins, nil or malformed falls back to the
+    /// on the `AgentIndicator`); a valid override wins, nil or malformed falls back to the
     /// Settings-configured `statusColor(for:)`.
     func statusColor(for status: AgentStatus, override hex: String?) -> NSColor {
         NSColor(agtermHex: hex) ?? statusColor(for: status)

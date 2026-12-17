@@ -293,9 +293,10 @@ paths:
   commands then stay enabled without an active session, so an empty window can step out. A target in
   another window goes through `selectAttention` one main-queue tick later, as the attention palette does;
   a same-window target selects at once. `session.go` never crosses windows.
-- `revealActiveBlockedPane` focuses right only when the split surface exists, explicitly chooses primary
-  for left/nil, and shows/focuses scratch. Promotion retags right to left. Idle/active never change pane or
-  dismiss scratch. Navigation, palettes, sidebar, Dock menu, titlebar attention, and auto-follow share it.
+- `revealActiveBlockedPane` focuses right only while the split exists, realized or not,
+  explicitly chooses primary for left/nil, and shows/focuses scratch. Promotion retags right to left.
+  Idle/active never change pane or dismiss scratch.
+  Navigation, palettes, sidebar, Dock menu, titlebar attention, and auto-follow share it.
 - Sidebar selection expansion/scroll makes the target visible. Spatial navigation is distinct from MRU
   Ctrl-Tab and fuzzy Ctrl-P.
 - Back/Forward (`session_back`/`session_forward`, Command-[ / Command-]) walk the store's in-memory

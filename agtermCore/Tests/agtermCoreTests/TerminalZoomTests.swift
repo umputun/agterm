@@ -16,6 +16,9 @@ struct TerminalZoomTests {
         #expect(session.isSplit == false)
         #expect(session.hasSplit == true)
         #expect(TerminalZoomController.isTargetValid(.session(session.id, .split), in: store))
+        session.splitFocused = true
+        session.splitSurface = SpySurface()
+        #expect(TerminalZoomController.isTargetValid(.session(session.id, .primary), in: store))
 
         // the primary exiting PROMOTES the survivor into the main slot, leaving no right pane to zoom.
         session.surface = SpySurface()

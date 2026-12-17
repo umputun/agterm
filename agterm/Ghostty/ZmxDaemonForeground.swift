@@ -38,7 +38,9 @@ struct ZmxDaemonForeground {
     /// A socket left with no leader found, or a lookup that fails otherwise, is unknown.
     static func probe(directory: String, pane: UUID) -> DaemonProbe {
         let name = ZmxSupport.daemonName(for: pane)
-        if let leader = leaderPID(directory: directory, name: name) { return .running(leader: leader) }
+        if let leader = leaderPID(directory: directory, name: name) {
+            return ProcessTable.record(of: leader).map { DaemonProbe.running(leader: DaemonShell(pid: leader, started: $0.started)) } ?? .unknown
+        }
         return access(directory + "/" + name, F_OK) != 0 && errno == ENOENT ? .absent : .unknown
     }
 

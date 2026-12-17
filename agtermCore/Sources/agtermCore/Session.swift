@@ -39,15 +39,23 @@ public final class Session: Identifiable {
     public var unseenCount: Int = 0
 
     /// Per-session agent status, driven over the control channel (`session.status`); the sidebar row's
-    /// status glyph reacts. Ephemeral, as is `paneActivity`: each working pane's last `active`, shown when another ends.
+    /// status glyph reacts. The shown completion can persist, while `paneActivity` is live-only.
     public var agentIndicator = AgentIndicator()
     @ObservationIgnored var paneActivity: [StatusPane: AgentIndicator] = [:]
 
-    /// Last time the status was set, idle and repeated values included; nil before any set, never persisted.
+    /// Last time the status was set, idle and repeated values included; persisted for a shown completion.
     /// Wall-clock: `controlTree` ships it as epoch seconds against `ControlEvent.ts`, where a monotonic instant means nothing.
     @ObservationIgnored public var statusChangedAt: Date?
-    /// When the status took its current value, idle included; nil while unchanged since launch, never persisted.
+    /// When the status took its current value, idle included; persisted for a shown completion.
     @ObservationIgnored public var statusSince: Date?
+    /// The completion a restore read from disk, held until `AppStore.settleRestoredCompletions` learns whether its pane's daemon survived.
+    @ObservationIgnored var unsettledCompletion: CompletionSnapshot?
+    /// Whether the shown status is a settled restored completion no write has replaced: it announces nothing again,
+    /// here or on a Mac showing this session.
+    @ObservationIgnored var statusRestored = false
+    /// The shell of the daemon the shown completion's pane ran in when it was written or restored; nil when the
+    /// pane ran in no daemon of its own then, and a snapshot keeps no such completion.
+    @ObservationIgnored var completionLeader: DaemonShell?
     /// When the session last became or stopped being its window's selection, on the same clock; persisted.
     @ObservationIgnored public var lastSelectedAt: Date?
 
@@ -646,8 +654,8 @@ public final class Session: Identifiable {
 
     /// The cwd of the focused pane: the split (right) pane's while it has focus (shown or hidden-maximized),
     /// else the primary's, falling back to `initialCwd`. The sidebar and title bar track the focused pane
-    /// through it, while `effectiveCwd` stays the primary's. The `splitSurface != nil` guard (the
-    /// `activeSurface` idiom) stops a promoted survivor that momentarily re-raised `splitFocused` from masking
+    /// through it, while `effectiveCwd` stays the primary's. The `splitSurface != nil` guard
+    /// stops a promoted survivor that momentarily re-raised `splitFocused` from masking
     /// the migrated main-pane cwd — the split fields describe the split pane only while it exists.
     public var focusedCwd: String {
         if splitFocused, splitSurface != nil, let cwd = splitCwd { return cwd }
@@ -694,21 +702,19 @@ public final class Session: Identifiable {
         }
     }
 
-    /// The focused pane's surface: the split (right) while it has focus and exists, else the primary. With the
-    /// split hidden the detail pane maximizes this one and focus helpers target it, so typing always reaches
-    /// the visible pane.
+    /// The focused pane's surface, the one the deck shows: nil while that pane has no surface yet, never the hidden
+    /// primary behind a focused split.
     public var activeSurface: (any TerminalSurface)? {
-        splitFocused && splitSurface != nil ? splitSurface : surface
+        focusedPane == .right ? splitSurface : surface
     }
 
     /// The one addressable pane for control arms acting on "the session" rather than a named `--pane`
-    /// (`session.copy`, `session.paste`, `session.selectall`, `font.*`): IDENTICAL to `surface` everywhere,
-    /// including a promoted split survivor, which `closePrimaryPane` moves into `surface` while nilling
-    /// `splitSurface`. `?? splitSurface` is a defensive fallback keeping the arms answering (not `session not
-    /// realized`) should `surface` ever be nil while a split shell lives. NOT focus-aware, unlike
-    /// `activeSurface`: a shown split still addresses the main pane, so `session.selectall` and its
-    /// `session.copy` read-back stay on one surface.
-    public var addressableSurface: (any TerminalSurface)? { surface ?? splitSurface }
+    /// (`session.copy`, `session.paste`, `session.selectall`, `font.*`): the main pane, which a promoted split
+    /// survivor already is, since `promoteSplit` moves it into `surface`. Never `splitSurface`, so input meant for
+    /// the main pane cannot land in the split terminal.
+    /// NOT focus-aware, unlike `activeSurface`: a shown split still addresses the main pane, so
+    /// `session.selectall` and its `session.copy` read-back stay on one surface.
+    public var addressableSurface: (any TerminalSurface)? { surface }
 
     /// Resolves a surface's stable spawn token (`TerminalSurface.paneToken`, baked as `AGTERM_PANE_ID` and
     /// forwarded by the agent-status hook as `session.status --pane-id`) to the slot it CURRENTLY occupies.

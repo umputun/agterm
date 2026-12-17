@@ -379,6 +379,9 @@ extension Session {
 }
 
 extension AppStore {
-    /// A pane's `lead` read-back changed.
-    public func leadRoleChanged() { scheduleTreeChanged() }
+    /// A pane's `lead` read-back changed, as each attach of `pane` reports.
+    public func leadRoleChanged(pane: UUID? = nil) {
+        scheduleTreeChanged()
+        if let pane { paneAttached(pane) }
+    }
 }
