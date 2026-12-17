@@ -141,7 +141,7 @@ launch() {
   while [[ -z "$APP_PID" ]] && (( SECONDS < end )); do
     for pid in $(app_pids); do
       [[ "$before" != *" $pid "* ]] || continue
-      ps eww -o command= -p "$pid" | grep -qE "(^| )AGTERM_STATE_DIR=$STATE( |$)" && APP_PID="$pid"
+      grep -qE "(^| )AGTERM_STATE_DIR=$STATE( |$)" <<<"$(ps eww -o command= -p "$pid")" && APP_PID="$pid"
     done
     [[ -n "$APP_PID" ]] || sleep 1
   done

@@ -18,7 +18,7 @@ STAMP="$GHOSTTY_REV $PATCH_DIGEST"
 check_slices() {
   local slice
   for slice in ios-arm64 ios-arm64-simulator; do
-    lipo -archs "$XCFRAMEWORK_DIR/$slice"/libghostty-vt*.a | grep -qw arm64 || {
+    grep -qw arm64 <<<"$(lipo -archs "$XCFRAMEWORK_DIR/$slice"/libghostty-vt*.a)" || {
       echo "error: $XCFRAMEWORK_DIR has no arm64 $slice slice" >&2
       return 1
     }
