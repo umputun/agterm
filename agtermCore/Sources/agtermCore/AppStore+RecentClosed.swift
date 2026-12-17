@@ -59,9 +59,7 @@ extension AppStore {
             emitReopenedSessionsCreated(companions)
             openRestoredPages([recent.snapshot] + (recent.companions ?? []))
             appendFlaggedArrivals()
-            let previous = selectedSessionID
             selectedSessionID = session.id
-            if !restoringSelection { clearAutoResetIndicator(previous) }
             replaceSidebarSelection(with: selectedSessionID)
             disableFocusIfSelectionOutsideSet(selectedSessionID)
             recordRecency()
