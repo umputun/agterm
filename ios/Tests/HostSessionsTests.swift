@@ -80,7 +80,7 @@ struct HostSessionsTests {
     }
 
     @Test func anAnswerTravelsOnStandardInputAndItsCommandNamesOnlyThePane() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: #"{"ok":true}"#, status: 0) }
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exitAfterInput(stdout: #"{"ok":true}"#, status: 0) }
         defer { server.stop() }
         let host = Host(name: "studio", address: "127.0.0.1", port: server.port, user: "me",
                         hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: .mac)
