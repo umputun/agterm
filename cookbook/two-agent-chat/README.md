@@ -20,7 +20,7 @@ You start it, and you have to name the other agent for the skill to fire. Say "w
 
 ## Requirements
 
-agterm 0.24.0 or later, which added `surface cursor`. The recipe refuses to type anything without it. Python 3.10 or later. Claude Code and Codex, each already installed and runnable.
+agterm 0.24.0 or later, which added `surface cursor`. The recipe refuses to type anything without it. Python 3.9 or later, which the stock `/usr/bin/python3` from the Command Line Tools provides. Claude Code and Codex, each already installed and runnable.
 
 ## Setup
 

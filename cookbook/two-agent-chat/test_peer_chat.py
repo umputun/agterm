@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Regression checks for the two-agent chat transport."""
 
+from __future__ import annotations
+
 import argparse
 import inspect
 import io
@@ -3297,7 +3299,7 @@ class MessageInputTests(unittest.TestCase):
                 path = PREPARE_MESSAGE(name)
                 path.write_text("private text", encoding="utf-8")
                 second_link = spool / "second-link"
-                second_link.hardlink_to(path)
+                os.link(path, second_link)
 
                 with self.assertRaisesRegex(ValueError, "one link"):
                     READ_MESSAGE(False, name)
