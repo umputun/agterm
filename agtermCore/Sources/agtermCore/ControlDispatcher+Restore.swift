@@ -60,8 +60,6 @@ extension ControlDispatcher {
             if case .failure = companionMoveArguments(request.args) { return true }
         case .sessionCompanionPromote:
             if case .failure = companionPromoteArguments(request.args) { return true }
-        case .sessionSnooze:
-            if case .failure = snoozeRequest(request.args) { return true }
         default:
             break
         }

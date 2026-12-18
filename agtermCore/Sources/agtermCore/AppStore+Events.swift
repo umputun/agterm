@@ -1,7 +1,5 @@
 import Foundation
 
-private let snoozeLog = CoreLog(category: "Snooze")
-
 // MARK: - Control events
 
 extension AppStore {
@@ -27,7 +25,7 @@ extension AppStore {
 
     func scheduleTreeChanged() {
         emitControlEvent(.treeChanged)
-        schedulePresentationFlush()
+        scheduleCompanionsFlush()
     }
 
     func emitSessionCreated(_ session: Session, workspace: UUID) {
@@ -79,9 +77,7 @@ extension AppStore {
                                         origin: NotificationOrigin = .terminal) -> String? {
         guard let session = session(withID: id), let workspace = workspace(forSession: id) else { return nil }
         let effectiveTitle = title.isEmpty ? session.displayName : title
-        if snoozeHoldsDelivery(session) {
-            snoozeLog.notice("notify: session \(id) is snoozed; not sent to its viewers")
-        } else if origin == .control {
+        if origin == .control {
             presentationHub?.publish(.notify(PresentationNotify(title: effectiveTitle, body: body, pane: nil,
                                                                 source: origin.rawValue)), session: id)
         }

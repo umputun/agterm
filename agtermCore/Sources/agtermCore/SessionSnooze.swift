@@ -32,26 +32,18 @@ public struct SessionSnooze: Equatable, Sendable {
     }
 }
 
-/// SnoozeWire is a session's snooze as its origin publishes it to viewers: its own return time and mode, and whether
-/// its episode shows it. A clear travels as a value with no `until`, so a viewer tells it from a peer that sends none.
+/// SnoozeWire is a session's snooze as a host's catalog publishes it to the phone and as a remote window saves it:
+/// its own return time and mode, and whether its episode shows it. A clear travels as a value with no `until`, so the
+/// phone tells it from a host that sends none.
 public struct SnoozeWire: Codable, Equatable, Sendable {
     public var until: Double?
     public var mode: String?
     public var showing: Bool
-    /// parentUntil, parentMode and parentShowing are the snooze the session inherits from its parent on the origin, sent
-    /// to an attached viewer, whose grouping may differ; a nil `parentShowing` means the origin does not say.
-    public var parentUntil: Double?
-    public var parentMode: String?
-    public var parentShowing: Bool?
 
-    public init(until: Double? = nil, mode: String? = nil, showing: Bool = false, parentUntil: Double? = nil,
-                parentMode: String? = nil, parentShowing: Bool? = nil) {
+    public init(until: Double? = nil, mode: String? = nil, showing: Bool = false) {
         self.until = until
         self.mode = mode
         self.showing = showing
-        self.parentUntil = parentUntil
-        self.parentMode = parentMode
-        self.parentShowing = parentShowing
     }
 
     @MainActor
@@ -60,48 +52,15 @@ public struct SnoozeWire: Codable, Equatable, Sendable {
                   showing: session.snoozeShowing)
     }
 
-    /// init(of:parent:) carries `parent`'s snooze as well, an explicit none for a session with no parent.
-    @MainActor
-    public init(of session: Session, parent: Session?) {
-        self.init(of: session)
-        parentUntil = parent?.snooze?.until.timeIntervalSince1970
-        parentMode = parent?.snooze?.mode.rawValue
-        parentShowing = parent?.snoozeShowing ?? false
-    }
-
-    /// inherited is the parent snooze the origin reports, an empty one for none; nil when the origin does not say.
-    var inherited: MirroredParentSnooze? {
-        parentShowing.map { MirroredParentSnooze(snooze: Self.snooze(until: parentUntil, mode: parentMode), showing: $0) }
-    }
-
     /// snooze is the session's own snooze it carries; an unknown mode reads as quiet.
-    var snooze: SessionSnooze? { Self.snooze(until: until, mode: mode) }
-
-    private static func snooze(until: Double?, mode: String?) -> SessionSnooze? {
+    var snooze: SessionSnooze? {
         guard let until, until.isFinite else { return nil }
         return SessionSnooze(until: Date(timeIntervalSince1970: until), mode: mode.flatMap(SnoozeWakeMode.init(rawValue:)) ?? .quiet)
     }
 }
 
-/// MirroredParentSnooze is the snooze an attached session inherits from its parent on its origin, and whether that
-/// parent's episode shows it.
-public struct MirroredParentSnooze: Equatable, Sendable {
-    public var snooze: SessionSnooze?
-    public var showing: Bool
-}
-
 extension SessionSnapshot {
-    /// restoredParentSnooze is the saved inheritance an origin reported, empty when it reported none; nil when none was
-    /// reported, so a parent here governs again.
-    var restoredParentSnooze: MirroredParentSnooze? {
-        guard snoozeParentReported == true else { return nil }
-        let snooze = snoozeParentUntil.flatMap { until in
-            until.isFinite ? SessionSnooze(until: Date(timeIntervalSince1970: until),
-                                           mode: snoozeParentMode.flatMap(SnoozeWakeMode.init(rawValue:)) ?? .quiet) : nil
-        }
-        return MirroredParentSnooze(snooze: snooze, showing: false)
-    }
-
+    /// restoredSnooze is the saved snooze, nil without a return time; an unknown mode restores as quiet.
     var restoredSnooze: SessionSnooze? {
         guard let snoozedUntil, snoozedUntil.isFinite else { return nil }
         return SessionSnooze(until: Date(timeIntervalSince1970: snoozedUntil),

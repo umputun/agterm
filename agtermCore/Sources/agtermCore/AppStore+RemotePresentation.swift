@@ -35,19 +35,6 @@ extension AppStore {
         if shown != session.displayName { scheduleTreeChanged() }
     }
 
-    /// applyRemoteSnooze takes an attached session's snooze from its origin and keeps it saved, so the session returns at
-    /// that time while the origin is unreachable. A server window's session takes it from the catalog instead.
-    public func applyRemoteSnooze(_ wire: SnoozeWire?, forSession id: UUID) {
-        guard let session = session(withID: id), session.remoteHost != nil,
-              session.remotePresentation?.binding.catalogOwned != true else { return }
-        let before = snoozeBaseline()
-        applyMirroredSnooze(session, wire)
-        guard session.snooze != before.snoozes[id] || session.snoozeShowing != before.showing.contains(id)
-                || session.mirroredParentSnooze != before.inherited[id] else { return }
-        finishMirroredSnooze(since: before)
-        save()
-    }
-
     /// applyAcceptedRename records a rename the origin accepted from this Mac: its name replaces any local one here.
     public func applyAcceptedRename(_ name: String, forSession id: UUID) {
         guard let session = session(withID: id), session.mirrorsOriginName else { return }
@@ -118,7 +105,10 @@ extension AppStore {
         if state.connection != connection { session.remoteConnectionRevision += 1 }
         if connection == .connected { armRemoteSeen(forSession: id) }
         guard state.connection == .connected, connection != .connected else { return }
+        // the glyph goes with the stream, but the wait it showed goes on; the reconnect snapshot decides
+        snoozeEpisodeKept = true
         withdrawRemoteReplicas(of: session)
+        snoozeEpisodeKept = false
     }
 
     /// setRemoteStreamPaused records whether `id`'s stream waits for an explicit retry.
@@ -231,6 +221,8 @@ extension AppStore {
         closeBridgedHud(forSession: id)
         // the origin takes a handed-over ask back when the stream goes, so the replica must not answer it
         if session.askReplica { session.releaseAsk() }
+        // an ended session also ends a wait an earlier dropped stream kept; a dropped stream skips this
+        noteSnoozeEpisode(session)
         SessionPickBook.shared.dropReplicas(forSession: id)
         orphanReplicaOverlays(of: session)
         closeReplicaPages(of: session)

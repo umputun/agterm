@@ -68,11 +68,12 @@ struct AppStoreSnoozeTests {
         #expect(store.selectedSessionID == current.id)
     }
 
-    @Test func aSessionAlreadyBlockedAtSnoozeTimeStaysHiddenUntilItsNextEpisode() throws {
+    @Test(arguments: [nil, "box"])
+    func aSessionAlreadyBlockedAtSnoozeTimeStaysHiddenUntilItsNextEpisode(host: String?) throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
-        let waiting = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        let waiting = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b", remoteHost: host))
         let blocked = AgentIndicator(status: .blocked)
         store.applyControlStatus(blocked, forSession: waiting.id)
         #expect(store.snooze([waiting.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
@@ -85,54 +86,55 @@ struct AppStoreSnoozeTests {
         #expect(!store.isSnoozeHidden(waiting))
     }
 
-    @Test func aCompanionAttachedAloneFollowsItsOriginParentsSnoozeAndEpisode() throws {
-        let origin = makeStore()
-        let parent = try #require(origin.addSession(toWorkspace: origin.addWorkspace(name: "work").id, cwd: "/a"))
-        let companion = try origin.addCompanion(to: parent.id).get()
-        let viewer = makeStore()
-        let row = try addAttachedRow(to: viewer, workspace: viewer.addWorkspace(name: "view").id, origin: companion.id.uuidString)
-        let mirror = { viewer.applyRemoteSnooze(origin.presentationSnooze(of: companion), forSession: row.id) }
+    @Test func aDroppedStreamDoesNotWakeAnAttachedSessionOnTheSameBlockedEpisode() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let row = try addAttachedRow(to: store, workspace: ws.id)
+        let blocked = PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil, changedAt: nil)
+        store.setRemoteConnection(.connected, forSession: row.id)
+        store.applyRemoteSnapshotStatus(blocked, forSession: row.id)
+        #expect(store.snooze([row.id], until: Date().addingTimeInterval(3600), mode: .onBlocked))
 
-        #expect(origin.snooze([parent.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
-        mirror()
-        #expect(viewer.isSnoozeHidden(row))
+        store.setRemoteConnection(.failed("lost"), forSession: row.id)
+        store.setRemoteConnection(.connected, forSession: row.id)
+        store.applyRemoteSnapshotStatus(blocked, forSession: row.id)
+        #expect(store.isSnoozed(row))
 
-        origin.applyControlStatus(AgentIndicator(status: .blocked), forSession: parent.id)
-        mirror()
-        #expect(!viewer.isSnoozeHidden(row))
-        #expect(viewer.snoozeHoldsDelivery(row))
-
-        origin.applyControlStatus(AgentIndicator(status: .idle), forSession: parent.id)
-        mirror()
-        #expect(viewer.isSnoozeHidden(row))
-
-        #expect(origin.unsnooze([parent.id]))
-        mirror()
-        #expect(!viewer.isSnoozeHidden(row))
-        #expect(!viewer.snoozeHoldsDelivery(row))
+        store.applyRemoteStatus(nil, forSession: row.id)
+        store.applyRemoteStatus(blocked, forSession: row.id)
+        #expect(!store.isSnoozed(row))
     }
 
-    @Test func aCompanionGroupedHereButNotOnItsOriginKeepsItsParentHereInViewAcrossARelaunch() throws {
-        let origin = makeStore()
-        let originWork = origin.addWorkspace(name: "work").id
-        let parent = try #require(origin.addSession(toWorkspace: originWork, cwd: "/a"))
-        let loose = try #require(origin.addSession(toWorkspace: originWork, cwd: "/b"))
-        let viewer = makeStore()
-        let view = viewer.addWorkspace(name: "view").id
-        let parentRow = try addAttachedRow(to: viewer, workspace: view, origin: parent.id.uuidString)
-        let looseRow = try addAttachedRow(to: viewer, workspace: view, origin: loose.id.uuidString)
-        try viewer.moveCompanion(looseRow.id, under: parentRow.id).get()
+    @Test func anAttachedSessionShownWhileBlockedHidesAgainWhenItsOriginEndsAfterADroppedStream() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let local = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let row = try addAttachedRow(to: store, workspace: ws.id)
+        store.setRemoteConnection(.connected, forSession: row.id)
+        #expect(store.snooze([row.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
+        store.applyRemoteStatus(PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil, changedAt: nil),
+                                forSession: row.id)
+        store.selectSession(local.id)
 
-        #expect(origin.snooze([parent.id], until: Date().addingTimeInterval(3600)))
-        viewer.applyRemoteSnooze(origin.presentationSnooze(of: parent), forSession: parentRow.id)
-        viewer.applyRemoteSnooze(origin.presentationSnooze(of: loose), forSession: looseRow.id)
-        #expect(viewer.snoozeHiddenIDs().isEmpty)
-        #expect(viewer.snoozeHoldsDelivery(parentRow))
+        store.setRemoteConnection(.failed("lost"), forSession: row.id)
+        #expect(!store.snoozeHiddenIDs().contains(row.id))
 
-        let relaunched = makeStore()
-        relaunched.restore(from: viewer.snapshot(), launchRestore: true)
-        #expect(relaunched.snoozeHiddenIDs().isEmpty)
-        #expect(!relaunched.snoozeHoldsDelivery(try #require(relaunched.session(withID: looseRow.id))))
+        _ = store.remoteSessionEnded(forSession: row.id)
+        #expect(store.snoozeHiddenIDs().contains(row.id))
+    }
+
+    @Test func aBlockWrittenOnThisMacWhileTheStreamIsDownWakesAnAttachedSession() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let row = try addAttachedRow(to: store, workspace: ws.id)
+        store.setRemoteConnection(.connected, forSession: row.id)
+        #expect(store.snooze([row.id], until: Date().addingTimeInterval(3600), mode: .onBlocked))
+
+        store.setRemoteConnection(.failed("lost"), forSession: row.id)
+        store.applyControlStatus(AgentIndicator(status: .blocked), forSession: row.id)
+        #expect(!store.isSnoozed(row))
     }
 
     @Test func aQuietParentShownAsContextForAShowingCompanionStillHoldsItsOwnDelivery() throws {

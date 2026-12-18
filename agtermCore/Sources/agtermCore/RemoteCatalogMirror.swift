@@ -377,7 +377,6 @@ public final class RemoteCatalogMirror {
         pendingCollapse.subtract(shown.map(\.id))
         let flaggedOrder = store.flaggedOrder
         let filtering = store.focusEnabled
-        let snoozed = store.snoozeBaseline()
         store.prepareCatalogWorkspaces(shown, collapsed: collapsed) { removed in
             effects.catalogRowRemoved(removed)
         }
@@ -392,6 +391,8 @@ public final class RemoteCatalogMirror {
         }
         let context = CatalogRowContext(host: host, protocolVersion: catalog.versions.protocolVersion, effects: effects,
                                         headless: !originIsMac)
+        var restoredSnooze = false
+        let snooze = store.snoozeBaseline()
         for workspace in shown {
             for (index, session) in workspace.sessions.enumerated() {
                 if let local = store.session(withID: session.id) {
@@ -409,10 +410,11 @@ public final class RemoteCatalogMirror {
                 let row = store.insertCatalogSession(session, workspace: workspace.id, at: index, context: context, claim: claim)
                 if owed { awaitUnattachedPanes(of: session) }
                 if let kept = store.catalogHiddenViews.removeValue(forKey: row.id) { kept.apply(to: row) } else { viewState.apply(to: row) }
+                restoredSnooze = restoredSnooze || row.snooze != nil
                 if row.presentsCatalog { effects.catalogRowAdded(row) }
             }
         }
-        store.finishMirroredSnooze(since: snoozed)
+        store.settleCatalogSnooze(since: snooze, restored: restoredSnooze)
         if let pending = pendingSelection, store.session(withID: pending.id) != nil {
             pendingSelection = nil
             if store.selectedSessionID == pending.from { store.followSession(pending.id, recordsHistory: pending.recordsHistory) }

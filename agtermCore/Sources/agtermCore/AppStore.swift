@@ -176,6 +176,8 @@ public final class AppStore {
     @ObservationIgnored public var onSnoozeHeld: ((UUID) -> Void)?
     @ObservationIgnored let snoozeTicker = Debouncer()
     @ObservationIgnored var snoozeNow: () -> Date = Date.init
+    /// snoozeEpisodeKept is set while a dropped stream withdraws the status it showed, which ends no wait.
+    @ObservationIgnored var snoozeEpisodeKept = false
 
     @ObservationIgnored var pendingCloseRecords: [UUID: PendingCloseRecord] = [:]
     @ObservationIgnored var pendingCloseOrder: [UUID] = []
@@ -224,7 +226,7 @@ public final class AppStore {
     @ObservationIgnored public var mayHoldQuestion: ((Session, UUID) -> Bool)?
     /// Where this host's waiting sessions alert the paired phones, one per host like the held book; nil sends nothing.
     @ObservationIgnored public var phonePush: PhonePush?
-    @ObservationIgnored var presentationFlushDue = false
+    @ObservationIgnored var companionsFlushDue = false
     /// The remote overlay jobs this Mac handed to presenters, shared with the server like the hub.
     @ObservationIgnored public var overlayJobs: OverlayJobs?
     /// Told when an attached session's row is shown or leaves, undo and restoration included.

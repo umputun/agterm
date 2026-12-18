@@ -20,10 +20,12 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
         public var context: String?
         /// leads are the attach nonces the window's first attach of each pane reclaims from, by pane identity.
         public var leads: [UUID: String]?
+        /// snooze is this Mac's own snooze of the row; the server never learns of it.
+        public var snooze: SnoozeWire?
 
         public init(focusedPane: UUID? = nil, fontSize: Double? = nil, splitRatio: Double? = nil,
                     background: BackgroundWatermark? = nil, paneBackgrounds: [UUID: BackgroundWatermark]? = nil, collapsed: Bool? = nil,
-                    context: String? = nil, leads: [UUID: String]? = nil) {
+                    context: String? = nil, leads: [UUID: String]? = nil, snooze: SnoozeWire? = nil) {
             self.focusedPane = focusedPane
             self.fontSize = fontSize
             self.splitRatio = splitRatio
@@ -32,6 +34,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
             self.collapsed = collapsed
             self.context = context
             self.leads = leads
+            self.snooze = snooze
         }
 
         @MainActor
@@ -44,12 +47,13 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
             let leads = panes.reduce(into: [UUID: String]()) { $0[$1] = ZmxLeadBook.shared.savedLead(pane: $1) }
             self.init(focusedPane: focused, fontSize: session.fontSize, splitRatio: session.splitRatio,
                       background: session.backgroundWatermark, paneBackgrounds: overrides.isEmpty ? nil : overrides,
-                      collapsed: session.isExpanded ? nil : true, context: session.context, leads: leads.isEmpty ? nil : leads)
+                      collapsed: session.isExpanded ? nil : true, context: session.context, leads: leads.isEmpty ? nil : leads,
+                      snooze: session.snooze.map { SnoozeWire(until: $0.until.timeIntervalSince1970, mode: $0.mode.rawValue) })
         }
 
         var isEmpty: Bool {
             focusedPane == nil && fontSize == nil && splitRatio == nil && background == nil && paneBackgrounds == nil
-                && collapsed == nil && context == nil && leads == nil
+                && collapsed == nil && context == nil && leads == nil && snooze == nil
         }
 
         /// apply restores this view on `session`; a focused pane or a pane override the row no longer has is ignored.
@@ -64,6 +68,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
                                                       scratch: session.paneBackgrounds.scratch)
             session.isExpanded = collapsed != true
             session.context = context
+            session.snooze = snooze?.snooze
         }
     }
 

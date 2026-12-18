@@ -11,9 +11,6 @@ extension ControlServer {
 
     func unsnoozeSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            guard store.session(withID: id)?.remoteHost == nil else {
-                return ControlResponse(ok: false, error: "an attached session is unsnoozed on the Mac or server it runs on")
-            }
             store.unsnooze([id])
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

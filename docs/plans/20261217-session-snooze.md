@@ -11,6 +11,8 @@
 - Every surface that shows sessions takes part: the Mac sidebar, menus, palette, Dashboard, optional
   titlebar button, control API and CLI, sessions in a remote window (another Mac's or an agterm-server
   host's), rows attached from another Mac, and the iPhone app.
+- A snooze belongs to the window it was set in ("only where you clicked"): a remote-window row or an attached
+  row is snoozed on this Mac, with this Mac's timer, and its server or origin never learns of it.
 
 ## Context (from discovery)
 - Sidebar visibility: `AppStore.navigableSessions` (`AppStore+Focus.swift`), the outline's
@@ -31,13 +33,8 @@
   Remote windows route through `RemoteCatalogActions.swift` (`RemoteOperation`: label, target, server argv;
   `tooOld` refusal), `RemoteOperation+Request.swift`, `AppActions+RemoteCatalog.swift`, `AppStore+Catalog.swift`
   (a mirror applies catalog fields; `false`/`""` against nil is the cleared-versus-absent convention in
-  `CatalogFrames.swift`) and `ServerActions+Flags.swift`. Flag is viewer-local on an attached row; snooze is
-  not, so it forwards (`AttachedForward.swift`, `ControlServer+AttachedForward.swift`) and travels on the
-  presentation stream: the snapshot (`AppStore+Presentation.swift`), deltas (`PresentationFrames.swift`,
-  `PresentationFrame+Codable.swift`), the client (`RemotePresentationClient.swift`) and the apply side
-  (`AppStore+RemotePresentation.swift`). An attached page root from a Mac takes `observerEffects`, which keep
-  only companion membership (`ControlServer+RemotePresentation.swift`). Each hop forwards argv words, so a
-  relative duration would be recomputed per hop.
+  `CatalogFrames.swift`) and `ServerActions+Flags.swift`. Flag is viewer-local on an attached row, and so
+  is snooze. A remote window keeps its view of the server's rows in `RemoteWindowViewState.SessionView`.
 - Selection reaches sessions through `selectSession(` callers and through direct `selectedSessionID` writes:
   restore (`AppStore+Snapshot.swift`), `AppStore+PendingClose.swift`, `AppStore+RecentClosed.swift`,
   `AppStore+SidebarSelection.swift`, `AppStore.swift` (`addSession`, `selectWorkspace`'s first raw session),
@@ -103,8 +100,8 @@
 ## Solution Overview
 
 ### State
-- Each session stores only its own snooze: an absolute return time and a wake mode. The origin also
-  publishes `showing`: the session's OWN episode is running under the mode that governs it.
+- Each session stores only its own snooze: an absolute return time and a wake mode. `showing`
+  says the session's OWN episode is running under the mode that governs it.
 - A companion's return time is the later of its own and its parent's, so it never shows detached at top
   level. Its mode is its own when it has a snooze of its own, the parent's only when it has none; this holds
   for equal times too.
@@ -148,7 +145,6 @@
   earlier (⌃P, Ctrl-Tab, Dock menu, Recent popover, bell and attention palette, `visitAttached`), whose entry
   may have been hidden since. Converting a hidden session to a companion is explicit too. The wake lives in
   these callers, never inside `AppStore.selectSession`.
-- A remote or attached target is woken by its origin first; a refusal leaves the selection alone.
 - Recent Closed reopen returns every reopened session unsnoozed (session, group and workspace entries); the
   snooze is dropped on the reopen path only, since `session(from:)` is shared with restore. Undoing a pending
   close selects a live session, which is an explicit open.
@@ -171,10 +167,7 @@
 ### Time
 - One nearest-deadline timer per owning store on an injectable `now`, modelled on `progressTicker`, re-armed
   on every change. A sweep runs on fire, restore, `.agtermScreensDidWake` and a clock-change notification.
-- Only the origin writes an expiry. A mirror store and an attached row never write one: past the cached
-  time the row shows again, and the origin's clear arrives over the catalog or presentation stream. While the
-  origin is unreachable the attached row returns at its cached time, Unsnooze and Open on it are refused, and
-  its state is taken again from the snapshot on reconnect.
+- Every store expires its own snoozes, remote-window and attached rows included.
 - Return never takes the selection or switches the sidebar view. Snooze, unsnooze and expiry schedule
   `tree.changed`.
 
@@ -189,18 +182,20 @@
   after an unsnooze.
 
 ### Remote
-- Origin-authoritative everywhere: a remote-window row and an attached row are snoozed at their origin, which
-  keeps the time, the mode and `showing` and publishes all three, including clears; every client and the phone
-  read them back. The local hold and context visibility are each viewer's own. A request without a mode takes
-  the owning Mac's default, Quiet on a Linux server. A host or origin without the operation refuses the
-  write; there is no local fallback.
-- Attached page roots that follow membership only take the snooze kind too, so a snoozed page root hides here.
+- Per window: a remote-window row and an attached row are snoozed on the Mac that shows them, like a local
+  session, with that Mac's default mode. Wake modes run on the status that Mac already receives. The server
+  or origin keeps alerting, the phone included, and another Mac showing the same session does not hide it.
+- A remote window saves the snooze in `RemoteWindowViewState.SessionView`, so it survives a relaunch; an
+  attached row saves it in its snapshot.
+- The Mac's catalog carries each session's snooze (`SnoozeWire`), which the phone reads. agterm-server
+  takes `session.snooze` and `session.unsnooze` for its own sessions, which is how the phone snoozes a
+  server's session.
 
 ## Technical Details
 - `SnoozeWakeMode`: `quiet`, `whileBlocked`, `onBlocked`; public names `never`, `while-blocked`, `on-blocked`
   on the CLI, in `tree` and in settings, never renamed once released.
 - `SessionSnooze { until: Date; mode: SnoozeWakeMode }` stored as `Session.snooze`; `Session.snoozeShowing:
-  Bool` is the origin's episode state, not persisted. `AppStore` predicates: `snoozeReturn(of:)`,
+  Bool` is the episode state, not persisted. `AppStore` predicates: `snoozeReturn(of:)`,
   `snoozeMode(of:)`, `isSnoozeVisible(_:)`, `snoozeHoldsDelivery(_:)`.
 - `SessionSnapshot.snoozedUntil: Double?` and `snoozeMode: String?`, also in the attached-row snapshot,
   optional so a file an older build wrote loads with no snooze and an older build ignores them.
@@ -212,17 +207,17 @@
     default and an existing one keeps its mode. `until` must be finite and in the future, else refused.
   - `wake` alone changes the mode of a snoozed session and is refused on one that is not snoozed, so an
     expired snooze is never recreated.
-  - One absolute `until` lets a batch, local or remote, share one return time.
+  - One absolute `until` lets a batch share one return time.
   - `session.unsnooze` clears; on a companion whose parent hides it, it clears the parent as well (the
     GUI's Unsnooze with Parent). Clearing an unsnoozed session is a no-op.
   - Both use the usual single target/window addressing; batches come from the GUI as one call per session.
-- Catalog and presentation fields carry an explicit cleared state, distinct from "field absent", so an
-  unsnooze reaches every mirror.
+- The catalog field carries an explicit cleared state, distinct from "field absent", so the phone tells an
+  unsnooze from an older Mac.
 - `ControlSessionNode` gains `snoozedUntil`, `snoozeEffectiveUntil`, `snoozeWake` and `snoozeShowing`,
   absent when not snoozed.
 - CLI: `agtermctl session snooze [--for 1h|4h|8h|1d|2d|1w] [--wake never|while-blocked|on-blocked]`, `--for`
   resolved to `until` by the CLI, at least one flag required; a hidden `--until <epoch>` flag, exclusive with
-  `--for`, is the transport spelling every hop (remote window, attached row, phone) passes unchanged.
+  `--for`, is the transport spelling the phone passes unchanged.
   `agtermctl session unsnooze`. 1d is 24 hours.
 - Built-ins: six keyless `snooze_1h` … `snooze_1w` acting on the active session, bindable in `keymap.conf`, and
   keyless `go_to_snoozed`, each with a palette row; enablement through `PaletteContext` terms
@@ -275,7 +270,7 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
 | Quiet: a held question's timeout keeps running | kept | it then returns to the terminal, it is not lost |
 | `--wake` on CLI and API | kept | |
 | `--for` on the CLI | kept | the six presets only, as in the design |
-| Remote and server sessions origin-backed | kept | attached rows too, unlike flag |
+| Remote and server sessions origin-backed | changed | per window, like flag: "only where you clicked" |
 | iPhone full parity, folded Snoozed section at the bottom | kept | soonest first, as on the Mac |
 | Navigate ▸ Snoozed (N) submenu with per-session actions | kept | |
 | Hover Unsnooze button in the popover | changed | mouse only; keyboard path below |
@@ -283,7 +278,7 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
 | All-snoozed window: note with Show Snoozed…, ⌘W does nothing | added | decisions page |
 | Created or moved under a snoozed parent: hidden with it; Move Under lists only unsnoozed parents | added | decisions page |
 | Companion's permanent wake under a snoozed parent wakes both | added | decisions page |
-| Attached row with its origin offline returns at its cached time, actions refused | added | decisions page |
+| Attached row with its origin offline returns at its cached time, actions refused | dropped | no origin state under the per-window rule |
 
 ## What Goes Where
 - **Implementation Steps**: code, tests and docs in this repository.
@@ -376,7 +371,7 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
 - Modify: `agtermCore/Tests/agtermCoreTests/AppStoreSnoozeTests.swift`, `PhonePushTests.swift`
 
 - [x] episode tracking on the resulting session status plus held questions, armed on the next episode;
-      `showing` set and cleared at the origin per the case table
+      `showing` set and cleared per the case table
 - [x] Show While Blocked re-hides after the episode once the user has left the session, with a context parent
       kept through its companion's hold; Wake When Blocked ends the snooze, waking the parent per the table
 - [x] `snoozeHoldsDelivery` asked at every delivery point in Context, each hold logged at `.notice`, `notify`
@@ -390,43 +385,32 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
       in `AppStoreSnoozeTests`
 - [x] `swift test` and `make test-app` pass
 
-### Task 4: Control API, CLI and remote routing
+### Task 4: Control API, CLI and per-window remote snooze
 
 **Files:**
 - Create: `agtermCore/Sources/agtermCore/ControlDispatcher+SessionSnooze.swift`
 - Modify: `agtermCore/Sources/agtermCore/ControlProtocol.swift`, `ControlDispatcher.swift`, `ControlActions.swift`,
   `ControlActionsDefaults.swift`, `ControlProjection.swift`, `ControlTree.swift`, `AppStore+ControlTree.swift`,
-  `RemoteCatalogActions.swift`, `RemoteOperation+Request.swift`, `CatalogFrames.swift`, `CatalogProjection.swift`,
-  `CatalogOperationBook.swift`, `AppStore+Catalog.swift`, `AttachedForward.swift`, `AppStore+Presentation.swift`,
-  `AppStore+RemotePresentation.swift`, `PresentationFrames.swift`, `PresentationFrame+Codable.swift`,
-  `RemotePresentationClient.swift`, `PresentationHub.swift`
-- Modify: `agtermCore/Sources/AgtermServerKit/ServerActions+Flags.swift`, `ServerCommandPolicy.swift`
+  `CatalogFrames.swift`, `CatalogProjection.swift`, `RemoteWindowViewState.swift`, `RemoteCatalogMirror.swift`
+- Modify: `agtermCore/Sources/AgtermServerKit/ServerActions+Snooze.swift`, `ServerCommandPolicy.swift`
 - Modify: `agtermCore/Sources/agtermctlKit/SessionMetadataCommands.swift`, `SessionCommands.swift`
-- Modify: `agterm/Control/ControlServer.swift`, `ControlServer+SessionActions.swift`, `ControlServer+RemoteActions.swift`,
-  `ControlServer+AttachedForward.swift`, `ControlServer+RemotePresentation.swift`
-- Modify: `agtermCore/Tests/agtermCoreTests/RemoteCatalogActionsTests.swift`, `RemoteCatalogMirrorTests.swift`,
-  `AttachedForwardTests.swift`, `RemotePresentationClientTests.swift`
+- Modify: `agterm/Control/ControlServer.swift`, `ControlServer+Snooze.swift`
+- Modify: `agtermCore/Tests/agtermCoreTests/RemoteCatalogMirror+DetachTests.swift`, `AppStoreSnoozeTests.swift`
 
-➕ Worked as four review units, each vetted and committed on its own: the local command with the remote-window
-operation, the remote-window mirror, attached rows, and explicit opens.
+➕ Rescoped after 94dd4939 and 8e520979 to the per-window rule ("only where you clicked"). Those two commits
+made the origin own the snooze of a remote-window or attached row; a follow-up commit removes that, keeping
+94dd4939's catalog field for the phone and 7f06320d's server command.
 
-- [ ] `session.snooze` (`until` validated, `wake`, mode-only form) and `session.unsnooze` through protocol,
+- [x] `session.snooze` (`until` validated, `wake`, mode-only form) and `session.unsnooze` through protocol,
       dispatcher, `ControlActions`, `ControlServer`'s command switch and the CLI (`--for` presets, hidden
       `--until`); tree fields; top-level `tree.snoozeWakeMode`; new public initializer members defaulted
-- [ ] remote windows: `RemoteOperation` cases whose argv carries `--until`, catalog fields including `showing`
-      with an explicit cleared state, mirror application in `AppStore+Catalog`, origin-side mode resolution
-      (Mac default, Quiet on Linux)
-- [ ] attached rows: forwarded to the origin with `--until`, snooze state in the presentation snapshot and
-      deltas behind a new hub kind applied by both `remoteEffects` and `observerEffects`, refused by an origin
-      without it; no local fallback on either path; offline behavior per Solution Overview
-- [ ] explicit opens of a remote or attached hidden row wait for the origin's unsnooze, parent included when
-      needed, before selecting, including both session-link paths; a refusal leaves the selection alone
-- [ ] tests: a remote host without the operation refuses with a clear error instead of dropping the snooze,
-      in `RemoteCatalogActionsTests`, and an origin Mac without it refuses an attached row's snooze, in
-      `AttachedForwardTests` (an older peer); a mirror reconnecting during a Show While Blocked episode shows the
-      row, in `RemoteCatalogMirrorTests` for a remote window and `RemotePresentationClientTests` for an attached
-      row (lost episode state)
-- [ ] `swift test` and `make test-app` pass
+- [x] agterm-server takes both commands for its own sessions (the phone's path); the Mac's catalog carries each
+      session's snooze with an explicit cleared state
+- [x] remote-window and attached rows snooze, wake and expire on the Mac that shows them; a remote window saves
+      the snooze in its view state
+- [x] tests: a remote-window snooze outlives a relaunch, hidden and unselected; a wake mode acts on an attached
+      row's status
+- [x] `swift test` and `make test-app` pass
 
 ### Task 5: Mac menus, palette, titlebar button and Settings
 
@@ -482,7 +466,7 @@ operation, the remote-window mirror, attached rows, and explicit opens.
       the feature on the front page
 - [ ] command reference for `session snooze` / `session unsnooze` and the tree fields
 - [ ] agent skill: a trigger in SKILL.md's description ("snooze", "park a session") and the commands in reference.md
-- [ ] rules: the delivery gate's call sites and badge sums, origin-authoritative routing for both remote shapes,
+- [ ] rules: the delivery gate's call sites and badge sums, the per-window rule for remote and attached rows,
       the fifth source-order palette case, the new setting and `InterfaceElement.snoozed`
 - [ ] full gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
 - [ ] move this plan to `docs/plans/completed/`
@@ -495,6 +479,5 @@ operation, the remote-window mirror, attached rows, and explicit opens.
   returns at launch
 - a quiet snoozed agent that blocks sends no push to a paired iPhone; the same agent under Show While
   Blocked alerts once and hides again after it is answered and left
-- a session on a second Mac, both as a remote-window row and as an attached row, snoozed from either side
-  shows the same return time, mode and episode state on both; with the second Mac offline the attached row
-  returns at its time and refuses Unsnooze
+- a session on a second Mac, as a remote-window row and as an attached row, snoozed here hides only here, wakes
+  per its mode on the status this Mac receives, and a remote-window row's snooze survives a relaunch

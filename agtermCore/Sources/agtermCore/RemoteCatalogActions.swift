@@ -121,9 +121,6 @@ public enum RemoteOperation: Equatable, Sendable {
     case closeSessions([UUID], undoable: Bool = false)
     case moveSessions([UUID], to: RemoteSessionPlacement)
     case setFlag(UUID, on: Bool)
-    /// snooze snoozes a server row or changes its mode; a new snooze naming no mode takes the server's default.
-    case snooze(UUID, SnoozeRequest)
-    case unsnooze(UUID)
     /// clearFlags unflags every session on the server, the rows this window detached included.
     case clearFlags
     case setTint(UUID, ControlTintUpdate)
@@ -167,8 +164,6 @@ public enum RemoteOperation: Equatable, Sendable {
         case .moveSessions: "Move Sessions"
         case .setFlag(_, let on): on ? "Flag Session" : "Unflag Session"
         case .clearFlags: "Clear Flagged"
-        case .snooze(_, let request): request.until == nil ? "Change Wake Mode" : "Snooze Session"
-        case .unsnooze: "Unsnooze Session"
         case .setTint: "Tint Session"
         case .setWorkspaceFlag(_, let on): on ? "Flag All Sessions" : "Unflag All Sessions"
         case .setWorkspaceTint: "Tint Workspace"
@@ -192,8 +187,7 @@ public enum RemoteOperation: Equatable, Sendable {
         switch self {
         case .newSession(let workspace, _, _): .workspace(workspace)
         case .newCompanion(let id, _), .newPage(let id, _, _), .setSplit(let id, _, _), .setScratch(let id, _, _), .closeSplit(let id), .swap(let id),
-             .renameSession(let id, _), .moveSession(let id, _), .closeSession(let id, _), .setFlag(let id, _), .snooze(let id, _), .unsnooze(let id),
-             .setTint(let id, _), .restart(let id, _, _),
+             .renameSession(let id, _), .moveSession(let id, _), .closeSession(let id, _), .setFlag(let id, _), .setTint(let id, _), .restart(let id, _, _),
              .duplicateCompanion(let id), .convertCompanion(let id), .moveCompanion(let id, _, _), .promoteCompanion(let id, _),
              .killDaemon(let id, _, _): .session(id)
         // a batch is marked on its first row
@@ -272,8 +266,6 @@ public enum RemoteOperation: Equatable, Sendable {
         case .clearRecent: ["recent", "clear"]
         case .setFlag(let id, let on): ["session", "flag", on ? "on" : "off", "--target", id.uuidString]
         case .clearFlags: ["session", "flag", "clear"]
-        case .snooze(let id, let request): ["session", "snooze"] + request.words + ["--target", id.uuidString]
-        case .unsnooze(let id): ["session", "unsnooze", "--target", id.uuidString]
         case .setTint(let id, let update): ["session", "tint"] + update.words + ["--target", id.uuidString]
         case .setWorkspaceFlag(let id, let on): ["workspace", "flag", on ? "on" : "off", "--target", id.uuidString]
         case .setWorkspaceTint(let id, let update): ["workspace", "tint"] + update.words + ["--target", id.uuidString]
@@ -745,8 +737,6 @@ extension RemoteOperation {
         switch self {
         case .moveCompanion: (.sessionCompanionMove, "companion moves")
         case .promoteCompanion: (.sessionCompanionPromote, "companion promotion")
-        case .snooze: (.sessionSnooze, "snoozing")
-        case .unsnooze: (.sessionUnsnooze, "snoozing")
         default: nil
         }
     }

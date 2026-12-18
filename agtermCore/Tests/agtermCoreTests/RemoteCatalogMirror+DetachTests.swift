@@ -129,6 +129,48 @@ final class RemoteCatalogMirrorDetachTests {
         #expect(relaunched.session(withID: first.id)?.fontSize == 19)
     }
 
+    @Test func aSnoozeSetInARemoteWindowOutlivesTheWindow() throws {
+        let snoozed = session()
+        let other = session()
+        open([snoozed, other])
+        #expect(store.snooze([snoozed.id], until: Date().addingTimeInterval(3600)))
+
+        let saved = RemoteWindowViewState.capture(from: store)
+        var restored = try JSONDecoder().decode(RemoteWindowViewState.self, from: JSONEncoder().encode(saved))
+        restored.selectedSessionID = snoozed.id
+        let relaunched = AppStore(persistence: PersistenceStore(directory: directory), paneFinalizer: nil)
+        mirror = RemoteCatalogMirror(host: "box", store: relaunched, effects: effects, viewState: restored)
+        let snapshot = CatalogSnapshot(epoch: "e2", rev: 0, catalogID: catalogID, versions: Self.versions,
+                                       workspaces: [CatalogWorkspace(id: workspaceID, name: "w", sessions: [snoozed, other])])
+        _ = mirror.receive(.snapshot(snapshot))
+
+        #expect(relaunched.snoozeHiddenIDs() == [snoozed.id])
+        #expect(relaunched.selectedSessionID == other.id)
+    }
+
+    @Test(arguments: [SnoozeWakeMode.quiet, .whileBlocked])
+    func aShowingCompanionTheServerMovesUnderAnotherSnoozedParentHidesAndGivesUpTheSelection(mode: SnoozeWakeMode) throws {
+        let first = session()
+        let moved = session(parent: first.id)
+        let second = session()
+        let other = session()
+        open([first, moved, second, other])
+        #expect(store.snooze([first.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
+        #expect(store.snooze([second.id], until: Date().addingTimeInterval(3600), mode: mode))
+        store.setRemoteConnection(.connected, forSession: moved.id)
+        store.applyRemoteStatus(PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil, changedAt: nil),
+                                forSession: moved.id)
+        store.selectSession(moved.id)
+        #expect(!store.snoozeHiddenIDs().contains(moved.id))
+
+        var regrouped = moved
+        regrouped.fields.parent = second.id
+        _ = mirror.receive(.snapshot(snapshot([first, regrouped, second, other], rev: 1)))
+
+        #expect(store.snoozeHiddenIDs() == [first.id, second.id, moved.id])
+        #expect(store.selectedSessionID == other.id)
+    }
+
     @Test func anOlderViewStateFileDecodesWithNothingDetached() throws {
         let json = #"{"collapsedWorkspaces":[],"sessions":[]}"#
 

@@ -16,7 +16,7 @@ extension ServerActions {
                 return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
             }
             let explicit = update.sound.flatMap { $0.isEmpty ? nil : $0 }
-            if !store.snoozeHoldsDelivery(session), explicit != nil || (update.status == .blocked && !wasBlocked) {
+            if explicit != nil || (update.status == .blocked && !wasBlocked) {
                 _ = store.presentStatusSoundRemotely(PresentationSound(name: explicit), in: session, pane: pane)
             }
             return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))

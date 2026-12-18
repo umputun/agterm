@@ -235,11 +235,6 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     public var snoozedUntil: Double?
     /// snoozeMode is the raw `SnoozeWakeMode` of that snooze; an unknown value restores as quiet.
     public var snoozeMode: String?
-    /// snoozeParentReported, snoozeParentUntil and snoozeParentMode are what an attached session's origin reported it
-    /// inherits from its parent there: reported with no return time is an explicit none.
-    public var snoozeParentReported: Bool?
-    public var snoozeParentUntil: Double?
-    public var snoozeParentMode: String?
 
     public init(id: UUID, paneIdentity: UUID? = nil, splitPaneIdentity: UUID? = nil,
                 customName: String?, cwd: String, isSplit: Bool? = nil, hasSplit: Bool? = nil,
@@ -253,12 +248,8 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
                 context: String? = nil, lastSelectedAt: Double? = nil, tint: SidebarTint? = nil,
                 parentID: UUID? = nil, collapsed: Bool? = nil, page: PageSnapshot? = nil, ended: Bool? = nil,
                 scratchPaneIdentity: UUID? = nil, leads: [UUID: String]? = nil,
-                snoozedUntil: Double? = nil, snoozeMode: String? = nil, snoozeParentUntil: Double? = nil,
-                snoozeParentMode: String? = nil, snoozeParentReported: Bool? = nil) {
+                snoozedUntil: Double? = nil, snoozeMode: String? = nil) {
         self.id = id
-        self.snoozeParentReported = snoozeParentReported
-        self.snoozeParentUntil = snoozeParentUntil
-        self.snoozeParentMode = snoozeParentMode
         self.snoozedUntil = snoozedUntil
         self.snoozeMode = snoozeMode
         self.leads = leads
@@ -304,7 +295,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         case foregroundCommand, splitForegroundCommand, initialCommand, commandWait
         case splitInitialCommand, splitCommandWait, backgroundWatermark, paneBackgrounds
         case restoreCommand, splitRestoreCommand, context, lastSelectedAt, tint, parentID, collapsed, page, ended
-        case scratchPaneIdentity, leads, snoozedUntil, snoozeMode, snoozeParentUntil, snoozeParentMode, snoozeParentReported
+        case scratchPaneIdentity, leads, snoozedUntil, snoozeMode
     }
 
     /// Custom decode so every optional is LOSSY, matching `Snapshot.init(from:)`: an unknown
@@ -353,9 +344,6 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         leads = (try? c.decodeIfPresent([UUID: String].self, forKey: .leads)) ?? nil
         snoozedUntil = (try? c.decodeIfPresent(Double.self, forKey: .snoozedUntil)) ?? nil
         snoozeMode = (try? c.decodeIfPresent(String.self, forKey: .snoozeMode)) ?? nil
-        snoozeParentUntil = (try? c.decodeIfPresent(Double.self, forKey: .snoozeParentUntil)) ?? nil
-        snoozeParentMode = (try? c.decodeIfPresent(String.self, forKey: .snoozeParentMode)) ?? nil
-        snoozeParentReported = (try? c.decodeIfPresent(Bool.self, forKey: .snoozeParentReported)) ?? nil
         // the only field checked for CONTENT, not just type: a hand-edited context carrying a newline or
         // 300 bytes would otherwise reach the title bar and the JSON read-back intact.
         let storedContext = (try? c.decodeIfPresent(String.self, forKey: .context)) ?? nil

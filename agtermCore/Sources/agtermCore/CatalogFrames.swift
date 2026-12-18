@@ -101,7 +101,7 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
     public var statusSince: Double?
     /// question is the agent question held for the phone list, sent with activity; nil is none.
     public var question: CatalogQuestion?
-    /// snooze is the server's snooze of the session, a cleared value when it has none; nil only from a server predating it.
+    /// snooze is the host's snooze of the session, a cleared value when it has none; nil only from a host predating it.
     public var snooze: SnoozeWire?
 
     public init(id: UUID, name: String, parent: UUID?, cwd: String, primary: UUID, axis: String?, shown: Bool,

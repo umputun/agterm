@@ -250,10 +250,11 @@ paths:
   most recent session still shown in the whole tree, else to none.
 - Snoozed sessions split selection into two kinds of caller. An explicit open goes through `AppStore.openSession`
   (or `wakeForOpen` where the caller writes the selection itself), which wakes a delivery-held target and the snoozed
-  parent still hiding it; a mirrored row is refused until its origin wakes it. Explicit: a sidebar click, ⌃P, Ctrl-Tab,
-  the Dock menu, the Recent popover, the attention palette and bell, banner clicks, session links, the dashboard cell
-  and `dashboard --target`, `session.select`, `session.search`, `session.type --select`, `visitAttached`, Convert to
-  Companion, pending-close undo and every Recent Closed reopen, which also drops the reopened sessions' snoozes.
+  parent still hiding it; a remote-window or attached row is woken on this Mac like a local one.
+  Explicit: a sidebar click, ⌃P, Ctrl-Tab, the Dock menu, the Recent popover, the attention palette and bell,
+  banner clicks, session links, the dashboard cell and `dashboard --target`, `session.select`, `session.search`,
+  `session.type --select`, `visitAttached`, Convert to Companion, pending-close undo and every Recent Closed reopen,
+  which also drops the reopened sessions' snoozes.
   `dashboard --target` wakes only the sessions left after expansion and the cell cap, and `--mru` wakes none.
   Everything else is automatic and never wakes: `followSession` for overlay, page and scratch `--follow` (an attached
   row's included) and a server window's create-then-select (`selectWhenShown`) refuses a hidden session or one under a

@@ -168,7 +168,6 @@ extension Session {
             """) var wake: String?
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
-        @OptionGroup var operation: OperationOptions
 
         func validate() throws {
             guard duration != nil || until != nil || wake != nil else { throw ValidationError("provide --for or --wake") }
@@ -183,7 +182,7 @@ extension Session {
             var args = ControlArgs()
             args.until = until ?? duration.flatMap(SessionSnooze.preset).map { Date().addingTimeInterval($0).timeIntervalSince1970 }
             args.wake = wake
-            return operation.stamp(ControlRequest(cmd: .sessionSnooze, target: target.target, args: options.withWindow(args)))
+            return ControlRequest(cmd: .sessionSnooze, target: target.target, args: options.withWindow(args))
         }
     }
 
@@ -192,10 +191,9 @@ extension Session {
             abstract: "Bring a snoozed session back now, with the parent that hides it.")
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
-        @OptionGroup var operation: OperationOptions
 
         func makeRequest() throws -> ControlRequest {
-            operation.stamp(ControlRequest(cmd: .sessionUnsnooze, target: target.target, args: options.withWindow(ControlArgs())))
+            ControlRequest(cmd: .sessionUnsnooze, target: target.target, args: options.withWindow(ControlArgs()))
         }
     }
 

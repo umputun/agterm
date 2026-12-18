@@ -146,6 +146,8 @@ extension AppStore {
         if session.currentCwd != fields.cwd { session.currentCwd = TerminalText.sanitized(fields.cwd) }
         // a promotion that keeps the flat order moves no row, so nothing else reports the regroup
         if session.parentID != fields.parent {
+            // a companion with no snooze of its own leaves its old parent's episode behind
+            if activeSnooze(session) == nil { session.snoozeShowing = false }
             session.parentID = fields.parent
             scheduleTreeChanged()
         }
@@ -278,7 +280,6 @@ extension AppStore {
     /// applyCatalogMarks gives a row the server's flag and tint; an older server sends neither, and the row keeps the
     /// ones set on this Mac.
     private func applyCatalogMarks(_ session: Session, _ fields: CatalogSessionFields) {
-        applyMirroredSnooze(session, fields.snooze)
         if let flagged = fields.flagged { setFlag(flagged, forSession: session.id) }
         if fields.tint != nil { setTint(CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), forSession: session.id) }
     }

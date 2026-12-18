@@ -481,16 +481,12 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     public var name: String?
     /// appearance is the origin's terminal look; nil from an origin that sends none and for a viewer not listing the kind.
     public var appearance: PresentationAppearance?
-    /// snooze is the session's snooze on its origin, a cleared value for none; nil from an origin predating snooze and for a
-    /// viewer not listing the kind.
-    public var snooze: SnoozeWire?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
                 companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil,
                 leadDevices: PresentationLeadDevices? = nil, heldPanes: PresentationHeldPanes? = nil, name: String? = nil,
-                appearance: PresentationAppearance? = nil, snooze: SnoozeWire? = nil) {
-        self.snooze = snooze
+                appearance: PresentationAppearance? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -719,8 +715,6 @@ public struct PresentationFrame: Equatable, Sendable {
         case name(String)
         /// appearance replaces the origin's terminal look; sent only to a viewer listing the kind.
         case appearance(PresentationAppearance)
-        /// snooze replaces the session's snooze; sent only to a viewer listing the kind.
-        case snooze(SnoozeWire)
         case rename(PresentationRename)
         case renameResult(PresentationRenameResult)
         /// A kind this build does not speak. Kept, with its ordering, so a newer peer does not break the stream.
@@ -783,7 +777,6 @@ public struct PresentationFrame: Equatable, Sendable {
             case .pendingChunk: return "pending.chunk"
             case .pendingCommit: return "pending.commit"
             case .name: return "name"
-            case .snooze: return "snooze"
             case .appearance: return "appearance"
             case .rename: return "rename"
             case .renameResult: return "rename.result"

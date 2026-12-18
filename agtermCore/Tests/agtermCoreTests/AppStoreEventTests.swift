@@ -111,10 +111,12 @@ final class AppStoreEventTests {
         func close(_ reason: PresentationHub.CloseReason) {}
     }
 
-    @Test func onlyAControlNotificationReachesAViewerAndThePublicEventIsTheSameForEveryOrigin() throws {
+    @Test(arguments: [false, true])
+    func onlyAControlNotificationReachesAViewerAndThePublicEventIsTheSameForEveryOrigin(snoozedHere: Bool) throws {
         let library = WindowLibrary(directory: directory, controlEventRing: ControlEventRing(runID: run))
         let store = try #require(library.activeStore)
         let session = try #require(store.activeSession)
+        if snoozedHere { #expect(store.snooze([session.id], until: Date().addingTimeInterval(3600))) }
         let hub = PresentationHub(staleTimeout: 30)
         store.presentationHub = hub
         let sink = NotifySink()
@@ -227,13 +229,13 @@ final class AppStoreEventTests {
         return (library, store, session)
     }
 
-    @Test func aMirroredSnoozeWhoseCachedTimePassesAnnouncesTheTreeChange() throws {
+    @Test func anAttachedSnoozeWhoseTimePassesClearsAndAnnouncesTheTreeChange() throws {
         let library = WindowLibrary(directory: directory, controlEventRing: ControlEventRing(runID: run))
         let store = try #require(library.activeStore)
         let start = Date()
         store.snoozeNow = { start }
-        let mirrored = try #require(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp", remoteHost: "mini"))
-        mirrored.snooze = SessionSnooze(until: start.addingTimeInterval(60), mode: .quiet)
+        let attached = try #require(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp", remoteHost: "mini"))
+        attached.snooze = SessionSnooze(until: start.addingTimeInterval(60), mode: .quiet)
         library.flushTreeEvents()
         var observed: [ControlEvent] = []
         library.onControlEvent = { observed.append($0) }
@@ -243,7 +245,7 @@ final class AppStoreEventTests {
         library.flushTreeEvents()
 
         #expect(observed.map(\.kind) == [.treeChanged])
-        #expect(mirrored.snooze != nil)
+        #expect(attached.snooze == nil)
     }
 
     private func eventBatch(_ response: ControlResponse) throws -> ControlEventBatch {

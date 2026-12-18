@@ -127,14 +127,11 @@ public final class Session: Identifiable {
     /// workspace move.
     public var flagged: Bool = false
     /// snooze is the session's own snooze, nil when it has none; a companion also inherits its parent's
-    /// (`AppStore+Snooze`). The origin owns it on a remote or attached row, which only mirrors it.
+    /// (`AppStore+Snooze`). A remote or attached row's is this Mac's own, never its origin's.
     public internal(set) var snooze: SessionSnooze?
-    /// snoozeShowing is the origin's report that this session's own episode runs under its wake mode.
+    /// snoozeShowing says this session's own episode runs under its wake mode.
     public internal(set) var snoozeShowing = false
-    /// mirroredParentSnooze is the origin's report of what this attached session inherits from its parent there, which
-    /// governs it in place of any parent here; nil when no origin reported one.
-    public internal(set) var mirroredParentSnooze: MirroredParentSnooze?
-    /// snoozeEpisode is the origin's record that the session waits on the user, blocked or holding a question, so a
+    /// snoozeEpisode records that the session waits on the user, blocked or holding a question, so a
     /// waking mode acts only on the next episode.
     @ObservationIgnored var snoozeEpisode = false
     /// ended marks a session its origin no longer has: a headless origin's session left with no live pane, kept until

@@ -9,11 +9,6 @@ public struct SnoozeRequest: Equatable, Sendable {
         self.until = until
         self.wake = wake
     }
-
-    /// words are the request's `session snooze` flags, the absolute `--until` every hop passes on unchanged.
-    var words: [String] {
-        (until.map { ["--until=" + String($0.timeIntervalSince1970)] } ?? []) + (wake.map { ["--wake=" + $0.rawValue] } ?? [])
-    }
 }
 
 extension ControlDispatcher {

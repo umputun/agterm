@@ -3,7 +3,7 @@ import Foundation
 extension PresentationFrame: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, gen, rev, hello, snapshot, status, context, info, layout, hud, notify, message, mail, companions, progress, sound, ask, pick, overlay, page, respawn, link,
-             pending, lead, devices, view, held, handback, name, rename, appearance, snooze
+             pending, lead, devices, view, held, handback, name, rename, appearance
     }
 
     public init(from decoder: Decoder) throws {
@@ -68,7 +68,6 @@ extension PresentationFrame: Codable {
         case "pending.chunk": body = .pendingChunk(try container.decode(PresentationPendingChunk.self, forKey: .pending))
         case "pending.commit": body = .pendingCommit
         case "name": body = .name(try container.decode(String.self, forKey: .name))
-        case "snooze": body = .snooze(try container.decode(SnoozeWire.self, forKey: .snooze))
         case "appearance": body = .appearance(try container.decode(PresentationAppearance.self, forKey: .appearance))
         case "rename": body = .rename(try container.decode(PresentationRename.self, forKey: .rename))
         case "rename.result": body = .renameResult(try container.decode(PresentationRenameResult.self, forKey: .rename))
@@ -125,7 +124,6 @@ extension PresentationFrame: Codable {
         case .heldPanes(let held): try container.encode(held, forKey: .held)
         case .handBack(let ref): try container.encode(ref, forKey: .handback)
         case .name(let name): try container.encode(name, forKey: .name)
-        case .snooze(let snooze): try container.encode(snooze, forKey: .snooze)
         case .appearance(let appearance): try container.encode(appearance, forKey: .appearance)
         case .rename(let rename): try container.encode(rename, forKey: .rename)
         case .renameResult(let result): try container.encode(result, forKey: .rename)

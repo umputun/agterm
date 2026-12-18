@@ -546,14 +546,15 @@ extension ControlServer: ControlActions {
         if store.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) == .skipped {
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
-        if store.snoozeHoldsDelivery(session) {
-            snoozeLogger.notice("status: session \(id, privacy: .public) is snoozed; no sound")
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
-        }
         // the blocked marker goes even when this Mac has no blocked sound: the presenter plays its own setting
         let explicit = prepared == nil ? nil : update.sound
         if explicit != nil || (update.status == .blocked && !wasBlocked),
            store.presentStatusSoundRemotely(PresentationSound(name: explicit), in: session, pane: resolvedPane) {
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+        // a snooze here holds only this Mac's sound; a presenting viewer applies its own snooze
+        if store.snoozeHoldsDelivery(session) {
+            snoozeLogger.notice("status: session \(id, privacy: .public) is snoozed; no sound")
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
         if let name = update.sound, let prepared {
