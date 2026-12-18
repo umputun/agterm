@@ -26,7 +26,7 @@ struct SessionList: Equatable {
         var companionOf: String?
         /// windowName names that window on a needs-you row of a Mac with more than one window.
         var windowName: String?
-        /// workspaceName names the session's workspace on a needs-you row, nil for a top-level session.
+        /// workspaceName names the session's workspace on a needs-you row, nil when the session sits in the root container.
         var workspaceName: String?
         /// stale is a row from a catalog being reached again: shown, but not acted on.
         var stale = false
@@ -68,9 +68,8 @@ struct SessionList: Equatable {
     let needsYou: [Row]
     let workspaces: [Workspace]
 
-    /// build lists `snapshot`: needs-you holds the blocked sessions and those holding a question, in sidebar order; a
-    /// completed session waits for nothing, so it shows only in its workspace. The tree puts every companion right under
-    /// its parent, and a companion whose parent is not in its workspace at the top.
+    /// build lists `snapshot`: needs-you holds the sessions `waits` accepts, in sidebar order. The tree puts every companion
+    /// right under its parent, and a companion whose parent is not in its workspace at the top.
     static func build(_ snapshot: CatalogSnapshot, window: UUID? = nil) -> SessionList {
         let ordered = sidebarOrder(snapshot)
         let sessions = ordered.flatMap(\.sessions)

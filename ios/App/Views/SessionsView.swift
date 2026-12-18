@@ -627,7 +627,8 @@ private struct SessionRow: View {
     }
 
     private var title: some View {
-        Text(([row.windowName, row.workspaceName, row.parentName].compactMap { $0 } + [row.name]).joined(separator: " › "))
+        let name = row.parentName.map { "\($0) › \(row.name)" } ?? row.name
+        return Text(([row.windowName, row.workspaceName].compactMap { $0 } + [name]).joined(separator: " · "))
             .foregroundStyle(row.ended ? Color(uiColor: .secondaryLabel) : TintedIcon.color(row.tint, part: .name) ?? Color(uiColor: .label))
     }
 
