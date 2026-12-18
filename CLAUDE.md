@@ -138,6 +138,9 @@ C-boundary concurrency before changing the bridge.
   A worktree needs `ios/ghostty-vt.xcframework` and its stamp first; copy both from a checkout whose stamp matches.
 - Device Hub's shared clipboard copies the Mac's clipboard into the simulator and overrides `xcrun simctl pbcopy`,
   an empty Mac clipboard included. Put a value on the Mac with `pbcopy`, then push it with Edit ▸ Send Clipboard.
+- Computer use on Device Hub stalled in `app_*` calls; one sequence got clicks through, for reasons not established:
+  full-screen control, a `screenshot` call before each click (the call fails, the next click lands), clicks through
+  `computer_batch` at 2x screen coordinates, and the window read with `screencapture -l <window id>`.
 - A firewall such as Little Snitch rules on each simulator install path. After a reinstall, if sshd logs a connection and
   sends its version string but receives nothing back, ask Eugene to check for a firewall prompt for the new app path.
 - `make lint` runs strict SwiftLint from the root. Root limits are 200-column lines, 1000-line source
