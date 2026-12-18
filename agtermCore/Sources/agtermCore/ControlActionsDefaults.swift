@@ -180,8 +180,14 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("browser.links"))
     }
 
-    func runCustomCommand(name _: String, target _: String?, window _: String?, paneID _: String?) -> ControlResponse {
+    func runCustomCommand(name _: String, target _: String?, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run"))
+    }
+
+    /// `agterm-linux` may implement only the unpinned method; a pinned run it cannot place is refused.
+    func runCustomCommand(name: String, target: String?, window: String?, paneID: String?) -> ControlResponse {
+        guard paneID == nil else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run.pane")) }
+        return runCustomCommand(name: name, target: target, window: window)
     }
 
     func readRestoreMode() -> ControlResponse {

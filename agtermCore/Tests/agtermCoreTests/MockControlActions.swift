@@ -569,7 +569,7 @@ final class MockControlActions: ControlActions {
         return nextKeymapListResponse
     }
 
-    func runCustomCommand(name: String, target: String?, window: String?, paneID _: String?) -> ControlResponse {
+    func runCustomCommand(name: String, target: String?, window: String?) -> ControlResponse {
         calls.append(.keymapRun(name: name, target: target, window: window))
         return ControlResponse(ok: true, result: ControlResult(id: "sess"))
     }

@@ -80,7 +80,7 @@ struct PaneView: View {
             ToolbarItem(placement: .topBarTrailing) { pageBar.pageButton }
             if commandWindow != nil, pageBar.covering == nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    CustomCommandsButton(shown: $commands).disabled(!pane.inputOpen)
+                    CustomCommandsButton(shown: $commands).disabled(!commandsUsable)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -103,7 +103,7 @@ struct PaneView: View {
             compose.yield()
             commands = false
         }
-        .onChange(of: pane.inputOpen) { _, open in if !open { commands = false } }
+        .onChange(of: commandsUsable) { _, usable in if !usable { commands = false } }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
                                  pane: commandPane, host: pane.host.name))
         .onChange(of: pane.phase) { _, phase in
@@ -119,6 +119,10 @@ struct PaneView: View {
     /// commandPane names the shown pane only in a split session: a Mac predating `keymap run --pane-id` refuses the
     /// option, and with one pane its focused pane is the shown one.
     private var commandPane: UUID? { pane.panes.count > 1 ? pane.pane.identity : nil }
+
+    /// commandsUsable also needs this window's catalog fresh: a stale one can hide a split the Mac just made, and an
+    /// unpinned run then lands in its focused pane.
+    private var commandsUsable: Bool { pane.inputOpen && sessions.catalogs.first { $0.window == pane.window }?.fresh == true }
 
     private var covered: Bool { pane.ask != nil || card != nil || pane.pages.covering != nil }
 

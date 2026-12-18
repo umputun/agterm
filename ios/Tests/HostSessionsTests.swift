@@ -158,12 +158,17 @@ struct HostSessionsTests {
         let lone = try #require(sessions.closing(alone.id, window: window.id))
         #expect(await sessions.close(lone) == .done)
         let group = try #require(sessions.closing(parent.id, window: window.id))
+        let unseen = Make.session("unseen", parent: parent.id)
+        let added = CatalogChange.sessionAdded(unseen, workspace: snapshot.workspaces[0].id, index: 3)
+        server.emit(Make.text([.window(window.id, .delta(epoch: "e1", rev: 2, change: added))]))
+        #expect(await eventually { sessions.closing(parent.id, window: window.id)?.companions.count == 2 })
         #expect(await sessions.close(group) == .done)
 
         let closes = server.seen.commands.filter { $0.contains("--expect-companions") }
         #expect(closes.count == 2)
         #expect(closes.first?.contains(#"--expect-companions'\'' '\'''\'' '\''--json"#) == true)
-        #expect(closes.last?.contains("--expect-companions=\(companion.id.uuidString)") == true)
+        #expect(closes.last?.contains("--expect-companions=\(companion.id.uuidString)'\\''") == true)
+        #expect(closes.last?.contains(unseen.id.uuidString) == false)
         link.suspend()
     }
 

@@ -46,15 +46,15 @@ enum SessionAction: Equatable {
         case unanswered
     }
 
-    /// reply reads the host's answer; `host` names it when its `agtermctl` refused the command line as too new for it.
+    /// reply reads the host's answer; `host` names it when its `agtermctl` or its running app predates the request.
     static func reply(status: Int32, stdout: String, host: String) -> Reply {
-        if RemoteCommandResult(status: status, stdout: stdout, stderr: "").refusedArguments {
-            return .refused("agterm on \(host) is too old for this. Update it there.")
-        }
+        let tooOld = Reply.refused("agterm on \(host) is too old for this. Update or restart it there.")
+        if RemoteCommandResult(status: status, stdout: stdout, stderr: "").refusedArguments { return tooOld }
         let line = stdout.split(separator: "\n").last
         guard let response = line.flatMap({ try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }) else {
             return .unanswered
         }
+        if [Command.keymapRunPane, .sessionCloseChecked].contains(where: response.refusesUnknown) { return tooOld }
         return response.ok ? .ok(response.result) : .refused(response.error ?? "The host refused.")
     }
 }
