@@ -216,8 +216,12 @@ function, branch or parameter, or a coverage percentage.
   its controls.
   Deployment replaces files but the user decides when to restart.
 - Manual Debug UI work uses a separate `open -n` instance with isolated state and short socket. Address
-  its CLI with `--socket` after the subcommand. Stop only its known PID with SIGTERM; clean quit triggers
-  the visible quit-confirmation alert. Use clean quit only when testing its final cwd/running-command flush.
+  its CLI with `--socket` after the subcommand.
+  The session that starts a Debug instance, server or simulator owns its whole teardown as soon as its testing
+  ends, not at PR time: reuse one instance per build, stop its known PID with SIGTERM, `launchctl remove` its
+  `com.umputun.agterm.debug.session-host.*` label in Live mode, end its `zmx` daemons, delete its `/tmp` state,
+  and confirm with `ps` and `lsappinfo` that nothing of it is left.
+  Clean quit triggers the visible quit-confirmation alert; use it only when testing the final cwd/running-command flush.
 - A stopped Debug instance can leave its Dock tile; a click on it relaunches the bundle with no
   `AGTERM_STATE_DIR`, which a current build answers from `agterm-debug` and a build predating
   `DebugStateDirectory` answers from the live state and daemons. After SIGTERM, confirm the tile is gone
