@@ -267,7 +267,7 @@
               a left or right pane of a session attached from another host, that host's id for the pane; its daemon is
               <code>agterm-</code> and that id lowercased without hyphens; omitted otherwise), its
               <code>pendingMessages</code> (messages waiting in the pane's <a href="#msg">msg</a> mailbox, omitted at
-              zero), its <code>device</code> (<code>iphone</code> while a phone leads the pane, omitted for a Mac and
+              zero), its <code>device</code> (<code>iphone</code> or <code>android</code> while a phone leads the pane, omitted for a Mac and
               while this Mac leads it), its <code>remote</code> (on an origin session, true when the pane's next overlay
               opens on an attached Mac; an iPhone leading the pane takes its next <code>ask</code> without it, see
               <a href="#remote">remote sessions</a>), and its <code>lead</code>: <code>leader</code>,
@@ -371,7 +371,7 @@
               origin too old to send one and while the stream is down), <code>remoteOverlays</code> (on an origin
               session: its reserved overlay slots, held by a presenting Mac or a phone or waiting for one, each
               <code>{pane?, sizePercent?, pageID?, device?}</code>, <code>pageID</code> for a page,
-              <code>device</code> (<code>iphone</code>) when a phone holds it, while the session stays uncovered here;
+              <code>device</code> (<code>iphone</code> or <code>android</code>) when a phone holds it, while the session stays uncovered here;
               omitted when there are no reservations), <code>progress</code> (each terminal's OSC 9;4 report or
               <code>session progress</code> write as <code>{pane, state, percent?}</code>, <code>pane</code> one of
               <code>left</code>, <code>right</code>, <code>scratch</code>, <code>overlay</code>,

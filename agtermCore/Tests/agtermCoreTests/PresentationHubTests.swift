@@ -320,6 +320,18 @@ struct PresentationHubTests {
         #expect(hub.route(session: Self.session, pane: Self.right) == leader.gen)
     }
 
+    @Test func aPaneAnAndroidPhoneLeadsIsNotViewedLikeOneAMacLeads() throws {
+        let hub = makeHub()
+        let mac = try viewer(hub)
+        let android = try viewer(hub, hello: PresentationHello(version: 1, kinds: PresentationHub.phoneKinds, mode: .mirror,
+                                                               device: "android"))
+        report(hub, mac, [Self.left])
+        report(hub, android, [Self.right])
+
+        #expect(hub.viewed(session: Self.session, pane: Self.left))
+        #expect(!hub.viewed(session: Self.session, pane: Self.right))
+    }
+
     @Test func aDroppedViewersClaimsVanish() throws {
         let hub = makeHub()
         let first = try viewer(hub)
