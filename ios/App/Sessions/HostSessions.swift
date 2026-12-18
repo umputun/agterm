@@ -242,6 +242,13 @@ final class HostSessions {
         }
         environment.presenceCleared = { await presence.cleared() }
         environment.pageHost = pageHost
+        environment.keepsHostSize = { UserDefaults.standard.bool(forKey: KeepHostSize.key) }
+        environment.hostGrid = { [link, address = host.address] pane in
+            guard let argv = try? RemoteSession.screenCommand(host: address, endpoint: pane.endpoint, daemon: pane.daemon) else { return nil }
+            let result = await link.run(argv, deadline: 5)
+            guard result.status == 0, let grid = ZmxScreen(output: result.stdout)?.grid else { return nil }
+            return PtyGrid(cols: grid.columns, rows: grid.rows)
+        }
         let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: environment, showing: showing)
         let previous = pane

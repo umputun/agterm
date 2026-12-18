@@ -5,6 +5,7 @@ struct SettingsView: View {
     @AppStorage(KeepAwake.key) private var keepAwake = false
     @AppStorage(PhoneLook.key) private var look = PhoneLook.system
     @AppStorage(TerminalFontSize.key) private var textSize = Double(TerminalFontSize.standard)
+    @AppStorage(KeepHostSize.key) private var keepHostSize = false
 
     var body: some View {
         NavigationStack {
@@ -35,10 +36,13 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-text-size")
                     Button("Reset to \(Int(TerminalFontSize.standard)) pt") { textSize = Double(TerminalFontSize.standard) }
                         .disabled(textSize == Double(TerminalFontSize.standard))
+                    Toggle("Keep current size", isOn: $keepHostSize)
+                        .accessibilityIdentifier("settings-keep-host-size")
                 } header: {
                     Text("Terminal")
                 } footer: {
-                    Text("Pinch in a session changes it too.")
+                    Text("Pinch in a session changes the text size too. With Keep current size, a pane you open keeps the size "
+                         + "it has on the host instead of fitting the phone: pinch zooms and two fingers move around it.")
                 }
                 Section("About") {
                     LabeledContent("Version", value: AppVersion.text)
@@ -62,6 +66,10 @@ struct SettingsView: View {
 /// KeepAwake is applied at the app root, since it must hold on every screen, not only while the sheet is open.
 enum KeepAwake {
     static let key = "keepScreenAwake"
+}
+
+enum KeepHostSize {
+    static let key = "keepHostSize"
 }
 
 /// AppVersion reads the bundle's version; a build not given `MARKETING_VERSION` has none.

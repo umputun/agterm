@@ -191,11 +191,7 @@ public enum RemoteSession {
     public static func attachCommand(host: String, endpoint: ControlZmxEndpoint, daemon: String,
                                      lead: ZmxLeadAttachment? = nil,
                                      connectTimeout: Int = 5, controlPath: String? = nil) throws -> [String] {
-        try validate(host: host)
-        guard ZmxSupport.isDaemonName(daemon) || ZmxSupport.isScratchDaemonName(daemon) else { throw InvocationError.invalidSession }
-        guard isPath(endpoint.executable), isPath(endpoint.socketDirectory) else {
-            throw InvocationError.invalidEndpoint
-        }
+        try validate(host: host, endpoint: endpoint, daemon: daemon)
         let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
         let remote = CommandRestore.shellQuotedLine([
             // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
@@ -210,6 +206,17 @@ public enum RemoteSession {
         // why ERROR: control-api.md, Remote sessions
         argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
         return argv
+    }
+
+    /// screenCommand reads `daemon`'s screen without attaching; its first line carries the pty's columns and rows.
+    public static func screenCommand(host: String, endpoint: ControlZmxEndpoint, daemon: String,
+                                     connectTimeout: Int = 5, controlPath: String? = nil) throws -> [String] {
+        try validate(host: host, endpoint: endpoint, daemon: daemon)
+        let remote = CommandRestore.shellQuotedLine([
+            "/usr/bin/env", "ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_DIR=" + endpoint.socketDirectory,
+            endpoint.executable, "screen", daemon,
+        ])
+        return sshArguments(host: host, connectTimeout: connectTimeout, interactive: false, controlPath: controlPath) + [remote]
     }
 
     /// keepAliveCheck is shell that sets `$ka` to the ServerAlive options when `ssh -G` with `arguments` reports
@@ -297,6 +304,12 @@ public enum RemoteSession {
     private static func validate(host: String) throws {
         guard !host.isEmpty else { throw InvocationError.emptyHost }
         guard isHost(host) else { throw InvocationError.invalidHost }
+    }
+
+    private static func validate(host: String, endpoint: ControlZmxEndpoint, daemon: String) throws {
+        try validate(host: host)
+        guard ZmxSupport.isDaemonName(daemon) || ZmxSupport.isScratchDaemonName(daemon) else { throw InvocationError.invalidSession }
+        guard isPath(endpoint.executable), isPath(endpoint.socketDirectory) else { throw InvocationError.invalidEndpoint }
     }
 
     /// isHost reports whether `value` may be handed to ssh as its destination argument.

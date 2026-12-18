@@ -57,6 +57,31 @@ struct RemoteSessionTests {
         #expect(try fake.recordedZmxDir() == "/tmp/z", "clearing them must not lose ZMX_DIR")
     }
 
+    @Test func screenReachesZmxWithShellPunctuationIntact() throws {
+        let fake = try FakeRemote()
+        defer { fake.cleanUp() }
+        let zmx = try fake.installZmx()
+        let endpoint = ControlZmxEndpoint(executable: zmx, socketDirectory: "/tmp/z dir;$(touch pwned)'`x`")
+
+        let run = try fake.runRemote(RemoteSession.screenCommand(host: "buildbox", endpoint: endpoint, daemon: daemon),
+                                     exporting: ["ZMX_SESSION": "someone-elses"])
+
+        #expect(run.status == 0)
+        #expect(try fake.calls() == [["screen", daemon]])
+        #expect(try fake.recordedZmxDir() == "/tmp/z dir;$(touch pwned)'`x`")
+        #expect(try fake.recordedZmxSessionEnv().hasPrefix("session=[] prefix=[]"))
+    }
+
+    @Test func screenRefusesWhatItCannotPassSafely() {
+        #expect(throws: RemoteSession.InvocationError.invalidSession) {
+            try RemoteSession.screenCommand(host: "buildbox", endpoint: endpoint, daemon: "../other")
+        }
+        #expect(throws: RemoteSession.InvocationError.invalidEndpoint) {
+            try RemoteSession.screenCommand(host: "buildbox", endpoint: ControlZmxEndpoint(executable: "/z\nrm", socketDirectory: "/tmp/z"),
+                                            daemon: daemon)
+        }
+    }
+
     // MARK: - the pane command
 
     private static let modeReset = "\u{1B}[0m\u{1B}[?1000l\u{1B}[?1002l\u{1B}[?1003l\u{1B}[?1006l\u{1B}[?1004l\u{1B}[?2004l\u{1B}[?2031l\u{1B}[?2048l"

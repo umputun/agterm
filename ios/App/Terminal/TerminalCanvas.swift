@@ -23,6 +23,14 @@ final class TerminalCanvas: UIView {
     private(set) var shift: CGFloat = 0
     /// framed is told the terminal's background and where its last row ends in the host after every draw.
     var framed: (_ background: CGColor, _ bottom: CGFloat) -> Void = { _, _ in }
+    /// pans draws a grid larger than the view, moved by `origin`, in place of shifting for the keyboard.
+    var pans = false {
+        didSet { if pans != oldValue { setNeedsDisplay() } }
+    }
+    /// origin is the grid point at the view's top left while `pans`; each draw keeps it within the grid.
+    var origin = CGPoint.zero
+    /// follows has each draw move `origin` to show the cursor, from typing until a manual pan.
+    var follows = false
     /// size is the font's point size; a change rebuilds the fonts, the cell and every cached row.
     var size: CGFloat {
         didSet {
@@ -109,15 +117,24 @@ final class TerminalCanvas: UIView {
         let frame = terminal.frame()
         context.setFillColor(Self.color(frame.background))
         context.fill(bounds)
-        shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visibleHeight ?? bounds.height - 2 * cell.height)
-        context.translateBy(x: 0, y: cell.height - shift)
+        let visible = visibleHeight ?? bounds.height - 2 * cell.height
+        if pans {
+            shift = 0
+            let content = CGSize(width: CGFloat(frame.cols) * cell.width, height: CGFloat(frame.cells.count) * cell.height)
+            let cursor = follows ? frame.cursor.map { cellRect(x: $0.x, y: $0.y) } : nil
+            origin = TerminalGrid.following(origin, cell: cursor, content: content, visible: CGSize(width: bounds.width, height: visible))
+        } else {
+            shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visible)
+            origin = .zero
+        }
+        context.translateBy(x: -origin.x, y: cell.height - shift - origin.y)
         context.textMatrix = .identity
         for (y, row) in prepare(frame) {
             draw(row, at: CGFloat(y) * cell.height, in: context)
         }
         drawSelection(frame, in: context)
         drawCursor(frame)
-        framed(Self.color(frame.background), CGFloat(frame.cells.count) * cell.height - shift)
+        framed(Self.color(frame.background), CGFloat(frame.cells.count) * cell.height - shift - origin.y)
     }
 
     private func drawCursor(_ frame: VTFrame) {
@@ -131,7 +148,7 @@ final class TerminalCanvas: UIView {
             return
         }
         let color = Self.color(cursor.color ?? frame.foreground)
-        let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y + 1) * cell.height - shift, width: cell.width, height: cell.height)
+        let box = cellRect(x: cursor.x, y: cursor.y).offsetBy(dx: -origin.x, dy: cell.height - shift - origin.y)
         let line = max(1, (cell.height / 10).rounded())
         cursorLayer.lineWidth = 1
         switch cursor.shape {
@@ -287,9 +304,15 @@ final class TerminalCanvas: UIView {
     func point(at location: CGPoint) -> TerminalSelection.Point {
         let cols = terminal?.cols ?? 1
         let rows = terminal?.rows ?? 1
-        return TerminalSelection.Point(x: min(cols - 1, max(0, Int(location.x / cell.width))),
-                                       y: min(rows - 1, max(0, Int((location.y - cell.height + shift) / cell.height))))
+        return TerminalSelection.Point(x: min(cols - 1, max(0, Int((location.x + origin.x) / cell.width))),
+                                       y: min(rows - 1, max(0, Int((location.y - cell.height + shift + origin.y) / cell.height))))
     }
+
+    private func cellRect(x: Int, y: Int) -> CGRect {
+        CGRect(x: CGFloat(x) * cell.width, y: CGFloat(y) * cell.height, width: cell.width, height: cell.height)
+    }
+
+    static func cell(size: CGFloat) -> CGSize { Face(size: size).cell }
 
     /// ink is the color a cell's text is drawn in. Faint is blended before the raise, since it is the blend that has to read.
     private static func ink(_ cell: VTCell, colors: Colors) -> CGColor {

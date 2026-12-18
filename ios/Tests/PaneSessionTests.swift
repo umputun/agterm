@@ -88,6 +88,7 @@ struct PaneSessionTests {
         var lookup: (() async -> CatalogLookup)?
         var connected: (() -> Bool)?
         var shows: ((UUID?, @escaping @MainActor (Bool) -> Void) -> Void)?
+        var hostGrid: (() async -> PtyGrid?)?
     }
 
     @MainActor
@@ -104,10 +105,13 @@ struct PaneSessionTests {
         var holdLookups = false
         var lookups = 0
         var connected = true
+        var hostGrids: [PtyGrid?]?
         let session: CatalogSession
         let pane: PaneSession
 
-        init(panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil, pageHost: PageHost? = nil) {
+        init(panes: Int = 1, asking: Int? = nil, held: Set<Int> = [], showing: Int? = nil, pageHost: PageHost? = nil,
+             hostGrids: [PtyGrid?]? = nil) {
+            self.hostGrids = hostGrids
             let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx")
             let items = (0..<panes).map { index in
                 CatalogPane(identity: UUID(), daemon: ZmxSupport.daemonName(for: UUID()), endpoint: endpoint,
@@ -127,6 +131,8 @@ struct PaneSessionTests {
                 sleep: { await clock.wait($0) })
             environment.shows = { hooks.shows?($0, $1) }
             environment.pageHost = pageHost
+            environment.keepsHostSize = { hooks.hostGrid != nil }
+            environment.hostGrid = { _ in await hooks.hostGrid?() ?? nil }
             pane = PaneSession(session: session, window: nil, host: .init(name: "studio", address: "studio"),
                                environment: environment, showing: showing.map { items[$0].identity })
             hooks.attach = { [weak self] argv, grid, output, end in
@@ -143,6 +149,14 @@ struct PaneSessionTests {
                 return await once.wait() ?? .unknown
             }
             hooks.connected = { [weak self] in self?.connected ?? false }
+            if hostGrids != nil {
+                hooks.hostGrid = { [weak self] in
+                    guard let self, var grids = self.hostGrids, !grids.isEmpty else { return nil }
+                    let next = grids.removeFirst()
+                    self.hostGrids = grids
+                    return next
+                }
+            }
             hooks.shows = { [weak self] pane, acknowledged in
                 guard let self else { return }
                 shown.append(pane)
@@ -302,6 +316,45 @@ struct PaneSessionTests {
         await harness.pane.resume()
         #expect(harness.transport.links.count == 2)
         #expect(harness.pane.pane.identity == first)
+    }
+
+    @Test func keepingTheHostSizeAttachesAtItAndTheLayoutNeverResizesIt() async {
+        let harness = Harness(hostGrids: [PtyGrid(cols: 160, rows: 50)])
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+
+        #expect(harness.attach.grid == PtyGrid(cols: 160, rows: 50))
+        #expect(harness.attach.claims)
+        harness.pane.grid(cols: 100, rows: 12)
+        #expect(harness.attach.resizes.isEmpty)
+        #expect(harness.pane.screen.terminal.cols == 160)
+    }
+
+    @Test func aFailedSizeReadTakesNothingUntilAPickEvenAfterReturningAndEitherPickStillClaims() async {
+        for phoneSize in [false, true] {
+            let harness = Harness(hostGrids: [nil, PtyGrid(cols: 160, rows: 50)])
+            harness.pane.open()
+            harness.pane.grid(cols: 60, rows: 20)
+            harness.connect()
+            await settle()
+            #expect(harness.attaches.isEmpty)
+            #expect(harness.pane.phase == .sizeUnread)
+            await harness.pane.leaveForBackground()
+            await harness.pane.resume()
+            harness.connect()
+            await settle()
+            #expect(harness.attaches.isEmpty)
+            #expect(harness.pane.phase == .sizeUnread)
+
+            if phoneSize { harness.pane.openAtPhoneSize() } else { harness.pane.retrySize() }
+            await settle()
+
+            #expect(harness.attach.grid == (phoneSize ? PtyGrid(cols: 60, rows: 20) : PtyGrid(cols: 160, rows: 50)))
+            #expect(harness.attach.claims)
+            #expect(harness.pane.phase == .opening)
+        }
     }
 
     @Test func anAttachLostUnderALiveStreamReattachesWithoutAClaimAndReplaysNothing() async {

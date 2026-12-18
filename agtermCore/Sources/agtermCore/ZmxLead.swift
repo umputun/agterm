@@ -133,13 +133,22 @@ public struct ZmxScreen: Equatable, Sendable {
         let fields = header.split(separator: " ").map { UInt64($0) }
         guard fields.count == 6, !fields.contains(nil) else { return nil }
         let numbers = fields.compactMap { $0 }
+        // the header may come from a remote host, so an out-of-range number is refused rather than trapped on
+        guard let columns = Int(exactly: numbers[1]), let rows = Int(exactly: numbers[2]),
+              let cursorColumn = Int(exactly: numbers[3]), let cursorRow = Int(exactly: numbers[4]) else { return nil }
         revision = numbers[0]
-        columns = Int(numbers[1])
-        rows = Int(numbers[2])
-        cursorColumn = Int(numbers[3])
-        cursorRow = Int(numbers[4])
+        self.columns = columns
+        self.rows = rows
+        self.cursorColumn = cursorColumn
+        self.cursorRow = cursorRow
         alternate = numbers[5] != 0
         text = parts.count > 1 ? String(parts[1]) : ""
+    }
+
+    /// grid bounds what a viewer allocates from a header a remote host sent; nil outside those bounds.
+    public var grid: (columns: Int, rows: Int)? {
+        guard (2...1000).contains(columns), (2...500).contains(rows), columns * rows <= 200_000 else { return nil }
+        return (columns, rows)
     }
 
     /// The last `count` content lines, trailing blank rows dropped first, matching what a pane's own

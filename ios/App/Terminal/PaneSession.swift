@@ -39,6 +39,10 @@ struct PaneEnvironment {
     var presenceCleared: @MainActor () async -> Void = {}
     /// pageHost serves handed-over pages' channels and forwards; nil refuses pages that need either.
     var pageHost: PageHost?
+    /// keepsHostSize is the Keep current size setting, read before each attach.
+    var keepsHostSize: @MainActor () -> Bool = { false }
+    /// hostGrid is nil when the read failed.
+    var hostGrid: @MainActor (CatalogPane) async -> PtyGrid? = { _ in nil }
 }
 
 /// PaneSession is one pane of a session shown on the phone: its presentation stream, its attach, its lead and what
@@ -52,6 +56,8 @@ final class PaneSession {
         /// takenBack is a Mac leading the pane; it stays until Take back.
         case takenBack
         case reconnecting
+        /// sizeUnread waits for Retry or Open at phone size after a failed size read; nothing was claimed.
+        case sizeUnread
         case needsUpdate
         case gone
         /// unknown is an attach that exited while the catalog could not be read, so gone and lost cannot be told apart.
@@ -133,6 +139,13 @@ final class PaneSession {
     @ObservationIgnored private var resumeReclaim: String?
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var grid: PtyGrid?
+    /// fixed is the host's size the attach keeps in place of `grid`; layout never resizes it.
+    private(set) var fixed: PtyGrid?
+    /// phoneSize, from Open at phone size, lasts until the next open or pane change.
+    @ObservationIgnored private var phoneSize = false
+    /// sizing fences the host read in flight.
+    @ObservationIgnored private var sizing: Int?
+    @ObservationIgnored private var sizeReads = 0
     private var leaving: Task<Void, Never>?
     @ObservationIgnored private var sent: Set<PresentationClearReason> = []
     /// askCount fences an ask's expiry against the ask that replaced it.
@@ -182,11 +195,12 @@ final class PaneSession {
     var isLeaving: Bool { leaving != nil }
 
     /// resizable is a pane the phone leads with no ask over it, the only time its pty follows the phone's size.
-    var resizable: Bool { leadsShownPane && ask == nil }
+    var resizable: Bool { leadsShownPane && ask == nil && fixed == nil }
 
     /// open shows the pane from the list or the split switch: the stream starts and its first attach claims the pane.
     func open() {
         guard client == nil, leaving == nil, !closing else { return }
+        phoneSize = false
         phase = .opening
         claiming = true
         reclaim = nil
@@ -241,6 +255,7 @@ final class PaneSession {
         guard next != grid else { return }
         grid = next
         guard let attach else { return startAttach() }
+        guard fixed == nil else { return }
         screen.resize(cols: cols, rows: rows)
         attach.resize(next)
     }
@@ -276,6 +291,21 @@ final class PaneSession {
             startAttach()
         default: break
         }
+    }
+
+    /// retrySize reads the host's size again, keeping the pending claim.
+    func retrySize() {
+        guard phase == .sizeUnread, leaving == nil else { return }
+        phase = claiming ? .opening : .reconnecting
+        armDeadline()
+        startAttach()
+    }
+
+    /// openAtPhoneSize attaches fitted to the phone for the rest of this open.
+    func openAtPhoneSize() {
+        guard phase == .sizeUnread, leaving == nil else { return }
+        phoneSize = true
+        retrySize()
     }
 
     /// catalog takes the session's newest catalog row.
@@ -360,7 +390,7 @@ final class PaneSession {
     }
 
     private func runLeave() async {
-        resumeClaim = phase == .opening && claiming
+        resumeClaim = (phase == .opening || phase == .sizeUnread) && claiming
         resumeReclaim = tracker?.state.reclaimAfterDrop ?? reclaim
         closeInput()
         withdrawing = true
@@ -556,8 +586,36 @@ final class PaneSession {
         }
     }
 
+    private var attachable: Bool {
+        agreed && attach == nil && sizing == nil && leaving == nil && !judging && [.opening, .reconnecting, .live].contains(phase)
+    }
+
     private func startAttach() {
-        guard let grid, agreed, attach == nil, leaving == nil, !judging, [.opening, .reconnecting, .live].contains(phase) else { return }
+        guard let grid, attachable else { return }
+        guard env.keepsHostSize(), !phoneSize else {
+            fixed = nil
+            return attachPane(at: grid)
+        }
+        sizeReads += 1
+        let read = sizeReads
+        sizing = read
+        // a repair or reattach from a live pane waits here with no attach, which only a reconnect restarts
+        if phase == .live { phase = .reconnecting }
+        Task { [weak self, env, pane] in
+            let host = await env.hostGrid(pane)
+            guard let self, sizing == read else { return }
+            sizing = nil
+            guard attachable else { return }
+            guard let host else {
+                phase = .sizeUnread
+                return
+            }
+            fixed = host
+            attachPane(at: host)
+        }
+    }
+
+    private func attachPane(at grid: PtyGrid) {
         let lead = ZmxLeadAttachment(claim: claiming && reclaim == nil, reclaim: reclaim)
         claiming = false
         guard let argv = try? RemoteSession.attachCommand(host: host.address, endpoint: pane.endpoint, daemon: pane.daemon, lead: lead) else {
@@ -577,6 +635,7 @@ final class PaneSession {
 
     /// endAttach drops the attach and reports the lead gone, so a replacement reports it afresh.
     private func endAttach() {
+        sizing = nil
         closeInput()
         screen.replies = nil
         attachCount += 1
@@ -776,6 +835,7 @@ final class PaneSession {
         }
         pane = sibling
         show(sibling.identity)
+        phoneSize = false
         claiming = false
         reclaim = nil
         phase = .reconnecting
