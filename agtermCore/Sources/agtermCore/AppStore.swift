@@ -164,6 +164,17 @@ public final class AppStore {
     @ObservationIgnored var progressTickAt: Date?
     @ObservationIgnored var progressNow: () -> Date = Date.init
 
+    /// snoozeClock is the time the snooze predicates compare against, advanced by `sweepSnoozes`; observed so a
+    /// return time that passes redraws every view reading visibility, mirrored rows included.
+    public internal(set) var snoozeClock = Date()
+    /// snoozeHeldSessionID keeps a session visible where it is selected after its episode ends, until the user
+    /// leaves it; local to this viewer, never sent to the origin.
+    public internal(set) var snoozeHeldSessionID: UUID?
+    /// snoozeWakeDefault is the mode a snooze takes when the request names none (`AppSettings.snoozeWakeMode`).
+    @ObservationIgnored public var snoozeWakeDefault: SnoozeWakeMode = .quiet
+    @ObservationIgnored let snoozeTicker = Debouncer()
+    @ObservationIgnored var snoozeNow: () -> Date = Date.init
+
     @ObservationIgnored var pendingCloseRecords: [UUID: PendingCloseRecord] = [:]
     @ObservationIgnored var pendingCloseOrder: [UUID] = []
     @ObservationIgnored var pendingCloseTasks: [UUID: Task<Void, Never>] = [:]

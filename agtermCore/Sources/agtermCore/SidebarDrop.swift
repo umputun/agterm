@@ -229,9 +229,16 @@ public enum SidebarDrop {
     /// passes through and appends after the workspace's last session, flagged or not.
     public static func flaggedTreeChildIndex(visibleIndices: [Int], slot: Int) -> Int {
         guard slot != onItemIndex else { return onItemIndex }
-        guard let last = visibleIndices.last else { return 0 }
-        guard slot < visibleIndices.count else { return last + 1 }
-        return visibleIndices[max(0, slot)]
+        return fullSlot(visiblePositions: visibleIndices, slot: slot)
+    }
+
+    /// fullSlot maps a gap among the rendered members of a list to a slot in the whole list. `visiblePositions` are
+    /// the rendered members' positions in the whole list, ascending: a gap above one lands right before it and the gap
+    /// after the last right after it, so a member the view hides (unflagged, snoozed) never crosses the drop.
+    public static func fullSlot(visiblePositions: [Int], slot: Int) -> Int {
+        guard let last = visiblePositions.last else { return 0 }
+        guard slot < visiblePositions.count else { return last + 1 }
+        return visiblePositions[max(0, slot)]
     }
 
     /// isRootGap answers whether a gap among the outline's top-level rows, which list the root's rows first, drops

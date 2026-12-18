@@ -304,23 +304,24 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
   `agterm/SystemWakeObserver.swift` (clock-change notification beside wake)
 - Modify: `agtermCore/Tests/agtermCoreTests/SnapshotRoundTripTests.swift`, `SidebarDropTests.swift`
 
-- [ ] `SnoozeWakeMode`, `SessionSnooze`, `Session.snooze`, `Session.snoozeShowing`; return time and mode
+- [x] `SnoozeWakeMode`, `SessionSnooze`, `Session.snooze`, `Session.snoozeShowing`; return time and mode
       derivation; the visibility predicate with context parents derived after their children; snooze,
       unsnooze, change time and change mode for a batch with one `until`
-- [ ] filter hidden sessions out of `navigableSessions`, the outline projection and the flat and plain flagged
+- [x] filter hidden sessions out of `navigableSessions`, the outline projection and the flat and plain flagged
       lists at their render sites (shape, roots, empty state, observation reads); `orderedFlaggedSessions`
       and the saved order stay whole
-- [ ] drops map the visible slot back past hidden rows, host-free in `SidebarDrop`, for ordinary, companion
+- [x] drops map the visible slot back past hidden rows, host-free in `SidebarDrop`, for ordinary, companion
       and flagged moves
-- [ ] nearest-deadline timer per owning store on an injectable `now`, sweep on fire, restore, wake and clock
+- [x] nearest-deadline timer per owning store on an injectable `now`, sweep on fire, restore, wake and clock
       change; mirror stores and attached rows only redraw; `tree.changed` on every change
-- [ ] persistence in both session snapshots, new public initializer members defaulted; raw
-      `AppSettings.snoozeWakeMode` pushed by `SettingsModel` with the top-level `tree` read-back
-- [ ] tests: a snapshot without the new fields loads unsnoozed (an older build's file) and a deadline in the
+- [x] persistence in both session snapshots, new public initializer members defaulted; raw
+      `AppSettings.snoozeWakeMode` pushed by `SettingsModel`; the top-level `tree` read-back lands with the other
+      tree fields in Task 4
+- [x] tests: a snapshot without the new fields loads unsnoozed (an older build's file) and a deadline in the
       past at restore returns the session, in `SnapshotRoundTripTests`; a drop into a workspace with a hidden
       row lands where the user dropped it, in `SidebarDropTests`; a companion whose own time ends before its
       parent's stays hidden instead of showing detached at top level, in `AppStoreSnoozeTests`
-- [ ] `swift test` and `make test-app` pass
+- [x] `swift test` and `make test-app` pass
 
 ### Task 2: Selection never lands on a hidden session
 
@@ -407,7 +408,7 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
 
 - [ ] `session.snooze` (`until` validated, `wake`, mode-only form) and `session.unsnooze` through protocol,
       dispatcher, `ControlActions`, `ControlServer`'s command switch and the CLI (`--for` presets, hidden
-      `--until`); tree fields; top-level default; new public initializer members defaulted
+      `--until`); tree fields; top-level `tree.snoozeWakeMode`; new public initializer members defaulted
 - [ ] remote windows: `RemoteOperation` cases whose argv carries `--until`, catalog fields including `showing`
       with an explicit cleared state, mirror application in `AppStore+Catalog`, origin-side mode resolution
       (Mac default, Quiet on Linux)

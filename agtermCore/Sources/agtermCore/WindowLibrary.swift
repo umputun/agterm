@@ -276,6 +276,11 @@ public final class WindowLibrary {
         openIDs().compactMap { stores[$0] }.flatMap { $0.workspaces.flatMap(\.sessions) }
     }
 
+    /// sweepSnoozes checks every open window's snooze return times; see `AppStore.sweepSnoozes`.
+    public func sweepSnoozes() {
+        openIDs().compactMap { store(for: $0) }.forEach { $0.sweepSnoozes() }
+    }
+
     /// The total unseen count across every session in every OPEN window — what the Dock badge shows,
     /// rolling up the `Session.unseenCount` the sidebar's red pills track. Reads only observable state
     /// (`windows`, each store's `workspaces`, `unseenCount`), so a `withObservationTracking` observer

@@ -405,6 +405,11 @@ final class SettingsModel {
         try? save()
         applyWindowSettingsToAllWindows()
     }
+    func setSnoozeWakeMode(_ mode: SnoozeWakeMode) {
+        settings.snoozeWakeMode = mode == .quiet ? nil : mode.rawValue
+        try? save()
+        applyWindowSettingsToAllWindows()
+    }
     /// Persist whether attention navigation walks every open window (nil = off) and fan it out.
     func setAttentionNavigationAcrossWindows(_ value: Bool?) {
         settings.attentionNavigationAcrossWindows = value
@@ -600,7 +605,7 @@ final class SettingsModel {
     }
 
     /// The resolved keymap file path: `<config dir>/keymap.conf`.
-    private func keymapURL() -> URL {
+    func keymapURL() -> URL {
         ConfigPaths.keymapPath(configDirectory: configDirectoryURL())
     }
 
@@ -608,7 +613,7 @@ final class SettingsModel {
     var keymapPath: String { keymapURL().path }
 
     /// The resolved agterm-scoped `ghostty.conf` path: `<config dir>/ghostty.conf`, beside `keymap.conf`.
-    private func ghosttyConfigURL() -> URL {
+    func ghosttyConfigURL() -> URL {
         ConfigPaths.ghosttyConfigPath(configDirectory: configDirectoryURL())
     }
 
@@ -616,7 +621,7 @@ final class SettingsModel {
     var ghosttyConfigPath: String { ghosttyConfigURL().path }
 
     /// The resolved restore-denylist path: `<config dir>/restore-denylist.conf`.
-    private func restoreDenylistURL() -> URL {
+    func restoreDenylistURL() -> URL {
         ConfigPaths.restoreDenylistPath(configDirectory: configDirectoryURL())
     }
 
@@ -625,40 +630,6 @@ final class SettingsModel {
     private func loadRestoreDenylist() {
         let text = (try? String(contentsOf: restoreDenylistURL(), encoding: .utf8)) ?? ""
         GhosttyApp.shared.setRestoreDenylist(CommandRestore.parseDenylist(text))
-    }
-
-    /// Write a commented starter `restore-denylist.conf` (and its directory) when none exists, listing the
-    /// terminal multiplexers — the one class of program that just starts a fresh empty session on re-run.
-    private func ensureStarterRestoreDenylist() {
-        let url = restoreDenylistURL()
-        if FileManager.default.fileExists(atPath: url.path) { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try starterRestoreDenylistText().write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            logger.notice("could not write starter restore-denylist at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// The commented starter `restore-denylist.conf` text.
-    private func starterRestoreDenylistText() -> String {
-        """
-        # restore-denylist.conf: programs NOT to re-run in rerun restore mode. One command name per line,
-        # matched on the command's basename. Blank lines and lines
-        # starting with # are ignored. Read at launch; edits take effect on the next launch.
-        #
-        # Terminal multiplexers just start a fresh, empty session when re-run (your old session is gone),
-        # so they are listed by default — delete a line to let it restore:
-        tmux
-        screen
-        zellij
-        #
-        # Add anything else you would rather start fresh, e.g. an editor or pager:
-        # vim
-        # less
-
-        """
     }
 
     /// Rebuild the ghostty config from all sources (re-reading the externally edited agterm-scoped
@@ -721,65 +692,6 @@ final class SettingsModel {
         let loaded = KeymapStore(configDirectory: configDirectoryURL()).load()
         keymap = loaded.keymap
         keymapDiagnostics = loaded.diagnostics
-    }
-
-    /// Write a commented starter `keymap.conf` (and its directory) when none exists, documenting every
-    /// built-in action name + default, the `map`/`command` syntax, and the `{AGT_X}` tokens.
-    private func ensureStarterKeymap() {
-        let url = keymapURL()
-        if FileManager.default.fileExists(atPath: url.path) { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try ConfigPaths.starterKeymapConf().write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            logger.notice("could not write starter keymap at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Write a commented starter `ghostty.conf` (and its directory) when none exists. Seeded AFTER
-    /// GhosttyApp's first `loadConfig`, but harmless: the starter is all comments, a no-op.
-    private func ensureStarterGhosttyConfig() {
-        let url = ghosttyConfigURL()
-        if FileManager.default.fileExists(atPath: url.path) { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try starterGhosttyConfigText().write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            logger.notice("could not write starter ghostty.conf at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// The commented starter `ghostty.conf` text; every line is a comment, so a fresh file is a no-op.
-    private func starterGhosttyConfigText() -> String {
-        """
-        # agterm-scoped ghostty config — applies ONLY to agterm, not the standalone Ghostty.app.
-        # Put any ghostty terminal config key here to override agterm's bundled defaults and your global
-        # ~/.config/ghostty/config. Full key reference: https://ghostty.org/docs/config
-        # Keys for Ghostty.app's own window and split chrome are mostly not read; split-divider-color is.
-        #
-        # Edit this file and run File ▸ Reload Config (or relaunch) to apply. Blank lines and lines
-        # starting with `#` are ignored. Most keys apply to open terminals on reload, but layout keys
-        # (window-padding-*) and shell-spawn keys (term, shell-integration-features) only take effect in
-        # a new session/window or after a relaunch.
-        #
-        # Example — make the macOS Option key send Alt (uncomment to enable):
-        # macos-option-as-alt = true
-        #
-        # NOTE: Values agterm emits from Settings load after this file and win. See the current list at
-        # https://agterm.com/docs#ghostty; put other keys here.
-        #
-        # NOT SUPPORTED: the `ssh-env` and `ssh-terminfo` shell-integration features. They work by
-        # wrapping `ssh` as a call to the `ghostty` CLI absent from agterm's bundle,
-        # so agterm forces them back off. Your other shell-integration-features flags are kept.
-        # To install the terminfo entry on a remote host once: agtermctl terminfo install <host>
-        #
-        # NO EFFECT: an `env` line naming a variable agterm injects into the shell (`TERM_PROGRAM`,
-        # `TERM_PROGRAM_VERSION`, `AGTERM_*`). agterm applies those after this file. Other `env` keys
-        # reach every new shell.
-
-        """
     }
 
     private func persistAndApply() {
@@ -916,6 +828,7 @@ final class SettingsModel {
         store.attentionIncludesActive = settings.attentionIncludesActive ?? false
         let acrossWindows = settings.attentionNavigationAcrossWindows ?? false
         if store.attentionNavigationAcrossWindows != acrossWindows { store.attentionNavigationAcrossWindows = acrossWindows }
+        store.snoozeWakeDefault = settings.effectiveSnoozeWakeMode
     }
 
     /// Fan the per-window settings out to every open window's store — the settings-change broadcast and the

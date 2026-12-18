@@ -553,6 +553,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// sessionInfoDisplay is the raw `SessionInfoDisplay` for the sidebar info line; nil = always. Resolved by
     /// `effectiveSessionInfoDisplay`.
     public var sessionInfoDisplay: String?
+    /// snoozeWakeMode is the raw `SnoozeWakeMode` a snooze takes when the request names none; nil = quiet.
+    /// Resolved by `effectiveSnoozeWakeMode`.
+    public var snoozeWakeMode: String?
     /// sidebarDensity is the raw `SidebarDensity`; nil = default. Resolved by `effectiveSidebarDensity`.
     public var sidebarDensity: String?
     /// sidebarWorkspaceWeight is the raw `SidebarWorkspaceWeight`; nil = medium.
@@ -611,7 +614,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
                 linkOpenMode: String? = nil, terminalInputSource: String? = nil,
                 htmlOverlayZoom: Double? = nil, welcomeShown: Bool? = nil, sessionInfoDisplay: String? = nil,
                 sidebarDensity: String? = nil, inputSourceMode: String? = nil, macIdleMinutes: Int? = nil,
-                pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil, phonesUseTheme: Bool? = nil) {
+                pairingSshd: PairingSshd? = nil, sidebarWorkspaceWeight: String? = nil, phonesUseTheme: Bool? = nil,
+                snoozeWakeMode: String? = nil) {
+        self.snoozeWakeMode = snoozeWakeMode
         self.sidebarWorkspaceWeight = sidebarWorkspaceWeight
         self.macIdleMinutes = macIdleMinutes
         self.phonesUseTheme = phonesUseTheme
@@ -714,6 +719,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// effectiveSessionInfoDisplay is the explicit `sessionInfoDisplay` when a KNOWN raw value, else `always`.
     public var effectiveSessionInfoDisplay: SessionInfoDisplay {
         sessionInfoDisplay.flatMap(SessionInfoDisplay.init(rawValue:)) ?? .always
+    }
+
+    /// effectiveSnoozeWakeMode is the explicit `snoozeWakeMode` when a KNOWN raw value, else quiet.
+    public var effectiveSnoozeWakeMode: SnoozeWakeMode {
+        snoozeWakeMode.flatMap(SnoozeWakeMode.init(rawValue:)) ?? .quiet
     }
 
     /// The resolved flagged-view layout: the explicit `flaggedViewLayout` when a KNOWN raw value, else `flat`.

@@ -28,7 +28,9 @@ extension AppStore {
                                paneBackgrounds: session.paneBackgrounds.persisted, context: session.context,
                                lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970, tint: session.tint,
                                parentID: session.parentID, collapsed: session.isExpanded ? nil : true,
-                               ended: session.ended ? true : nil)
+                               ended: session.ended ? true : nil,
+                               snoozedUntil: session.snooze?.until.timeIntervalSince1970,
+                               snoozeMode: session.snooze?.mode.rawValue)
     }
 
     /// attachedSession rebuilds a saved attached row. A terminal row runs its saved attach lines again without a lead
@@ -54,6 +56,7 @@ extension AppStore {
         session.parentID = snapshot.parentID
         session.isExpanded = !(snapshot.collapsed ?? false)
         session.lastSelectedAt = snapshot.lastSelectedAt.map(Date.init(timeIntervalSince1970:))
+        session.snooze = snapshot.restoredSnooze
         session.backgroundWatermark = snapshot.backgroundWatermark
         session.paneBackgrounds = PaneBackgrounds(left: snapshot.paneBackgrounds?.left,
                                                   right: hasSplit ? snapshot.paneBackgrounds?.right : nil)

@@ -26,6 +26,11 @@ struct SidebarDropTests {
         #expect(drop([0, 1], from: here, at: SidebarDrop.onItemIndex) == 3)
     }
 
+    @Test func aDropBelowTheLastRowLandsBelowItWhenASnoozedRowSitsAbove() {
+        #expect(SidebarDrop.fullSlot(visiblePositions: [1, 2], slot: 2) == 3)
+        #expect(SidebarDrop.fullSlot(visiblePositions: [1, 2], slot: 0) == 1)
+    }
+
     @Test func aDropInTheFlaggedTreeLandsBesideTheRowItWasAimedAt() {
         let (here, there) = (UUID(), UUID())
         func drop(from source: UUID, _ index: Int, at slot: Int) -> Int? {

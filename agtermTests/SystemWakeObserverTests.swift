@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class SystemWakeObserverTests: XCTestCase {
     func testDisplayWakeIsRepostedOnTheAppNotificationCenter() {
-        let observer = SystemWakeObserver()
+        let observer = SystemWakeObserver {}
         observer.start()
 
         let reposted = expectation(forNotification: .agtermScreensDidWake, object: nil, notificationCenter: .default)

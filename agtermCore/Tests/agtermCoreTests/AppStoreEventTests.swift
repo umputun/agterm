@@ -227,6 +227,25 @@ final class AppStoreEventTests {
         return (library, store, session)
     }
 
+    @Test func aMirroredSnoozeWhoseCachedTimePassesAnnouncesTheTreeChange() throws {
+        let library = WindowLibrary(directory: directory, controlEventRing: ControlEventRing(runID: run))
+        let store = try #require(library.activeStore)
+        let start = Date()
+        store.snoozeNow = { start }
+        let mirrored = try #require(store.addSession(toWorkspace: store.workspaces[0].id, cwd: "/tmp", remoteHost: "mini"))
+        mirrored.snooze = SessionSnooze(until: start.addingTimeInterval(60), mode: .quiet)
+        library.flushTreeEvents()
+        var observed: [ControlEvent] = []
+        library.onControlEvent = { observed.append($0) }
+
+        store.snoozeNow = { start.addingTimeInterval(120) }
+        store.sweepSnoozes()
+        library.flushTreeEvents()
+
+        #expect(observed.map(\.kind) == [.treeChanged])
+        #expect(mirrored.snooze != nil)
+    }
+
     private func eventBatch(_ response: ControlResponse) throws -> ControlEventBatch {
         #expect(response.ok)
         return try #require(response.result?.events)

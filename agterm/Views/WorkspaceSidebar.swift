@@ -110,6 +110,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         // sidebarMode flips the whole data source (tree ↔ flagged view), so a mode change must rebuild.
         _ = store.sidebarMode
         _ = store.flaggedOrder // the flat and plain rows follow it; a control move changes nothing else read here
+        _ = store.snoozeHiddenIDs() // a snooze, a return, an episode or a hold reshapes every layout
         // the marked set restricts the tree to its members while the filter is on; BOTH fields are read so
         // a membership change or a filter flip takes the rebuild branch.
         _ = store.focusedWorkspaceIDs
@@ -486,7 +487,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// `visibleWorkspaces`, so marking a workspace or flipping the focus filter counts as a shape change too.
         private func currentShape() -> [TreeShape] {
             guard rendersWorkspaceRows else {
-                return [TreeShape(workspaceID: Self.flaggedShapeID, sessionIDs: store.orderedFlaggedSessions.map(\.id))]
+                return [TreeShape(workspaceID: Self.flaggedShapeID, sessionIDs: flatFlaggedSessions.map(\.id))]
             }
             return workspaceProjection.map {
                 TreeShape(workspaceID: $0.workspace.id, sessionIDs: $0.sessions.map(\.id),
@@ -621,7 +622,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 expandedParentIDs.formUnion(sessions.filter(\.isExpanded).map(\.id))
             } else {
                 // flat flagged list: non-expandable session rows; no workspace nodes, so they leave the cache.
-                roots = store.orderedFlaggedSessions.map { session in
+                roots = flatFlaggedSessions.map { session in
                     seen.insert(session.id)
                     let row = node(for: session.id, kind: .session)
                     row.children = []
@@ -695,7 +696,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func updateEmptyState() {
             guard let stack = emptyState, let label = emptyStateLabel, let add = emptyStateAddButton else { return }
             let color = (GhosttyApp.shared.terminalForegroundColor ?? .secondaryLabelColor).withAlphaComponent(0.6)
-            stack.isHidden = !(store.sidebarMode == .flagged && store.flaggedSessions.isEmpty)
+            stack.isHidden = !(store.sidebarMode == .flagged && store.navigableSessions.isEmpty)
             stack.superview?.needsLayout = true
             label.textColor = color
             add.attributedTitle = NSAttributedString(string: add.title, attributes: [
@@ -957,22 +958,6 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func workspaceNode(forID id: UUID) -> SidebarNode? {
             roots.first(where: { $0.id == id })
         }
-    }
-}
-
-/// SidebarScrollView centers the flagged empty state below the safe area; the empty state is a
-/// non-scrolling accessory outside NSScrollView's tiled content.
-final class SidebarScrollView: NSScrollView {
-    weak var emptyState: NSView?
-
-    override func layout() {
-        super.layout()
-        guard let emptyState, !emptyState.isHidden else { return }
-        let size = emptyState.fittingSize
-        let width = min(size.width, max(0, bounds.width - 32))
-        let top = safeAreaInsets.top + 40
-        let y = isFlipped ? top : bounds.height - top - size.height
-        emptyState.frame = NSRect(x: ((bounds.width - width) / 2).rounded(), y: y.rounded(), width: width, height: size.height)
     }
 }
 

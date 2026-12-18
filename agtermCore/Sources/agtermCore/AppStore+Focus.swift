@@ -204,8 +204,14 @@ extension AppStore {
     /// never leaking across the filter. Backs `navigateSession` (and via it `session.go`, attention-nav), the
     /// Ctrl-Tab MRU candidates and the ⌃P session palette (`AppActions.paletteSessions`) — all one filter.
     public var navigableSessions: [Session] {
-        guard sidebarMode == .flagged else { return visibleWorkspaces.flatMap(\.sessions) }
-        return flaggedLayout == .tree ? flaggedSessions : orderedFlaggedSessions
+        let hidden = snoozeHiddenIDs()
+        let scope: [Session]
+        if sidebarMode != .flagged {
+            scope = visibleWorkspaces.flatMap(\.sessions)
+        } else {
+            scope = flaggedLayout == .tree ? flaggedSessions : orderedFlaggedSessions
+        }
+        return hidden.isEmpty ? scope : scope.filter { !hidden.contains($0.id) }
     }
 
     /// Moves the selection back inside the visible set whenever the active session is outside it — a narrowing
