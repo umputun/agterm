@@ -105,7 +105,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                  $0.remoteConnection, $0.tint, $0.effectiveInfo, $0.ended, store.shownProgress(of: $0))
             })
         }
-        _ = store.selectedSessionID
+        _ = store.selectedSessionID.map(store.suppressesReveal(of:))
         _ = store.sidebarSelectionIDs
         // sidebarMode flips the whole data source (tree ↔ flagged view), so a mode change must rebuild.
         _ = store.sidebarMode
@@ -799,7 +799,10 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // the intrusive reveal (expanding a collapsed owner, scrolling into view) fires only when the selection
             // or its parent changes, so cwd/title/badge updates leave a user-collapsed workspace and scroll alone.
             let parentID = store.session(withID: selectedID)?.parentID
-            let selectionChanged = selectedID != lastRevealedSelection || parentID != lastRevealedParent
+            let suppressed = store.suppressesReveal(of: selectedID)
+            // left unrecorded while suppressed, so the plain select that ends it reveals the same session
+            if suppressed { lastRevealedSelection = nil }
+            let selectionChanged = !suppressed && (selectedID != lastRevealedSelection || parentID != lastRevealedParent)
             // a session selected by keyboard nav may live in a collapsed workspace, whose row is -1 until
             // expanded; expand its owner first so the row resolves. A VIEW action, so suppress the persist:
             // navigating into a deliberately collapsed workspace shows the session without un-collapsing it
@@ -819,7 +822,10 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 if selectedRow >= 0 { rows.insert(selectedRow) }
             }
             let row = outline.row(forItem: node)
-            guard row >= 0 else { return }
+            guard row >= 0 else {
+                if suppressed { outline.deselectAll(nil) }
+                return
+            }
             if rows.isEmpty { rows.insert(row) }
             if outline.selectedRowIndexes != rows {
                 outline.selectRowIndexes(rows, byExtendingSelection: false)
@@ -827,7 +833,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             if selectionChanged {
                 outline.scrollRowToVisible(row)
             }
-            lastRevealedSelection = selectedID
+            lastRevealedSelection = suppressed ? nil : selectedID
             lastRevealedParent = parentID
         }
 

@@ -272,6 +272,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// For `session.new`: create in the background without selecting or focusing (the CLI's `--no-select`);
     /// omitted/`false` keeps select-and-focus. Read back via the `tree` `active` flag — the new node is not it.
     public var noSelect: Bool?
+    /// noReveal is `session.select`'s `--no-reveal`: no expanding of the folded workspace or parent holding the
+    /// session and no scroll to it. A server predating it ignores it and reveals.
+    public var noReveal: Bool?
     /// Text to inject for `session.type` / `quick.type`; the search needle for `session.search`; the value
     /// for `session.context` mode `set`.
     public var text: String?
@@ -584,7 +587,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 workspace: String? = nil, workspaceName: String? = nil,
                 createWorkspace: Bool? = nil, collapsed: Bool? = nil, minimized: Bool? = nil,
                 force: Bool? = nil, host: String? = nil,
-                noSelect: Bool? = nil,
+                noSelect: Bool? = nil, noReveal: Bool? = nil,
                 text: String? = nil, select: Bool? = nil, mode: String? = nil, axis: String? = nil,
                 command: String? = nil, wait: Bool? = nil, sizePercent: Int? = nil, full: Bool? = nil,
                 follow: Bool? = nil, message: String? = nil, detail: String? = nil, spinner: String? = nil,
@@ -628,6 +631,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.force = force
         self.host = host
         self.noSelect = noSelect
+        self.noReveal = noReveal
         self.text = text
         self.select = select
         self.mode = mode

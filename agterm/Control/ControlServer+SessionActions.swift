@@ -316,8 +316,12 @@ extension ControlServer: ControlActions {
     }
 
     func selectSession(_ target: String?, window: String?) -> ControlResponse {
+        selectSession(target, window: window, reveal: true)
+    }
+
+    func selectSession(_ target: String?, window: String?, reveal: Bool) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.openSession(id, recordsHistory: false)
+            store.openSession(id, recordsHistory: false, reveals: reveal)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }

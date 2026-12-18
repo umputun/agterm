@@ -53,6 +53,38 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
     }
 
+    func testANoRevealSelectKeepsTheFoldedParentFoldedUntilAPlainSelect() throws {
+        let group = try seed()
+        buildSidebar(for: group.store)
+        group.store.selectSession(group.after.id)
+        coordinator.syncSelection()
+        let parent = try node(group.parent.id)
+        outline.collapseItem(parent)
+
+        group.store.openSession(group.first.id, reveals: false)
+        coordinator.syncSelection()
+        coordinator.syncSelection()
+
+        XCTAssertEqual(group.store.selectedSessionID, group.first.id)
+        XCTAssertFalse(outline.isItemExpanded(parent))
+        XCTAssertTrue(outline.selectedRowIndexes.isEmpty)
+
+        group.store.openSession(group.first.id)
+        coordinator.syncSelection()
+
+        XCTAssertTrue(outline.isItemExpanded(parent))
+        XCTAssertEqual(outline.selectedRowIndexes, IndexSet(integer: try row(group.first.id)))
+
+        outline.collapseItem(parent)
+        group.store.openSession(group.first.id, reveals: false)
+        coordinator.syncSelection()
+        XCTAssertFalse(outline.isItemExpanded(parent))
+
+        group.store.openSession(group.first.id)
+        coordinator.syncSelection()
+        XCTAssertTrue(outline.isItemExpanded(parent))
+    }
+
     func testSessionsDragNestAndUnnestInBatchesAndAMixedSelectionIsRefused() throws {
         let group = try seed()
         let resident = try group.store.addCompanion(to: group.after.id, options: CompanionOptions(name: "resident")).get()

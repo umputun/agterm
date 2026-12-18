@@ -729,7 +729,10 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   ended or the close was undone it errors `the close is no longer undoable`, and the sessions stay in Recent Closed
   for `recent open`. `--window` naming a server window runs it on that server. An app too old for it refuses with
   `the running app is too old for session undo`.
-- `session select [--target] [--window W]`.
+- `session select [--no-reveal] [--target] [--window W]`. `--no-reveal` selects without opening the folded
+  workspace or parent that holds the session and without scrolling the sidebar (a hotkey to a companion kept
+  folded away); it lasts until another selection, a plain `session select` of it included, or a move under another
+  parent. An app predating it reveals as before.
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.

@@ -35,6 +35,8 @@ public protocol ControlActions {
     /// Folds or unfolds a parent's companions in the sidebar tree.
     func setSessionExpansion(_ target: String?, window: String?, expanded: Bool) -> ControlResponse
     func selectSession(_ target: String?, window: String?) -> ControlResponse
+    /// selectSession with `reveal: false` leaves the folded owners of the session folded and the sidebar unscrolled.
+    func selectSession(_ target: String?, window: String?, reveal: Bool) -> ControlResponse
     func goSession(window: String?, direction: SessionNavigation) -> ControlResponse
     func closeSession(_ target: String?, window: String?) -> ControlResponse
     func closeSessions(_ targets: [String], window: String?) -> ControlResponse
