@@ -211,7 +211,7 @@ struct PairingProgressView: View {
             Text("\(name) took the code but refused this iPhone's key.")
             retry
         case .presenceNeeded:
-            Text("Face ID or the passcode is needed to use this iPhone's key.")
+            Text("Face ID, Touch ID or the passcode is needed to use this iPhone's key.")
             retry
         case .hostKeyNotInCode(let presented):
             Text("The host presented a key its pairing code does not list (\(presented)). "

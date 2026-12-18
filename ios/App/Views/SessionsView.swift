@@ -9,8 +9,7 @@ struct SessionsView: View {
     let sessions: HostSessions
     let show: (HostSessions.Opened) -> Void
     @State private var asked: SessionList.Row?
-    /// within is the recent filter's span in minutes, nil while the list shows every session.
-    @State private var within: Int?
+    @AppStorage("sessionsShown") private var shown = Shown.all
     @State private var query = ""
 
     var body: some View {
@@ -31,9 +30,10 @@ struct SessionsView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Picker("Show", selection: $within) {
-                        Text("All sessions").tag(Int?.none)
-                        ForEach(Self.spans, id: \.self) { Text("Busy or changed in the last \(Self.span($0))").tag(Int?.some($0)) }
+                    Picker("Show", selection: $shown) {
+                        Text("All sessions").tag(Shown.all)
+                        Text("Flagged sessions").tag(Shown.flagged)
+                        ForEach(Shown.spans, id: \.self) { Text("Busy or changed in the last \(Self.span($0.minutes ?? 0))").tag($0) }
                     }
                 } label: {
                     Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
@@ -68,21 +68,31 @@ struct SessionsView: View {
         }
     }
 
-    static let spans = [5, 15, 60]
+    enum Shown: String {
+        case all, flagged
+        case recent5 = "5", recent15 = "15", recent60 = "60"
+
+        static let spans: [Shown] = [.recent5, .recent15, .recent60]
+
+        var minutes: Int? { Int(rawValue) }
+    }
+
+    private var within: Int? { shown.minutes }
 
     static func span(_ minutes: Int) -> String {
         minutes == 60 ? "hour" : "\(minutes) minutes"
     }
 
-    /// filtering is a picked span on a host whose catalogs say when each status changed; any other host lists everything.
-    private var filtering: Bool { within != nil && sessions.reportsChangeTimes == true }
+    /// a span on a host whose catalogs do not say when statuses changed lists everything.
+    private var filtering: Bool { shown == .flagged || (within != nil && sessions.reportsChangeTimes == true) }
 
     /// narrowing is what the workspace lists are narrowed to at `now`, nil while they show everything.
     private func narrowing(at now: Date) -> SessionList.Narrowing? {
-        let cutoff = filtering ? now.addingTimeInterval(-Double(within ?? 0) * 60) : nil
+        let cutoff = filtering ? within.map { now.addingTimeInterval(-Double($0) * 60) } : nil
+        let flagged = shown == .flagged
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard cutoff != nil || !query.isEmpty else { return nil }
-        return SessionList.Narrowing(cutoff: cutoff, query: query)
+        guard cutoff != nil || flagged || !query.isEmpty else { return nil }
+        return SessionList.Narrowing(cutoff: cutoff, flagged: flagged, query: query)
     }
 
     private func list(narrowing: SessionList.Narrowing?) -> some View {
@@ -118,11 +128,21 @@ struct SessionsView: View {
                         HStack {
                             Label("Busy or changed in the last \(Self.span(within))", systemImage: "clock")
                             Spacer()
-                            Button("Show all") { self.within = nil }
+                            Button("Show all") { shown = .all }
                         }
                     } else {
-                        Text("\(host.name) does not say when its sessions changed. Update agterm there to filter.")
+                        Text("\(host.name) does not say when its sessions changed. Update agterm there to filter by time.")
                             .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("sessions-filter-line")
+            }
+            if shown == .flagged, sessions.availability == .serving {
+                Section {
+                    HStack {
+                        Label("Flagged sessions", systemImage: "flag")
+                        Spacer()
+                        Button("Show all") { shown = .all }
                     }
                 }
                 .accessibilityIdentifier("sessions-filter-line")
@@ -186,7 +206,10 @@ struct SessionsView: View {
             let shown = narrowing.map { narrowing in catalogs.filter { shows($0, narrowing) } } ?? catalogs
             if let narrowing, shown.isEmpty, !catalogs.isEmpty {
                 if narrowing.query.isEmpty {
-                    Section { Text("Nothing busy or changed in the last \(Self.span(within ?? 0)).").foregroundStyle(.secondary) }
+                    Section {
+                        Text(narrowing.flagged ? "No flagged sessions." : "Nothing busy or changed in the last \(Self.span(within ?? 0)).")
+                            .foregroundStyle(.secondary)
+                    }
                         .accessibilityIdentifier("sessions-filter-empty")
                 } else {
                     ContentUnavailableView.search(text: narrowing.query)
@@ -214,7 +237,7 @@ struct SessionsView: View {
     /// shows is a catalog holding a session `narrowing` keeps; one not current shows anyway, since it cannot tell.
     private func shows(_ catalog: HostSessions.Catalog, _ narrowing: SessionList.Narrowing) -> Bool {
         guard catalog.fresh, catalog.refusal == nil, let snapshot = catalog.snapshot else { return true }
-        return !SessionList.build(snapshot).keeping(narrowing.keeps).workspaces.isEmpty
+        return !SessionList.build(snapshot).narrowed(by: narrowing).workspaces.isEmpty
     }
 
     /// block is one catalog's sessions, those `narrowing` keeps when set, or why it has none to show; `heading` is the
@@ -227,7 +250,7 @@ struct SessionsView: View {
         }
         if let snapshot = catalog.snapshot {
             let built = SessionList.build(snapshot, window: catalog.window)
-            SessionTree(list: narrowing.map { built.keeping($0.keeps) } ?? built, window: catalog.window, narrowing: narrowing,
+            SessionTree(list: narrowing.map { built.narrowed(by: $0) } ?? built, window: catalog.window, narrowing: narrowing,
                         heading: heading, live: catalog.fresh && link.state == .connected,
                         sessions: sessions, open: open, ask: { asked = $0 })
         } else if catalog.refusal == nil, !stopped {
@@ -344,7 +367,7 @@ private struct SessionTree: View {
     }
 
     private func rows(_ workspace: SessionList.Workspace) -> some View {
-        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), open: open, ask: ask) }
+        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), plainIcon: narrowing?.flagged == true, open: open, ask: ask) }
             .opacity(live ? 1 : 0.5)
             .disabled(!live)
     }
@@ -385,6 +408,8 @@ private struct SessionRow: View {
     let row: SessionList.Row
     /// cutoff is the recent filter's; a row changed since it shows when its status took its value.
     var cutoff: Date?
+    /// plainIcon drops the flagged fill where every row is flagged, as the Mac's flagged layouts do.
+    var plainIcon = false
     let open: (SessionList.Row) -> Void
     let ask: (SessionList.Row) -> Void
 
@@ -423,7 +448,7 @@ private struct SessionRow: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            TintedIcon(symbol: row.flagged ? "\(symbol).fill" : symbol, tint: row.tint)
+            TintedIcon(symbol: row.flagged && !plainIcon ? "\(symbol).fill" : symbol, tint: row.tint)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(row.parentName.map { "\($0) › \(row.name)" } ?? row.name)
