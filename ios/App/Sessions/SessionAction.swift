@@ -1,0 +1,56 @@
+import agtermCore
+import Foundation
+
+enum SessionAction: Equatable {
+    case duplicate(UUID, cwd: String)
+    case companion(UUID)
+    case new(workspace: UUID)
+    /// newWorkspace creates the session in the workspace with that name, made first when there is none.
+    case newWorkspace(String)
+
+    /// arguments are `agtermctl`'s. On a Mac, `window` names the catalog's window, and the session is made without
+    /// moving the Mac's selection.
+    func arguments(window: UUID?) -> [String] {
+        let words: [String] = switch self {
+        case .duplicate(let id, let cwd): ["session", "new", "--after", id.uuidString] + RemoteSession.optionArgument("--cwd", cwd)
+        case .companion(let parent): ["session", "new", "--parent", parent.uuidString]
+        case .new(let workspace): ["session", "new", "--workspace", workspace.uuidString]
+        case .newWorkspace(let name): ["session", "new", "--create-workspace"] + RemoteSession.optionArgument("--workspace-name", name)
+        }
+        return words + Self.placement(window)
+    }
+
+    /// closeArguments close `id` with exactly `companions`, which the host refuses once its group differs.
+    /// `window` is the catalog's id on both hosts: agterm-server checks it against its own.
+    static func closeArguments(_ id: UUID, window: UUID, companions: [UUID]) -> [String] {
+        ["session", "close", "--target", id.uuidString, "--window", window.uuidString]
+            + RemoteSession.optionArgument("--expect-companions", companions.map(\.uuidString).joined(separator: ","))
+    }
+
+    static func renameArguments(_ id: UUID, window: UUID?) -> [String] {
+        ["session", "rename", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
+    }
+
+    static func runArguments(_ id: UUID, window: UUID) -> [String] {
+        ["keymap", "run", "--target", id.uuidString, "--window", window.uuidString]
+    }
+
+    private static func placement(_ window: UUID?) -> [String] {
+        window.map { ["--window", $0.uuidString, "--no-select"] } ?? []
+    }
+
+    enum Reply: Equatable {
+        case ok(ControlResult?)
+        case refused(String)
+        /// unanswered is no response line at all: the request may or may not have reached the app.
+        case unanswered
+    }
+
+    static func reply(stdout: String) -> Reply {
+        let line = stdout.split(separator: "\n").last
+        guard let response = line.flatMap({ try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }) else {
+            return .unanswered
+        }
+        return response.ok ? .ok(response.result) : .refused(response.error ?? "The host refused.")
+    }
+}

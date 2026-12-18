@@ -360,6 +360,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `AppStore` checks the group's parent links on the main actor before closing it. Duplicate UUIDs of group members
   in that window and any pending companion close the operation would finalize cause a refusal. The command never forwards to
   another host or takes a catalog receipt. Read back removals through `tree` and `result.closed`.
+  agterm-server serves it too, with its catalog id as the window. Both hosts set `CatalogVersions.checkedClose`, which
+  the phone reads from a fresh snapshot before it offers Close Session.
 - `session.close` keeps legacy one-target hard close. Repeated targets are atomic and deduplicated; one
   unique target remains the legacy hard path. Multi-target close follows `closeGraceUndoEnabled`, creates
   one grouped undo/reopen record, and returns actual `affected`; selecting any recent group member restores

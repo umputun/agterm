@@ -12,19 +12,22 @@ public struct CatalogVersions: Codable, Equatable, Sendable {
     public var statusSince: Bool?
     /// windows is set by a Mac that serves every window's catalog on one stream; nil predates it.
     public var windows: Bool?
+    /// checkedClose is set by an origin serving `session.close.checked` for its catalog; nil predates it.
+    public var checkedClose: Bool?
 
     public init(server: String, protocolVersion: Int, catalog: Int, live: Bool? = nil, statusSince: Bool? = nil,
-                windows: Bool? = nil) {
+                windows: Bool? = nil, checkedClose: Bool? = nil) {
         self.server = server
         self.protocolVersion = protocolVersion
         self.catalog = catalog
         self.live = live
         self.statusSince = statusSince
         self.windows = windows
+        self.checkedClose = checkedClose
     }
 
     enum CodingKeys: String, CodingKey {
-        case server, protocolVersion = "protocol", catalog, live, statusSince, windows
+        case server, protocolVersion = "protocol", catalog, live, statusSince, windows, checkedClose
     }
 }
 

@@ -59,6 +59,12 @@ extension ServerActions {
         }
     }
 
+    public func closeSessionChecked(_ target: UUID, window: UUID, expectCompanions: Set<UUID>)
+        -> Result<CheckedSessionClose, CheckedSessionClose.Refusal> {
+        guard window == catalog.id else { return .failure(.windowNotFound(window)) }
+        return store.closeSessionChecked(target, expectCompanions: expectCompanions)
+    }
+
     public func closeSessions(_ targets: [String], window: String?) -> ControlResponse {
         if let refusal = windowRefusal(window) { return refusal }
         let ids: [UUID]

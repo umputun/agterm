@@ -7,7 +7,7 @@ extension ServerActions {
     /// catalogVersions is what this server advertises on `version` and in every catalog snapshot.
     var catalogVersions: CatalogVersions {
         CatalogVersions(server: identity.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
-                        statusSince: true)
+                        statusSince: true, checkedClose: true)
     }
 
     /// catalogWorkspaces is the headless store as the catalog: workspaces and sessions in order, each live session

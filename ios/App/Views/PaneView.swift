@@ -10,6 +10,7 @@ struct PaneView: View {
     @State private var keyboard = false
     @State private var compose = ComposeSlot()
     @State private var copiedPane: UUID?
+    @State private var commands = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,8 +24,8 @@ struct PaneView: View {
                     // the terminal keeps its size under a page, so hiding or showing one never resizes the pty
                     VStack(spacing: 0) {
                         ZStack {
-                            TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil,
-                                         covered: covered || compose.open != nil,
+                            TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil && !commands,
+                                         covered: covered || compose.open != nil || commands,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } },
                                          zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
@@ -77,6 +78,11 @@ struct PaneView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) { pageBar.pageButton }
+            if commandWindow != nil, pageBar.covering == nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    CustomCommandsButton(shown: $commands).disabled(!pane.inputOpen)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if pageBar.covering != nil {
                     pageBar.close
@@ -92,7 +98,14 @@ struct PaneView: View {
             }), pane: pane)
         }
         // a card or page sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
-        .onChange(of: covered) { _, covered in if covered { compose.yield() } }
+        .onChange(of: covered) { _, covered in
+            guard covered else { return }
+            compose.yield()
+            commands = false
+        }
+        .onChange(of: pane.inputOpen) { _, open in if !open { commands = false } }
+        .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
+                                 host: pane.host.name))
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
@@ -100,6 +113,8 @@ struct PaneView: View {
         }
         .onDisappear { [pane, sessions] in Task { await sessions.closePane(pane) } }
     }
+
+    private var commandWindow: UUID? { sessions.kind == .mac ? pane.window : nil }
 
     private var covered: Bool { pane.ask != nil || card != nil || pane.pages.covering != nil }
 
@@ -212,11 +227,10 @@ struct ReconnectingBanner: View {
     }
 }
 
-/// PaneCard says why the pane is not live, with Close and the one action that can change it.
+/// PaneCard says why the pane is not live, with Back and the one action that can change it.
 struct PaneCard: View {
     let title: String
     var action: String?
-    var dismissal = "Close"
     let close: () -> Void
     var run: () -> Void = {}
 
@@ -224,7 +238,7 @@ struct PaneCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline)
             HStack {
-                Button(dismissal, action: close)
+                Button("Back", action: close)
                 Spacer()
                 if let action { Button(action, action: run).bold() }
             }

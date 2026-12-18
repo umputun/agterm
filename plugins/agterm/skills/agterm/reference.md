@@ -710,13 +710,15 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   closed closes; a companion it did not end stays here at top level. Any other session closes as without it. Several targets send one close per host; when a host fails or gives no
   answer, the error names it and what did close, and an unanswered host is never asked again. An app too old for
   it refuses with `the running app is too old for terminate`.
-- `session close --window W --target UUID --expect-companions UUIDS` — close a local session and its
-  companions immediately if their IDs match the supplied set. Pass full UUIDs for the local window and
+- `session close --window W --target UUID --expect-companions UUIDS` — close a session and its
+  companions immediately if their IDs match the supplied set: a local session on a Mac, or any session on
+  agterm-server, whose one window is the id `window list` reports. Pass full UUIDs for the window and
   target, then comma-separated companion UUIDs, including folded companions and pages. Pass `''` for none.
   A changed set, group member's UUID duplicated in the selected window, or companion pending undo causes a refusal.
   This form excludes `--undoable`, `--terminate`, and catalog operation options. The `session.close.checked`
   wire command requires `target`, `args.window`, and `args.expectCompanions` (an array of UUID strings,
-  `[]` for none). Older apps and remote pages reject it. Use the same window UUID for the initial
+  `[]` for none). Older apps and servers and remote pages reject it; a catalog from a host serving it
+  carries `versions.checkedClose: true`. Use the same window UUID for the initial
   `tree --json`, the close and the final `tree --json`.
 - `session undo --target UNDO_ID [--window W]` — undo a close still inside its grace. `UNDO_ID` is the
   `result.undoID` an undoable close answered; the whole close comes back with its running shells. Once the grace

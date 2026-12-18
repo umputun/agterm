@@ -6,7 +6,7 @@ import agtermCore
 public enum ServerCommandPolicy {
     static let served: Set<Command> = [
         .tree, .version, .windowList, .eventsRead,
-        .sessionNew, .sessionRename, .sessionClose, .sessionTerminate, .sessionUndo, .sessionMove, .sessionSplit, .sessionSplitClose,
+        .sessionNew, .sessionRename, .sessionClose, .sessionCloseChecked, .sessionTerminate, .sessionUndo, .sessionMove, .sessionSplit, .sessionSplitClose,
         .sessionSwap, .sessionCompanionNew, .sessionPage, .sessionCompanionPage, .sessionCompanionPageAttach, .sessionText, .sessionType,
         .sessionScratch,
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove,

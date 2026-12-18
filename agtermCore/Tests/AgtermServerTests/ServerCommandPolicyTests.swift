@@ -15,7 +15,6 @@ struct ServerCommandPolicyTests {
         "Finder on the Mac": [.sessionReveal],
         "Mac app relaunch": [.restoreMode, .restoreCapture, .restoreClear, .zmxReset, .sessionRestore],
         "the Mac app's own updater": [.updateCheck],
-        "closes a local Mac session group": [.sessionCloseChecked],
         "makes a Mac viewer": [.zmxAttach, .zmxAttachGroup, .sessionRemoteNew],
         "a viewer's stream to its origin": [.sessionReconnect],
         "UI-test seam": [.debugAppearance],
