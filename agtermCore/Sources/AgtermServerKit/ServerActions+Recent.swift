@@ -43,7 +43,7 @@ extension ServerActions {
     public func undoClose(_ undoID: String) -> ControlResponse {
         guard let id = UUID(uuidString: undoID) else { return ControlResponse(ok: false, error: "invalid undo id: \(undoID)") }
         let history = recentClosed?.load() ?? []
-        guard store.undoPendingClose(id, recordsHistory: false) else { return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable) }
+        guard store.undoPendingClose(id, recordsHistory: false, wakes: !CatalogIntent.operation) else { return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable) }
         guard isDurable(keeping: history) else { return ControlResponse(ok: false, error: Self.notSaved) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
     }

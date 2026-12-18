@@ -76,6 +76,9 @@ public struct PaletteContext: Sendable, Equatable {
     public let hasRootWorkspace: Bool
     /// hasSnoozed is whether any open window holds a snoozed session.
     public let hasSnoozed: Bool
+    /// hasNavigableSessions is whether session navigation has somewhere to land, which a snooze can leave true with
+    /// nothing selected.
+    public let hasNavigableSessions: Bool
     /// focusNoun is what the focus commands name.
     public var focusNoun: String { activeWorkspaceIsRoot ? ControlWorkspaceNode.rootLabel : "Workspace" }
     /// Any cover over the deck. Behind it a keystroke or a menu pick must not mutate what it hides, so all
@@ -117,8 +120,10 @@ public struct PaletteContext: Sendable, Equatable {
                 marksBlocked: Bool = false,
                 activeWorkspaceIsRoot: Bool = false,
                 hasRootWorkspace: Bool = false,
-                hasSnoozed: Bool = false) {
+                hasSnoozed: Bool = false,
+                hasNavigableSessions: Bool = false) {
         self.hasSnoozed = hasSnoozed
+        self.hasNavigableSessions = hasNavigableSessions
         self.activeSessionIsPage = activeSessionIsPage
         self.activeSessionIsCompanion = activeSessionIsCompanion
         self.activeSessionIsRemote = activeSessionIsRemote
@@ -190,13 +195,14 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         switch self {
         case .renameSession, .duplicateSession, .clearStatus, .toggleFlag, .toggleSplit,
              .toggleHorizontalSplit, .toggleScratch,
-             .find, .previousSession, .nextSession, .firstSession, .lastSession,
-             .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+             .find, .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
             return context.hasActiveSession
+        case .previousSession, .nextSession, .firstSession, .lastSession:
+            return context.hasActiveSession || context.hasNavigableSessions
         case .goToSnoozed:
             return context.hasSnoozed
         case .previousAttentionSession, .nextAttentionSession:
-            return context.hasActiveSession || context.attentionNavigationAcrossWindows
+            return context.hasActiveSession || context.hasNavigableSessions || context.attentionNavigationAcrossWindows
         case .newCompanion, .duplicateCompanion:
             return context.hasActiveSession
         case .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes:

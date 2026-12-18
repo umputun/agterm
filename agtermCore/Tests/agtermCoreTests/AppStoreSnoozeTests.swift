@@ -189,6 +189,8 @@ struct AppStoreSnoozeTests {
         store.snoozeNow = { start.addingTimeInterval(5400) }
         store.sweepSnoozes()
 
+        try store.moveCompanion(companion.id, under: parent.id).get()
+
         #expect(store.selectedSessionID == companion.id)
         #expect(!store.isSnoozeHidden(companion))
         #expect(store.snoozeHoldsDelivery(companion))
@@ -216,7 +218,7 @@ struct AppStoreSnoozeTests {
     }
 
     @Test(arguments: ["promote", "close", "viewer convert", "nest"])
-    func aSelectedContextParentStaysWhenItsShowingCompanionLeaves(leaving: String) throws {
+    func aSelectedContextParentStaysWhenItsShowingCompanionLeaves(leaving: String) async throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
@@ -235,6 +237,7 @@ struct AppStoreSnoozeTests {
         case "viewer convert": _ = store.convertToCompanion(parent.id, opens: false)
         default: store.nest(parent.id, under: try #require(store.addSession(toWorkspace: ws.id, cwd: "/n", select: false)).id)
         }
+        await store.preservingSelection { store.selectSession(other.id) }
 
         #expect(store.selectedSessionID == parent.id)
         #expect(!store.isSnoozeHidden(parent))

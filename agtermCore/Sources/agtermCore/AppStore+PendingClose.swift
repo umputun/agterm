@@ -314,23 +314,25 @@ extension AppStore {
         return true
     }
 
-    /// Undo the latest pending close, or a specific pending-close record when `id` is supplied.
+    /// Undo the latest pending close, or a specific pending-close record when `id` is supplied. With `wakes` false, for an
+    /// undo a catalog viewer asked for, a snooze holding the target stays and a target it hides is not selected.
     @discardableResult
-    public func undoPendingClose(_ id: UUID? = nil, selecting sessionID: UUID? = nil, recordsHistory: Bool = true) -> Bool {
-        recordingVisit(recordsHistory) { undoPendingCloseUnrecorded(id, selecting: sessionID) }
+    public func undoPendingClose(_ id: UUID? = nil, selecting sessionID: UUID? = nil, recordsHistory: Bool = true,
+                                 wakes: Bool = true) -> Bool {
+        recordingVisit(recordsHistory) { undoPendingCloseUnrecorded(id, selecting: sessionID, wakes: wakes) }
     }
 
-    private func undoPendingCloseUnrecorded(_ id: UUID?, selecting sessionID: UUID?) -> Bool {
+    private func undoPendingCloseUnrecorded(_ id: UUID?, selecting sessionID: UUID?, wakes: Bool) -> Bool {
         let closeID = id ?? pendingCloseSummary?.id
         guard let closeID, let record = pendingCloseRecords.removeValue(forKey: closeID) else { return false }
         pendingCloseTasks.removeValue(forKey: closeID)?.cancel()
         pendingCloseOrder.removeAll { $0 == closeID }
         switch record {
         case .sessions(let close):
-            restorePendingSessions(close, selecting: sessionID)
+            restorePendingSessions(close, selecting: sessionID, wakes: wakes)
             for session in close.sessions { removeRecentClosedItem(session.recentID) }
         case .workspace(let close):
-            restorePendingWorkspace(close)
+            restorePendingWorkspace(close, wakes: wakes)
             removeRecentClosedClose(closeID)
         }
         appendFlaggedArrivals() // a parked id still in the saved order returns in place; a cleared one appends
@@ -570,7 +572,7 @@ extension AppStore {
         return workspaceID
     }
 
-    private func restorePendingSessions(_ close: PendingSessionsClose, selecting requestedSessionID: UUID?) {
+    private func restorePendingSessions(_ close: PendingSessionsClose, selecting requestedSessionID: UUID?, wakes: Bool) {
         let destinations = Set(close.sessions.map { restorePendingSession($0) })
         // a companion can come back before its parent does, so its group is rebuilt once all are in
         for workspaceID in destinations {
@@ -580,10 +582,10 @@ extension AppStore {
         let target = requestedSessionID.flatMap { id in close.sessions.contains { $0.session.id == id } ? id : nil }
             ?? close.selectedSessionID.flatMap { id in close.sessions.contains { $0.session.id == id } ? id : nil }
             ?? close.sessions.first?.session.id
-        // the snooze timer was armed without the reinstated sessions, and undo is an explicit open of its target
+        // the snooze timer was armed without the reinstated sessions, and a local undo is an explicit open of its target
         sweepSnoozes()
-        if let target {
-            wakeForOpen(target)
+        if let target, wakes || !snoozeHiddenIDs().contains(target) {
+            if wakes { wakeForOpen(target) }
             selectedSessionID = target
             replaceSidebarSelection(with: selectedSessionID)
             disableFocusIfSelectionOutsideSet(selectedSessionID)
@@ -596,7 +598,7 @@ extension AppStore {
         return lhs.sessionIndex > rhs.sessionIndex
     }
 
-    private func restorePendingWorkspace(_ close: PendingWorkspaceClose) {
+    private func restorePendingWorkspace(_ close: PendingWorkspaceClose, wakes: Bool) {
         // an undone session close, or an Open Recent restore, rebuilds a missing workspace by id as a shell
         // holding just that session. merge into the shell rather than inserting a second workspace sharing
         // its id: every id-keyed lookup resolves the first match, so a duplicate strands the other copy's
@@ -625,8 +627,9 @@ extension AppStore {
         // there, and skipping the re-mark would leave its row filtered out, making the undo look a no-op.
         if close.focusMember { markFocusMember(close.workspace.id) }
         sweepSnoozes()
-        guard let target = close.selectedSessionID ?? close.workspace.sessions.first?.id else { return }
-        wakeForOpen(target)
+        guard let target = close.selectedSessionID ?? close.workspace.sessions.first?.id,
+              wakes || !snoozeHiddenIDs().contains(target) else { return }
+        if wakes { wakeForOpen(target) }
         selectedSessionID = target
         replaceSidebarSelection(with: selectedSessionID)
         disableFocusIfSelectionOutsideSet(selectedSessionID)

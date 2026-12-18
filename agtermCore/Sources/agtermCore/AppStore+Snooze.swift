@@ -319,19 +319,28 @@ extension AppStore {
     struct SnoozeBaseline {
         let held: Set<UUID>
         let hidden: Set<UUID>
+        let selected: UUID?
+        let selectedParent: UUID?
     }
 
     func snoozeBaseline() -> SnoozeBaseline {
-        SnoozeBaseline(held: snoozeHeldIDs(), hidden: snoozeHiddenIDs())
+        SnoozeBaseline(held: snoozeHeldIDs(), hidden: snoozeHiddenIDs(), selected: selectedSessionID, selectedParent: activeSession?.parentID)
     }
 
     /// settleCatalogSnooze applies this Mac's snoozes to what a catalog update changed: a row restored with a snooze
-    /// is swept and timed, a row the server moved under another parent takes that parent's state, and a selected row
-    /// the move hid gives up the selection. An update that changed no parent and restored no snooze changes nothing.
+    /// is swept and timed, and a row the server moved under another parent takes that parent's state. A selected row
+    /// the update hid gives up the selection when it moved itself or its snooze was restored, and stays until left
+    /// otherwise, as a local move leaves it. An update that changed no parent and restored no snooze changes nothing.
     func settleCatalogSnooze(since before: SnoozeBaseline, restored: Bool) {
         if restored { sweepSnoozes() }
         settleSnoozeShowing(since: before.held)
-        guard let selected = selectedSessionID, !before.hidden.contains(selected), snoozeHiddenIDs().contains(selected) else { return }
-        repairSnoozeHiddenSelection()
+        guard let selected = selectedSessionID else { return }
+        if selected != before.selected || activeSession?.parentID != before.selectedParent {
+            if snoozeHeldSessionID == selected { snoozeHeldSessionID = nil }
+            repairSnoozeHiddenSelection()
+            return
+        }
+        guard !before.hidden.contains(selected), snoozeHiddenIDs().contains(selected) else { return }
+        if restored { repairSnoozeHiddenSelection() } else { holdSnoozeHiddenSelection() }
     }
 }

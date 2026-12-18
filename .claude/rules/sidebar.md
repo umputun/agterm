@@ -253,15 +253,18 @@ paths:
   parent still hiding it; a remote-window or attached row is woken on this Mac like a local one.
   Explicit: a sidebar click, ⌃P, Ctrl-Tab, the Dock menu, the Recent popover, the attention palette and bell,
   banner clicks, session links, the dashboard cell and `dashboard --target`, `session.select`, `session.search`,
-  `session.type --select`, `visitAttached`, Convert to Companion, pending-close undo and every Recent Closed reopen,
-  which also drops the reopened sessions' snoozes.
+  `session.type --select`, `visitAttached`, Convert to Companion and pending-close undo asked on this host, and every
+  Recent Closed reopen, which also drops the reopened sessions' snoozes. A convert or undo a catalog viewer asks for
+  (a Mac's server window, `CatalogIntent.operation` on agterm-server) leaves a snooze that holds its target in place.
   `dashboard --target` wakes only the sessions left after expansion and the cell cap, and `--mru` wakes none.
   Everything else is automatic and never wakes: `followSession` for overlay, page and scratch `--follow` (an attached
   row's included) and a server window's create-then-select (`selectWhenShown`) refuses a hidden session or one under a
   snoozed parent, `addSession` never selects under a snoozed parent, close and workspace reselection,
   `selectWorkspace`, mirror reconciliation and history steps skip hidden sessions, a mirror keeps a nil selection once
-  its window has shown rows (only an empty window or a removed selection takes the saved or first row), and auto-follow takes its targets from `attentionSessions`. `repairSnoozeHiddenSelection` runs after a snooze or a companion move
-  hides the selected session; a return or a mode change never moves the selection.
+  its window has shown rows (only an empty window or a removed selection takes the saved or first row), and auto-follow takes its targets from `attentionSessions`. `repairSnoozeHiddenSelection` runs after a snooze hides the
+  selected session or a move takes it under a snoozed parent. Anything else that hides it (an episode ending, a close,
+  promotion, a nest or move of other sessions, a catalog update that moved none of the selected row) holds it through
+  `holdSnoozeHiddenSelection` until the user leaves it; a return or a mode change never moves the selection.
 - Move Under lists no snoozed parent, and a nest or companion drop onto a snoozed parent is refused; the control
   move is not, and the moved session inherits the snooze.
 - Known gaps are intentional: background `addSession(select: false)` and non-active `moveSession` can

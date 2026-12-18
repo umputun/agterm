@@ -51,9 +51,11 @@ extension AppStore {
         let end = Self.groupEnd(from: target.sessionIndex, in: sessions)
         let companions = end - target.sessionIndex - 1
         let destination = target.sessionIndex + 1 + min(max(0, index ?? companions), companions)
-        for member in block {
+        for member in block where member.parentID != parentID {
+            // a hold kept it visible where it was; under its new parent it is judged afresh
+            if snoozeHeldSessionID == member.id { snoozeHeldSessionID = nil }
             // a companion with no snooze of its own leaves its old parent's episode behind
-            if member.parentID != parentID, activeSnooze(member) == nil { member.snoozeShowing = false }
+            if activeSnooze(member) == nil { member.snoozeShowing = false }
             member.parentID = parentID
         }
         workspaces[target.workspaceIndex].sessions.insert(contentsOf: block, at: destination)

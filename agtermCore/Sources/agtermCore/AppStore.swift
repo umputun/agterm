@@ -167,8 +167,8 @@ public final class AppStore {
     /// snoozeClock is the time the snooze predicates compare against, advanced by `sweepSnoozes`; observed so a
     /// return time that passes redraws every view reading visibility, mirrored rows included.
     var snoozeClock = Date()
-    /// snoozeHeldSessionID keeps a session visible where it is selected after its episode ends, until the user
-    /// leaves it; local to this viewer, never sent to the origin.
+    /// snoozeHeldSessionID keeps the selected session visible when something other than the user hid it (an episode
+    /// ending, a close, a move), until the user leaves it; local to this viewer, never sent to the origin.
     var snoozeHeldSessionID: UUID?
     /// snoozeWakeDefault is the mode a snooze takes when the request names none (`AppSettings.snoozeWakeMode`).
     @ObservationIgnored public var snoozeWakeDefault: SnoozeWakeMode = .quiet
@@ -443,8 +443,8 @@ public final class AppStore {
         return workspace(named: needle) ?? addWorkspace(name: needle, revealNewWorkspace: revealNewWorkspace)
     }
 
-    /// Creates a session in the given workspace and selects it when `select` (the default) and no snoozed parent hides
-    /// it; `select: false`
+    /// Creates a session in the given workspace and selects it when `select` (the default) and its parent, if any, is not
+    /// snoozed; `select: false`
     /// appends it in the background, leaving selection/focus/recency untouched (`session.new --no-select`).
     /// `name` seeds `customName` (trimmed; blank = the auto basename, matching `renameSession`). `at` nil
     /// appends, else inserts at the clamped index (`0...count`), backing `--after`/`--before`. Nil if no

@@ -79,7 +79,8 @@ public struct SnoozeVisibility: Sendable {
         /// snooze is the session's own snooze, expired or not.
         let snooze: SessionSnooze?
         let showing: Bool
-        /// pinned keeps a snoozed session shown like a showing one: the Mac's selected session after its episode ends.
+        /// pinned keeps a snoozed session shown like a showing one: the Mac's selected session something other than the user
+        /// hid, until the user leaves it.
         var pinned = false
     }
 
@@ -148,8 +149,8 @@ public struct SnoozeVisibility: Sendable {
 }
 
 /// SnoozeWire is a session's snooze as a host's catalog publishes it to the phone and as a remote window saves it:
-/// its own return time and mode, and whether its episode shows it. A clear travels as a value with no `until`, so the
-/// phone tells it from a host that sends none.
+/// its own return time and mode, and whether its episode shows it. A session with no snooze of its own still carries
+/// one, since a companion its parent's snooze hides can be showing.
 public struct SnoozeWire: Codable, Equatable, Sendable {
     public var until: Double?
     public var mode: String?

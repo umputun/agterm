@@ -596,7 +596,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `--command` comes back as a plain shell); a shell that exits within 2 seconds of such a restart closes the group
   instead, so a broken shell cannot restart forever. A parent without companions closes on exit as before. A row attached
   from another Mac whose parent respawned there attaches to the new shell instead of stopping at its exit line. The GUI
-  twin is New Companion in the session row's context menu and the Session menu, an action-palette row, and
+  twin is New Companion in the session row's context menu and the File menu, an action-palette row, and
   the keyless `new_companion` keymap action. Read back from the tree session node's `parent` field.
   A page companion shows an HTML page instead of a terminal and never starts a shell; it is created with
   `session overlay open --html FILE --companion` or `--url URL --companion` (see that entry). A top-level page
@@ -644,7 +644,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   required. Refused `already a companion` for a companion. On a session attached from another host, that host
   converts it and its new parent attaches here at the row's place, with the row under it. Wire command `session.companion.convert`; returns `result.id` (the converted
   session) and `result.parent` (the fresh one), and the human output prints the fresh id. Read back as both
-  nodes' `parent`. GUI twin: Convert to Companion in the row context menu and the Session menu, a palette row,
+  nodes' `parent`. GUI twin: Convert to Companion in the row context menu and the File menu, a palette row,
   and the keyless `convert_companion` action.
 - `session move --parent SID [--index N] [--target T] [--window W]` - move a session under another top-level
   session of the same window, any workspace, keeping its id and running panes; a top-level target brings its companions. `--index` is its 0-based place
@@ -1016,9 +1016,10 @@ error keeps those names for compatibility.
   only by its parent included: target the parent. `never` stays quiet; `while-blocked` shows the session
   while it is blocked or holds a question, then hides it again; `on-blocked` ends the snooze then. Return never takes
   the selection. A companion returns at the later of its own time and its parent's, and one with no snooze of its
-  own follows its parent's mode; a companion whose wake ends its snooze wakes the parent hiding it too. `session select`
-  and session links end the snooze of a hidden target (one showing while blocked keeps it); automatic selection skips
-  hidden sessions. A session shown from another Mac or a server window is snoozed in this window only. Wire: `session.snooze` with `until`
+  own follows its parent's mode; a companion whose wake ends its snooze wakes the parent hiding it too. `session select`,
+  `dashboard <ids>`, session links, and `session search` and `session type --select` when they select the session end
+  the snooze of a target whose alerts it holds, a parent shown only as a companion's context included (one showing
+  while blocked keeps it); automatic selection skips hidden sessions. A session shown from another Mac or a server window is snoozed in this window only. Wire: `session.snooze` with `until`
   (absolute epoch seconds, finite and in the future) and/or `wake`.
 - `session unsnooze [--target] [--window W]` — end a session's snooze now; on a companion its snoozed parent hides,
   the parent's ends too, bringing back the companions hidden only by it. A session that is not snoozed answers ok and nothing

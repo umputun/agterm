@@ -83,19 +83,24 @@ struct ServerActionsCompanionsTests {
         #expect(session.daemonBackedPanes.contains(session.paneIdentity))
     }
 
-    @Test(arguments: [false, true])
-    func aServerWindowsConvertLeavesAPhoneSnoozeWhereADirectOneWakesIt(fromServerWindow: Bool) async throws {
+    @Test(arguments: [Command.sessionCompanionConvert, .sessionUndo], [false, true])
+    func aServerWindowsConvertOrUndoLeavesAPhoneSnoozeWhereADirectOneWakesIt(command: Command, fromServerWindow: Bool) async throws {
         let session = try newSession()
         let other = try newSession()
         harness.store.selectSession(other.id)
         #expect(harness.store.snooze([session.id], until: Date().addingTimeInterval(3600), mode: .quiet))
+        var target = session.id.uuidString
+        if command == .sessionUndo {
+            let close = await harness.actions.serve(ControlRequest(cmd: .sessionClose, target: target, args: ControlArgs(undoable: true)))
+            target = try #require(close.result?.undoID)
+        }
         var args = ControlArgs()
         if fromServerWindow {
-            args.opID = "convert"
+            args.opID = "op"
             args.epoch = harness.actions.streams.catalogHub.epoch
         }
 
-        let reply = await harness.actions.serve(ControlRequest(cmd: .sessionCompanionConvert, target: session.id.uuidString, args: args))
+        let reply = await harness.actions.serve(ControlRequest(cmd: command, target: target, args: args))
 
         #expect(reply.ok)
         #expect((session.snooze != nil) == fromServerWindow)

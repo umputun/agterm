@@ -525,7 +525,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   hides clears the parent too. Both act per window: a remote-window row is saved in `RemoteWindowViewState.SessionView`,
   an attached row in its snapshot, and neither reaches the server or origin, which keeps alerting. agterm-server serves
   both for its own sessions, which is how the phone snoozes a server's session. The catalog's `CatalogSessionFields.snooze`
-  (`SnoozeWire`) carries an explicit cleared value, so the phone tells an unsnooze from a host predating snooze.
+  (`SnoozeWire`) is present on every session, since `showing` travels without a snooze of the session's own; the
+  phone tells a host predating snooze by its refusal of `session.snooze`.
   Read back the node's `snoozedUntil`, `snoozeEffectiveUntil`, `snoozeWake`, `snoozeShowing`; [[sidebar]] owns
   which callers wake a snoozed session.
 - `notify` requires body, defaults title and session, skips OSC focus suppression, increments unseen, and

@@ -846,7 +846,7 @@
               <code class="nowrap">session new --parent</code>. <code>--no-select</code> creates it without selecting
               it. A pipeline or shell job is copied as its foreground process only. Name, status, flag, overlays,
               scratch and background are not copied. The GUI twin is <strong>Duplicate as Companion</strong> in the
-              session row's context menu and the Session menu, an action-palette row, and the keyless
+              session row's context menu and the File menu, an action-palette row, and the keyless
               <code>duplicate_companion</code> keymap action. Read back via the new node's <code>parent</code>,
               <code>foreground</code>, <code>splitForeground</code>, <code>splitAxis</code> and <code>splitRatio</code>.
             </p>
@@ -975,7 +975,7 @@
               companions, a fresh login shell starts in that pane's last directory instead of the session closing (a
               parent created with <code>--command</code> comes back as a plain shell). A shell that exits within 2
               seconds of such a restart closes the group instead, so a broken shell cannot restart forever. The GUI twin
-              is <strong>New Companion</strong> in the session row's context menu and the Session menu, an
+              is <strong>New Companion</strong> in the session row's context menu and the File menu, an
               action-palette row, and the keyless <code>new_companion</code> keymap action. Read back via the session
               node's <code>parent</code> field.
             </p>
@@ -1663,7 +1663,9 @@
               absolute epoch seconds, finite and in the future. A session shown from another Mac or a server window
               is snoozed in this window only. Read back via the node's <code>snoozeEffectiveUntil</code>,
               <code>snoozedUntil</code>, <code>snoozeWake</code> and <code>snoozeShowing</code>.
-              <code class="nowrap">session select</code> wakes a session whose alerts are held. A <code>--follow</code>
+              <code class="nowrap">session select</code>, <code class="nowrap">dashboard</code> with ids, and
+              <code class="nowrap">session search</code> and <code class="nowrap">session type --select</code> when they
+              select the session wake a session whose alerts are held. A <code>--follow</code>
               elsewhere skips a session hidden by a snooze or under a snoozed parent, leaving the selection where it is,
               and still answers ok.
             </p>

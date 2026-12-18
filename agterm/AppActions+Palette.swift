@@ -60,7 +60,8 @@ extension AppActions {
             marksBlocked: activeStore?.marksBlocked == true,
             activeWorkspaceIsRoot: activeStore?.isCurrentWorkspaceRoot == true,
             hasRootWorkspace: activeStore?.rootWorkspace != nil,
-            hasSnoozed: hasSnoozedAcrossWindows
+            hasSnoozed: hasSnoozedAcrossWindows,
+            hasNavigableSessions: activeStore?.navigableSessions.isEmpty == false
         )
     }
 
