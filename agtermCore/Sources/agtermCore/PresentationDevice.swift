@@ -5,10 +5,12 @@ import Observation
 /// connected.
 public enum PresentationDevice: String, Sendable {
     case iphone
+    case android
 
     public var displayName: String {
         switch self {
         case .iphone: "iPhone"
+        case .android: "Android"
         }
     }
 }
