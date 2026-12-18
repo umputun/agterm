@@ -52,6 +52,8 @@ final class HostSessions {
     private(set) var foldedWindows: Set<UUID> = []
     /// alert is a tapped notification the host's list routes once its catalog is fresh.
     var alert: PushAlert?
+    /// waking is an open waiting for the host to end the snooze holding its session.
+    private(set) var waking = false
 
     private var blocked: Availability?
     private var server: CatalogFeed?
@@ -62,6 +64,7 @@ final class HostSessions {
     @ObservationIgnored private let store: HostStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let sleep: RemoteCatalogClient.Sleep
+    @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let alerts: DeliveredAlerts
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var waiters: [UUID?: [(session: UUID, answer: Once<CatalogLookup>)]] = [:]
@@ -70,16 +73,18 @@ final class HostSessions {
     @ObservationIgnored private var left: [ObjectIdentifier: Task<Void, Never>] = [:]
     @ObservationIgnored private var alerted: [UUID?: Set<UUID>] = [:]
     @ObservationIgnored private var arrivals: [UUID?: [(session: UUID, live: Once<Bool>)]] = [:]
+    @ObservationIgnored private var wake: Task<Void, Never>?
 
     init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
          sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) },
-         alerts: DeliveredAlerts = .live) {
+         alerts: DeliveredAlerts = .live, now: @escaping () -> Date = Date.init) {
         self.hostID = hostID
         self.link = link
         self.store = store
         defaults = folds
         self.sleep = sleep
         self.alerts = alerts
+        self.now = now
         kind = store.hosts.first { $0.id == hostID }?.kind
         foldedWindows = loadFolds(Self.windowsKey)
     }
@@ -122,7 +127,7 @@ final class HostSessions {
 
     var summary: Summary {
         let shown = catalogs
-        let worst = shown.filter(\.fresh).compactMap { $0.snapshot.flatMap(SessionList.worst) }
+        let worst = shown.filter(\.fresh).compactMap { $0.snapshot.flatMap { SessionList.worst($0, now: now()) } }
             .min { $0.state.attentionRank < $1.state.attentionRank }
         let listed = kind == .mac && mac?.listed == true
         return Summary(windows: listed ? windows.count : nil, worst: worst,
@@ -130,11 +135,21 @@ final class HostSessions {
     }
 
     /// waiting is the needs-you rows of every catalog in window order; a row from a catalog not current is stale.
-    var waiting: [SessionList.Row] {
+    var waiting: [SessionList.Row] { everyWindow(\.needsYou) }
+
+    /// snoozed is the snoozed rows of every catalog, soonest return first; a row from a catalog not current is stale.
+    var snoozed: [SessionList.Row] {
+        everyWindow(\.snoozed).enumerated().sorted { lhs, rhs in
+            (lhs.element.snooze?.returns ?? .distantFuture, lhs.offset) < (rhs.element.snooze?.returns ?? .distantFuture, rhs.offset)
+        }.map(\.element)
+    }
+
+    private func everyWindow(_ rows: (SessionList) -> [SessionList.Row]) -> [SessionList.Row] {
         let named = windows.count > 1
+        let instant = now()
         return catalogs.flatMap { catalog -> [SessionList.Row] in
             guard let snapshot = catalog.snapshot else { return [] }
-            return SessionList.build(snapshot, window: catalog.window).needsYou.map { row in
+            return rows(SessionList.build(snapshot, window: catalog.window, now: instant)).map { row in
                 var row = row
                 row.windowName = named ? catalog.name : nil
                 row.stale = !catalog.fresh
@@ -281,6 +296,8 @@ final class HostSessions {
         case created(UUID, window: UUID?)
         /// notYet is a session the host created that its catalog has not listed live in time.
         case notYet
+        /// createdSnoozed is a new session a snoozed parent hides, left unopened since opening it ends that snooze.
+        case createdSnoozed
         /// changed is a close the host refused while its catalog now lists other companions; confirm again.
         case changed(Closing)
         case refused(String)
@@ -295,7 +312,8 @@ final class HostSessions {
         case .refused(let error): return .refused(error)
         case .ok(let result):
             guard let id = result?.id.flatMap(UUID.init(uuidString:)) else { return .notYet }
-            return await arrival(id, window: window) ? .created(id, window: window) : .notYet
+            guard await arrival(id, window: window) else { return .notYet }
+            return holds(id, window: window) ? .createdSnoozed : .created(id, window: window)
         }
     }
 
@@ -369,6 +387,63 @@ final class HostSessions {
     /// rename gives `id` the custom name `name`; an empty one restores its automatic name.
     func rename(_ id: UUID, to name: String, window: UUID?) async -> Outcome {
         switch await run(SessionAction.renameArguments(id, window: window), operands: [name]) {
+        case .ok: .done
+        case .refused(let error): .refused(error)
+        case .unanswered: .unanswered
+        }
+    }
+
+    /// holds says a snooze holds `id` in `window`'s catalog, so opening it first ends that snooze, as a Mac click does.
+    func holds(_ id: UUID, window: UUID?) -> Bool {
+        guard let snapshot = catalogs.first(where: { $0.window == window })?.snapshot else { return false }
+        return SnoozeVisibility(snapshot, now: now()).holdsDelivery(id)
+    }
+
+    /// reach runs `then` once `id` may be opened: at once, or once the host ended the snooze holding it, as opening it
+    /// on the Mac does; a showing session opens with its snooze kept. A newer reach or `stopReaching` drops one still
+    /// waiting, and only an ended snooze runs `then`: a refusal or no answer stays in `notice`.
+    func reach(_ id: UUID, window: UUID?, then: @escaping @MainActor () -> Void) {
+        stopReaching()
+        guard holds(id, window: window) else { return then() }
+        waking = true
+        wake = Task {
+            let outcome = await unsnooze(id, window: window)
+            guard !Task.isCancelled else { return }
+            waking = false
+            wake = nil
+            switch outcome {
+            case .done: then()
+            case .refused(let error): notice = error
+            default:
+                let name = store.hosts.first { $0.id == hostID }?.name ?? "The host"
+                notice = "\(name) did not answer. The session may still be snoozed: check the list."
+            }
+        }
+    }
+
+    func stopReaching() {
+        wake?.cancel()
+        wake = nil
+        waking = false
+    }
+
+    /// snooze snoozes `id` for `preset`, timed by the host's clock, or changes the mode of the snooze `owner` holds.
+    /// The owner is read again first: a snooze that ended or moved since the menu showed is not changed.
+    func snooze(_ id: UUID, owner: UUID?, window: UUID?, preset: String?, wake: SnoozeWakeMode?) async -> Outcome {
+        if let owner {
+            let current = catalogs.first { $0.window == window }?.snapshot.flatMap { SnoozeVisibility($0, now: now()).owner(id) }
+            guard current == owner else { return .refused("The snooze changed. Check the list and try again.") }
+        }
+        return Self.outcome(await run(SessionAction.snoozeArguments(owner ?? id, window: window, preset: preset, wake: wake)))
+    }
+
+    /// unsnooze brings `id` back now, with the parent whose snooze hides it.
+    func unsnooze(_ id: UUID, window: UUID?) async -> Outcome {
+        Self.outcome(await run(SessionAction.unsnoozeArguments(id, window: window)))
+    }
+
+    private static func outcome(_ reply: SessionAction.Reply) -> Outcome {
+        switch reply {
         case .ok: .done
         case .refused(let error): .refused(error)
         case .unanswered: .unanswered
@@ -604,10 +679,10 @@ final class HostSessions {
     /// have arrived while the app was away, and on a change only when the waiting set moved.
     private func settle(_ window: UUID?, _ snapshot: CatalogSnapshot, whole: Bool) {
         guard let kind else { return }
-        let now = Set(SessionList.build(snapshot, window: window).needsYou.map(\.id))
-        defer { alerted[window] = now }
-        guard whole || alerted[window] != now else { return }
-        alerts.clear(hostID, window, kind, now)
+        let waiting = Set(SessionList.build(snapshot, window: window, now: now()).needsYou.map(\.id))
+        defer { alerted[window] = waiting }
+        guard whole || alerted[window] != waiting else { return }
+        alerts.clear(hostID, window, kind, waiting)
     }
 
     /// removed answers the lookups waiting on windows a Mac no longer lists.

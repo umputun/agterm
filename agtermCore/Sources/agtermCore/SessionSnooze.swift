@@ -61,6 +61,92 @@ public struct SessionSnooze: Equatable, Sendable {
     }
 }
 
+/// SnoozeVisibility is the snooze rule over one window's sessions at one instant, shared by the Mac's sidebar and the
+/// phone's list: which sessions are snoozed, which are hidden, and which have their alerts held.
+public struct SnoozeVisibility: Sendable {
+    /// Entry is a session's own snooze state and its parent.
+    public struct Entry: Sendable {
+        public let id: UUID
+        public let parent: UUID?
+        /// snooze is the session's own snooze, expired or not.
+        public let snooze: SessionSnooze?
+        public let showing: Bool
+        /// pinned keeps a snoozed session shown like a showing one: the Mac's selected session after its episode ends.
+        public let pinned: Bool
+
+        public init(id: UUID, parent: UUID?, snooze: SessionSnooze?, showing: Bool, pinned: Bool = false) {
+            self.id = id
+            self.parent = parent
+            self.snooze = snooze
+            self.showing = showing
+            self.pinned = pinned
+        }
+    }
+
+    /// hidden is every session the list leaves out. A parent shown as context for a companion visible on its own stays
+    /// in, and never brings its other companions with it.
+    public let hidden: Set<UUID>
+    private let entries: [UUID: Entry]
+    private let now: Date
+
+    public init(_ entries: [Entry], now: Date) {
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.entries = byID
+        self.now = now
+        var hidden = Set<UUID>()
+        var context = Set<UUID>()
+        for entry in entries {
+            let parent = entry.parent.flatMap { byID[$0] }
+            let inherited = parent.flatMap { Self.active($0, now: now) }
+            guard Self.active(entry, now: now) != nil || inherited != nil else { continue }
+            if entry.showing || entry.pinned {
+                if let parent, inherited != nil { context.insert(parent.id) }
+                continue
+            }
+            if Self.active(entry, now: now) == nil, parent?.showing == true { continue }
+            hidden.insert(entry.id)
+        }
+        self.hidden = hidden.subtracting(context)
+    }
+
+    /// init reads every session of `snapshot`, a catalog being one window's sessions.
+    public init(_ snapshot: CatalogSnapshot, now: Date) {
+        self.init(snapshot.workspaces.flatMap(\.sessions).map { session in
+            Entry(id: session.id, parent: session.fields.parent, snooze: session.fields.snooze?.snooze,
+                  showing: session.fields.snooze?.showing ?? false)
+        }, now: now)
+    }
+
+    public func isSnoozed(_ id: UUID) -> Bool { own(id) != nil || parentSnooze(of: id) != nil }
+
+    /// holdsDelivery says the session's alerts and attention are held: snoozed, and its own episode not showing.
+    public func holdsDelivery(_ id: UUID) -> Bool { isSnoozed(id) && entries[id]?.showing != true }
+
+    /// returns is when the session comes back: the later of its own and its parent's return time.
+    public func returns(_ id: UUID) -> Date? { [own(id)?.until, parentSnooze(of: id)?.until].compactMap(\.self).max() }
+
+    /// mode is the mode governing the session: its own snooze's, else its parent's.
+    public func mode(_ id: UUID) -> SnoozeWakeMode? { (own(id) ?? parentSnooze(of: id))?.mode }
+
+    /// owner is the session whose snooze Snooze for and Wake Mode change: its own, else the snoozed parent's.
+    public func owner(_ id: UUID) -> UUID? {
+        if own(id) != nil { return id }
+        return parentSnooze(of: id) != nil ? entries[id]?.parent : nil
+    }
+
+    /// wakesParent says an unsnooze of the session also ends its parent's snooze.
+    public func wakesParent(_ id: UUID) -> Bool { parentSnooze(of: id) != nil }
+
+    private func own(_ id: UUID) -> SessionSnooze? { entries[id].flatMap { Self.active($0, now: now) } }
+
+    private func parentSnooze(of id: UUID) -> SessionSnooze? { entries[id]?.parent.flatMap(own) }
+
+    private static func active(_ entry: Entry, now: Date) -> SessionSnooze? {
+        guard let snooze = entry.snooze, snooze.until > now else { return nil }
+        return snooze
+    }
+}
+
 /// SnoozeWire is a session's snooze as a host's catalog publishes it to the phone and as a remote window saves it:
 /// its own return time and mode, and whether its episode shows it. A clear travels as a value with no `until`, so the
 /// phone tells it from a host that sends none.

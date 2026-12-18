@@ -31,27 +31,16 @@ extension AppStore {
         snoozeHiddenIDs().contains(session.id)
     }
 
-    /// snoozeHiddenIDs is every session the sidebar leaves out, computed once for a filter pass. A parent shown as
-    /// context for a companion visible on its own stays in, and never brings its other companions with it.
+    /// snoozeHiddenIDs is every session the sidebar leaves out (`SnoozeVisibility.hidden`), computed once for a
+    /// filter pass.
     public func snoozeHiddenIDs() -> Set<UUID> {
         let all = workspaces.flatMap(\.sessions)
         guard all.contains(where: { $0.snooze != nil }) else { return [] }
-        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var hidden = Set<UUID>()
-        var context = Set<UUID>()
-        for session in all {
-            let own = activeSnooze(session)
-            let parent = session.parentID.flatMap { byID[$0] }
-            let inherited = parent.flatMap(activeSnooze)
-            guard own != nil || inherited != nil else { continue }
-            if session.snoozeShowing || (session.id == snoozeHeldSessionID && session.id == selectedSessionID) {
-                if let parent, inherited != nil { context.insert(parent.id) }
-                continue
-            }
-            if own == nil, parent?.snoozeShowing == true { continue }
-            hidden.insert(session.id)
+        let entries = all.map { session in
+            SnoozeVisibility.Entry(id: session.id, parent: session.parentID, snooze: session.snooze, showing: session.snoozeShowing,
+                                   pinned: session.id == snoozeHeldSessionID && session.id == selectedSessionID)
         }
-        return hidden.subtracting(context)
+        return SnoozeVisibility(entries, now: snoozeClock).hidden
     }
 
     /// allSessionsSnoozeHidden says the window holds sessions and the sidebar hides every one of them.

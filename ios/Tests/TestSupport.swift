@@ -438,11 +438,11 @@ enum CatalogFixture {
     static let versions = CatalogVersions(server: "1", protocolVersion: 1, catalog: CatalogCodec.version)
 
     static func session(_ name: String, id: UUID = UUID(), parent: UUID? = nil, status: AgentStatus? = nil,
-                        context: String? = nil, ended: Bool = false) -> CatalogSession {
+                        context: String? = nil, ended: Bool = false, snooze: SnoozeWire? = nil) -> CatalogSession {
         CatalogSession(fields: CatalogSessionFields(
             id: id, name: name, parent: parent, cwd: "/tmp", primary: UUID(), axis: nil, shown: false,
             lifecycle: ended ? .ended : .live, context: context,
-            status: status.map { CatalogStatus(state: $0, pane: .identity(UUID())) }), panes: [])
+            status: status.map { CatalogStatus(state: $0, pane: .identity(UUID())) }, snooze: snooze), panes: [])
     }
 
     static func workspace(_ name: String, id: UUID = UUID(), _ sessions: [CatalogSession]) -> CatalogWorkspace {

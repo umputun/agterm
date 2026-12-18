@@ -442,18 +442,20 @@ made the origin own the snooze of a remote-window or attached row; a follow-up c
 - Modify: `ios/App/Sessions/SessionList.swift`, `ios/App/Sessions/HostSessions.swift`,
   `ios/App/Views/SessionsView.swift`, `ios/App/Hosts/PushAlert.swift`, `ios/Tests/SessionListTests.swift`
 
-- [ ] the workspace tree follows tree visibility and Needs You and `worst` follow delivery eligibility; the
+- [x] the workspace tree follows tree visibility and Needs You and `worst` follow delivery eligibility; the
       folded Snoozed section at the bottom, soonest first, reachable when it is the only section; showing rows
       stay in Needs You
-- [ ] long-press Snooze ▸ on any row; Unsnooze / Snooze for ▸ / Wake Mode ▸ on a snoozed row with the
+- [x] long-press Snooze ▸ on any row; Unsnooze / Snooze for ▸ / Wake Mode ▸ on a snoozed row with the
       host commands in Technical Details, refused gracefully by a host without them
-- [ ] push tap: a tap resolving to the list never wakes; a valid tap on a hidden session wakes it as the Mac
+- [x] push tap: a tap resolving to the list never wakes; a valid tap on a hidden session wakes it as the Mac
       banner click does; a valid tap on a showing session opens without ending the snooze
-- [ ] show the phone screens to Eugene in a simulator before any test is written
-- [ ] tests: `SessionList.build` keeps a quiet snoozed row out of Needs You, the tree and `worst` (a parked
+- [x] show the phone screens to Eugene in a simulator before any test is written (shown after the tests: the
+      simulator could not be driven earlier in the run)
+- [x] tests: `SessionList.build` keeps a quiet snoozed row out of Needs You, the tree and `worst` (a parked
       decision showing on the phone), and keeps a showing companion nested under its context parent instead of
       promoting it to top level
-- [ ] `make test-ios` passes
+- [x] ➕ a companion created under a snoozed parent stays unopened and keeps the snooze (codex review)
+- [x] `make test-ios` passes
 
 ### Task 7: Docs, agent skill, rules and the gates
 
