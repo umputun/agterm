@@ -348,7 +348,7 @@ public struct ControlCursor: Codable, Sendable, Equatable {
 }
 
 /// ControlPageDocument is what `session.overlay.page` read from an HTML overlay in one step, so `page` always names
-/// the document read. `page` is the address `tree` reports for the page; exactly one of `html` and `text` is set.
+/// the document read. `page` is its URL, or a file page's path; exactly one of `html` and `text` is set.
 public struct ControlPageDocument: Codable, Sendable, Equatable {
     /// maxBytes bounds the UTF-8 body, the limit document and text pages read with.
     public static let maxBytes = 4 << 20

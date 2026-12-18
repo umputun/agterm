@@ -1341,7 +1341,8 @@ error keeps those names for compatibility.
   page and explicit full UUIDs in `target` and `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
   defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
-  `session.companion.page.attach`, and any request from a frame. Escape outside text you put in a page: it
+  `session.companion.page.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
+  page shown on another Mac), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
@@ -1613,16 +1614,17 @@ error keeps those names for compatibility.
   `session overlay copy` does, plus `failed to read surface buffer` on a real read failure. It has no
   `no selection`: a blank realized screen is `ok` with an empty string.
 - `session overlay page [--text] [--pane left|right] [--target] [--window W]` — returns `result.document` for the
-  `--html` or `--url` page in the slot: `page` (the address `tree` reports, a file page's path), `title` (omitted
-  when empty) and `html` (`outerHTML`), or with `--text` `text` (the body's `innerText`), all from one read of the
+  `--html` or `--url` page in the slot: `page` (the address of the document read, a file page's path as `tree`
+  shows it), `title` (omitted when empty) and `html` (`outerHTML`), or with `--text` (wire `args.visibleText`)
+  `text` (the body's `innerText`), all from one read of the
   main frame as it is now. Plain output prints only the body (to a terminal, control characters other than LF, TAB
   and CR print as U+FFFD; a pipe gets the bytes unchanged); `--json` carries all of it. Hidden pages and
   unselected sessions read the same. A page shown on another Mac or the phone is refused with
   `page content can only be read on the device showing it`; agterm-server and the page bridge refuse the command.
   Errors `no overlay`, `the overlay is not an html page`, `session.overlay.page reads only --html and --url pages`,
-  `page not loaded`, `page failed to load: ERROR`, `html overlay not realized`,
-  `page is N bytes, over the 4194304-byte limit; try --text` (never truncated) and `the page did not answer`
-  after 5 s.
+  `page not loaded`, `page failed to load: ERROR`,
+  `page is N bytes, over the 4194304-byte limit; try --text` (never truncated), `the page did not answer`
+  after 5 s and `the page could not be read` when the read itself fails.
 - `session hud [open] <message>|--file FILE [--markdown] [--font-size PT] [--detail T] [--spinner] [--spinner-style S] [--position P] [--background-color #rrggbb] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID] [--target] [--window W]`
   — post a PASSIVE message panel over the session and return its id. It occupies the same session-wide slot
   as `session overlay open`, but carries a message rather than a program: it takes no input, the session

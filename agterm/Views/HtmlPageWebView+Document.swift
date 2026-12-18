@@ -13,10 +13,17 @@ extension HtmlOverlayPage {
     // so none can inherit the user gesture native evaluation carries
     private static let readWorld = WKContentWorld.world(name: "agterm-read")
 
+    // through the prototypes' getters: a named element (<form name="body">) shadows document's own properties even
+    // in an isolated world
     private static let readScript = """
-        const body = text ? (document.body ? document.body.innerText : '') : document.documentElement.outerHTML;
+        const get = (proto, name, target) => Object.getOwnPropertyDescriptor(proto, name).get.call(target);
+        const root = get(Document.prototype, 'documentElement', document);
+        const page = get(Document.prototype, 'body', document);
+        const body = text ? (page ? get(HTMLElement.prototype, 'innerText', page) : '')
+            : (root ? get(Element.prototype, 'outerHTML', root) : '');
         const bytes = new TextEncoder().encode(body).length;
-        return {url: document.URL, title: document.title, bytes, body: bytes > max ? null : body};
+        return {url: get(Document.prototype, 'URL', document), title: get(Document.prototype, 'title', document), bytes,
+            body: bytes > max ? null : body};
         """
 
     /// readDocument reads the main frame's address, title and HTML, or its rendered text, in one evaluation, so the

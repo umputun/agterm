@@ -2592,10 +2592,11 @@
             <p>
               <strong>Returns</strong>
               <code>result.document</code> for the <code>--html</code> or <code>--url</code> page in the slot:
-              <code>page</code>, the address <code>tree</code> reports (a file page's path), <code>title</code>, omitted
-              when empty, and <code>html</code>, the document's <code>outerHTML</code>, or with <code>--text</code>
-              <code>text</code>, the body's rendered <code>innerText</code>. All three come from one read of the main
-              frame as it is now, scripts' changes included, so <code>page</code> names the document read. Plain output
+              <code>page</code>, the address of the document read (a file page's path, as <code>tree</code> shows it),
+              <code>title</code>, omitted when empty, and <code>html</code>, the document's <code>outerHTML</code>, or
+              with <code>--text</code> (wire <code>args.visibleText</code>) <code>text</code>, the body's rendered
+              <code>innerText</code>. All three come from one read of the main frame as it is now, scripts' changes
+              included, so <code>page</code> names the document read. Plain output
               prints only the body, with control characters other than newline, tab and carriage return shown as
               <code>�</code> when it goes to a terminal, so the page cannot send it escape sequences; a pipe or a file
               gets it unchanged. <code>--json</code> adds the address and title. Hidden pages and pages on unselected
@@ -2609,9 +2610,9 @@
               <code>session.overlay.page reads only --html and --url pages</code> for markdown, text, image, PDF and
               clicked documents, <code class="nowrap">page not loaded</code> while a load runs,
               <code class="nowrap">page failed to load: ERROR</code>,
-              <code class="nowrap">html overlay not realized</code> for a page never shown yet,
-              <code>page is N bytes, over the 4194304-byte limit; try --text</code> (never truncated), and
-              <code class="nowrap">the page did not answer</code> after 5 seconds.
+              <code>page is N bytes, over the 4194304-byte limit; try --text</code> (never truncated),
+              <code class="nowrap">the page did not answer</code> after 5 seconds, and
+              <code class="nowrap">the page could not be read</code> when the read itself fails.
             </p>
           </div>
         </section>
