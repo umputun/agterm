@@ -310,7 +310,7 @@ final class TerminalCanvas: UIView {
 enum TerminalFontSize {
     static let standard: CGFloat = 11
     static let range: ClosedRange<CGFloat> = 8...20
-    private static let key = "terminalFontSize"
+    static let key = "terminalFontSize"
 
     static func clamped(_ size: CGFloat) -> CGFloat { min(max(size.rounded(), range.lowerBound), range.upperBound) }
 
