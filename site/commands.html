@@ -3102,7 +3102,9 @@
             <p class="note">
               <code>--session S</code> binds the picker to a session, so it shows wherever that session is presented, a
               remote window included; the session row reports it as <code>pick</code> in <code>tree</code>. On
-              agterm-server a pane's own session is used when <code>--session</code> is omitted.
+              agterm-server a pane's own session is used when <code>--session</code> is omitted. A picker whose items
+              carry <code>search</code> text opens on another Mac only when that Mac's agterm can match it, and
+              otherwise stays here or waits.
               <code>--timeout SECONDS</code> cancels the picker unanswered after that long, at most 86400; otherwise
               <code>timeout must be more than 0 and at most 86400 seconds</code>.
             </p>

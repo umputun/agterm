@@ -658,7 +658,11 @@ struct WindowContentView: View {
                 onCustom: { query in
                     pick.resolve(ControlPickResult(result: .custom, query: query))
                 },
-                onDismiss: { pick.cancel() }
+                onDismiss: {
+                    // resolving a row can mount a queued pick in the slot before the palette dismisses
+                    guard pick.pending?.id == pending.id else { return }
+                    pick.cancel()
+                }
             )
             .id(pending.id)
         }

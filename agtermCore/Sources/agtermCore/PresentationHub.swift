@@ -540,7 +540,7 @@ public final class PresentationHub {
         subscribers[SubscriberID(generation: owner)]?.kinds.contains(kind) == true
     }
 
-    public func supports(pick: PendingPick, owner: Int) -> Bool {
+    func supports(pick: PendingPick, owner: Int) -> Bool {
         supports("pick.request", owner: owner) && (!pick.usesSearch || supports(Self.pickSearchKind, owner: owner))
     }
 

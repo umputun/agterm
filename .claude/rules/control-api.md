@@ -1555,7 +1555,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Picks share the window modal slot with GUI asks. Terminal asks use separate session slots.
   A background window is raised only when `follow` is set.
 - Caller-supplied rows match on their label and their hidden `search` text (`pickRank`). Subtitles are displayed
-  but never searched, so consequence text cannot filter a safe row out and leave a destructive one preselected. An empty query
+  but never searched, so consequence text cannot filter a safe row out and leave a destructive one preselected.
+  A session-bound pick using `search` goes only to a presenter listing `PresentationHub.pickSearchKind`
+  (`pick.search`), through `supports(pick:owner:)` at every hand-off; an older one would drop the field and offer a
+  different row for the same query. `ZmxLead.takesInstead(.pick)` checks only `pick.request`, so a headless server can
+  pick an older lead, and the pick then waits for a capable viewer. An empty query
   preserves caller item order; a prefilled `query` re-ranks and drops that order. The palette trims
   whitespace and newlines before deciding, so a blank `query` counts as empty — `fuzzyScore` consumes a
   newline the trim would otherwise keep, scoring every row 0 and losing the order to the A→Z tie-break.

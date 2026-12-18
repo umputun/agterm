@@ -2030,8 +2030,10 @@ list it parsed, empty or not.
 The query matches item labels; a subtitle is displayed but never searched, so consequence text on one
 row cannot filter out its safer neighbour. `search` is never displayed: each query word matches the label as usual
 or appears in `search` as a literal case-insensitive substring, and rows matched through it rank after label
-matches. The 1 MiB request cap covers search text too; a session-bound pick with search text goes only to a
-presenting Mac that matches it, and otherwise stays local or waits. An empty query lists the items in the order the caller supplied
+matches. The 1 MiB request cap covers search text too, and a pick shown on another Mac must also fit its 256 KiB
+presentation frame: over that, agterm-server refuses it (`pick is too large to send to a Mac`) and a Mac shows it
+in its own window. A session-bound pick with search text goes only to a presenting Mac that matches it, and
+otherwise stays local or waits. An empty query lists the items in the order the caller supplied
 them, so without `--select` the first item is the one Return runs on open.
 
 `--prompt` sets the query field's placeholder text. `--query` prefills it and filters on open, which ranks

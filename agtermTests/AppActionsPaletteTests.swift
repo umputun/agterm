@@ -32,6 +32,12 @@ final class AppActionsPaletteTests: XCTestCase {
         try await super.tearDown()
     }
 
+    // a subtitle match left a destructive row alone and preselected for Return
+    func testRefusalQueryLeavesNoRowInACallerSuppliedConfirm() {
+        let rows = [PaletteItem(title: "Confirm", subtitle: "cannot be undone", run: {}), PaletteItem(title: "Cancel", run: {})]
+        XCTAssertTrue(CommandPalette.ranked(rows, query: "no", keepsSourceOrder: false, callerSupplied: true).isEmpty)
+    }
+
     func testMoveRowsMoveTheSessionSelectedWhenTheyRun() throws {
         let store = try XCTUnwrap(library.activeStore)
         let owner = try XCTUnwrap(store.currentWorkspaceID)

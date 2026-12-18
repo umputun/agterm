@@ -1842,7 +1842,7 @@ Items with subtitles and status glyphs; the prompt is the field placeholder.
 </table>
 <ul>
 <li>Typing matches labels. A subtitle is shown but never searched, so warning text on one row cannot filter out its safer neighbor.</li>
-<li><code>search</code> is hidden text a row also matches, such as a session's recent output: each typed word matches the label or appears in <code>search</code> as written, and rows found only through it list after label matches. The whole request, search text included, must stay under 1 MiB.</li>
+<li><code>search</code> is hidden text a row also matches, such as a session's recent output: each typed word matches the label or appears in <code>search</code> as written, and rows found only through it list after label matches. The whole request, search text included, must stay under 1 MiB, and under 256 KiB for a picker shown on another Mac: over that, agterm-server refuses it and a Mac shows it in its own window. A picker with search text opens on another Mac only when that Mac's agterm can match it; otherwise it stays here or waits.</li>
 <li>With an empty query the items keep your order, so without <code>--select</code> Return on open runs your first item.</li>
 <li>A call with no items still reads stdin: redirect it (<code>&lt; /dev/null</code>) or it blocks.</li>
 <li>While the picker waits, <code>tree</code> reports its id as the top-level <code>pickPending</code>.</li>
