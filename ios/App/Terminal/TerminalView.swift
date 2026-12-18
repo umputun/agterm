@@ -178,11 +178,11 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
             dragged = 0
             dragRoute = route
         }
-        // a slice moved on one route would be sent as a whole row on another
+        // distance and speed gathered on one route would reach another: a slice as a whole row, a flick as arrow keys
         if route != dragRoute {
             dragRoute = route
-            dragged = pan.translation(in: self).y
-            // the flick was measured on the old route, so the new one would get speed it was never given
+            pan.setTranslation(.zero, in: self)
+            dragged = 0
             if pan.state == .ended { return show(0) }
         }
         let cell = canvas.point(at: pan.location(in: canvas))
