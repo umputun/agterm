@@ -42,7 +42,7 @@ struct PageView: View {
             }
         }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: page.sessionID, window: commandWindow,
-                                 host: page.host.name))
+                                 pane: nil, host: page.host.name))
         .onChange(of: SystemAppearance.shared.dark) { page.applyTheme() }
         .onChange(of: page.phase) { _, phase in
             if phase != .live { commands = false }

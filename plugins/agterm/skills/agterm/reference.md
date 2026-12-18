@@ -1306,7 +1306,7 @@ error keeps those names for compatibility.
   result or rejects with the error. What the page leaves out comes from where it sits NOW. A request with no
   target, targets or window gets defaults: a session command (every `session.*` name except `new`,
   `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
-  `font.*`, `keymap.run` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
+  `font.*`, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
   `session.overlay.*` command other than `open`, `result`, `copy` and `text` without `--pane` also gets the
   page's pane when the page sits on one;
   `window.close|select|rename|delete|resize|move|zoom|fullscreen|minimize` get the page's window as target;
@@ -2336,10 +2336,10 @@ instead of the terminal: one page zoom shared by every HTML overlay, kept across
 `agtermctl keymap reload` — re-read and apply `keymap.conf`; returns `result.count` = the number of
 parse diagnostics (0 = clean). App-global (no `--window`).
 
-`agtermctl keymap run NAME [--target T] [--window W]` — start a custom command from `keymap.conf` by its
-exact name, as `keymap list` prints it. It runs as it does from the command palette, with the target
-session's focused pane, primary or split and never its scratch or an overlay, supplying the working
-directory, the selection and the `AGT_*` context; the default target is the active session, and from an
+`agtermctl keymap run NAME [--target T] [--window W] [--pane-id ID]` — start a custom command from `keymap.conf`
+by its exact name, as `keymap list` prints it. It runs as it does from the command palette, with the target
+session's focused pane, primary or split and never its scratch or an overlay, or the left or right pane whose
+`AGTERM_PANE_ID` is `--pane-id`, supplying the working directory, the selection and the `AGT_*` context; the default target is the active session, and from an
 HTML page the page's own session. `result.id` is that session. Ok means the process started: the
 command is detached, so its exit status and output are not reported, though a command with `--error-hud`
 still shows its panel. An unknown name answers `no custom command named NAME`.

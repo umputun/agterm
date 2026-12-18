@@ -180,7 +180,7 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("browser.links"))
     }
 
-    func runCustomCommand(name _: String, target _: String?, window _: String?) -> ControlResponse {
+    func runCustomCommand(name _: String, target _: String?, window _: String?, paneID _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run"))
     }
 

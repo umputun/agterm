@@ -31,8 +31,8 @@ enum SessionAction: Equatable {
         ["session", "rename", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
     }
 
-    static func runArguments(_ id: UUID, window: UUID) -> [String] {
-        ["keymap", "run", "--target", id.uuidString, "--window", window.uuidString]
+    static func runArguments(_ id: UUID, window: UUID, pane: UUID?) -> [String] {
+        ["keymap", "run", "--target", id.uuidString, "--window", window.uuidString] + (pane.map { ["--pane-id", $0.uuidString] } ?? [])
     }
 
     private static func placement(_ window: UUID?) -> [String] {
@@ -46,7 +46,11 @@ enum SessionAction: Equatable {
         case unanswered
     }
 
-    static func reply(stdout: String) -> Reply {
+    /// reply reads the host's answer; `host` names it when its `agtermctl` refused the command line as too new for it.
+    static func reply(status: Int32, stdout: String, host: String) -> Reply {
+        if RemoteCommandResult(status: status, stdout: stdout, stderr: "").refusedArguments {
+            return .refused("agterm on \(host) is too old for this. Update it there.")
+        }
         let line = stdout.split(separator: "\n").last
         guard let response = line.flatMap({ try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }) else {
             return .unanswered

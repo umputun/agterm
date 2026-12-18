@@ -131,7 +131,7 @@ extension ControlServer {
         return ControlResponse(ok: true, result: ControlResult(keymap: payload))
     }
 
-    func runCustomCommand(name: String, target: String?, window: String?) -> ControlResponse {
+    func runCustomCommand(name: String, target: String?, window: String?, paneID: String?) -> ControlResponse {
         // the keymap parser keeps one command per name, so a name addresses at most one
         guard let command = settingsModel.keymap.commands.first(where: { $0.name == name }) else {
             return ControlResponse(ok: false, error: "no custom command named \(name)")
@@ -143,7 +143,13 @@ extension ControlServer {
             guard let session = store.session(withID: id) else {
                 return ControlResponse(ok: false, error: "no such session")
             }
-            if let failure = runner.run(command, session: session, in: store) {
+            var pane: OverlayPane?
+            switch session.panePlacement(nil, paneID: paneID, requireVisible: false,
+                                         invalidPaneError: "a custom command runs in the left or right pane") {
+            case let .resolved(_, resolved): pane = resolved
+            case .rejected(let response): return response
+            }
+            if let failure = runner.run(command, session: session, in: store, pane: pane) {
                 return ControlResponse(ok: false, error: "\(name) did not start: \(failure)")
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))

@@ -533,11 +533,11 @@ private struct WorkspaceHeader: View {
     }
 }
 
-enum RowAction {
+private enum RowAction {
     case rename, duplicate, companion, close
 }
 
-struct RowActions {
+private struct RowActions {
     let host: String
     let offered: (SessionList.Row) -> [RowAction]
     let act: (RowAction, SessionList.Row) -> Void

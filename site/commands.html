@@ -1082,8 +1082,8 @@
             </p>
             <p class="note">
               Wire requests require <code>target</code> and <code>args.expectCompanions</code> (an array of UUID
-              strings, empty for none). The local window's full UUID is required in <code>args.window</code>. The reply
-              carries <code>result.id</code>, <code>result.closed</code>, and when applicable
+              strings, empty for none). <code>args.window</code> takes the window's full UUID: a local window on a Mac,
+              the catalog id on agterm-server. The reply carries <code>result.id</code>, <code>result.closed</code>, and when applicable
               <code>result.affected</code> and <code>result.recentID</code>, as for an immediate single-target close.
               Older apps and servers and remote pages reject the command. A catalog snapshot from a host serving it carries
               <code>versions.checkedClose: true</code>.
@@ -3628,13 +3628,15 @@
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl keymap run &lt;name&gt; [--target T] [--window W]</div>
-            <div class="wire">keymap.run</div>
+            <div class="sig">agtermctl keymap run &lt;name&gt; [--target T] [--window W] [--pane-id ID]</div>
+            <div class="wire">keymap.run, keymap.run.pane</div>
             <p>
               Start one of your custom commands by its exact name, as <code>keymap list</code> prints it. It runs as it
               does from the command palette, with the target session's focused pane, primary or split and never its
               scratch or an overlay, supplying the working directory, the selection and the context tokens; the default
-              target is the active session.
+              target is the active session. <code>--pane-id</code> runs it in the left or right pane with that
+              <code>AGTERM_PANE_ID</code> instead, sent as <code>keymap.run.pane</code> with <code>args.paneID</code> so an
+              app without it refuses the request; an unknown id is an error.
             </p>
             <p class="note">
               The reply means the command started and carries the session in <code>result.id</code>. The command is

@@ -378,12 +378,12 @@ final class CustomCommandRunner {
     }
 
     /// run starts `command` for `session`, the palette's context taken from that session instead of the
-    /// active one. Returns why the process did not start, nil once it has.
+    /// active one, in `pane` or else the focused one. Returns why the process did not start, nil once it has.
     @discardableResult
-    func run(_ command: CustomCommand, session: Session, in store: AppStore) -> String? {
+    func run(_ command: CustomCommand, session: Session, in store: AppStore, pane: OverlayPane? = nil) -> String? {
         // the focus flag picks primary or split, gated on the split surface existing: right after
         // `session split on` the flag is already true while `splitSurface` is still nil.
-        let onSplit = session.splitFocused && session.splitSurface != nil
+        let onSplit = pane.map { $0 == .right } ?? (session.splitFocused && session.splitSurface != nil)
         let selectionSurface = (onSplit ? session.splitSurface : session.surface) as? GhosttySurfaceView
         return spawn(command, for: session, in: store, selectionSurface: selectionSurface, pane: onSplit ? .right : .left)
     }

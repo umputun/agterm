@@ -410,7 +410,7 @@ final class CustomCommandRunnerTests: XCTestCase {
                                                             select: false))
         XCTAssertNotEqual(fix.store.selectedSessionID, background.id)
 
-        let response = controlServer(fix).runCustomCommand(name: "Mark", target: background.id.uuidString, window: nil)
+        let response = controlServer(fix).runCustomCommand(name: "Mark", target: background.id.uuidString, window: nil, paneID: nil)
 
         XCTAssertEqual(response, ControlResponse(ok: true, result: ControlResult(id: background.id.uuidString)))
         var written: String?

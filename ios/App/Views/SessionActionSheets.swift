@@ -80,7 +80,7 @@ struct NewSessionSheet: View {
     }
 }
 
-struct CustomCommandsSheet: View {
+private struct CustomCommandsSheet: View {
     let host: String
     let load: () async -> Result<[String], HostSessions.CommandListFailure>
     let run: (String) -> Void
@@ -131,6 +131,7 @@ struct CustomCommands: ViewModifier {
     let sessions: HostSessions
     let id: UUID
     let window: UUID?
+    let pane: UUID?
     let host: String
     @State private var outcome: String?
 
@@ -149,7 +150,7 @@ struct CustomCommands: ViewModifier {
     private func run(_ command: String) {
         guard let window else { return }
         Task {
-            outcome = switch await sessions.runCommand(command, on: id, window: window) {
+            outcome = switch await sessions.runCommand(command, on: id, window: window, pane: pane) {
             case .refused(let error): error
             case .unanswered: "\(host) did not answer. \(command) may or may not have started."
             default: nil

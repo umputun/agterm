@@ -56,7 +56,7 @@ public struct ControlDispatcher {
                 .workspaceMove, .workspaceFocus, .workspaceFilter, .workspaceCollapse, .workspaceExpand,
                 .workspaceFlag:
             return dispatchWorkspaceCommand(request)
-        case .quick, .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun,
+        case .quick, .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .keymapRunPane,
                 .configReload, .notify, .themeSet, .themeList, .sidebar, .sidebarMode, .sidebarFlaggedLayout,
                 .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear,
                 .restoreCapture, .version:
@@ -567,12 +567,19 @@ public struct ControlDispatcher {
             return actions.reloadKeymap()
         case .keymapList:
             return actions.listKeymap()
-        case .keymapRun:
+        case .keymapRun, .keymapRunPane:
             // matched exactly: trimming here would make a name that differs only by spaces unreachable
             guard let name = request.args?.name, !name.isEmpty else {
-                return ControlResponse(ok: false, error: "keymap.run requires a command name")
+                return ControlResponse(ok: false, error: "\(request.cmd.rawValue) requires a command name")
             }
-            return actions.runCustomCommand(name: name, target: request.target, window: request.args?.window)
+            var paneID: String?
+            if request.cmd == .keymapRunPane {
+                guard let token = request.args?.paneID, !token.isEmpty else {
+                    return ControlResponse(ok: false, error: "keymap.run.pane requires a pane id")
+                }
+                paneID = token
+            }
+            return actions.runCustomCommand(name: name, target: request.target, window: request.args?.window, paneID: paneID)
         case .version:
             return actions.appIdentity()
         case .configReload:

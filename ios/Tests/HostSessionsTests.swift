@@ -134,6 +134,39 @@ struct HostSessionsTests {
         link.suspend()
     }
 
+    @Test(.timeLimit(.minutes(1))) func aCloseSendsExactlyTheCompanionsTheUserConfirmedEvenWhenThereAreNone() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { command in
+            if command.contains("version") { return .exit(stdout: Self.macVersion, status: 0) }
+            if command.contains("--expect-companions") { return .exit(stdout: #"{"ok":true}"#, status: 0) }
+            return .stream
+        }
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        let window = Self.windows(1)[0]
+        let alone = Make.session("alone")
+        let parent = Make.session("parent")
+        let companion = Make.session("companion", parent: parent.id)
+        let versions = CatalogVersions(server: "1", protocolVersion: 1, catalog: CatalogCodec.version, checkedClose: true)
+        let snapshot = CatalogSnapshot(epoch: "e1", rev: 1, catalogID: UUID(), versions: versions,
+                                       workspaces: [Make.workspace("w", [alone, parent, companion])])
+        link.start()
+        await list(server, [window])
+        #expect(await eventually { asks(server, window) == 1 })
+        server.emit(Make.text([.window(window.id, Make.hello()), .window(window.id, .snapshot(snapshot))]))
+        #expect(await eventually { sessions.catalogs.allSatisfy(\.fresh) })
+
+        let lone = try #require(sessions.closing(alone.id, window: window.id))
+        #expect(await sessions.close(lone) == .done)
+        let group = try #require(sessions.closing(parent.id, window: window.id))
+        #expect(await sessions.close(group) == .done)
+
+        let closes = server.seen.commands.filter { $0.contains("--expect-companions") }
+        #expect(closes.count == 2)
+        #expect(closes.first?.contains(#"--expect-companions'\'' '\'''\'' '\''--json"#) == true)
+        #expect(closes.last?.contains("--expect-companions=\(companion.id.uuidString)") == true)
+        link.suspend()
+    }
+
     private static func agreement() -> String {
         [
             PresentationFrame(gen: 7, rev: 0, body: .hello(PresentationHello(version: 1,

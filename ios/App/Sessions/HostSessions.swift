@@ -358,8 +358,8 @@ final class HostSessions {
     }
 
     /// runCommand runs the Mac's custom command `name` against `id`; the host reports only that it started.
-    func runCommand(_ name: String, on id: UUID, window: UUID) async -> Outcome {
-        switch await run(SessionAction.runArguments(id, window: window), operands: [name]) {
+    func runCommand(_ name: String, on id: UUID, window: UUID, pane: UUID?) async -> Outcome {
+        switch await run(SessionAction.runArguments(id, window: window, pane: pane), operands: [name]) {
         case .ok: .done
         case .refused(let error): .refused(error)
         case .unanswered: .unanswered
@@ -380,7 +380,8 @@ final class HostSessions {
         guard let argv = try? RemoteSession.controlCommand(host: host.address, arguments: arguments, operands: operands) else {
             return .refused("The request could not be sent.")
         }
-        return SessionAction.reply(stdout: await link.run(argv).stdout)
+        let result = await link.run(argv)
+        return SessionAction.reply(status: result.status, stdout: result.stdout, host: host.name)
     }
 
     /// arrival waits until `id` is live in `window`'s catalog, through every change of it, or `arrivalWait` passes.

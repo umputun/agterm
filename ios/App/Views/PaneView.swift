@@ -105,7 +105,7 @@ struct PaneView: View {
         }
         .onChange(of: pane.inputOpen) { _, open in if !open { commands = false } }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
-                                 host: pane.host.name))
+                                 pane: commandPane, host: pane.host.name))
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
             sessions.notice = reason
@@ -115,6 +115,10 @@ struct PaneView: View {
     }
 
     private var commandWindow: UUID? { sessions.kind == .mac ? pane.window : nil }
+
+    /// commandPane names the shown pane only in a split session: a Mac predating `keymap run --pane-id` refuses the
+    /// option, and with one pane its focused pane is the shown one.
+    private var commandPane: UUID? { pane.panes.count > 1 ? pane.pane.identity : nil }
 
     private var covered: Bool { pane.ask != nil || card != nil || pane.pages.covering != nil }
 

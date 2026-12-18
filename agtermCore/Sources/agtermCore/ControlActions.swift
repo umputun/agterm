@@ -136,9 +136,9 @@ public protocol ControlActions {
     func font(_ target: String?, window: String?, pane: StatusPane?, action: String) -> ControlResponse
     func reloadKeymap() -> ControlResponse
     func listKeymap() -> ControlResponse
-    /// runCustomCommand starts the one custom command named `name` against the addressed session. Ok
-    /// means the process started, not that it finished or succeeded.
-    func runCustomCommand(name: String, target: String?, window: String?) -> ControlResponse
+    /// runCustomCommand starts the one custom command named `name` against the addressed session, in the pane
+    /// `paneID` names or else its focused one. Ok means the process started, not that it finished or succeeded.
+    func runCustomCommand(name: String, target: String?, window: String?, paneID: String?) -> ControlResponse
     /// `hooks.reload` / `hooks.list`, app-global like the keymap pair.
     func reloadHooks() -> ControlResponse
     func listHooks() -> ControlResponse
