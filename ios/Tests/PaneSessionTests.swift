@@ -504,6 +504,62 @@ struct PaneSessionTests {
         #expect(harness.attach.claims)
     }
 
+    @Test func anOpenLeftForTheBackgroundIsNotFailedByItsOldDeadline() async {
+        let harness = Harness()
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await harness.pane.leaveForBackground()
+
+        harness.clock.fire(PaneSession.openDeadline)
+        await settle()
+        #expect(harness.pane.phase == .opening)
+        await harness.pane.resume()
+        harness.connect()
+        harness.attach.role("leader", 1)
+        await settle()
+        #expect(harness.pane.phase == .live)
+    }
+
+    @Test func aFirstOpenDroppedBeforeAnswerStillTimesOutAfterABackgroundTrip() async {
+        let harness = Harness()
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        harness.attach.end(.lost("reset"))
+        await settle()
+        #expect(harness.pane.phase == .reconnecting)
+        await harness.pane.leaveForBackground()
+        await harness.pane.resume()
+        await settle()
+
+        harness.clock.fire(PaneSession.openDeadline)
+        await settle()
+        guard case .failed = harness.pane.phase else { Issue.record("not failed: \(harness.pane.phase)"); return }
+    }
+
+    @Test func aReattachTakesTheZmxPathTheFreshCatalogLists() async {
+        let harness = Harness(hostGrids: [PtyGrid(cols: 160, rows: 50), nil, PtyGrid(cols: 160, rows: 50)])
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+        var moved = harness.session
+        moved.panes = [CatalogPane(identity: moved.panes[0].identity, daemon: moved.panes[0].daemon,
+                                   endpoint: ControlZmxEndpoint(executable: "/opt/moved/zmx", socketDirectory: "/tmp/zmx"))]
+        harness.lookup = .found(moved)
+
+        harness.attach.end(.lost("reset"))
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 2))
+        await settle()
+        #expect(harness.attaches.count == 2)
+        #expect(harness.attach.argv.contains { $0.contains("/opt/moved/zmx") })
+    }
+
     @Test func nothingAttachesDuringALeave() async {
         let harness = Harness()
         await harness.live()

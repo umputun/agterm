@@ -354,6 +354,7 @@ final class PaneSession {
         await leaving?.value
         guard backgrounded, mine == intent, client == nil, !closing, phase != .gone, phase != .needsUpdate else { return }
         if phase == .live { phase = .reconnecting }
+        if phase == .opening || phase == .reconnecting && !answered { armDeadline() }
         claiming = resumeClaim
         reclaim = resumeReclaim
         start()
@@ -394,6 +395,7 @@ final class PaneSession {
     }
 
     private func runLeave() async {
+        deadline += 1
         resumeClaim = claiming
         resumeReclaim = tracker?.state.reclaimAfterDrop ?? reclaim
         closeInput()
@@ -827,6 +829,8 @@ final class PaneSession {
                 phase = .gone
                 return
             }
+            // a restarted server can keep the daemon under a new zmx path
+            pane = same
             self.reclaim = reclaim
             guard sizeRead else {
                 phase = claiming ? .opening : .reconnecting
