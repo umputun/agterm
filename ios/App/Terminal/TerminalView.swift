@@ -140,7 +140,9 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         braked = glide != nil
+        let shown = canvas.transform.ty
         stopGlide()
+        if braked, slides { settle(shown) }
         super.touchesBegan(touches, with: event)
     }
 
@@ -166,7 +168,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         canvas.visibleHeight = overlap > 0 ? bounds.height - overlap : nil
     }
 
-    @objc private func scrolled(_ pan: UIPanGestureRecognizer) {
+    @objc func scrolled(_ pan: UIPanGestureRecognizer) {
         guard canvas.selection == nil, canvas.terminal != nil else { return }
         let dropped = pan.state == .cancelled || pan.state == .failed
         if dropped || !slides { show(0) }
@@ -180,6 +182,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         if route != dragRoute {
             dragRoute = route
             dragged = pan.translation(in: self).y
+            // the flick was measured on the old route, so the new one would get speed it was never given
+            if pan.state == .ended { return show(0) }
         }
         let cell = canvas.point(at: pan.location(in: canvas))
         let rows = Int((pan.translation(in: self).y - dragged) / canvas.cell.height)
