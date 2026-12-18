@@ -44,6 +44,49 @@ extension Session.Overlay {
         }
     }
 
+    struct Page: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print the document an --html or --url overlay shows: its HTML, or with --text its rendered text.",
+            discussion: """
+                Reads the page this Mac renders, main frame only, once it has loaded; --json adds its address and \
+                title, read in the same step. A page another Mac or the phone shows for the session is refused, and \
+                so is one over 4 MiB.
+                """)
+        @Flag(name: .long, help: "Print the page's rendered text (innerText) instead of its HTML.") var text = false
+        @Option(name: .long, help: "Read that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.")
+        var pane: String?
+        @OptionGroup var target: TargetOptions
+        @OptionGroup var options: ClientOptions
+
+        func validate() throws { try Session.Overlay.validatePane(pane) }
+
+        func makeRequest() throws -> ControlRequest {
+            var args = ControlArgs(pane: pane)
+            if text { args.visibleText = true }
+            return ControlRequest(cmd: .sessionOverlayPage, target: target.target, args: options.withWindow(args))
+        }
+
+        func run() throws {
+            guard !options.json, isatty(STDOUT_FILENO) == 1 else { return try defaultRun() }
+            let reply = try SocketClient(path: options.socketPath()).send(makeRequest())
+            guard let document = reply.response.result?.document else {
+                SocketClient.printResponse(reply, json: false)
+                if !reply.response.ok { throw ExitCode.failure }
+                return
+            }
+            print(Self.terminalSafe(document.html ?? document.text ?? ""))
+        }
+
+        // the body is the page's, and an escape sequence in it would reach the terminal, such as an OSC 52
+        // clipboard write; a pipe or a file gets the bytes unchanged
+        static func terminalSafe(_ body: String) -> String {
+            let kept: Set<Unicode.Scalar> = ["\n", "\t", "\r"]
+            return String(String.UnicodeScalarView(body.unicodeScalars.map {
+                $0.properties.generalCategory == .control && !kept.contains($0) ? "\u{FFFD}" : $0
+            }))
+        }
+    }
+
     struct Navigate: RequestCommand {
         static let configuration = CommandConfiguration(
             abstract: "Step an HTML overlay's history, open it in the browser, or reveal its current file in Finder.")

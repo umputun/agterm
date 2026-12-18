@@ -131,6 +131,17 @@ public enum OverlayHtmlError {
     /// noResult and noRead: a page runs no program, so there is no exit status and no terminal text.
     public static let noResult = "no overlay result: the slot holds an html page"
     public static let noRead = "no overlay to read: the slot holds an html page"
+    /// pageElsewhere: a page is read only where it renders; relaying it would hand its signed-in content to another host.
+    public static let pageElsewhere = "page content can only be read on the device showing it"
+    public static let pageKind = "session.overlay.page reads only --html and --url pages"
+    public static let pageNotLoaded = "page not loaded"
+    public static func pageFailed(_ error: String?) -> String { "page failed to load" + (error.map { ": \($0)" } ?? "") }
+    public static let pageNoAnswer = "the page did not answer"
+    public static let pageUnreadable = "the page could not be read"
+    /// pageTooLarge: refused rather than cut, since a truncated document reads as a whole one.
+    public static func pageTooLarge(_ bytes: Int, text: Bool) -> String {
+        "page is \(bytes) bytes, over the \(ControlPageDocument.maxBytes)-byte limit" + (text ? "" : "; try --text")
+    }
     public static let submitValue = "session.overlay.submit requires a value"
     public static let invalidPageID = "invalid page id"
     /// unknownPage: no page with that id was opened, or its outcome aged out of the retained results.

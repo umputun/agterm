@@ -2583,6 +2583,38 @@
               empty string.
             </p>
           </div>
+
+          <div class="cmd">
+            <div class="sig">
+              agtermctl session overlay page [--text] [--pane left|right] [--target T] [--window W] [--json]
+            </div>
+            <div class="wire">session.overlay.page</div>
+            <p>
+              <strong>Returns</strong>
+              <code>result.document</code> for the <code>--html</code> or <code>--url</code> page in the slot:
+              <code>page</code>, the address of the document read (a file page's path, as <code>tree</code> shows it),
+              <code>title</code>, omitted when empty, and <code>html</code>, the document's <code>outerHTML</code>, or
+              with <code>--text</code> (wire <code>args.visibleText</code>) <code>text</code>, the body's rendered
+              <code>innerText</code>. All three come from one read of the main frame as it is now, scripts' changes
+              included, so <code>page</code> names the document read. Plain output
+              prints only the body, with control characters other than newline, tab and carriage return shown as
+              <code>�</code> when it goes to a terminal, so the page cannot send it escape sequences; a pipe or a file
+              gets it unchanged. <code>--json</code> adds the address and title. Hidden pages and pages on unselected
+              sessions are read the same way.
+            </p>
+            <p class="note">
+              A page is read only on the Mac that renders it, with that Mac's logins: one shown on another Mac or on the
+              phone is refused with <code>page content can only be read on the device showing it</code> (run the command
+              on that Mac), and agterm-server and a page's bridge refuse the command. Errors
+              <code class="nowrap">no overlay</code>, <code class="nowrap">the overlay is not an html page</code>,
+              <code>session.overlay.page reads only --html and --url pages</code> for markdown, text, image, PDF and
+              clicked documents, <code class="nowrap">page not loaded</code> while a load runs,
+              <code class="nowrap">page failed to load: ERROR</code>,
+              <code>page is N bytes, over the 4194304-byte limit; try --text</code> (never truncated),
+              <code class="nowrap">the page did not answer</code> after 5 seconds, and
+              <code class="nowrap">the page could not be read</code> when the read itself fails.
+            </p>
+          </div>
         </section>
 
         <!-- HUD -->
@@ -4531,8 +4563,9 @@
               >session reveal</code
             >), its relaunch (<code>restore</code>, <code>session restore</code>, <code>zmx reset</code>),
             <code>zmx attach</code> and <code>session new --remote</code>, which make a Mac viewer, and
-            <code>hooks list|reload</code>, since the server runs no event hooks yet. One that drives a window on the
-            Mac adds <code>: it drives a window on the Mac showing it</code>. It has one window, the catalog:
+            <code>hooks list|reload</code>, since the server runs no event hooks yet, and
+            <code>session overlay page</code>, since a page renders on the Mac showing it. One that drives a window on
+            the Mac adds <code>: it drives a window on the Mac showing it</code>. It has one window, the catalog:
             <code>--window</code> takes that id or <code>active</code>. <code>ask open --style gui</code> needs
             <code>--target</code>, while a terminal ask uses the active session; a pick needs a session, from
             <code>--session</code> or the calling pane's own. An overlay or page opened with no Mac presenting the

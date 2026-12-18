@@ -305,6 +305,9 @@ struct SocketClient {
         if let text = response.result?.text {
             return text
         }
+        if let document = response.result?.document {
+            return document.html ?? document.text ?? ""
+        }
         if let exitCode = response.result?.exitCode {
             return "exit \(exitCode)"
         }

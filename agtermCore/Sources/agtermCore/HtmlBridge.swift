@@ -58,9 +58,10 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
 /// else. Missing targets and windows use the page's context where the command permits defaults.
 /// Explicit addresses resolve as they would over the socket.
 public enum HtmlBridge {
-    // each needs more than one request and reply: a stream handed over, or work done after the reply
+    // streams and post-reply work need more than one request and reply; the page read would let a file page shown
+    // on another Mac read a page rendered here with this Mac's logins
     private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
-                                                .sessionCompanionPageAttach]
+                                                .sessionCompanionPageAttach, .sessionOverlayPage]
     // commands that cannot default to the page's session
     private static let notSessionTargeted: Set<Command> = [.sessionNew, .sessionRemoteNew, .sessionGo, .sessionUndo, .sessionCloseChecked, .sessionOverlayJobRun,
                                                                   .sessionOverlayPageServe]

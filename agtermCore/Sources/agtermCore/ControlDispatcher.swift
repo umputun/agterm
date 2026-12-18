@@ -40,7 +40,7 @@ public struct ControlDispatcher {
                 .sessionResize, .surfaceZoom, .surfaceCursor, .sessionType,
                 .sessionCopy, .sessionPaste, .sessionPasteText, .sessionSelectAll, .sessionSearch, .sessionOverlayOpen,
                 .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayReload, .sessionOverlayNavigate,
-                .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText,
+                .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText, .sessionOverlayPage,
                 .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayFollow,
                 .sessionOverlaySearch, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand,
                 .sessionBackground,
@@ -538,6 +538,8 @@ public struct ControlDispatcher {
             return await dispatchSessionOverlayChanges(request)
         case .sessionOverlayFiles:
             return await dispatchSessionOverlayFiles(request)
+        case .sessionOverlayPage:
+            return await dispatchSessionOverlayPage(request)
         case .sessionOverlayFollow:
             return await dispatchSessionOverlayFollow(request)
         case .sessionOverlayWrap:

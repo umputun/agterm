@@ -347,6 +347,25 @@ public struct ControlCursor: Codable, Sendable, Equatable {
     }
 }
 
+/// ControlPageDocument is what `session.overlay.page` read from an HTML overlay in one step, so `page` always names
+/// the document read. `page` is its URL, or a file page's path; exactly one of `html` and `text` is set.
+public struct ControlPageDocument: Codable, Sendable, Equatable {
+    /// maxBytes bounds the UTF-8 body, the limit document and text pages read with.
+    public static let maxBytes = 4 << 20
+
+    public let page: String
+    public let title: String?
+    public let html: String?
+    public let text: String?
+
+    public init(page: String, title: String?, html: String?, text: String?) {
+        self.page = page
+        self.title = title
+        self.html = html
+        self.text = text
+    }
+}
+
 /// ControlRemoteList is `remote.list`'s answer: the `remotes.conf` entries in file order.
 public struct ControlRemoteList: Codable, Sendable, Equatable {
     public let entries: [ControlRemoteEntry]

@@ -87,6 +87,11 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.overlay.\(mode.rawValue)"))
     }
 
+    func readSessionOverlayPage(_: String?, window _: String?, pane _: OverlayPane?,
+                                visibleText _: Bool) async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.overlay.page"))
+    }
+
     func setSessionOverlayFollow(_: String?, window _: String?, pane _: OverlayPane?,
                                  mode _: ControlToggleMode) async -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.overlay.follow"))

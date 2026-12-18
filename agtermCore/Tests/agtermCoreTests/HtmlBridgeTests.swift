@@ -67,8 +67,9 @@ struct HtmlBridgeTests {
         #expect(sessionWide.args?.pane == nil)
     }
 
-    @Test(arguments: ["zmx.present", "catalog.subscribe", "session.overlay.job.run", "session.overlay.page.serve", "zmx.reset"])
-    func streamAndAfterReplyCommandsAreRefused(_ cmd: String) {
+    @Test(arguments: ["zmx.present", "catalog.subscribe", "session.overlay.job.run", "session.overlay.page.serve", "zmx.reset",
+                      "session.overlay.page"])
+    func refusedCommandsNeverReachDispatch(_ cmd: String) {
         guard case .failure(let error) = build(#"{"cmd":"\#(cmd)"}"#) else { Issue.record("\(cmd) must be refused"); return }
         #expect(error.message == HtmlBridgeError.unsupported(cmd).message)
     }

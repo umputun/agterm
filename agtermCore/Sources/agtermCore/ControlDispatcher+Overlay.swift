@@ -358,6 +358,15 @@ extension ControlDispatcher {
         }
     }
 
+    func dispatchSessionOverlayPage(_ request: ControlRequest) async -> ControlResponse {
+        switch parseOverlayPane(request.args?.pane) {
+        case .rejected(let response): return response
+        case .pane(let pane):
+            return await actions.readSessionOverlayPage(request.target, window: request.args?.window, pane: pane,
+                                                        visibleText: request.args?.visibleText ?? false)
+        }
+    }
+
     /// dispatchSessionOverlayWrap takes an optional mode, toggle when absent.
     func dispatchSessionOverlayWrap(_ request: ControlRequest) async -> ControlResponse {
         guard let mode = ControlToggleMode.parse(request.args?.mode) else {

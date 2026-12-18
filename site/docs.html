@@ -558,6 +558,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <li>A file page opened with <code>--js --accept-files</code> gets the paths of files dropped or pasted on it, never their contents (<a href="#page-bridge-files">files on a page</a>).</li>
 <li>A web page keeps cookies and logins only while it is open, unless opened with <code>--persistent</code>, which uses one saved store shared by those pages; <code>agtermctl browser clear</code> empties it. A login that goes through another site still fails.</li>
 <li>A link the page opens in your browser asks you first.</li>
+<li><code>agtermctl session overlay page</code> prints what an HTML or web page shows: its HTML, or with <code>--text</code> its rendered text, and with <code>--json</code> its address and title too. It reads the page as it is now, after its scripts and your login, so a script can build its own view of a site you signed in to once. It reads only on the Mac showing the page, refuses a page still loading, and refuses one over 4 MB instead of cutting it short.</li>
 <li>Pages can match the terminal through the theme's <code>--agterm-*</code> CSS variables, and drive agterm through the <a href="#page-bridge">page bridge</a>.</li>
 </ul>
 <h3 id="terminals-zoom">Terminal zoom</h3>
@@ -834,6 +835,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>A picture, markdown or text page (<code>--image</code>, <code>--markdown</code>, <code>--text</code>) is fetched and built here. A markdown page follows its links to the other Mac's files (an older agterm here keeps them as text), and a picture opened without a size is sized for this screen, so an agent there can show you its screenshot. An agterm here too old for these pages refuses the open. <code>session overlay expand</code> from the other Mac lays out a JSON Lines page here as it would locally; an agterm here too old for it refuses the command.</li>
 <li>A log page follows the file over there. <code>session overlay follow</code>, <code>search</code>, <code>wrap</code> and <code>changes</code> from the other Mac act on the page here and answer as they would locally; what you do in the page's bar reads back there. An agterm here too old for live text pages refuses a log page, opens a clicked log as a plain page, and refuses those commands.</li>
 <li>Closing the page from a script over there takes it down here; reloading asks this Mac to do it.</li>
+<li><code>session overlay page</code> from the other Mac refuses a page shown here: it reads with this Mac's logins, so run it on this Mac.</li>
 </ul>
 <h3 id="remote-sessions-clipboard">Clipboard</h3>
 <p><code>pbcopy</code> on the other Mac fills that Mac's clipboard, not yours. <a href="/commands#clipboard"><code>agtermctl clipboard set</code></a> sends the text through the pane, asking every terminal attached to it to set its clipboard, this Mac's included; each applies its own <code>clipboard-write</code> setting. It needs no terminal, so an agent's shell tool can use it.</p>
@@ -1086,6 +1088,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>A web page on the host's <code>localhost</code> loads through the phone's ssh connection on a local port of the phone, so the bar names that port. A phone paired with an older agterm has a key that forwards nothing: on the first such page it updates its key line on the host and reconnects.</li>
 <li>A page opened with <code>--accept-files</code> takes no files on the phone: drops, pasted files and the file picker are refused. Before iOS 18.4, a page that opens the picker itself with <code>showPicker()</code>, or through a file input in a closed shadow root, can still show it.</li>
 <li>With <code>--persistent</code>, a web page keeps cookies and logins in a store on the phone. <code>agtermctl browser clear</code> on a Mac empties only that Mac's store.</li>
+<li><code>agtermctl session overlay page</code> on the host refuses a page shown on the phone.</li>
 <li>Pages need a current agterm on the host. With an older one a page stays on the Mac as before, and agterm-server holds it until an attached Mac can show it. Update every host the phone pairs with: once the phone updates its key line for forwarding, an older agterm there no longer lists that phone and cannot remove it.</li>
 </ul>
 <h3 id="phone-page-sessions">Page sessions on the phone</h3>
@@ -1632,7 +1635,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <pre class="html"><code>&lt;!-- branches.html --&gt;
 &lt;button type=&quot;button&quot; data-agterm=&quot;session.overlay.submit&quot; data-agterm-args=&#39;{&quot;value&quot;:&quot;main&quot;}&#39;&gt;main&lt;/button&gt;
 &lt;form data-agterm=&quot;session.overlay.submit&quot;&gt;&lt;input name=&quot;value&quot; placeholder=&quot;other&quot;&gt;&lt;/form&gt;</code></pre>
-<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code> and <code>session.companion.page.attach</code>), and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
+<p><strong>Refused from a page:</strong> commands that stream or finish after their reply (<code>zmx.present</code>, <code>zmx.reset</code>, <code>catalog.subscribe</code>, <code>session.overlay.job.run</code>, <code>session.overlay.page.serve</code> and <code>session.companion.page.attach</code>), <code>session.overlay.page</code>, since a page shown on another Mac could otherwise read a page this Mac renders with its logins, and any request from a frame inside the page. See the <a href="/commands">command reference</a> for <code>submit</code> and <code>result --page</code>.</p>
 </section>
           <section id="agtermctl">
 <h2>agtermctl</h2>
