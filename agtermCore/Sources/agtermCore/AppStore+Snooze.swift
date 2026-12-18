@@ -233,10 +233,11 @@ extension AppStore {
     }
 
     /// settleSnoozeShowing ends every `snoozeShowing` its governing mode no longer grants: after a return, an unsnooze, a
-    /// mode change, a shorter own snooze falling back to its parent's, or a promotion.
+    /// mode change, a shorter own snooze falling back to its parent's, or a promotion. A mirrored row keeps its origin's.
     func settleSnoozeShowing(since held: Set<UUID>) {
-        endSnoozeShowing(workspaces.flatMap(\.sessions).filter { $0.snoozeShowing && snoozeMode(of: $0) != .whileBlocked },
-                         since: held)
+        endSnoozeShowing(workspaces.flatMap(\.sessions).filter {
+            $0.remoteHost == nil && $0.snoozeShowing && snoozeMode(of: $0) != .whileBlocked
+        }, since: held)
     }
 
     // a session hidden again stays where it is selected until the user leaves it
@@ -261,6 +262,63 @@ extension AppStore {
             onSnoozeHeld?(id)
             if let session = session(withID: id), session.agentIndicator.status == .blocked { session.autoFollowConsumed = true }
         }
+    }
+
+    // MARK: - Mirrored rows
+
+    /// SnoozeBaseline is a viewer's snooze state before a mirror applies its origin's, read by `finishMirroredSnooze`.
+    struct SnoozeBaseline {
+        let held: Set<UUID>
+        let hidden: Set<UUID>
+        let showing: Set<UUID>
+        let snoozes: [UUID: SessionSnooze]
+    }
+
+    func snoozeBaseline() -> SnoozeBaseline {
+        let sessions = workspaces.flatMap(\.sessions)
+        return SnoozeBaseline(held: snoozeHeldIDs(), hidden: snoozeHiddenIDs(), showing: Set(sessions.filter(\.snoozeShowing).map(\.id)),
+                              snoozes: ownSnoozes(sessions))
+    }
+
+    private func ownSnoozes(_ sessions: [Session]) -> [UUID: SessionSnooze] {
+        sessions.reduce(into: [:]) { result, session in result[session.id] = session.snooze }
+    }
+
+    /// applyMirroredSnooze takes a row's snooze from its origin; nil, from an origin predating snooze, changes nothing.
+    func applyMirroredSnooze(_ session: Session, _ wire: SnoozeWire?) {
+        guard let wire else { return }
+        let snooze = wire.snooze
+        if session.snooze != snooze { session.snooze = snooze }
+        if session.snoozeShowing != wire.showing { session.snoozeShowing = wire.showing }
+    }
+
+    /// finishMirroredSnooze settles this viewer once a mirror applied its origin's snooze state. A selected session its
+    /// origin stopped showing stays until the user leaves it, while a newly snoozed one moves the selection; sessions
+    /// newly held are quieted and the next return is armed. The origin's episode tracking never runs here.
+    func finishMirroredSnooze(since before: SnoozeBaseline) {
+        // a new deadline on the snooze governing the session hides it again however it was shown before; a mode change does not
+        func resnoozed(_ session: Session) -> Bool {
+            let fresh = { (row: Session) in row.snooze.map { $0.until != before.snoozes[row.id]?.until } == true }
+            if activeSnooze(session) != nil { return fresh(session) }
+            return session.parentID.flatMap(self.session(withID:)).map(fresh) == true
+        }
+        if let held = snoozeHeldSessionID.flatMap(session(withID:)), resnoozed(held) { snoozeHeldSessionID = nil }
+        let hidden = snoozeHiddenIDs()
+        if let selected = selectedSessionID.flatMap(session(withID:)), hidden.contains(selected.id), !before.hidden.contains(selected.id) {
+            let shown = before.showing.contains(selected.id) || selected.parentID.map(before.showing.contains) == true
+            if shown, !resnoozed(selected) {
+                snoozeHeldSessionID = selected.id
+            } else {
+                repairSnoozeHiddenSelection()
+            }
+        }
+        applyNewSnoozeHolds(since: before.held)
+        let sessions = workspaces.flatMap(\.sessions)
+        if hidden != before.hidden || snoozeHeldIDs() != before.held || ownSnoozes(sessions) != before.snoozes
+            || Set(sessions.filter(\.snoozeShowing).map(\.id)) != before.showing {
+            scheduleTreeChanged()
+        }
+        armSnoozeTick()
     }
 
     // MARK: - Time
@@ -299,7 +357,7 @@ extension AppStore {
         armSnoozeTick()
     }
 
-    private func armSnoozeTick() {
+    func armSnoozeTick() {
         let next = workspaces.flatMap(\.sessions).compactMap(\.snooze?.until).filter { $0 > snoozeClock }.min()
         guard let next else {
             snoozeTicker.cancel()

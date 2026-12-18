@@ -117,6 +117,49 @@ final class RemoteCatalogMirrorTests {
         #expect(store.selectedSessionID == nil)
     }
 
+    private static let snoozedUntil = Date().addingTimeInterval(3600).timeIntervalSince1970
+
+    private func snoozed(_ entry: CatalogSession, showing: Bool = false, until: Double = snoozedUntil) -> CatalogSession {
+        var entry = entry
+        entry.fields.snooze = SnoozeWire(until: until, mode: "while-blocked", showing: showing)
+        return entry
+    }
+
+    @Test(arguments: [false, true])
+    func aSelectedRowItsServerStopsShowingStaysUntilLeftUnlessSnoozedAgain(resnoozed: Bool) throws {
+        let other = session(panes: [pane()])
+        let entry = session(panes: [pane()])
+        _ = open([other, snoozed(entry, showing: true)])
+        store.selectSession(entry.fields.id, recordsHistory: false)
+
+        let until = resnoozed ? Self.snoozedUntil + 3600 : Self.snoozedUntil
+        _ = mirror.receive(.snapshot(snapshot([other, snoozed(entry, until: until)], rev: 1)))
+
+        #expect(store.selectedSessionID == (resnoozed ? other.fields.id : entry.fields.id))
+    }
+
+    @Test func aFirstSnapshotWhoseSavedSelectionIsSnoozedSelectsTheFirstShownRow() {
+        let saved = session(panes: [pane()])
+        let shown = session(panes: [pane()])
+        mirror.viewState.selectedSessionID = saved.fields.id
+
+        _ = open([snoozed(saved), shown])
+
+        #expect(store.selectedSessionID == shown.fields.id)
+    }
+
+    @Test func aSnapshotAfterAReconnectShowsARowItsServerShowsForAnEpisode() throws {
+        let other = session(panes: [pane()])
+        let entry = session(panes: [pane()])
+        _ = open([other, snoozed(entry)])
+        let row = try #require(store.session(withID: entry.fields.id))
+        #expect(store.isSnoozeHidden(row))
+
+        _ = mirror.receive(.snapshot(snapshot([other, snoozed(entry, showing: true)], rev: 1)))
+
+        #expect(!store.isSnoozeHidden(row))
+    }
+
     @Test func aSnapshotReplacingTheSelectedRowSelectsTheNewOne() throws {
         _ = open([session(panes: [pane()])])
         let replacement = session(panes: [pane()])

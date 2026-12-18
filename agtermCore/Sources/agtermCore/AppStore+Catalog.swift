@@ -278,6 +278,7 @@ extension AppStore {
     /// applyCatalogMarks gives a row the server's flag and tint; an older server sends neither, and the row keeps the
     /// ones set on this Mac.
     private func applyCatalogMarks(_ session: Session, _ fields: CatalogSessionFields) {
+        applyMirroredSnooze(session, fields.snooze)
         if let flagged = fields.flagged { setFlag(flagged, forSession: session.id) }
         if fields.tint != nil { setTint(CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), forSession: session.id) }
     }

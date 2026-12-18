@@ -32,6 +32,32 @@ public struct SessionSnooze: Equatable, Sendable {
     }
 }
 
+/// SnoozeWire is a session's snooze as its origin publishes it to viewers: its own return time and mode, and whether
+/// its episode shows it. A clear travels as a value with no `until`, so a viewer tells it from a peer that sends none.
+public struct SnoozeWire: Codable, Equatable, Sendable {
+    public var until: Double?
+    public var mode: String?
+    public var showing: Bool
+
+    public init(until: Double? = nil, mode: String? = nil, showing: Bool = false) {
+        self.until = until
+        self.mode = mode
+        self.showing = showing
+    }
+
+    @MainActor
+    public init(of session: Session) {
+        self.init(until: session.snooze?.until.timeIntervalSince1970, mode: session.snooze?.mode.rawValue,
+                  showing: session.snoozeShowing)
+    }
+
+    /// snooze is the session's own snooze it carries; an unknown mode reads as quiet.
+    var snooze: SessionSnooze? {
+        guard let until, until.isFinite else { return nil }
+        return SessionSnooze(until: Date(timeIntervalSince1970: until), mode: mode.flatMap(SnoozeWakeMode.init(rawValue:)) ?? .quiet)
+    }
+}
+
 extension SessionSnapshot {
     /// restoredSnooze is the saved snooze, nil without a return time; an unknown mode restores as quiet.
     var restoredSnooze: SessionSnooze? {

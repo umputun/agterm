@@ -377,6 +377,7 @@ public final class RemoteCatalogMirror {
         pendingCollapse.subtract(shown.map(\.id))
         let flaggedOrder = store.flaggedOrder
         let filtering = store.focusEnabled
+        let snoozed = store.snoozeBaseline()
         store.prepareCatalogWorkspaces(shown, collapsed: collapsed) { removed in
             effects.catalogRowRemoved(removed)
         }
@@ -411,6 +412,7 @@ public final class RemoteCatalogMirror {
                 if row.presentsCatalog { effects.catalogRowAdded(row) }
             }
         }
+        store.finishMirroredSnooze(since: snoozed)
         if let pending = pendingSelection, store.session(withID: pending.id) != nil {
             pendingSelection = nil
             if store.selectedSessionID == pending.from { store.followSession(pending.id, recordsHistory: pending.recordsHistory) }
