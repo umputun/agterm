@@ -407,6 +407,9 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
 - Modify: `agtermCore/Tests/agtermCoreTests/RemoteCatalogActionsTests.swift`, `RemoteCatalogMirrorTests.swift`,
   `AttachedForwardTests.swift`, `RemotePresentationClientTests.swift`
 
+➕ Worked as four review units, each vetted and committed on its own: the local command with the remote-window
+operation, the remote-window mirror, attached rows, and explicit opens.
+
 - [ ] `session.snooze` (`until` validated, `wake`, mode-only form) and `session.unsnooze` through protocol,
       dispatcher, `ControlActions`, `ControlServer`'s command switch and the CLI (`--for` presets, hidden
       `--until`); tree fields; top-level `tree.snoozeWakeMode`; new public initializer members defaulted

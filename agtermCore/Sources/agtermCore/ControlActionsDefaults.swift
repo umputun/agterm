@@ -403,6 +403,14 @@ public extension ControlActions {
         return resizeSessionOverlay(target, window: window, sizePercent: sizePercent)
     }
 
+    func snoozeSession(_: String?, window _: String?, until _: Date?, wake _: SnoozeWakeMode?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.snooze"))
+    }
+
+    func unsnoozeSession(_: String?, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.unsnooze"))
+    }
+
     func setSessionContext(_: String?, window _: String?, context _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.context"))
     }

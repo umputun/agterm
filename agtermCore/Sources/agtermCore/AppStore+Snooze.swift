@@ -112,6 +112,16 @@ extension AppStore {
         return true
     }
 
+    /// applySnooze is `session.snooze` on the local session `id`: a time snoozes it or replaces its time, a mode alone
+    /// changes the mode of its own snooze. Answers the refusal, nil when applied.
+    public func applySnooze(_ id: UUID, until: Date?, mode: SnoozeWakeMode?) -> String? {
+        guard let session = session(withID: id) else { return "no such session: \(id.uuidString)" }
+        guard session.remoteHost == nil else { return "\(session.displayName) is snoozed on the Mac or server it runs on" }
+        if let until { return snooze([id], until: until, mode: mode) ? nil : "--until must be a time in the future" }
+        guard let mode else { return "session.snooze requires --until or --wake" }
+        return setSnoozeMode(id, mode: mode) ? nil : "\(session.displayName) has no snooze of its own; --wake alone changes one"
+    }
+
     /// unsnooze clears the local sessions `ids`, and the parent of any of them that it still hides.
     @discardableResult
     public func unsnooze(_ ids: [UUID]) -> Bool {

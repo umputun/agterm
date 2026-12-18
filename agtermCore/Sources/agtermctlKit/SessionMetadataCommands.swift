@@ -1,3 +1,4 @@
+import Foundation
 import ArgumentParser
 import agtermCore
 
@@ -148,6 +149,53 @@ extension Session {
             args.before = before
             args.after = after
             return operation.stamp(ControlRequest(cmd: .sessionFlag, target: target.target, args: options.withWindow(args)))
+        }
+    }
+
+    struct Snooze: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Hide a session until a return time, or change how a snoozed session wakes.",
+            discussion: """
+                A snoozed session leaves the sidebar and holds its notifications until it returns in its place. \
+                --for snoozes or replaces the return time; --wake alone changes the mode of a snoozed session. \
+                A companion hides with a snoozed parent.
+                """)
+        @Option(name: .customLong("for"), help: "How long: 1h, 4h, 8h, 1d, 2d or 1w.") var duration: String?
+        @Option(name: .long, help: ArgumentHelp(visibility: .hidden)) var until: Double?
+        @Option(name: .long, help: """
+            What it does when it needs you: never (stays quiet), while-blocked (shows while blocked) or \
+            on-blocked (ends the snooze). Without it a new snooze takes the Settings default.
+            """) var wake: String?
+        @OptionGroup var target: TargetOptions
+        @OptionGroup var options: ClientOptions
+        @OptionGroup var operation: OperationOptions
+
+        func validate() throws {
+            guard duration != nil || until != nil || wake != nil else { throw ValidationError("provide --for or --wake") }
+            guard duration == nil || until == nil else { throw ValidationError("use either --for or --until, not both") }
+            if let duration, SessionSnooze.preset(duration) == nil { throw ValidationError("--for must be 1h, 4h, 8h, 1d, 2d or 1w") }
+            if let wake, SnoozeWakeMode(rawValue: wake) == nil {
+                throw ValidationError("--wake must be never, while-blocked or on-blocked")
+            }
+        }
+
+        func makeRequest() throws -> ControlRequest {
+            var args = ControlArgs()
+            args.until = until ?? duration.flatMap(SessionSnooze.preset).map { Date().addingTimeInterval($0).timeIntervalSince1970 }
+            args.wake = wake
+            return operation.stamp(ControlRequest(cmd: .sessionSnooze, target: target.target, args: options.withWindow(args)))
+        }
+    }
+
+    struct Unsnooze: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Bring a snoozed session back now, with the parent that hides it.")
+        @OptionGroup var target: TargetOptions
+        @OptionGroup var options: ClientOptions
+        @OptionGroup var operation: OperationOptions
+
+        func makeRequest() throws -> ControlRequest {
+            operation.stamp(ControlRequest(cmd: .sessionUnsnooze, target: target.target, args: options.withWindow(ControlArgs())))
         }
     }
 

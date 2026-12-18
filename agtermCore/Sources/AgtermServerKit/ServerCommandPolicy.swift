@@ -18,7 +18,7 @@ public enum ServerCommandPolicy {
         .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle,
         .sessionOverlayFollow, .sessionOverlaySearch, .sessionOverlayWrap, .sessionOverlayExpand, .sessionOverlayChanges, .sessionOverlayFiles,
         .msgSend, .msgRead, .msgAck, .surfaceCursor, .zmxList, .zmxScreen, .sessionSeen,
-        .sessionFlag, .sessionTint, .workspaceFlag, .workspaceTint, .sessionDuplicate,
+        .sessionFlag, .sessionSnooze, .sessionUnsnooze, .sessionTint, .workspaceFlag, .workspaceTint, .sessionDuplicate,
         .sessionRestart, .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .zmxKill, .zmxKillPane, .zmxPrune,
         .recentList, .recentOpen, .recentClear, .questionAnswer, .questionPresence,
     ]

@@ -145,15 +145,18 @@ final class RemoteCatalogActionsTests {
         }
     }
 
-    @Test func aRunningServerThatCannotDecodeACompanionMoveIsAFinalAnswer() async {
+    @Test(arguments: [Command.sessionCompanionMove, .sessionSnooze])
+    func aRunningServerThatCannotDecodeTheOperationIsAFinalAnswer(command: Command) async {
         install(snapshot())
-        let refusal = ControlResponse(ok: false, error: "invalid request: unknown cmd session.companion.move")
+        let refusal = ControlResponse(ok: false, error: "invalid request: unknown cmd \(command.rawValue)")
         queue({ _ in String(decoding: (try? JSONEncoder().encode(refusal)) ?? Data(), as: UTF8.self) })
+        let snooze = command == .sessionSnooze
 
-        let response = await send(.moveCompanion(sessionID, parent: UUID(), index: nil))
+        let response = await send(snooze ? .snooze(sessionID, SnoozeRequest(until: Date().addingTimeInterval(3600), wake: nil))
+                                         : .moveCompanion(sessionID, parent: UUID(), index: nil))
         await settleLookups()
 
-        #expect(response.error == "the agterm-server on box is too old for companion moves")
+        #expect(response.error == "the agterm-server on box is too old for \(snooze ? "snoozing" : "companion moves")")
         #expect(actions.marks.isEmpty)
         #expect(script.lookupCalls.isEmpty)
     }

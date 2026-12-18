@@ -12,7 +12,7 @@ extension RemoteOperation {
     public static let structuralCommands: Set<Command> = [
         .sessionNew, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionRename, .sessionClose, .sessionTerminate,
         .sessionMove, .sessionScratch, .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove,
-        .sessionFlag, .sessionTint, .workspaceFlag, .workspaceTint,
+        .sessionFlag, .sessionSnooze, .sessionUnsnooze, .sessionTint, .workspaceFlag, .workspaceTint,
         .sessionRestart, .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .zmxKill, .zmxKillPane,
     ]
 
@@ -127,6 +127,13 @@ extension RemoteOperation {
             return sessions(targets, in: store) { ids in move(ids, args, in: store) }
         case .sessionFlag:
             return flag(request, in: store)
+        case .sessionSnooze:
+            switch ControlDispatcher.snoozeRequest(request.args) {
+            case .failure(let rejection): return refuse(rejection.message)
+            case .success(let snooze): return session(request.target, in: store) { .operation(.snooze($0, snooze), select: false) }
+            }
+        case .sessionUnsnooze:
+            return session(request.target, in: store) { .operation(.unsnooze($0), select: false) }
         case .sessionRestart:
             return restart(request, in: store)
         case .sessionCompanionDuplicate:
