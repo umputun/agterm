@@ -364,6 +364,8 @@ paths:
   siblings, and the flat and plain lists reorder `flaggedOrder` (`moveFlagged`). Move Under is the reparenting path there.
 - `syncSelection` reveals on a change of the selected row's parent as well as of the selection
   (`lastRevealedParent`), so a companion moved under a folded parent or into another workspace stays in view.
+  A `reveals: false` open (`AppStore.suppressesReveal`) holds every reveal off until another selection or a parent
+  change, a mode switch's included; an expand re-syncs only such a held selection, so its row gets its highlight.
 - Companion rows keep the `session-row` identifier with accessibility label `companion`; the value stays the name.
 - Convert to Companion, a companion move, a promotion and a parent's close can change a `parentID` after creation. A recorded parent can therefore be
   a companion by the time its child reopens: both session restore paths and a workspace reopen resolve it through

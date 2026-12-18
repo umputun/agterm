@@ -57,11 +57,14 @@ struct Session: ParsableCommand {
 
     struct Select: RequestCommand {
         static let configuration = CommandConfiguration(abstract: "Select a session.")
+        @Flag(name: .long, help: "Leave the folded workspace and parent holding it folded and the sidebar unscrolled.")
+        var noReveal = false
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .sessionSelect, target: target.target, args: options.withWindow())
+            ControlRequest(cmd: .sessionSelect, target: target.target,
+                           args: options.withWindow(noReveal ? ControlArgs(noReveal: true) : nil))
         }
     }
 

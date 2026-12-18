@@ -72,6 +72,9 @@ public final class AppStore {
     /// it reloads state rather than selecting.
     public var selectedSessionID: UUID? {
         didSet {
+            // any selection, of the same session too, ends a `reveals: false` open; a reload or another Mac's change
+            // selects nothing, so it keeps it
+            if !restoringSelection { unrevealedSelection = nil }
             guard selectedSessionID != oldValue else { return }
             freshWorkspaceID = nil
             if !restoringSelection {
@@ -88,6 +91,9 @@ public final class AppStore {
     /// restoringSelection is true while `restore(from:)` or `preservingSelection` runs: a reload or another Mac's
     /// change is not a selection here.
     var restoringSelection = false
+
+    /// unrevealedSelection is the session an `openSession(reveals: false)` selected, with its `parentMoves` then.
+    var unrevealedSelection: (session: UUID, parentMoves: Int)?
 
     /// Transient sidebar multi-selection, not persisted — `selectedSessionID` stays the durable active target.
     var sidebarSelectionRaw: [UUID] = []

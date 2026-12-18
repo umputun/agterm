@@ -140,7 +140,11 @@ public final class Session: Identifiable {
     /// The sidebar row's tint (`session.tint`); persisted, never copied by duplicate, local to this Mac.
     public var tint: SidebarTint?
     /// parentID names this session's top-level parent; conversion and reopen may update it.
-    public internal(set) var parentID: UUID?
+    public internal(set) var parentID: UUID? {
+        didSet { if parentID != oldValue { parentMoves &+= 1 } }
+    }
+    /// parentMoves counts parent changes, so a reference taken before one can tell it no longer holds.
+    var parentMoves = 0
     /// isExpanded is whether a parent row shows its companions.
     public var isExpanded = true
 

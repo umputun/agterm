@@ -74,7 +74,7 @@ extension ControlServer: ControlActions {
                 }
             }
             // both overlay kinds run in the per-session eager deck whatever is active, so opening never
-            // needs an implicit select — this is `--follow`, a no-op when the target is already active.
+            // needs an implicit select — this is `--follow`.
             if options.follow {
                 store.followSession(id)
             }
@@ -316,8 +316,12 @@ extension ControlServer: ControlActions {
     }
 
     func selectSession(_ target: String?, window: String?) -> ControlResponse {
+        selectSession(target, window: window, reveal: true)
+    }
+
+    func selectSession(_ target: String?, window: String?, reveal: Bool) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.openSession(id, recordsHistory: false)
+            store.openSession(id, recordsHistory: false, reveals: reveal)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }

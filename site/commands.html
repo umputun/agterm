@@ -1111,7 +1111,7 @@
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl session select [--target T] [--window W]</div>
+            <div class="sig">agtermctl session select [--no-reveal] [--target T] [--window W]</div>
             <div class="wire">session.select</div>
             <p>
               Select the target session. One whose alerts a snooze holds wakes first, with the snoozed parent hiding it;
@@ -1119,6 +1119,15 @@
               filter to reveal
               it, keeping the marked set — re-applying it costs one
               <code class="nowrap">workspace filter on</code>.
+            </p>
+            <p>
+              Selecting another session opens the folded workspace or parent holding it and scrolls to it. If you fold
+              the active session away by hand, selecting it again leaves it folded.
+              <code>--no-reveal</code> (wire <code>noReveal</code>) skips that for this selection, also after the sidebar
+              is hidden and shown or changes mode, until another selection or a change of its parent. A plain
+              <code class="nowrap">session select</code> of the same session ends it and opens the fold. While the
+              session is folded away, no session is highlighted. It changes neither the filter suspension nor the snooze wake. An app predating it ignores
+              it and reveals. <strong>Read back</strong> the selection through <code>tree</code>'s <code>active</code>.
             </p>
           </div>
 

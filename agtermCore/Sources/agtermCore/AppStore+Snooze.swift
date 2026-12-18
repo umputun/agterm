@@ -144,11 +144,22 @@ extension AppStore {
     }
 
     /// openSession is an explicit open: it wakes `id` when its delivery is held, and the snoozed parent still hiding
-    /// it, then selects it. Nil, with the selection unchanged, for an unknown id.
+    /// it, then selects it. Nil, with the selection unchanged, for an unknown id. `reveals: false` asks the sidebar to
+    /// leave the folded workspace and parent holding it folded and not to scroll to it.
     @discardableResult
-    public func openSession(_ id: UUID, sidebarSelection: [UUID]? = nil, recordsHistory: Bool = true) -> AgentIndicator? {
+    public func openSession(_ id: UUID, sidebarSelection: [UUID]? = nil, recordsHistory: Bool = true,
+                            reveals: Bool = true) -> AgentIndicator? {
         guard wakeForOpen(id) else { return nil }
-        return selectSession(id, sidebarSelection: sidebarSelection, recordsHistory: recordsHistory)
+        let indicator = selectSession(id, sidebarSelection: sidebarSelection, recordsHistory: recordsHistory)
+        if !reveals, let session = session(withID: id) { unrevealedSelection = (id, session.parentMoves) }
+        return indicator
+    }
+
+    /// suppressesReveal is whether the sidebar must not reveal `id`: a `reveals: false` open selected it and no parent
+    /// change has happened to it since.
+    public func suppressesReveal(of id: UUID) -> Bool {
+        guard let unrevealed = unrevealedSelection, unrevealed.session == id, let session = session(withID: id) else { return false }
+        return session.parentMoves == unrevealed.parentMoves
     }
 
     /// wakeForOpen is `openSession`'s wake, for an explicit open that sets the selection itself.
