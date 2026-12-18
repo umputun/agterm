@@ -74,8 +74,8 @@ targets:
         PRODUCT_NAME: agterm
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        # the nested keys INFOPLIST_KEY_ cannot express: a plain-http page on a LAN or loopback address loads, and the
-        # launch screen takes the system background. No UIUserInterfaceStyle key: the app's scheme is chosen at run
+        # the keys INFOPLIST_KEY_ cannot express: a plain-http page on a LAN or loopback address loads, the launch
+        # screen takes the system background, and ProMotion frame rates go above 60 Hz. No UIUserInterfaceStyle key: the app's scheme is chosen at run
         # time by the Settings Appearance picker and a pane showing the host's look, in HostsView
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Agterm
