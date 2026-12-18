@@ -18,7 +18,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     /// does not lead is covered and its reads come from the daemon. Nil until the pane's zmx reports a
     /// role, which a zmx or an origin without explicit leadership never does.
     public let lead: ZmxLeadRole?
-    /// device is what leads this pane when that is not a Mac, `iphone`; omitted otherwise and while this Mac leads it.
+    /// device is what leads this pane when that is not a Mac, `iphone` or `android`; omitted otherwise and while this Mac leads it.
     public let device: String?
     /// reconnect is present while this pane's ssh lost its connection and the app waits to attach it
     /// again, omitted otherwise.
@@ -686,7 +686,7 @@ public struct ControlRemoteOverlayNode: Codable, Sendable, Equatable {
     public let sizePercent: Int?
     /// pageID names the page the slot holds, the id `htmlOverlays` reports; omitted for a program overlay.
     public let pageID: String?
-    /// device names the phone holding the slot (`iphone`); omitted for a Mac viewer or a slot nobody holds.
+    /// device names the phone holding the slot (`iphone` or `android`); omitted for a Mac viewer or a slot nobody holds.
     public let device: String?
 
     public init(pane: String?, sizePercent: Int?, pageID: String? = nil, device: String? = nil) {
