@@ -37,7 +37,11 @@ extension ControlServer {
             return (result.status, result.stdout)
         }
         let client = RemoteCatalogClient(mirror: mirror, transport: remoteTransport, runner: run, pool: pool)
-        let actions = RemoteCatalogActions(mirror: mirror, runner: run, pool: pool)
+        let restart: RemoteCatalogClient.Runner = { argv in
+            let result = await runner.run(argv, deadline: Self.remoteCompanionDeadline)
+            return (result.status, result.stdout)
+        }
+        let actions = RemoteCatalogActions(mirror: mirror, runner: run, pool: pool, restartRunner: restart)
         actions.onChange = { [weak self] in self?.refreshWindowCache() }
         store.remoteActions = actions
         remoteCatalogs[id] = RemoteCatalogLink(client: client, effects: effects, pool: pool, actions: actions)

@@ -434,12 +434,19 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   says the pane was closed: its exit is claimed by then, so nothing else would ever close a pane left
   without a shell. A session soft-closed during the restart has ITS pending close made final for the
   same reason, since undo would restore that dead pane; `finalizePendingClose(ofSession:)` leaves batch
-  mates and every other record undoable. Two refusals come BEFORE the kill: a session no longer in an
-  open store and a process table that cannot be read (the old program could not be tracked). A sleeping
-  display is not one: `spawnFirst` creates the surface for a view outside any window, which libghostty
-  did with the display asleep for 60 seconds (measured), unlike the deck's creation in #416. A new view
-  that still fails to create its surface is destroyed and the pane closed, so nothing stays armed to run
-  the line at a later wake. An unreadable process
+  mates and every other record undoable. Three refusals come BEFORE the kill: a session no longer in an
+  open store (by identity, since a Recent Closed reopen is a new object under the same ids and daemon name), a
+  process table that cannot be read (the old program could not be tracked), and a realized old pane whose zmx client
+  reported no lead role within `restartWaits.attach`. A sleeping display is not one: `spawnFirst` creates the
+  surface for a view outside any window, which libghostty did with the display asleep for 60 seconds (measured),
+  unlike the deck's creation in #416. A new view that still fails to create its surface is destroyed and the pane
+  closed, so nothing stays armed to run the line at a later wake.
+  The attach refusal exists because a pane's launcher attaches with a bare `zmx attach`, which creates the daemon
+  when none exists: a kill before that attach lets it recreate a bare one, which the restart's own client then
+  joins without running the line. The leader and the role are read in the same pass, with no suspension before the
+  kill, since a view can mount during the wait; a terminal started against a daemon predating lead reports (0.32)
+  cannot report, so it is refused until Reset Live Sessions recreates the daemon. An unrealized old pane is retired
+  right after the kill, so a layout or spawn grant during the waits cannot start it. An unreadable process
   table counts as "still running" for the wait, never as the program's end.
   `replacePane(spawnFirst:)` gives the new view the old one's frame and creates its surface BEFORE the old
   surface is freed. libghostty routes a queued child-exit by surface address, so a surface created after

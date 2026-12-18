@@ -175,9 +175,11 @@ final class ControlServerRestartTests: XCTestCase {
         defer { program.terminate() }
         let server = makeServer(daemon: daemon, foreground: program.processIdentifier) { _ in }
         var launched: PaneReattach?
+        var oldRetired = false
         let replace = PaneLead.replace
-        PaneLead.replace = { _, launch, _ in
+        PaneLead.replace = { old, launch, _ in
             launched = launch
+            oldRetired = old.isDestroyed
             return nil
         }
         defer { PaneLead.replace = replace }
@@ -185,6 +187,8 @@ final class ControlServerRestartTests: XCTestCase {
         _ = await server.restartSessionPane(
             session.id.uuidString, window: nil,
             options: ControlSessionRestartOptions(command: "echo restarted", pane: nil, paneID: view.paneToken))
+
+        XCTAssertTrue(oldRetired, "an unspawned old pane must not be able to start its launcher after the kill")
 
         let command = launched?.command ?? "no launch"
         XCTAssertTrue(command.contains("echo restarted"), command)
@@ -253,6 +257,97 @@ final class ControlServerRestartTests: XCTestCase {
         XCTAssertEqual(server.originEvidence?.running, [session.paneIdentity])
     }
 
+    // a late first attach could recreate a bare daemon and lose the restart command
+    func testTheOldPaneIsKilledOnlyOnceItsLauncherHasAttached() async throws {
+        let (session, view) = try livePane()
+        let (pane, window) = spawnablePane(replacing: view, in: session)
+        defer {
+            pane.destroySurface()
+            window.orderOut(nil)
+        }
+        let identity = session.paneIdentity
+        let daemon = ZmxSupport.daemonName(for: identity)
+        let attachment = ZmxLeadAttachment(claim: false)
+        ZmxLeadBook.shared.begin(attachment, pane: identity)
+        defer { ZmxLeadBook.shared.forget(pane: identity) }
+        let notice = try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;\(attachment.nonce):leader:1"))
+        var scans = 0
+        var rolesAtKill: [ZmxLeadRole?] = []
+        let client = ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir", runner: { invocation in
+            rolesAtKill.append(ZmxLeadBook.shared.role(pane: identity))
+            return "killed session \(invocation.arguments[1])\n"
+        }, leaders: {
+            scans += 1
+            if scans == 1 {
+                Self.spawn(pane, in: window)
+                return [:]
+            }
+            if scans == 2 { Task { @MainActor in _ = ZmxLeadBook.shared.apply(notice, pane: identity) } }
+            return [daemon: 4242]
+        })
+        let server = makeServer(client: client, leader: 4242, daemon: daemon)
+        server.restartWaits.poll = .milliseconds(1)
+        let replace = PaneLead.replace
+        PaneLead.replace = { _, _, _ in nil }
+        defer { PaneLead.replace = replace }
+
+        _ = await server.restartSessionPane(session.id.uuidString, window: nil,
+                                            options: ControlSessionRestartOptions(command: "cld", pane: nil, paneID: pane.paneToken))
+
+        XCTAssertEqual(rolesAtKill, [.leader])
+    }
+
+    func testAStartedPaneThatNeverReportsItsAttachIsNotKilled() async throws {
+        let (session, view) = try livePane()
+        let (pane, window) = spawnablePane(replacing: view, in: session)
+        Self.spawn(pane, in: window)
+        defer {
+            pane.destroySurface()
+            window.orderOut(nil)
+        }
+        var killed: [String] = []
+        let server = makeServer(daemon: ZmxSupport.daemonName(for: session.paneIdentity)) { killed.append($0) }
+        server.restartWaits.attach = .zero
+
+        let response = await server.restartSessionPane(
+            session.id.uuidString, window: nil,
+            options: ControlSessionRestartOptions(command: "cld", pane: nil, paneID: pane.paneToken))
+
+        XCTAssertEqual(response.ok, false)
+        XCTAssertEqual(killed, [])
+        XCTAssertTrue(session.surface === pane)
+    }
+
+    // a session reopened from Recent Closed keeps the ids and daemon name, so a waiting restart killed its new shell
+    func testASessionReopenedDuringTheWaitKeepsItsShell() async throws {
+        let (session, view) = try livePane()
+        let store = try XCTUnwrap(library.store(forSession: session.id))
+        let daemon = ZmxSupport.daemonName(for: session.paneIdentity)
+        var scans = 0
+        var killed: [String] = []
+        let client = ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir", runner: { invocation in
+            killed.append(invocation.arguments[1])
+            return "killed session \(invocation.arguments[1])\n"
+        }, leaders: { [library] in
+            scans += 1
+            guard scans == 2, let entry = store.closeSession(session.id) else { return scans == 1 ? [:] : [daemon: 4242] }
+            library?.reopenRecentClosed(entry)
+            return [daemon: 4242]
+        })
+        let server = makeServer(client: client, leader: 4242, daemon: daemon)
+        server.restartWaits.poll = .milliseconds(1)
+
+        let response = await server.restartSessionPane(
+            session.id.uuidString, window: nil,
+            options: ControlSessionRestartOptions(command: "cld", pane: nil, paneID: view.paneToken))
+
+        let reopened = try XCTUnwrap(library.store(forSession: session.id)?.session(withID: session.id))
+        XCTAssertFalse(reopened === session)
+        XCTAssertEqual(reopened.paneIdentity, session.paneIdentity)
+        XCTAssertEqual(response.ok, false)
+        XCTAssertEqual(killed, [])
+    }
+
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = Date().addingTimeInterval(10)
         while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
@@ -302,6 +397,22 @@ final class ControlServerRestartTests: XCTestCase {
             XCTAssertNotEqual(image, path, "sh never re-executed")
         }
         return process
+    }
+
+    private func spawnablePane(replacing view: GhosttySurfaceView, in session: Session) -> (GhosttySurfaceView, NSWindow) {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let pane = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "cat", env: view.env, backedByZmx: true)
+        pane.frame = window.contentLayoutRect
+        pane.session = session
+        session.surface = pane
+        return (pane, window)
+    }
+
+    private static func spawn(_ pane: GhosttySurfaceView, in window: NSWindow) {
+        window.contentView?.addSubview(pane)
+        pane.createSurface()
     }
 
     private func livePane() throws -> (Session, GhosttySurfaceView) {

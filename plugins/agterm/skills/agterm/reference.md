@@ -889,7 +889,10 @@ error keeps those names for compatibility.
   read the program from `tree`'s `foreground`/`splitForeground`. Live sessions mode, a local pane or a row of
   an agterm-server window (its server restarts it; an Ended row there takes `--command` on the left pane), or a
   session attached from another host (that host restarts it, and this pane follows the new shell; an agterm there too
-  old for it refuses), no scratch. A confirmed restart of a remote pane this window lays out makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
+  old for it refuses), no scratch. A confirmed restart of a remote pane this window lays out makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. A local pane whose terminal started but has not attached to
+  its shell yet (right after `session new`) is waited for up to 10 s before anything ends, then refused with nothing
+  changed; a terminal started against a shell from before 0.32.0 cannot report its attachment, so it is refused until
+  Reset Live Sessions recreates that shell. LINE is one shell line, at most
   4096 bytes. Clears that pane's status, ask, HUD and pane overlay; keeps its restore pin. A
   background or disowned job of the old shell is not ended. An error naming the old shell's pid means its
   daemon kill was confirmed. If the old foreground job survives SIGKILL or the pane cannot be rebuilt, the
