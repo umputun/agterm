@@ -224,7 +224,7 @@ const buildCard = (n) => {
     const addRow = (text) => {
       const row = document.createElement('label');
       row.className = 'an-opt';
-      row.innerHTML = '<input><span class="an-label"></span><span class="an-desc"></span>';
+      row.innerHTML = '<input><span class="an-words"><span class="an-label"></span><span class="an-gap"> </span><span class="an-desc"></span></span>';
       const input = row.querySelector('input');
       input.type = n.multi ? 'checkbox' : 'radio';
       input.name = 'agent-' + n.id;
@@ -244,7 +244,10 @@ const buildCard = (n) => {
         const tag = document.createElement('span');
         tag.className = 'an-rec';
         tag.textContent = 'recommended';
-        row.querySelector('.an-label').after(tag);
+        const gap = document.createElement('span');
+        gap.className = 'an-gap';
+        gap.textContent = ' ';
+        row.querySelector('.an-label').after(gap, tag);
       }
     }
     if (n.multi) {

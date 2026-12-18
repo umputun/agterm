@@ -421,6 +421,12 @@
     const i = cur ? blocks.indexOf(cur) : -1;
     if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); setCur(blocks[Math.min(i + 1, blocks.length - 1)]); }
     if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); setCur(blocks[Math.max(i - 1, 0)]); }
+    // a wide table scrolls in its own box, which WebKit does not keyboard-scroll without a focusable element in it
+    const table = cur && cur.closest('table');
+    if (table && !ev.shiftKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+      ev.preventDefault();
+      table.scrollBy({left: ev.key === 'ArrowRight' ? 40 : -40, behavior: 'instant'});
+    }
     if (ev.key === 'PageDown' || ev.key === 'PageUp') pageKey(ev, ev.key === 'PageDown' ? 1 : -1);
     if (ev.key === 'Home' || ev.key === 'End') {
       ev.preventDefault();

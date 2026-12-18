@@ -173,12 +173,21 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .an-opt:hover, .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .an-opt input { accent-color: var(--kind); cursor: inherit; }
 .an-desc { color: var(--muted); font-size: 13px; }
-/* a card under a table row cannot grow past the table's box, so off the phone an option's tag and description wrap under its label */
+/* the words of an option lay out as flex items beside the choice, except under a table row below */
+.an-words { display: contents; }
+.an-gap { display: none; }
+/* a card under a table row cannot grow past the table's box: off the phone an option keeps its row while it fits,
+   and the words after the choice wrap under the label instead of squeezing it */
 @media not all and (max-width: 600px) and (pointer: coarse) {
   #doc tr.slot .an-opts { grid-template-columns: minmax(0, 1fr); }
-  #doc tr.slot .an-opt { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
-  #doc tr.slot .an-opt > :not(input) { grid-column: 2; }
-  #doc tr.slot .an-rec { justify-self: start; max-width: 100%; margin-left: 0; }
+  #doc tr.slot .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* separate items before, the spans must not reorder each other's right-to-left text now that they share a line */
+  #doc tr.slot :is(.an-label, .an-desc) { unicode-bidi: isolate; }
+  /* a space sized to the row's gap lets the line break between the spans and, unlike a margin, drops at the line's
+     edge, so a span that starts a line starts under the label; being text, it also separates them in a copy */
+  #doc tr.slot .an-gap { display: inline; font-size: 0; word-spacing: 8px; }
+  #doc tr.slot .an-gap:has(+ .an-rec) { word-spacing: 14px; }
+  #doc tr.slot .an-rec { margin-left: 0; }
   #doc tr.slot .an-desc:empty { display: none; }
 }
 .an-all { justify-self: start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--link); font-size: 12px; cursor: pointer; }
