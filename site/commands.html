@@ -314,7 +314,12 @@
               either style handed over for a remote session; omitted when none is pending; <code>pane</code> is omitted
               for session-wide placement, <code>remote</code> is true on an origin while the Mac presenting the session
               draws it, and <code>replica</code> is true on that Mac for its copy), <code>scratch</code>,
-              <code>flagged</code>, <code>parent</code> (a companion's parent session id, the read side of
+              <code>flagged</code>, <code>snoozeEffectiveUntil</code> (when a snoozed session returns, epoch seconds:
+              the later of its own time and its snoozed parent's), <code>snoozedUntil</code> (its own snooze's time,
+              omitted on a companion hidden only by its parent), <code>snoozeWake</code> and
+              <code>snoozeShowing</code> (its wake mode and whether it shows while blocked; all omitted when not
+              snoozed, the read side of <code class="nowrap">session snooze</code>),
+              <code>parent</code> (a companion's parent session id, the read side of
               <code class="nowrap">session new --parent</code>; omitted for a top-level session),
               <code>collapsed</code> (<code>true</code> only for a parent whose companions are folded, the read side of
               <code class="nowrap">session collapse</code>/<code class="nowrap">expand</code>; omitted otherwise),
@@ -400,7 +405,9 @@
             <p class="note">
               <strong>Top level:</strong>
               <code>idleMs</code> (ms since last user input; live, so <code>tree</code>-only),
-              <code>autoFollowMs</code>, <code>attentionIncludesActive</code> (whether attention navigation also stops
+              <code>autoFollowMs</code>, <code>snoozeWakeMode</code> (<code>never</code>, <code>while-blocked</code>
+              or <code>on-blocked</code>: the wake mode a new snooze takes, a Settings choice with no command),
+              <code>attentionIncludesActive</code> (whether attention navigation also stops
               on active sessions; a Settings toggle with no command),
               <code>attentionNavigationAcrossWindows</code> (whether the GUI attention keys walk every open window; a
               Settings toggle with no command), <code>sidebarVisible</code>, <code>sidebarMode</code>,
@@ -1631,6 +1638,38 @@
               read back as <code>active</code> on the session node. <code>on</code> moves it the other way when the
               flagged view is up with nothing flagged: the first flag puts a row on screen and selects it, unless
               nothing was selected to begin with. <code>clear</code> leaves nothing to move to, so it never does.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">
+              agtermctl session snooze [--for 1h|4h|8h|1d|2d|1w] [--wake never|while-blocked|on-blocked] [--target T]
+              [--window W]
+            </div>
+            <div class="wire">session.snooze</div>
+            <p>
+              Hide a session and its companions from the sidebar until a return time, holding its banners, sounds,
+              badges and phone alerts. At least one of <code>--for</code> and <code>--wake</code> is required.
+              <code>--for</code> snoozes or replaces the time, counted from now (1d is 24
+              hours); with no <code>--wake</code> a new snooze takes the Settings default and an existing one keeps its
+              mode. <code>--wake</code> alone changes the mode of a session's own snooze and is refused on one that has none,
+              a companion hidden only by its parent included: target the parent.
+              <code>never</code> stays quiet, <code>while-blocked</code> shows the session while it is blocked or holds
+              a question, <code>on-blocked</code> ends the snooze then. On the wire the time is <code>until</code>,
+              absolute epoch seconds, finite and in the future. A session shown from another Mac or a server window
+              is snoozed in this window only. Read back via the node's <code>snoozeEffectiveUntil</code>,
+              <code>snoozedUntil</code>, <code>snoozeWake</code> and <code>snoozeShowing</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl session unsnooze [--target T] [--window W]</div>
+            <div class="wire">session.unsnooze</div>
+            <p>
+              End a session's snooze now; it returns in its place without taking the selection. On a companion its
+              snoozed parent hides, the parent's snooze ends too, bringing back the companions hidden only by it. A session that
+              is not snoozed answers ok and nothing changes. Read back as the absent
+              <code>snoozeEffectiveUntil</code>.
             </p>
           </div>
 
@@ -4460,8 +4499,8 @@
             >, page sessions and page companions, <code>pick</code> and <code>ask</code>,
             <code>msg send|read|ack</code> between its own panes, <code>events</code> (so
             <code>session wait</code> works on the host), <code>session info</code>, <code>session progress</code>,
-            <code>session seen</code>, <code>session flag</code>, <code>session tint</code>,
-            <code>workspace flag</code>, <code>workspace tint</code>, <code>session duplicate</code>,
+            <code>session seen</code>, <code>session flag</code>, <code>session snooze|unsnooze</code>,
+            <code>session tint</code>, <code>workspace flag</code>, <code>workspace tint</code>, <code>session duplicate</code>,
             <code>session terminate</code>, <code>session undo</code>, <code>recent list|open|clear</code>,
             <code>surface cursor</code>, <code>zmx tree</code>, <code>zmx list</code>, <code>zmx screen</code>,
             <code>zmx kill</code>, <code>zmx prune</code> and the catalog commands, plus the bridges a presenting Mac

@@ -91,6 +91,10 @@ paths:
   auto-follow, the bell and pane reveal are unchanged. `SettingsModel.applyWindowSettings` pushes it with
   auto-follow into every store; read back as top-level `tree.attentionIncludesActive`, no setter. Reset
   leaves it, as it leaves auto-follow.
+- `snoozeWakeMode` (Notifications ▸ Snoozed sessions) is raw like the other enum-like settings, an unknown value
+  resolving to quiet; `SettingsModel` pushes it to every store, and a new snooze without `wake` takes it. Read back
+  as top-level `tree.snoozeWakeMode`, no setter. The titlebar button is `InterfaceElement.snoozed`, off by default,
+  disabled while nothing is snoozed rather than hidden.
 - `attentionNavigationAcrossWindows` makes GUI attention navigation walk every open window
   (`WindowLibrary.attentionStep`, [[menu-actions]]). Pushed into every store the same way and read back as
   top-level `tree.attentionNavigationAcrossWindows`, no setter; `session.go` stays window-scoped. Reset

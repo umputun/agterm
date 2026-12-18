@@ -316,10 +316,18 @@ paths:
   and Enter target cannot diverge; sort by score then title. Built-in palettes match label plus subtitle;
   caller-supplied pickers match the label only, so subtitle consequence text cannot filter a safe row out
   and leave a destructive one preselected. Ctrl-P opens sessions; Ctrl-Shift-P opens actions.
-- An empty query skips ranking in four cases: attention mode, ⌃P sessions, the two membership editors, and a
-  caller-supplied picker. All keep their source order, because every row scores 0 and the tie-break would
+- An empty query skips ranking in five cases: attention mode, ⌃P sessions, Go to Snoozed… (soonest return first),
+  the two membership editors, and a caller-supplied picker. All keep their source order, because every row scores 0 and the tie-break would
   re-sort A→Z and replace the row Return runs. ⌃P's source order is `AppStore.listOrdered`: A→Z by label,
   each parent followed by its companions. Every other palette lists everything A→Z.
+- Go to Snoozed… (`PaletteMode.snoozed`) lists every open window's snoozed sessions; Return opens, waking a hidden one
+  (a showing session keeps its snooze), ⌥Return
+  opens the actions menu for the highlighted row, rechecked by id and owning window when it runs, and is consumed
+  before the field's `onSubmit`. Navigate ▸ Snoozed (N), the titlebar popover and the palette share one actions set
+  (`AppActions+Snooze`): Unsnooze, Snooze for ▸, Wake Mode ▸, named for the parent on a companion its parent hides.
+  The Navigate submenu offers the actions only; the popover opens on click.
+  The six presets and `go_to_snoozed` are keyless `BuiltinAction`s enabled through `PaletteContext.hasActiveSession`
+  and `hasSnoozed`.
 - Flat session lists title a companion `parent › child` through `AppStore.listLabel(for:)`: ⌃P, ⌃Tab, the
   attention palette, both titlebar popovers, the Dock menu, dashboard captions, the flagged editor and every
   flagged layout. The sidebar tree, rename and Copy Name keep the bare `displayName`. The Attach Remote picker

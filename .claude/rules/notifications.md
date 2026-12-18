@@ -25,6 +25,17 @@ paths:
   When banners are off, return
   `ControlNotify.bannersOffNote` in `result.text`; plain `ok` cannot distinguish suppression from failure.
   This follows the `session.restore` note precedent; there is no runtime settings command.
+- A snoozed session's delivery is held while `AppStore.snoozeHoldsDelivery` says so (snoozed and not showing; context
+  visibility and the selected-until-left hold never release it). Every delivery point counts first and asks it before
+  banner, bounce, sound or push: `NotificationManager.snoozeHolds` (logged at `.notice`), the control
+  `notify` arm and agterm-server's, which return `ControlNotify.snoozedNote`, the phone push and held-question paths in
+  `AppStore+AgentAsk`, auto-follow's blocked consume, and a presenting viewer's sound (`playRemoteSound`). An origin
+  publishes a control notify to its subscribed viewers and a status sound to the presenting viewer before its own gate,
+  and each viewer gates delivery on its own snooze. Raw status, unseen counts and events keep updating, and nothing replays at return.
+  Badge sums filter per session before summing (`countedUnseen`, one `snoozeHeldIDs` pass per count): both trees'
+  badges, `WindowLibrary.totalUnseenCount`, and the folded marks `companionsByStatus` and
+  `companionsNeedingAttention`. Snoozing drops a pending deferred push (`PhonePush.suppress`), so an unsnooze never sends
+  a late one.
 - Suppress only when `TerminalNotification.shouldDeliver` sees both an active app and the firing surface
   as the key window's first responder. Do not use `AppActions.focusedSurface()`: its active-session
   fallback mistakes sidebar focus for viewing the pane.

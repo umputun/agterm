@@ -465,13 +465,13 @@ made the origin own the snooze of a remote-window or attached row; a follow-up c
 - Modify: `.claude/rules/notifications.md`, `.claude/rules/control-api.md`, `.claude/rules/menu-actions.md`,
   `.claude/rules/settings.md`
 
-- [ ] user guide section on snoozing (presets, wake modes, the list, keyboard, phone, CLI) with screenshots;
+- [x] user guide section on snoozing (presets, wake modes, the list, keyboard, phone, CLI) with screenshots;
       the feature on the front page
-- [ ] command reference for `session snooze` / `session unsnooze` and the tree fields
-- [ ] agent skill: a trigger in SKILL.md's description ("snooze", "park a session") and the commands in reference.md
-- [ ] rules: the delivery gate's call sites and badge sums, the per-window rule for remote and attached rows,
+- [x] command reference for `session snooze` / `session unsnooze` and the tree fields
+- [x] agent skill: a trigger in SKILL.md's description ("snooze", "park a session") and the commands in reference.md
+- [x] rules: the delivery gate's call sites and badge sums, the per-window rule for remote and attached rows,
       the fifth source-order palette case, the new setting and `InterfaceElement.snoozed`
-- [ ] full gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
+- [x] full gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
 - [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion

@@ -20,6 +20,7 @@ final class ScreenshotUITests: ControlAPITestCase {
             settings["shownInterfaceElements"] = ["backForward", "workspaceName", "overlayToggle", "customCommands"]
         }
         if name.contains("testBackForwardTitleBar") { settings["shownInterfaceElements"] = ["backForward"] }
+        if name.contains("testSnoozedPalette") { settings["shownInterfaceElements"] = ["snoozed"] }
         return settings
     }
 
@@ -1414,6 +1415,40 @@ final class ScreenshotUITests: ControlAPITestCase {
         XCTAssertTrue(app.staticTexts["Toggle Horizontal Split"].waitForExistence(timeout: 5), "the split actions should list")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         try capture("command-palette", size: heroSize)
+    }
+
+    func testSnoozedPalette() throws {
+        let seeded = try activeSessionID()
+        try sizeWindow(heroSize)
+        try nameSeededWorkspace(seeded, "agterm")
+
+        let model = try row("snooze model", in: "agterm", cwd: checkoutRoot,
+                            command: "/bin/zsh -lc 'exec nvim \(nvimOnTheme) +66 agtermCore/Sources/agtermCore/SessionSnooze.swift'",
+                            select: true)
+        try ctl("session", "close", "--target", seeded)
+        let server = try row("api server", in: "agterm")
+        _ = try row("server log", parent: server, command: "/usr/bin/tail -n 80 -f \(coreTestLog)")
+        let notes = try row("release notes", in: "agterm")
+        let zoom = try row("page zoom", parent: model, cwd: "\(repoRoot)/agterm/Views")
+        let docs = try row("docs preview", in: "site", cwd: "\(repoRoot)/site")
+        try ctl("session", "snooze", "--target", server, "--for", "1d")
+        try ctl("session", "snooze", "--target", notes, "--for", "4h", "--wake", "while-blocked")
+        try ctl("session", "snooze", "--target", zoom, "--for", "8h", "--wake", "on-blocked")
+        try ctl("session", "snooze", "--target", docs, "--for", "1w")
+
+        XCTAssertTrue(poll(until: (self.paneText(model, pane: "left", window: nil) ?? "").contains("SnoozeVisibility"), timeout: 30),
+                      "nvim should draw the snooze model")
+        try readyFrame()
+        let field = try openPalette("Command Palette")
+        field.click()
+        field.typeText("go to snoozed")
+        XCTAssertTrue(app.staticTexts["Go to Snoozed…"].waitForExistence(timeout: 5), "the action palette should offer Go to Snoozed…")
+        app.typeKey(.return, modifierFlags: [])
+        let hint = NSPredicate(format: "label CONTAINS '⌥Return actions' OR value CONTAINS '⌥Return actions'")
+        XCTAssertTrue(poll(until: self.app.descendants(matching: .any).matching(hint).count > 0, timeout: 5),
+                      "Go to Snoozed… should open its list")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        try capture("snoozed-palette", size: heroSize)
     }
 
     /// Claude Code and agy in a real /chat over a horizontal split, the agy pane on its own background color.
