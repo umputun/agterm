@@ -68,6 +68,9 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
         XCTAssertFalse(outline.isItemExpanded(parent))
         XCTAssertTrue(outline.selectedRowIndexes.isEmpty)
+        outline.expandItem(parent)
+        XCTAssertEqual(outline.selectedRowIndexes, IndexSet(integer: try row(group.first.id)))
+        outline.collapseItem(parent)
 
         group.store.openSession(group.first.id)
         coordinator.syncSelection()

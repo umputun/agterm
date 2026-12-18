@@ -575,7 +575,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
             }
             deferredRebuild = false
             // a mode or layout switch moves the selected row, possibly under a collapsed workspace, while the
-            // selected id stays the same: forget the last reveal so the next `syncSelection` reveals it again.
+            // selected id stays the same: forget the last reveal so the next `syncSelection` reveals it again
+            // unless a `--no-reveal` select holds it.
             // Only a switch does this. Any other rebuild must leave a deliberate fold alone.
             let switched = store.sidebarMode != lastMode || flaggedLayout != lastFlaggedLayout
             if switched { lastRevealedSelection = nil }
@@ -759,12 +760,18 @@ struct WorkspaceSidebar: NSViewRepresentable {
 
         func outlineViewItemDidExpand(_ notification: Notification) {
             guard let node = notification.userInfo?[Self.outlineItemUserInfoKey] as? SidebarNode else { return }
-            guard node.kind == .workspace else { return parentExpansionChanged(node, expanded: true) }
-            expandedWorkspaceIDs.insert(node.id)
-            // persist ONLY a genuine user expand: a programmatic reveal or rebuild re-apply sets
-            // suppressExpansionPersist, updating the visual set above without burning the persisted intent.
-            if !suppressExpansionPersist { store.setWorkspaceExpanded(node.id, expanded: true) }
-            applyParentExpansion(under: node)
+            if node.kind == .workspace {
+                expandedWorkspaceIDs.insert(node.id)
+                // persist ONLY a genuine user expand: a programmatic reveal or rebuild re-apply sets
+                // suppressExpansionPersist, updating the visual set above without burning the persisted intent.
+                if !suppressExpansionPersist { store.setWorkspaceExpanded(node.id, expanded: true) }
+                applyParentExpansion(under: node)
+            } else {
+                parentExpansionChanged(node, expanded: true)
+            }
+            // a held `--no-reveal` selection has no highlight while folded away, and this expand may show its row;
+            // a held sync never expands, so it cannot re-enter here
+            if let selectedID = store.selectedSessionID, store.suppressesReveal(of: selectedID) { syncSelection() }
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {

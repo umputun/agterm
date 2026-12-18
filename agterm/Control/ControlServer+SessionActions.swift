@@ -74,7 +74,7 @@ extension ControlServer: ControlActions {
                 }
             }
             // both overlay kinds run in the per-session eager deck whatever is active, so opening never
-            // needs an implicit select — this is `--follow`, a no-op when the target is already active.
+            // needs an implicit select — this is `--follow`.
             if options.follow {
                 store.followSession(id)
             }

@@ -731,7 +731,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `the running app is too old for session undo`.
 - `session select [--no-reveal] [--target] [--window W]`. `--no-reveal` selects without opening the folded
   workspace or parent that holds the session and without scrolling the sidebar (a hotkey to a companion kept
-  folded away); it lasts until another selection, a plain `session select` of it included, or a move under another
+  folded away); it lasts until another selection, a plain `session select` of it included, or a change of its
   parent. An app predating it reveals as before.
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
