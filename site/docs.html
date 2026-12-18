@@ -1030,7 +1030,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
           <section id="phone">
 <h2>iPhone</h2>
 <p>The agterm iPhone app lists the sessions of a Mac or an agterm-server host and opens one pane at a time to read and type into. A question Claude Code's main agent asks while you are away from your Macs waits on the phone's list as a card. The phone reaches the host over ssh with a key of its own, so nothing new listens on the host; only <a href="#phone-alerts">alerts</a> pass through agterm's push relay.</p>
-<p>The app is not on the App Store yet. To try it, run <code>scripts/setup-ios.sh</code> in a checkout, generate the project with <code>xcodegen</code> in <code>ios/</code>, and build it in Xcode signed with your own team.</p>
+<p>The app is not on the App Store yet. It is in a TestFlight beta: the <a href="https://github.com/umputun/agterm/discussions/1180">beta announcement</a> says how to ask for an invite. To build it yourself instead, run <code>scripts/setup-ios.sh</code> in a checkout, generate the project with <code>xcodegen</code> in <code>ios/</code>, and build it in Xcode signed with your own team.</p>
 <h3 id="phone-pair">Pair the phone with a host</h3>
 <p>Pairing takes one scan of a code the host shows:</p>
 <ul>
