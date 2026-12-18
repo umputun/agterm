@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// PresentationDevice is what a viewer's hello says it is, for display only: it proves nothing about the key that
-/// connected.
+/// PresentationDevice is what a viewer's hello says it is; it proves nothing about the key that connected. A device
+/// marks the viewer as a phone, whose lead alone does not count as viewing and whose in-use report is ignored.
 public enum PresentationDevice: String, Sendable {
     case iphone
     case android

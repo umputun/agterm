@@ -2729,7 +2729,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   hidden `agtermctl phone upgrade --key`, which gives a managed `restrict,pty` line `AuthorizedPhones.options`; only
   `changed` redials, while `current` or a failure pins the page's failure. An `--accept-files` page takes no files there.
 - A viewer's hello `device` names what it runs on; the origin publishes each pane leader's device in a
-  `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from iPhone"
+  `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from <device>"
   title and the tree's `surfaces[].device`.
 - A catalog hello with `activity` asks for status changes as they happen. They come from a separate
   `.activity` epoch hub (`OriginCatalog`), so they move no plain-catalog revision.
@@ -3090,7 +3090,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   stays on the surface while the pane leads and moves to the daemon only while it is covered. That read
   alone keeps the one-hop window after a demotion.
 - Commands that act on the pane's OWN surface are refused while it is covered, with `pane is covered
-  while another Mac leads it; take the lead first (session lead)`: `session.paste`, `.selectall`, `.copy`,
+  while another device leads it; take the lead first (session lead)`: `session.paste`, `.selectall`, `.copy`,
   and a `session.search` that opens, updates or navigates, judged on the PINNED `searchSurface` when a
   search is open. They would otherwise answer ok for a paste the daemon drops or select text laid out
   for another grid. `session.search --to close` stays available, being cleanup. A pane that leads keeps

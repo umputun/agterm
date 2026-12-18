@@ -3021,7 +3021,7 @@ behavior keeps leaving the lead where it is until it ends.
 On the Mac the session RUNS on, a covered pane stays fully drivable: `session type`, `session text` and
 `surface cursor` go through the session's daemon and answer for the real layout, so pane-to-pane
 automation is unaffected by who leads. On the ATTACHING Mac a covered pane refuses those three with
-`pane is in use on the Mac it runs on`; run `session lead` first.
+`pane is in use on another device`; run `session lead` first.
 
 Both commands run ssh non-interactively (`BatchMode`), so key-based auth must already work for the host —
 a password or host-key prompt is a failure, not a question. Against an origin whose agterm predates the

@@ -130,7 +130,7 @@ final class ControlServerPaneLeadTests: XCTestCase {
         let server = makeServer()
         let (view, _) = try pane(role: .follower, local: false)
         let refusal = ControlResponse(ok: false,
-                                      error: "pane is in use on the Mac it runs on; take the lead to drive it from here")
+                                      error: "pane is in use on another device; take the lead to drive it from here")
 
         XCTAssertEqual(server.coveredText(view, all: false, lines: nil), refusal)
         XCTAssertEqual(server.coveredCursor(view, controlID: "x"), refusal)

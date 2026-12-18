@@ -25,7 +25,7 @@ extension ControlServer {
         guard let name = surface.zmxSessionName, let client = zmxClient else {
             // an attached pane's daemon is on another Mac, out of reach of a synchronous read
             return covered
-                ? .refused("pane is in use on the Mac it runs on; take the lead to drive it from here") : .surface
+                ? .refused("pane is in use on another device; take the lead to drive it from here") : .surface
         }
         return !covered && viewport ? .surface : .daemon(name: name, client: client)
     }
