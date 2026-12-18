@@ -332,29 +332,58 @@ struct PaneSessionTests {
         #expect(harness.pane.screen.terminal.cols == 160)
     }
 
-    @Test func aFailedSizeReadTakesNothingUntilAPickEvenAfterReturningAndEitherPickStillClaims() async {
-        for phoneSize in [false, true] {
-            let harness = Harness(hostGrids: [nil, PtyGrid(cols: 160, rows: 50)])
-            harness.pane.open()
-            harness.pane.grid(cols: 60, rows: 20)
-            harness.connect()
-            await settle()
-            #expect(harness.attaches.isEmpty)
-            #expect(harness.pane.phase == .sizeUnread)
-            await harness.pane.leaveForBackground()
-            await harness.pane.resume()
-            harness.connect()
-            await settle()
-            #expect(harness.attaches.isEmpty)
-            #expect(harness.pane.phase == .sizeUnread)
+    @Test(arguments: [false, true])
+    func aFailedSizeReadTakesNothingUntilAPickEvenAfterReturningAndEitherPickStillClaims(phoneSize: Bool) async {
+        let harness = Harness(hostGrids: [nil, PtyGrid(cols: 160, rows: 50)])
+        harness.lookup = .found(harness.session)
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        #expect(harness.attaches.isEmpty)
+        #expect(harness.pane.phase == .sizeUnread)
+        await harness.pane.leaveForBackground()
+        await harness.pane.resume()
+        harness.connect()
+        await settle()
+        #expect(harness.attaches.isEmpty)
+        #expect(harness.pane.phase == .sizeUnread)
 
-            if phoneSize { harness.pane.openAtPhoneSize() } else { harness.pane.retrySize() }
-            await settle()
+        if phoneSize { harness.pane.openAtPhoneSize() } else { harness.pane.retrySize() }
+        await settle()
 
-            #expect(harness.attach.grid == (phoneSize ? PtyGrid(cols: 60, rows: 20) : PtyGrid(cols: 160, rows: 50)))
-            #expect(harness.attach.claims)
-            #expect(harness.pane.phase == .opening)
-        }
+        #expect(harness.attach.grid == (phoneSize ? PtyGrid(cols: 60, rows: 20) : PtyGrid(cols: 160, rows: 50)))
+        #expect(harness.attach.claims)
+        #expect(harness.pane.phase == .opening)
+    }
+
+    @Test func aSizeReadFailingOnAReattachRetriesWithoutACardAndAGonePaneEndsAsGone() async {
+        let harness = Harness(hostGrids: [PtyGrid(cols: 160, rows: 50), nil, PtyGrid(cols: 160, rows: 50), nil])
+        harness.lookup = .found(harness.session)
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+
+        harness.attach.end(.lost("reset"))
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        await settle()
+        #expect(harness.pane.phase == .reconnecting)
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 2))
+        await settle()
+        #expect(harness.attaches.count == 2)
+        #expect(!harness.attach.claims)
+        #expect(harness.attach.grid == PtyGrid(cols: 160, rows: 50))
+        harness.attach.role("leader", 2)
+
+        harness.lookup = .missing
+        harness.attach.end(.lost("reset"))
+        await settle()
+        harness.clock.fire(RemoteRetryBackoff.delay(afterFailures: 1))
+        await settle()
+        #expect(harness.pane.phase == .gone)
     }
 
     @Test func anAttachLostUnderALiveStreamReattachesWithoutAClaimAndReplaysNothing() async {

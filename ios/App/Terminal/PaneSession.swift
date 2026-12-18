@@ -56,11 +56,13 @@ final class PaneSession {
         /// takenBack is a Mac leading the pane; it stays until Take back.
         case takenBack
         case reconnecting
-        /// sizeUnread waits for Retry or Open at phone size after a failed size read; nothing was claimed.
+        /// sizeUnread waits for Retry or Open at phone size after a claiming size read failed on a pane the catalog
+        /// still lists; nothing was claimed.
         case sizeUnread
         case needsUpdate
         case gone
-        /// unknown is an attach that exited while the catalog could not be read, so gone and lost cannot be told apart.
+        /// unknown is an attach that exited, or a claiming size read that failed, while the catalog could not be read, so
+        /// gone and lost cannot be told apart.
         case unknown
         case failed(String)
         case closed
@@ -194,7 +196,8 @@ final class PaneSession {
 
     var isLeaving: Bool { leaving != nil }
 
-    /// resizable is a pane the phone leads with no ask over it, the only time its pty follows the phone's size.
+    /// resizable is a pane the phone leads at its own size with no ask over it, the only time its pty follows the phone's
+    /// size.
     var resizable: Bool { leadsShownPane && ask == nil && fixed == nil }
 
     /// open shows the pane from the list or the split switch: the stream starts and its first attach claims the pane.
@@ -249,7 +252,8 @@ final class PaneSession {
         }
     }
 
-    /// grid takes the size the laid-out pane fits; before the attach it is the pty's first size.
+    /// grid takes the size the laid-out pane fits; before an attach at phone size it is the pty's first size, and a kept
+    /// host size ignores it.
     func grid(cols: Int, rows: Int) {
         let next = PtyGrid(cols: cols, rows: rows)
         guard next != grid else { return }
@@ -296,7 +300,7 @@ final class PaneSession {
     /// retrySize reads the host's size again, keeping the pending claim.
     func retrySize() {
         guard phase == .sizeUnread, leaving == nil else { return }
-        phase = claiming ? .opening : .reconnecting
+        phase = .opening
         armDeadline()
         startAttach()
     }
@@ -324,7 +328,7 @@ final class PaneSession {
         await leave()
         guard mine == intent else { return }
         if let next = runningPane(identity) {
-            pane = next
+            select(next)
             return open()
         }
         guard runningPane(pane.identity) != nil else {
@@ -390,7 +394,7 @@ final class PaneSession {
     }
 
     private func runLeave() async {
-        resumeClaim = (phase == .opening || phase == .sizeUnread) && claiming
+        resumeClaim = claiming
         resumeReclaim = tracker?.state.reclaimAfterDrop ?? reclaim
         closeInput()
         withdrawing = true
@@ -592,6 +596,7 @@ final class PaneSession {
 
     private func startAttach() {
         guard let grid, attachable else { return }
+        attachSiblings = Set(panes.map(\.identity)).subtracting([pane.identity])
         guard env.keepsHostSize(), !phoneSize else {
             fixed = nil
             return attachPane(at: grid)
@@ -606,10 +611,7 @@ final class PaneSession {
             guard let self, sizing == read else { return }
             sizing = nil
             guard attachable else { return }
-            guard let host else {
-                phase = .sizeUnread
-                return
-            }
+            guard let host else { return judge(reclaim: reclaim, sizeRead: true) }
             fixed = host
             attachPane(at: host)
         }
@@ -624,7 +626,6 @@ final class PaneSession {
         }
         attachCount += 1
         let count = attachCount
-        attachSiblings = Set(panes.map(\.identity)).subtracting([pane.identity])
         tracker = LeadTracker(attachment: lead)
         closeInput()
         screen.replies = nil
@@ -785,24 +786,29 @@ final class PaneSession {
         }
     }
 
-    /// judge holds attaches until the exit is decided.
-    private func judge(reclaim: String?) {
+    /// judge holds attaches until the exit, or the failed size read, is decided.
+    private func judge(reclaim: String?, sizeRead: Bool = false) {
         judging = true
         let count = attachCount
         let identity = pane.identity
-        Task { await judgeExit(reclaim: reclaim, count: count, identity: identity) }
+        Task { await judgeExit(reclaim: reclaim, count: count, identity: identity, sizeRead: sizeRead) }
     }
 
     /// judgeExit tells a pane that is gone from one whose attach only ended, by the exact pane and daemon in a catalog
-    /// read after the exit; a held pane or an ended session is gone.
-    private func judgeExit(reclaim: String?, count: Int, identity: UUID) async {
+    /// read after the exit; a held pane or an ended session is gone. A size read that failed on a pane still there, or
+    /// undecided, shows a card to a claim and retries a reattach, as a lost attach does.
+    private func judgeExit(reclaim: String?, count: Int, identity: UUID, sizeRead: Bool) async {
         let lookup = await env.lookup(true)
         guard count == attachCount, identity == pane.identity else { return }
         judging = false
-        guard leaving == nil, phase == .reconnecting || phase == .unknown else { return }
+        guard leaving == nil, [.opening, .reconnecting, .unknown].contains(phase) else { return }
         switch lookup {
         case .unknown:
             self.reclaim = reclaim
+            guard !sizeRead || claiming else {
+                phase = .reconnecting
+                return retryAttach()
+            }
             phase = .unknown
         case .missing:
             phase = .gone
@@ -821,8 +827,15 @@ final class PaneSession {
                 return
             }
             self.reclaim = reclaim
-            phase = .reconnecting
-            startAttach()
+            guard sizeRead else {
+                phase = claiming ? .opening : .reconnecting
+                return startAttach()
+            }
+            guard claiming else {
+                phase = .reconnecting
+                return retryAttach()
+            }
+            phase = .sizeUnread
         }
     }
 
@@ -833,13 +846,19 @@ final class PaneSession {
             phase = .gone
             return
         }
-        pane = sibling
+        select(sibling)
         show(sibling.identity)
         phoneSize = false
         claiming = false
         reclaim = nil
         phase = .reconnecting
         startAttach()
+    }
+
+    /// select makes `next` the shown pane, so no card or wait shows the last pane's output under its name.
+    private func select(_ next: CatalogPane) {
+        pane = next
+        if let grid { screen.reset(cols: grid.cols, rows: grid.rows) }
     }
 
     private func sessionEnded() {

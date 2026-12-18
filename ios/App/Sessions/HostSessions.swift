@@ -34,7 +34,7 @@ final class HostSessions {
         var partial: Bool
     }
 
-    /// lookupDeadline bounds the wait for a fresh catalog after an attach exited.
+    /// lookupDeadline bounds the wait for a fresh catalog after an attach exited or a size read failed.
     static let lookupDeadline: TimeInterval = 5
     /// tapWait bounds a tapped alert's wait for the host's catalog.
     static let tapWait: TimeInterval = 15
@@ -242,7 +242,7 @@ final class HostSessions {
         }
         environment.presenceCleared = { await presence.cleared() }
         environment.pageHost = pageHost
-        environment.keepsHostSize = { UserDefaults.standard.bool(forKey: KeepHostSize.key) }
+        environment.keepsHostSize = { [defaults] in defaults.bool(forKey: KeepHostSize.key) }
         environment.hostGrid = { [link, address = host.address] pane in
             guard let argv = try? RemoteSession.screenCommand(host: address, endpoint: pane.endpoint, daemon: pane.daemon) else { return nil }
             let result = await link.run(argv, deadline: 5)
