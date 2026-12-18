@@ -21,4 +21,50 @@ struct AppStoreSnoozeTests {
         #expect(store.isSnoozeHidden(companion))
         #expect(!store.navigableSessions.contains { $0.id == companion.id })
     }
+
+    @Test func snoozingTheLastFlaggedSelectedSessionMovesTheSelectionToAShownSession() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let flagged = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        store.setFlag(true, forSession: flagged.id)
+        store.setSidebarMode(.flagged)
+
+        #expect(store.snooze([flagged.id], until: Date().addingTimeInterval(3600)))
+
+        #expect(store.selectedSessionID == other.id)
+        store.snooze([other.id], until: Date().addingTimeInterval(3600))
+        #expect(store.selectedSessionID == nil)
+    }
+
+    @Test func aFlaggedSnoozeEndingLeavesAStickyUnflaggedSelectionAlone() throws {
+        let store = makeStore()
+        let start = Date()
+        store.snoozeNow = { start }
+        let ws = store.addWorkspace(name: "work")
+        let flagged = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let sticky = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        store.setFlag(true, forSession: flagged.id)
+        store.snooze([flagged.id], until: start.addingTimeInterval(3600))
+        store.setSidebarMode(.flagged)
+        #expect(store.selectedSessionID == sticky.id)
+
+        store.snoozeNow = { start.addingTimeInterval(7200) }
+        store.sweepSnoozes()
+
+        #expect(store.selectedSessionID == sticky.id)
+    }
+
+    @Test func aFollowedPageCompanionUnderASnoozedParentLeavesTheSelection() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let current = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        store.snooze([parent.id], until: Date().addingTimeInterval(3600))
+
+        _ = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .file(path: "/tmp/p.html", grantRoot: nil)),
+                                       select: true).get()
+
+        #expect(store.selectedSessionID == current.id)
+    }
 }

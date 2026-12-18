@@ -866,7 +866,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // a genuine user row click (the applyingSelection guard skips programmatic sync, so auto-follow's
             // own jump never reaches here) counts as activity, buying the full idle grace before it pulls back.
             store.noteUserActivity()
-            let indicator = store.selectSession(activeID, sidebarSelection: selectedIDs)
+            let indicator = store.openSession(activeID, sidebarSelection: selectedIDs)
             // land on the selected session's blocked pane when it carries a pane-tagged block (else a
             // no-op), async so it runs after the selection + the sidebar's focus-restore settle.
             DispatchQueue.main.async { [weak self] in

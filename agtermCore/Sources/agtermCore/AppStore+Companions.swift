@@ -98,6 +98,7 @@ extension AppStore {
         guard let parent = addSession(toWorkspace: workspaces[location.workspaceIndex].id, cwd: session.focusedCwd,
                                       at: location.sessionIndex, select: false) else { return .failure(.noSuchSession) }
         group.forEach { $0.parentID = parent.id }
+        wakeForOpen(id)
         if selectedSessionID != id { selectSession(id, recordsHistory: recordsHistory) }
         scheduleTreeChanged()
         save()

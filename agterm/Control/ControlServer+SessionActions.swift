@@ -73,7 +73,7 @@ extension ControlServer: ControlActions {
             // both overlay kinds run in the per-session eager deck whatever is active, so opening never
             // needs an implicit select — this is `--follow`, a no-op when the target is already active.
             if options.follow {
-                store.selectSession(id, recordsHistory: false)
+                store.followSession(id)
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
@@ -117,7 +117,7 @@ extension ControlServer: ControlActions {
         if options.persistent {
             _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: options.backgroundColor)
         }
-        if options.follow { store.selectSession(id, recordsHistory: false) }
+        if options.follow { store.followSession(id) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
     }
 
@@ -314,7 +314,7 @@ extension ControlServer: ControlActions {
 
     func selectSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.selectSession(id, recordsHistory: false)
+            store.openSession(id, recordsHistory: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -437,7 +437,7 @@ extension ControlServer: ControlActions {
                 store.replaceScratch(id, emitVisibility: !respawningVisible)
                 session.scratchCommand = command
             }
-            if want, follow, store.selectedSessionID != id { store.selectSession(id, recordsHistory: false) }
+            if want, follow, store.selectedSessionID != id { store.followSession(id) }
             if want != session.scratchActive {
                 store.toggleScratch(id, emitVisibility: !respawningVisible)
             }

@@ -242,7 +242,7 @@ extension AppStore {
                 return closeReselectionTarget(after: (workspaceIndex: close.workspaceIndex,
                                                       sessionIndex: close.sessionIndex - removedBeforeActive),
                                               removing: close.session.id)
-            } ?? workspaces.first(where: { !$0.sessions.isEmpty })?.sessions.first?.id
+            }
             replaceSidebarSelection(with: selectedSessionID)
             disableFocusIfSelectionOutsideSet(selectedSessionID)
             recordRecency()
@@ -578,7 +578,10 @@ extension AppStore {
         let target = requestedSessionID.flatMap { id in close.sessions.contains { $0.session.id == id } ? id : nil }
             ?? close.selectedSessionID.flatMap { id in close.sessions.contains { $0.session.id == id } ? id : nil }
             ?? close.sessions.first?.session.id
+        // the snooze timer was armed without the reinstated sessions, and undo is an explicit open of its target
+        sweepSnoozes()
         if let target {
+            wakeForOpen(target)
             selectedSessionID = target
             replaceSidebarSelection(with: selectedSessionID)
             disableFocusIfSelectionOutsideSet(selectedSessionID)
@@ -619,7 +622,9 @@ extension AppStore {
         // `disableFocusIfSelectionOutsideSet` runs, and ahead of the `guard` — an EMPTY workspace returns
         // there, and skipping the re-mark would leave its row filtered out, making the undo look a no-op.
         if close.focusMember { markFocusMember(close.workspace.id) }
+        sweepSnoozes()
         guard let target = close.selectedSessionID ?? close.workspace.sessions.first?.id else { return }
+        wakeForOpen(target)
         selectedSessionID = target
         replaceSidebarSelection(with: selectedSessionID)
         disableFocusIfSelectionOutsideSet(selectedSessionID)

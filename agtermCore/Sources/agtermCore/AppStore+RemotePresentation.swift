@@ -242,7 +242,7 @@ extension AppStore {
         }
         session.setOverlayReplica(OverlayReplica(job: overlay.job), pane: pane)
         session.onReplicaOverlayClosed = closed
-        if overlay.follow { selectSession(id, recordsHistory: false) }
+        if overlay.follow { followSession(id) }
         return true
     }
 

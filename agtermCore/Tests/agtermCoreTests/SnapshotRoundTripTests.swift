@@ -108,6 +108,17 @@ struct SnapshotRoundTripTests {
         #expect(store.workspaces[0].sessions[1].snooze?.mode == .onBlocked)
     }
 
+    @Test func aSnapshotSelectingASnoozedSessionRestoresWithAShownSelection() throws {
+        let until = Date().timeIntervalSince1970 + 3600
+        let snoozed = SessionSnapshot(id: UUID(), customName: "snoozed", cwd: "/a", snoozedUntil: until, snoozeMode: "never")
+        let shown = SessionSnapshot(id: UUID(), customName: "shown", cwd: "/b")
+        let store = makeStore()
+        store.restore(from: try throughDisk(Snapshot(selectedSessionID: snoozed.id, workspaces: [
+            WorkspaceSnapshot(id: UUID(), name: "work", sessions: [snoozed, shown]),
+        ])))
+        #expect(store.selectedSessionID == shown.id)
+    }
+
     @Test func splitCwdRoundTripsThroughSnapshot() {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

@@ -246,7 +246,23 @@ paths:
   flagged; flagged mode is cross-workspace and sticky.
 - Narrowing calls `reselectIfSelectionHidden` from `commitFocus`, `setSidebarMode`, both flag setters, and
   the end of restore after MRU seeding. Choose the most recent navigable session, then the first. Nil
-  selection and an empty visible set remain unchanged.
+  selection stays nil; with an empty visible set the selection stays unless a snooze hides it, which moves it to the
+  most recent session still shown in the whole tree, else to none.
+- Snoozed sessions split selection into two kinds of caller. An explicit open goes through `AppStore.openSession`
+  (or `wakeForOpen` where the caller writes the selection itself), which wakes a delivery-held target and the snoozed
+  parent still hiding it; a mirrored row is refused until its origin wakes it. Explicit: a sidebar click, ⌃P, Ctrl-Tab,
+  the Dock menu, the Recent popover, the attention palette and bell, banner clicks, session links, the dashboard cell
+  and `dashboard --target`, `session.select`, `session.search`, `session.type --select`, `visitAttached`, Convert to
+  Companion, pending-close undo and every Recent Closed reopen, which also drops the reopened sessions' snoozes.
+  `dashboard --target` wakes only the sessions left after expansion and the cell cap, and `--mru` wakes none.
+  Everything else is automatic and never wakes: `followSession` for overlay, page and scratch `--follow` (an attached
+  row's included) and a server window's create-then-select (`selectWhenShown`) refuses a hidden session or one under a
+  snoozed parent, `addSession` never selects under a snoozed parent, close and workspace reselection,
+  `selectWorkspace`, mirror reconciliation and history steps skip hidden sessions, a mirror keeps a nil selection once
+  its window has shown rows (only an empty window or a removed selection takes the saved or first row), and auto-follow takes its targets from `attentionSessions`. `repairSnoozeHiddenSelection` runs after a snooze or a companion move
+  hides the selected session; a return or a mode change never moves the selection.
+- Move Under lists no snoozed parent, and a nest or companion drop onto a snoozed parent is refused; the control
+  move is not, and the moved session inherits the snooze.
 - Known gaps are intentional: background `addSession(select: false)` and non-active `moveSession` can
   populate an empty visible set without selecting it. Explicit selection of an unflagged session while
   flagged also remains invisible rather than forcing a mode change.

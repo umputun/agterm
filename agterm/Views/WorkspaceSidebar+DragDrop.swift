@@ -309,6 +309,7 @@ extension WorkspaceSidebar.Coordinator {
             highlight = index
         }
         guard let move = SidebarDrop.companionReparent(from: current, onto: row, childIndex: childIndex),
+              store.session(withID: move.parent).map({ move.parent == current || !store.isSnoozed($0) }) == true,
               case .success = store.canMoveCompanion(id, under: move.parent) else { return nil }
         let onParentRow = target.parentID == nil && index == SidebarDrop.onItemIndex
         return CompanionReparentDrop(companion: id, parent: move.parent, slot: move.slot,
@@ -332,7 +333,7 @@ extension WorkspaceSidebar.Coordinator {
 
     private func resolveNestDrop(from info: NSDraggingInfo, item: Any?) -> NestDrop? {
         let ids = draggedSessionIDs(from: info)
-        guard let parent = (item as? SidebarNode)?.id,
+        guard let parent = (item as? SidebarNode)?.id, store.session(withID: parent).map(store.isSnoozed) == false,
               store.companions(of: parent).prefix(ids.count).map(\.id) != ids else { return nil }
         let topLevel = ids.map { store.session(withID: $0)?.parentID == nil }
         guard Set(topLevel).count == 1, ids.allSatisfy({

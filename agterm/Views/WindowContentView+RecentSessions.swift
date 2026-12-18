@@ -102,7 +102,7 @@ extension WindowContentView {
     private func selectRecent(_ id: UUID) {
         guard !pick.modalPending else { return }
         store.noteUserActivity()
-        store.selectSession(id)
+        store.openSession(id)
         actions.focusActiveSession()
         recentSessionsShown = false
     }

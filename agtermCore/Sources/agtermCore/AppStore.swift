@@ -359,7 +359,8 @@ public final class AppStore {
     @discardableResult
     public func selectWorkspace(_ workspaceID: UUID, recordsHistory: Bool = true) -> WorkspaceStep? {
         guard let workspace = namedWorkspaceIndex(of: workspaceID).map({ workspaces[$0] }) else { return nil }
-        if let first = workspace.sessions.first {
+        let hidden = snoozeHiddenIDs()
+        if let first = workspace.sessions.first(where: { !hidden.contains($0.id) }) {
             let indicator = selectSession(first.id, recordsHistory: recordsHistory)
             freshWorkspaceID = nil
             return WorkspaceStep(workspaceID: workspaceID, indicator: indicator)
@@ -460,6 +461,7 @@ public final class AppStore {
         session.commandWait = wait
         session.tint = tint
         session.parentID = parentID
+        let select = select && !hasSnoozedParent(session)
         let parentIndex = parentID.flatMap { id in workspaces[wsIndex].sessions.firstIndex { $0.id == id } }
         if let index = index ?? parentIndex.map({ Self.groupEnd(from: $0, in: workspaces[wsIndex].sessions) }) {
             let destination = insertionIndex(for: session, near: index, in: workspaces[wsIndex].sessions)

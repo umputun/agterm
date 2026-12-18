@@ -99,7 +99,7 @@ final class SessionSwitcher {
         // a Ctrl-Tab commit is a user-initiated selection: note activity so it buys the full idle grace
         // before auto-follow can pull the selection back.
         store.noteUserActivity()
-        store.selectSession(candidates[index])
+        store.openSession(candidates[index])
     }
 
     /// Abort an in-progress switch WITHOUT committing a selection — used when a modal overlay (the

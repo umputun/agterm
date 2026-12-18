@@ -253,7 +253,9 @@ paths:
 - If MRU is empty, narrowed modes use `nearestInScopeTarget` over flattened sidebar order; the flat and plain
   flagged lists first walk the saved `flaggedOrder` from the closed id's slot (`nearestInSavedFlaggedOrder`),
   so every caller passes the closed id; unfiltered tree uses the sole `reselectionTarget` caller. Do not choose the first flagged row because it destroys locality.
-  Closing the last flagged session widens to the whole tree rather than leaving no terminal.
+  Closing the last flagged session widens to the whole tree rather than leaving no terminal. Every scope leaves out
+  snoozed sessions the sidebar hides, so the walk goes through the scope whenever one is hidden, and a window whose
+  remaining sessions are all hidden is left with no selection; ⌘W there does nothing.
 - Workspace removal uses `workspaceRemovalTarget`: most recent visible, then first visible, then positional.
   Preserve `softCloseSessions.removedBeforeActive` for fallback index adjustment. The named
   close/reopen/filter tests in `AppStoreCloseReselectionTests` pin these scopes.

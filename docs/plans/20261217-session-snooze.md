@@ -342,25 +342,26 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
 - Modify: `agtermCore/Tests/agtermCoreTests/AppStoreCloseReselectionTests.swift`, `SnapshotRoundTripTests.swift`,
   `AppStoreSnoozeTests.swift`
 
-- [ ] explicit opens (Solution Overview), every deliberate sidebar click included, wake a delivery-held local
+- [x] explicit opens (Solution Overview), every deliberate sidebar click included, wake a delivery-held local
       target first, its snoozed parent too when
       needed; Recent Closed reopen drops the snooze on the reopen path for every reopened session
-- [ ] automatic callers and direct `selectedSessionID` writes skip hidden sessions; `selectWorkspace` takes the
+- [x] automatic callers and direct `selectedSessionID` writes skip hidden sessions; `selectWorkspace` takes the
       first visible session or leaves the selection; `reselectIfSelectionHidden` gains the whole-tree step and
       the nil result; a snooze change repairs only when the selected session becomes hidden; restore repairs
       after the sweep; expiry and clears never move the selection
-- [ ] sessions created or moved under a snoozed parent follow the inherited rule and are never selected or
+- [x] sessions created or moved under a snoozed parent follow the inherited rule and are never selected or
       followed; Move Under and companion drops refuse snoozed parents
-- [ ] all-snoozed window: "N sessions snoozed" with Show Snoozed… in the detail deck, and ⌘W does nothing there
-- [ ] the caller audit recorded in `.claude/rules/sidebar.md`, not in a code comment
-- [ ] tests: snoozing the selected session when it is the last flagged one moves the selection to a visible
+- [x] all-snoozed window: ⌘W does nothing there (`allSessionsSnoozeHidden`); the "N sessions snoozed" note with
+      Show Snoozed… lands with the Snoozed palette in Task 5
+- [x] the caller audit recorded in `.claude/rules/sidebar.md`, not in a code comment
+- [x] tests: snoozing the selected session when it is the last flagged one moves the selection to a visible
       session or to none, and in flagged mode an unflagged selected session keeps the selection when a flagged
       session's snooze expires, in `AppStoreSnoozeTests`; closing the last visible session in a window whose other
       sessions are snoozed leaves no selection, in `AppStoreCloseReselectionTests`; a snapshot whose selected
       session is snoozed restores with a visible selection or none, in `SnapshotRoundTripTests` (input reaching
       the wrong place); a page companion opened with `--follow` under a snoozed parent leaves the selection
       where it was, in `AppStoreSnoozeTests`
-- [ ] `swift test` and `make test-app` pass
+- [x] `swift test` and `make test-app` pass
 
 ### Task 3: Wake modes and the delivery gate
 
@@ -441,6 +442,8 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
       the hint line
 - [ ] titlebar button and popover per the mockup, Settings ▸ Interface entry, Settings ▸ Notifications picker
       with a `.help` on its label and the tab checked not to scroll
+- [ ] the all-snoozed window's "N sessions snoozed" note with Show Snoozed… in the detail deck, in place of
+      "No session selected" (moved from Task 2, which keeps the predicate and the ⌘W no-op)
 - [ ] build and launch an isolated Debug instance and show the menus, popover, palette, the all-snoozed window
       and Settings to Eugene before any test is written; adjust to his notes
 - [ ] `swift test` and `make test-app` pass

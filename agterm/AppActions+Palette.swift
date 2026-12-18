@@ -328,7 +328,7 @@ extension AppActions {
             // a palette pick is user-initiated: note activity so it buys the full idle grace before
             // auto-follow can pull the selection back.
             store.noteUserActivity()
-            let indicator = store.selectSession(id)
+            let indicator = store.openSession(id)
             // reveal the picked session's blocked pane (no-op without a pane-tagged block), async so it runs
             // AFTER the palette closes and its focus-restore, winning the focus race.
             DispatchQueue.main.async { self?.revealActiveBlockedPane(captured: indicator) }

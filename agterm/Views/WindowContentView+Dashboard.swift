@@ -232,7 +232,7 @@ extension WindowContentView {
     /// `revealActiveBlockedPane`'s `.right` branch. Close BEFORE focusing or the
     /// `focusSplitPane`/`focusActiveSession` `dashboardActive` guards block it.
     func selectDashboardMember(_ member: DashboardMember) {
-        store.selectSession(member.session)
+        store.openSession(member.session)
         dashboard.close()
         guard let session = store.session(withID: member.session) else {
             actions.focusActiveSession()

@@ -22,6 +22,7 @@ extension AppActions {
             return createRemoteCompanion(.terminal(CompanionOptions()), of: id, in: store, action: "New Companion")
         }
         guard case .success(let companion) = store.addCompanion(to: id) else { return }
+        guard !store.hasSnoozedParent(companion) else { return }
         store.noteUserActivity()
         store.selectSession(companion.id)
         focusActiveSession()

@@ -87,6 +87,7 @@ public final class RemoteCatalogMirror {
     private var helloEpoch: String?
     private let pool: SshConnectionPool?
     private var pendingSelection: (id: UUID, from: UUID?, recordsHistory: Bool)?
+    private var populated = false
     private var pendingCollapse: Set<UUID> = []
     private var windowViewApplied = false
     /// openClaim is set for a window the user just opened: the rows of its first snapshot take the lead.
@@ -187,7 +188,7 @@ public final class RemoteCatalogMirror {
     public func selectWhenShown(_ id: UUID, from baseline: UUID?, recordsHistory: Bool = true) {
         guard let store, store.selectedSessionID == baseline else { return }
         guard store.session(withID: id) == nil else {
-            store.selectSession(id, recordsHistory: recordsHistory)
+            store.followSession(id, recordsHistory: recordsHistory)
             return
         }
         pendingSelection = (id, baseline, recordsHistory)
@@ -335,11 +336,16 @@ public final class RemoteCatalogMirror {
         onCatalogMoved?(true)
     }
 
-    /// selectRow keeps a selection that still names a row, else takes the saved one, else the first row.
-    private func selectRow() {
+    /// selectRow keeps a selection that still names a row, else takes the saved one, else the first shown row. A nil
+    /// selection the window already had while showing rows (`keepingNil`) was left empty on purpose, as when every row
+    /// is snoozed, so no later row takes it; one this update emptied by removing the selected row is filled again.
+    private func selectRow(keepingNil: Bool) {
         guard let store, store.selectedSessionID.flatMap(store.session(withID:)) == nil else { return }
-        let saved = viewState.selectedSessionID.flatMap(store.session(withID:))
-        if let target = saved ?? store.displayWorkspaces.flatMap(\.sessions).first { store.selectSession(target.id, recordsHistory: false) }
+        guard store.selectedSessionID != nil || !keepingNil else { return }
+        let hidden = store.snoozeHiddenIDs()
+        let saved = viewState.selectedSessionID.flatMap(store.session(withID:)).flatMap { hidden.contains($0.id) ? nil : $0 }
+        let first = store.displayWorkspaces.flatMap(\.sessions).first { !hidden.contains($0.id) }
+        if let target = saved ?? first { store.selectSession(target.id, recordsHistory: false) }
     }
 
     func pauseChanged() {
@@ -362,6 +368,7 @@ public final class RemoteCatalogMirror {
     func reconcile() {
         guard let catalog, let store, let effects else { return }
         let shown = shownCatalog(catalog, in: store)
+        let keepingNil = populated && store.selectedSessionID == nil && store.workspaces.contains { !$0.sessions.isEmpty }
         var collapsed = Set(viewState.collapsedWorkspaces)
         for (id, isCollapsed) in store.catalogHiddenCollapsed {
             if isCollapsed { collapsed.insert(id) } else { collapsed.remove(id) }
@@ -406,9 +413,10 @@ public final class RemoteCatalogMirror {
         }
         if let pending = pendingSelection, store.session(withID: pending.id) != nil {
             pendingSelection = nil
-            if store.selectedSessionID == pending.from { store.selectSession(pending.id, recordsHistory: pending.recordsHistory) }
+            if store.selectedSessionID == pending.from { store.followSession(pending.id, recordsHistory: pending.recordsHistory) }
         }
-        selectRow()
+        selectRow(keepingNil: keepingNil)
+        populated = populated || store.workspaces.contains { !$0.sessions.isEmpty }
         // a pane the catalog dropped gives its channel back; the attaches above leased the ones it lists
         let sessions = shown.flatMap(\.sessions)
         let listed = Set(sessions.map(\.fields.id))

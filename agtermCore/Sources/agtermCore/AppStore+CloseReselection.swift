@@ -16,19 +16,22 @@ extension AppStore {
     /// `sessionRecency` (the soft-close paths keep it there for undo).
     func closeReselectionTarget(after location: (workspaceIndex: Int, sessionIndex: Int), removing removedID: UUID) -> UUID? {
         let visible = Set(navigableSessions.map(\.id))
-        let everything = Set(workspaces.flatMap(\.sessions).map(\.id))
+        let hidden = snoozeHiddenIDs()
+        let everything = Set(workspaces.flatMap(\.sessions).map(\.id)).subtracting(hidden)
         let inWorkspace = Set(workspaces[location.workspaceIndex].sessions.map(\.id))
         let sameWorkspace = inWorkspace.intersection(visible)
         // the whole-tree level is what makes "widen when exhausted" mean widen: without it an emptied
         // visible scope falls to a positional jump into the first workspace.
         let scope = sameWorkspace.isEmpty ? (visible.isEmpty ? everything : visible) : sameWorkspace
+        guard !scope.isEmpty else { return nil }
         if let recent = sessionRecency.top(1, in: scope).first { return recent }
         // reachable with no recency at all, e.g. the first close after a restore.
         let narrowed = sidebarMode == .flagged || focusEnabled
         if narrowed, let inScope = nearestInSavedFlaggedOrder(to: removedID, scope: scope) {
             return inScope
         }
-        if narrowed, let inScope = nearestInScopeTarget(after: location, scope: scope) {
+        // the positional walk below knows nothing of snoozed rows, so any hidden session sends the pick through the scope
+        if narrowed || !hidden.isEmpty, let inScope = nearestInScopeTarget(after: location, scope: scope) {
             return inScope
         }
         return reselectionTarget(after: location)

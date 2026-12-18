@@ -193,7 +193,7 @@ extension AppActions {
             takeFrontmost(windowID)
         }
         target.noteUserActivity()
-        let indicator = target.selectSession(sessionID)
+        let indicator = target.openSession(sessionID)
         focus(indicator)
     }
 
@@ -334,7 +334,7 @@ extension AppActions {
         // a banner click is a user-initiated selection: note activity on the SAME (owning) store it selects
         // into — reveal can cross windows — so it buys the full idle grace before auto-follow pulls away.
         store.noteUserActivity()
-        store.selectSession(session.id)
+        store.openSession(session.id)
         let wantSplit = pane == .split && session.hasSplit
         session.splitFocused = wantSplit
         focusSplitPane(session, wantSplit: wantSplit)

@@ -54,6 +54,12 @@ extension AppStore {
         return hidden.subtracting(context)
     }
 
+    /// allSessionsSnoozeHidden says the window holds sessions and the sidebar hides every one of them.
+    public var allSessionsSnoozeHidden: Bool {
+        let count = workspaces.reduce(0) { $0 + $1.sessions.count }
+        return count > 0 && snoozeHiddenIDs().count == count
+    }
+
     /// snoozedSessions lists every snoozed session, soonest return first.
     public func snoozedSessions() -> [Session] {
         workspaces.flatMap(\.sessions).compactMap { session in snoozeReturn(of: session).map { (session, $0) } }
@@ -85,6 +91,7 @@ extension AppStore {
             session.snoozeShowing = false
         }
         snoozeChanged()
+        repairSnoozeHiddenSelection()
         return true
     }
 
@@ -113,6 +120,48 @@ extension AppStore {
         }
         if cleared { snoozeChanged() }
         return cleared
+    }
+
+    // MARK: - Selection
+
+    /// hasSnoozedParent says `session` is a companion whose parent is snoozed, showing or not. A follow or a creation
+    /// never selects such a companion.
+    public func hasSnoozedParent(_ session: Session) -> Bool {
+        parentSnooze(of: session) != nil
+    }
+
+    /// openSession is an explicit open: it wakes `id` when its delivery is held, and the snoozed parent still hiding
+    /// it, then selects it. Nil, with the selection unchanged, for an unknown id or a mirrored row only its origin wakes.
+    @discardableResult
+    public func openSession(_ id: UUID, sidebarSelection: [UUID]? = nil, recordsHistory: Bool = true) -> AgentIndicator? {
+        guard wakeForOpen(id) else { return nil }
+        return selectSession(id, sidebarSelection: sidebarSelection, recordsHistory: recordsHistory)
+    }
+
+    /// wakeForOpen is `openSession`'s wake, for an explicit open that sets the selection itself.
+    @discardableResult
+    public func wakeForOpen(_ id: UUID) -> Bool {
+        guard let session = session(withID: id) else { return false }
+        guard snoozeHoldsDelivery(session) else { return true }
+        guard session.remoteHost == nil else { return false }
+        unsnooze([id])
+        return true
+    }
+
+    /// followSession is a `--follow` or the select a creation asked for: it selects `id` unless the sidebar hides it or
+    /// its parent is snoozed, and answers whether it did.
+    @discardableResult
+    public func followSession(_ id: UUID, recordsHistory: Bool = false) -> Bool {
+        guard let session = session(withID: id), !isSnoozeHidden(session), !hasSnoozedParent(session) else { return false }
+        selectSession(id, recordsHistory: recordsHistory)
+        return true
+    }
+
+    /// repairSnoozeHiddenSelection moves the selection off a session a snooze or a move just hid. A return never calls
+    /// it: a session coming back may change the visible set under a sticky selection, which stays.
+    func repairSnoozeHiddenSelection() {
+        guard let selected = selectedSessionID, snoozeHiddenIDs().contains(selected) else { return }
+        reselectIfSelectionHidden()
     }
 
     // MARK: - Time

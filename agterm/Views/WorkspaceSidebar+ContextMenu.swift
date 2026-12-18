@@ -365,7 +365,7 @@ extension WorkspaceSidebar.Coordinator {
         submenu.autoenablesItems = false
         for workspace in store.displayWorkspaces {
             let parents = workspace.sessions.filter { candidate in
-                guard candidate.parentID == nil, candidate.id != parentID else { return false }
+                guard candidate.parentID == nil, candidate.id != parentID, !store.isSnoozed(candidate) else { return false }
                 if case .success = store.canMoveCompanion(id, under: candidate.id) { return true }
                 return false
             }
