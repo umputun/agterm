@@ -141,6 +141,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case keymapReload = "keymap.reload"
     case keymapList = "keymap.list"
     case keymapRun = "keymap.run"
+    /// keymapRunPane is `keymap.run` in the pane `args.paneID` names, a separate name so an app predating it refuses it.
+    case keymapRunPane = "keymap.run.pane"
     case hooksReload = "hooks.reload"
     case hooksList = "hooks.list"
     case browserClear = "browser.clear"

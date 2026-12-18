@@ -404,22 +404,35 @@ final class CustomCommandRunnerTests: XCTestCase {
 
     func testKeymapRunStartsTheNamedCommandForTheAddressedSessionNotTheActiveOne() throws {
         let probe = stateDir.appendingPathComponent("probe-\(UUID().uuidString).txt")
-        let fix = try fixture(keymap: "command \"Mark\" printf '%s' \"$AGT_SESSION_ID\" > \(probe.path)\n")
+        let fix = try fixture(keymap: "command \"Mark\" printf '%s|%s|%s' \"$AGT_SESSION_ID\" \"$AGT_PANE\" \"$AGT_PANE_ID\" > \(probe.path)\n")
         let owner = try XCTUnwrap(fix.store.currentWorkspaceID)
         let background = try XCTUnwrap(fix.store.addSession(toWorkspace: owner, cwd: NSTemporaryDirectory(),
                                                             select: false))
         XCTAssertNotEqual(fix.store.selectedSessionID, background.id)
+        let server = controlServer(fix)
+        let id = background.id.uuidString
 
-        let response = controlServer(fix).runCustomCommand(name: "Mark", target: background.id.uuidString, window: nil)
+        XCTAssertEqual(server.runCustomCommand(name: "Mark", target: id, window: nil, paneID: nil),
+                       ControlResponse(ok: true, result: ControlResult(id: id)))
+        XCTAssertEqual(waitForProbe(probe)?.components(separatedBy: "|").prefix(2), [id, "left"])
 
-        XCTAssertEqual(response, ControlResponse(ok: true, result: ControlResult(id: background.id.uuidString)))
-        var written: String?
+        let hidden = UUID()
+        background.splitPaneIdentity = hidden
+        background.hasSplit = true
+        background.splitFocused = false
+        try FileManager.default.removeItem(at: probe)
+        XCTAssertEqual(server.runCustomCommand(name: "Mark", target: id, window: nil, paneID: hidden.uuidString),
+                       ControlResponse(ok: true, result: ControlResult(id: id)))
+        XCTAssertEqual(waitForProbe(probe), "\(id)|right|\(hidden.uuidString)")
+    }
+
+    private func waitForProbe(_ probe: URL) -> String? {
         let deadline = Date().addingTimeInterval(5)
-        while written == nil, Date() < deadline {
+        while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            if let text = try? String(contentsOf: probe, encoding: .utf8), !text.isEmpty { written = text }
+            if let text = try? String(contentsOf: probe, encoding: .utf8), !text.isEmpty { return text }
         }
-        XCTAssertEqual(written, background.id.uuidString)
+        return nil
     }
 
     func testScratchChordKeepsItsOwnerAfterSelectionChanges() throws {

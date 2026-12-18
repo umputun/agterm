@@ -48,7 +48,7 @@ extension ControlServer {
 
     var macCatalogVersions: CatalogVersions {
         CatalogVersions(server: identity.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
-                        live: originLiveActive(), statusSince: true, windows: true)
+                        live: originLiveActive(), statusSince: true, windows: true, checkedClose: true)
     }
 
     var originHostName: String { Host.current().localizedName ?? "this Mac" }

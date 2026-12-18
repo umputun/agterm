@@ -378,14 +378,17 @@ final class CustomCommandRunner {
     }
 
     /// run starts `command` for `session`, the palette's context taken from that session instead of the
-    /// active one. Returns why the process did not start, nil once it has.
+    /// active one, in `pane` or else the focused one. `paneIdentity` is a pinned pane's id, which a hidden split
+    /// has no surface to supply. Returns why the process did not start, nil once it has.
     @discardableResult
-    func run(_ command: CustomCommand, session: Session, in store: AppStore) -> String? {
+    func run(_ command: CustomCommand, session: Session, in store: AppStore, pane: OverlayPane? = nil,
+             paneIdentity: UUID? = nil) -> String? {
         // the focus flag picks primary or split, gated on the split surface existing: right after
         // `session split on` the flag is already true while `splitSurface` is still nil.
-        let onSplit = session.splitFocused && session.splitSurface != nil
+        let onSplit = pane.map { $0 == .right } ?? (session.splitFocused && session.splitSurface != nil)
         let selectionSurface = (onSplit ? session.splitSurface : session.surface) as? GhosttySurfaceView
-        return spawn(command, for: session, in: store, selectionSurface: selectionSurface, pane: onSplit ? .right : .left)
+        return spawn(command, for: session, in: store, selectionSurface: selectionSurface, pane: onSplit ? .right : .left,
+                     paneIdentity: paneIdentity)
     }
 
     /// Run a command fired by KEYBIND: context from the surface that had focus at key-down, so a chord from a
@@ -472,8 +475,9 @@ final class CustomCommandRunner {
     /// one, or a remote path reported through an `ssh` typed into a local session.
     @discardableResult
     private func spawn(_ command: CustomCommand, for session: Session, in store: AppStore,
-                       selectionSurface: GhosttySurfaceView?, pane: CommandContext.Pane) -> String? {
-        let context = self.context(for: session, in: store, selectionSurface: selectionSurface, pane: pane)
+                       selectionSurface: GhosttySurfaceView?, pane: CommandContext.Pane, paneIdentity: UUID? = nil) -> String? {
+        var context = self.context(for: session, in: store, selectionSurface: selectionSurface, pane: pane)
+        if let paneIdentity { context.paneID = paneIdentity.uuidString }
         let home = NSHomeDirectory()
         let cwd = session.localWorkingDirectory(reported: context.sessionPWD, homeDirectory: home)
         var isDirectory: ObjCBool = false

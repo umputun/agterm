@@ -139,6 +139,8 @@ public protocol ControlActions {
     /// runCustomCommand starts the one custom command named `name` against the addressed session. Ok
     /// means the process started, not that it finished or succeeded.
     func runCustomCommand(name: String, target: String?, window: String?) -> ControlResponse
+    /// runCustomCommand with `paneID` runs in that pane instead of the focused one.
+    func runCustomCommand(name: String, target: String?, window: String?, paneID: String?) -> ControlResponse
     /// `hooks.reload` / `hooks.list`, app-global like the keymap pair.
     func reloadHooks() -> ControlResponse
     func listHooks() -> ControlResponse

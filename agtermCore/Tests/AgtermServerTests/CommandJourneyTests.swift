@@ -158,6 +158,18 @@ final class CommandJourneyTests {
         #expect(closed.map(Set.init) == [other, one])
         #expect(Set(harness.runner.kills) == panes)
         #expect(try await node(two) != nil)
+
+        let window = try #require(try await run("window", "list").windows?.first?.id)
+        let three = try await newSession("three", "--parent", two)
+        let checked = ["session", "close", "--target", two, "--window", window, "--expect-companions"]
+        let stale = try await send(checked + [""])
+        #expect(stale.error == "session companions changed; read tree before retrying")
+        #expect(try await node(three) != nil)
+        let ended = Set([try daemon(two), try daemon(three)])
+        let group = try await send(checked + [three])
+        #expect(group.ok, "\(group.error ?? "")")
+        #expect(group.result?.closed.map(Set.init) == [two, three])
+        #expect(ended.isSubset(of: harness.runner.kills))
     }
 
     @Test func whatIsSetOnASessionIsInTheTree() async throws {

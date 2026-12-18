@@ -710,13 +710,15 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   closed closes; a companion it did not end stays here at top level. Any other session closes as without it. Several targets send one close per host; when a host fails or gives no
   answer, the error names it and what did close, and an unanswered host is never asked again. An app too old for
   it refuses with `the running app is too old for terminate`.
-- `session close --window W --target UUID --expect-companions UUIDS` — close a local session and its
-  companions immediately if their IDs match the supplied set. Pass full UUIDs for the local window and
+- `session close --window W --target UUID --expect-companions UUIDS` — close a session and its
+  companions immediately if their IDs match the supplied set: a local session on a Mac, or any session on
+  agterm-server, whose one window is the id `window list` reports. Pass full UUIDs for the window and
   target, then comma-separated companion UUIDs, including folded companions and pages. Pass `''` for none.
   A changed set, group member's UUID duplicated in the selected window, or companion pending undo causes a refusal.
   This form excludes `--undoable`, `--terminate`, and catalog operation options. The `session.close.checked`
   wire command requires `target`, `args.window`, and `args.expectCompanions` (an array of UUID strings,
-  `[]` for none). Older apps and remote pages reject it. Use the same window UUID for the initial
+  `[]` for none). Older apps and servers and remote pages reject it; a catalog from a host serving it
+  carries `versions.checkedClose: true`. Use the same window UUID for the initial
   `tree --json`, the close and the final `tree --json`.
 - `session undo --target UNDO_ID [--window W]` — undo a close still inside its grace. `UNDO_ID` is the
   `result.undoID` an undoable close answered; the whole close comes back with its running shells. Once the grace
@@ -1304,7 +1306,7 @@ error keeps those names for compatibility.
   result or rejects with the error. What the page leaves out comes from where it sits NOW. A request with no
   target, targets or window gets defaults: a session command (every `session.*` name except `new`,
   `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
-  `font.*`, `keymap.run` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
+  `font.*`, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
   `session.overlay.*` command other than `open`, `result`, `copy` and `text` without `--pane` also gets the
   page's pane when the page sits on one;
   `window.close|select|rename|delete|resize|move|zoom|fullscreen|minimize` get the page's window as target;
@@ -2334,10 +2336,10 @@ instead of the terminal: one page zoom shared by every HTML overlay, kept across
 `agtermctl keymap reload` — re-read and apply `keymap.conf`; returns `result.count` = the number of
 parse diagnostics (0 = clean). App-global (no `--window`).
 
-`agtermctl keymap run NAME [--target T] [--window W]` — start a custom command from `keymap.conf` by its
-exact name, as `keymap list` prints it. It runs as it does from the command palette, with the target
-session's focused pane, primary or split and never its scratch or an overlay, supplying the working
-directory, the selection and the `AGT_*` context; the default target is the active session, and from an
+`agtermctl keymap run NAME [--target T] [--window W] [--pane-id ID]` — start a custom command from `keymap.conf`
+by its exact name, as `keymap list` prints it. It runs as it does from the command palette, with the target
+session's focused pane, primary or split and never its scratch or an overlay, or the left or right pane whose
+`AGTERM_PANE_ID` is `--pane-id`, supplying the working directory, the selection and the `AGT_*` context; the default target is the active session, and from an
 HTML page the page's own session. `result.id` is that session. Ok means the process started: the
 command is detached, so its exit status and output are not reported, though a command with `--error-hud`
 still shows its panel. An unknown name answers `no custom command named NAME`.

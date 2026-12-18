@@ -5,6 +5,7 @@ import SwiftUI
 struct PageView: View {
     let page: PageSession
     let sessions: HostSessions
+    @State private var commands = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -34,21 +35,33 @@ struct PageView: View {
                     }
                 }
             }
+            if commandWindow != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    CustomCommandsButton(shown: $commands).disabled(page.phase != .live)
+                }
+            }
         }
+        .modifier(CustomCommands(shown: $commands, sessions: sessions, id: page.sessionID, window: commandWindow,
+                                 pane: nil, host: page.host.name))
         .onChange(of: SystemAppearance.shared.dark) { page.applyTheme() }
-        .onChange(of: page.phase) { _, phase in if phase == .closed { dismiss() } }
+        .onChange(of: page.phase) { _, phase in
+            if phase != .live { commands = false }
+            if phase == .closed { dismiss() }
+        }
         .onDisappear { [page, sessions] in sessions.closePage(page) }
     }
 
     // its buttons load through the channel, so while that is gone they would only replace the page with an error
     private var bar: PageBar { PageBar(pages: page.pages, interactive: page.phase == .live) }
 
+    private var commandWindow: UUID? { sessions.kind == .mac ? page.window : nil }
+
     private var interactive: Bool { page.phase == .live || page.phase == .reconnecting }
 
     private var card: PaneCard? {
         switch page.phase {
-        case .gone: PaneCard(title: "\(page.name) ended on \(page.host.name)", dismissal: "Back", close: { dismiss() })
-        case .failed(let reason): PaneCard(title: reason, action: "Retry", dismissal: "Back", close: { dismiss() }, run: { page.open() })
+        case .gone: PaneCard(title: "\(page.name) ended on \(page.host.name)", close: { dismiss() })
+        case .failed(let reason): PaneCard(title: reason, action: "Retry", close: { dismiss() }, run: { page.open() })
         default: nil
         }
     }
