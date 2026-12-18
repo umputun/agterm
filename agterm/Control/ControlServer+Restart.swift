@@ -46,15 +46,16 @@ extension ControlServer {
         // without the caller's line and the new pane joins it. A view can mount during the wait, so the leader and the
         // attach are read together, and nothing between that read and the kill suspends.
         let settled = await settledShell(of: old, identity: resolved.identity, daemon: resolved.daemon, client: client)
+        // a session waiting out its undo window is not in an open store: killing its shell would leave undo
+        // a dead pane to restore. One closed and reopened from Recent Closed is a new object with the same ids and
+        // daemon name, so only identity tells it from the one this restart addressed.
+        guard !old.isDestroyed, (resolved.view.isSplitPane ? session.splitSurface : session.surface) === old,
+              library.store(forSession: session.id)?.session(withID: session.id) === session else {
+            return Self.restartFailure("the pane changed before the restart; nothing was started")
+        }
         guard let oldPid = settled.pid else { return Self.restartFailure("the pane's shell is not running") }
         guard settled.attached else {
             return Self.restartFailure("the pane's attachment to its shell could not be confirmed; nothing was changed")
-        }
-        // a session waiting out its undo window is not in an open store: killing its shell would leave undo
-        // a dead pane to restore
-        guard (resolved.view.isSplitPane ? session.splitSurface : session.surface) === old,
-              library.store(forSession: session.id) != nil else {
-            return Self.restartFailure("the pane changed before the restart; nothing was started")
         }
         var replay: RestartReplay.Launch?
         if options.command == nil {
@@ -91,7 +92,7 @@ extension ControlServer {
         }
         guard let pane = session.paneRole(forIdentity: resolved.identity).map({ $0 == .right ? StatusPane.right : .left }),
               (pane == .right ? session.splitSurface : session.surface) === old,
-              let store = library.store(forSession: session.id) else {
+              let store = library.store(forSession: session.id), store.session(withID: session.id) === session else {
             closeEndedPane(old, session: session, identity: resolved.identity)
             return Self.restartFailure("the old shell ended (pid \(oldPid)) and the pane changed during the restart; "
                 + "nothing was started")
@@ -263,14 +264,15 @@ extension ControlServer {
     }
 
     /// settledShell returns `daemon`'s leader and whether `view` is attached, both from its last pass. A view not
-    /// spawned yet has no client; a spawned one is attached once its zmx client reported a lead role.
+    /// spawned yet has no client; a spawned one is attached once its zmx client reported a lead role. A destroyed view
+    /// ends the wait, since nothing it reports can change.
     private func settledShell(of view: GhosttySurfaceView, identity: UUID, daemon: String,
                               client: ZmxClient) async -> (pid: pid_t?, attached: Bool) {
         let deadline = ContinuousClock.now + restartWaits.attach
         while true {
             let pid = client.sessionLeaderPIDs()?[daemon]
             let attached = !view.isRealized || ZmxLeadBook.shared.role(pane: identity) != nil
-            if pid != nil && attached || ContinuousClock.now >= deadline { return (pid, attached) }
+            if pid != nil && attached || view.isDestroyed || ContinuousClock.now >= deadline { return (pid, attached) }
             try? await Task.sleep(for: restartWaits.poll)
         }
     }

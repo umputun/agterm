@@ -389,7 +389,9 @@ include working panes. To check the microphone before ending running work, try i
 first. To move one pane without the reset, run
 `agtermctl session restart --target 'SESSION_ID' --pane left --command 'COMMAND'` from another pane, with the
 session's ID from `agtermctl tree` and the command to start in it (`--pane right` for the split): it ends that pane's shell and running program, then starts the command in a
-new shell. Pass `--command`: without it the restart refuses a pane at a shell prompt.
+new shell. Pass `--command`: without it the restart refuses a pane at a shell prompt. A terminal started against a
+shell from before agterm 0.32.0 cannot report its attachment, so the restart refuses it after 10 seconds and changes
+nothing; use the reset for that pane.
 After a successful restart, `agtermctl tree` should show the pane as `supervisor` without
 `(earlier helper)`. At every launch agterm asks each earlier host to stop, and one stops once no live session runs under it. The single
 shared host that agterm used before #971 counts as an earlier host.
