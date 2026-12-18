@@ -47,7 +47,7 @@ enum KeepAwake {
     static let key = "keepScreenAwake"
 }
 
-/// AppVersion reads the bundle's version; a build without `MARKETING_VERSION`, as Debug builds are, has none.
+/// AppVersion reads the bundle's version; a build not given `MARKETING_VERSION` has none.
 enum AppVersion {
     static var text: String {
         let info = Bundle.main.infoDictionary
