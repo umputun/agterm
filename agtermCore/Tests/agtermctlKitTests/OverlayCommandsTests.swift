@@ -63,4 +63,9 @@ struct OverlayCommandsTests {
         let lost = Wire([Self.opened, ControlResponse(ok: false, error: OverlayHtmlError.unknownPage)])
         #expect(throws: ExitCode.failure) { try lost.runner().block(Self.open) }
     }
+
+    @Test func pageBodyPrintedToATerminalCarriesNoEscapeSequence() {
+        let body = Session.Overlay.Page.terminalSafe("<p>a\u{1B}]52;c;aGk=\u{07}b</p>\n\tc\r\n\u{9B}2J")
+        #expect(body == "<p>a\u{FFFD}]52;c;aGk=\u{FFFD}b</p>\n\tc\r\n\u{FFFD}2J")
+    }
 }

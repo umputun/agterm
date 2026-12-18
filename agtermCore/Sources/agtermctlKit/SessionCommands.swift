@@ -556,7 +556,7 @@ struct Session: ParsableCommand {
             subcommands: [Open.self, Close.self, Hide.self, Show.self, Toggle.self, Follow.self, Search.self, Changes.self, Files.self, Wrap.self, Expand.self,
                           Resize.self,
                           Reload.self, Navigate.self,
-                          Result.self, Submit.self, Copy.self, Text.self, RunJob.self, PageServe.self, PageAttach.self]
+                          Result.self, Submit.self, Copy.self, Text.self, Page.self, RunJob.self, PageServe.self, PageAttach.self]
         )
 
         static let widthHelp: ArgumentHelp = "Panel content width in points, in place of --size-percent's width (at most 80% of the session)."

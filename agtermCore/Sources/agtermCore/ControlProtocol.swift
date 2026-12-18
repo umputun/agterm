@@ -79,6 +79,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionOverlaySubmit = "session.overlay.submit"
     case sessionOverlayCopy = "session.overlay.copy"
     case sessionOverlayText = "session.overlay.text"
+    case sessionOverlayPage = "session.overlay.page"
     case sessionOverlayHide = "session.overlay.hide"
     case sessionOverlayShow = "session.overlay.show"
     case sessionOverlayToggle = "session.overlay.toggle"
@@ -519,6 +520,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var html: String?
     /// current makes `session.overlay.reload` reload the page the user navigated to, not the original file.
     public var current: Bool?
+    /// visibleText makes `session.overlay.page` return the page's rendered text instead of its HTML.
+    public var visibleText: Bool?
     /// navigation gives an `--html` or `--url` overlay its toolbar.
     public var navigation: Bool?
     /// url is the web page `session.overlay.open --url` shows instead of running `command`.
@@ -811,6 +814,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var token: String?
     /// The addressed surface's cursor position for `surface.cursor`.
     public var cursor: ControlCursor?
+    /// document is what an HTML overlay shows, as `session.overlay.page` read it.
+    public var document: ControlPageDocument?
     /// The app serving this socket, for `version`. The same value `tree` carries.
     public var app: AppIdentity?
     /// The build metadata of the bundle on disk, for `version`. Omitted when it cannot be read, which

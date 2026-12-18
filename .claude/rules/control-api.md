@@ -248,7 +248,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
   `.flag`, `.snooze`, `.unsnooze`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
-  `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
+  `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.page`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
   `.overlay.show`, `.overlay.toggle`, `.overlay.follow`, `.overlay.search`, `.overlay.changes`, `.overlay.files`, `.overlay.wrap`, `.overlay.expand`,
   `.hud.open`, `.hud.update`,
   `.hud.close`
@@ -864,6 +864,12 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   a caller's program. `overlay.text` validates `--all`/`--lines` through the same `parseBufferExtent` as
   `session.text`, before the pane, so identical flags produce the identical first error. These are reads,
   so they add no read-back field.
+- `session.overlay.page` reads a file or URL page's main frame (`HtmlOverlayPage.readDocument`): one
+  `callAsyncJavaScript` in the `agterm-read` world, which runs no page code and so passes no user gesture on, returning
+  address, title and body together so `page` names the document read. Only where it renders: a slot with
+  `remoteOverlays[].page` (another Mac or the phone) is refused, never relayed, since the page carries that
+  device's logins; agterm-server refuses it by design. The read is bounded at 5 s because the serial accept loop waits
+  on it, and a body over `ControlPageDocument.maxBytes` is refused rather than cut. A read, so no read-back field.
 - `session.hud.*` puts a passive message panel in the SESSION-WIDE overlay slot rather than adding a cover,
   so the Command-W ladder, `coverHidesActiveSession`, `searchTarget`, and session-close teardown are
   unchanged. It is control-native: no menu item, chord, or palette entry, a deliberate exemption from
@@ -1301,6 +1307,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
   `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
+  `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;

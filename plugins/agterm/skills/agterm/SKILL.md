@@ -3,12 +3,12 @@ name: agterm
 description: >
   Drive agterm via agtermctl:
   manage/move/snooze sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
-  read exit status; show HTML/file drops, URLs or dev servers in overlays/page rows;
+  read exit status; show HTML/file drops, URLs/dev servers in overlays/page rows, read page HTML;
   post a HUD/caption/notification/sidebar activity line/progress bar/HTML panel; message panes; show a picker/question/input dialog; show images/markdown/code/JSONL/PDF; type
-  into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
-  theme; reload/edit the keymap, event hooks, agterm-scoped ghostty config; run a custom command/file renderer; read
-  a closed window's screen; subscribe to status, notify, progress, lifecycle, selection,
-  pane, tree, launch events; wait on agent status.
+  into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows/font size/
+  theme; reload/edit keymap/event hooks/agterm-scoped ghostty config; run a custom command/file renderer; read
+  a closed window's screen; subscribe to status/notify/progress/lifecycle/selection/
+  pane/tree/launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
   other Macs' sessions/windows, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
   bug/feature reports.
@@ -574,7 +574,8 @@ omitted when expanded).
   `session overlay result [--pane left|right] | --page ID` ·
   `session overlay submit --value TEXT [--pane left|right]` ·
   `session overlay copy [--pane left|right]` ·
-  `session overlay text [--all] [--lines N] [--pane left|right]` — run a program (or show an HTML page, see
+  `session overlay text [--all] [--lines N] [--pane left|right]` ·
+  `session overlay page [--text] [--pane left|right]` — run a program (or show an HTML page, see
   [Displaying an HTML artifact](#displaying-an-html-artifact)) on top of a session; `--block`
   waits for a PROGRAM to exit and exits with its status, or for a PAGE to answer (see
   [Interactive pages](#interactive-pages)).
@@ -1081,6 +1082,10 @@ agtermctl session overlay reload --target "$AGTERM_SESSION_ID"   # after rewriti
   `--navigation` adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link
   for a URL; use it when the page links to other pages.
   `session overlay navigate finder` reveals the current file; scripts read a URL from `tree`'s `htmlOverlays[].page`.
+- `session overlay page [--text]` prints the document an `--html` or `--url` page shows now: its HTML, or its
+  rendered text; `--json` adds `page` and `title`. It reads after the page's scripts and the user's login, so a
+  `--url --browse --js --persistent` page the user signed in to once can be read by a script. It answers only on
+  the Mac rendering the page, refuses a page still loading, and refuses one over 4 MiB (`--text` is smaller).
 - `--chromeless` (not with `--navigation`) drops the strip, for a dashboard or monitor meant to look
   native. The user then closes it with ⌘W, so give such a page its own
   `data-agterm="session.overlay.close"` button when it is not self-evident. A `--url` page takes it only

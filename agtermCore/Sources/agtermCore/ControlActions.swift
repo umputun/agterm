@@ -248,6 +248,10 @@ public protocol ControlActions {
     /// buffer is its drawn screen, so this reads what is rendered, not what the program would print.
     func readSessionOverlayText(_ target: String?, window: String?,
                                 options: ControlSessionOverlayTextOptions) -> ControlResponse
+    /// readSessionOverlayPage returns the document the HTML overlay in the addressed slot shows: its address, title and
+    /// HTML, or with `visibleText` its rendered text.
+    func readSessionOverlayPage(_ target: String?, window: String?, pane: OverlayPane?,
+                                visibleText: Bool) async -> ControlResponse
     /// Post a message panel over the session, occupying the same overlay slot a program overlay uses. The
     /// dispatcher validated the text, color, percent, and position; the host measures the terminal font,
     /// renders the message to a file, and drives the store.
