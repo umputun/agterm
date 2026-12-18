@@ -253,6 +253,52 @@ final class ControlServerRestartTests: XCTestCase {
         XCTAssertEqual(server.originEvidence?.running, [session.paneIdentity])
     }
 
+    // a late first attach could recreate a bare daemon and lose the restart command
+    func testTheOldPaneIsKilledOnlyOnceItsLauncherHasAttached() async throws {
+        let (session, view) = try livePane()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let pane = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "cat", env: view.env, backedByZmx: true)
+        pane.frame = window.contentLayoutRect
+        pane.session = session
+        session.surface = pane
+        defer {
+            pane.destroySurface()
+            window.orderOut(nil)
+        }
+        let identity = session.paneIdentity
+        let daemon = ZmxSupport.daemonName(for: identity)
+        let attachment = ZmxLeadAttachment(claim: false)
+        ZmxLeadBook.shared.begin(attachment, pane: identity)
+        defer { ZmxLeadBook.shared.forget(pane: identity) }
+        let notice = try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;\(attachment.nonce):leader:1"))
+        var scans = 0
+        var rolesAtKill: [ZmxLeadRole?] = []
+        let client = ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir", runner: { invocation in
+            rolesAtKill.append(ZmxLeadBook.shared.role(pane: identity))
+            return "killed session \(invocation.arguments[1])\n"
+        }, leaders: {
+            scans += 1
+            if scans == 1 {
+                window.contentView?.addSubview(pane)
+                pane.createSurface()
+                return [:]
+            }
+            if scans == 2 { Task { @MainActor in _ = ZmxLeadBook.shared.apply(notice, pane: identity) } }
+            return [daemon: 4242]
+        })
+        let server = makeServer(client: client, leader: 4242, daemon: daemon)
+        let replace = PaneLead.replace
+        PaneLead.replace = { _, _, _ in nil }
+        defer { PaneLead.replace = replace }
+
+        _ = await server.restartSessionPane(session.id.uuidString, window: nil,
+                                            options: ControlSessionRestartOptions(command: "cld", pane: nil, paneID: pane.paneToken))
+
+        XCTAssertEqual(rolesAtKill, [.leader])
+    }
+
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = Date().addingTimeInterval(10)
         while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }

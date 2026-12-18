@@ -1447,7 +1447,11 @@
               <code>--command</code> on the left pane. A row attached from another host is restarted there and this pane
               follows the new shell; an agterm there too old for it refuses. On a confirmed restart of a pane this
               window lays out, from either kind of remote row, this Mac takes the pane's lead. The scratch terminal is
-              refused. A pane id that does not resolve is an error even beside <code>--pane</code>. <code>LINE</code> is
+              refused. A pane id that does not resolve is an error even beside <code>--pane</code>. On this Mac, a pane whose terminal
+              has started but not yet attached to its shell, as right after <code>session new</code>, is waited for up
+              to 10 seconds before anything ends; past that the reply is an error and nothing changes, and a terminal
+              started against a shell from before 0.32.0 cannot report its attachment, so it is refused until Reset
+              Live Sessions recreates that shell. <code>LINE</code> is
               one shell line of at most 4096 bytes. The pane's status and any ask, HUD or pane overlay anchored to it
               are cleared; its restore pin is kept. A background or disowned job of the old shell is not ended. An error
               naming the old shell's pid means its daemon kill was confirmed. If the old foreground job survives SIGKILL

@@ -434,8 +434,14 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   says the pane was closed: its exit is claimed by then, so nothing else would ever close a pane left
   without a shell. A session soft-closed during the restart has ITS pending close made final for the
   same reason, since undo would restore that dead pane; `finalizePendingClose(ofSession:)` leaves batch
-  mates and every other record undoable. Two refusals come BEFORE the kill: a session no longer in an
-  open store and a process table that cannot be read (the old program could not be tracked). A sleeping
+  mates and every other record undoable. Three refusals come BEFORE the kill: a session no longer in an
+  open store, a process table that cannot be read (the old program could not be tracked), and a realized old pane
+  whose zmx client reported no lead role within `restartWaits.attach`. Its launcher's bare `zmx attach` creates the
+  daemon when none exists, so a kill before that attach lets it recreate a bare one, which the restart's own client
+  then joins without running the line. The leader and the role are read in the same pass, with no suspension
+  before the kill, since a view can mount during the wait; a terminal started against a daemon predating lead reports
+  (0.32) cannot report, so it is refused until Reset Live Sessions recreates the daemon. An unrealized old pane is retired right after the kill, so a layout or spawn grant during the
+  waits cannot start it. A sleeping
   display is not one: `spawnFirst` creates the surface for a view outside any window, which libghostty
   did with the display asleep for 60 seconds (measured), unlike the deck's creation in #416. A new view
   that still fails to create its surface is destroyed and the pane closed, so nothing stays armed to run
