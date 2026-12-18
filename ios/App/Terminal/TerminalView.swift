@@ -174,7 +174,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         if let fixed, bounds.width > 0, bounds.height > 0 {
             leastZoom = TerminalGrid.fitSize(cols: fixed.grid.cols, rows: fixed.grid.rows, in: bounds.size,
                                              range: 2...TerminalFontSize.range.upperBound, cell: TerminalCanvas.cell(size:))
-            canvas.size = needsFit ? leastZoom : min(max(canvas.size, leastZoom), TerminalFontSize.range.upperBound)
+            let size = needsFit ? leastZoom : min(max(canvas.size, leastZoom), TerminalFontSize.range.upperBound)
+            // a glide measured its stop in rows of the old size
+            if size != canvas.size { stopGlide() }
+            canvas.size = size
             needsFit = false
         }
         canvas.place(in: bounds.size)
