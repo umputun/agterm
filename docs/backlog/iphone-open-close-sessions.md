@@ -1,5 +1,5 @@
 ---
-worth: maybe
+worth: yes
 where: ios/App/Views/SessionsView.swift:SessionRow
 added: 2026-12-17
 ---
@@ -7,21 +7,33 @@ added: 2026-12-17
 
 The phone works only with sessions that already exist. rashpile asked to open and close them from the phone
 (https://github.com/umputun/agterm/discussions/1180), as the author of
-https://github.com/umputun/agterm/discussions/1003 did earlier; whether to build it waits on rashpile's answer
-about what he would start.
+https://github.com/umputun/agterm/discussions/1003 did earlier. His cases
+(https://github.com/umputun/agterm/discussions/1180#discussioncomment-20499312): a second agent next to a busy one
+in an open workspace, and starting work in a project that has no workspace, which his own keymap.conf launcher does on
+the Mac. Reply with the scope below: https://github.com/umputun/agterm/discussions/1180#discussioncomment-20500090.
 
-Scope decided 2026-12-17, if it is built:
+Scope decided 2026-12-17:
 
-- Open is one action on an existing session's row: a new shell next to it, in its workspace. No form, picker,
-  launcher or setting. The directory the phone knows is the catalog's `cwd`, the primary pane's, which can differ
-  from the split the user was in.
-- Close ships with open, behind a confirmation naming the host, the session and the companions it takes along.
-  A plain single close is immediate, and an `--undoable` one gets 3 s of grace (`AppStore.pendingCloseGraceInterval`)
-  only when the host grants it, so the confirmation is what protects the user.
+- Every create on a Mac host targets the source window with `--window W` and passes `--no-select`, so the Mac's selection
+  stays put.
+- A session's long-press menu gets the Mac's Duplicate Session, New Companion and Close Session.
+  Duplicate sends `session new --after ID --cwd ...`; the phone knows only the catalog's `cwd`, the primary pane's.
+  New Companion is `session new --parent ID`.
+- New Session on the list opens a session in a picked workspace (`--workspace ID`) or a typed name
+  (`--workspace-name NAME --create-workspace`, which reuses the first workspace with that name), starting in `$HOME`
+  like the Mac's New Session default.
+- Custom Commands on the long-press menu lists `keymap list`'s commands, confirms with name, host and session, and runs
+  `keymap run --target ID --window W` with the name as an operand. Mac hosts only, approved: agterm-server has no
+  keymap.conf and refuses `keymap.*`, so the item is hidden there. It reports only that the command started.
+- Close confirms with "Close NAME on HOST?", the companions it takes listed from the full catalog, and Terminate and
+  Cancel. It sends the checked close (`--expect-companions`), which agterm-server serves too in the same work; a changed
+  companion set is refused and asked again, and a host without the checked close gets no Close Session.
+- The pane card's "Close", which only leaves the screen, becomes "Back", as on the page card.
+- A create whose reply confirms an id opens that session once it is live, even under a filter; a confirmed id not live
+  within a bounded wait says "Session created, but not yet available on this phone"; a lost reply says the outcome is
+  unknown. Nothing is resent.
 
-The host side exists: the phone can run `session new --after ID --cwd ... --no-select` and
-`session close --target ID [--undoable]` over its link, the way it answers questions; on a Mac it targets the
-origin window with `--window ID`. The
-phone's activity catalog has its own epoch, so `--op-id` receipts need a plain catalog snapshot first; without
-them a lost reply leaves the outcome unknown and must never be resent. A Mac whose display sleeps cannot start the
-new shell yet (`session-new-waits-for-display-wake.md`).
+Before any of it ships, a Mac whose display sleeps must start the new shell
+(`session-new-waits-for-display-wake.md`): first an experiment with the off-window creation `session restart` uses.
+Waking the display from the host was rejected: it lights an unattended screen and can mark the Mac in use, which
+cancels held phone questions.
