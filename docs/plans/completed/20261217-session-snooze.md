@@ -472,7 +472,7 @@ made the origin own the snooze of a remote-window or attached row; a follow-up c
 - [x] rules: the delivery gate's call sites and badge sums, the per-window rule for remote and attached rows,
       the fifth source-order palette case, the new setting and `InterfaceElement.snoozed`
 - [x] full gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*
