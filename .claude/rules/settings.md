@@ -300,14 +300,14 @@ paths:
   text names Settings ▸ General as where to turn it back on.
 - `hiddenInterfaceElements` stores raw names and preserves unknown values while toggling known ones; empty
   maps nil. Titlebar cases are `sidebarToggle`, `backForward`, `workspaceName`, `sessionName`, `windowName`, `remoteHost`,
-  `sessionContext`, `recentSessions`, `scratch`, `split`, `dashboard`, `quickTerminal`, `customCommands`,
+  `sessionContext`, `recentSessions`, `snoozed`, `scratch`, `split`, `dashboard`, `quickTerminal`, `customCommands`,
   `overlayToggle`, `updates`;
   sidebar cases are `newWorkspace`, `newSession`, `flaggedView`, `focusFilter`, and row-level
   `workspaceAddSession`, `workspaceIcons`, `sessionIcons`, `workspaceChevrons` ([[sidebar]] owns its layout) and
   `sessionProgress`, which hides only the row's progress bar ([[control-api]] Progress).
   The two icon toggles show the glyph their rows
   draw, so they share it with `focusFilter` and `quickTerminal`.
-  A `hiddenByDefault` case (`backForward`, `workspaceName`, `customCommands` and `overlayToggle`) is governed by
+  A `hiddenByDefault` case (`backForward`, `workspaceName`, `customCommands`, `overlayToggle` and `snoozed`) is governed by
   `shownInterfaceElements` instead, the same shape with the opposite sense, and its name in the hidden list is ignored. Attention
   has its separate default-off setting.
   `updates` is the one state-shown control (CLAUDE.md): its button sits at the far right outside the group counts and

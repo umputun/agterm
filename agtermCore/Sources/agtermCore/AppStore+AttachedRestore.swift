@@ -11,7 +11,8 @@ extension AppStore {
             session.attachedOrigin.map {
                 AttachedSessionSnapshot(index: index, session: attachedSessionSnapshot(session), origin: $0,
                                         followedCompanions: session.followedCompanions.isEmpty ? nil : session.followedCompanions.sorted(),
-                                        companionsBaselined: session.companionsBaselined ? true : nil, originName: session.mirroredName)
+                                        companionsBaselined: session.companionsBaselined ? true : nil, originName: session.mirroredName,
+                                        snoozeWaiting: session.snoozeEpisode ? true : nil)
             }
         }
         return rows.isEmpty ? nil : rows
@@ -57,6 +58,7 @@ extension AppStore {
         session.isExpanded = !(snapshot.collapsed ?? false)
         session.lastSelectedAt = snapshot.lastSelectedAt.map(Date.init(timeIntervalSince1970:))
         session.snooze = snapshot.restoredSnooze
+        session.snoozeEpisode = saved.snoozeWaiting == true
         session.backgroundWatermark = snapshot.backgroundWatermark
         session.paneBackgrounds = PaneBackgrounds(left: snapshot.paneBackgrounds?.left,
                                                   right: hasSplit ? snapshot.paneBackgrounds?.right : nil)

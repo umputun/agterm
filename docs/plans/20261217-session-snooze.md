@@ -216,8 +216,8 @@
 - `ControlSessionNode` gains `snoozedUntil`, `snoozeEffectiveUntil`, `snoozeWake` and `snoozeShowing`,
   absent when not snoozed.
 - CLI: `agtermctl session snooze [--for 1h|4h|8h|1d|2d|1w] [--wake never|while-blocked|on-blocked]`, `--for`
-  resolved to `until` by the CLI, at least one flag required; a hidden `--until <epoch>` flag, exclusive with
-  `--for`, is the transport spelling the phone passes unchanged.
+  resolved to `until` by the CLI on the host that runs it, at least one flag required; the phone sends `--for`, so
+  the host's clock times the snooze.
   `agtermctl session unsnooze`. 1d is 24 hours.
 - Built-ins: six keyless `snooze_1h` … `snooze_1w` acting on the active session, bindable in `keymap.conf`, and
   keyless `go_to_snoozed`, each with a palette row; enablement through `PaletteContext` terms
@@ -241,7 +241,7 @@
   visible through its parent keep their nesting) and Needs You and `worst` from delivery eligibility, and
   lists every snoozed row soonest first in a folded "Snoozed (N)" section at the bottom, reachable even when
   it is the only section; a showing row stays in Needs You. Long-press on any row: Snooze ▸ six presets. On a
-  snoozed row: Unsnooze, Snooze for ▸, Wake Mode ▸ (a tap opens). Snooze for sends `--until`, Wake Mode sends
+  snoozed row: Unsnooze, Snooze for ▸, Wake Mode ▸ (a tap opens). Snooze for sends `--for`, Wake Mode sends
   `--wake` alone, Unsnooze sends `unsnooze`, and Open sends `unsnooze` only when the row's delivery is held, so
   opening a showing session does not end its snooze. A push tap that resolves to the list never wakes; a valid
   tap is an explicit open, and on a showing session it opens without ending the snooze.
@@ -403,8 +403,8 @@ made the origin own the snooze of a remote-window or attached row; a follow-up c
 94dd4939's catalog field for the phone and 7f06320d's server command.
 
 - [x] `session.snooze` (`until` validated, `wake`, mode-only form) and `session.unsnooze` through protocol,
-      dispatcher, `ControlActions`, `ControlServer`'s command switch and the CLI (`--for` presets, hidden
-      `--until`); tree fields; top-level `tree.snoozeWakeMode`; new public initializer members defaulted
+      dispatcher, `ControlActions`, `ControlServer`'s command switch and the CLI (`--for` presets); tree
+      fields; top-level `tree.snoozeWakeMode`; new public initializer members defaulted
 - [x] agterm-server takes both commands for its own sessions (the phone's path); the Mac's catalog carries each
       session's snooze with an explicit cleared state
 - [x] remote-window and attached rows snooze, wake and expire on the Mac that shows them; a remote window saves

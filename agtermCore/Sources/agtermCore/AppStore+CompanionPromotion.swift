@@ -46,6 +46,7 @@ extension AppStore {
             row.parentID = nil
             relocate([id], toWorkspace: target.workspace, before: target.anchor, parentChanged: true)
             settleSnoozeShowing(since: held)
+            holdSnoozeHiddenSelection()
             if row.remoteHost != nil { onRemoteRowPromoted?(row) }
             return .success(())
         }

@@ -67,7 +67,7 @@ extension WindowContentView {
             isEnabled: actions.canActOnSnoozed(row),
             accessory: { hovering in
                 AnyView(snoozedRowAccessory(hovering: hovering, returnText: returnText,
-                                            title: wakesParent ? "Unsnooze with Parent" : "Unsnooze") {
+                                            title: SessionSnooze.unsnoozeTitle(wakesParent: wakesParent)) {
                     actions.unsnooze(row)
                 })
             },

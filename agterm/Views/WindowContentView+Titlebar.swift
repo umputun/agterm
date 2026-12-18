@@ -91,7 +91,7 @@ extension WindowContentView {
     }
 
     /// The title bar's trailing action cluster, each button gated by its Interface toggle: recent-sessions /
-    /// attention popovers, per-session scratch / split controls, window-overlay dashboard / quick terminal
+    /// snoozed / attention popovers, per-session scratch / split controls, window-overlay dashboard / quick terminal
     /// and the custom-commands popover. A separator sits ONLY where two groups that each still show 2+
     /// buttons meet, so a group reduced to one button flows in unbracketed and an empty group lets its
     /// neighbors meet directly.

@@ -199,7 +199,8 @@ extension AppStore {
     }
 
     /// The session set navigation operates over — the VISIBLE/FILTERED set, not the whole tree: flagged
-    /// sessions in `.flagged` mode, the marked workspaces' sessions while the filter is on, else all. Computed
+    /// sessions in `.flagged` mode, the marked workspaces' sessions while the filter is on, else all, less what a
+    /// snooze hides. Computed
     /// live, so clearing the flag/filter restores the full set. `navigateSession` next/prev WRAP within it,
     /// never leaking across the filter. Backs `navigateSession` (and via it `session.go`, attention-nav), the
     /// Ctrl-Tab MRU candidates and the ⌃P session palette (`AppActions.paletteSessions`) — all one filter.

@@ -110,6 +110,16 @@ extension AppStore {
         }
     }
 
+    // a reopen inside the undo grace returns the entry's members unsnoozed, as a rebuild from the snapshot does; plain
+    // Undo keeps every snooze but its target's
+    private func clearReopenedSnoozes(_ ids: Set<UUID>) {
+        let reopened = workspaces.flatMap(\.sessions).filter { ids.contains($0.id) && $0.snooze != nil }
+        guard !reopened.isEmpty else { return }
+        let held = snoozeHeldIDs()
+        reopened.forEach { $0.snooze = nil }
+        snoozeChanged(since: held)
+    }
+
     // a reopen returns a session unsnoozed; `session(from:)` keeps the snooze because restore shares it
     private func reopenedSession(from snapshot: SessionSnapshot) -> Session {
         let session = session(from: snapshot)
@@ -157,7 +167,10 @@ extension AppStore {
 
     private func restoreOrSelectExistingRecentSession(_ recent: RecentClosedSession) -> Bool {
         if let pendingID = pendingCloseID(containingSessionID: recent.snapshot.id) {
-            return undoPendingClose(pendingID, selecting: recent.snapshot.id, recordsHistory: false)
+            let members = pendingHeldSessionIDs().intersection([recent.snapshot.id] + (recent.companions ?? []).map(\.id))
+            let restored = undoPendingClose(pendingID, selecting: recent.snapshot.id, recordsHistory: false)
+            clearReopenedSnoozes(members)
+            return restored
         }
         guard session(withID: recent.snapshot.id) != nil else { return false }
         openSession(recent.snapshot.id, recordsHistory: false)
@@ -173,9 +186,11 @@ extension AppStore {
         // live original — two objects under one id, the original's surfaces torn down at grace expiry. each
         // undo drops its own record, so the loop drains them; and falling through matters, since returning an
         // undo's result would report success while the caller deletes the entry holding the unrestored sessions.
+        let members = pendingHeldSessionIDs().intersection(sessionIDs)
         while let pendingID = pendingCloseID(forWorkspaceID: recent.snapshot.id, sessionIDs: sessionIDs) {
             undoPendingClose(pendingID, recordsHistory: false)
         }
+        clearReopenedSnoozes(members)
         if let index = workspaces.firstIndex(where: { $0.id == recent.snapshot.id }) {
             // reopening a session first rebuilds this workspace as a shell holding only that session, so
             // selecting without merging would drop the snapshot's other sessions — their only copy — while the

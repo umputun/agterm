@@ -11,7 +11,7 @@ extension AppStore {
     }
 
     /// snoozeReturn is when `session` comes back: the later of its own and its parent's return time.
-    public func snoozeReturn(of session: Session) -> Date? {
+    func snoozeReturn(of session: Session) -> Date? {
         [activeSnooze(session)?.until, parentSnooze(of: session)?.until].compactMap(\.self).max()
     }
 
@@ -27,7 +27,7 @@ extension AppStore {
     }
 
     /// isSnoozeHidden says the sidebar leaves `session` out.
-    public func isSnoozeHidden(_ session: Session) -> Bool {
+    func isSnoozeHidden(_ session: Session) -> Bool {
         snoozeHiddenIDs().contains(session.id)
     }
 
@@ -179,7 +179,7 @@ extension AppStore {
     // MARK: - Episodes and delivery
 
     /// snoozeHeldIDs is every session `snoozeHoldsDelivery` holds, computed once for a counting pass.
-    public func snoozeHeldIDs() -> Set<UUID> {
+    func snoozeHeldIDs() -> Set<UUID> {
         let all = workspaces.flatMap(\.sessions)
         guard all.contains(where: { $0.snooze != nil }) else { return [] }
         let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -234,17 +234,26 @@ extension AppStore {
                          since: held)
     }
 
-    // a session hidden again stays where it is selected until the user leaves it
     private func endSnoozeShowing(_ sessions: [Session], since held: Set<UUID>) {
         sessions.forEach { $0.snoozeShowing = false }
-        if !sessions.isEmpty, let selected = selectedSessionID, snoozeHiddenIDs().contains(selected) { snoozeHeldSessionID = selected }
+        if !sessions.isEmpty { holdSnoozeHiddenSelection() }
         applyNewSnoozeHolds(since: held)
     }
 
-    /// releaseSnoozeHold ends the selected-until-left hold once the selection has left it.
+    /// holdSnoozeHiddenSelection keeps the selected session where it is until the user leaves it when something other than
+    /// a snooze or a move onto it hid it: its episode ending, or the companion that showed it as context leaving.
+    func holdSnoozeHiddenSelection() {
+        guard let selected = selectedSessionID, snoozeHeldSessionID != selected, snoozeHiddenIDs().contains(selected) else { return }
+        snoozeHeldSessionID = selected
+        scheduleTreeChanged()
+    }
+
+    /// releaseSnoozeHold ends the selected-until-left hold once the selection has left it. A new selection shown only as
+    /// context of the released session is held in turn.
     func releaseSnoozeHold() {
         guard let held = snoozeHeldSessionID, held != selectedSessionID else { return }
         snoozeHeldSessionID = nil
+        holdSnoozeHiddenSelection()
         scheduleTreeChanged()
     }
 

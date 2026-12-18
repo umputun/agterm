@@ -7,6 +7,12 @@ enum AttachIntent {
     @TaskLocal static var pending = false
 }
 
+/// CatalogIntent marks a request a catalog viewer sent with an operation id, a Mac's server window, as opposed to a
+/// command run on this host or the phone's.
+enum CatalogIntent {
+    @TaskLocal static var operation = false
+}
+
 /// ServerPanes starts and ends the zmx daemons behind the server's panes. A pane joins
 /// `Session.daemonBackedPanes` only once its daemon was created.
 @MainActor

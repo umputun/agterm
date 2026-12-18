@@ -2273,7 +2273,8 @@ own toggle below it, **Show notification badges**, which hides the sidebar pill 
 count keeps tracking and reads back on `tree` as `unseen`. With banners off the command still succeeds and
 still raises the badge, but nothing reaches macOS — so it answers `ok` with an advisory `result.text`
 (`badge updated, but "Show notification banners" is off, so no banner was posted`) instead of a bare `ok`.
-Treat the presence of `result.text` as "no banner appeared"; a delivered notification carries none.
+Treat the presence of `result.text` as "no banner appeared"; a delivered notification carries none. A snoozed
+session answers the same way (`badge updated, but the session is snoozed here, so nothing was delivered on this host`).
 
 For agentic attention (waiting on input, or a finished result), prefer `session status` over `notify`
 and OSC 9/777. The two overlap, either can raise an "I need you" signal, but a notification is a

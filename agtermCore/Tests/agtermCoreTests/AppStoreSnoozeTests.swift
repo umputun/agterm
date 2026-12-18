@@ -195,4 +195,104 @@ struct AppStoreSnoozeTests {
         store.selectSession(other.id)
         #expect(store.isSnoozeHidden(companion))
     }
+
+    @Test func aContextParentReachedFromItsHeldCompanionStaysUntilLeft() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        let companion = try store.addCompanion(to: parent.id).get()
+        #expect(store.snooze([parent.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
+        store.applyControlStatus(AgentIndicator(status: .blocked), forSession: companion.id)
+        store.selectSession(companion.id)
+        store.applyControlStatus(AgentIndicator(status: .idle), forSession: companion.id)
+
+        store.selectSession(parent.id)
+
+        #expect(store.selectedSessionID == parent.id)
+        #expect(!store.isSnoozeHidden(parent))
+        store.selectSession(other.id)
+        #expect(store.isSnoozeHidden(parent))
+    }
+
+    @Test(arguments: ["promote", "close", "viewer convert", "nest"])
+    func aSelectedContextParentStaysWhenItsShowingCompanionLeaves(leaving: String) throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        let companion = try store.addCompanion(to: parent.id).get()
+        let until = Date().addingTimeInterval(3600)
+        #expect(store.snooze([companion.id], until: until, mode: .whileBlocked))
+        store.applyControlStatus(AgentIndicator(status: .blocked), forSession: companion.id)
+        store.selectSession(parent.id)
+        #expect(store.snooze([parent.id], until: until, mode: .quiet))
+        store.selectSession(parent.id)
+
+        switch leaving {
+        case "promote": _ = store.promoteCompanion(companion.id, to: .workspace(ws.id, slot: nil))
+        case "close": _ = store.closeSession(companion.id)
+        case "viewer convert": _ = store.convertToCompanion(parent.id, opens: false)
+        default: store.nest(parent.id, under: try #require(store.addSession(toWorkspace: ws.id, cwd: "/n", select: false)).id)
+        }
+
+        #expect(store.selectedSessionID == parent.id)
+        #expect(!store.isSnoozeHidden(parent))
+        store.selectSession(other.id)
+        #expect(store.isSnoozeHidden(parent))
+    }
+
+    @Test(arguments: [false, true])
+    func anAttachedRowRelaunchedWakesOnlyOnAWaitThatStartedWhileAway(waitingAtSave: Bool) throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let row = try addAttachedRow(to: store, workspace: ws.id)
+        let blocked = PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: nil, changedAt: nil)
+        store.setRemoteConnection(.connected, forSession: row.id)
+        if waitingAtSave { store.applyRemoteSnapshotStatus(blocked, forSession: row.id) }
+        #expect(store.snooze([row.id], until: Date().addingTimeInterval(3600), mode: .onBlocked))
+
+        let restored = makeStore()
+        restored.restore(from: store.snapshot(), launchRestore: true)
+        restored.setRemoteConnection(.connected, forSession: row.id)
+        restored.applyRemoteSnapshotStatus(blocked, forSession: row.id)
+
+        #expect(restored.isSnoozed(try #require(restored.session(withID: row.id))) == waitingAtSave)
+    }
+
+    @Test func reopeningAClosedSessionInsideItsUndoGraceReturnsItsCompanionsUnsnoozed() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/p"))
+        let companion = try #require(store.addSession(toWorkspace: ws.id, cwd: "/c"))
+        companion.parentID = parent.id
+        #expect(store.snooze([companion.id], until: Date().addingTimeInterval(3600), mode: .quiet))
+        #expect(store.softCloseSession(parent.id, grace: 60))
+
+        let entry = RecentClosedSession(workspaceID: ws.id, workspaceName: ws.name, workspaceIndex: 0, sessionIndex: 1,
+                                        snapshot: SessionSnapshot(id: parent.id, customName: nil, cwd: "/p"),
+                                        companions: [SessionSnapshot(id: companion.id, customName: nil, cwd: "/c", parentID: parent.id)])
+        #expect(store.restoreRecentClosed(RecentClosedItem(kind: .session, title: "p", subtitle: nil, session: entry)))
+
+        #expect(store.session(withID: companion.id)?.snooze == nil)
+    }
+
+    @Test func convertingASnoozedSessionWakesAndSelectsItUnlessAViewerAsked() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let kept = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let viewed = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b", select: false))
+        let snoozed = try #require(store.addSession(toWorkspace: ws.id, cwd: "/c", select: false))
+        #expect(store.snooze([snoozed.id], until: Date().addingTimeInterval(3600), mode: .quiet))
+        store.selectSession(kept.id)
+
+        _ = store.convertToCompanion(viewed.id, opens: false)
+        #expect(store.selectedSessionID == kept.id)
+
+        _ = store.convertToCompanion(snoozed.id)
+        #expect(store.selectedSessionID == snoozed.id)
+        #expect(snoozed.snooze == nil)
+    }
 }

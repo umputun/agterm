@@ -55,6 +55,14 @@ public struct SessionSnooze: Equatable, Sendable {
         return "\(count) \(word)\(count == 1 ? "" : "s")"
     }
 
+    /// unsnoozeTitle names the Unsnooze action, which also wakes the parent when the parent hides the row.
+    public static func unsnoozeTitle(wakesParent: Bool) -> String { wakesParent ? "Unsnooze with Parent" : "Unsnooze" }
+
+    /// snoozeForTitle and wakeModeTitle name the parent's snooze, which they edit when the row has none of its own.
+    public static func snoozeForTitle(editsParent: Bool) -> String { editsParent ? "Snooze Parent for" : "Snooze for" }
+
+    public static func wakeModeTitle(editsParent: Bool) -> String { editsParent ? "Parent's Wake Mode" : "Wake Mode" }
+
     /// preset is a CLI preset's duration, nil for any other name.
     public static func preset(_ name: String) -> TimeInterval? {
         presets.first { $0.name == name }?.seconds
@@ -65,22 +73,14 @@ public struct SessionSnooze: Equatable, Sendable {
 /// phone's list: which sessions are snoozed, which are hidden, and which have their alerts held.
 public struct SnoozeVisibility: Sendable {
     /// Entry is a session's own snooze state and its parent.
-    public struct Entry: Sendable {
-        public let id: UUID
-        public let parent: UUID?
+    struct Entry: Sendable {
+        let id: UUID
+        let parent: UUID?
         /// snooze is the session's own snooze, expired or not.
-        public let snooze: SessionSnooze?
-        public let showing: Bool
+        let snooze: SessionSnooze?
+        let showing: Bool
         /// pinned keeps a snoozed session shown like a showing one: the Mac's selected session after its episode ends.
-        public let pinned: Bool
-
-        public init(id: UUID, parent: UUID?, snooze: SessionSnooze?, showing: Bool, pinned: Bool = false) {
-            self.id = id
-            self.parent = parent
-            self.snooze = snooze
-            self.showing = showing
-            self.pinned = pinned
-        }
+        var pinned = false
     }
 
     /// hidden is every session the list leaves out. A parent shown as context for a companion visible on its own stays
@@ -89,7 +89,7 @@ public struct SnoozeVisibility: Sendable {
     private let entries: [UUID: Entry]
     private let now: Date
 
-    public init(_ entries: [Entry], now: Date) {
+    init(_ entries: [Entry], now: Date) {
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.entries = byID
         self.now = now
@@ -162,7 +162,7 @@ public struct SnoozeWire: Codable, Equatable, Sendable {
     }
 
     @MainActor
-    public init(of session: Session) {
+    init(of session: Session) {
         self.init(until: session.snooze?.until.timeIntervalSince1970, mode: session.snooze?.mode.rawValue,
                   showing: session.snoozeShowing)
     }
@@ -196,9 +196,9 @@ public struct SnoozeReturnTime: Equatable, Sendable {
 
     public init(_ until: Date, now: Date, calendar: Calendar = .current, locale: Locale = .current) {
         let seconds = until.timeIntervalSince(now)
-        let minutes = max(1, Int((seconds / 60).rounded(.up)))
+        let minutes = max(1, (seconds / 60).rounded(.up))
         if minutes < 60 {
-            (text, isDuration) = ("\(minutes) min", true)
+            (text, isDuration) = ("\(Int(minutes)) min", true)
             return
         }
         if seconds < 12 * 3600 {

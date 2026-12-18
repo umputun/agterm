@@ -112,14 +112,15 @@ extension ControlServer {
         convertToCompanion(target, window: window, focus: true)
     }
 
-    /// convertToCompanion with `focus` false leaves first responder alone, for a conversion another Mac asked for.
+    /// convertToCompanion with `focus` false leaves the selection and first responder alone, for a conversion a
+    /// viewer of this Mac's catalog asked for.
     func convertToCompanion(_ target: String?, window: String?, focus: Bool) -> ControlResponse {
         let (store, id): (AppStore, UUID)
         switch resolver.resolveSessionTarget(target, window: window) {
         case .failure(let response): return response
         case .success(let resolved): (store, id) = resolved
         }
-        switch store.convertToCompanion(id, recordsHistory: false) {
+        switch store.convertToCompanion(id, recordsHistory: false, opens: focus) {
         case .failure(let refusal):
             return ControlResponse(ok: false, error: refusal.message)
         case .success(let parent):

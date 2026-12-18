@@ -184,7 +184,7 @@ public final class RemoteCatalogMirror {
     }
 
     /// selectWhenShown selects row `id` once the catalog brings it, unless the selection has moved from `baseline`,
-    /// the one it had when the row was asked for. `recordsHistory` is the asking action's, kept for the deferred select.
+    /// the one it had when the row was asked for, or a snooze hides the row. `recordsHistory` is the asking action's, kept for the deferred select.
     public func selectWhenShown(_ id: UUID, from baseline: UUID?, recordsHistory: Bool = true) {
         guard let store, store.selectedSessionID == baseline else { return }
         guard store.session(withID: id) == nil else {
@@ -410,6 +410,9 @@ public final class RemoteCatalogMirror {
                 let row = store.insertCatalogSession(session, workspace: workspace.id, at: index, context: context, claim: claim)
                 if owed { awaitUnattachedPanes(of: session) }
                 if let kept = store.catalogHiddenViews.removeValue(forKey: row.id) { kept.apply(to: row) } else { viewState.apply(to: row) }
+                // the launch snooze belongs to the row the window opened with, not one the origin closes and reopens
+                viewState.sessions[row.id]?.snooze = nil
+                viewState.sessions[row.id]?.snoozeWaiting = nil
                 restoredSnooze = restoredSnooze || row.snooze != nil
                 if row.presentsCatalog { effects.catalogRowAdded(row) }
             }

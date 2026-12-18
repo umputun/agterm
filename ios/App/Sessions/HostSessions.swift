@@ -138,11 +138,7 @@ final class HostSessions {
     var waiting: [SessionList.Row] { everyWindow(\.needsYou) }
 
     /// snoozed is the snoozed rows of every catalog, soonest return first; a row from a catalog not current is stale.
-    var snoozed: [SessionList.Row] {
-        everyWindow(\.snoozed).enumerated().sorted { lhs, rhs in
-            (lhs.element.snooze?.returns ?? .distantFuture, lhs.offset) < (rhs.element.snooze?.returns ?? .distantFuture, rhs.offset)
-        }.map(\.element)
-    }
+    var snoozed: [SessionList.Row] { SessionList.soonestFirst(everyWindow(\.snoozed)) }
 
     private func everyWindow(_ rows: (SessionList) -> [SessionList.Row]) -> [SessionList.Row] {
         let named = windows.count > 1

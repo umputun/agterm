@@ -7,7 +7,8 @@ extension AppStore {
     /// so both the flagged list and the focus filter apply) — an unscoped survivor could yank the user into
     /// another workspace, and a pick the sidebar isn't rendering would strand the selection. Exhausting a
     /// scope widens through three levels: that workspace's visible sessions, everything visible, the whole
-    /// tree. With no recency in scope a positional walk picks. While any narrowing is applied it is
+    /// tree less what a snooze hides; nil when that is empty. With no recency in scope a positional walk picks.
+    /// While any narrowing is applied or any session is snooze-hidden it is
     /// `removedID`'s neighbour in the saved flagged order under the flat and plain layouts, else the flattened
     /// in-scope walk over the widened scope, never `reselectionTarget`. `narrowed` keys on the MODE, so it
     /// stays true after the widening.

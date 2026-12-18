@@ -118,11 +118,11 @@ extension AppActions {
         let menu = NSMenu()
         guard let model = snoozedMenu(row) else { return menu }
         menu.autoenablesItems = false
-        menu.addItem(SnoozeMenuTarget.item(model.wakesParent ? "Unsnooze with Parent" : "Unsnooze") { [weak self] in
+        menu.addItem(SnoozeMenuTarget.item(SessionSnooze.unsnoozeTitle(wakesParent: model.wakesParent)) { [weak self] in
             self?.unsnooze(row)
         })
         menu.addItem(.separator())
-        let again = NSMenuItem(title: model.editsParent ? "Snooze Parent for" : "Snooze for", action: nil, keyEquivalent: "")
+        let again = NSMenuItem(title: SessionSnooze.snoozeForTitle(editsParent: model.editsParent), action: nil, keyEquivalent: "")
         again.submenu = NSMenu()
         for preset in SessionSnooze.presets {
             again.submenu?.addItem(SnoozeMenuTarget.item(SessionSnooze.presetTitle(preset.name)) { [weak self] in
@@ -130,7 +130,7 @@ extension AppActions {
             })
         }
         menu.addItem(again)
-        let mode = NSMenuItem(title: model.editsParent ? "Parent's Wake Mode" : "Wake Mode", action: nil, keyEquivalent: "")
+        let mode = NSMenuItem(title: SessionSnooze.wakeModeTitle(editsParent: model.editsParent), action: nil, keyEquivalent: "")
         mode.submenu = NSMenu()
         for option in SnoozeWakeMode.allCases {
             let item = SnoozeMenuTarget.item(option.title) { [weak self] in self?.setSnoozeMode(row, owner: model.owner, mode: option) }
@@ -173,16 +173,16 @@ struct SnoozedActionsMenu: View {
 
     var body: some View {
         if let model = actions.snoozedMenu(row) {
-            Button(model.wakesParent ? "Unsnooze with Parent" : "Unsnooze") { actions.unsnooze(row) }
+            Button(SessionSnooze.unsnoozeTitle(wakesParent: model.wakesParent)) { actions.unsnooze(row) }
             Divider()
-            Menu(model.editsParent ? "Snooze Parent for" : "Snooze for") {
+            Menu(SessionSnooze.snoozeForTitle(editsParent: model.editsParent)) {
                 ForEach(SessionSnooze.presets, id: \.name) { preset in
                     Button(SessionSnooze.presetTitle(preset.name)) {
                         actions.snoozeAgain(row, owner: model.owner, preset: preset.name)
                     }
                 }
             }
-            Menu(model.editsParent ? "Parent's Wake Mode" : "Wake Mode") {
+            Menu(SessionSnooze.wakeModeTitle(editsParent: model.editsParent)) {
                 ForEach(SnoozeWakeMode.allCases, id: \.self) { mode in
                     Toggle(mode.title, isOn: Binding(get: { model.mode == mode },
                                                      set: { _ in actions.setSnoozeMode(row, owner: model.owner, mode: mode) }))

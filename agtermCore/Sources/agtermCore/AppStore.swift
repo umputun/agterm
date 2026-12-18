@@ -166,10 +166,10 @@ public final class AppStore {
 
     /// snoozeClock is the time the snooze predicates compare against, advanced by `sweepSnoozes`; observed so a
     /// return time that passes redraws every view reading visibility, mirrored rows included.
-    public internal(set) var snoozeClock = Date()
+    var snoozeClock = Date()
     /// snoozeHeldSessionID keeps a session visible where it is selected after its episode ends, until the user
     /// leaves it; local to this viewer, never sent to the origin.
-    public internal(set) var snoozeHeldSessionID: UUID?
+    var snoozeHeldSessionID: UUID?
     /// snoozeWakeDefault is the mode a snooze takes when the request names none (`AppSettings.snoozeWakeMode`).
     @ObservationIgnored public var snoozeWakeDefault: SnoozeWakeMode = .quiet
     /// onSnoozeHeld runs for each session whose delivery a change newly held, so the host clears its delivered banners.
@@ -355,9 +355,9 @@ public final class AppStore {
         if freshWorkspaceID == workspaceID { freshWorkspaceID = nil }
     }
 
-    /// Makes `workspaceID` the current one and selects its first session when it has one. Both halves are
+    /// Makes `workspaceID` the current one and selects its first session a snooze does not hide. Both halves are
     /// needed: the first session may already BE the selection, and a same-value write leaves the target
-    /// alone; an empty workspace has nothing to select at all, and reporting success while targeting
+    /// alone; an empty or all-snoozed workspace has nothing to select at all, and reporting success while targeting
     /// somewhere else is what made `workspace.select --target <empty>` a lie. Nil for an unknown id or the root,
     /// which is not a workspace. Backs `workspace.select` and `navigateWorkspace`.
     @discardableResult
@@ -443,7 +443,8 @@ public final class AppStore {
         return workspace(named: needle) ?? addWorkspace(name: needle, revealNewWorkspace: revealNewWorkspace)
     }
 
-    /// Creates a session in the given workspace and selects it when `select` (the default); `select: false`
+    /// Creates a session in the given workspace and selects it when `select` (the default) and no snoozed parent hides
+    /// it; `select: false`
     /// appends it in the background, leaving selection/focus/recency untouched (`session.new --no-select`).
     /// `name` seeds `customName` (trimmed; blank = the auto basename, matching `renameSession`). `at` nil
     /// appends, else inserts at the clamped index (`0...count`), backing `--after`/`--before`. Nil if no
@@ -606,6 +607,7 @@ public final class AppStore {
             recordRecency()
         } else {
             pruneSidebarSelection()
+            holdSnoozeHiddenSelection()
         }
         dropFromFlaggedOrder([sessionID])
         save()

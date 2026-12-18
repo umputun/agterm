@@ -303,7 +303,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     }
 
     /// Which of the two title-bar trailing-cluster separators to draw, from each group's visible button
-    /// count (A = recent-sessions + attention, B = scratch + split, C = dashboard + quick-terminal +
+    /// count (A = recent-sessions + snoozed + attention, B = scratch + split, C = dashboard + quick-terminal +
     /// custom-commands): one sits ONLY where two groups that each still show 2+ buttons meet. Host-free so
     /// it is unit-testable.
     public static func titlebarGroupDividers(countA: Int, countB: Int, countC: Int) -> (afterA: Bool, afterB: Bool) {

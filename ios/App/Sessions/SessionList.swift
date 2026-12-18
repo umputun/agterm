@@ -107,10 +107,15 @@ struct SessionList: Equatable {
                                  snoozes: snoozes))
         }
         let needsYou = standalone { waits($0) && !snoozes.holdsDelivery($0.id) }
-        let snoozed = standalone { snoozes.isSnoozed($0.id) }.enumerated()
-            .sorted { ($0.element.snooze?.returns ?? .distantFuture, $0.offset) < ($1.element.snooze?.returns ?? .distantFuture, $1.offset) }
-            .map(\.element)
+        let snoozed = soonestFirst(standalone { snoozes.isSnoozed($0.id) })
         return SessionList(needsYou: needsYou, workspaces: workspaces, snoozed: snoozed)
+    }
+
+    /// soonestFirst orders snoozed rows by return time, keeping the given order among equal times, as the Mac's list does.
+    static func soonestFirst(_ rows: [Row]) -> [Row] {
+        rows.enumerated().sorted { lhs, rhs in
+            (lhs.element.snooze?.returns ?? .distantFuture, lhs.offset) < (rhs.element.snooze?.returns ?? .distantFuture, rhs.offset)
+        }.map(\.element)
     }
 
     /// narrowed keeps the rows `narrowing` accepts and drops emptied workspaces; needs-you stays whole. Search and the

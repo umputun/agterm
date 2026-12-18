@@ -1,14 +1,9 @@
 import Foundation
 
 /// SnoozeRequest is a validated `session.snooze`: a return time, a wake mode, or both.
-public struct SnoozeRequest: Equatable, Sendable {
-    public let until: Date?
-    public let wake: SnoozeWakeMode?
-
-    public init(until: Date?, wake: SnoozeWakeMode?) {
-        self.until = until
-        self.wake = wake
-    }
+struct SnoozeRequest: Equatable, Sendable {
+    let until: Date?
+    let wake: SnoozeWakeMode?
 }
 
 extension ControlDispatcher {

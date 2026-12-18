@@ -858,15 +858,17 @@
             <p>
               Convert to Companion: a fresh login shell opens in the target's slot and focused directory, and the target
               moves under it as a companion, still running, with its own companions after it. The target keeps its id,
-              name, flag, status and panes, and ends selected. <code>--companion</code> is required.
+              name, flag, status and panes, and ends selected, woken first when a snooze holds its alerts; a Mac's server
+              window converting a session whose phone snooze holds its alerts leaves it snoozed and the selection alone.
+              <code>--companion</code> is required.
               <strong>Returns</strong>
               <code>result.id</code> (the converted session) and <code>result.parent</code> (the fresh session); the
               human output prints the fresh session's id.
             </p>
             <p class="note">
               A companion target is refused <code>already a companion</code>. On a session attached from another host,
-              that host converts it and its new parent attaches here at the row's place, with the row under it. The GUI
-              twin is <strong>Convert to Companion</strong> in the session row's context menu and the Session menu, an
+              that host converts it, ending a snooze there that holds its alerts, and its new parent attaches here at the row's place, with the row under it. The GUI
+              twin is <strong>Convert to Companion</strong> in the session row's context menu and the File menu, an
               action-palette row, and the keyless <code>convert_companion</code> keymap action. Read back via both
               nodes' <code>parent</code>.
             </p>
@@ -1112,7 +1114,9 @@
             <div class="sig">agtermctl session select [--target T] [--window W]</div>
             <div class="wire">session.select</div>
             <p>
-              Select the target session. Selecting one outside the marked workspaces suspends the focus filter to reveal
+              Select the target session. One whose alerts a snooze holds wakes first, with the snoozed parent hiding it;
+              one showing while blocked keeps its snooze. Selecting one outside the marked workspaces suspends the focus
+              filter to reveal
               it, keeping the marked set — re-applying it costs one
               <code class="nowrap">workspace filter on</code>.
             </p>
@@ -1659,6 +1663,9 @@
               absolute epoch seconds, finite and in the future. A session shown from another Mac or a server window
               is snoozed in this window only. Read back via the node's <code>snoozeEffectiveUntil</code>,
               <code>snoozedUntil</code>, <code>snoozeWake</code> and <code>snoozeShowing</code>.
+              <code class="nowrap">session select</code> wakes a session whose alerts are held. A <code>--follow</code>
+              elsewhere skips a session hidden by a snooze or under a snoozed parent, leaving the selection where it is,
+              and still answers ok.
             </p>
           </div>
 
@@ -3519,7 +3526,8 @@
               banners off the command still succeeds and still raises the badge, but nothing reaches macOS — so it
               answers
               <code>ok</code> with an advisory <code>result.text</code> instead of a bare <code>ok</code>. A delivered
-              notification carries none, so treat its presence as "no banner appeared". Read back:
+              notification carries none, so treat its presence as "no banner appeared". A snoozed session answers
+              the same way with its own <code>result.text</code>: the badge is held and nothing is delivered on this host. Read back:
               <code>unseen</code> on the tree node.
             </p>
             <p class="note">

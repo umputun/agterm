@@ -676,10 +676,10 @@ private struct SessionRow: View {
             case .snoozed:
                 if let snooze = row.snooze {
                     let parent = snooze.owner != row.id
-                    Button(snooze.wakesParent ? "Unsnooze with Parent" : "Unsnooze", systemImage: "sun.max") { actions.unsnooze(row) }
-                    Menu(parent ? "Snooze Parent for" : "Snooze for", systemImage: "moon.zzz") { presets }
-                    Menu(parent ? "Parent's Wake Mode" : "Wake Mode", systemImage: "bell") {
-                        Picker(parent ? "Parent's Wake Mode" : "Wake Mode",
+                    Button(SessionSnooze.unsnoozeTitle(wakesParent: snooze.wakesParent), systemImage: "sun.max") { actions.unsnooze(row) }
+                    Menu(SessionSnooze.snoozeForTitle(editsParent: parent), systemImage: "moon.zzz") { presets }
+                    Menu(SessionSnooze.wakeModeTitle(editsParent: parent), systemImage: "bell") {
+                        Picker(SessionSnooze.wakeModeTitle(editsParent: parent),
                                selection: Binding(get: { snooze.mode }, set: { actions.snooze(row, nil, $0) })) {
                             ForEach(SnoozeWakeMode.allCases, id: \.self) { Text($0.title).tag($0) }
                         }

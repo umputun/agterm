@@ -59,7 +59,11 @@ extension AppStore {
         workspaces[target.workspaceIndex].sessions.insert(contentsOf: block, at: destination)
         if let selected = selectedSessionID, block.contains(where: { $0.id == selected }) { disableFocusIfSelectionOutsideSet(selected) }
         pruneSidebarSelection()
-        repairSnoozeHiddenSelection()
+        if let selected = selectedSessionID, block.contains(where: { $0.id == selected }) {
+            repairSnoozeHiddenSelection()
+        } else {
+            holdSnoozeHiddenSelection()
+        }
         applyNewSnoozeHolds(since: held)
         guard previousParent != parentID || before != workspaces.map({ $0.sessions.map(\.id) }) else { return .success(()) }
         scheduleTreeChanged()

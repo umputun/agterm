@@ -521,7 +521,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   attention steps include `active` while the window's `attentionIncludesActive` tree field is true.
   They never cross windows; `attentionNavigationAcrossWindows` in the tree describes GUI navigation only.
 - `session.snooze` takes `until` (finite, future epoch seconds) and/or `wake`; `wake` alone is refused on a session
-  that is not snoozed, so an expired snooze is never recreated. `session.unsnooze` on a companion its snoozed parent
+  without a snooze of its own, so an expired snooze is never recreated. `session.unsnooze` on a companion its snoozed parent
   hides clears the parent too. Both act per window: a remote-window row is saved in `RemoteWindowViewState.SessionView`,
   an attached row in its snapshot, and neither reaches the server or origin, which keeps alerting. agterm-server serves
   both for its own sessions, which is how the phone snoozes a server's session. The catalog's `CatalogSessionFields.snooze`
