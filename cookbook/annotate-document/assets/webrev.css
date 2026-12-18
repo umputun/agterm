@@ -181,7 +181,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 @media not all and (max-width: 600px) and (pointer: coarse) {
   #doc tr.slot .an-opts { grid-template-columns: minmax(0, 1fr); }
   #doc tr.slot .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  /* separate items before, the spans must not reorder each other's right-to-left text now that they share a line */
+  /* keep right-to-left text in the label and description from reordering across their shared line */
   #doc tr.slot :is(.an-label, .an-desc) { unicode-bidi: isolate; }
   /* a space sized to the row's gap lets the line break between the spans and, unlike a margin, drops at the line's
      edge, so a span that starts a line starts under the label; being text, it also separates them in a copy */

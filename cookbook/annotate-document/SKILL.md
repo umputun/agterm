@@ -224,9 +224,10 @@ The left rail shows each block's first source line; hovering a block shows a `+`
 annotated block keeps an amber `✎`. An answered or replied agent card marks the block it is pinned to with
 a `✎` in the card's color, and the amber one wins on a shared block; file-level notes and cards have no
 block to mark. Click a block, code line or its `+` to annotate it; click a note
-to edit or delete it. `j`/`k` move, Page Up/Down and Home/End scroll and move with the view, `Enter` or `a`
-annotates the current block, `f` or `A` opens the file note, `t` (or Contents) opens a heading list for
-markdown with fuzzy search (arrows or Ctrl-n/p move, Enter jumps, Esc closes), `m` (or the Notes button)
+to edit or delete it. `j`/`k` move, Page Up/Down and Home/End scroll and move with the view,
+Left/Right scroll a wide table that holds the current row (a table too wide for the page scrolls in its own box),
+`Enter` or `a` annotates the current block, `f` or `A` opens the file note,
+`t` (or Contents) opens a heading list for markdown with fuzzy search (arrows or Ctrl-n/p move, Enter jumps, Esc closes), `m` (or the Notes button)
 opens the same list for the notes, `n`/`p` jump to the next and previous note, `⌘↵` saves a note, `Esc`
 closes the editor. `s` (or the Hide notes button, left out of a narrow panel) hides the notes and cards, all but
 one with an open editor, leaving the `✎` marks. The same key or button, a jump to a note or card, or a refused
