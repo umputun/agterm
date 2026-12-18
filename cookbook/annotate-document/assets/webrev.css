@@ -114,7 +114,11 @@ button.danger { color: var(--bad); }
 #doc pre code, #doc pre { color: var(--fg); }
 #doc strong { font-weight: 700; }
 #doc blockquote { margin-left: 0; padding-left: 1em; border-left: 3px solid var(--accent); color: var(--muted); }
-#doc table { border-collapse: collapse; }
+/* a wide table scrolls in its own box, and a note or editor under its row stays pinned to the visible width */
+#doc table { display: block; overflow-x: auto; border-collapse: collapse; container-type: inline-size; }
+/* the cap leaves the pixel that collapsed borders add outside the cells, so a card at full width adds no scroll */
+#doc tr.slot > td > * { position: sticky; left: 0; max-width: calc(100cqi - 1px); }
+#doc tr.slot .editor .row { flex-wrap: wrap; }
 #doc th, #doc td { border: 1px solid var(--rule); padding: 4px 2ch; }
 #doc th { font-weight: 600; text-align: left; background: var(--tint); }
 #doc hr { border: 0; border-top: 1px solid var(--rule); margin: 1.2em 0; height: 0; }
@@ -169,6 +173,23 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .an-opt:hover, .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .an-opt input { accent-color: var(--kind); cursor: inherit; }
 .an-desc { color: var(--muted); font-size: 13px; }
+/* the words of an option lay out as flex items beside the choice, except under a table row below */
+.an-words { display: contents; }
+.an-gap { display: none; }
+/* a card under a table row cannot grow past the table's box: off the phone an option keeps its row while it fits,
+   and the words after the choice wrap under the label instead of squeezing it */
+@media not all and (max-width: 600px) and (pointer: coarse) {
+  #doc tr.slot .an-opts { grid-template-columns: minmax(0, 1fr); }
+  #doc tr.slot .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* separate items before, the spans must not reorder each other's right-to-left text now that they share a line */
+  #doc tr.slot :is(.an-label, .an-desc) { unicode-bidi: isolate; }
+  /* a space sized to the row's gap lets the line break between the spans and, unlike a margin, drops at the line's
+     edge, so a span that starts a line starts under the label; being text, it also separates them in a copy */
+  #doc tr.slot .an-gap { display: inline; font-size: 0; word-spacing: 8px; }
+  #doc tr.slot .an-gap:has(+ .an-rec) { word-spacing: 14px; }
+  #doc tr.slot .an-rec { margin-left: 0; }
+  #doc tr.slot .an-desc:empty { display: none; }
+}
 .an-all { justify-self: start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--link); font-size: 12px; cursor: pointer; }
 .an-all:hover { background: none; text-decoration: underline; }
 .an-rec { color: var(--muted); font-size: 11px; margin-left: 6px; padding: 0 4px; border: 1px solid; border-radius: 3px; }
@@ -275,6 +296,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] .agent-note:hover { background: color-mix(in srgb, var(--kind) 8%, transparent); }
 [data-style="terminal"] .agent-note.k-question { font-size: 14px; }
 [data-style="terminal"] .agent-note.missing { outline-offset: 0; }
+[data-style="terminal"] #doc tr.slot .an-text:focus-visible { outline-offset: -2px; }
 [data-style="terminal"] .an-at, [data-style="terminal"] .an-desc, [data-style="terminal"] .an-rec, [data-style="terminal"] .an-all { font-size: inherit; }
 [data-style="terminal"] .editor { padding: 0; overflow: hidden; background: var(--page); border-radius: 10px !important; }
 [data-style="terminal"] .editor textarea { min-height: 5.28em; padding: 0.66em 1ch; background: transparent; border: 0; }
