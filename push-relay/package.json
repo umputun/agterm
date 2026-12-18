@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"test": "node --test test/"
+		"test": "node --test"
 	},
 	"dependencies": {
 		"@peculiar/x509": "^3.1.0",
