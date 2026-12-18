@@ -224,7 +224,7 @@ public final class AppStore {
     @ObservationIgnored public var mayHoldQuestion: ((Session, UUID) -> Bool)?
     /// Where this host's waiting sessions alert the paired phones, one per host like the held book; nil sends nothing.
     @ObservationIgnored public var phonePush: PhonePush?
-    @ObservationIgnored var companionsFlushDue = false
+    @ObservationIgnored var presentationFlushDue = false
     /// The remote overlay jobs this Mac handed to presenters, shared with the server like the hub.
     @ObservationIgnored public var overlayJobs: OverlayJobs?
     /// Told when an attached session's row is shown or leaves, undo and restoration included.

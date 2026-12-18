@@ -23,9 +23,9 @@ extension ControlServer {
             return
         }
         let transport = pool.flatMap { pool in path.map { PooledTransport(pool: pool, path: $0, inner: remoteTransport) } }
-        // a Mac's page root has no stream of its own, so its version is unset; zmx present predates page attachment and
+        // a Mac's page has no stream of its own, so its version is unset; zmx present predates page attachment and
         // the hello is the capability check
-        let observer = Self.observesMembershipOnly(session, binding: binding)
+        let observer = Self.observesOnly(session, binding: binding)
         let client = RemotePresentationClient(argv: argv, presentationVersion: observer ? PresentationCodec.version : binding.presentationVersion,
                                               transport: transport ?? remoteTransport,
                                               effects: observer ? observerEffects(for: id) : remoteEffects(for: id),
@@ -128,10 +128,10 @@ extension ControlServer {
         }
     }
 
-    /// observesMembershipOnly says `session` is a page root attached from a Mac: the origin shows the page's asks and
-    /// picks itself, so the row follows only its companion membership and keeps its page channel's state.
-    static func observesMembershipOnly(_ session: Session, binding: RemoteBinding) -> Bool {
-        session.content == .page && session.parentID == nil && !binding.originHeadless && !binding.catalogOwned
+    /// observesOnly says `session` is a page attached from a Mac: the origin shows the page's asks and picks itself, so
+    /// the row follows only its snooze and, as a root, its companion membership, and keeps its page channel's state.
+    static func observesOnly(_ session: Session, binding: RemoteBinding) -> Bool {
+        session.content == .page && !binding.originHeadless && !binding.catalogOwned
     }
 
     private func observerEffects(for id: UUID) -> RemotePresentationEffects {
@@ -141,9 +141,14 @@ extension ControlServer {
                 self?.companionStreamChanged(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
             },
-            companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            companions: { [weak self] companions in
+                // a nested page follows no membership: its group here may differ from the origin's
+                guard self?.library.store(forSession: id)?.session(withID: id)?.parentID == nil else { return }
+                self?.applyOriginCompanions(companions, forSession: id)
+            },
             inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in self?.forgetCompanionFollow(id) },
+            snooze: { [weak self] snooze in self?.library.store(forSession: id)?.applyRemoteSnooze(snooze, forSession: id) },
             warn: { reason in remoteLogger.info("membership stream for \(id, privacy: .public): \(reason, privacy: .public)") })
     }
 
@@ -231,6 +236,7 @@ extension ControlServer {
             },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
             renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
+            snooze: { [weak self] snooze in self?.library.store(forSession: id)?.applyRemoteSnooze(snooze, forSession: id) },
             warn: { reason in
                 remoteLogger.warning("presentation stream for \(id, privacy: .public): \(reason, privacy: .public)")
             })

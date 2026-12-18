@@ -45,6 +45,14 @@ public enum AttachedForward: Equatable, Sendable {
     case closeSplit(session: String)
     case scratch(session: String, mode: String, command: String?)
     case restore(session: String, paneID: String, pin: ControlRestoreOverride)
+    case snooze(session: String, SnoozeRequest)
+    case unsnooze(session: String)
+
+    /// snoozing forwards a `session.snooze` request's arguments; nil for arguments the dispatcher refuses.
+    @MainActor public static func snoozing(_ session: String, args: ControlArgs?) -> AttachedForward? {
+        guard case .success(let request) = ControlDispatcher.snoozeRequest(args) else { return nil }
+        return .snooze(session: session, request)
+    }
 
     /// words carry each free value joined to its flag, so a value starting with `-` is never read as an option.
     public var words: [String] {
@@ -73,6 +81,8 @@ public enum AttachedForward: Equatable, Sendable {
                 case .unpin: ["--clear"]
                 }
             }()
+        case .snooze(let session, let request): ["session", "snooze", "--target", session] + request.words
+        case .unsnooze(let session): ["session", "unsnooze", "--target", session]
         }
     }
 
@@ -106,6 +116,8 @@ public enum AttachedForward: Equatable, Sendable {
         case .closeSplit: .sessionSplitClose
         case .scratch: .sessionScratch
         case .restore: .sessionRestore
+        case .snooze: .sessionSnooze
+        case .unsnooze: .sessionUnsnooze
         }
     }
 
@@ -138,6 +150,8 @@ public enum AttachedForward: Equatable, Sendable {
         case .split, .closeSplit: "the split changed"
         case .scratch: "the scratch changed"
         case .restore: "the restore command was set"
+        case .snooze: "the session was snoozed"
+        case .unsnooze: "the session was unsnoozed"
         }
     }
 }

@@ -35,6 +35,19 @@ extension AppStore {
         if shown != session.displayName { scheduleTreeChanged() }
     }
 
+    /// applyRemoteSnooze takes an attached session's snooze from its origin and keeps it saved, so the session returns at
+    /// that time while the origin is unreachable. A server window's session takes it from the catalog instead.
+    public func applyRemoteSnooze(_ wire: SnoozeWire?, forSession id: UUID) {
+        guard let session = session(withID: id), session.remoteHost != nil,
+              session.remotePresentation?.binding.catalogOwned != true else { return }
+        let before = snoozeBaseline()
+        applyMirroredSnooze(session, wire)
+        guard session.snooze != before.snoozes[id] || session.snoozeShowing != before.showing.contains(id)
+                || session.mirroredParentSnooze != before.inherited[id] else { return }
+        finishMirroredSnooze(since: before)
+        save()
+    }
+
     /// applyAcceptedRename records a rename the origin accepted from this Mac: its name replaces any local one here.
     public func applyAcceptedRename(_ name: String, forSession id: UUID) {
         guard let session = session(withID: id), session.mirrorsOriginName else { return }

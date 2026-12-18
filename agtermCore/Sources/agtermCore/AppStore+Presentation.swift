@@ -24,7 +24,15 @@ extension AppStore {
                                     layout: presentationLayout(of: session), info: session.info.map(Self.presentationInfo),
                                     mail: presentationMail(forSession: id),
                                     companions: self.session(withID: id).flatMap(presentationCompanions(of:)),
-                                    progress: presentationProgress(of: session, now: now), name: PresentationRename.wireName(session.customName))
+                                    progress: presentationProgress(of: session, now: now), name: PresentationRename.wireName(session.customName),
+                                    snooze: presentationSnooze(of: session))
+    }
+
+    /// presentationSnooze is `session`'s snooze as its attached viewers follow it, with what it inherits here; nil for a
+    /// session this store shows from another host.
+    func presentationSnooze(of session: Session) -> SnoozeWire? {
+        guard session.remoteHost == nil else { return nil }
+        return SnoozeWire(of: session, parent: session.parentID.flatMap { self.session(withID: $0) })
     }
 
     /// presentationInfo is the wire form of a local info line; the origin mirrors only its own line, never a mirror.

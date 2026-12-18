@@ -12,15 +12,15 @@ extension AppStore {
         })
     }
 
-    /// scheduleCompanionsFlush publishes the membership of every followed session one main-queue turn after a tree
-    /// change, once per burst, so a soft close, an undo or a regroup is read only once it has completed.
-    func scheduleCompanionsFlush() {
-        guard presentationHub != nil, !companionsFlushDue else { return }
-        companionsFlushDue = true
+    /// schedulePresentationFlush publishes the membership and snooze of every followed session one main-queue turn after
+    /// a tree change, once per burst, so a soft close, an undo or a regroup is read only once it has completed.
+    func schedulePresentationFlush() {
+        guard presentationHub != nil, !presentationFlushDue else { return }
+        presentationFlushDue = true
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.companionsFlushDue = false
+                self.presentationFlushDue = false
                 self.flushCompanions()
             }
         }
@@ -29,8 +29,9 @@ extension AppStore {
     private func flushCompanions() {
         guard let hub = presentationHub else { return }
         for id in hub.subscribedSessions {
-            guard let session = session(withID: id), let companions = presentationCompanions(of: session) else { continue }
-            hub.publishCompanions(companions, session: id)
+            guard let session = session(withID: id), session.remoteHost == nil else { continue }
+            if let companions = presentationCompanions(of: session) { hub.publishCompanions(companions, session: id) }
+            if let snooze = presentationSnooze(of: session) { hub.publish(.snooze(snooze), session: id) }
         }
     }
 }

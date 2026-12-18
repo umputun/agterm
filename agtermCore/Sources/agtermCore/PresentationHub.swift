@@ -46,6 +46,8 @@ public final class PresentationHub {
         var mail: PresentationMail?
         /// companions is the membership this viewer last accepted, from its snapshot or a companions frame.
         var companions: PresentationCompanions?
+        /// snooze is the snooze this viewer last accepted, from its snapshot or a snooze frame.
+        var snooze: SnoozeWire?
         /// leads are the origin panes this viewer last reported leading; leadsAt orders its report among all viewers'.
         var leads: Set<UUID> = []
         var leadsAt = 0
@@ -93,11 +95,13 @@ public final class PresentationHub {
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
-                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind]
+                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, snoozeKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
     public static let nameKind = "name"
+    /// snoozeKind is a viewer's capability of taking the session's snooze, and an origin's of snoozing it for a viewer.
+    public static let snoozeKind = "snooze"
     /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
     public static let progressKind = "progress"
     /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
@@ -261,6 +265,7 @@ public final class PresentationHub {
         if !devices.isEmpty, subscriber.kinds.contains(Self.leadDeviceKind) { state.leadDevices = PresentationLeadDevices(devices) }
         if let panes = heldPanes[session], subscriber.kinds.contains(Self.heldQuestionKind) { state.heldPanes = PresentationHeldPanes(panes) }
         if !subscriber.kinds.contains(Self.nameKind) { state.name = nil }
+        if !subscriber.kinds.contains(Self.snoozeKind) { state.snooze = nil }
         state.appearance = subscriber.kinds.contains(Self.appearanceKind) ? appearance : nil
         // presenter is offered only to a viewer that asked for it, so a slice-1 viewer stays a mirror
         let answer = PresentationHello(version: version, kinds: kinds, mode: hello.mode)
@@ -379,6 +384,7 @@ public final class PresentationHub {
         case .progress: subscriber.kinds.contains(Self.progressKind)
         case .heldPanes: subscriber.kinds.contains(Self.heldQuestionKind)
         case .name: subscriber.kinds.contains(Self.nameKind)
+        case .snooze(let snooze): subscriber.kinds.contains(Self.snoozeKind) && subscriber.snooze != snooze
         case .appearance: subscriber.kinds.contains(Self.appearanceKind)
         default: true
         }
@@ -599,9 +605,11 @@ public final class PresentationHub {
         case .snapshot(let snapshot):
             subscriber.mail = snapshot.mail
             subscriber.companions = snapshot.companions
+            subscriber.snooze = snapshot.snooze
             subscriber.leadDevices = snapshot.leadDevices ?? PresentationLeadDevices()
         case .mail(let mail): subscriber.mail = mail
         case .companions(let companions): subscriber.companions = companions
+        case .snooze(let snooze): subscriber.snooze = snooze
         case .leadDevices(let devices): subscriber.leadDevices = devices
         default: break
         }

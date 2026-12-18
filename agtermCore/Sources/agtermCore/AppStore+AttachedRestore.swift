@@ -30,7 +30,10 @@ extension AppStore {
                                parentID: session.parentID, collapsed: session.isExpanded ? nil : true,
                                ended: session.ended ? true : nil,
                                snoozedUntil: session.snooze?.until.timeIntervalSince1970,
-                               snoozeMode: session.snooze?.mode.rawValue)
+                               snoozeMode: session.snooze?.mode.rawValue,
+                               snoozeParentUntil: session.mirroredParentSnooze?.snooze?.until.timeIntervalSince1970,
+                               snoozeParentMode: session.mirroredParentSnooze?.snooze?.mode.rawValue,
+                               snoozeParentReported: session.mirroredParentSnooze != nil ? true : nil)
     }
 
     /// attachedSession rebuilds a saved attached row. A terminal row runs its saved attach lines again without a lead
@@ -57,6 +60,7 @@ extension AppStore {
         session.isExpanded = !(snapshot.collapsed ?? false)
         session.lastSelectedAt = snapshot.lastSelectedAt.map(Date.init(timeIntervalSince1970:))
         session.snooze = snapshot.restoredSnooze
+        session.mirroredParentSnooze = snapshot.restoredParentSnooze
         session.backgroundWatermark = snapshot.backgroundWatermark
         session.paneBackgrounds = PaneBackgrounds(left: snapshot.paneBackgrounds?.left,
                                                   right: hasSplit ? snapshot.paneBackgrounds?.right : nil)

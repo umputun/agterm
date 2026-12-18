@@ -123,12 +123,11 @@ extension ControlServer {
         for key in groups { library.markOriginCompanionsHandled([child], parent: key.session, host: key.host, endpoint: endpoint(of: key)) }
     }
 
-    /// remoteRowPromoted starts following what a row made top-level now heads: a Mac page root needs the membership
-    /// observer its nested row had no use for, and a terminal row baselines the list its stream already delivered,
+    /// remoteRowPromoted starts following what a row made top-level now heads: a Mac page root restarts its observer,
+    /// whose membership it ignored while nested, and a terminal row baselines the list its stream already delivered,
     /// which stays unchanged through the promotion, so the first companion after it is followed rather than baselined.
     func remoteRowPromoted(_ session: Session) {
-        if let binding = session.remotePresentation?.binding, Self.observesMembershipOnly(session, binding: binding),
-           remoteClients[session.id]?.observer != true {
+        if let binding = session.remotePresentation?.binding, Self.observesOnly(session, binding: binding) {
             stopRemotePresentation(session.id)
             startRemotePresentation(for: session)
             return

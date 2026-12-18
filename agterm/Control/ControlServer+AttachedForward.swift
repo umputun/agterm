@@ -45,7 +45,8 @@ extension ControlServer {
     func attachedRoute(_ request: ControlRequest) -> RemoteRoute? {
         if request.cmd == .sessionTerminate { return terminateRoute(request) }
         let forwarded: Set<Command> = [.sessionRestart, .zmxKill, .zmxKillPane, .sessionCompanionConvert, .sessionCompanionMove,
-                                       .sessionCompanionPromote, .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionScratch, .sessionRestore]
+                                       .sessionCompanionPromote, .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionScratch, .sessionRestore,
+                                       .sessionSnooze, .sessionUnsnooze]
         // a request the command's own checks refuse goes on to the dispatcher, which answers it in its own words
         guard forwarded.contains(request.cmd), !ControlDispatcher.refusesArguments(request) else { return nil }
         // zmx.kill refuses `active` itself; resolving it here would aim the kill at whatever is in front
@@ -150,6 +151,17 @@ extension ControlServer {
                              args?.follow == true ? .select : .none))
         case .sessionRestore:
             return restoreForward(args, row: row, origin: origin).map { ($0, .none) }
+        case .sessionSnooze, .sessionUnsnooze:
+            guard remoteClients[row.id]?.originSupports(PresentationHub.snoozeKind) == true else {
+                return .failure(AttachedRefusal(message: remoteClients[row.id]?.answered == true
+                    ? "the agterm on \(origin.host) is too old to snooze a session from here"
+                    : "the session on \(origin.host) is not connected; its snooze did not change"))
+            }
+            guard request.cmd == .sessionSnooze else { return .success((.unsnooze(session: session), .none)) }
+            guard let forward = AttachedForward.snoozing(session, args: args) else {
+                return .failure(AttachedRefusal(message: "invalid snooze arguments"))
+            }
+            return .success((forward, .none))
         default:
             return .failure(AttachedRefusal(message: "\(request.cmd.rawValue) is not available on a session attached from another host"))
         }

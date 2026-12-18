@@ -27,7 +27,7 @@ extension AppStore {
 
     func scheduleTreeChanged() {
         emitControlEvent(.treeChanged)
-        scheduleCompanionsFlush()
+        schedulePresentationFlush()
     }
 
     func emitSessionCreated(_ session: Session, workspace: UUID) {

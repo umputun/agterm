@@ -72,6 +72,8 @@ public struct RemotePresentationEffects {
     public var mail: @MainActor (PresentationMail?) -> Void
     /// companions is the origin's companion membership of the session; nil from a snapshot that carries none.
     public var companions: @MainActor (PresentationCompanions?) -> Void
+    /// snooze is the origin's snooze of the session; nil from a snapshot of an origin that sends none.
+    public var snooze: @MainActor (SnoozeWire?) -> Void
     /// progress reports one of the origin's panes as a `session.progress` write left it; a snapshot sends each pane.
     public var progress: @MainActor (PresentationProgress) -> Void
     /// jobProgress is a `session.progress` write to an overlay job this Mac presents.
@@ -132,7 +134,9 @@ public struct RemotePresentationEffects {
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
                 renamed: @escaping @MainActor (String) -> Void = { _ in },
+                snooze: @escaping @MainActor (SnoozeWire?) -> Void = { _ in },
                 warn: @escaping @MainActor (String) -> Void) {
+        self.snooze = snooze
         self.status = status
         self.snapshotStatus = snapshotStatus
         self.hud = hud
@@ -227,9 +231,10 @@ public final class RemotePresentationClient {
 
     static let renameTimeout: TimeInterval = 10
 
-    /// observerKinds are all an observer asks for: an origin's companion membership, the session's end, and a view
-    /// report saying whether this Mac is in use.
-    public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind, PresentationHub.viewReportKind]
+    /// observerKinds are all an observer asks for: an origin's companion membership, the session's end, a view report
+    /// saying whether this Mac is in use, and the session's snooze.
+    public static let observerKinds = [PresentationHub.companionsKind, PresentationHub.endedKind, PresentationHub.viewReportKind,
+                                        PresentationHub.snoozeKind]
 
     /// observer is a client that only follows the origin's companion membership, for a row the origin shows its asks
     /// and pages to itself: it never asks for the presenter role, answers nothing but pings, and reports only whether
@@ -301,6 +306,9 @@ public final class RemotePresentationClient {
 
     /// originSupports says whether the origin agreed `kind` on the current link.
     public func originSupports(_ kind: String) -> Bool { link != nil && originKinds.contains(kind) }
+
+    /// answered says the origin answered the hello on the current link.
+    public var answered: Bool { link != nil && !originKinds.isEmpty }
 
     /// claimsLead says the origin knows this Mac leads one of its panes, which lets a mirror send clicks and
     /// status clears as the presenter does.
@@ -457,6 +465,7 @@ public final class RemotePresentationClient {
             effects.info(snapshot.info)
             effects.mail(snapshot.mail)
             effects.companions(snapshot.companions)
+            effects.snooze(snapshot.snooze)
             effects.leadDevices(snapshot.leadDevices?.devices ?? [:])
             heldPanes = Set(snapshot.heldPanes?.panes ?? [])
             // after the respawn effect, which replaces a pane held at its exit, or the new shell's report is dropped
@@ -474,6 +483,7 @@ public final class RemotePresentationClient {
         case .message(let message): effects.message(message)
         case .mail(let mail): effects.mail(mail)
         case .companions(let companions): effects.companions(companions)
+        case .snooze(let snooze): effects.snooze(snooze)
         case .progress(let progress): effects.progress(progress)
         case .jobProgress(let progress): effects.jobProgress(progress)
         case .leadDevices(let devices): effects.leadDevices(devices.devices)
@@ -539,7 +549,9 @@ public final class RemotePresentationClient {
             warnedReason = nil
             report(.connected)
             effects.companions(snapshot.companions)
+            effects.snooze(snapshot.snooze)
         case .companions(let companions): effects.companions(companions)
+        case .snooze(let snooze): effects.snooze(snooze)
         case .ping: send(.ack, on: link)
         case .ended: finish()
         default: break

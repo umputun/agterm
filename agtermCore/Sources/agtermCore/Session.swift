@@ -131,6 +131,9 @@ public final class Session: Identifiable {
     public internal(set) var snooze: SessionSnooze?
     /// snoozeShowing is the origin's report that this session's own episode runs under its wake mode.
     public internal(set) var snoozeShowing = false
+    /// mirroredParentSnooze is the origin's report of what this attached session inherits from its parent there, which
+    /// governs it in place of any parent here; nil when no origin reported one.
+    public internal(set) var mirroredParentSnooze: MirroredParentSnooze?
     /// snoozeEpisode is the origin's record that the session waits on the user, blocked or holding a question, so a
     /// waking mode acts only on the next episode.
     @ObservationIgnored var snoozeEpisode = false

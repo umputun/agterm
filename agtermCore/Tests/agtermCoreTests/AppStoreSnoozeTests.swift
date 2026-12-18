@@ -85,6 +85,56 @@ struct AppStoreSnoozeTests {
         #expect(!store.isSnoozeHidden(waiting))
     }
 
+    @Test func aCompanionAttachedAloneFollowsItsOriginParentsSnoozeAndEpisode() throws {
+        let origin = makeStore()
+        let parent = try #require(origin.addSession(toWorkspace: origin.addWorkspace(name: "work").id, cwd: "/a"))
+        let companion = try origin.addCompanion(to: parent.id).get()
+        let viewer = makeStore()
+        let row = try addAttachedRow(to: viewer, workspace: viewer.addWorkspace(name: "view").id, origin: companion.id.uuidString)
+        let mirror = { viewer.applyRemoteSnooze(origin.presentationSnooze(of: companion), forSession: row.id) }
+
+        #expect(origin.snooze([parent.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
+        mirror()
+        #expect(viewer.isSnoozeHidden(row))
+
+        origin.applyControlStatus(AgentIndicator(status: .blocked), forSession: parent.id)
+        mirror()
+        #expect(!viewer.isSnoozeHidden(row))
+        #expect(viewer.snoozeHoldsDelivery(row))
+
+        origin.applyControlStatus(AgentIndicator(status: .idle), forSession: parent.id)
+        mirror()
+        #expect(viewer.isSnoozeHidden(row))
+
+        #expect(origin.unsnooze([parent.id]))
+        mirror()
+        #expect(!viewer.isSnoozeHidden(row))
+        #expect(!viewer.snoozeHoldsDelivery(row))
+    }
+
+    @Test func aCompanionGroupedHereButNotOnItsOriginKeepsItsParentHereInViewAcrossARelaunch() throws {
+        let origin = makeStore()
+        let originWork = origin.addWorkspace(name: "work").id
+        let parent = try #require(origin.addSession(toWorkspace: originWork, cwd: "/a"))
+        let loose = try #require(origin.addSession(toWorkspace: originWork, cwd: "/b"))
+        let viewer = makeStore()
+        let view = viewer.addWorkspace(name: "view").id
+        let parentRow = try addAttachedRow(to: viewer, workspace: view, origin: parent.id.uuidString)
+        let looseRow = try addAttachedRow(to: viewer, workspace: view, origin: loose.id.uuidString)
+        try viewer.moveCompanion(looseRow.id, under: parentRow.id).get()
+
+        #expect(origin.snooze([parent.id], until: Date().addingTimeInterval(3600)))
+        viewer.applyRemoteSnooze(origin.presentationSnooze(of: parent), forSession: parentRow.id)
+        viewer.applyRemoteSnooze(origin.presentationSnooze(of: loose), forSession: looseRow.id)
+        #expect(viewer.snoozeHiddenIDs().isEmpty)
+        #expect(viewer.snoozeHoldsDelivery(parentRow))
+
+        let relaunched = makeStore()
+        relaunched.restore(from: viewer.snapshot(), launchRestore: true)
+        #expect(relaunched.snoozeHiddenIDs().isEmpty)
+        #expect(!relaunched.snoozeHoldsDelivery(try #require(relaunched.session(withID: looseRow.id))))
+    }
+
     @Test func aQuietParentShownAsContextForAShowingCompanionStillHoldsItsOwnDelivery() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

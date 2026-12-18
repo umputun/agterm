@@ -35,21 +35,22 @@ extension AppStore {
     /// context for a companion visible on its own stays in, and never brings its other companions with it.
     public func snoozeHiddenIDs() -> Set<UUID> {
         let all = workspaces.flatMap(\.sessions)
-        guard all.contains(where: { $0.snooze != nil }) else { return [] }
+        guard all.contains(where: Self.carriesSnooze) else { return [] }
         let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var hidden = Set<UUID>()
         var context = Set<UUID>()
         for session in all {
             let own = activeSnooze(session)
             let parent = session.parentID.flatMap { byID[$0] }
-            let inherited = parent.flatMap(activeSnooze)
-            guard own != nil || inherited != nil else { continue }
-            if session.snoozeShowing || (session.id == snoozeHeldSessionID && session.id == selectedSessionID) {
-                if let parent, inherited != nil { context.insert(parent.id) }
-                continue
-            }
-            if own == nil, parent?.snoozeShowing == true { continue }
+            let inherited = inheritedSnooze(of: session, parent: parent)
+            guard own != nil || inherited != nil, !session.snoozeShowing,
+                  session.id != snoozeHeldSessionID || session.id != selectedSessionID else { continue }
+            if own == nil, inheritedShowing(of: session, parent: parent) { continue }
             hidden.insert(session.id)
+        }
+        // a visible child keeps its parent here in view, whatever made it visible and whichever origin hid the parent
+        for session in all where !hidden.contains(session.id) {
+            if let parent = session.parentID, hidden.contains(parent) { context.insert(parent) }
         }
         return hidden.subtracting(context)
     }
@@ -72,7 +73,21 @@ extension AppStore {
     }
 
     private func parentSnooze(of session: Session) -> SessionSnooze? {
-        session.parentID.flatMap { self.session(withID: $0) }.flatMap(activeSnooze)
+        inheritedSnooze(of: session, parent: session.parentID.flatMap { self.session(withID: $0) })
+    }
+
+    // an attached session's origin says what it inherits, its grouping here being free to differ
+    private func inheritedSnooze(of session: Session, parent: Session?) -> SessionSnooze? {
+        guard let mirrored = session.mirroredParentSnooze else { return parent.flatMap(activeSnooze) }
+        return mirrored.snooze.flatMap { $0.until > snoozeClock ? $0 : nil }
+    }
+
+    private func inheritedShowing(of session: Session, parent: Session?) -> Bool {
+        session.mirroredParentSnooze?.showing ?? parent?.snoozeShowing ?? false
+    }
+
+    private static func carriesSnooze(_ session: Session) -> Bool {
+        session.snooze != nil || session.mirroredParentSnooze?.snooze != nil
     }
 
     // MARK: - Local mutations
@@ -186,10 +201,10 @@ extension AppStore {
     /// snoozeHeldIDs is every session `snoozeHoldsDelivery` holds, computed once for a counting pass.
     public func snoozeHeldIDs() -> Set<UUID> {
         let all = workspaces.flatMap(\.sessions)
-        guard all.contains(where: { $0.snooze != nil }) else { return [] }
+        guard all.contains(where: Self.carriesSnooze) else { return [] }
         let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return Set(all.filter { session in
-            !session.snoozeShowing && (activeSnooze(session) ?? session.parentID.flatMap { byID[$0] }.flatMap(activeSnooze)) != nil
+            !session.snoozeShowing && (activeSnooze(session) ?? inheritedSnooze(of: session, parent: session.parentID.flatMap { byID[$0] })) != nil
         }.map(\.id))
     }
 
@@ -272,12 +287,17 @@ extension AppStore {
         let hidden: Set<UUID>
         let showing: Set<UUID>
         let snoozes: [UUID: SessionSnooze]
+        let inherited: [UUID: MirroredParentSnooze]
     }
 
     func snoozeBaseline() -> SnoozeBaseline {
         let sessions = workspaces.flatMap(\.sessions)
         return SnoozeBaseline(held: snoozeHeldIDs(), hidden: snoozeHiddenIDs(), showing: Set(sessions.filter(\.snoozeShowing).map(\.id)),
-                              snoozes: ownSnoozes(sessions))
+                              snoozes: ownSnoozes(sessions), inherited: mirroredParentSnoozes(sessions))
+    }
+
+    private func mirroredParentSnoozes(_ sessions: [Session]) -> [UUID: MirroredParentSnooze] {
+        sessions.reduce(into: [:]) { result, session in result[session.id] = session.mirroredParentSnooze }
     }
 
     private func ownSnoozes(_ sessions: [Session]) -> [UUID: SessionSnooze] {
@@ -290,6 +310,7 @@ extension AppStore {
         let snooze = wire.snooze
         if session.snooze != snooze { session.snooze = snooze }
         if session.snoozeShowing != wire.showing { session.snoozeShowing = wire.showing }
+        if let inherited = wire.inherited, session.mirroredParentSnooze != inherited { session.mirroredParentSnooze = inherited }
     }
 
     /// finishMirroredSnooze settles this viewer once a mirror applied its origin's snooze state. A selected session its
@@ -300,12 +321,16 @@ extension AppStore {
         func resnoozed(_ session: Session) -> Bool {
             let fresh = { (row: Session) in row.snooze.map { $0.until != before.snoozes[row.id]?.until } == true }
             if activeSnooze(session) != nil { return fresh(session) }
+            if let mirrored = session.mirroredParentSnooze {
+                return mirrored.snooze.map { $0.until != before.inherited[session.id]?.snooze?.until } == true
+            }
             return session.parentID.flatMap(self.session(withID:)).map(fresh) == true
         }
         if let held = snoozeHeldSessionID.flatMap(session(withID:)), resnoozed(held) { snoozeHeldSessionID = nil }
         let hidden = snoozeHiddenIDs()
         if let selected = selectedSessionID.flatMap(session(withID:)), hidden.contains(selected.id), !before.hidden.contains(selected.id) {
-            let shown = before.showing.contains(selected.id) || selected.parentID.map(before.showing.contains) == true
+            let parentShown = before.inherited[selected.id].map(\.showing) ?? selected.parentID.map(before.showing.contains) == true
+            let shown = before.showing.contains(selected.id) || parentShown
             if shown, !resnoozed(selected) {
                 snoozeHeldSessionID = selected.id
             } else {
@@ -315,6 +340,7 @@ extension AppStore {
         applyNewSnoozeHolds(since: before.held)
         let sessions = workspaces.flatMap(\.sessions)
         if hidden != before.hidden || snoozeHeldIDs() != before.held || ownSnoozes(sessions) != before.snoozes
+            || mirroredParentSnoozes(sessions) != before.inherited
             || Set(sessions.filter(\.snoozeShowing).map(\.id)) != before.showing {
             scheduleTreeChanged()
         }
@@ -327,7 +353,7 @@ extension AppStore {
     /// timer for the next return. Runs on the timer, at restore, at display wake and on a clock change. A mirrored
     /// row is never cleared here: past its cached time it shows again, and the origin's clear arrives on its stream.
     public func sweepSnoozes() {
-        let snoozed = workspaces.flatMap(\.sessions).filter { $0.snooze != nil }
+        let snoozed = workspaces.flatMap(\.sessions).filter(Self.carriesSnooze)
         guard !snoozed.isEmpty else {
             snoozeTicker.cancel()
             return
@@ -338,7 +364,9 @@ extension AppStore {
         snoozeClock = now
         // a mirrored row returns without a local write, possibly for as long as its origin stays offline, so its
         // crossing alone has to announce the change
-        let crossed = snoozed.contains { $0.remoteHost != nil && ($0.snooze?.until).map { $0 > previous && $0 <= now } == true }
+        let crossed = snoozed.contains { session in
+            session.remoteHost != nil && Self.snoozeTimes(session).contains { $0 > previous && $0 <= now }
+        }
         var cleared = false
         for session in snoozed where session.remoteHost == nil && (session.snooze?.until ?? now) <= now {
             session.snooze = nil
@@ -357,8 +385,12 @@ extension AppStore {
         armSnoozeTick()
     }
 
+    private static func snoozeTimes(_ session: Session) -> [Date] {
+        [session.snooze?.until, session.mirroredParentSnooze?.snooze?.until].compactMap(\.self)
+    }
+
     func armSnoozeTick() {
-        let next = workspaces.flatMap(\.sessions).compactMap(\.snooze?.until).filter { $0 > snoozeClock }.min()
+        let next = workspaces.flatMap(\.sessions).flatMap(Self.snoozeTimes).filter { $0 > snoozeClock }.min()
         guard let next else {
             snoozeTicker.cancel()
             return
