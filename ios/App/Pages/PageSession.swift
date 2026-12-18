@@ -119,7 +119,7 @@ final class PageSession {
 
     func theme(background: String?) -> HtmlOverlayTheme { .phone(background: background, dark: dark) }
 
-    /// applyTheme gives the page the iPhone's current look. A file page reloads for it, so without a channel it waits for `show`.
+    /// applyTheme gives the page the app's current look. A file page reloads for it, so without a channel it waits for `show`.
     func applyTheme() {
         guard phase == .live else { return }
         dark = SystemAppearance.shared.dark

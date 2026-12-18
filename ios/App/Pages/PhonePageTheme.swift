@@ -3,19 +3,41 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// SystemAppearance is the iPhone's own light or dark setting. It comes from the screen, since a pane drawn in the host's
-/// look sets the scene's scheme to match it.
+enum PhoneLook: String, CaseIterable {
+    case system, light, dark
+
+    static let key = "appearance"
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    static var stored: PhoneLook { UserDefaults.standard.string(forKey: key).flatMap(PhoneLook.init) ?? .system }
+}
+
+/// SystemAppearance is whether the phone's own look is dark: the Appearance choice, or with System the iPhone's setting.
+/// That setting comes from the screen, since a pane drawn in the host's look sets the scene's scheme to match it.
 @MainActor
 @Observable
 final class SystemAppearance {
     static let shared = SystemAppearance()
     private(set) var dark = true
 
-    /// refresh reads the setting. The screen reports no changes, so this runs each time the app comes to the front, which
-    /// includes closing Control Center.
+    /// refresh reads the choice and the setting. The screen reports no changes, so this runs each time the app comes to
+    /// the front, which includes closing Control Center, and whenever the choice changes.
     func refresh() {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        let now = scene.screen.traitCollection.userInterfaceStyle != .light
+        let now: Bool
+        switch PhoneLook.stored {
+        case .light: now = false
+        case .dark: now = true
+        case .system:
+            guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+            now = scene.screen.traitCollection.userInterfaceStyle != .light
+        }
         if now != dark { dark = now }
     }
 }
@@ -39,8 +61,7 @@ extension HtmlOverlayTheme {
     }
 }
 
-/// SystemAppearanceSync reads the iPhone's setting again whenever the scheme the app is drawn in changes, which covers a
-/// flip while the app is in front; a pane showing the host's look changes it too, and the read still comes from the screen.
+/// SystemAppearanceSync catches foreground changes to the iPhone's appearance in System mode.
 struct SystemAppearanceSync: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 

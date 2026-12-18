@@ -3,11 +3,25 @@ import SwiftUI
 struct SettingsView: View {
     let done: () -> Void
     @AppStorage(KeepAwake.key) private var keepAwake = false
+    @AppStorage(PhoneLook.key) private var look = PhoneLook.system
     @AppStorage(TerminalFontSize.key) private var textSize = Double(TerminalFontSize.standard)
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Appearance", selection: $look) {
+                        Text("System").tag(PhoneLook.system)
+                        Text("Light").tag(PhoneLook.light)
+                        Text("Dark").tag(PhoneLook.dark)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings-appearance")
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("A pane from a Mac that shares its theme keeps that theme's look.")
+                }
                 Section {
                     Toggle("Keep screen awake", isOn: $keepAwake)
                         .accessibilityIdentifier("settings-keep-awake")
@@ -39,6 +53,9 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) }
             }
         }
+        // a sheet is its own presentation, so the host list's scheme reaches it only when it opens; a nil scheme set
+        // from inside one leaves the earlier pick in place, so System passes the iPhone's own setting
+        .preferredColorScheme(look.scheme ?? (SystemAppearance.shared.dark ? .dark : .light))
     }
 }
 
