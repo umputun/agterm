@@ -140,9 +140,12 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         braked = glide != nil
-        let shown = canvas.transform.ty
-        stopGlide()
-        if braked, slides { settle(shown) }
+        // a settle with no glide behind it runs on, so a drag can take the text from where it is drawn
+        if braked {
+            let shown = canvas.transform.ty
+            stopGlide()
+            if slides { settle(shown) }
+        }
         super.touchesBegan(touches, with: event)
     }
 
@@ -175,7 +178,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         if dropped { return }
         let route = screen?.input.scrollRoute
         if pan.state == .began {
-            dragged = 0
+            dragged = slides ? -(canvas.layer.presentation()?.affineTransform().ty ?? 0) : 0
             dragRoute = route
         }
         // distance and speed gathered on one route would reach another: a slice as a whole row, a flick as arrow keys
@@ -240,7 +243,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     func glide(velocity: CGFloat, at cell: TerminalSelection.Point, carry: CGFloat = 0) {
         stopGlide()
         guard !covered, let screen, let momentum = ScrollMomentum(velocity: velocity, rowHeight: canvas.cell.height, route: screen.input.scrollRoute,
-                                                        cell: cell, carry: carry) else { return }
+                                                        cell: cell, carry: carry, lands: slides) else { return }
         glide = momentum
         show(carry)
         glideTerminal = canvas.terminal
@@ -251,8 +254,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     }
 
     @objc private func ticked(_ link: CADisplayLink) {
-        let seconds = lastTick.map { link.timestamp - $0 } ?? link.duration
-        lastTick = link.timestamp
+        let seconds = link.targetTimestamp - (lastTick ?? link.timestamp)
+        lastTick = link.targetTimestamp
         tick(seconds)
     }
 
@@ -269,7 +272,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
             return settle(shown)
         }
         if rows != 0 { scroll(rows, at: momentum.cell) }
-        if let shown = slide(momentum.carry) { momentum.carry = shown }
+        let shown = slide(momentum.carry)
+        // a glide pinned at a history edge has no row to land on and would hold the next tap for seconds
+        if momentum.lands, shown == 0, momentum.carry != 0 { return stopGlide() }
+        if let shown { momentum.carry = shown } else { momentum.stopLanding() }
         glide = momentum
     }
 
@@ -349,32 +355,63 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     }
 }
 
-/// ScrollMomentum is the glide after a drag: the release velocity decaying at a scroll view's normal rate, handed out as
-/// whole rows. carry is the distance moved but not yet handed out.
+/// ScrollMomentum is the glide after a drag: the release velocity decaying as a scroll view's does, handed out as whole
+/// rows. carry is the distance moved but not yet handed out. A glide that lands comes to rest on a whole row of its own.
 struct ScrollMomentum {
     let route: ScrollRoute
     let cell: TerminalSelection.Point
     var carry: CGFloat
     private var velocity: CGFloat
+    // the log of the per millisecond velocity factor
+    private var decay = log(Self.rate)
+    // the distance left to the row a landing glide rests on
+    private var rest: CGFloat?
     private static let rate = UIScrollView.DecelerationRate.normal.rawValue
-    // rows per second below which the glide ends rather than crawl a row at a time
+    // rows per second below which a glide that does not land ends rather than crawl a row at a time
     private static let stopSpeed: CGFloat = 3
 
-    init?(velocity: CGFloat, rowHeight: CGFloat, route: ScrollRoute, cell: TerminalSelection.Point, carry: CGFloat = 0) {
+    init?(velocity: CGFloat, rowHeight: CGFloat, route: ScrollRoute, cell: TerminalSelection.Point, carry: CGFloat = 0,
+          lands: Bool = false) {
         guard abs(velocity) >= Self.stopSpeed * rowHeight else { return nil }
         self.velocity = velocity
         self.carry = carry
         self.route = route
         self.cell = cell
+        guard lands else { return }
+        // the row nearest where a scroll view would stop: rounding shifts it by at most half a row, less than the
+        // shortest coast, so the glide never turns back
+        let coast = velocity / (-1000 * decay)
+        let rest = ((carry + coast) / rowHeight).rounded() * rowHeight - carry
+        self.rest = rest
+        decay = -velocity / (1000 * rest)
     }
 
-    /// advance moves `seconds` along and returns the rows passed, nil once the glide has stopped. The rate is a per
-    /// millisecond factor, so the distance is the integral of `velocity * rate^ms`.
+    var lands: Bool { rest != nil }
+
+    /// stopLanding leaves the glide to end below the stop speed at a scroll view's rate.
+    mutating func stopLanding() {
+        guard rest != nil else { return }
+        rest = nil
+        decay = log(Self.rate)
+    }
+
+    /// advance moves `seconds` along and returns the rows passed, nil once the glide has stopped. The distance is the
+    /// integral of `velocity * e^(decay * ms)`.
     mutating func advance(_ seconds: TimeInterval, rowHeight: CGFloat) -> Int? {
-        guard abs(velocity) >= Self.stopSpeed * rowHeight else { return nil }
-        let decay = pow(Self.rate, CGFloat(seconds * 1000))
-        carry += velocity * (decay - 1) / (1000 * log(Self.rate))
-        velocity *= decay
+        guard rest.map({ $0 != 0 }) ?? (abs(velocity) >= Self.stopSpeed * rowHeight) else { return nil }
+        let factor = exp(decay * CGFloat(seconds * 1000))
+        var step = velocity * (factor - 1) / (1000 * decay)
+        velocity *= factor
+        if let left = rest {
+            // cap the exponential tail so it stops consuming taps
+            if abs(left - step) < 0.5 { step = left }
+            rest = left - step
+        }
+        carry += step
+        guard rest != 0 else {
+            defer { carry = 0 }
+            return Int((carry / rowHeight).rounded())
+        }
         let rows = Int(carry / rowHeight)
         carry -= CGFloat(rows) * rowHeight
         return rows

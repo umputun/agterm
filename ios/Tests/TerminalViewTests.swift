@@ -65,6 +65,26 @@ struct TerminalViewTests {
         #expect(arrows.isEmpty)
     }
 
+    // a glide that ran out short of half a row eased back against its own direction
+    @Test(arguments: [(52.0, -16.0), (52.0, 16.0), (-300.0, 9.0), (2500.0, -0.5), (-2500.0, 0.0)])
+    func aLandingGlideOnlyMovesAheadAndRestsOnAWholeRow(velocity: Double, carry: Double) throws {
+        let height: CGFloat = 17
+        var momentum = try #require(ScrollMomentum(velocity: velocity, rowHeight: height, route: .local, cell: .init(x: 0, y: 0),
+                                                   carry: carry, lands: true))
+        var place = CGFloat(carry)
+        var passed = 0
+        var ticks = 0
+        while let rows = momentum.advance(1.0 / 120, rowHeight: height), ticks < 1200 {
+            passed += rows
+            let next = CGFloat(passed) * height + momentum.carry
+            #expect((next - place) * velocity >= 0)
+            place = next
+            ticks += 1
+        }
+        #expect(ticks < 1200)
+        #expect(momentum.carry == 0)
+    }
+
     @Test func theKeyboardOffersEveryLayoutTheUserEnabled() {
         #expect(KeyInputView().keyboardType == .default)
     }
