@@ -480,6 +480,30 @@ struct PaneSessionTests {
         #expect(harness.pane.phase == .live)
     }
 
+    @Test func aTakeBackWhoseSizeJudgmentOutlastsTheDeadlineRetriesAfterwards() async {
+        let harness = Harness(hostGrids: [PtyGrid(cols: 160, rows: 50), nil, PtyGrid(cols: 160, rows: 50)])
+        harness.pane.open()
+        harness.pane.grid(cols: 60, rows: 20)
+        harness.connect()
+        await settle()
+        harness.attach.role("leader", 1)
+        harness.attach.role("follower", 2)
+        harness.holdLookups = true
+        harness.pane.takeBack()
+        await settle()
+
+        harness.clock.fire(PaneSession.openDeadline)
+        await settle()
+        guard case .failed = harness.pane.phase else { Issue.record("not failed: \(harness.pane.phase)"); return }
+        harness.heldLookup?.fire(.found(harness.session))
+        await settle()
+
+        harness.pane.retry()
+        await settle()
+        #expect(harness.attaches.count == 2)
+        #expect(harness.attach.claims)
+    }
+
     @Test func nothingAttachesDuringALeave() async {
         let harness = Harness()
         await harness.live()

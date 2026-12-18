@@ -637,6 +637,7 @@ final class PaneSession {
     /// endAttach drops the attach and reports the lead gone, so a replacement reports it afresh.
     private func endAttach() {
         sizing = nil
+        judging = false
         closeInput()
         screen.replies = nil
         attachCount += 1

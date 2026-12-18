@@ -191,7 +191,7 @@ struct PaneView: View {
             PaneCard(title: reason, action: "Retry", close: close) { pane.retry() }
         case .sizeUnread:
             PaneCard(title: "Could not read the size \(pane.name) has on \(pane.host.name)", action: "Retry", close: close,
-                     other: "Open at phone size", runOther: { pane.openAtPhoneSize() }, run: { pane.retrySize() })
+                     run: { pane.retrySize() }, other: "Open at phone size", runOther: { pane.openAtPhoneSize() })
         default:
             nil
         }
@@ -243,9 +243,9 @@ struct PaneCard: View {
     let title: String
     var action: String?
     let close: () -> Void
+    var run: () -> Void = {}
     var other: String?
     var runOther: () -> Void = {}
-    var run: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

@@ -24,7 +24,7 @@ struct HostSessionsTests {
                         hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: kind)
         try store.add(host)
         let link = HostLink(host: host, keys: keys, timing: LinkTiming(sleep: sleep.sleep))
-        let sessions = HostSessions(hostID: host.id, link: link, store: store, folds: folds, sleep: sleep.sleep, alerts: alerts)
+        let sessions = HostSessions(hostID: host.id, link: link, store: store, defaults: folds, sleep: sleep.sleep, alerts: alerts)
         link.onConnected = { sessions.connected() }
         return (sessions, link)
     }
@@ -86,7 +86,7 @@ struct HostSessionsTests {
                         hostKey: String(openSSHPublicKey: server.hostKey.publicKey), kind: .mac)
         try store.add(host)
         let link = HostLink(host: host, keys: keys, timing: LinkTiming(sleep: sleep.sleep))
-        let sessions = HostSessions(hostID: host.id, link: link, store: store, folds: folds, sleep: sleep.sleep, alerts: .none)
+        let sessions = HostSessions(hostID: host.id, link: link, store: store, defaults: folds, sleep: sleep.sleep, alerts: .none)
         link.start()
         #expect(await eventually { link.state == .connected })
         let pane = UUID()

@@ -75,13 +75,13 @@ final class HostSessions {
     @ObservationIgnored private var arrivals: [UUID?: [(session: UUID, live: Once<Bool>)]] = [:]
     @ObservationIgnored private var wake: Task<Void, Never>?
 
-    init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
+    init(hostID: Host.ID, link: HostLink, store: HostStore, defaults: UserDefaults = .standard,
          sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) },
          alerts: DeliveredAlerts = .live, now: @escaping () -> Date = Date.init) {
         self.hostID = hostID
         self.link = link
         self.store = store
-        defaults = folds
+        self.defaults = defaults
         self.sleep = sleep
         self.alerts = alerts
         self.now = now
