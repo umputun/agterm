@@ -228,7 +228,7 @@ final class HostLink {
         guard let parent, let command = RemoteCommand(argv: argv) else { return link.fail(parent == nil ? "no connection" : "bad command") }
         let (budget, timing, current) = (budget, timing, generation)
         let (events, gate) = (link.events, link.gate)
-        link.opening = Task {
+        link.opening = Task { [weak self] in
             guard await budget.queue(.page) else { return link.fail("no page slot") }
             link.holdSlot { budget.release(.page) }
             Task { [weak self] in
