@@ -26,6 +26,8 @@ struct SessionList: Equatable {
         var companionOf: String?
         /// windowName names that window on a needs-you row of a Mac with more than one window.
         var windowName: String?
+        /// workspaceName names the session's workspace on a needs-you row, nil when the session sits in the root container.
+        var workspaceName: String?
         /// stale is a row from a catalog being reached again: shown, but not acted on.
         var stale = false
         /// statusSince is when the host says the status took its value; nil is unknown or unchanged since it started.
@@ -66,9 +68,8 @@ struct SessionList: Equatable {
     let needsYou: [Row]
     let workspaces: [Workspace]
 
-    /// build lists `snapshot`: needs-you holds the blocked sessions and those holding a question, in sidebar order; a
-    /// completed session waits for nothing, so it shows only in its workspace. The tree puts every companion right under
-    /// its parent, and a companion whose parent is not in its workspace at the top.
+    /// build lists `snapshot`: needs-you holds the sessions `waits` accepts, in sidebar order. The tree puts every companion
+    /// right under its parent, and a companion whose parent is not in its workspace at the top.
     static func build(_ snapshot: CatalogSnapshot, window: UUID? = nil) -> SessionList {
         let ordered = sidebarOrder(snapshot)
         let sessions = ordered.flatMap(\.sessions)
@@ -77,10 +78,13 @@ struct SessionList: Equatable {
             Workspace(id: workspace.id, name: workspace.name, tint: CatalogTint.sidebarTint(workspace.tint, on: workspace.tintOn), root: workspace.root == true,
                       rows: tree(workspace.sessions, names: names, window: window))
         }
-        let needsYou = sessions.filter(waits).map { session in
-            var listed = row(session, depth: 0, window: window)
-            listed.parentName = session.fields.parent.flatMap { names[$0] }
-            return listed
+        let needsYou = ordered.flatMap { workspace in
+            workspace.sessions.filter(waits).map { session in
+                var listed = row(session, depth: 0, window: window)
+                listed.parentName = session.fields.parent.flatMap { names[$0] }
+                listed.workspaceName = workspace.root == true || workspace.name.isEmpty ? nil : workspace.name
+                return listed
+            }
         }
         return SessionList(needsYou: needsYou, workspaces: workspaces)
     }

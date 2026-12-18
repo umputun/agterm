@@ -626,17 +626,17 @@ private struct SessionRow: View {
         }
     }
 
+    private var title: some View {
+        let name = row.parentName.map { "\($0) › \(row.name)" } ?? row.name
+        return Text(([row.windowName, row.workspaceName].compactMap { $0 } + [name]).joined(separator: " · "))
+            .foregroundStyle(row.ended ? Color(uiColor: .secondaryLabel) : TintedIcon.color(row.tint, part: .name) ?? Color(uiColor: .label))
+    }
+
     private var label: some View {
         HStack(spacing: 8) {
             TintedIcon(symbol: row.flagged && !plainIcon ? "\(symbol).fill" : symbol, tint: row.tint)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(row.parentName.map { "\($0) › \(row.name)" } ?? row.name)
-                        .foregroundStyle(row.ended ? Color(uiColor: .secondaryLabel) : TintedIcon.color(row.tint, part: .name) ?? Color(uiColor: .label))
-                    if let window = row.windowName {
-                        Text(window).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
-                    }
-                }
+                title
                 if let question = row.question {
                     Label(question.ask.title, systemImage: "questionmark.bubble")
                         .font(.caption).foregroundStyle(.orange).lineLimit(2)
