@@ -27,7 +27,7 @@ struct PaneView: View {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil && !commands,
                                          covered: covered || compose.open != nil || commands,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } },
-                                         zoomable: { pane.resizable }, grid: { pane.grid(cols: $0, rows: $1) })
+                                         zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                             if pane.phase == .opening { ProgressView().controlSize(.large) }
                         }
@@ -189,6 +189,9 @@ struct PaneView: View {
             PaneCard(title: "Could not tell whether \(pane.name) is still running", action: "Retry", close: close) { pane.retry() }
         case .failed(let reason):
             PaneCard(title: reason, action: "Retry", close: close) { pane.retry() }
+        case .sizeUnread:
+            PaneCard(title: "Could not read the size \(pane.name) has on \(pane.host.name)", action: "Retry", close: close,
+                     run: { pane.retrySize() }, other: "Open at phone size", runOther: { pane.openAtPhoneSize() })
         default:
             nil
         }
@@ -235,12 +238,14 @@ struct ReconnectingBanner: View {
     }
 }
 
-/// PaneCard says why the pane is not live, with Back and the one action that can change it.
+/// PaneCard says why the pane is not live, with Back and the actions that can change it.
 struct PaneCard: View {
     let title: String
     var action: String?
     let close: () -> Void
     var run: () -> Void = {}
+    var other: String?
+    var runOther: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -248,6 +253,7 @@ struct PaneCard: View {
             HStack {
                 Button("Back", action: close)
                 Spacer()
+                if let other { Button(other, action: runOther) }
                 if let action { Button(action, action: run).bold() }
             }
         }

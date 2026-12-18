@@ -3,6 +3,13 @@ import Testing
 @testable import agtermCore
 
 struct ZmxLeadTests {
+    @Test func aScreenHeaderBeyondARealTerminalGivesNoGrid() {
+        #expect(ZmxScreen(output: "1 18446744073709551615 24 0 0 0\n") == nil)
+        #expect(ZmxScreen(output: "1 1000 500 0 0 0\n")?.grid == nil)
+        #expect(ZmxScreen(output: "1 1 24 0 0 0\n")?.grid == nil)
+        #expect(ZmxScreen(output: "1 160 50 3 4 0\ntext")?.grid.map { [$0.columns, $0.rows] } == [160, 50])
+    }
+
     @Test func aDropReclaimsFromALeadingAttachOrTheOneAnUnreportedReconnectWasReclaiming() throws {
         var leading = ZmxLeadState(attachment: ZmxLeadAttachment(nonce: "n1", claim: false))
         #expect(leading.reclaimAfterDrop == nil)

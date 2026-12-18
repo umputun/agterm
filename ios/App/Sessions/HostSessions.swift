@@ -34,7 +34,7 @@ final class HostSessions {
         var partial: Bool
     }
 
-    /// lookupDeadline bounds the wait for a fresh catalog after an attach exited.
+    /// lookupDeadline bounds the wait for a fresh catalog after an attach exited or a size read failed.
     static let lookupDeadline: TimeInterval = 5
     /// tapWait bounds a tapped alert's wait for the host's catalog.
     static let tapWait: TimeInterval = 15
@@ -75,13 +75,13 @@ final class HostSessions {
     @ObservationIgnored private var arrivals: [UUID?: [(session: UUID, live: Once<Bool>)]] = [:]
     @ObservationIgnored private var wake: Task<Void, Never>?
 
-    init(hostID: Host.ID, link: HostLink, store: HostStore, folds: UserDefaults = .standard,
+    init(hostID: Host.ID, link: HostLink, store: HostStore, defaults: UserDefaults = .standard,
          sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) },
          alerts: DeliveredAlerts = .live, now: @escaping () -> Date = Date.init) {
         self.hostID = hostID
         self.link = link
         self.store = store
-        defaults = folds
+        self.defaults = defaults
         self.sleep = sleep
         self.alerts = alerts
         self.now = now
@@ -242,6 +242,13 @@ final class HostSessions {
         }
         environment.presenceCleared = { await presence.cleared() }
         environment.pageHost = pageHost
+        environment.keepsHostSize = { [defaults] in defaults.bool(forKey: KeepHostSize.key) }
+        environment.hostGrid = { [link, address = host.address] pane in
+            guard let argv = try? RemoteSession.screenCommand(host: address, endpoint: pane.endpoint, daemon: pane.daemon) else { return nil }
+            let result = await link.run(argv, deadline: 5)
+            guard result.status == 0, let grid = ZmxScreen(output: result.stdout)?.grid else { return nil }
+            return PtyGrid(cols: grid.columns, rows: grid.rows)
+        }
         let next = PaneSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: environment, showing: showing)
         let previous = pane

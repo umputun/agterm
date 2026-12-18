@@ -43,6 +43,22 @@ struct TerminalCanvasTests {
         #expect(cells.map(\.blended) == [false, true])
     }
 
+    @Test func aPannedGridFollowsTheCursorAboveTheKeyboardAndHitsTheCellUnderTheFinger() {
+        let screen = TerminalScreen(cols: 200, rows: 50)
+        screen.feed(Data("\u{1b}[50;190H".utf8))
+        let canvas = TerminalCanvas()
+        canvas.terminal = screen.terminal
+        canvas.place(in: CGSize(width: canvas.cell.width * 40, height: canvas.cell.height * 20))
+        canvas.pans = true
+        canvas.visibleHeight = canvas.cell.height * 10
+        canvas.follows = true
+
+        _ = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
+
+        #expect(canvas.point(at: CGPoint(x: canvas.bounds.width - 1, y: canvas.cell.height * 11 - 1)) == .init(x: 189, y: 49))
+        #expect(canvas.point(at: CGPoint(x: 0, y: canvas.cell.height)) == .init(x: 150, y: 40))
+    }
+
     private func brightest(_ screen: TerminalScreen) throws -> UInt8 {
         let canvas = TerminalCanvas()
         canvas.terminal = screen.terminal
