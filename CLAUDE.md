@@ -20,6 +20,9 @@ C-boundary concurrency before changing the bridge.
 - The iPhone app follows the Mac's visual rules: order, icons, labels, colors and status marks.
   A difference needs a reason that comes from iOS or from data the phone is not sent; a phone or sidebar change
   checks the other side.
+- A change to how the phone feels under the finger (scrolling, gestures, animation) is judged by Eugene on an
+  ad-hoc build on his phone (`.claude/rules/local-builds.md`), installed as soon as a candidate exists;
+  simulator numbers only size it.
 - Judge any change that can leave a long-standing visual artifact by what the user is left looking at,
   never by whether the mechanism is sound. A panel, badge, marker or overlay that outlives the thing it
   describes is a defect however correct the code that posted it. Give it a way to clear itself, and put
