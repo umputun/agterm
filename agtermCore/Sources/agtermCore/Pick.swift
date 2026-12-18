@@ -17,6 +17,8 @@ public struct PendingPick: Equatable, Sendable {
     /// expired reports whether the deadline passed by `now`; an answer then resolves cancelled.
     public func expired(at now: Date) -> Bool { deadline.map { $0 <= now } ?? false }
 
+    public var usesSearch: Bool { items.contains { $0.search?.isEmpty == false } }
+
     public init(id: String, items: [ControlPickItem], prompt: String? = nil, query: String? = nil,
                 allowCustom: Bool = false, selection: String? = nil) {
         self.id = id

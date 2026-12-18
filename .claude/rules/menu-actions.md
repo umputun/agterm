@@ -314,8 +314,8 @@ paths:
 - `PaletteController`/`CommandPalette` consume `paletteActions`, `paletteSessions`, and host-free
   `fuzzyScore`/`paletteSearchKeys`. Store the visible results in state on query/mode changes so rendering
   and Enter target cannot diverge; sort by score then title. Built-in palettes match label plus subtitle;
-  caller-supplied pickers match the label only, so subtitle consequence text cannot filter a safe row out
-  and leave a destructive one preselected. Ctrl-P opens sessions; Ctrl-Shift-P opens actions.
+  caller-supplied pickers never match the subtitle, so its consequence text cannot filter a safe row out
+  and leave a destructive one preselected; they rank through `pickRank`, label plus hidden `search` text. Ctrl-P opens sessions; Ctrl-Shift-P opens actions.
 - An empty query skips ranking in five cases: attention mode, ⌃P sessions, Go to Snoozed… (soonest return first),
   the two membership editors, and a caller-supplied picker. All keep their source order, because every row scores 0 and the tie-break would
   re-sort A→Z and replace the row Return runs. ⌃P's source order is `AppStore.listOrdered`: A→Z by label,

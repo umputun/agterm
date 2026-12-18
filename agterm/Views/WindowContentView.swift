@@ -640,7 +640,7 @@ struct WindowContentView: View {
                 terminalAreaInset: terminalAreaInset,
                 items: pending.items.enumerated().map { index, item in
                     let indicator = item.indicator
-                    return PaletteItem(id: item.id, title: item.label, subtitle: item.subtitle,
+                    return PaletteItem(id: item.id, title: item.label, subtitle: item.subtitle, search: item.search,
                                        indicator: { indicator },
                                        run: {
                         pick.resolve(ControlPickResult(
