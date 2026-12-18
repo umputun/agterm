@@ -72,16 +72,11 @@ public struct CommandContext: Equatable, Sendable {
     public var workspaceName: String
     public var windowID: String
     public var windowName: String
-    /// The pane that had focus at fire time — `.left` (main), `.right` (split), or `.scratch` (the
-    /// session's scratch terminal). `.left` for any single-pane session, including a promoted split
-    /// survivor: when the primary pane exits, `closePrimaryPane` moves the surviving split pane into the
-    /// main slot, so it reports `.left` and `session.type --pane left` reaches it. Typed, so `rawValue`
-    /// can only be `left`/`right`/`scratch`; it is consumed as the `$AGT_PANE` env var a script feeds
-    /// back through `session type --pane` (re-validated CLI- AND server-side — the enum pins the token
-    /// emitted here, not the shell round-trip).
+    /// pane is the focused pane unless `keymap.run.pane` pins one. A promoted split survivor reports `.left`,
+    /// since `closePrimaryPane` moves it into the main slot. Exported as `$AGT_PANE`.
     public var pane: Pane
-    /// The stable token of the surface in `pane`'s slot (its shell's `AGTERM_PANE_ID`), for `--pane-id`
-    /// addressing that survives a swap or promotion; empty for an empty slot or a session-free context.
+    /// paneID is `pane`'s `AGTERM_PANE_ID`, which survives a swap or promotion. A pinned pane supplies its
+    /// identity even without a surface; empty for an unpinned empty slot or a session-free context.
     public var paneID: String
     public var selection: String
     public var socket: String
