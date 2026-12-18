@@ -240,6 +240,8 @@ struct SessionSwitcherRow: View {
     var statusShape: StatusShape?
     /// Leads the title with the sidebar's cloud glyph, for a session attached from another Mac.
     var remote = false
+    /// accessory sits before the status glyph: a snoozed row's return time, or its Unsnooze button while hovered.
+    var accessory: AnyView?
 
     /// Read from the non-observable `GhosttyApp` — both the Ctrl-Tab overlay and the popovers mount fresh
     /// on every open, so neither renders a stale size.
@@ -264,6 +266,7 @@ struct SessionSwitcherRow: View {
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
+            if let accessory { accessory }
             if let status, status != .idle {
                 StatusGlyph(status: status, colorHex: statusColorHex, shape: statusShape)
             }

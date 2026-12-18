@@ -54,6 +54,25 @@ extension agtermApp {
         return "\(item.title) - \(subtitle)"
     }
 
+    /// snoozedMenu is Navigate ▸ Snoozed (N): every open window's snoozed sessions, soonest return first, each with
+    /// its actions; disabled as "Snoozed" when none is.
+    @ViewBuilder private func snoozedMenu(modalActive: Bool) -> some View {
+        let entries = library.snoozedAcrossWindows
+        Menu(entries.isEmpty ? "Snoozed" : "Snoozed (\(entries.count))") {
+            ForEach(entries) { entry in
+                let row = SnoozedRow(entry)
+                Menu {
+                    SnoozedActionsMenu(row: row, actions: actions)
+                } label: {
+                    Text(library.attentionLabel(entry))
+                    Text(actions.snoozedDetail(entry))
+                }
+                .disabled(!actions.canActOnSnoozed(row))
+            }
+        }
+        .disabled(entries.isEmpty || modalActive)
+    }
+
     /// localRecentMenu lists this Mac's closed sessions and workspaces, and the closed rows attached from other hosts.
     @ViewBuilder private var localRecentMenu: some View {
         let recentSessions = library.recentClosedItems.filter { $0.kind == .session }
@@ -268,6 +287,16 @@ extension agtermApp {
                 Button("Clear Status") { actions.clearActiveSessionStatus() }
                     .keyboardShortcut(shortcut(for: .clearStatus))
                     .disabled(!PaletteCommand.clearStatus.isEnabled(in: context))
+                Menu("Snooze") {
+                    ForEach(PaletteCommand.allCases.filter { $0.snoozePreset != nil }, id: \.self) { command in
+                        Button(SessionSnooze.presetTitle(command.snoozePreset ?? "")) {
+                            actions.snoozeActiveSession(preset: command.snoozePreset ?? "")
+                        }
+                        .keyboardShortcut(command.builtinAction.flatMap(shortcut(for:)))
+                        .disabled(!command.isEnabled(in: context))
+                    }
+                }
+                .disabled(!PaletteCommand.snooze1h.isEnabled(in: context))
                 Divider()
                 // open keymap.conf in $EDITOR in a 95% overlay over the active session; reloads when the
                 // editor exits. keyless, like Reload Keymap.
@@ -456,6 +485,10 @@ extension agtermApp {
                 Button { actions.toggleAttentionPalette() } label: { Label("Go to Attention…", systemImage: "bell") }
                     .keyboardShortcut(shortcut(for: .showAttention))
                     .disabled(!PaletteCommand.showAttention.isEnabled(in: context))
+                Button { actions.toggleSnoozedPalette() } label: { Label("Go to Snoozed…", systemImage: "moon.zzz") }
+                    .keyboardShortcut(shortcut(for: .goToSnoozed))
+                    .disabled(!PaletteCommand.goToSnoozed.isEnabled(in: context))
+                snoozedMenu(modalActive: modalActive)
                 Button { actions.toggleDashboard() } label: { Label("Dashboard", systemImage: "rectangle.split.2x2") }
                     .keyboardShortcut(shortcut(for: .dashboard))
                     // the predicate spares this one the dashboard's own term: its shortcut stays the open grid's

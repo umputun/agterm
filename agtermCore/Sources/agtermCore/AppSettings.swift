@@ -168,6 +168,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     case remoteHost
     case sessionContext
     case recentSessions
+    case snoozed
     case scratch
     case split
     case overlayToggle
@@ -201,7 +202,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
 
     /// Whether the element starts hidden, so its toggle reads off until the user opts in.
     public var hiddenByDefault: Bool {
-        self == .customCommands || self == .workspaceName || self == .overlayToggle || self == .backForward
+        self == .customCommands || self == .workspaceName || self == .overlayToggle || self == .backForward || self == .snoozed
     }
 
     /// The human-facing toggle label shown in the Interface settings tab.
@@ -215,6 +216,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .remoteHost: return "Remote host"
         case .sessionContext: return "Session context"
         case .recentSessions: return "Recent sessions"
+        case .snoozed: return "Snoozed sessions"
         case .scratch: return "Scratch terminal"
         case .split: return "Split view"
         case .overlayToggle: return "Hide overlays"
@@ -245,6 +247,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .remoteHost: return "Cloud and host name in the title bar for a session served by another Mac or host"
         case .sessionContext: return "The line a program sets with agtermctl session context, saying what the session is about"
         case .recentSessions: return "Title-bar button listing the window's recently used sessions"
+        case .snoozed: return "Title-bar button listing the snoozed sessions of every open window, dimmed while none is snoozed"
         case .scratch: return "Title-bar button that shows and hides the session's scratch terminal"
         case .split: return "Title-bar button that splits the session, and hides or shows its split"
         case .overlayToggle: return "Title-bar button that hides and shows the session's overlays, dimmed while it has none"
@@ -279,6 +282,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .workspaceName, .sessionName, .windowName, .sessionContext: return nil
         case .remoteHost: return "cloud"
         case .recentSessions: return "clock.arrow.circlepath"
+        case .snoozed: return "moon.zzz"
         case .scratch: return "rectangle"
         case .split: return "rectangle.split.2x1"
         case .overlayToggle: return "rectangle.on.rectangle"

@@ -63,8 +63,12 @@ extension WindowContentView {
         let sessions = store.workspaces.flatMap(\.sessions)
         TerminalDeck {
             if store.activeSession == nil {
-                Text("No session selected")
-                    .foregroundStyle(.secondary)
+                if store.allSessionsSnoozeHidden {
+                    allSnoozedNote
+                } else {
+                    Text("No session selected")
+                        .foregroundStyle(.secondary)
+                }
             }
             ForEach(sessions, id: \.id) { session in
                 let isActive = session.id == store.selectedSessionID

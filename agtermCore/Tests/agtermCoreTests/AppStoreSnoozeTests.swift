@@ -22,6 +22,22 @@ struct AppStoreSnoozeTests {
         #expect(!store.navigableSessions.contains { $0.id == companion.id })
     }
 
+    @Test func aCompanionHiddenOnlyByItsParentActsOnTheParentsSnooze() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let hidden = try store.addCompanion(to: parent.id).get()
+        let ownSnooze = try store.addCompanion(to: parent.id).get()
+        let awake = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        #expect(store.snooze([parent.id], until: Date().addingTimeInterval(7200)))
+        #expect(store.snooze([ownSnooze.id], until: Date().addingTimeInterval(3600)))
+
+        #expect(store.snoozeOwner(of: hidden) === parent)
+        #expect(store.snoozeOwner(of: ownSnooze) === ownSnooze)
+        #expect(store.snoozeOwner(of: parent) === parent)
+        #expect(store.snoozeOwner(of: awake) == nil)
+    }
+
     @Test func snoozingTheLastFlaggedSelectedSessionMovesTheSelectionToAShownSession() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

@@ -230,17 +230,18 @@
 - `InterfaceElement.snoozed` (title bar, off by default, "Snoozed sessions"): `moon.zzz` after Recent and
   before the bell, in the same divider group, disabled and dimmed while nothing is snoozed. Popover rows
   reuse `SessionPopoverRow` (moved out of its private scope) with the return time trailing, an Unsnooze
-  button on hover, the status glyph, and the context menu Open / Unsnooze / Snooze for ▸ / Wake Mode ▸; a
-  companion hidden only by its parent shows Unsnooze with Parent, Snooze Parent for ▸ and Parent's Wake Mode ▸.
+  button on hover, the status glyph, and the context menu Unsnooze / Snooze for ▸ / Wake Mode ▸ (a click opens); a
+  companion under a snoozed parent shows Unsnooze with Parent, and one hidden only by its parent also Snooze
+  Parent for ▸ and Parent's Wake Mode ▸.
 - Menus: the row menu "Snooze" / "Snooze N Sessions" ▸ six presets after Flag, for local, remote and
-  attached rows; Session ▸ Snooze ▸ six presets for the active session; Navigate ▸ Snoozed (N) ▸ one item per
-  session (return time as the key column) ▸ Open / Unsnooze / Snooze for ▸ / Wake Mode ▸, disabled as
+  attached rows; File ▸ Snooze ▸ six presets for the active session; Navigate ▸ Snoozed (N) ▸ one item per
+  session (return time in its subtitle, as in the palette) ▸ Unsnooze / Snooze for ▸ / Wake Mode ▸, disabled as
   "Snoozed" when empty.
 - Phone: `SessionList` builds the workspace tree from tree visibility (so a context parent and a companion
   visible through its parent keep their nesting) and Needs You and `worst` from delivery eligibility, and
   lists every snoozed row soonest first in a folded "Snoozed (N)" section at the bottom, reachable even when
   it is the only section; a showing row stays in Needs You. Long-press on any row: Snooze ▸ six presets. On a
-  snoozed row: Open, Unsnooze, Snooze for ▸, Wake Mode ▸. Snooze for sends `--until`, Wake Mode sends
+  snoozed row: Unsnooze, Snooze for ▸, Wake Mode ▸ (a tap opens). Snooze for sends `--until`, Wake Mode sends
   `--wake` alone, Unsnooze sends `unsnooze`, and Open sends `unsnooze` only when the row's delivery is held, so
   opening a showing session does not end its snooze. A push tap that resolves to the list never wakes; a valid
   tap is an explicit open, and on a showing session it opens without ending the snooze.
@@ -423,17 +424,17 @@ made the origin own the snooze of a remote-window or attached row; a follow-up c
 - Modify: `agtermCore/Sources/agtermCore/BuiltinAction.swift`, `PaletteCatalog.swift`, `AppSettings.swift`
   (`InterfaceElement.snoozed`)
 
-- [ ] row menu Snooze ▸ for local, remote and attached selections; Session ▸ Snooze ▸; six keyless built-ins
+- [x] row menu Snooze ▸ for local, remote and attached selections; File ▸ Snooze ▸ (agterm has no Session menu); six keyless built-ins
       with palette rows; `PaletteContext.hasSnoozed` across every open window, defaulted for the fork
-- [ ] Navigate ▸ Snoozed (N) and Go to Snoozed… (`PaletteMode.snoozed`) with Return, ⌥Return actions menu and
+- [x] Navigate ▸ Snoozed (N) and Go to Snoozed… (`PaletteMode.snoozed`) with Return, ⌥Return actions menu and
       the hint line
-- [ ] titlebar button and popover per the mockup, Settings ▸ Interface entry, Settings ▸ Notifications picker
+- [x] titlebar button and popover per the mockup, Settings ▸ Interface entry, Settings ▸ Notifications picker
       with a `.help` on its label and the tab checked not to scroll
-- [ ] the all-snoozed window's "N sessions snoozed" note with Show Snoozed… in the detail deck, in place of
+- [x] the all-snoozed window's "N sessions snoozed" note with Show Snoozed… in the detail deck, in place of
       "No session selected" (moved from Task 2, which keeps the predicate and the ⌘W no-op)
-- [ ] build and launch an isolated Debug instance and show the menus, popover, palette, the all-snoozed window
+- [x] build and launch an isolated Debug instance and show the menus, popover, palette, the all-snoozed window
       and Settings to Eugene before any test is written; adjust to his notes
-- [ ] `swift test` and `make test-app` pass
+- [x] `swift test` and `make test-app` pass
 
 ### Task 6: iPhone
 
@@ -444,7 +445,7 @@ made the origin own the snooze of a remote-window or attached row; a follow-up c
 - [ ] the workspace tree follows tree visibility and Needs You and `worst` follow delivery eligibility; the
       folded Snoozed section at the bottom, soonest first, reachable when it is the only section; showing rows
       stay in Needs You
-- [ ] long-press Snooze ▸ on any row; Open / Unsnooze / Snooze for ▸ / Wake Mode ▸ on a snoozed row with the
+- [ ] long-press Snooze ▸ on any row; Unsnooze / Snooze for ▸ / Wake Mode ▸ on a snoozed row with the
       host commands in Technical Details, refused gracefully by a host without them
 - [ ] push tap: a tap resolving to the list never wakes; a valid tap on a hidden session wakes it as the Mac
       banner click does; a valid tap on a showing session opens without ending the snooze

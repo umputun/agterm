@@ -59,7 +59,8 @@ extension AppActions {
             remoteHasDetached: activeStore?.remoteActions?.mirror.detachedItems.isEmpty == false,
             marksBlocked: activeStore?.marksBlocked == true,
             activeWorkspaceIsRoot: activeStore?.isCurrentWorkspaceRoot == true,
-            hasRootWorkspace: activeStore?.rootWorkspace != nil
+            hasRootWorkspace: activeStore?.rootWorkspace != nil,
+            hasSnoozed: hasSnoozedAcrossWindows
         )
     }
 
@@ -155,6 +156,9 @@ extension AppActions {
         case .toggleWorkspaceCollapse: toggleActiveWorkspaceCollapse()
         case .focusLeftPane: focusPane(.main)
         case .focusRightPane: focusPane(.split)
+        case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+            if let preset = command.snoozePreset { snoozeActiveSession(preset: preset) }
+        case .goToSnoozed: openSnoozedPalette()
         }
     }
 
@@ -378,7 +382,7 @@ extension AppActions {
 
     // defer until the launching action palette has dismissed: its runItem closes the controller right after
     // the launcher returns, so a synchronous open would be undone.
-    private func openDeferred(_ mode: PaletteMode) {
+    func openDeferred(_ mode: PaletteMode) {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.terminalZoomActive,

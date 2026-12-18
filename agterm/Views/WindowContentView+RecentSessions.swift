@@ -209,7 +209,7 @@ extension WindowContentView {
 /// pointer-hover highlight (`hoverColor`) and a full-row hit area (`.contentShape`), so the WHOLE row selects on click, not just the text. Kept a `Button` so it reads as an
 /// actionable control to VoiceOver; `accessibilityID` distinguishes the two popovers' rows for the tests.
 /// `isEnabled` false renders the row dimmed and inert, for an attention row whose window is under a cover.
-private struct SessionPopoverRow: View {
+struct SessionPopoverRow: View {
     let title: String
     let subtitle: String
     let remote: Bool
@@ -220,13 +220,16 @@ private struct SessionPopoverRow: View {
     let hoverColor: Color
     let accessibilityID: String
     var isEnabled = true
+    /// accessory is the row's trailing view, told whether the pointer is over the row.
+    var accessory: ((_ hovering: Bool) -> AnyView)?
     let onSelect: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: onSelect) {
             SessionSwitcherRow(title: title, subtitle: subtitle, foreground: foreground,
-                               status: status, statusColorHex: statusColorHex, statusShape: statusShape, remote: remote)
+                               status: status, statusColorHex: statusColorHex, statusShape: statusShape, remote: remote,
+                               accessory: accessory?(hovering && isEnabled))
                 .background(hovering && isEnabled ? hoverColor : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .contentShape(Rectangle())

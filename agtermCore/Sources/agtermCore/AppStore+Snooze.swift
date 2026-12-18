@@ -66,6 +66,14 @@ extension AppStore {
             .sorted { $0.1 < $1.1 }.map(\.0)
     }
 
+    /// snoozeOwner is the session whose snooze Snooze for and Wake Mode change: its own, else the snoozed parent
+    /// hiding it; nil when neither is snoozed. Unsnooze also ends a snoozed parent's snooze (`unsnooze`).
+    public func snoozeOwner(of session: Session) -> Session? {
+        if activeSnooze(session) != nil { return session }
+        guard let parent = session.parentID.flatMap({ self.session(withID: $0) }), activeSnooze(parent) != nil else { return nil }
+        return parent
+    }
+
     func activeSnooze(_ session: Session) -> SessionSnooze? {
         guard let snooze = session.snooze, snooze.until > snoozeClock else { return nil }
         return snooze
