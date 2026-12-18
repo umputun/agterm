@@ -22,7 +22,7 @@ public struct PendingPick: Equatable, Sendable {
     public init(id: String, items: [ControlPickItem], prompt: String? = nil, query: String? = nil,
                 allowCustom: Bool = false, selection: String? = nil) {
         self.id = id
-        self.items = items
+        self.items = items.map(\.searchPrepared)
         self.prompt = prompt
         self.query = query
         self.allowCustom = allowCustom

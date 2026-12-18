@@ -21,4 +21,14 @@ struct PaletteSearchKeysTests {
         #expect(rank("agterm parser") == ["agterm"])
         #expect(rank("agm") == ["agterm", "notes"])
     }
+
+    @Test func pickSearchMatchesAcrossCaseAndCanonicalSpelling() {
+        let pick = PendingPick(id: "p", items: [
+            ControlPickItem(id: "a", label: "api", search: "Opened CAFE\u{301}-Notes.md"),
+            ControlPickItem(id: "b", label: "docs", search: "cafe notes")
+        ])
+        let found = pickRank(query: "café-notes", items: pick.items, label: \.label, search: \.search)
+
+        #expect(found.map(\.id) == ["a"])
+    }
 }

@@ -40,20 +40,22 @@ public func fuzzyRank<Item>(query: String, items: [Item], keys: (Item) -> [Strin
 
 /// pickRank ranks a caller-supplied picker's rows: each term matches the label fuzzily or the hidden `search` text
 /// literally, since a scattered subsequence matches almost any long text. Label matches rank first.
+/// `search` returns lowercased NFC text, as `PendingPick` stores it, so equivalent spellings match without
+/// normalizing every item on each keystroke.
 public func pickRank<Item>(query: String, items: [Item], label: (Item) -> String,
                            search: (Item) -> String?) -> [Item] {
-    let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+    let terms = pickSearchForm(query).split(whereSeparator: \.isWhitespace).map(String.init)
     return items.compactMap { item -> PickRanked<Item>? in
         let title = label(item)
         let lowered = title.lowercased()
-        let hidden = search(item)?.lowercased()
+        let hidden = search(item)
         var ranked = PickRanked(item: item, label: title)
         for term in terms {
             if let termScore = termScore(term, in: lowered) {
                 ranked.score += termScore
                 continue
             }
-            guard let hidden, hidden.range(of: term) != nil else { return nil }
+            guard let hidden, hidden.range(of: term, options: .literal) != nil else { return nil }
             ranked.searchOnly += 1
         }
         return ranked
@@ -65,6 +67,8 @@ public func pickRank<Item>(query: String, items: [Item], label: (Item) -> String
     }
     .map(\.item)
 }
+
+func pickSearchForm(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
 
 private struct PickRanked<Item> {
     let item: Item

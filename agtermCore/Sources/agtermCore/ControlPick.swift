@@ -23,6 +23,12 @@ public struct ControlPickItem: Codable, Sendable, Equatable {
         self.search = search
     }
 
+    var searchPrepared: ControlPickItem {
+        guard let search else { return self }
+        return ControlPickItem(id: id, label: label, subtitle: subtitle, status: status, statusColor: statusColor,
+                               statusShape: statusShape, search: pickSearchForm(search))
+    }
+
     /// indicator drops unknown values: app-built items bypass `pick.open` validation.
     public var indicator: AgentIndicator {
         guard let parsed = status.flatMap(AgentStatus.init(rawValue:)), parsed != .idle else { return AgentIndicator() }

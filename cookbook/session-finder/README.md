@@ -50,6 +50,7 @@ Press the chord, type a few words you remember from the session, and press Retur
 ## Limits
 
 - It searches what is still in a pane's last `AGT_FIND_LINES` lines. Older output, a closed session, and a full-screen program's earlier screens are not searched.
+- An attached remote pane led by another device cannot be read, so only that pane's output is left out; the session's other panes and its name, context line, workspace and directory are still searched.
 - A session whose terminal has not started yet, such as one waiting its turn after a relaunch, is found by its name, context line, workspace and directory only.
 - Reading every session takes one request per pane, about a tenth of a second per session, so with a hundred sessions the picker takes several seconds to open.
 - The 1 MiB control request limit caps the search text. When the panes' output does not fit, every pane keeps the same share of its most recent output, so with many sessions each one is searched less far back.
