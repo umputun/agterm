@@ -285,9 +285,10 @@ final class AppActions {
     /// The whole close-session keystroke as File ▸ Close Session performs it: dismiss the frontmost cover or
     /// close the active session, and when there was neither — a zero-session window — close `window` instead.
     /// Shared with the key monitor so a `close_session` alternative cannot be the one binding that dies in a
-    /// window with nothing left to close.
+    /// window with nothing left to close. A window that holds sessions but no selection, as a snooze leaves it,
+    /// stays open.
     func closeActiveSessionOrWindow(_ window: NSWindow?) {
-        if !closeActiveSession() { window?.performClose(nil) }
+        if !closeActiveSession(), store?.workspaces.contains(where: { !$0.sessions.isEmpty }) != true { window?.performClose(nil) }
     }
 
     /// dismissPendingModal resolves the window's control dialog on user dismissal;

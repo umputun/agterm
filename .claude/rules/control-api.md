@@ -246,7 +246,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.close.checked`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
   `.split.close`, `.swap`, `.lead`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
-  `.flag`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
+  `.flag`, `.snooze`, `.unsnooze`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
   `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
   `.overlay.show`, `.overlay.toggle`, `.overlay.follow`, `.overlay.search`, `.overlay.changes`, `.overlay.files`, `.overlay.wrap`, `.overlay.expand`,
@@ -520,6 +520,15 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   is `AppStore.navigationError`, never a wrap. The
   attention steps include `active` while the window's `attentionIncludesActive` tree field is true.
   They never cross windows; `attentionNavigationAcrossWindows` in the tree describes GUI navigation only.
+- `session.snooze` takes `until` (finite, future epoch seconds) and/or `wake`; `wake` alone is refused on a session
+  without a snooze of its own, so an expired snooze is never recreated. `session.unsnooze` on a companion its snoozed parent
+  hides clears the parent too. Both act per window: a remote-window row is saved in `RemoteWindowViewState.SessionView`,
+  an attached row in its snapshot, and neither reaches the server or origin, which keeps alerting. agterm-server serves
+  both for its own sessions, which is how the phone snoozes a server's session. The catalog's `CatalogSessionFields.snooze`
+  (`SnoozeWire`) is present on every session, since `showing` travels without a snooze of the session's own; the
+  phone tells a host predating snooze by its refusal of `session.snooze`.
+  Read back the node's `snoozedUntil`, `snoozeEffectiveUntil`, `snoozeWake`, `snoozeShowing`; [[sidebar]] owns
+  which callers wake a snoozed session.
 - `notify` requires body, defaults title and session, skips OSC focus suppression, increments unseen, and
   posts under the session's control slot (see [[notifications]]). When banners are disabled, return `ControlNotify.bannersOffNote` (#286); delivered
   requests omit text. Read through `unseen`.

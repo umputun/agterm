@@ -37,6 +37,7 @@ extension AppStore {
         if case .failure(let refusal) = canMoveCompanion(id, under: parentID) { return .failure(refusal) }
         guard let source = location(ofSession: id) else { return .failure(.noSuchSession) }
         let before = workspaces.map { $0.sessions.map(\.id) }
+        let held = snoozeHeldIDs()
         let sourceRows = workspaces[source.workspaceIndex].sessions
         let previousParent = sourceRows[source.sessionIndex].parentID
         let blockEnd = previousParent == nil ? Self.groupEnd(from: source.sessionIndex, in: sourceRows) : source.sessionIndex + 1
@@ -50,10 +51,22 @@ extension AppStore {
         let end = Self.groupEnd(from: target.sessionIndex, in: sessions)
         let companions = end - target.sessionIndex - 1
         let destination = target.sessionIndex + 1 + min(max(0, index ?? companions), companions)
-        block.forEach { $0.parentID = parentID }
+        for member in block where member.parentID != parentID {
+            // a hold kept it visible where it was; under its new parent it is judged afresh
+            if snoozeHeldSessionID == member.id { snoozeHeldSessionID = nil }
+            // a companion with no snooze of its own leaves its old parent's episode behind
+            if activeSnooze(member) == nil { member.snoozeShowing = false }
+            member.parentID = parentID
+        }
         workspaces[target.workspaceIndex].sessions.insert(contentsOf: block, at: destination)
         if let selected = selectedSessionID, block.contains(where: { $0.id == selected }) { disableFocusIfSelectionOutsideSet(selected) }
         pruneSidebarSelection()
+        if let selected = selectedSessionID, block.contains(where: { $0.id == selected }) {
+            repairSnoozeHiddenSelection()
+        } else {
+            holdSnoozeHiddenSelection()
+        }
+        applyNewSnoozeHolds(since: held)
         guard previousParent != parentID || before != workspaces.map({ $0.sessions.map(\.id) }) else { return .success(()) }
         scheduleTreeChanged()
         save()

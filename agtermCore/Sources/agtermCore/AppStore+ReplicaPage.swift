@@ -25,7 +25,7 @@ extension AppStore {
                                          backgroundColor: page.backgroundColor) {
             return failure.message(pane: pane)
         }
-        if page.follow { selectSession(id, recordsHistory: false) }
+        if page.follow { followSession(id) }
         return nil
     }
 

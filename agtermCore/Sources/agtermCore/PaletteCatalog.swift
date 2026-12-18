@@ -74,6 +74,11 @@ public struct PaletteContext: Sendable, Equatable {
     public let activeWorkspaceIsRoot: Bool
     /// hasRootWorkspace is whether the window has a root container, empty or not; a server window's catalog may mark none.
     public let hasRootWorkspace: Bool
+    /// hasSnoozed is whether any open window holds a snoozed session.
+    public let hasSnoozed: Bool
+    /// hasNavigableSessions is whether session navigation has somewhere to land, which a snooze can leave true with
+    /// nothing selected.
+    public let hasNavigableSessions: Bool
     /// focusNoun is what the focus commands name.
     public var focusNoun: String { activeWorkspaceIsRoot ? ControlWorkspaceNode.rootLabel : "Workspace" }
     /// Any cover over the deck. Behind it a keystroke or a menu pick must not mutate what it hides, so all
@@ -114,7 +119,11 @@ public struct PaletteContext: Sendable, Equatable {
                 remoteHasDetached: Bool = false,
                 marksBlocked: Bool = false,
                 activeWorkspaceIsRoot: Bool = false,
-                hasRootWorkspace: Bool = false) {
+                hasRootWorkspace: Bool = false,
+                hasSnoozed: Bool = false,
+                hasNavigableSessions: Bool = false) {
+        self.hasSnoozed = hasSnoozed
+        self.hasNavigableSessions = hasNavigableSessions
         self.activeSessionIsPage = activeSessionIsPage
         self.activeSessionIsCompanion = activeSessionIsCompanion
         self.activeSessionIsRemote = activeSessionIsRemote
@@ -171,6 +180,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case deleteWorkspace, toggleFlaggedView, clearFlagged, editFlaggedSessions, clearFocus, editFocusedWorkspaces
     case addWorkspaceToFocus, toggleWorkspaceFilter
     case expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, focusLeftPane, focusRightPane
+    case snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed
 
     /// Whether the command can RUN right now — the single owner of menu enablement, read by the menu item's
     /// `.disabled(…)`, by the palette row (which stays listed but renders inert) and by the key monitor's
@@ -185,10 +195,14 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         switch self {
         case .renameSession, .duplicateSession, .clearStatus, .toggleFlag, .toggleSplit,
              .toggleHorizontalSplit, .toggleScratch,
-             .find, .previousSession, .nextSession, .firstSession, .lastSession:
+             .find, .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
             return context.hasActiveSession
+        case .previousSession, .nextSession, .firstSession, .lastSession:
+            return context.hasActiveSession || context.hasNavigableSessions
+        case .goToSnoozed:
+            return context.hasSnoozed
         case .previousAttentionSession, .nextAttentionSession:
-            return context.hasActiveSession || context.attentionNavigationAcrossWindows
+            return context.hasActiveSession || context.hasNavigableSessions || context.attentionNavigationAcrossWindows
         case .newCompanion, .duplicateCompanion:
             return context.hasActiveSession
         case .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes:
@@ -385,6 +399,9 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleWorkspaceCollapse: return context.activeWorkspaceCollapsed ? "Expand Workspace" : "Collapse Workspace"
         case .focusLeftPane: return context.activeSplitAxis == .topBottom ? "Focus Top Pane" : "Focus Left Pane"
         case .focusRightPane: return context.activeSplitAxis == .topBottom ? "Focus Bottom Pane" : "Focus Right Pane"
+        case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+            return "Snooze for \(SessionSnooze.presetTitle(snoozePreset ?? ""))"
+        case .goToSnoozed: return "Go to Snoozed…"
         }
     }
 
@@ -446,10 +463,32 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .newRemoteSession: return .newRemoteSession
         case .editFlaggedSessions: return .editFlaggedSessions
         case .editFocusedWorkspaces: return .editFocusedWorkspaces
+        case .snooze1h: return .snooze1h
+        case .snooze4h: return .snooze4h
+        case .snooze8h: return .snooze8h
+        case .snooze1d: return .snooze1d
+        case .snooze2d: return .snooze2d
+        case .snooze1w: return .snooze1w
+        case .goToSnoozed: return .goToSnoozed
         case .editKeymap, .reloadKeymap, .editHooks, .reloadHooks, .editGhosttyConfig, .reloadConfig, .editRemotes,
              .clearFlagged, .clearFocus, .addWorkspaceToFocus, .expandWorkspaces, .collapseWorkspaces,
              .closeSplit, .swapPanes:
             return nil
+        }
+    }
+}
+
+extension PaletteCommand {
+    /// snoozePreset is the `SessionSnooze.presets` name a snooze row applies; nil for every other row.
+    public var snoozePreset: String? {
+        switch self {
+        case .snooze1h: "1h"
+        case .snooze4h: "4h"
+        case .snooze8h: "8h"
+        case .snooze1d: "1d"
+        case .snooze2d: "2d"
+        case .snooze1w: "1w"
+        default: nil
         }
     }
 }

@@ -199,26 +199,41 @@ extension AppStore {
     }
 
     /// The session set navigation operates over — the VISIBLE/FILTERED set, not the whole tree: flagged
-    /// sessions in `.flagged` mode, the marked workspaces' sessions while the filter is on, else all. Computed
+    /// sessions in `.flagged` mode, the marked workspaces' sessions while the filter is on, else all, less what a
+    /// snooze hides. Computed
     /// live, so clearing the flag/filter restores the full set. `navigateSession` next/prev WRAP within it,
     /// never leaking across the filter. Backs `navigateSession` (and via it `session.go`, attention-nav), the
     /// Ctrl-Tab MRU candidates and the ⌃P session palette (`AppActions.paletteSessions`) — all one filter.
     public var navigableSessions: [Session] {
-        guard sidebarMode == .flagged else { return visibleWorkspaces.flatMap(\.sessions) }
-        return flaggedLayout == .tree ? flaggedSessions : orderedFlaggedSessions
+        let hidden = snoozeHiddenIDs()
+        let scope: [Session]
+        if sidebarMode != .flagged {
+            scope = visibleWorkspaces.flatMap(\.sessions)
+        } else {
+            scope = flaggedLayout == .tree ? flaggedSessions : orderedFlaggedSessions
+        }
+        return hidden.isEmpty ? scope : scope.filter { !hidden.contains($0.id) }
     }
 
     /// Moves the selection back inside the visible set whenever the active session is outside it — a narrowing
     /// that hid it, or a widening that filled an empty set; counterpart of `disableFocusIfSelectionOutsideSet`.
     /// Targets the most recent visible session, else the first (MRU rather than positional keeps a
     /// filter-off-then-on round trip in place). No-op on a nil selection (a restore clears a dangling one
-    /// deliberately) or an empty visible set; `TerminalSurfaceHost.updateNSView` moves first responder on its own.
+    /// deliberately); with an empty visible set only a snooze-hidden selection moves, to a session still shown or to
+    /// none. `TerminalSurfaceHost.updateNSView` moves first responder on its own.
     func reselectIfSelectionHidden() {
         guard let selected = selectedSessionID else { return }
         let visible = navigableSessions
-        guard !visible.isEmpty else { return }
         guard !visible.contains(where: { $0.id == selected }) else { return }
-        selectSession(navigableRecentSessions(limit: 1).first ?? visible[0].id, recordsHistory: false)
+        guard visible.isEmpty else {
+            selectSession(navigableRecentSessions(limit: 1).first ?? visible[0].id, recordsHistory: false)
+            return
+        }
+        // with nothing navigable only a snoozed selection moves: to the most recent session still shown, else to none
+        let hidden = snoozeHiddenIDs()
+        guard hidden.contains(selected) else { return }
+        let shown = displayWorkspaces.flatMap(\.sessions).filter { !hidden.contains($0.id) }
+        selectSession(sessionRecency.top(1, in: Set(shown.map(\.id))).first ?? shown.first?.id, recordsHistory: false)
     }
 
     /// The selection after the workspace holding the active session is removed: the most recent VISIBLE
@@ -229,8 +244,9 @@ extension AppStore {
         let visible = navigableSessions
         if !visible.isEmpty { return navigableRecentSessions(limit: 1).first ?? visible[0].id }
         guard !workspaces.isEmpty else { return nil }
+        let hidden = snoozeHiddenIDs()
         let fallbackIndex = min(index, workspaces.count - 1)
-        return workspaces[fallbackIndex].sessions.first?.id
-            ?? workspaces.first(where: { !$0.sessions.isEmpty })?.sessions.first?.id
+        return workspaces[fallbackIndex].sessions.first { !hidden.contains($0.id) }?.id
+            ?? workspaces.lazy.flatMap(\.sessions).first { !hidden.contains($0.id) }?.id
     }
 }

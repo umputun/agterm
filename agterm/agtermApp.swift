@@ -208,7 +208,7 @@ struct agtermApp: App {
         _accessibilityObserver = State(initialValue: SystemAccessibilityObserver())
         // re-attempts surface creation on display wake: libghostty refuses to create one while the display
         // sleeps, which leaves a scheduled job's session realized-never and its --command unrun (#416).
-        _wakeObserver = State(initialValue: SystemWakeObserver())
+        _wakeObserver = State(initialValue: SystemWakeObserver { [weak library] in library?.sweepSnoozes() })
         _linkObserver = State(initialValue: RemoteLinkObserver { [weak controlServer] in
             controlServer?.retryRemoteLinksNow()
             settingsModel.remotes.recheck()

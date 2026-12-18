@@ -35,6 +35,7 @@ extension AppStore {
               CatalogQuestion.fits(ask, pane: pane, in: session),
               held.admits(pane: pane, viewed: mayHoldQuestion?(session, pane) != true) else { return .notPresented }
         let token = held.hold(ask, session: session.id, pane: pane, window: window)
+        noteSnoozeEpisode(session)
         notePhoneWaiting(session, pane: pane, blocked: false)
         return .opened(token: token)
     }
@@ -46,8 +47,8 @@ extension AppStore {
     func notePhoneWaiting(_ session: Session, pane: UUID, blocked: Bool) {
         guard let push = phonePush, Self.pushes(pane, in: session) else { return }
         let id = session.id
-        push.waiting(id, blocked: blocked) { [weak self] in
-            guard let self, let session = self.session(withID: id) else { return nil }
+        push.waiting(id, blocked: blocked, held: snoozeHoldsDelivery(session)) { [weak self] in
+            guard let self, let session = self.session(withID: id), !snoozeHoldsDelivery(session) else { return nil }
             let hold = heldQuestions?.held.first { $0.session == id }
             if let hold, hold.ask.expired(at: Date()) { return nil }
             guard let target = hold?.pane ?? Self.blockedPane(of: session), Self.pushes(target, in: session), heldQuestions?.phoneOpen(pane: target) != true else { return nil }

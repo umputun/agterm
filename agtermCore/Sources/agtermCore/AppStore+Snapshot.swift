@@ -51,7 +51,9 @@ extension AppStore {
             return SessionSnapshot(id: session.id, customName: session.customName, cwd: session.currentCwd ?? session.initialCwd,
                                    flagged: session.flagged, context: session.context,
                                    lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970, tint: session.tint,
-                                   parentID: session.parentID, collapsed: session.isExpanded ? nil : true, page: page)
+                                   parentID: session.parentID, collapsed: session.isExpanded ? nil : true, page: page,
+                                   snoozedUntil: session.snooze?.until.timeIntervalSince1970,
+                                   snoozeMode: session.snooze?.mode.rawValue)
         }
         return SessionSnapshot(id: session.id, paneIdentity: session.paneIdentity,
                         splitPaneIdentity: session.hasSplit ? session.splitPaneIdentity : nil,
@@ -75,7 +77,9 @@ extension AppStore {
                         tint: session.tint, parentID: session.parentID,
                         collapsed: session.isExpanded ? nil : true, ended: session.ended ? true : nil,
                         scratchPaneIdentity: headless ? nil : session.localScratchIdentity,
-                        leads: savedLeads(session))
+                        leads: savedLeads(session),
+                        snoozedUntil: session.snooze?.until.timeIntervalSince1970,
+                        snoozeMode: session.snooze?.mode.rawValue)
     }
 
     private func savedLeads(_ session: Session) -> [UUID: String]? {
@@ -128,6 +132,7 @@ extension AppStore {
         session.ended = snapshot.ended ?? false
         session.scratchDaemon = snapshot.scratchPaneIdentity.map { Session.ScratchDaemon(identity: $0, shown: false) }
         session.lastSelectedAt = snapshot.lastSelectedAt.map(Date.init(timeIntervalSince1970:))
+        session.snooze = snapshot.restoredSnooze
         session.initialCommand = snapshot.initialCommand
         session.commandWait = snapshot.commandWait ?? false
         session.splitInitialCommand = hasSplit ? snapshot.splitInitialCommand : nil
@@ -163,6 +168,7 @@ extension AppStore {
         session.parentID = snapshot.parentID
         session.isExpanded = !(snapshot.collapsed ?? false)
         session.lastSelectedAt = snapshot.lastSelectedAt.map(Date.init(timeIntervalSince1970:))
+        session.snooze = snapshot.restoredSnooze
         session.wasRestored = true
         return session
     }
@@ -188,8 +194,8 @@ extension AppStore {
     /// Rebuilds the tree from a snapshot: fresh `Session`s (surfaces and shells spawn lazily on first
     /// display) keyed by the persisted ids so the restored `selectedSessionID` still resolves, replacing the
     /// current state wholesale. A persisted selection pointing at a session that no longer exists is cleared.
-    /// Deliberately does NOT call `save()` — it loads what was just read from disk; the closing
-    /// `reselectIfSelectionHidden` is the exception, since repairing a stranded selection is worth writing.
+    /// Deliberately does NOT call `save()` — it loads what was just read from disk; the closing snooze sweep and
+    /// `reselectIfSelectionHidden` are the exceptions, since a passed return or a stranded selection is worth writing.
     /// `launchRestore` marks an APP-BOOTSTRAP restore, the only thing that arms anything executable — a
     /// persisted `session.restore` override and the captured `foregroundCommand`/`splitForegroundCommand`.
     /// It defaults to false because reopening a closed window mid-process reloads its store through here,
@@ -246,6 +252,8 @@ extension AppStore {
         let restoredIDs = Set(workspaces.flatMap(\.sessions).map(\.id))
         sessionRecency = RecencyStack(items: (snapshot.sessionRecency ?? []).filter { restoredIDs.contains($0) })
         recordRecency()
+        // a return time that passed while the app was closed counts before the selection is repaired
+        sweepSnoozes()
         // LAST, after the recency stack is re-seeded: the pick is MRU, so earlier finds an empty stack.
         reselectIfSelectionHidden()
         // a reload is not a pane selection either

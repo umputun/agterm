@@ -17,8 +17,10 @@ extension ServerActions: CatalogOperationHost {
 
     public func runOperation(_ request: ControlRequest) async -> ControlResponse {
         await AttachIntent.$pending.withValue(request.args?.attachPending == true) {
-            await ControlDispatcher(actions: self).dispatch(request)
-                ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue) is not available on agterm-server")
+            await CatalogIntent.$operation.withValue(request.args?.opID != nil) {
+                await ControlDispatcher(actions: self).dispatch(request)
+                    ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue) is not available on agterm-server")
+            }
         }
     }
 

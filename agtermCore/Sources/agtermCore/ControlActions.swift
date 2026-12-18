@@ -72,6 +72,11 @@ public protocol ControlActions {
     /// Flags or unflags every session of the target workspace as one value; `toggle` unflags only when all are.
     func setWorkspaceFlag(_ target: String?, window: String?, mode: ControlToggleMode) -> ControlResponse
     func setSessionFlag(_ target: String?, window: String?, mode: String?) -> ControlResponse
+    /// snoozeSession snoozes the target until `until`, replacing its time, or with `until` nil changes a snoozed
+    /// target's mode to `wake`; a new snooze without `wake` takes the host's default mode.
+    func snoozeSession(_ target: String?, window: String?, until: Date?, wake: SnoozeWakeMode?) -> ControlResponse
+    /// unsnoozeSession clears the target's snooze, and its parent's when that hides it.
+    func unsnoozeSession(_ target: String?, window: String?) -> ControlResponse
     /// moveFlaggedSession moves the flagged target just before or after the flagged `anchor` in its window's
     /// saved flagged order.
     func moveFlaggedSession(_ target: String?, window: String?, anchor: String,

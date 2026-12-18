@@ -87,9 +87,10 @@ extension AppStore {
     #endif
 
     /// convertToCompanion nests a local top-level session and its companions under a fresh session opened in its
-    /// slot and focused cwd, then selects the converted session. Returns the fresh parent.
+    /// slot and focused cwd, then opens the converted session, waking a snooze that holds its alerts. With `opens`
+    /// false, for a convert a viewer asked for, the selection stays. Returns the fresh parent.
     @discardableResult
-    public func convertToCompanion(_ id: UUID, recordsHistory: Bool = true) -> Result<Session, ConvertRefusal> {
+    public func convertToCompanion(_ id: UUID, recordsHistory: Bool = true, opens: Bool = true) -> Result<Session, ConvertRefusal> {
         guard let session = session(withID: id), let location = location(ofSession: id) else { return .failure(.noSuchSession) }
         guard session.parentID == nil else { return .failure(.alreadyCompanion) }
         guard session.remoteHost == nil else { return .failure(.remoteSession) }
@@ -98,7 +99,12 @@ extension AppStore {
         guard let parent = addSession(toWorkspace: workspaces[location.workspaceIndex].id, cwd: session.focusedCwd,
                                       at: location.sessionIndex, select: false) else { return .failure(.noSuchSession) }
         group.forEach { $0.parentID = parent.id }
-        if selectedSessionID != id { selectSession(id, recordsHistory: recordsHistory) }
+        if opens {
+            wakeForOpen(id)
+            if selectedSessionID != id { selectSession(id, recordsHistory: recordsHistory) }
+        } else {
+            holdSnoozeHiddenSelection()
+        }
         scheduleTreeChanged()
         save()
         return .success(parent)
@@ -108,6 +114,7 @@ extension AppStore {
     public func nest(_ id: UUID, under parentID: UUID) {
         let group = Set([id] + companions(of: id).map(\.id))
         for session in workspaces.flatMap(\.sessions) where group.contains(session.id) { session.parentID = parentID }
+        holdSnoozeHiddenSelection()
         scheduleTreeChanged()
         save()
     }
@@ -257,17 +264,19 @@ extension AppStore {
     }
 
     /// companionsNeedingAttention lists a parent's companions that are blocked, completed or carry unseen
-    /// notifications, the ones a folded parent row must still surface.
+    /// notifications, the ones a folded parent row must still surface, less those a snooze holds.
     public func companionsNeedingAttention(of parentID: UUID) -> [Session] {
         companions(of: parentID).filter {
-            $0.agentIndicator.status == .blocked || $0.agentIndicator.status == .completed || $0.unseenCount > 0
+            !snoozeHoldsDelivery($0)
+                && ($0.agentIndicator.status == .blocked || $0.agentIndicator.status == .completed || $0.unseenCount > 0)
         }
     }
 
     /// companionsByStatus lists a parent's companions that show an agent status, most urgent first by
-    /// `attentionRank` and in sidebar order within one status, so the first decides a folded parent's marker.
+    /// `attentionRank` and in sidebar order within one status, so the first decides a folded parent's marker. A companion
+    /// a snooze holds is left out.
     public func companionsByStatus(of parentID: UUID) -> [Session] {
-        companions(of: parentID).filter { $0.agentIndicator.status != .idle }
+        companions(of: parentID).filter { $0.agentIndicator.status != .idle && !snoozeHoldsDelivery($0) }
             .sorted { $0.agentIndicator.status.attentionRank < $1.agentIndicator.status.attentionRank }
     }
 

@@ -91,6 +91,10 @@ paths:
   auto-follow, the bell and pane reveal are unchanged. `SettingsModel.applyWindowSettings` pushes it with
   auto-follow into every store; read back as top-level `tree.attentionIncludesActive`, no setter. Reset
   leaves it, as it leaves auto-follow.
+- `snoozeWakeMode` (Notifications ▸ Snoozed sessions) is raw like the other enum-like settings, an unknown value
+  resolving to quiet; `SettingsModel` pushes it to every store, and a new snooze without `wake` takes it. Read back
+  as top-level `tree.snoozeWakeMode`, no setter. The titlebar button is `InterfaceElement.snoozed`, off by default,
+  disabled while nothing is snoozed rather than hidden.
 - `attentionNavigationAcrossWindows` makes GUI attention navigation walk every open window
   (`WindowLibrary.attentionStep`, [[menu-actions]]). Pushed into every store the same way and read back as
   top-level `tree.attentionNavigationAcrossWindows`, no setter; `session.go` stays window-scoped. Reset
@@ -296,14 +300,14 @@ paths:
   text names Settings ▸ General as where to turn it back on.
 - `hiddenInterfaceElements` stores raw names and preserves unknown values while toggling known ones; empty
   maps nil. Titlebar cases are `sidebarToggle`, `backForward`, `workspaceName`, `sessionName`, `windowName`, `remoteHost`,
-  `sessionContext`, `recentSessions`, `scratch`, `split`, `dashboard`, `quickTerminal`, `customCommands`,
+  `sessionContext`, `recentSessions`, `snoozed`, `scratch`, `split`, `dashboard`, `quickTerminal`, `customCommands`,
   `overlayToggle`, `updates`;
   sidebar cases are `newWorkspace`, `newSession`, `flaggedView`, `focusFilter`, and row-level
   `workspaceAddSession`, `workspaceIcons`, `sessionIcons`, `workspaceChevrons` ([[sidebar]] owns its layout) and
   `sessionProgress`, which hides only the row's progress bar ([[control-api]] Progress).
   The two icon toggles show the glyph their rows
   draw, so they share it with `focusFilter` and `quickTerminal`.
-  A `hiddenByDefault` case (`backForward`, `workspaceName`, `customCommands` and `overlayToggle`) is governed by
+  A `hiddenByDefault` case (`backForward`, `workspaceName`, `customCommands`, `overlayToggle` and `snoozed`) is governed by
   `shownInterfaceElements` instead, the same shape with the opposite sense, and its name in the hidden list is ignored. Attention
   has its separate default-off setting.
   `updates` is the one state-shown control (CLAUDE.md): its button sits at the far right outside the group counts and

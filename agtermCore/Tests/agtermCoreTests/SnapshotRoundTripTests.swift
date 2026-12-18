@@ -86,6 +86,39 @@ struct SnapshotRoundTripTests {
         #expect(session.splitPaneIdentity != nil)
     }
 
+    @Test func aSessionAnOlderBuildSavedLoadsUnsnoozed() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","cwd":"/tmp","flagged":true}"#
+        let snapshot = try JSONDecoder().decode(SessionSnapshot.self, from: Data(json.utf8))
+        let store = makeStore()
+        store.restore(from: Snapshot(workspaces: [WorkspaceSnapshot(id: UUID(), name: "work", sessions: [snapshot])]))
+        #expect(store.workspaces[0].sessions[0].snooze == nil)
+        #expect(store.navigableSessions.count == 1)
+    }
+
+    @Test func aSnoozeWhoseTimePassedWhileTheAppWasClosedReturnsAtRestore() throws {
+        let now = Date().timeIntervalSince1970
+        let passed = SessionSnapshot(id: UUID(), customName: "passed", cwd: "/a", snoozedUntil: now - 60, snoozeMode: "never")
+        let pending = SessionSnapshot(id: UUID(), customName: "pending", cwd: "/b", snoozedUntil: now + 3600, snoozeMode: "on-blocked")
+        let store = makeStore()
+        store.restore(from: try throughDisk(Snapshot(workspaces: [
+            WorkspaceSnapshot(id: UUID(), name: "work", sessions: [passed, pending]),
+        ])))
+        #expect(store.navigableSessions.map(\.id) == [passed.id])
+        #expect(store.workspaces[0].sessions[0].snooze == nil)
+        #expect(store.workspaces[0].sessions[1].snooze?.mode == .onBlocked)
+    }
+
+    @Test func aSnapshotSelectingASnoozedSessionRestoresWithAShownSelection() throws {
+        let until = Date().timeIntervalSince1970 + 3600
+        let snoozed = SessionSnapshot(id: UUID(), customName: "snoozed", cwd: "/a", snoozedUntil: until, snoozeMode: "never")
+        let shown = SessionSnapshot(id: UUID(), customName: "shown", cwd: "/b")
+        let store = makeStore()
+        store.restore(from: try throughDisk(Snapshot(selectedSessionID: snoozed.id, workspaces: [
+            WorkspaceSnapshot(id: UUID(), name: "work", sessions: [snoozed, shown]),
+        ])))
+        #expect(store.selectedSessionID == shown.id)
+    }
+
     @Test func splitCwdRoundTripsThroughSnapshot() {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

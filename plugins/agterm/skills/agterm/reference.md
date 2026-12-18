@@ -253,7 +253,10 @@ a message for one. A HUD opening or closing emits `tree.changed`; an update emit
 `ask` (the session's pending question as `{id, pane?, remote?, replica?}` (a terminal question, or one of
 either style handed over for a remote session), with `pane` omitted for session-wide placement, `remote: true` on an origin while the Mac presenting the session draws it, and
 `replica: true` on that Mac for the copy it draws; omitted when the session ask slot is empty), `scratch` (scratch shown), `flagged` (in the
-flagged working-set), `context` (what the session is about — the `session context` value, or on an attached row without
+flagged working-set), `snoozeEffectiveUntil` (epoch seconds when a snoozed session returns: the later
+of its own time and its snoozed parent's), `snoozedUntil` (its own snooze's time, absent on a companion hidden only
+by its parent), `snoozeWake` (`never`, `while-blocked` or `on-blocked`) and `snoozeShowing` (shown while blocked),
+all omitted when not snoozed, `context` (what the session is about — the `session context` value, or on an attached row without
 one the origin's mirrored context; omitted when neither is set), `info`/`infoMarkdown`/`infoHideAfter` (the sidebar info line from `session info`: its source, whether it is markdown, and its configured `--hide-after` seconds; on an attached row without one, the origin's; all omitted when there is no line), `tint`/`tintOn` (the sidebar row's tint color
 and the parts it colors, e.g. `["icon"]` or `["icon","name"]`, the read side of `session tint`; both omitted when
 untinted), `status` (the agent-status — `active`|`completed`|`blocked` — omitted when
@@ -359,7 +362,8 @@ shows first in the sidebar; omitted on every named workspace).
 
 The tree object itself carries these top-level read-only fields: `idleMs` (milliseconds since the last
 user input in the window, omitted before any activity), `autoFollowMs` (the window's Auto-follow
-timeout in milliseconds, omitted when the setting is Disabled), `attentionIncludesActive` (whether
+timeout in milliseconds, omitted when the setting is Disabled), `snoozeWakeMode` (`never`, `while-blocked` or
+`on-blocked`: the mode a new snooze takes, Settings ▸ Notifications; no command sets it), `attentionIncludesActive` (whether
 next-attention/prev-attention also stop on `active` sessions, Settings ▸ Agent Status; no command sets it),
 `attentionNavigationAcrossWindows` (whether the GUI attention keys walk every open window, Settings ▸ Agent
 Status; no command sets it, and `session go` stays in its window either way),
@@ -592,7 +596,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `--command` comes back as a plain shell); a shell that exits within 2 seconds of such a restart closes the group
   instead, so a broken shell cannot restart forever. A parent without companions closes on exit as before. A row attached
   from another Mac whose parent respawned there attaches to the new shell instead of stopping at its exit line. The GUI
-  twin is New Companion in the session row's context menu and the Session menu, an action-palette row, and
+  twin is New Companion in the session row's context menu and the File menu, an action-palette row, and
   the keyless `new_companion` keymap action. Read back from the tree session node's `parent` field.
   A page companion shows an HTML page instead of a terminal and never starts a shell; it is created with
   `session overlay open --html FILE --companion` or `--url URL --companion` (see that entry). A top-level page
@@ -640,7 +644,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   required. Refused `already a companion` for a companion. On a session attached from another host, that host
   converts it and its new parent attaches here at the row's place, with the row under it. Wire command `session.companion.convert`; returns `result.id` (the converted
   session) and `result.parent` (the fresh one), and the human output prints the fresh id. Read back as both
-  nodes' `parent`. GUI twin: Convert to Companion in the row context menu and the Session menu, a palette row,
+  nodes' `parent`. GUI twin: Convert to Companion in the row context menu and the File menu, a palette row,
   and the keyless `convert_companion` action.
 - `session move --parent SID [--index N] [--target T] [--window W]` - move a session under another top-level
   session of the same window, any workspace, keeping its id and running panes; a top-level target brings its companions. `--index` is its 0-based place
@@ -1003,6 +1007,23 @@ error keeps those names for compatibility.
   including an app that quits or relaunches mid-wait. `--target` resolves like other session commands across
   every open window and is pinned to that id for the whole wait. CLI only: it uses `events.read`,
   `window.list` and `tree`, and there is no `session.wait` socket command.
+- `session snooze [--for 1h|4h|8h|1d|2d|1w] [--wake never|while-blocked|on-blocked] [--target] [--window W]` — hide a
+  session and its companions from the sidebar until a return time; its banners, sounds, bounces, badges, attention
+  marks and phone alerts are held, while its status and unseen count keep updating, and nothing replays on return.
+  At least one of `--for` and `--wake` is required. `--for` snoozes or replaces the time, counted from now (1d is 24
+  hours); without `--wake` a new snooze takes the Settings default (top-level `snoozeWakeMode`) and an existing one
+  keeps its mode. `--wake` alone changes a session's own snooze and is refused on one without one, a companion hidden
+  only by its parent included: target the parent. `never` stays quiet; `while-blocked` shows the session
+  while it is blocked or holds a question, then hides it again; `on-blocked` ends the snooze then. Return never takes
+  the selection. A companion returns at the later of its own time and its parent's, and one with no snooze of its
+  own follows its parent's mode; a companion whose wake ends its snooze wakes the parent hiding it too. `session select`,
+  `dashboard <ids>`, session links, and `session search` and `session type --select` when they select the session end
+  the snooze of a target whose alerts it holds, a parent shown only as a companion's context included (one showing
+  while blocked keeps it); automatic selection skips hidden sessions. A session shown from another Mac or a server window is snoozed in this window only. Wire: `session.snooze` with `until`
+  (absolute epoch seconds, finite and in the future) and/or `wake`.
+- `session unsnooze [--target] [--window W]` — end a session's snooze now; on a companion its snoozed parent hides,
+  the parent's ends too, bringing back the companions hidden only by it. A session that is not snoozed answers ok and nothing
+  changes. Read back as the absent `snoozeEffectiveUntil`.
 - `session flag [on|off|toggle|clear|move] [--before S | --after S] [--target] [--window W]` — flag/unflag a session for the flagged
   working-set view (a durable, persisted membership). `on`/`off`/`toggle` act on `--target` (default
   `active`) and are idempotent; `clear` ignores the target and unflags every session in the window.
@@ -2253,7 +2274,8 @@ own toggle below it, **Show notification badges**, which hides the sidebar pill 
 count keeps tracking and reads back on `tree` as `unseen`. With banners off the command still succeeds and
 still raises the badge, but nothing reaches macOS — so it answers `ok` with an advisory `result.text`
 (`badge updated, but "Show notification banners" is off, so no banner was posted`) instead of a bare `ok`.
-Treat the presence of `result.text` as "no banner appeared"; a delivered notification carries none.
+Treat the presence of `result.text` as "no banner appeared"; a delivered notification carries none. A snoozed
+session answers the same way (`badge updated, but the session is snoozed here, so nothing was delivered on this host`).
 
 For agentic attention (waiting on input, or a finished result), prefer `session status` over `notify`
 and OSC 9/777. The two overlap, either can raise an "I need you" signal, but a notification is a
@@ -2514,7 +2536,7 @@ so `{AGT_SESSION_NAME}` and `{AGT_SESSION_PWD}` are as untrusted as `{AGT_SELECT
 - Plus the other `$AGT_*` context vars the runner exports.
 
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
-`open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
+`open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `snooze_1h` … `snooze_1w` (`1h`, `4h`, `8h`, `1d`, `2d`, `1w`), `go_to_snoozed`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,

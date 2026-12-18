@@ -101,6 +101,31 @@ final class RemoteCatalogMirrorTests {
         _ = mirror.receive(.delta(epoch: epoch, rev: rev, change: change))
     }
 
+    @Test func aSelectionEveryRowsSnoozeEmptiedStaysEmptyWhenTheRowsReturn() throws {
+        let first = session(panes: [pane()])
+        let second = session(panes: [pane()])
+        _ = open([first, second])
+        #expect(store.selectedSessionID != nil)
+        let rows = [first, second].compactMap { store.session(withID: $0.fields.id) }
+        rows.forEach { $0.snooze = SessionSnooze(until: Date().addingTimeInterval(3600), mode: .quiet) }
+        store.repairSnoozeHiddenSelection()
+        #expect(store.selectedSessionID == nil)
+
+        rows.forEach { $0.snooze = nil }
+        delta(1, .sessionAdded(session(panes: [pane()]), workspace: workspaceID, index: 2))
+
+        #expect(store.selectedSessionID == nil)
+    }
+
+    @Test func aSnapshotReplacingTheSelectedRowSelectsTheNewOne() throws {
+        _ = open([session(panes: [pane()])])
+        let replacement = session(panes: [pane()])
+
+        _ = mirror.receive(.snapshot(snapshot([replacement], rev: 1)))
+
+        #expect(store.selectedSessionID == replacement.fields.id)
+    }
+
     @Test func aLostDaemonKeepsTheRowAndItsScreenAndMarksItEnded() throws {
         let only = pane()
         let entry = session(panes: [only])

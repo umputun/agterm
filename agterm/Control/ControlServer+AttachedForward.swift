@@ -287,7 +287,7 @@ extension ControlServer {
         case .none:
             return ControlResponse(ok: true, result: localResult(reply.result, row: row))
         case .select:
-            if let store = library.store(forSession: row) { store.selectSession(row, recordsHistory: recordsHistory) }
+            if let store = library.store(forSession: row) { store.followSession(row, recordsHistory: recordsHistory) }
             return ControlResponse(ok: true, result: ControlResult(id: row.uuidString))
         case .moveUnder(let parent, let index):
             guard let store = library.store(forSession: row) else {

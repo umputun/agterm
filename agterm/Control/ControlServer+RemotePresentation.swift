@@ -276,7 +276,7 @@ extension ControlServer {
     }
 
     private func playRemoteSound(_ sound: PresentationSound, forSession id: UUID) {
-        guard library.store(forSession: id)?.session(withID: id) != nil,
+        guard let store = library.store(forSession: id), let session = store.session(withID: id), !store.snoozeHoldsDelivery(session),
               let name = sound.name ?? settingsModel.settings.blockedStatusSoundName, !name.isEmpty else { return }
         let player = statusSoundPlayer
         // the origin stays silent, so an unavailable sound falls back to the system alert

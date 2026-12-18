@@ -46,7 +46,7 @@ public struct CatalogProjection {
                                           tint: session.tint?.color.rawValue ?? "", tintOn: session.tint?.parts.map(\.rawValue),
                                           context: activity ? session.context : nil, status: activity ? status(session) : nil,
                                           statusSince: activity ? session.statusSince?.timeIntervalSince1970 : nil,
-                                          question: activity ? question(session.id) : nil)
+                                          question: activity ? question(session.id) : nil, snooze: SnoozeWire(of: session))
         let panes = session.ended || page != nil ? [] : Self.identities(of: session).map(pane)
         return Self.fitting(CatalogSession(fields: fields, panes: panes))
     }

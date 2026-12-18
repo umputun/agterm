@@ -137,5 +137,9 @@ paths:
 - `AGTERM_SSH_FIXTURE` exists only in Debug builds, and the `agtermctl` on PATH is Release.
   Run `phone pair --address <LAN IP> --port 2422` with the Debug bundle's `agtermctl` by full path and both
   variables; the Release one ignores the fixture and edits the real keys file.
+- The phone's commands run the PATH `agtermctl`, and `~/.zshenv` puts Homebrew's Release one first, so a command
+  newer than it answers "too old". Give the fixture a `ForceCommand` script that prepends the Debug bundle's
+  `Contents/MacOS` and runs `"$SSH_ORIGINAL_COMMAND"` with `/bin/sh -c`; a running phone link keeps the old config
+  until the app reconnects.
 - Before creating the sessions the phone should open, run the Debug `agtermctl restore mode live --socket
   <state>/agterm.sock` and relaunch: a Mac host must be in Live mode, and a pane joins zmx only when it is created.

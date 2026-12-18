@@ -43,7 +43,9 @@ extension ServerActions {
         withSession(target, window: window) { session in
             session.unseenCount += 1
             store.recordNotificationEvent(forSession: session.id, title: title ?? "", body: body, origin: .control)
-            return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
+            var result = ControlResult(id: session.id.uuidString)
+            if store.snoozeHoldsDelivery(session) { result.text = ControlNotify.snoozedNote }
+            return ControlResponse(ok: true, result: result)
         }
     }
 }

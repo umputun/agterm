@@ -35,6 +35,16 @@ enum SessionAction: Equatable {
         ["keymap", "run", "--target", id.uuidString, "--window", window.uuidString] + (pane.map { ["--pane-id", $0.uuidString] } ?? [])
     }
 
+    /// snoozeArguments snooze `id` for a preset the host times, or change its wake mode, or both.
+    static func snoozeArguments(_ id: UUID, window: UUID?, preset: String?, wake: SnoozeWakeMode?) -> [String] {
+        ["session", "snooze", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
+            + RemoteSession.optionArgument("--for", preset) + RemoteSession.optionArgument("--wake", wake?.rawValue)
+    }
+
+    static func unsnoozeArguments(_ id: UUID, window: UUID?) -> [String] {
+        ["session", "unsnooze", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
+    }
+
     private static func placement(_ window: UUID?) -> [String] {
         window.map { ["--window", $0.uuidString, "--no-select"] } ?? []
     }
@@ -54,7 +64,7 @@ enum SessionAction: Equatable {
         guard let response = line.flatMap({ try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }) else {
             return .unanswered
         }
-        if [Command.keymapRunPane, .sessionCloseChecked].contains(where: response.refusesUnknown) { return tooOld }
+        if [Command.keymapRunPane, .sessionCloseChecked, .sessionSnooze, .sessionUnsnooze].contains(where: response.refusesUnknown) { return tooOld }
         return response.ok ? .ok(response.result) : .refused(response.error ?? "The host refused.")
     }
 }

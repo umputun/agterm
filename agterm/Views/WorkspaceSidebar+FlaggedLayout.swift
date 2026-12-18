@@ -15,19 +15,27 @@ extension WorkspaceSidebar.Coordinator {
     /// The workspace rows and their session rows, in display order, the root first. The flagged tree reads ALL
     /// workspaces, not `visibleWorkspaces`: flagged mode ignores the focus filter, and a group with nothing flagged has no row.
     var workspaceProjection: [(workspace: Workspace, sessions: [Session])] {
+        let hidden = store.snoozeHiddenIDs()
         guard store.sidebarMode == .flagged else {
-            return store.visibleWorkspaces.map { ($0, $0.sessions) }
+            return store.visibleWorkspaces.map { workspace in (workspace, workspace.sessions.filter { !hidden.contains($0.id) }) }
         }
         return store.displayWorkspaces.compactMap { workspace in
-            let flagged = workspace.sessions.filter(\.flagged)
+            let flagged = workspace.sessions.filter { $0.flagged && !hidden.contains($0.id) }
             return flagged.isEmpty ? nil : (workspace, flagged)
         }
     }
 
-    /// The unseen count a workspace row shows: its RENDERED children's. `Workspace.unseenCount` sums every
-    /// session, so a flagged-tree header would otherwise report notifications from rows the view leaves out.
+    /// flatFlaggedSessions are the flat and plain flagged lists' rows; `orderedFlaggedSessions` stays whole because it is
+    /// what gets saved.
+    var flatFlaggedSessions: [Session] {
+        let hidden = store.snoozeHiddenIDs()
+        return store.orderedFlaggedSessions.filter { !hidden.contains($0.id) }
+    }
+
+    /// displayedUnseen is the unseen count a workspace row shows: its RENDERED children's, less those a snooze holds. A flagged-tree
+    /// header would otherwise report notifications from rows the view leaves out.
     func displayedUnseen(for workspace: Workspace) -> Int {
-        guard flaggedLayout == .tree else { return workspace.unseenCount }
-        return workspace.sessions.reduce(0) { $1.flagged ? $0 + $1.unseenCount : $0 }
+        guard flaggedLayout == .tree else { return store.countedUnseen(workspace.sessions) }
+        return store.countedUnseen(workspace.sessions.filter(\.flagged))
     }
 }

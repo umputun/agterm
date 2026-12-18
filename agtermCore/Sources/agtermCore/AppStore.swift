@@ -164,6 +164,21 @@ public final class AppStore {
     @ObservationIgnored var progressTickAt: Date?
     @ObservationIgnored var progressNow: () -> Date = Date.init
 
+    /// snoozeClock is the time the snooze predicates compare against, advanced by `sweepSnoozes`; observed so a
+    /// return time that passes redraws every view reading visibility, mirrored rows included.
+    var snoozeClock = Date()
+    /// snoozeHeldSessionID keeps the selected session visible when something other than the user hid it (an episode
+    /// ending, a close, a move), until the user leaves it; local to this viewer, never sent to the origin.
+    var snoozeHeldSessionID: UUID?
+    /// snoozeWakeDefault is the mode a snooze takes when the request names none (`AppSettings.snoozeWakeMode`).
+    @ObservationIgnored public var snoozeWakeDefault: SnoozeWakeMode = .quiet
+    /// onSnoozeHeld runs for each session whose delivery a change newly held, so the host clears its delivered banners.
+    @ObservationIgnored public var onSnoozeHeld: ((UUID) -> Void)?
+    @ObservationIgnored let snoozeTicker = Debouncer()
+    @ObservationIgnored var snoozeNow: () -> Date = Date.init
+    /// snoozeEpisodeKept is set while a dropped stream withdraws the status it showed, which ends no wait.
+    @ObservationIgnored var snoozeEpisodeKept = false
+
     @ObservationIgnored var pendingCloseRecords: [UUID: PendingCloseRecord] = [:]
     @ObservationIgnored var pendingCloseOrder: [UUID] = []
     @ObservationIgnored var pendingCloseTasks: [UUID: Task<Void, Never>] = [:]
@@ -340,15 +355,16 @@ public final class AppStore {
         if freshWorkspaceID == workspaceID { freshWorkspaceID = nil }
     }
 
-    /// Makes `workspaceID` the current one and selects its first session when it has one. Both halves are
+    /// Makes `workspaceID` the current one and selects its first session a snooze does not hide. Both halves are
     /// needed: the first session may already BE the selection, and a same-value write leaves the target
-    /// alone; an empty workspace has nothing to select at all, and reporting success while targeting
+    /// alone; an empty or all-snoozed workspace has nothing to select at all, and reporting success while targeting
     /// somewhere else is what made `workspace.select --target <empty>` a lie. Nil for an unknown id or the root,
     /// which is not a workspace. Backs `workspace.select` and `navigateWorkspace`.
     @discardableResult
     public func selectWorkspace(_ workspaceID: UUID, recordsHistory: Bool = true) -> WorkspaceStep? {
         guard let workspace = namedWorkspaceIndex(of: workspaceID).map({ workspaces[$0] }) else { return nil }
-        if let first = workspace.sessions.first {
+        let hidden = snoozeHiddenIDs()
+        if let first = workspace.sessions.first(where: { !hidden.contains($0.id) }) {
             let indicator = selectSession(first.id, recordsHistory: recordsHistory)
             freshWorkspaceID = nil
             return WorkspaceStep(workspaceID: workspaceID, indicator: indicator)
@@ -427,7 +443,8 @@ public final class AppStore {
         return workspace(named: needle) ?? addWorkspace(name: needle, revealNewWorkspace: revealNewWorkspace)
     }
 
-    /// Creates a session in the given workspace and selects it when `select` (the default); `select: false`
+    /// Creates a session in the given workspace and selects it when `select` (the default) and its parent, if any, is not
+    /// snoozed; `select: false`
     /// appends it in the background, leaving selection/focus/recency untouched (`session.new --no-select`).
     /// `name` seeds `customName` (trimmed; blank = the auto basename, matching `renameSession`). `at` nil
     /// appends, else inserts at the clamped index (`0...count`), backing `--after`/`--before`. Nil if no
@@ -449,6 +466,7 @@ public final class AppStore {
         session.commandWait = wait
         session.tint = tint
         session.parentID = parentID
+        let select = select && !hasSnoozedParent(session)
         let parentIndex = parentID.flatMap { id in workspaces[wsIndex].sessions.firstIndex { $0.id == id } }
         if let index = index ?? parentIndex.map({ Self.groupEnd(from: $0, in: workspaces[wsIndex].sessions) }) {
             let destination = insertionIndex(for: session, near: index, in: workspaces[wsIndex].sessions)
@@ -589,6 +607,7 @@ public final class AppStore {
             recordRecency()
         } else {
             pruneSidebarSelection()
+            holdSnoozeHiddenSelection()
         }
         dropFromFlaggedOrder([sessionID])
         save()

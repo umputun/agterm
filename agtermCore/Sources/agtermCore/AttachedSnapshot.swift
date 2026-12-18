@@ -13,15 +13,18 @@ public struct AttachedSessionSnapshot: Codable, Equatable, Sendable {
     public var companionsBaselined: Bool?
     /// originName is `Session.mirroredName`, nil when no origin name is cached.
     public var originName: String?
+    /// snoozeWaiting is `RemoteWindowViewState.SessionView.snoozeWaiting` for an attached row.
+    public var snoozeWaiting: Bool?
 
     public init(index: Int, session: SessionSnapshot, origin: AttachedOriginSnapshot, followedCompanions: [String]? = nil,
-                companionsBaselined: Bool? = nil, originName: String? = nil) {
+                companionsBaselined: Bool? = nil, originName: String? = nil, snoozeWaiting: Bool? = nil) {
         self.index = index
         self.session = session
         self.origin = origin
         self.followedCompanions = followedCompanions
         self.companionsBaselined = companionsBaselined
         self.originName = originName
+        self.snoozeWaiting = snoozeWaiting
     }
 }
 

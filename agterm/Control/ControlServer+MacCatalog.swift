@@ -240,7 +240,7 @@ extension ControlServer {
         switch request.cmd {
         case .sessionUndo:
             let id = request.target.flatMap(UUID.init(uuidString:))
-            guard let id, await store.preservingSelection({ store.undoPendingClose(id, recordsHistory: false) }) else {
+            guard let id, await store.preservingSelection({ store.undoPendingClose(id, recordsHistory: false, wakes: false) }) else {
                 return ControlResponse(ok: false, error: AppStore.closeNoLongerUndoable)
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))

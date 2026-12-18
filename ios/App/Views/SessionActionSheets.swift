@@ -58,7 +58,7 @@ struct NewSessionSheet: View {
     }
 
     private func workspaces(_ catalog: HostSessions.Catalog) -> [SessionList.Workspace] {
-        catalog.snapshot.map { SessionList.build($0, window: catalog.window).workspaces } ?? []
+        catalog.snapshot.map { SessionList.build($0, window: catalog.window, now: .now).workspaces } ?? []
     }
 
     private func row(_ workspace: SessionList.Workspace) -> some View {

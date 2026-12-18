@@ -91,12 +91,13 @@ extension WindowContentView {
     }
 
     /// The title bar's trailing action cluster, each button gated by its Interface toggle: recent-sessions /
-    /// attention popovers, per-session scratch / split controls, window-overlay dashboard / quick terminal
+    /// snoozed / attention popovers, per-session scratch / split controls, window-overlay dashboard / quick terminal
     /// and the custom-commands popover. A separator sits ONLY where two groups that each still show 2+
     /// buttons meet, so a group reduced to one button flows in unbracketed and an empty group lets its
     /// neighbors meet directly.
     private var titlebarTrailingActions: some View {
         let showRecent = shows(.recentSessions)
+        let showSnoozed = shows(.snoozed)
         let showAttention = attentionButtonEnabled // the bell keeps its own separate Notifications setting
         let showScratch = shows(.scratch)
         let showSplit = shows(.split)
@@ -104,13 +105,14 @@ extension WindowContentView {
         let showDashboard = shows(.dashboard)
         let showQuick = shows(.quickTerminal)
         let showCustom = shows(.customCommands)
-        let countA = (showRecent ? 1 : 0) + (showAttention ? 1 : 0)
+        let countA = (showRecent ? 1 : 0) + (showSnoozed ? 1 : 0) + (showAttention ? 1 : 0)
         let countB = (showScratch ? 1 : 0) + (showSplit ? 1 : 0) + (showOverlayToggle ? 1 : 0)
         let countC = (showDashboard ? 1 : 0) + (showQuick ? 1 : 0) + (showCustom ? 1 : 0)
         // a separator only between two 2+-button groups (the host-free rule, unit-tested in agtermCore).
         let dividers = InterfaceElement.titlebarGroupDividers(countA: countA, countB: countB, countC: countC)
         return HStack(spacing: 14) {
             if showRecent { recentSessionsButton.labelStyle(.iconOnly) }
+            if showSnoozed { snoozedButton.labelStyle(.iconOnly) }
             if showAttention { attentionButton.labelStyle(.iconOnly) }
             if dividers.afterA { titlebarDivider }
             if showScratch { scratchButton.labelStyle(.iconOnly) }

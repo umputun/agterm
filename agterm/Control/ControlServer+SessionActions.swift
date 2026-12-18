@@ -1,5 +1,8 @@
 import Foundation
 import agtermCore
+import os
+
+private let snoozeLogger = Logger(subsystem: "com.umputun.agterm", category: "ControlServer")
 
 /// `ControlServer`'s target-bearing action arms; the app-global ones (tree, sidebar, keymap/config reload,
 /// theme, quick terminal) are in `ControlServer+AppCommands.swift`, split for the swiftlint size limit.
@@ -73,7 +76,7 @@ extension ControlServer: ControlActions {
             // both overlay kinds run in the per-session eager deck whatever is active, so opening never
             // needs an implicit select — this is `--follow`, a no-op when the target is already active.
             if options.follow {
-                store.selectSession(id, recordsHistory: false)
+                store.followSession(id)
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
@@ -117,7 +120,7 @@ extension ControlServer: ControlActions {
         if options.persistent {
             _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: options.backgroundColor)
         }
-        if options.follow { store.selectSession(id, recordsHistory: false) }
+        if options.follow { store.followSession(id) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
     }
 
@@ -314,7 +317,7 @@ extension ControlServer: ControlActions {
 
     func selectSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.selectSession(id, recordsHistory: false)
+            store.openSession(id, recordsHistory: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -437,7 +440,7 @@ extension ControlServer: ControlActions {
                 store.replaceScratch(id, emitVisibility: !respawningVisible)
                 session.scratchCommand = command
             }
-            if want, follow, store.selectedSessionID != id { store.selectSession(id, recordsHistory: false) }
+            if want, follow, store.selectedSessionID != id { store.followSession(id) }
             if want != session.scratchActive {
                 store.toggleScratch(id, emitVisibility: !respawningVisible)
             }
@@ -547,6 +550,11 @@ extension ControlServer: ControlActions {
         let explicit = prepared == nil ? nil : update.sound
         if explicit != nil || (update.status == .blocked && !wasBlocked),
            store.presentStatusSoundRemotely(PresentationSound(name: explicit), in: session, pane: resolvedPane) {
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+        // a snooze here holds only this Mac's sound; a presenting viewer applies its own snooze
+        if store.snoozeHoldsDelivery(session) {
+            snoozeLogger.notice("status: session \(id, privacy: .public) is snoozed; no sound")
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
         if let name = update.sound, let prepared {
@@ -816,7 +824,9 @@ extension ControlServer: ControlActions {
                 return ControlResponse(ok: false, error: "session's window is not open")
             }
             var result = ControlResult(id: id.uuidString)
-            if !NotificationManager.shared.bannersEnabled {
+            if store.snoozeHoldsDelivery(session) {
+                result.text = ControlNotify.snoozedNote
+            } else if !NotificationManager.shared.bannersEnabled {
                 result.text = ControlNotify.bannersOffNote
             }
             return ControlResponse(ok: true, result: result)

@@ -216,10 +216,12 @@ public final class PhonePush {
     /// phones when no Mac is in use, `target` builds one both before and after the host's `paneQuiet`, for the same pane,
     /// the episode is still the same, and it repeats no recent alert (`repeatQuiet`). An episode arriving past
     /// `inFlightLimit` goes unannounced, so a burst starts no unbounded view checks.
-    func waiting(_ session: UUID, blocked: Bool, target: @escaping @MainActor () -> Target?) {
+    /// A `held` session (its snooze holds delivery) keeps its episode but attempts nothing, so an unsnooze replays no
+    /// alert for it.
+    func waiting(_ session: UUID, blocked: Bool, held: Bool = false, target: @escaping @MainActor () -> Target?) {
         if var episode = episodes[session] {
             episode.blocked = episode.blocked || blocked
-            let retry = episode.muted && !blocked
+            let retry = episode.muted && !blocked && !held
             if retry { episode.muted = false }
             episodes[session] = episode
             if retry { attempt(session, target: target) }
@@ -227,7 +229,15 @@ public final class PhonePush {
         }
         generation += 1
         episodes[session] = Episode(blocked: blocked, generation: generation)
-        attempt(session, target: target)
+        if !held { attempt(session, target: target) }
+    }
+
+    /// suppress drops `session`'s alert that waits for the user to leave every Mac, and one still checking its pane,
+    /// keeping the episode: its delivery became held, and an unsnooze must not send it late.
+    func suppress(_ session: UUID) {
+        guard let episode = episodes[session] else { return }
+        generation += 1
+        episodes[session] = Episode(blocked: episode.blocked, generation: generation, muted: episode.muted)
     }
 
     private func attempt(_ session: UUID, target: @escaping @MainActor () -> Target?) {

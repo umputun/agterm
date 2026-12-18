@@ -59,7 +59,9 @@ extension AppActions {
             remoteHasDetached: activeStore?.remoteActions?.mirror.detachedItems.isEmpty == false,
             marksBlocked: activeStore?.marksBlocked == true,
             activeWorkspaceIsRoot: activeStore?.isCurrentWorkspaceRoot == true,
-            hasRootWorkspace: activeStore?.rootWorkspace != nil
+            hasRootWorkspace: activeStore?.rootWorkspace != nil,
+            hasSnoozed: hasSnoozedAcrossWindows,
+            hasNavigableSessions: activeStore?.navigableSessions.isEmpty == false
         )
     }
 
@@ -155,6 +157,9 @@ extension AppActions {
         case .toggleWorkspaceCollapse: toggleActiveWorkspaceCollapse()
         case .focusLeftPane: focusPane(.main)
         case .focusRightPane: focusPane(.split)
+        case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+            if let preset = command.snoozePreset { snoozeActiveSession(preset: preset) }
+        case .goToSnoozed: openSnoozedPalette()
         }
     }
 
@@ -328,7 +333,7 @@ extension AppActions {
             // a palette pick is user-initiated: note activity so it buys the full idle grace before
             // auto-follow can pull the selection back.
             store.noteUserActivity()
-            let indicator = store.selectSession(id)
+            let indicator = store.openSession(id)
             // reveal the picked session's blocked pane (no-op without a pane-tagged block), async so it runs
             // AFTER the palette closes and its focus-restore, winning the focus race.
             DispatchQueue.main.async { self?.revealActiveBlockedPane(captured: indicator) }
@@ -378,7 +383,7 @@ extension AppActions {
 
     // defer until the launching action palette has dismissed: its runItem closes the controller right after
     // the launcher returns, so a synchronous open would be undone.
-    private func openDeferred(_ mode: PaletteMode) {
+    func openDeferred(_ mode: PaletteMode) {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.terminalZoomActive,

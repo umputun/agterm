@@ -154,7 +154,7 @@ extension ControlServer {
     /// path that waits for its web view to mount.
     private func visitAttached(_ id: UUID?) {
         guard let id, let store = library.store(forSession: id), let row = store.session(withID: id) else { return }
-        store.selectSession(id)
+        store.openSession(id)
         if row.content != .page {
             actions.focusSplitPane(row, wantSplit: row.splitFocused)
         } else if store === library.activeStore {

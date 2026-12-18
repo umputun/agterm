@@ -448,10 +448,23 @@ private struct NotificationsSettingsView: View {
                     Text("Show attention indicator").help("A title-bar bell for every window: dimmed when nothing needs you, amber when a session is blocked")
                 }
                 .accessibilityIdentifier("settings-attention-button")
+
+                Picker(selection: snoozeWakeMode) {
+                    Text("Stay quiet").tag(SnoozeWakeMode.quiet)
+                    Text("Show while blocked").tag(SnoozeWakeMode.whileBlocked)
+                    Text("Wake when blocked").tag(SnoozeWakeMode.onBlocked)
+                } label: {
+                    Text("Snoozed sessions").help("What a snoozed session does when it is blocked or asks a question. Applies to new snoozes")
+                }
+                .accessibilityIdentifier("settings-snooze-wake-mode")
             }
         }
         .formStyle(.grouped)
         .padding()
+    }
+
+    private var snoozeWakeMode: Binding<SnoozeWakeMode> {
+        Binding(get: { model.settings.effectiveSnoozeWakeMode }, set: { model.setSnoozeWakeMode($0) })
     }
 
     /// Default ON.

@@ -146,6 +146,8 @@ extension AppStore {
         if session.currentCwd != fields.cwd { session.currentCwd = TerminalText.sanitized(fields.cwd) }
         // a promotion that keeps the flat order moves no row, so nothing else reports the regroup
         if session.parentID != fields.parent {
+            // a companion with no snooze of its own leaves its old parent's episode behind
+            if activeSnooze(session) == nil { session.snoozeShowing = false }
             session.parentID = fields.parent
             scheduleTreeChanged()
         }

@@ -91,6 +91,8 @@ public final class HeldQuestions {
     public var heldPanes: [UUID: Set<UUID>] { held.reduce(into: [:]) { $0[$1.session, default: []].insert($1.pane) } }
     /// onEnded runs for each hold that ends, however it ends.
     var onEnded: ((HeldQuestion) -> Void)?
+    /// onReleased runs for each hold that ends, for the host's own use; `onEnded` belongs to the phone push.
+    public var onReleased: ((HeldQuestion) -> Void)?
 
     public init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -213,6 +215,7 @@ public final class HeldQuestions {
         finished.append(Finished(id: id, result: result, window: hold.window, token: hold.token))
         if finished.count > Self.retainedLimit { finished.removeFirst() }
         onEnded?(hold)
+        onReleased?(hold)
         onChange?()
     }
 }

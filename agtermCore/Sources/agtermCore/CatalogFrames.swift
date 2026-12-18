@@ -101,13 +101,16 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
     public var statusSince: Double?
     /// question is the agent question held for the phone list, sent with activity; nil is none.
     public var question: CatalogQuestion?
+    /// snooze is the host's snooze of the session, a cleared value when it has none; nil only from a host predating it.
+    public var snooze: SnoozeWire?
 
     public init(id: UUID, name: String, parent: UUID?, cwd: String, primary: UUID, axis: String?, shown: Bool,
                 lifecycle: CatalogLifecycle, scratch: CatalogScratch? = nil, page: CatalogPage? = nil,
                 customName: String? = nil, flagged: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil,
                 context: String? = nil, status: CatalogStatus? = nil, statusSince: Double? = nil,
-                question: CatalogQuestion? = nil) {
+                question: CatalogQuestion? = nil, snooze: SnoozeWire? = nil) {
         self.id = id
+        self.snooze = snooze
         self.name = name
         self.parent = parent
         self.cwd = cwd

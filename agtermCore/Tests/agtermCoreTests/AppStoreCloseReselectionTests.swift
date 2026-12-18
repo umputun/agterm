@@ -23,6 +23,22 @@ struct AppStoreCloseReselectionTests {
         #expect(store.selectedSessionID == second.id)
     }
 
+    @Test(arguments: [false, true])
+    func closingTheLastShownSessionBesideSnoozedOnesLeavesNoSelection(softGroup: Bool) throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let snoozed = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let last = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        if softGroup { _ = try store.addCompanion(to: last.id, options: CompanionOptions(select: false)).get() }
+        store.selectSession(snoozed.id)
+        store.selectSession(last.id)
+        store.snooze([snoozed.id], until: Date().addingTimeInterval(3600))
+
+        if softGroup { #expect(store.softCloseSession(last.id)) } else { store.closeSession(last.id) }
+
+        #expect(store.selectedSessionID == nil)
+    }
+
     @Test func closeInAMarkedWorkspaceCrossesToTheOtherMemberNotAnUnmarkedSurvivor() throws {
         // `unmarked` is deliberately more recent than `otherMember`: an unscoped MRU takes it.
         let store = makeStore()

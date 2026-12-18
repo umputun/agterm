@@ -63,8 +63,10 @@ extension ControlServer {
             }
             // the shared host-free helper: ONE expansion+cap implementation with AppActions.toggleDashboard.
             // it also dedups, so a bare id beside a pane ref for the same session cannot double-host a surface.
-            let (members, droppedPanes) = store.dashboardMembers(for: resolvedTargets,
-                                                                 limit: DashboardLayout.maxCells)
+            let (expanded, droppedPanes) = store.dashboardMembers(for: resolvedTargets,
+                                                                  limit: DashboardLayout.maxCells)
+            if !mru { Set(expanded.map(\.session)).forEach { store.wakeForOpen($0) } }
+            let members = expanded
             // guard the EXPANSION, not the resolved targets: with pane refs they are no longer equivalent.
             // `dashboard <id>:right` on a session with no split resolves the id but expands to nothing, and
             // opening with an empty member set would clear the window's zoom and silently close a live

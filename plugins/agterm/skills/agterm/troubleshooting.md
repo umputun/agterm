@@ -233,6 +233,7 @@ the unseen badge still rises, but nothing is handed to macOS — the command ans
 `result.text` = `badge updated, but "Show notification banners" is off, so no banner was posted`
 (a delivered notification carries no `result.text`). macOS must also have granted permission (System
 Settings ▸ Notifications ▸ Agterm), and Do Not Disturb / a Focus mode suppresses banners system-wide.
+A snoozed target holds its alerts: `result.text` then says the session is snoozed here; `session unsnooze` ends it.
 
 To separate "never posted" from "posted but not shown": `tree --json` shows a rising `unseen` on the
 target session whenever the command reached the notification path, and the log above records both the

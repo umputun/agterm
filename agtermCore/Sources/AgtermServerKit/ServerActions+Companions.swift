@@ -125,11 +125,13 @@ extension ServerActions {
     }
 
     /// convertToCompanion nests the target and its companions under a fresh session started in its slot. A fresh
-    /// parent that cannot start is undone before it is closed, so the close ends none of the regrouped sessions.
+    /// parent that cannot start is undone before it is closed, so the close ends none of the regrouped sessions. The target
+    /// opens only once its parent started, and a Mac's server window converting a session the phone snoozed leaves it snoozed.
     public func convertToCompanion(_ target: String?, window: String?) -> ControlResponse {
         withSession(target, window: window) { session in
             let selected = store.selectedSessionID
-            switch store.convertToCompanion(session.id, recordsHistory: false) {
+            let opens = !(CatalogIntent.operation && store.snoozeHoldsDelivery(session))
+            switch store.convertToCompanion(session.id, recordsHistory: false, opens: false) {
             case .failure(let refusal):
                 return ControlResponse(ok: false, error: refusal.message)
             case .success(let parent):
@@ -139,6 +141,10 @@ extension ServerActions {
                     store.revertConversion(parent.id, target: session.id, selected: selected)
                     store.discardSession(parent.id, alreadyFinalized: parent.paneIdentity)
                     return ControlResponse(ok: false, error: refusal)
+                }
+                if opens {
+                    store.wakeForOpen(session.id)
+                    if store.selectedSessionID != session.id { store.selectSession(session.id, recordsHistory: false) }
                 }
                 return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, parent: parent.id.uuidString))
             }

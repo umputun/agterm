@@ -14,7 +14,8 @@ struct CompanionDuplicateFailure: Error {
 }
 
 extension AppActions {
-    /// Opens a companion of `id`, a sibling when `id` is itself a companion, and selects it. Store-scoped like
+    /// Opens a companion of `id`, a sibling when `id` is itself a companion, and selects it unless its parent is
+    /// snoozed. Store-scoped like
     /// `duplicateSession(_:in:)`.
     func newCompanion(_ id: UUID, in store: AppStore) {
         if performRemote(.newCompanion(parent: id), in: store, select: true) { return }
@@ -22,6 +23,7 @@ extension AppActions {
             return createRemoteCompanion(.terminal(CompanionOptions()), of: id, in: store, action: "New Companion")
         }
         guard case .success(let companion) = store.addCompanion(to: id) else { return }
+        guard !store.hasSnoozedParent(companion) else { return }
         store.noteUserActivity()
         store.selectSession(companion.id)
         focusActiveSession()

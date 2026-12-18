@@ -276,13 +276,18 @@ public final class WindowLibrary {
         openIDs().compactMap { stores[$0] }.flatMap { $0.workspaces.flatMap(\.sessions) }
     }
 
+    /// sweepSnoozes checks every open window's snooze return times; see `AppStore.sweepSnoozes`.
+    public func sweepSnoozes() {
+        openIDs().compactMap { store(for: $0) }.forEach { $0.sweepSnoozes() }
+    }
+
     /// The total unseen count across every session in every OPEN window — what the Dock badge shows,
-    /// rolling up the `Session.unseenCount` the sidebar's red pills track. Reads only observable state
-    /// (`windows`, each store's `workspaces`, `unseenCount`), so a `withObservationTracking` observer
+    /// rolling up the `Session.unseenCount` the sidebar's red pills track, less what a snooze holds. Reads only observable state
+    /// (`windows`, each store's `workspaces`, `unseenCount`, snooze state), so a `withObservationTracking` observer
     /// re-fires on a bump, a focus/select clear, and a session add/remove. A window CLOSE drops a store,
     /// which is NOT observable — the app refreshes the badge explicitly in the `willClose` teardown.
     public var totalUnseenCount: Int {
-        allOpenSessions().reduce(0) { $0 + $1.unseenCount }
+        openIDs().compactMap { stores[$0] }.reduce(0) { $0 + $1.countedUnseen($1.workspaces.flatMap(\.sessions)) }
     }
 
     /// Open-window count plus total sessions across them — the counts the quit confirmation reports.

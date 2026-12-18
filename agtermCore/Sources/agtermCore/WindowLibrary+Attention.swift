@@ -1,6 +1,6 @@
 import Foundation
 
-/// One row of the cross-window attention list: a non-idle session and the open window it lives in.
+/// One row of a cross-window session list, attention or snoozed: a session and the open window it lives in.
 public struct AttentionEntry: Identifiable {
     public let window: WindowInfo
     public let session: Session
@@ -62,5 +62,38 @@ extension WindowLibrary {
         let detail = entry.session.switcherDetail
         let line = stores[entry.window.id]?.listSubtitle(forSession: entry.session.id, detail: detail) ?? detail
         return openIDs().count > 1 ? "\(entry.window.name) · \(line)" : line
+    }
+}
+
+extension WindowLibrary {
+    /// snoozedAcrossWindows is every open window's snoozed sessions, soonest return first, behind the Snoozed
+    /// palette, the title-bar button and Navigate ▸ Snoozed.
+    public var snoozedAcrossWindows: [AttentionEntry] {
+        _ = openSetVersion
+        return windows
+            .compactMap { info in stores[info.id].map { (info, $0) } }
+            .flatMap { info, store in
+                store.snoozedSessions().compactMap { session in
+                    store.snoozeReturn(of: session).map { (AttentionEntry(window: info, session: session), $0) }
+                }
+            }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+    }
+
+    /// snoozedSubtitle names where a snoozed row lives and how it comes back: the window once several are open, the
+    /// workspace and the wake mode, or "with its parent" for a companion only its parent's snooze hides.
+    public func snoozedSubtitle(_ entry: AttentionEntry) -> String {
+        guard let store = stores[entry.window.id] else { return "" }
+        let workspace = store.workspace(forSession: entry.session.id)?.name ?? ""
+        let owner = store.snoozeOwner(of: entry.session)
+        let mode = owner.map { $0.id == entry.session.id ? store.snoozeMode(of: $0)?.summary ?? "" : "with its parent" } ?? ""
+        let window = openIDs().count > 1 ? entry.window.name : ""
+        return [window, workspace, mode].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// snoozedReturn is when a snoozed row comes back, as the lists show it.
+    public func snoozedReturn(_ entry: AttentionEntry, now: Date = Date()) -> SnoozeReturnTime? {
+        stores[entry.window.id]?.snoozeReturn(of: entry.session).map { SnoozeReturnTime($0, now: now) }
     }
 }

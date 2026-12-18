@@ -54,7 +54,9 @@ extension AppStore {
     /// `session.selected` fires on every change of this window's selection, whoever made it, a close
     /// reselecting included. A cleared selection carries no session; window focus is not a selection.
     func emitSessionSelected(previous: UUID?) {
+        // a selection `preservingSelection` puts back keeps its snooze hold, so the moves in between never release it
         guard !restoringSelection else { return }
+        releaseSnoozeHold()
         let selected = activeSession
         emitControlEvent(.sessionSelected, workspace: selected.flatMap { workspace(forSession: $0.id)?.id },
                          session: selected?.id,

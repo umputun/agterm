@@ -429,6 +429,15 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     public let hiddenOverlays: [String]?
     /// progress lists each terminal's published OSC 9;4 report, panes then overlays; omitted when none reports.
     public let progress: [ControlPaneProgress]?
+    /// snoozedUntil is the epoch time the session's own snooze returns it; omitted without one.
+    public let snoozedUntil: Double?
+    /// snoozeEffectiveUntil is when the session returns, the later of its own and its parent's time; omitted when it is
+    /// not snoozed.
+    public let snoozeEffectiveUntil: Double?
+    /// snoozeWake is the governing wake mode (`never`, `while-blocked`, `on-blocked`), its own or its parent's.
+    public let snoozeWake: String?
+    /// snoozeShowing is whether the session shows for its episode under `while-blocked`; omitted when not snoozed.
+    public let snoozeShowing: Bool?
 
     public init(id: String, name: String, cwd: String, title: String? = nil, active: Bool, split: Bool,
                 hasSplit: Bool? = nil, backedByZmx: Bool?, splitAxis: String? = nil,
@@ -455,8 +464,13 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 hiddenOverlays: [String]? = nil, lastSelectedAt: Double? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, parent: String? = nil, collapsed: Bool? = nil,
                 content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil,
-                progress: [ControlPaneProgress]? = nil) {
+                progress: [ControlPaneProgress]? = nil, snoozedUntil: Double? = nil, snoozeEffectiveUntil: Double? = nil,
+                snoozeWake: String? = nil, snoozeShowing: Bool? = nil) {
         self.progress = progress
+        self.snoozedUntil = snoozedUntil
+        self.snoozeEffectiveUntil = snoozeEffectiveUntil
+        self.snoozeWake = snoozeWake
+        self.snoozeShowing = snoozeShowing
         self.remoteSessionID = remoteSessionID
         self.followsCompanions = followsCompanions
         self.content = content
