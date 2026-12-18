@@ -7,6 +7,7 @@ struct HostsView: View {
     @State private var settings = false
     @State private var path: [Route] = []
     @State private var failure: String?
+    @AppStorage(PhoneLook.key) private var look = PhoneLook.system
 
     /// Route is a screen pushed over the host list.
     enum Route: Hashable {
@@ -72,6 +73,12 @@ struct HostsView: View {
                 withTransaction(instant) { path = [.host(id)] }
             }
         }
+        .preferredColorScheme(scheme)
+    }
+
+    private var scheme: ColorScheme? {
+        if case .pane(_, let pane) = path.last, let dark = pane.screen.hostDark { return dark ? .dark : .light }
+        return look.scheme
     }
 
     @ViewBuilder
