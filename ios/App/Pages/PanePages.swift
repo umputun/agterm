@@ -108,7 +108,7 @@ final class PanePages {
         let id = UUID()
         if case .forwarded(let address) = page.source {
             guard let forwarded = ForwardedPage(address) else { return "invalid url" }
-            let refused: @Sendable () -> Void = { Task { @MainActor [weak self] in self?.refused(id) } }
+            let refused: @Sendable () -> Void = { [weak self] in Task { @MainActor [weak self] in self?.refused(id) } }
             guard let made = env.link?.forward(forwarded, refused) else { return "no free local port for the page's forward" }
             forward = made
         }
