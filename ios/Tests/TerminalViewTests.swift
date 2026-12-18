@@ -41,6 +41,23 @@ struct TerminalViewTests {
         #expect(arrows.count == sent)
     }
 
+    @Test func aWholeRowGlideAtTheEndOfHistoryLeavesTheNextTapToTheTerminal() throws {
+        let defaults = try #require(UserDefaults(suiteName: "smooth-\(UUID().uuidString)"))
+        defaults.set(false, forKey: SmoothScroll.key)
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        let host = TerminalHost(defaults: defaults)
+        host.attach(screen)
+        host.canvas.terminal = screen.terminal
+        var taps = 0
+        host.tapped = { taps += 1 }
+
+        host.glide(velocity: -2000, at: TerminalSelection.Point(x: 0, y: 0))
+        host.tick(0.05)
+        host.touchesBegan([], with: nil)
+        host.tap()
+        #expect(taps == 1)
+    }
+
     @Test(arguments: [false, true])
     func aFlickRerouteNearItsLiftSendsNoArrows(movedAfter: Bool) {
         let screen = TerminalScreen(cols: 20, rows: 5)

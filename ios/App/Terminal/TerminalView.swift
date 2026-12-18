@@ -274,7 +274,9 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     // a program's route takes whole rows, and so does the shift that keeps the cursor above the keyboard
-    private var slides: Bool { !covered && canvas.shift == 0 && screen?.input.scrollRoute == .local }
+    private var slides: Bool {
+        SmoothScroll.on(in: defaults) && !covered && canvas.shift == 0 && screen?.input.scrollRoute == .local
+    }
 
     private func show(_ offset: CGFloat) {
         canvas.layer.removeAllAnimations()
@@ -333,8 +335,12 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         }
         if rows != 0 { scroll(rows, at: momentum.cell) }
         let shown = slide(momentum.carry)
-        // a glide pinned at a history edge has no row to land on and would hold the next tap for seconds
+        // a glide pinned at a history edge moves nothing and would hold the next tap for seconds
         if momentum.lands, shown == 0, momentum.carry != 0 { return stopGlide() }
+        if shown == nil, momentum.route == .local, let history = canvas.terminal?.history,
+           !(momentum.older ? history.above : history.below) {
+            return stopGlide()
+        }
         if let shown { momentum.carry = shown } else { momentum.stopLanding() }
         glide = momentum
     }
@@ -476,6 +482,8 @@ struct ScrollMomentum {
     }
 
     var lands: Bool { rest != nil }
+    /// older is a glide toward the start of history.
+    var older: Bool { velocity > 0 }
 
     /// stopLanding leaves the glide to end below the stop speed at a scroll view's rate.
     mutating func stopLanding() {

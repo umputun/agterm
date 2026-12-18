@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage(PhoneLook.key) private var look = PhoneLook.system
     @AppStorage(TerminalFontSize.key) private var textSize = Double(TerminalFontSize.standard)
     @AppStorage(KeepHostSize.key) private var keepHostSize = false
+    @AppStorage(SmoothScroll.key) private var smoothScroll = true
 
     var body: some View {
         NavigationStack {
@@ -38,11 +39,14 @@ struct SettingsView: View {
                         .disabled(textSize == Double(TerminalFontSize.standard))
                     Toggle("Keep current size", isOn: $keepHostSize)
                         .accessibilityIdentifier("settings-keep-host-size")
+                    Toggle("Smooth scrolling", isOn: $smoothScroll)
+                        .accessibilityIdentifier("settings-smooth-scroll")
                 } header: {
                     Text("Terminal")
                 } footer: {
                     Text("Pinch in a session changes the text size too. With Keep current size, a pane you open keeps the size "
-                         + "it has on the host instead of fitting the phone: pinch zooms and two fingers move around it.")
+                         + "it has on the host instead of fitting the phone: pinch zooms and two fingers move around it. "
+                         + "Without Smooth scrolling, history scrolls a whole line at a time.")
                 }
                 Section("About") {
                     LabeledContent("Version", value: AppVersion.text)
@@ -70,6 +74,14 @@ enum KeepAwake {
 
 enum KeepHostSize {
     static let key = "keepHostSize"
+}
+
+enum SmoothScroll {
+    static let key = "smoothScroll"
+
+    static func on(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? true
+    }
 }
 
 /// AppVersion reads the bundle's version; a build not given `MARKETING_VERSION` has none.
