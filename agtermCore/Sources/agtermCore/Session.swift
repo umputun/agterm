@@ -131,6 +131,9 @@ public final class Session: Identifiable {
     public internal(set) var snooze: SessionSnooze?
     /// snoozeShowing is the origin's report that this session's own episode runs under its wake mode.
     public internal(set) var snoozeShowing = false
+    /// snoozeEpisode is the origin's record that the session waits on the user, blocked or holding a question, so a
+    /// waking mode acts only on the next episode.
+    @ObservationIgnored var snoozeEpisode = false
     /// ended marks a session its origin no longer has: a headless origin's session left with no live pane, kept until
     /// `session.close` removes it, or a row attached here whose origin session is gone.
     public var ended = false

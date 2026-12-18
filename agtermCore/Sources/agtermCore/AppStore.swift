@@ -172,6 +172,8 @@ public final class AppStore {
     public internal(set) var snoozeHeldSessionID: UUID?
     /// snoozeWakeDefault is the mode a snooze takes when the request names none (`AppSettings.snoozeWakeMode`).
     @ObservationIgnored public var snoozeWakeDefault: SnoozeWakeMode = .quiet
+    /// onSnoozeHeld runs for each session whose delivery a change newly held, so the host clears its delivered banners.
+    @ObservationIgnored public var onSnoozeHeld: ((UUID) -> Void)?
     @ObservationIgnored let snoozeTicker = Debouncer()
     @ObservationIgnored var snoozeNow: () -> Date = Date.init
 

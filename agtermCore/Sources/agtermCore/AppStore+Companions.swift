@@ -258,17 +258,19 @@ extension AppStore {
     }
 
     /// companionsNeedingAttention lists a parent's companions that are blocked, completed or carry unseen
-    /// notifications, the ones a folded parent row must still surface.
+    /// notifications, the ones a folded parent row must still surface, less those a snooze holds.
     public func companionsNeedingAttention(of parentID: UUID) -> [Session] {
         companions(of: parentID).filter {
-            $0.agentIndicator.status == .blocked || $0.agentIndicator.status == .completed || $0.unseenCount > 0
+            !snoozeHoldsDelivery($0)
+                && ($0.agentIndicator.status == .blocked || $0.agentIndicator.status == .completed || $0.unseenCount > 0)
         }
     }
 
     /// companionsByStatus lists a parent's companions that show an agent status, most urgent first by
-    /// `attentionRank` and in sidebar order within one status, so the first decides a folded parent's marker.
+    /// `attentionRank` and in sidebar order within one status, so the first decides a folded parent's marker. A companion
+    /// a snooze holds is left out.
     public func companionsByStatus(of parentID: UUID) -> [Session] {
-        companions(of: parentID).filter { $0.agentIndicator.status != .idle }
+        companions(of: parentID).filter { $0.agentIndicator.status != .idle && !snoozeHoldsDelivery($0) }
             .sorted { $0.agentIndicator.status.attentionRank < $1.agentIndicator.status.attentionRank }
     }
 

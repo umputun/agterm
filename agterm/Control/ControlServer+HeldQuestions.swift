@@ -11,7 +11,12 @@ extension ControlServer {
         store.heldQuestions = heldBook
         store.mayHoldQuestion = { [weak self] session, pane in self?.mayHoldQuestion(session, pane: pane) ?? false }
         store.phonePush = phonePush
+        store.onSnoozeHeld = { NotificationManager.shared.clearDelivered(sessionID: $0) }
         guard heldBook.onChange == nil else { return }
+        heldBook.onReleased = { [weak self] hold in
+            guard let store = self?.library.store(forSession: hold.session), let session = store.session(withID: hold.session) else { return }
+            store.noteSnoozeEpisode(session)
+        }
         heldBook.onChange = { [weak self] in
             guard let self else { return }
             originCatalogs.values.forEach { $0.activityPublisher.markDirty() }

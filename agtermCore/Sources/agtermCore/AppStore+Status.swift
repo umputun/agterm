@@ -115,12 +115,15 @@ extension AppStore {
         // surface down with it), so `!hasSplit` still covers every genuinely splitless session.
         indicator.statusPane = indicator.normalizedPane(hasSplit: session.hasSplit)
         session.agentIndicator = indicator
+        noteSnoozeEpisode(session)
         if indicator.status == .idle { session.paneActivity.removeAll() }
         let now = Date()
         session.statusChangedAt = now
         if previous.status != indicator.status { session.statusSince = now }
         // a re-asserted blocked-over-blocked is not a new episode and stays muted (Session.autoFollowConsumed).
         if !wasBlocked, indicator.status == .blocked { session.autoFollowConsumed = false }
+        // a block arriving while delivery is held was never offered, so its return does not pull the selection to it
+        if indicator.status == .blocked, snoozeHoldsDelivery(session) { session.autoFollowConsumed = true }
         if indicator.status != .blocked { phonePush?.unblocked(id) }
         // ahead of the unchanged guard: a repeated write restamps `statusChangedAt`, which a viewer orders by
         publishStatus(of: session)
@@ -212,16 +215,19 @@ extension AppStore {
     }
 
     /// The window's non-idle sessions across ALL workspaces, ignoring the focus/flagged sidebar filter
-    /// (unlike `navigableSessions`) so they stay visible with the sidebar hidden. Ordered by `attentionPrecedes`.
+    /// (unlike `navigableSessions`) so they stay visible with the sidebar hidden, less those a snooze holds.
+    /// Ordered by `attentionPrecedes`.
     public var attentionSessions: [Session] {
-        workspaces.flatMap(\.sessions)
-            .filter { $0.agentIndicator.status != .idle }
+        let held = snoozeHeldIDs()
+        return workspaces.flatMap(\.sessions)
+            .filter { $0.agentIndicator.status != .idle && !held.contains($0.id) }
             .sorted(by: Self.attentionPrecedes)
     }
 
     /// Whether attention navigation lands on `session`: `needsAttention`, or `active` under
-    /// `attentionIncludesActive`. Shared with `WindowLibrary.attentionStep`.
+    /// `attentionIncludesActive`, unless a snooze holds its delivery. Shared with `WindowLibrary.attentionStep`.
     func stopsAttentionNavigation(_ session: Session) -> Bool {
+        guard !snoozeHoldsDelivery(session) else { return false }
         let status = session.agentIndicator.status
         return status.needsAttention || (attentionIncludesActive && status == .active)
     }

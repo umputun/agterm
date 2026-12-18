@@ -375,20 +375,20 @@ mockup `/tmp/webrev-1eBORm/snooze-mockup.html` (two approved rounds) and the dec
   `agterm/Views/WorkspaceSidebar+FlaggedLayout.swift`, `agterm/Views/WorkspaceSidebar+Companions.swift`
 - Modify: `agtermCore/Tests/agtermCoreTests/AppStoreSnoozeTests.swift`, `PhonePushTests.swift`
 
-- [ ] episode tracking on the resulting session status plus held questions, armed on the next episode;
+- [x] episode tracking on the resulting session status plus held questions, armed on the next episode;
       `showing` set and cleared at the origin per the case table
-- [ ] Show While Blocked re-hides after the episode once the user has left the session, with a context parent
+- [x] Show While Blocked re-hides after the episode once the user has left the session, with a context parent
       kept through its companion's hold; Wake When Blocked ends the snooze, waking the parent per the table
-- [ ] `snoozeHoldsDelivery` asked at every delivery point in Context, each hold logged at `.notice`, `notify`
+- [x] `snoozeHoldsDelivery` asked at every delivery point in Context, each hold logged at `.notice`, `notify`
       returning a note; badge sums, the Dock total and folded marks filter per session before summing;
       delivered banners cleared on snooze; PhonePush drops a pending deferred send on snooze, queues no held
       episode, and keeps its existing hold-ended hook
-- [ ] tests: a block deferred while the Mac is active, then a quiet snooze, then an unsnooze, then the Mac
+- [x] tests: a block deferred while the Mac is active, then a quiet snooze, then an unsnooze, then the Mac
       going away with the same block still live, sends no push on the deferred tick, in `PhonePushTests`
       (a late alert for a parked session); a session already blocked at snooze time stays hidden until its
       next episode, and a Quiet parent shown as context for a showing companion still holds its own delivery,
       in `AppStoreSnoozeTests`
-- [ ] `swift test` and `make test-app` pass
+- [x] `swift test` and `make test-app` pass
 
 ### Task 4: Control API, CLI and remote routing
 

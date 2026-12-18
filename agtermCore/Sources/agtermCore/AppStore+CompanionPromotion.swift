@@ -42,8 +42,10 @@ extension AppStore {
             return .failure(refusal)
         case .success(let target):
             guard let row = session(withID: id) else { return .failure(.noSuchSession) }
+            let held = snoozeHeldIDs()
             row.parentID = nil
             relocate([id], toWorkspace: target.workspace, before: target.anchor, parentChanged: true)
+            settleSnoozeShowing(since: held)
             if row.remoteHost != nil { onRemoteRowPromoted?(row) }
             return .success(())
         }

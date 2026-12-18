@@ -13,6 +13,10 @@ extension ServerActions {
         let book = HeldQuestions()
         store.heldQuestions = book
         store.mayHoldQuestion = { [weak self] _, pane in self?.mayHoldQuestion(pane: pane) ?? false }
+        book.onReleased = { [weak self] hold in
+            guard let self, let session = store.session(withID: hold.session) else { return }
+            store.noteSnoozeEpisode(session)
+        }
         book.onChange = { [weak self, weak book] in
             guard let self, let book else { return }
             streams.activityPublisher.markDirty()

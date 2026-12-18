@@ -1,5 +1,7 @@
 import Foundation
 
+private let snoozeLog = CoreLog(category: "Snooze")
+
 // MARK: - Control events
 
 extension AppStore {
@@ -54,6 +56,7 @@ extension AppStore {
     /// `session.selected` fires on every change of this window's selection, whoever made it, a close
     /// reselecting included. A cleared selection carries no session; window focus is not a selection.
     func emitSessionSelected(previous: UUID?) {
+        releaseSnoozeHold()
         guard !restoringSelection else { return }
         let selected = activeSession
         emitControlEvent(.sessionSelected, workspace: selected.flatMap { workspace(forSession: $0.id)?.id },
@@ -76,7 +79,9 @@ extension AppStore {
                                         origin: NotificationOrigin = .terminal) -> String? {
         guard let session = session(withID: id), let workspace = workspace(forSession: id) else { return nil }
         let effectiveTitle = title.isEmpty ? session.displayName : title
-        if origin == .control {
+        if snoozeHoldsDelivery(session) {
+            snoozeLog.notice("notify: session \(id) is snoozed; not sent to its viewers")
+        } else if origin == .control {
             presentationHub?.publish(.notify(PresentationNotify(title: effectiveTitle, body: body, pane: nil,
                                                                 source: origin.rawValue)), session: id)
         }

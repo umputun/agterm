@@ -1,5 +1,8 @@
 import Foundation
 import agtermCore
+import os
+
+private let snoozeLogger = Logger(subsystem: "com.umputun.agterm", category: "ControlServer")
 
 /// `ControlServer`'s target-bearing action arms; the app-global ones (tree, sidebar, keymap/config reload,
 /// theme, quick terminal) are in `ControlServer+AppCommands.swift`, split for the swiftlint size limit.
@@ -543,6 +546,10 @@ extension ControlServer: ControlActions {
         if store.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) == .skipped {
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
+        if store.snoozeHoldsDelivery(session) {
+            snoozeLogger.notice("status: session \(id, privacy: .public) is snoozed; no sound")
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
         // the blocked marker goes even when this Mac has no blocked sound: the presenter plays its own setting
         let explicit = prepared == nil ? nil : update.sound
         if explicit != nil || (update.status == .blocked && !wasBlocked),
@@ -816,7 +823,9 @@ extension ControlServer: ControlActions {
                 return ControlResponse(ok: false, error: "session's window is not open")
             }
             var result = ControlResult(id: id.uuidString)
-            if !NotificationManager.shared.bannersEnabled {
+            if store.snoozeHoldsDelivery(session) {
+                result.text = ControlNotify.snoozedNote
+            } else if !NotificationManager.shared.bannersEnabled {
                 result.text = ControlNotify.bannersOffNote
             }
             return ControlResponse(ok: true, result: result)

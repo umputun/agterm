@@ -67,4 +67,64 @@ struct AppStoreSnoozeTests {
 
         #expect(store.selectedSessionID == current.id)
     }
+
+    @Test func aSessionAlreadyBlockedAtSnoozeTimeStaysHiddenUntilItsNextEpisode() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let waiting = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        let blocked = AgentIndicator(status: .blocked)
+        store.applyControlStatus(blocked, forSession: waiting.id)
+        #expect(store.snooze([waiting.id], until: Date().addingTimeInterval(3600), mode: .whileBlocked))
+
+        store.applyControlStatus(blocked, forSession: waiting.id)
+        #expect(store.isSnoozeHidden(waiting))
+
+        store.applyControlStatus(AgentIndicator(status: .idle), forSession: waiting.id)
+        store.applyControlStatus(blocked, forSession: waiting.id)
+        #expect(!store.isSnoozeHidden(waiting))
+    }
+
+    @Test func aQuietParentShownAsContextForAShowingCompanionStillHoldsItsOwnDelivery() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        _ = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        let companion = try store.addCompanion(to: parent.id).get()
+        let until = Date().addingTimeInterval(3600)
+        #expect(store.snooze([parent.id], until: until, mode: .quiet))
+        #expect(store.snooze([companion.id], until: until, mode: .whileBlocked))
+        parent.unseenCount = 2
+        companion.unseenCount = 1
+
+        store.applyControlStatus(AgentIndicator(status: .blocked), forSession: parent.id)
+        store.applyControlStatus(AgentIndicator(status: .blocked), forSession: companion.id)
+
+        #expect(!store.isSnoozeHidden(parent))
+        #expect(store.attentionSessions.map(\.id) == [companion.id])
+        #expect(store.countedUnseen([parent, companion]) == 1)
+    }
+
+    @Test func aSelectedCompanionWhoseShowingSnoozeEndsFirstStaysUntilLeftUnderItsQuietParent() throws {
+        let store = makeStore()
+        let start = Date()
+        store.snoozeNow = { start }
+        let ws = store.addWorkspace(name: "work")
+        let other = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        let parent = try #require(store.addSession(toWorkspace: ws.id, cwd: "/b"))
+        let companion = try store.addCompanion(to: parent.id).get()
+        #expect(store.snooze([parent.id], until: start.addingTimeInterval(4 * 3600), mode: .quiet))
+        #expect(store.snooze([companion.id], until: start.addingTimeInterval(3600), mode: .whileBlocked))
+        store.applyControlStatus(AgentIndicator(status: .blocked), forSession: companion.id)
+        store.selectSession(companion.id)
+
+        store.snoozeNow = { start.addingTimeInterval(5400) }
+        store.sweepSnoozes()
+
+        #expect(store.selectedSessionID == companion.id)
+        #expect(!store.isSnoozeHidden(companion))
+        #expect(store.snoozeHoldsDelivery(companion))
+        store.selectSession(other.id)
+        #expect(store.isSnoozeHidden(companion))
+    }
 }

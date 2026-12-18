@@ -16,7 +16,7 @@ extension ServerActions {
                 return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
             }
             let explicit = update.sound.flatMap { $0.isEmpty ? nil : $0 }
-            if explicit != nil || (update.status == .blocked && !wasBlocked) {
+            if !store.snoozeHoldsDelivery(session), explicit != nil || (update.status == .blocked && !wasBlocked) {
                 _ = store.presentStatusSoundRemotely(PresentationSound(name: explicit), in: session, pane: pane)
             }
             return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
@@ -43,7 +43,9 @@ extension ServerActions {
         withSession(target, window: window) { session in
             session.unseenCount += 1
             store.recordNotificationEvent(forSession: session.id, title: title ?? "", body: body, origin: .control)
-            return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
+            var result = ControlResult(id: session.id.uuidString)
+            if store.snoozeHoldsDelivery(session) { result.text = ControlNotify.snoozedNote }
+            return ControlResponse(ok: true, result: result)
         }
     }
 }

@@ -74,6 +74,7 @@ final class NotificationManager: NSObject, @preconcurrency UNUserNotificationCen
 
         // the badge always tracks the unseen notification; the macOS banner is gated by the toggle.
         session.unseenCount += 1
+        guard !snoozeHolds(session, from: "notify") else { return }
         bounceDock()
         guard bannersEnabled else {
             logger.notice("""
@@ -108,6 +109,7 @@ final class NotificationManager: NSObject, @preconcurrency UNUserNotificationCen
             forSession: session.id, title: title, body: body, origin: origin
         ) else { return false }
         session.unseenCount += 1
+        guard !snoozeHolds(session, from: "send") else { return true }
         bounceDock()
         guard bannersEnabled else {
             logger.notice("""
@@ -125,6 +127,13 @@ final class NotificationManager: NSObject, @preconcurrency UNUserNotificationCen
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identity, content: content, trigger: nil)) { error in
             if let error { logger.error("send failed: \(error.localizedDescription, privacy: .public)") }
         }
+        return true
+    }
+
+    /// snoozeHolds says a snooze holds `session`'s delivery, so its notification only counts: no bounce, no banner.
+    func snoozeHolds(_ session: Session, from caller: String) -> Bool {
+        guard library?.store(forSession: session.id)?.snoozeHoldsDelivery(session) == true else { return false }
+        logger.notice("\(caller, privacy: .public): session \(session.id, privacy: .public) is snoozed; counted, not delivered")
         return true
     }
 

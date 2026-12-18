@@ -44,7 +44,7 @@ extension AppStore {
             let parent = session.parentID.flatMap { byID[$0] }
             let inherited = parent.flatMap(activeSnooze)
             guard own != nil || inherited != nil else { continue }
-            if session.snoozeShowing || session.id == snoozeHeldSessionID {
+            if session.snoozeShowing || (session.id == snoozeHeldSessionID && session.id == selectedSessionID) {
                 if let parent, inherited != nil { context.insert(parent.id) }
                 continue
             }
@@ -66,7 +66,7 @@ extension AppStore {
             .sorted { $0.1 < $1.1 }.map(\.0)
     }
 
-    private func activeSnooze(_ session: Session) -> SessionSnooze? {
+    func activeSnooze(_ session: Session) -> SessionSnooze? {
         guard let snooze = session.snooze, snooze.until > snoozeClock else { return nil }
         return snooze
     }
@@ -85,12 +85,17 @@ extension AppStore {
         guard until.timeIntervalSince1970.isFinite, until > now else { return false }
         let targets = ids.compactMap { session(withID: $0) }.filter { $0.remoteHost == nil }
         guard !targets.isEmpty else { return false }
+        let held = snoozeHeldIDs()
         snoozeClock = now
         for session in targets {
             session.snooze = SessionSnooze(until: until, mode: mode ?? activeSnooze(session)?.mode ?? snoozeWakeDefault)
-            session.snoozeShowing = false
+            // a fresh snooze starts quiet for the sessions it governs, whatever episode they are in
+            for governed in [session] + companions(of: session.id).filter({ activeSnooze($0) == nil }) {
+                governed.snoozeShowing = false
+                if snoozeHeldSessionID == governed.id { snoozeHeldSessionID = nil }
+            }
         }
-        snoozeChanged()
+        snoozeChanged(since: held)
         repairSnoozeHiddenSelection()
         return true
     }
@@ -101,14 +106,16 @@ extension AppStore {
     public func setSnoozeMode(_ id: UUID, mode: SnoozeWakeMode) -> Bool {
         guard let session = session(withID: id), session.remoteHost == nil, let snooze = activeSnooze(session) else { return false }
         guard snooze.mode != mode else { return true }
+        let held = snoozeHeldIDs()
         session.snooze?.mode = mode
-        snoozeChanged()
+        snoozeChanged(since: held)
         return true
     }
 
     /// unsnooze clears the local sessions `ids`, and the parent of any of them that it still hides.
     @discardableResult
     public func unsnooze(_ ids: [UUID]) -> Bool {
+        let held = snoozeHeldIDs()
         var cleared = false
         for session in ids.compactMap({ session(withID: $0) }) where session.remoteHost == nil {
             for target in [session, session.parentID.flatMap { self.session(withID: $0) }].compactMap(\.self)
@@ -118,7 +125,7 @@ extension AppStore {
                 cleared = true
             }
         }
-        if cleared { snoozeChanged() }
+        if cleared { snoozeChanged(since: held) }
         return cleared
     }
 
@@ -164,6 +171,88 @@ extension AppStore {
         reselectIfSelectionHidden()
     }
 
+    // MARK: - Episodes and delivery
+
+    /// snoozeHeldIDs is every session `snoozeHoldsDelivery` holds, computed once for a counting pass.
+    public func snoozeHeldIDs() -> Set<UUID> {
+        let all = workspaces.flatMap(\.sessions)
+        guard all.contains(where: { $0.snooze != nil }) else { return [] }
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Set(all.filter { session in
+            !session.snoozeShowing && (activeSnooze(session) ?? session.parentID.flatMap { byID[$0] }.flatMap(activeSnooze)) != nil
+        }.map(\.id))
+    }
+
+    /// countedUnseen sums the unseen notifications of `sessions` a snooze does not hold, the badge a workspace row and
+    /// the Dock show.
+    public func countedUnseen(_ sessions: [Session]) -> Int {
+        let held = snoozeHeldIDs()
+        return sessions.reduce(0) { held.contains($1.id) ? $0 : $0 + $1.unseenCount }
+    }
+
+    /// countedUnseen is `session`'s unseen badge, zero while a snooze holds its delivery.
+    public func countedUnseen(of session: Session) -> Int {
+        snoozeHoldsDelivery(session) ? 0 : session.unseenCount
+    }
+
+    /// noteSnoozeEpisode follows whether `session` waits on the user, blocked or holding a question, and acts on a
+    /// change only, before that change is delivered. A waking mode acts at an episode's start: Show While Blocked shows
+    /// the session, Wake When Blocked ends the snooze. The origin alone decides; a mirrored row reads `snoozeShowing`.
+    public func noteSnoozeEpisode(_ session: Session) {
+        guard session.remoteHost == nil else { return }
+        let waiting = session.agentIndicator.status == .blocked || heldQuestions?.held.contains { $0.session == session.id } == true
+        guard waiting != session.snoozeEpisode else { return }
+        session.snoozeEpisode = waiting
+        guard waiting else { return endSnoozeEpisode(session) }
+        guard let mode = snoozeMode(of: session) else { return }
+        switch mode {
+        case .quiet: return
+        case .whileBlocked:
+            session.snoozeShowing = true
+            scheduleTreeChanged()
+        case .onBlocked:
+            unsnooze([session.id])
+        }
+    }
+
+    private func endSnoozeEpisode(_ session: Session) {
+        guard session.snoozeShowing else { return }
+        let held = snoozeHeldIDs()
+        endSnoozeShowing([session], since: held)
+        scheduleTreeChanged()
+    }
+
+    /// settleSnoozeShowing ends every `snoozeShowing` its governing mode no longer grants: after a return, an unsnooze, a
+    /// mode change, a shorter own snooze falling back to its parent's, or a promotion.
+    func settleSnoozeShowing(since held: Set<UUID>) {
+        endSnoozeShowing(workspaces.flatMap(\.sessions).filter { $0.snoozeShowing && snoozeMode(of: $0) != .whileBlocked },
+                         since: held)
+    }
+
+    // a session hidden again stays where it is selected until the user leaves it
+    private func endSnoozeShowing(_ sessions: [Session], since held: Set<UUID>) {
+        sessions.forEach { $0.snoozeShowing = false }
+        if !sessions.isEmpty, let selected = selectedSessionID, snoozeHiddenIDs().contains(selected) { snoozeHeldSessionID = selected }
+        applyNewSnoozeHolds(since: held)
+    }
+
+    /// releaseSnoozeHold ends the selected-until-left hold once the selection has left it.
+    func releaseSnoozeHold() {
+        guard let held = snoozeHeldSessionID, held != selectedSessionID else { return }
+        snoozeHeldSessionID = nil
+        scheduleTreeChanged()
+    }
+
+    /// applyNewSnoozeHolds quiets every session held now and not in `before`, inherited ones included: a deferred phone
+    /// alert is dropped, delivered banners are cleared and a live block counts as already followed.
+    func applyNewSnoozeHolds(since before: Set<UUID>) {
+        for id in snoozeHeldIDs().subtracting(before) {
+            phonePush?.suppress(id)
+            onSnoozeHeld?(id)
+            if let session = session(withID: id), session.agentIndicator.status == .blocked { session.autoFollowConsumed = true }
+        }
+    }
+
     // MARK: - Time
 
     /// sweepSnoozes advances the snooze clock to now, clears every local snooze whose time passed, and re-arms the
@@ -176,6 +265,7 @@ extension AppStore {
             return
         }
         let previous = snoozeClock
+        let held = snoozeHeldIDs()
         let now = snoozeNow()
         snoozeClock = now
         // a mirrored row returns without a local write, possibly for as long as its origin stays offline, so its
@@ -184,15 +274,16 @@ extension AppStore {
         var cleared = false
         for session in snoozed where session.remoteHost == nil && (session.snooze?.until ?? now) <= now {
             session.snooze = nil
-            session.snoozeShowing = false
             cleared = true
         }
+        if cleared { settleSnoozeShowing(since: held) }
         if cleared || crossed { scheduleTreeChanged() }
         if cleared { save() }
         armSnoozeTick()
     }
 
-    func snoozeChanged() {
+    func snoozeChanged(since held: Set<UUID>) {
+        settleSnoozeShowing(since: held)
         scheduleTreeChanged()
         save()
         armSnoozeTick()

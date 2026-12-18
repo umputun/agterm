@@ -285,6 +285,28 @@ struct PhonePushTests {
         #expect(await relay.alerts.map(\.sessionName) == [first.displayName, second.displayName])
     }
 
+    @Test(arguments: [false, true])
+    func aLiveBlockAQuietSnoozeParkedSendsNoPushAfterItsUnsnooze(snoozedFirst: Bool) async throws {
+        try enroll()
+        let ticks = Ticks()
+        var inUse = true
+        push.away = { !inUse }
+        push.pause = { _ in await ticks.wait() }
+        let (parked, sentinel) = (try session("parked"), try session("sentinel"))
+        let until = clock.now.addingTimeInterval(3600)
+        if snoozedFirst { #expect(host.snooze([parked.id], until: until, mode: .quiet)) }
+        block(parked)
+        if !snoozedFirst { #expect(host.snooze([parked.id], until: until, mode: .quiet)) }
+        #expect(host.unsnooze([parked.id]))
+        block(sentinel)
+        #expect(await ticks.pass())
+        inUse = false
+        #expect(await ticks.pass())
+        #expect(await settled.next())
+        #expect(await ticks.drain())
+        #expect(await relay.alerts.map(\.sessionName) == [sentinel.displayName])
+    }
+
     @Test func aLateUnregisteredAnswerKeepsANewerRegistration() throws {
         try enroll(registration: "reg_old")
         let phoneKey = try PhoneKey.parse(Self.key)

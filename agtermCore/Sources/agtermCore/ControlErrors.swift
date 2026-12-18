@@ -175,6 +175,7 @@ public enum OverlayPointError {
 /// broken notification path (issue #286). Shared so wording and matchers cannot drift.
 public enum ControlNotify {
     public static let bannersOffNote = "badge updated, but \"Show notification banners\" is off, so no banner was posted"
+    public static let snoozedNote = "badge updated, but the session is snoozed, so nothing was delivered"
 }
 
 /// RenameError is why a rename of an attached session was refused, by the viewer or by its origin.

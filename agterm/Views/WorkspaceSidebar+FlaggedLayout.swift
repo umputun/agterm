@@ -32,10 +32,10 @@ extension WorkspaceSidebar.Coordinator {
         return store.orderedFlaggedSessions.filter { !hidden.contains($0.id) }
     }
 
-    /// The unseen count a workspace row shows: its RENDERED children's. `Workspace.unseenCount` sums every
-    /// session, so a flagged-tree header would otherwise report notifications from rows the view leaves out.
+    /// displayedUnseen is the unseen count a workspace row shows: its RENDERED children's, less those a snooze holds. A flagged-tree
+    /// header would otherwise report notifications from rows the view leaves out.
     func displayedUnseen(for workspace: Workspace) -> Int {
-        guard flaggedLayout == .tree else { return workspace.unseenCount }
-        return workspace.sessions.reduce(0) { $1.flagged ? $0 + $1.unseenCount : $0 }
+        guard flaggedLayout == .tree else { return store.countedUnseen(workspace.sessions) }
+        return store.countedUnseen(workspace.sessions.filter(\.flagged))
     }
 }

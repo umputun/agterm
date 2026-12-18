@@ -556,7 +556,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         private func rowContent(forSession session: Session, workspaceName: String) -> RowContent {
             RowContent(label: rowLabel(for: session, workspaceName: workspaceName), hasSplit: session.hasSplit,
                        splitAxis: session.splitAxis,
-                       unseen: effectiveUnseen(session.unseenCount),
+                       unseen: effectiveUnseen(store.countedUnseen(of: session)),
                        indicator: session.agentIndicator, flagged: session.flagged,
                        focusMember: false, presentationNotice: presentationNotice(for: session), tint: session.tint,
                        foldedAttention: foldedAttention(forSession: session.id), companion: session.parentID != nil,
