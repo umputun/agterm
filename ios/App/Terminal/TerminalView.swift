@@ -39,6 +39,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.grid = grid
         host.tapped = showKeyboard
         host.zoomable = zoomable
+        if host.canvas.terminal !== screen.terminal { host.stopGlide() }
         host.canvas.terminal = screen.terminal
         host.inputOpen = open
         host.covered = covered
@@ -56,6 +57,9 @@ private struct TerminalHostView: UIViewRepresentable {
 final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate {
     let canvas: TerminalCanvas
     let keys = KeyInputView()
+    // clips the moving drawing at the last row, so the slack the grid leaves below it never shows a row it cannot select
+    private let viewport = UIView()
+    private var bottom = CGFloat.infinity
     var grid: (Int, Int) -> Void = { _, _ in }
     /// tapped runs on a tap that has no selection to clear.
     var tapped: () -> Void = {}
@@ -73,9 +77,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         }
     }
     var covered = false {
-        didSet { if covered { stopGlide() } }
+        didSet { if covered, !oldValue { stopGlide() } }
     }
     private var dragged: CGFloat = 0
+    private var dragRoute: ScrollRoute?
     // a touch that stopped a glide does not also count as a tap, as in a scroll view
     private var braked = false
     private var glide: ScrollMomentum?
@@ -85,6 +90,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     // taken as the menu opens: output arriving while it is up can scroll the selected rows away
     private var copied: String?
     private lazy var menu = UIEditMenuInteraction(delegate: self)
+    private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
 
     init(defaults: UserDefaults = .standard, pasteboard: UIPasteboard = .general) {
         self.defaults = defaults
@@ -92,11 +98,18 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         canvas = TerminalCanvas(size: TerminalFontSize.stored(in: defaults))
         super.init(frame: .zero)
         backgroundColor = .clear
-        addSubview(canvas)
+        viewport.clipsToBounds = true
+        viewport.addSubview(canvas)
+        addSubview(viewport)
         addSubview(keys)
+        canvas.framed = { [weak self] background, bottom in
+            self?.layer.backgroundColor = background
+            self?.bottom = bottom
+            self?.clip()
+            if self?.slides == false { self?.show(0) }
+        }
         keys.latchChanged = { [weak self] in self?.stopGlide() }
         addInteraction(menu)
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
         addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:))))
@@ -127,17 +140,25 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         braked = glide != nil
+        let shown = canvas.transform.ty
         stopGlide()
+        if braked, slides { settle(shown) }
         super.touchesBegan(touches, with: event)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        canvas.frame = bounds
+        canvas.place(in: bounds.size)
+        clip()
         let fit = TerminalGrid.fit(bounds.size, cell: canvas.cell)
         guard bounds.width > 0, bounds.height > 0, fitted.map({ $0 != fit }) ?? true else { return }
         fitted = fit
         grid(fit.cols, fit.rows)
+    }
+
+    private func clip() {
+        let frame = CGRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, bottom))
+        if viewport.frame != frame { viewport.frame = frame }
     }
 
     @objc private func keyboardMoved(_ note: Notification) {
@@ -147,14 +168,66 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
         canvas.visibleHeight = overlap > 0 ? bounds.height - overlap : nil
     }
 
-    @objc private func scrolled(_ pan: UIPanGestureRecognizer) {
+    @objc func scrolled(_ pan: UIPanGestureRecognizer) {
         guard canvas.selection == nil, canvas.terminal != nil else { return }
-        if pan.state == .began { dragged = 0 }
+        let dropped = pan.state == .cancelled || pan.state == .failed
+        if dropped || !slides { show(0) }
+        if dropped { return }
+        let route = screen?.input.scrollRoute
+        if pan.state == .began {
+            dragged = 0
+            dragRoute = route
+        }
+        // distance and speed gathered on one route would reach another: a slice as a whole row, a flick as arrow keys
+        if route != dragRoute {
+            dragRoute = route
+            pan.setTranslation(.zero, in: self)
+            dragged = 0
+            if pan.state == .ended { return show(0) }
+        }
         let cell = canvas.point(at: pan.location(in: canvas))
         let rows = Int((pan.translation(in: self).y - dragged) / canvas.cell.height)
         dragged += CGFloat(rows) * canvas.cell.height
         if rows != 0 { scroll(rows, at: cell) }
-        if pan.state == .ended { glide(velocity: pan.velocity(in: self).y, at: cell) }
+        let rest = pan.translation(in: self).y - dragged
+        let shown = slide(rest)
+        dragged += rest - (shown ?? rest)
+        guard pan.state == .ended else { return }
+        glide(velocity: pan.velocity(in: self).y, at: cell, carry: shown ?? 0)
+        if glide == nil { settle(shown ?? 0) }
+    }
+
+    /// slide moves the drawing by `rest`, the part of a row a local drag has not scrolled yet, and answers how much of it
+    /// shows: 0 toward an edge with no row beyond it, nil when the drag scrolls whole rows only.
+    private func slide(_ rest: CGFloat) -> CGFloat? {
+        guard slides, let terminal = canvas.terminal else {
+            show(0)
+            return nil
+        }
+        let history = terminal.history
+        let shown = rest > 0 && history.above || rest < 0 && history.below ? rest : 0
+        show(shown)
+        return shown
+    }
+
+    // a program's route takes whole rows, and so does the shift that keeps the cursor above the keyboard
+    private var slides: Bool { !covered && canvas.shift == 0 && screen?.input.scrollRoute == .local }
+
+    private func show(_ offset: CGFloat) {
+        canvas.layer.removeAllAnimations()
+        canvas.transform = CGAffineTransform(translationX: 0, y: offset)
+    }
+
+    /// settle ends a slide on the nearest whole row: the row is scrolled at once and only the drawing eases into place.
+    private func settle(_ offset: CGFloat) {
+        guard offset != 0 else { return }
+        let row: CGFloat = abs(offset) * 2 >= canvas.cell.height ? (offset > 0 ? 1 : -1) : 0
+        if row != 0 {
+            canvas.terminal?.scroll(-Int(row))
+            canvas.setNeedsDisplay()
+        }
+        show(offset - row * canvas.cell.height)
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.canvas.transform = .identity }
     }
 
     private func scroll(_ rows: Int, at cell: TerminalSelection.Point) {
@@ -164,11 +237,12 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     }
 
     /// glide keeps a released drag moving at `velocity` points per second, slowing as a scroll view does.
-    func glide(velocity: CGFloat, at cell: TerminalSelection.Point) {
+    func glide(velocity: CGFloat, at cell: TerminalSelection.Point, carry: CGFloat = 0) {
         stopGlide()
         guard !covered, let screen, let momentum = ScrollMomentum(velocity: velocity, rowHeight: canvas.cell.height, route: screen.input.scrollRoute,
-                                                        cell: cell) else { return }
+                                                        cell: cell, carry: carry) else { return }
         glide = momentum
+        show(carry)
         glideTerminal = canvas.terminal
         guard window != nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(ticked(_:)))
@@ -186,14 +260,23 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
     /// step shell history.
     func tick(_ seconds: TimeInterval) {
         guard var momentum = glide, let screen, canvas.selection == nil, canvas.terminal === glideTerminal,
-              screen.input.scrollRoute == momentum.route, let rows = momentum.advance(seconds, rowHeight: canvas.cell.height) else {
+              screen.input.scrollRoute == momentum.route else {
             return stopGlide()
         }
-        glide = momentum
+        guard let rows = momentum.advance(seconds, rowHeight: canvas.cell.height) else {
+            let shown = canvas.transform.ty
+            stopGlide()
+            return settle(shown)
+        }
         if rows != 0 { scroll(rows, at: momentum.cell) }
+        if let shown = slide(momentum.carry) { momentum.carry = shown }
+        glide = momentum
     }
 
     @objc func stopGlide() {
+        // a drag still under the finger goes on from here, so the slice it moved is not scrolled again on its next move
+        dragged = pan.translation(in: self).y
+        show(0)
         glide = nil
         glideLink?.invalidate()
         glideLink = nil
@@ -267,19 +350,20 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate 
 }
 
 /// ScrollMomentum is the glide after a drag: the release velocity decaying at a scroll view's normal rate, handed out as
-/// whole rows.
+/// whole rows. carry is the distance moved but not yet handed out.
 struct ScrollMomentum {
     let route: ScrollRoute
     let cell: TerminalSelection.Point
+    var carry: CGFloat
     private var velocity: CGFloat
-    private var carry: CGFloat = 0
     private static let rate = UIScrollView.DecelerationRate.normal.rawValue
     // rows per second below which the glide ends rather than crawl a row at a time
     private static let stopSpeed: CGFloat = 3
 
-    init?(velocity: CGFloat, rowHeight: CGFloat, route: ScrollRoute, cell: TerminalSelection.Point) {
+    init?(velocity: CGFloat, rowHeight: CGFloat, route: ScrollRoute, cell: TerminalSelection.Point, carry: CGFloat = 0) {
         guard abs(velocity) >= Self.stopSpeed * rowHeight else { return nil }
         self.velocity = velocity
+        self.carry = carry
         self.route = route
         self.cell = cell
     }

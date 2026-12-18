@@ -1,14 +1,14 @@
 import CoreText
 import UIKit
 
-/// TerminalCanvas draws a terminal's viewport with CoreText. Each row's drawing is kept until that row's cells change,
-/// so a stream of output that moves only the last rows rebuilds only those.
+/// TerminalCanvas draws a terminal's viewport with CoreText, with a margin one row tall at either edge for the rows
+/// beyond it. Each row's drawing is kept while the row it was drawn for, found by id, still has the same cells.
 @MainActor
 final class TerminalCanvas: UIView {
     var terminal: VTerminal? {
         didSet {
             guard terminal !== oldValue else { return }
-            rows = []
+            drawn = [:]
             selection = nil
             setNeedsDisplay()
         }
@@ -21,12 +21,14 @@ final class TerminalCanvas: UIView {
         didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
     }
     private(set) var shift: CGFloat = 0
+    /// framed is told the terminal's background and where its last row ends in the host after every draw.
+    var framed: (_ background: CGColor, _ bottom: CGFloat) -> Void = { _, _ in }
     /// size is the font's point size; a change rebuilds the fonts, the cell and every cached row.
     var size: CGFloat {
         didSet {
             guard size != oldValue else { return }
             face = Face(size: size)
-            rows = []
+            drawn = [:]
             setNeedsDisplay()
         }
     }
@@ -35,7 +37,8 @@ final class TerminalCanvas: UIView {
     var blinks = false {
         didSet { if blinks != oldValue { syncBlink() } }
     }
-    private var rows: [Row] = []
+    private var drawn: [VTRowID: (cells: [VTCell], row: Row)] = [:]
+    private var drawnColors: Colors?
     private var face: Face
     // the cursor has a layer of its own so a blink toggles it without redrawing the rows
     private let cursorLayer = CAShapeLayer()
@@ -57,8 +60,6 @@ final class TerminalCanvas: UIView {
 
     /// Row is one row's drawing: merged backgrounds, text runs and box-drawing cells.
     private struct Row {
-        let cells: [VTCell]
-        let colors: Colors
         var backgrounds: [(from: Int, to: Int, color: CGColor)] = []
         var runs: [Run] = []
         var boxes: [(x: Int, arms: BoxDrawing.Arms, color: CGColor)] = []
@@ -97,20 +98,26 @@ final class TerminalCanvas: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
+    /// place lays the canvas over a host of `size`, its margins outside it, and keeps any transform the host set.
+    func place(in size: CGSize) {
+        bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height + 2 * cell.height)
+        center = CGPoint(x: size.width / 2, y: size.height / 2)
+    }
+
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext(), let terminal else { return }
         let frame = terminal.frame()
         context.setFillColor(Self.color(frame.background))
         context.fill(bounds)
-        shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visibleHeight ?? bounds.height)
-        context.translateBy(x: 0, y: -shift)
+        shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visibleHeight ?? bounds.height - 2 * cell.height)
+        context.translateBy(x: 0, y: cell.height - shift)
         context.textMatrix = .identity
-        prepare(frame)
-        for (y, row) in rows.enumerated() {
+        for (y, row) in prepare(frame) {
             draw(row, at: CGFloat(y) * cell.height, in: context)
         }
         drawSelection(frame, in: context)
         drawCursor(frame)
+        framed(Self.color(frame.background), CGFloat(frame.cells.count) * cell.height - shift)
     }
 
     private func drawCursor(_ frame: VTFrame) {
@@ -124,7 +131,7 @@ final class TerminalCanvas: UIView {
             return
         }
         let color = Self.color(cursor.color ?? frame.foreground)
-        let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y) * cell.height - shift, width: cell.width, height: cell.height)
+        let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y + 1) * cell.height - shift, width: cell.width, height: cell.height)
         let line = max(1, (cell.height / 10).rounded())
         cursorLayer.lineWidth = 1
         switch cursor.shape {
@@ -168,19 +175,26 @@ final class TerminalCanvas: UIView {
         CATransaction.commit()
     }
 
-    /// prepare brings the row cache up to `frame`, rebuilding only rows whose cells or default colors changed.
-    func prepare(_ frame: VTFrame) {
-        if rows.count > frame.cells.count { rows.removeLast(rows.count - frame.cells.count) }
-        for (y, cells) in frame.cells.enumerated() {
-            let colors = Colors(fg: frame.foreground, bg: frame.background, readable: frame.readable)
-            if y < rows.count, rows[y].cells == cells, rows[y].colors == colors { continue }
-            let row = build(cells, colors: colors)
-            if y < rows.count { rows[y] = row } else { rows.append(row) }
+    private func prepare(_ frame: VTFrame) -> [(y: Int, row: Row)] {
+        let colors = Colors(fg: frame.foreground, bg: frame.background, readable: frame.readable)
+        if colors != drawnColors { drawn = [:] }
+        drawnColors = colors
+        var lines = Array(frame.cells.enumerated()).map { (y: $0.offset, cells: $0.element) }
+        if let above = frame.above { lines.insert((-1, above), at: 0) }
+        if let below = frame.below { lines.append((frame.cells.count, below)) }
+        var next: [VTRowID: (cells: [VTCell], row: Row)] = [:]
+        // every scroll marks every row dirty, so a row's id only finds the drawing its cells are checked against
+        let placed = zip(lines, frame.ids).map { line, id in
+            let row = drawn[id].flatMap { $0.cells == line.cells ? $0.row : nil } ?? build(line.cells, colors: colors)
+            next[id] = (line.cells, row)
+            return (y: line.y, row: row)
         }
+        drawn = next
+        return placed
     }
 
     private func build(_ cells: [VTCell], colors: Colors) -> Row {
-        var row = Row(cells: cells, colors: colors)
+        var row = Row()
         for (x, cell) in cells.enumerated() {
             guard let bg = cell.inverse ? (cell.fg ?? colors.fg) : cell.bg else { continue }
             let color = Self.color(bg)
@@ -274,7 +288,7 @@ final class TerminalCanvas: UIView {
         let cols = terminal?.cols ?? 1
         let rows = terminal?.rows ?? 1
         return TerminalSelection.Point(x: min(cols - 1, max(0, Int(location.x / cell.width))),
-                                       y: min(rows - 1, max(0, Int((location.y + shift) / cell.height))))
+                                       y: min(rows - 1, max(0, Int((location.y - cell.height + shift) / cell.height))))
     }
 
     /// ink is the color a cell's text is drawn in. Faint is blended before the raise, since it is the blend that has to read.

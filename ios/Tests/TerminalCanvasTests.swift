@@ -12,7 +12,7 @@ struct TerminalCanvasTests {
         canvas.terminal = terminal
         canvas.selection = TerminalSelection(anchor: .init(x: 1, y: 18), end: .init(x: 5, y: 19))
         terminal.resize(cols: 10, rows: 4)
-        canvas.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+        canvas.place(in: CGSize(width: 100, height: 60))
 
         _ = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
 
@@ -46,7 +46,7 @@ struct TerminalCanvasTests {
     private func brightest(_ screen: TerminalScreen) throws -> UInt8 {
         let canvas = TerminalCanvas()
         canvas.terminal = screen.terminal
-        canvas.frame = CGRect(x: 0, y: 0, width: canvas.cell.width * 4, height: canvas.cell.height)
+        canvas.place(in: CGSize(width: canvas.cell.width * 4, height: canvas.cell.height))
         let (width, height) = (Int(canvas.bounds.width), Int(canvas.bounds.height))
         let image = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
         var pixels = [UInt8](repeating: 0, count: width * height)
