@@ -4,23 +4,31 @@ import Testing
 struct PaletteSearchKeysTests {
     private struct Row: Equatable {
         let title: String
-        let subtitle: String?
+        var search: String?
     }
 
-    private static let confirmRows = [
-        Row(title: "Confirm", subtitle: "cannot be undone"),
-        Row(title: "Cancel", subtitle: nil)
-    ]
-
-    private static func rank(_ query: String, callerSupplied: Bool) -> [Row] {
-        fuzzyRank(query: query, items: confirmRows) {
-            paletteSearchKeys(title: $0.title, subtitle: $0.subtitle, callerSupplied: callerSupplied)
+    @Test func pickSearchTextMatchesWholeTermsAndRanksBelowTheLabel() {
+        let rows = [
+            Row(title: "notes", search: "a long text with a b c scattered, agm"),
+            Row(title: "agterm", search: "worked on abc parser"),
+            Row(title: "abcde-tool")
+        ]
+        let rank = { (query: String) in
+            pickRank(query: query, items: rows, label: \.title, search: \.search).map(\.title)
         }
+
+        #expect(rank("abc") == ["abcde-tool", "agterm"])
+        #expect(rank("agterm parser") == ["agterm"])
+        #expect(rank("agm") == ["agterm", "notes"])
     }
 
-    // pins the confirm-row trap: "cannot be undone" matched the refusal query "no" and left the destructive
-    // row alone and preselected for Return.
-    @Test func refusalQueryLeavesNoRowInACallerSuppliedConfirm() {
-        #expect(Self.rank("no", callerSupplied: true).isEmpty)
+    @Test func pickSearchMatchesAcrossCaseAndCanonicalSpelling() {
+        let pick = PendingPick(id: "p", items: [
+            ControlPickItem(id: "a", label: "api", search: "Opened CAFE\u{301}-Notes.md"),
+            ControlPickItem(id: "b", label: "docs", search: "cafe notes")
+        ])
+        let found = pickRank(query: "café-notes", items: pick.items, label: \.label, search: \.search)
+
+        #expect(found.map(\.id) == ["a"])
     }
 }

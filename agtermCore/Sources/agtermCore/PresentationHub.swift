@@ -93,7 +93,7 @@ public final class PresentationHub {
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
                                         pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
-                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind]
+                                        jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind]
                                         + pageKinds + pickKinds
     /// nameKind is the capability of taking the session's manual name and of sending `rename`, answered by
     /// `rename.result`.
@@ -124,6 +124,9 @@ public final class PresentationHub {
                                    "page.state"]
     /// pickKinds are the presentation kinds a presenter must speak to be handed a session-bound pick.
     public static let pickKinds = ["pick.request", "pick.resolve", "pick.rejected", "pick.dismiss"]
+    /// pickSearchKind advertises matching pick items' hidden `search` text; an older presenter drops the field and
+    /// would offer a different row for the same query.
+    public static let pickSearchKind = "pick.search"
     /// restartRespawnKind is an origin's capability of publishing a restarted pane's respawn, which carries every viewer's
     /// attach across the restart.
     public static let restartRespawnKind = "restart.respawn"
@@ -535,6 +538,10 @@ public final class PresentationHub {
     /// supports is whether viewer `owner` is connected and listed `kind` in its hello.
     public func supports(_ kind: String, owner: Int) -> Bool {
         subscribers[SubscriberID(generation: owner)]?.kinds.contains(kind) == true
+    }
+
+    func supports(pick: PendingPick, owner: Int) -> Bool {
+        supports("pick.request", owner: owner) && (!pick.usesSearch || supports(Self.pickSearchKind, owner: owner))
     }
 
     /// device is the device viewer `owner` named in its hello, nil for a Mac or a viewer no longer connected.

@@ -640,7 +640,7 @@ struct WindowContentView: View {
                 terminalAreaInset: terminalAreaInset,
                 items: pending.items.enumerated().map { index, item in
                     let indicator = item.indicator
-                    return PaletteItem(id: item.id, title: item.label, subtitle: item.subtitle,
+                    return PaletteItem(id: item.id, title: item.label, subtitle: item.subtitle, search: item.search,
                                        indicator: { indicator },
                                        run: {
                         pick.resolve(ControlPickResult(
@@ -658,7 +658,11 @@ struct WindowContentView: View {
                 onCustom: { query in
                     pick.resolve(ControlPickResult(result: .custom, query: query))
                 },
-                onDismiss: { pick.cancel() }
+                onDismiss: {
+                    // resolving a row can mount a queued pick in the slot before the palette dismisses
+                    guard pick.pending?.id == pending.id else { return }
+                    pick.cancel()
+                }
             )
             .id(pending.id)
         }

@@ -2017,7 +2017,7 @@ that session is presented, a remote window included, and reads back as `pick` on
 `--timeout SECONDS` (at most 86400) cancels it unanswered after that long.
 
 The first non-whitespace input byte selects the format. `[` starts a JSON array of objects with required
-`id` and `label` strings plus an optional `subtitle` and an optional trailing status glyph: `status`
+`id` and `label` strings plus an optional `subtitle`, an optional hidden `search` string, and an optional trailing status glyph: `status`
 (`idle|active|completed|blocked`, idle drawing none), `statusColor` (`#rrggbb`) and `statusShape` (a
 `session status --shape` name), the values `session status` takes; any other input is split into lines, blank and
 whitespace-only lines are dropped, and each remaining line becomes both the id and label. Item ids must
@@ -2027,8 +2027,13 @@ unless `--allow-custom` is set, which accepts it and opens a plain text prompt. 
 is rejected with `pick.open requires items`, reachable only over the raw protocol: the CLI always sends the
 list it parsed, empty or not.
 
-The query matches item labels only; a subtitle is displayed but never searched, so consequence text on one
-row cannot filter out its safer neighbour. An empty query lists the items in the order the caller supplied
+The query matches item labels; a subtitle is displayed but never searched, so consequence text on one
+row cannot filter out its safer neighbour. `search` is never displayed: each query word matches the label as usual
+or appears in `search` as a literal case-insensitive substring, and rows matched through it rank after label
+matches. The 1 MiB request cap covers search text too, and a pick shown on another Mac must also fit its 256 KiB
+presentation frame: over that, agterm-server refuses it (`pick is too large to send to a Mac`) and a Mac shows it
+in its own window. A session-bound pick with search text goes only to a presenting Mac that matches it, and
+otherwise stays local or waits. An empty query lists the items in the order the caller supplied
 them, so without `--select` the first item is the one Return runs on open.
 
 `--prompt` sets the query field's placeholder text. `--query` prefills it and filters on open, which ranks

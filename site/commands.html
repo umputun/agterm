@@ -3072,14 +3072,16 @@
             <p>
               Read choices from stdin and open the target window's native picker. Nonblank input lines become items
               whose id equals the label. Input whose first non-whitespace byte is
-              <code>[</code> is a JSON array of <code>{id,label,subtitle?}</code> objects. An item may also carry a
+              <code>[</code> is a JSON array of <code>{id,label,subtitle?,search?}</code> objects. An item may also carry a
               trailing status glyph through <code>status</code>, <code>statusColor</code> and <code>statusShape</code>,
               the values <code>session status</code> takes; an invalid one is refused and <code>idle</code> draws none.
               Item ids must be unique, labels must not be empty, and the list is capped at 1,000 items. The list may be
               empty only with <code>--allow-custom</code>, which turns the picker into a plain text prompt.
             </p>
             <p class="note">
-              Typing matches item labels only; a subtitle is displayed but never searched. An empty query lists the
+              Typing matches item labels; a subtitle is displayed but never searched. An item's optional
+              <code>search</code> string is never displayed: each typed word matches the label as usual or appears
+              in it as plain text, and rows matched through it rank after label matches. An empty query lists the
               items in the order the caller supplied them, so without
               <code>--select</code> the first item is the one Return runs on open.
             </p>
@@ -3100,7 +3102,9 @@
             <p class="note">
               <code>--session S</code> binds the picker to a session, so it shows wherever that session is presented, a
               remote window included; the session row reports it as <code>pick</code> in <code>tree</code>. On
-              agterm-server a pane's own session is used when <code>--session</code> is omitted.
+              agterm-server a pane's own session is used when <code>--session</code> is omitted. A picker whose items
+              carry <code>search</code> text opens on another Mac only when that Mac's agterm can match it, and
+              otherwise stays here or waits.
               <code>--timeout SECONDS</code> cancels the picker unanswered after that long, at most 86400; otherwise
               <code>timeout must be more than 0 and at most 86400 seconds</code>.
             </p>

@@ -432,7 +432,7 @@ extension AppStore {
     public func presentPickRemotely(_ pick: PendingPick, in session: Session, window: WindowInfo.ID?,
                                     follow: Bool = false) -> Bool? {
         guard let hub = presentationHub, let owner = remoteRecipient(session, paneIdentity: nil, for: .pick),
-              hub.supports("pick.request", owner: owner) else { return nil }
+              hub.supports(pick: pick, owner: owner) else { return nil }
         // an expired pick is never shown: the caller holds it and its deadline ends it
         guard !pick.expired(at: Date()) else { return nil }
         let request = PresentationPick(pick, owner: owner, follow: follow, offer: hub.newOffer(toOwner: owner))
@@ -451,8 +451,9 @@ extension AppStore {
     /// cannot show it, and the pick stays where it is.
     @discardableResult
     public func movePick(forSession id: UUID, to owner: Int) -> Bool {
-        guard let hub = presentationHub, hub.supports("pick.request", owner: owner), takesHeldWork(owner),
-              let (pick, follow) = SessionPickBook.shared.pickToMove(session: id, to: owner), mayHandOver(pick.id, to: owner)
+        guard let hub = presentationHub, takesHeldWork(owner),
+              let (pick, follow) = SessionPickBook.shared.pickToMove(session: id, to: owner),
+              hub.supports(pick: pick, owner: owner), mayHandOver(pick.id, to: owner)
         else { return false }
         let previous = SessionPickBook.shared.placement(forSession: id)
         let request = PresentationPick(pick, owner: owner, follow: follow, offer: hub.newOffer(toOwner: owner))
@@ -469,8 +470,9 @@ extension AppStore {
     @discardableResult
     public func offerPendingPick(forSession id: UUID) -> Bool {
         guard let hub = presentationHub, let session = session(withID: id),
-              let owner = pendingRecipient(session, paneIdentity: nil, for: .pick), hub.supports("pick.request", owner: owner),
-              let (pick, follow) = SessionPickBook.shared.unpresented(forSession: id), mayHandOver(pick.id, to: owner) else { return false }
+              let owner = pendingRecipient(session, paneIdentity: nil, for: .pick),
+              let (pick, follow) = SessionPickBook.shared.unpresented(forSession: id),
+              hub.supports(pick: pick, owner: owner), mayHandOver(pick.id, to: owner) else { return false }
         let request = PresentationPick(pick, owner: owner, follow: follow, offer: hub.newOffer(toOwner: owner))
         guard request.fitsFrame else { return false }
         SessionPickBook.shared.offer(session: id, owner: owner, offer: request.offer) { [weak hub] in

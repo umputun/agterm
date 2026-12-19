@@ -9,15 +9,24 @@ public struct ControlPickItem: Codable, Sendable, Equatable {
     public let status: String?
     public let statusColor: String?
     public let statusShape: String?
+    /// search is hidden text the picker also matches, never shown; see `pickRank` for the rule.
+    public let search: String?
 
     public init(id: String, label: String, subtitle: String? = nil, status: String? = nil,
-                statusColor: String? = nil, statusShape: String? = nil) {
+                statusColor: String? = nil, statusShape: String? = nil, search: String? = nil) {
         self.id = id
         self.label = label
         self.subtitle = subtitle
         self.status = status
         self.statusColor = statusColor
         self.statusShape = statusShape
+        self.search = search
+    }
+
+    var searchPrepared: ControlPickItem {
+        guard let search else { return self }
+        return ControlPickItem(id: id, label: label, subtitle: subtitle, status: status, statusColor: statusColor,
+                               statusShape: statusShape, search: pickSearchForm(search))
     }
 
     /// indicator drops unknown values: app-built items bypass `pick.open` validation.

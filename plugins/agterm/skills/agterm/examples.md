@@ -994,7 +994,7 @@ jq -n '[
 ]' | agtermctl pick --prompt "Deploy target" --allow-custom
 ```
 
-Typing matches labels only, so consequence text in a subtitle cannot filter one row out and leave its riskier
+Typing matches labels, never subtitles, so consequence text in a subtitle cannot filter one row out and leave its riskier
 neighbour alone and preselected. An empty query keeps the order the items were supplied in, so the intended
 default can be listed first.
 

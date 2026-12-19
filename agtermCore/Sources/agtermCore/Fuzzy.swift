@@ -38,6 +38,45 @@ public func fuzzyRank<Item>(query: String, items: [Item], keys: (Item) -> [Strin
     .map(\.item)
 }
 
+/// pickRank ranks a caller-supplied picker's rows: each term matches the label fuzzily or the hidden `search` text
+/// literally, since a scattered subsequence matches almost any long text. Label matches rank first.
+/// `search` returns lowercased NFC text, as `PendingPick` stores it, so equivalent spellings match without
+/// normalizing every item on each keystroke.
+public func pickRank<Item>(query: String, items: [Item], label: (Item) -> String,
+                           search: (Item) -> String?) -> [Item] {
+    let terms = pickSearchForm(query).split(whereSeparator: \.isWhitespace).map(String.init)
+    return items.compactMap { item -> PickRanked<Item>? in
+        let title = label(item)
+        let lowered = title.lowercased()
+        let hidden = search(item)
+        var ranked = PickRanked(item: item, label: title)
+        for term in terms {
+            if let termScore = termScore(term, in: lowered) {
+                ranked.score += termScore
+                continue
+            }
+            guard let hidden, hidden.range(of: term, options: .literal) != nil else { return nil }
+            ranked.searchOnly += 1
+        }
+        return ranked
+    }
+    .sorted {
+        if $0.searchOnly != $1.searchOnly { return $0.searchOnly < $1.searchOnly }
+        if $0.score != $1.score { return $0.score < $1.score }
+        return $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending
+    }
+    .map(\.item)
+}
+
+func pickSearchForm(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
+
+private struct PickRanked<Item> {
+    let item: Item
+    let label: String
+    var searchOnly = 0
+    var score = 0
+}
+
 /// Scores a single whitespace-free `term` against the already-lowercased `target` (see `fuzzyScore` for
 /// the scale), `nil` when the term doesn't appear at all.
 private func termScore(_ term: String, in target: String) -> Int? {

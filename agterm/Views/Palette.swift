@@ -8,6 +8,8 @@ struct PaletteItem: Identifiable {
     let id: String
     let title: String
     let subtitle: String?
+    /// search is a caller-supplied picker row's hidden match text (`ControlPickItem.search`).
+    let search: String?
     /// The right-aligned shortcut hint, nil for items with no shortcut. Rebindable built-ins render the
     /// live keymap (`AppActions.shortcutGlyph`) as macOS menu glyphs (`⌘⇧E`), so they track rebinds; a
     /// custom command shows its raw kitty string (`cmd+shift+e`).
@@ -31,7 +33,7 @@ struct PaletteItem: Identifiable {
     let actionsMenu: (() -> NSMenu)?
     let run: () -> Void
 
-    init(id: String? = nil, title: String, subtitle: String? = nil, shortcut: String? = nil,
+    init(id: String? = nil, title: String, subtitle: String? = nil, search: String? = nil, shortcut: String? = nil,
          badge: String? = nil, indicator: @escaping () -> AgentIndicator = { AgentIndicator() },
          isEnabled: @escaping () -> Bool = { true },
          mark: (() -> PaletteMark)? = nil,
@@ -41,6 +43,7 @@ struct PaletteItem: Identifiable {
         self.id = id ?? title
         self.title = title
         self.subtitle = subtitle
+        self.search = search
         self.shortcut = shortcut
         self.badge = badge
         self.indicator = indicator
@@ -190,16 +193,13 @@ struct CommandPalette: View {
     // tie-break would re-sort A→Z, replacing the intended first row — the one Return runs.
     static func ranked(_ items: [PaletteItem], query: String, keepsSourceOrder: Bool, callerSupplied: Bool) -> [PaletteItem] {
         if query.isEmpty, keepsSourceOrder || callerSupplied { return items }
+        if callerSupplied { return pickRank(query: query, items: items, label: \.title, search: \.search) }
         return fuzzyRank(query: query, items: items) { item in
-            paletteSearchKeys(title: item.title, subtitle: item.subtitle, callerSupplied: callerSupplied)
+            paletteSearchKeys(title: item.title, subtitle: item.subtitle, callerSupplied: false)
         }
     }
 
-    /// Recomputes `filtered`: items whose search keys match (`paletteSearchKeys` — label only for a
-    /// caller-supplied picker, label plus subtitle for a built-in palette), best score first then
-    /// alphabetically by title so equal scores are ordered predictably. An empty query lists a built-in
-    /// palette A→Z, but leaves a caller-supplied picker and every `keepsSourceOrder` mode in source order.
-    /// The query is trimmed of whitespace AND newlines first: `fuzzyScore` splits on both, so a blank query
+    /// the query is trimmed of whitespace AND newlines first: `fuzzyScore` splits on both, so a blank query
     /// that kept a newline would score every row 0 and lose the source order to the tie-break.
     private func updateFiltered() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)

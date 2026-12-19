@@ -88,11 +88,14 @@ struct SessionPickTests {
         #expect(book.result(for: local.id) == ControlPickResult(result: .cancelled))
     }
 
-    @Test func aPresenterWithoutThePickKindsKeepsThePickLocal() throws {
+    @Test(arguments: [false, true])
+    func aPresenterThatCannotShowThePickKeepsItLocal(search: Bool) throws {
         let session = try session()
-        try presented(session, kinds: ["status"])
+        try presented(session, kinds: search ? PresentationHub.pickKinds : ["status"])
+        let items = search ? [ControlPickItem(id: "a", label: "Alpha", search: "worked on abc")] : Self.items
+        let pick = PendingPick(id: UUID().uuidString, items: items)
 
-        #expect(store.presentPickRemotely(pick(), in: session, window: nil) == nil)
+        #expect(store.presentPickRemotely(pick, in: session, window: nil) == nil)
         #expect(book.placement(forSession: session.id) == nil)
     }
 
