@@ -152,6 +152,38 @@ struct SessionWaitCommandsTests {
         #expect(outcome == (matches ? .matched(id: worker, status: .completed) : .timedOut))
     }
 
+    @Test func laterEventForTheSessionMatchesAndOthersAreIgnored() throws {
+        let fake = app(worker: "active")
+        fake.eventPages = [
+            .success(fake.page([])),
+            .success(fake.page([statusEvent(11, session: other, "blocked"), statusEvent(12, session: worker, "active")])),
+            .success(fake.page([statusEvent(13, session: worker, "blocked", previous: "active")])),
+        ]
+        let outcome = try command(["--target", worker.uuidString, "--until", "completed", "--until", "blocked"])
+            .wait(dependencies: fake.dependencies)
+        #expect(outcome == .matched(id: worker, status: .blocked))
+    }
+
+    @Test func sessionClosedEndsTheWait() throws {
+        let fake = app(worker: "active")
+        fake.eventPages = [
+            .success(fake.page([])),
+            .success(fake.page([ControlEvent(seq: 11, ts: 1, kind: .sessionClosed, session: other.uuidString),
+                                ControlEvent(seq: 12, ts: 1, kind: .sessionClosed, session: worker.uuidString)])),
+        ]
+        let outcome = try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
+        #expect(outcome == .closed)
+    }
+
+    @Test func deadlinePassesWithoutAMatch() throws {
+        let fake = app(worker: "active")
+        let outcome = try command(["--target", worker.uuidString, "--until", "completed", "--timeout", "1"])
+            .wait(dependencies: fake.dependencies)
+        #expect(outcome == .timedOut)
+        #expect(fake.sleeps.allSatisfy { $0 <= agtermctlKit.Session.Wait.pollDelay })
+        #expect(fake.clock == 1)
+    }
+
     // regression: a timer on the shared global queue starved when its worker threads were all blocked
     @Test func watchdogFiresWhileTheGlobalQueueIsExhausted() throws {
         let probe = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
