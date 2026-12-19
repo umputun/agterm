@@ -77,6 +77,8 @@ final class PaneSession {
     static let quiet: TimeInterval = 0.5
     /// openDeadline bounds a first open; past it the session goes back to the list with the reason.
     static let openDeadline: TimeInterval = 10
+    /// returnGap parts Send's Return from its paste: some TUIs read a Return within 120 ms of a typing burst as a newline.
+    static let returnGap: TimeInterval = 0.3
 
     let sessionID: UUID
     let window: UUID?
@@ -92,6 +94,7 @@ final class PaneSession {
     private(set) var reachedLive = false
     /// ask is the host's ask shown over the pane; typing waits until it is taken down.
     private(set) var ask: PaneAsk?
+    private var pendingReturn: Task<Void, Never>?
     /// sessionHud is the session's one HUD slot as the host last published it; `hud` is the part the shown pane gets until it is gone.
     private var sessionHud: PresentationHud?
     var hud: PresentationHud? {
@@ -195,6 +198,30 @@ final class PaneSession {
     var inputOpen: Bool { screen.open }
 
     var isLeaving: Bool { leaving != nil }
+
+    var sending: Bool { pendingReturn != nil }
+
+    /// send pastes `text`, then presses Return after `returnGap` unless input closed or the lead was regained meanwhile.
+    func send(_ text: String, to identity: UUID) -> PasteOutcome {
+        guard !sending, identity == pane.identity, typable, screen.open else { return .closed }
+        let outcome = screen.input.paste(text)
+        guard outcome == .sent else { return outcome }
+        let count = attachCount
+        let sleep = env.sleep
+        pendingReturn = Task { [weak self] in
+            await sleep(Self.returnGap)
+            guard let self, !Task.isCancelled else { return }
+            defer { cancelReturn() }
+            guard count == attachCount, pane.identity == identity, typable else { return }
+            screen.input.key(.enter)
+        }
+        return .sent
+    }
+
+    private func cancelReturn() {
+        pendingReturn?.cancel()
+        pendingReturn = nil
+    }
 
     /// resizable is a pane the phone leads at its own size with no ask over it, the only time its pty follows the phone's
     /// size.
@@ -559,6 +586,7 @@ final class PaneSession {
         guard open != screen.open else { return }
         let count = attachCount
         guard open else {
+            cancelReturn()
             screen.closeInput()
             return
         }
@@ -659,6 +687,7 @@ final class PaneSession {
         case .none:
             return
         case .regained:
+            cancelReturn()
             let was = withdrawing
             withdrawing = true
             client?.refreshLeads()
@@ -753,6 +782,7 @@ final class PaneSession {
     private func closeInput() {
         awaitingOutput = false
         ready = false
+        cancelReturn()
         screen.closeInput()
         syncPageInput()
     }
