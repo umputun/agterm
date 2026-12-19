@@ -49,7 +49,7 @@ final class TerminalCanvas: UIView {
     private var drawnColors: Colors?
     private var face: Face
     // the cursor has a layer of its own so a blink toggles it without redrawing the rows
-    private let cursorLayer = CAShapeLayer()
+    private let cursorLayer = CALayer()
     private var cursorBlinks = false
     private var blinkTimer: Timer?
 
@@ -121,7 +121,7 @@ final class TerminalCanvas: UIView {
         if pans {
             shift = 0
             let content = CGSize(width: CGFloat(frame.cols) * cell.width, height: CGFloat(frame.cells.count) * cell.height)
-            let cursor = follows ? frame.cursor.map { cellRect(x: $0.x, y: $0.y) } : nil
+            let cursor = follows ? cursorCell(frame)?.rect : nil
             origin = TerminalGrid.following(origin, cell: cursor, content: content, visible: CGSize(width: bounds.width, height: visible))
         } else {
             shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visible)
@@ -143,28 +143,65 @@ final class TerminalCanvas: UIView {
         defer { CATransaction.commit() }
         cursorBlinks = frame.cursor?.blinking ?? false
         syncBlink()
-        guard let cursor = frame.cursor else {
-            cursorLayer.path = nil
+        cursorLayer.contents = nil
+        cursorLayer.borderWidth = 0
+        cursorLayer.backgroundColor = nil
+        guard let cursor = frame.cursor, let under = cursorCell(frame) else {
+            cursorLayer.frame = .zero
             return
         }
-        let color = Self.color(cursor.color ?? frame.foreground)
-        let box = cellRect(x: cursor.x, y: cursor.y).offsetBy(dx: -origin.x, dy: cell.height - shift - origin.y)
+        let box = under.rect.offsetBy(dx: -origin.x, dy: cell.height - shift - origin.y)
         let line = max(1, (cell.height / 10).rounded())
-        cursorLayer.lineWidth = 1
+        let color = Self.color(cursor.color ?? frame.foreground)
         switch cursor.shape {
         case .block:
-            cursorLayer.path = CGPath(rect: box.insetBy(dx: 0.5, dy: 0.5), transform: nil)
-            cursorLayer.strokeColor = color
-            cursorLayer.fillColor = nil
+            cursorLayer.frame = box
+            cursorLayer.backgroundColor = color
+            cursorLayer.contentsScale = window?.screen.scale ?? 3
+            cursorLayer.contents = under.cell.flatMap { glyph($0, ink: frame.background, size: box.size) }
+        case .hollow:
+            cursorLayer.frame = box
+            cursorLayer.borderWidth = 1
+            cursorLayer.borderColor = color
         case .bar:
-            cursorLayer.path = CGPath(rect: CGRect(x: box.minX, y: box.minY, width: line, height: box.height), transform: nil)
-            cursorLayer.strokeColor = nil
-            cursorLayer.fillColor = color
+            cursorLayer.frame = CGRect(x: box.minX, y: box.minY, width: line, height: box.height)
+            cursorLayer.backgroundColor = color
         case .underline:
-            cursorLayer.path = CGPath(rect: CGRect(x: box.minX, y: box.maxY - line, width: box.width, height: line), transform: nil)
-            cursorLayer.strokeColor = nil
-            cursorLayer.fillColor = color
+            cursorLayer.frame = CGRect(x: box.minX, y: box.maxY - line, width: box.width, height: line)
+            cursorLayer.backgroundColor = color
         }
+    }
+
+    /// cursorCell is the grid rect the cursor covers and the cell drawn under it: both columns of a wide glyph,
+    /// from either half, as Ghostty draws it.
+    private func cursorCell(_ frame: VTFrame) -> (rect: CGRect, cell: VTCell?)? {
+        guard let cursor = frame.cursor else { return nil }
+        let row = frame.cells.indices.contains(cursor.y) ? frame.cells[cursor.y] : []
+        var x = cursor.x
+        if row.indices.contains(x), row[x].spacer, x > 0 { x -= 1 }
+        let under = row.indices.contains(x) ? row[x] : nil
+        var rect = cellRect(x: x, y: cursor.y)
+        if under?.wide == true { rect.size.width *= 2 }
+        return (rect, under)
+    }
+
+    /// glyph is `cell`'s character alone in `ink` on a clear ground, as Ghostty draws text under a block cursor;
+    /// nil when the cell draws nothing.
+    private func glyph(_ cell: VTCell, ink: UInt32, size: CGSize) -> CGImage? {
+        var cell = cell
+        cell.fg = ink
+        cell.bg = nil
+        cell.inverse = false
+        cell.faint = false
+        let row = build([cell], colors: Colors(fg: ink, bg: ink, readable: false))
+        guard !row.runs.isEmpty || !row.boxes.isEmpty else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window?.screen.scale ?? 3
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.textMatrix = .identity
+            draw(row, at: 0, in: context.cgContext)
+        }.cgImage
     }
 
     override func didMoveToWindow() {

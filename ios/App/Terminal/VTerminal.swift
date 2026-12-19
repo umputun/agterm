@@ -23,8 +23,8 @@ struct VTCell: Equatable, Sendable {
 /// VTFrame is the viewport as drawn: cells by row, soft wraps, default colors and the cursor.
 struct VTFrame: Equatable, Sendable {
     struct Cursor: Equatable, Sendable {
-        /// Shape is the host's cursor-style unless a program set one with DECSCUSR; a block draws hollow so the character under it stays readable.
-        enum Shape: Sendable { case block, bar, underline }
+        /// Shape is the host's cursor-style unless a program set one with DECSCUSR.
+        enum Shape: Sendable { case block, hollow, bar, underline }
 
         let x: Int
         let y: Int
@@ -432,6 +432,7 @@ final class VTerminal {
         switch style {
         case GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_BAR: .bar
         case GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_UNDERLINE: .underline
+        case GHOSTTY_RENDER_STATE_CURSOR_VISUAL_STYLE_BLOCK_HOLLOW: .hollow
         default: .block
         }
     }
