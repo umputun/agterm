@@ -2,8 +2,7 @@ import SwiftUI
 import UIKit
 
 /// TerminalView shows a pane's terminal with local scroll and selection, and holds the keyboard while `keyboard` is set.
-/// A tap on it calls `showKeyboard`. `grid` is told the grid that fits the laid-out pane. The view ignores the keyboard's safe area, so the keyboard covers
-/// the pane instead of resizing it; the host moves the drawing so the cursor row stays above the keyboard.
+/// A tap on it calls `showKeyboard`. `grid` reports what fits above the keyboard and key row, even when `fixed` keeps the host's grid.
 struct TerminalView: View {
     let screen: TerminalScreen
     let keyboard: Bool
