@@ -53,7 +53,12 @@ enum ComposeSends {
     static let key = "composeSends"
 }
 
-/// ComposePanel edits text for the pane at the top of the screen, in the terminal's colors.
+/// ComposeAtBottom is where the compose panel sits, kept for every pane: false at the top, true above the keyboard.
+enum ComposeAtBottom {
+    static let key = "composeAtBottom"
+}
+
+/// ComposePanel edits text for the pane, at the top of the screen or above the keyboard, in the terminal's colors.
 struct ComposePanel: View {
     @Binding var draft: ComposeDraft
     let reason: String?
@@ -63,6 +68,10 @@ struct ComposePanel: View {
     let foreground: Color
     let submit: () -> Void
     let cancel: () -> Void
+    let atBottom: Bool
+    let travel: CGFloat
+    let flip: () -> Void
+    @GestureState private var dragged: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var editorHeight = 112
 
     var body: some View {
@@ -81,7 +90,7 @@ struct ComposePanel: View {
                     .foregroundStyle(foreground.opacity(0.7))
                     .disabled(draft.sent)
                     .accessibilityIdentifier("compose-cancel")
-                Spacer()
+                grip
                 Button(action, action: submit)
                     .bold()
                     .disabled(disabled)
@@ -92,6 +101,30 @@ struct ComposePanel: View {
         .padding(10)
         .background(background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(foreground.opacity(0.3)))
+        .offset(y: atBottom ? max(-travel, min(0, dragged)) : min(travel, max(0, dragged)))
+    }
+
+    // a short drag is a slip; where the panel has little room, half of it is a deliberate move
+    private func flipped(by moved: CGFloat) {
+        guard travel > 0, (atBottom ? -moved : moved) > min(60, travel / 2) else { return }
+        flip()
+    }
+
+    // the grip fills the gap between the buttons, so a drag can never press Cancel or Send; global coordinates keep
+    // the travel steady while the panel moves under the finger
+    private var grip: some View {
+        Capsule().fill(foreground.opacity(0.3)).frame(width: 36, height: 5)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(coordinateSpace: .global)
+                .updating($dragged) { value, state, _ in state = value.translation.height }
+                .onEnded { flipped(by: $0.translation.height) })
+            .accessibilityElement()
+            .accessibilityLabel(atBottom ? "Move compose to the top" : "Move compose to the bottom")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { flip() }
+            .accessibilityIdentifier("compose-grip")
+            .accessibilityHidden(travel <= 0)
     }
 }
 

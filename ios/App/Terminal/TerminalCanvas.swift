@@ -45,6 +45,15 @@ final class TerminalCanvas: UIView {
     var blinks = false {
         didSet { if blinks != oldValue { syncBlink() } }
     }
+    /// hidesCursor hides the cursor while another editor holds the caret.
+    var hidesCursor = false {
+        didSet {
+            guard hidesCursor != oldValue else { return }
+            syncBlink()
+            // a steady cursor has no timer for syncBlink to restart, so its visibility is set here
+            if blinkTimer == nil { setCursorHidden(hidesCursor) }
+        }
+    }
     private var drawn: [VTRowID: (cells: [VTCell], row: Row)] = [:]
     private var drawnColors: Colors?
     private var face: Face
@@ -211,11 +220,11 @@ final class TerminalCanvas: UIView {
 
     // 0.6 s is Ghostty's blink interval
     private func syncBlink() {
-        let run = cursorBlinks && blinks && window != nil
+        let run = cursorBlinks && blinks && !hidesCursor && window != nil
         guard run != (blinkTimer != nil) else { return }
         blinkTimer?.invalidate()
         blinkTimer = nil
-        setCursorHidden(false)
+        setCursorHidden(hidesCursor)
         guard run else { return }
         blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.setCursorHidden(!(self?.cursorLayer.isHidden ?? true)) }

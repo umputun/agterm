@@ -9,6 +9,9 @@ struct TerminalView: View {
     let keyboard: Bool
     /// covered is whether a card, page, sheet or compose is over the terminal, which allows no scroll glide and no keys.
     var covered = false
+    var hidesCursor = false
+    /// bottomCover is how far up from its bottom an editor over the terminal hides it; the cursor row stays above it.
+    var bottomCover: CGFloat = 0
     var showKeyboard: () -> Void = {}
     /// zoomable answers, at each pinch step, whether the pane may take a new size now.
     var zoomable: () -> Bool = { false }
@@ -17,8 +20,8 @@ struct TerminalView: View {
     let grid: (_ cols: Int, _ rows: Int) -> Void
 
     var body: some View {
-        TerminalHostView(screen: screen, open: screen.open, keyboard: keyboard, covered: covered, showKeyboard: showKeyboard, zoomable: zoomable,
-                         fixed: fixed, grid: grid)
+        TerminalHostView(screen: screen, open: screen.open, keyboard: keyboard, covered: covered, hidesCursor: hidesCursor, bottomCover: bottomCover,
+                         showKeyboard: showKeyboard, zoomable: zoomable, fixed: fixed, grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
@@ -28,6 +31,8 @@ private struct TerminalHostView: UIViewRepresentable {
     let open: Bool
     let keyboard: Bool
     let covered: Bool
+    let hidesCursor: Bool
+    let bottomCover: CGFloat
     let showKeyboard: () -> Void
     let zoomable: () -> Bool
     let fixed: KeptGrid?
@@ -46,6 +51,8 @@ private struct TerminalHostView: UIViewRepresentable {
         host.canvas.terminal = screen.terminal
         host.inputOpen = open
         host.covered = covered
+        host.canvas.hidesCursor = hidesCursor
+        host.bottomCover = bottomCover
         host.fixed = fixed
         DispatchQueue.main.async {
             guard keyboard != host.keys.isFirstResponder else { return }
@@ -80,6 +87,14 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             if inputOpen != oldValue { stopGlide() }
         }
     }
+    var bottomCover: CGFloat = 0 {
+        didSet {
+            guard bottomCover != oldValue else { return }
+            if bottomCover > 0 { canvas.follows = true }
+            uncover()
+        }
+    }
+    private var keyboardCover: CGFloat = 0
     var covered = false {
         didSet {
             guard covered != oldValue else { return }
@@ -191,6 +206,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             needsFit = false
         }
         canvas.place(in: bounds.size)
+        uncover()
         clip()
         // the phone-size fallback is the stored text size's fit, never the view's zoom
         let fit = TerminalGrid.fit(bounds.size, cell: fixed == nil ? canvas.cell : TerminalCanvas.cell(size: TerminalFontSize.stored(in: defaults)))
@@ -207,9 +223,14 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     @objc private func keyboardMoved(_ note: Notification) {
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let screen = window?.screen else { return }
         // the frame is in the screen's coordinates, not the window's
-        let overlap = bounds.intersection(convert(end, from: screen.coordinateSpace)).height
-        canvas.visibleHeight = overlap > 0 ? bounds.height - overlap : nil
-        if overlap > 0 { canvas.follows = true }
+        keyboardCover = bounds.intersection(convert(end, from: screen.coordinateSpace)).height
+        if keyboardCover > 0 { canvas.follows = true }
+        uncover()
+    }
+
+    private func uncover() {
+        let hidden = max(keyboardCover, bottomCover)
+        canvas.visibleHeight = hidden > 0 ? bounds.height - hidden : nil
     }
 
     private func fixedChanged() {
