@@ -222,7 +222,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     @objc private func keyboardMoved(_ note: Notification) {
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        keyboardFrame = end
+        // a hidden keyboard's frame lies off screen, and kept it would read as a cover after a rotation
+        keyboardFrame = window?.screen.bounds.intersects(end) == true ? end : nil
         if keyboardCover > 0 { canvas.follows = true }
         uncover()
     }
