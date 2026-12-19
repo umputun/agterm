@@ -335,6 +335,9 @@ function, branch or parameter, or a coverage percentage.
 - agterm runs only on macOS, so POSIX portability is never a finding by itself. A shellcheck SC3xxx on a
   recipe is a CI lint gate, not a runtime defect: `/bin/sh` there is bash 3.2 and `printf %q` works.
   Never propose a bash shebang as the fix; the mac shell is zsh, and CI's `.zsh` path is `zsh -n`.
+- A recipe's jq runs on the stock `/usr/bin/jq` 1.7.1, whose grammar rejects an unparenthesized `+` or `|` in an
+  object value (`{k: a + b | c}`) that Homebrew jq 1.8 accepts, so the recipe aborts before doing anything.
+  Parenthesize such values and check filters with `/usr/bin/jq`.
 
 ## Path-scoped rules
 
