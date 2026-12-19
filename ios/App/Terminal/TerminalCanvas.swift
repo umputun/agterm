@@ -16,7 +16,7 @@ final class TerminalCanvas: UIView {
     var selection: TerminalSelection? {
         didSet { setNeedsDisplay() }
     }
-    /// visibleHeight is how much of the canvas the keyboard leaves; the drawing moves up so the cursor row shows in it.
+    /// visibleHeight is how much of the canvas the keyboard or an editor over its bottom leaves; the drawing moves up so the cursor row shows in it.
     var visibleHeight: CGFloat? {
         didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
     }
@@ -44,6 +44,15 @@ final class TerminalCanvas: UIView {
     /// blinks is whether a blinking cursor may blink now; the host sets it while input is open.
     var blinks = false {
         didSet { if blinks != oldValue { syncBlink() } }
+    }
+    /// hidesCursor hides the cursor while another editor holds the caret.
+    var hidesCursor = false {
+        didSet {
+            guard hidesCursor != oldValue else { return }
+            syncBlink()
+            // a steady cursor has no timer for syncBlink to restart, so its visibility is set here
+            if blinkTimer == nil { setCursorHidden(hidesCursor) }
+        }
     }
     private var drawn: [VTRowID: (cells: [VTCell], row: Row)] = [:]
     private var drawnColors: Colors?
@@ -211,11 +220,11 @@ final class TerminalCanvas: UIView {
 
     // 0.6 s is Ghostty's blink interval
     private func syncBlink() {
-        let run = cursorBlinks && blinks && window != nil
+        let run = cursorBlinks && blinks && !hidesCursor && window != nil
         guard run != (blinkTimer != nil) else { return }
         blinkTimer?.invalidate()
         blinkTimer = nil
-        setCursorHidden(false)
+        setCursorHidden(hidesCursor)
         guard run else { return }
         blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.setCursorHidden(!(self?.cursorLayer.isHidden ?? true)) }

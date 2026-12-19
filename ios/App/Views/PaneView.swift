@@ -11,6 +11,9 @@ struct PaneView: View {
     @State private var compose = ComposeSlot()
     @State private var composeRefusal: String?
     @AppStorage(ComposeSends.key) private var composeSends = true
+    @AppStorage(ComposeAtBottom.key) private var composeAtBottom = false
+    @State private var keyRowHeight: CGFloat = 0
+    @State private var composeHeight: CGFloat = 0
     @State private var copiedPane: UUID?
     @State private var commands = false
     @Environment(\.dismiss) private var dismiss
@@ -27,17 +30,22 @@ struct PaneView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil && !commands,
-                                         covered: covered || compose.open != nil || commands,
+                                         covered: covered || compose.open != nil || commands, hidesCursor: compose.open != nil,
+                                         bottomCover: compose.open != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } },
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                             .allowsHitTesting(compose.open == nil)
+                            .offset(y: compose.open != nil && !composeAtBottom ? keyRowHeight : 0)
                             if pane.phase == .opening { ProgressView().controlSize(.large) }
                         }
                         .anchorPreference(key: TerminalArea.self, value: .bounds) { $0 }
+                        // hidden rather than removed: taking it out of the layout would resize the pane
                         KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose, covered: compose.open != nil)
+                            .opacity(compose.open == nil ? 1 : 0)
                             .allowsHitTesting(compose.open == nil)
                             .accessibilityHidden(compose.open != nil)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keyRowHeight = $0 }
                     }
                     .allowsHitTesting(pageBar.covering == nil)
                     .accessibilityHidden(pageBar.covering != nil)
@@ -64,8 +72,9 @@ struct PaneView: View {
                     if let area, compose.open != nil {
                         GeometryReader { proxy in
                             let rect = proxy[area]
-                            composePanel.padding(8)
-                                .frame(width: rect.width, height: rect.height, alignment: .top)
+                            composePanel(room: rect.height + keyRowHeight).padding(8)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composeHeight = $0 }
+                                .frame(width: rect.width, height: rect.height + keyRowHeight, alignment: composeAtBottom ? .bottom : .top)
                                 .offset(x: rect.minX, y: rect.minY)
                         }
                     }
@@ -157,7 +166,7 @@ struct PaneView: View {
         .disabled(!pane.inputOpen || compose.open != nil)
     }
 
-    @ViewBuilder private var composePanel: some View {
+    @ViewBuilder private func composePanel(room: CGFloat) -> some View {
         if let open = compose.open {
             let colors = pane.screen.terminal.defaultColors()
             // the terminal's own colors get the same floor its text gets, so a program's background cannot hide the draft
@@ -167,7 +176,9 @@ struct PaneView: View {
                 if compose.open?.id == open.id, compose.open?.sent == false { compose.open?.text = new.text }
             }), reason: composeBlocker ?? composeRefusal, action: composeSends ? "Send" : "Insert", disabled: !composeSubmittable,
                          background: Color(TerminalCanvas.color(colors.background)), foreground: Color(TerminalCanvas.color(foreground)),
-                         submit: submitCompose, cancel: { compose.open = nil })
+                         submit: submitCompose, cancel: { compose.open = nil }, atBottom: composeAtBottom,
+                         travel: max(0, room - composeHeight),
+                         flip: { withAnimation(.snappy) { composeAtBottom.toggle() } })
         }
     }
 
