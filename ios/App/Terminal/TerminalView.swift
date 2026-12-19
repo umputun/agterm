@@ -517,7 +517,7 @@ struct ScrollMomentum {
 
 /// KeyInputView takes the keyboard and hands every key to the input as its own write.
 @MainActor
-final class KeyInputView: UIView, UIKeyInput {
+final class KeyInputView: UIView, UITextInput {
     var input: TerminalInput? {
         didSet {
             oldValue?.latchChanged = {}
@@ -539,6 +539,8 @@ final class KeyInputView: UIView, UIKeyInput {
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var keyboardType: UIKeyboardType = .default
+    weak var inputDelegate: UITextInputDelegate?
+    lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
 
     // a hardware Escape never arrives as a press while a text input is first responder
     override var keyCommands: [UIKeyCommand]? {
@@ -584,6 +586,88 @@ final class KeyInputView: UIView, UIKeyInput {
               letter >= "a", letter <= "z" else { return nil }
         return .ctrl(letter)
     }
+}
+
+// the keyboard repeats a held Backspace only for a text input, so the view poses as one holding a single placeholder
+// character, caret after it; nothing is composed or selected there
+extension KeyInputView {
+    var selectedTextRange: UITextRange? {
+        get { PlaceholderRange(1, 1) }
+        set {} // swiftlint:disable:this unused_setter_value
+    }
+    var markedTextRange: UITextRange? { nil }
+    var markedTextStyle: [NSAttributedString.Key: Any]? {
+        get { nil }
+        set {} // swiftlint:disable:this unused_setter_value
+    }
+    var beginningOfDocument: UITextPosition { PlaceholderPosition(0) }
+    var endOfDocument: UITextPosition { PlaceholderPosition(1) }
+
+    func setMarkedText(_ markedText: String?, selectedRange: NSRange) {}
+    func unmarkText() {}
+    func replace(_ range: UITextRange, withText text: String) { insertText(text) }
+    func text(in range: UITextRange) -> String? { range.isEmpty ? "" : " " }
+
+    func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
+        guard let from = fromPosition as? PlaceholderPosition, let to = toPosition as? PlaceholderPosition else { return nil }
+        return PlaceholderRange(min(from.offset, to.offset), max(from.offset, to.offset))
+    }
+
+    func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
+        guard let position = position as? PlaceholderPosition, (0...1).contains(position.offset + offset) else { return nil }
+        return PlaceholderPosition(position.offset + offset)
+    }
+
+    func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
+        self.position(from: position, offset: direction == .left || direction == .up ? -offset : offset)
+    }
+
+    func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
+        let lhs = (position as? PlaceholderPosition)?.offset ?? 0, rhs = (other as? PlaceholderPosition)?.offset ?? 0
+        if lhs == rhs { return .orderedSame }
+        return lhs < rhs ? .orderedAscending : .orderedDescending
+    }
+
+    func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int {
+        ((toPosition as? PlaceholderPosition)?.offset ?? 0) - ((from as? PlaceholderPosition)?.offset ?? 0)
+    }
+
+    func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
+        direction == .left || direction == .up ? range.start : range.end
+    }
+
+    func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
+        PlaceholderRange(0, 1)
+    }
+
+    func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection {
+        .leftToRight
+    }
+
+    func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
+    func firstRect(for range: UITextRange) -> CGRect { .zero }
+    func caretRect(for position: UITextPosition) -> CGRect { .zero }
+    func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
+    func closestPosition(to point: CGPoint) -> UITextPosition? { endOfDocument }
+    func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? { range.end }
+    func characterRange(at point: CGPoint) -> UITextRange? { nil }
+}
+
+private final class PlaceholderPosition: UITextPosition {
+    let offset: Int
+    init(_ offset: Int) { self.offset = offset }
+}
+
+private final class PlaceholderRange: UITextRange {
+    private let lo: PlaceholderPosition
+    private let hi: PlaceholderPosition
+    init(_ lo: Int, _ hi: Int) {
+        self.lo = PlaceholderPosition(lo)
+        self.hi = PlaceholderPosition(hi)
+    }
+    override var start: UITextPosition { lo }
+    override var end: UITextPosition { hi }
+    override var isEmpty: Bool { lo.offset == hi.offset }
 }
 
 /// KeyRow is two rows of the keys the software keyboard lacks, every key one tap: esc, tab, ^C, ctrl, shift-tab, paste
