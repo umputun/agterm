@@ -299,15 +299,14 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// mode-`color` solid background (required, no opacity — it honors the Settings window translucency).
     /// Also `session.overlay.open`'s own background, independent of the session's (nil = the default theme
     /// background, same translucency), `session.hud.open`'s panel background (same rules; `session.hud.update`
-    /// cannot change it — the surface reads it once at creation, so an update IGNORES this field and the live
+    /// cannot change it, so an update ignores this field and the live
     /// panel's color survives into the read-back), and `session.status`'s per-call glyph tint,
     /// lasting until the next `session.status` without a color
     /// (nil = the Settings color).
     public var color: String?
     /// The `#rrggbb` color of the HUD panel's TEXT for `session.hud.open`/`.update`; nil = the terminal
     /// foreground. Separate from `color` because a HUD sets both halves independently, and unlike `color` an
-    /// UPDATE honors it: it rides the body file's header the helper re-reads, so the live panel recolors in
-    /// place.
+    /// update can change the foreground in place.
     public var textColor: String?
     /// The per-call glyph-SILHOUETTE override for `session.status`: a `StatusShape` raw value
     /// (`StatusShape.validNamesList`), dispatcher-validated. Rides the indicator,

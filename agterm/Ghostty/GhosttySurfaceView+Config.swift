@@ -59,7 +59,7 @@ extension GhosttySurfaceView {
     }
 
     /// reapplySessionConfigIfNeeded restores OSC colors, session watermarks/zoom, dashboard sizing, overlay
-    /// backgrounds and HUD creation fonts after a shared config reload. A zoom-clearing reload nils
+    /// backgrounds after a shared config reload. A zoom-clearing reload nils
     /// `session.fontSize` first, so a session's zoom survives only the appearance flip.
     func reapplySessionConfigIfNeeded() {
         // a transient OSC-11 background wins over the persisted watermark and must survive the reload
@@ -89,20 +89,18 @@ extension GhosttySurfaceView {
     }
 
     /// reapplyOverlayConfigIfNeeded restores what a global reload wiped from a sessionless overlay: its
-    /// `--background-color`, and a HUD's creation font size.
+    /// `--background-color`.
     private func reapplyOverlayConfigIfNeeded() {
         applyOverlayConfig()
-        restoreHudFontSize()
     }
 
-    /// The sessionless overlay's own per-surface config: its `--background-color`, for a HUD the padding below
-    /// even when it has no color, and a `--wait` program's `exitConfig`.
+    /// The sessionless overlay's own per-surface config: its `--background-color`, and a `--wait` program's `exitConfig`.
     func applyOverlayConfig() {
         if overlayBackgroundColorHex != nil { applyOverlayBackgroundColor(); return }
-        guard let surface, hudBodyFile != nil || !exitConfig.isEmpty else { return }
+        guard let surface, !exitConfig.isEmpty else { return }
         let overlay = WatermarkConfig.overlayText(watermark: nil, resolvedImagePath: nil,
                                                   fontSize: currentEffectiveFontSize())
-            + (hudBodyFile != nil ? Self.hudPaddingConfig : "") + exitConfig
+            + exitConfig
         guard let config = GhosttyApp.shared.configWithOverlay(overlay) else {
             NSLog("overlay: per-surface config build failed")
             return
@@ -110,25 +108,6 @@ extension GhosttySurfaceView {
         ghostty_surface_update_config(surface, config)
         ownedConfigs.forEach { ghostty_config_free($0) }
         ownedConfigs = [config]
-        restoreHudFontSize()
-    }
-
-    /// Pins a HUD surface's padding to the one `ControlServer.paneMetrics` sizes the panel with. The surface
-    /// would otherwise inherit the user's `window-padding-*`, and a panel sized to exactly its rows then
-    /// loses its last line. `window-padding-balance` is what makes libghostty derive padding again from an
-    /// updated config; without it padding is fixed when the surface is created.
-    private static let hudPaddingConfig = """
-        window-padding-x = \(Int(ControlServer.windowPadding.horizontal))
-        window-padding-y = \(Int(ControlServer.windowPadding.vertical))
-        window-padding-balance = true
-
-        """
-
-    /// restoreHudFontSize puts a HUD back at its creation size after a config rebuild, through the keybind
-    /// action: libghostty keeps a size across a config update only when it was set that way.
-    private func restoreHudFontSize() {
-        guard hudBodyFile != nil, let size = initialFontSize else { return }
-        _ = performBindingAction("set_font_size:\(size)")
     }
 
     /// Applies a solid background color to a sessionless OVERLAY surface (`session.overlay.open
@@ -141,7 +120,7 @@ extension GhosttySurfaceView {
         let overlay = WatermarkConfig.overlayText(watermark: BackgroundWatermark(kind: .color, colorHex: hex),
                                                   resolvedImagePath: nil, fontSize: currentEffectiveFontSize(),
                                                   windowOpacity: GhosttyApp.shared.windowOpacity)
-            + (hudBodyFile != nil ? Self.hudPaddingConfig : "") + exitConfig
+            + exitConfig
         guard let config = GhosttyApp.shared.configWithOverlay(overlay) else {
             NSLog("overlay background: per-surface config build failed")
             return
@@ -149,7 +128,6 @@ extension GhosttySurfaceView {
         ghostty_surface_update_config(surface, config)
         ownedConfigs.forEach { ghostty_config_free($0) }
         ownedConfigs = [config]
-        restoreHudFontSize()
     }
 
     /// Route a dynamic background color libghostty reported for THIS surface (`GHOSTTY_ACTION_COLOR_CHANGE`,
@@ -206,7 +184,6 @@ extension GhosttySurfaceView {
         ghostty_surface_update_config(surface, config)
         ownedConfigs.forEach { ghostty_config_free($0) }
         ownedConfigs = [config]
-        restoreHudFontSize()
     }
 
     /// Drop this surface's OSC-11 overlay after a program reset the dynamic background, falling back to the
@@ -227,7 +204,6 @@ extension GhosttySurfaceView {
         ghostty_surface_update_config(surface, config)
         ownedConfigs.forEach { ghostty_config_free($0) }
         ownedConfigs = [config]
-        restoreHudFontSize()
     }
 
     /// The font size every per-surface config re-apply must restate so it doesn't reset the pane's zoom:
@@ -237,8 +213,6 @@ extension GhosttySurfaceView {
     /// overlay's creation size snaps such a pane back on
     /// every re-apply (a `session.background` set/clear, an OSC reset).
     private func currentEffectiveFontSize() -> Double? {
-        // a HUD's measurement assumes its creation size for the panel's whole life, so every re-apply keeps it
-        if hudBodyFile != nil, let initialFontSize { return Double(initialFontSize) }
         return dashboardFontOverride ?? session?.fontSize ?? currentFontSize() ?? initialFontSize.map(Double.init)
     }
 }

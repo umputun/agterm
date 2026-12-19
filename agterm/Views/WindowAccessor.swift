@@ -208,7 +208,7 @@ struct WindowAccessor: NSViewRepresentable {
                         session.teardownOverlaySlot()
                         session.teardownPaneOverlays()
                         session.scratchSurface?.teardown()
-                        session.discardHudBody() // an unrealized HUD has no teardown to delete its body file
+                        session.discardHudBody()
                         session.discardInfo()
                     }
                     if library.isTerminating { SurfaceRetirement.shared.drainForQuitOnceWindowless() }

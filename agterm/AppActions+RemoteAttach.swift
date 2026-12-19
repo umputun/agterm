@@ -29,7 +29,9 @@ protocol RemoteAttaching: AnyObject {
     func remoteOrigin(host: String) async -> RemoteOrigin
     func attachRemoteSession(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse
     func attachRemoteGroup(host: String, session: String, window: String?, recordsHistory: Bool) async -> ControlResponse
+    func hudMetrics(for session: Session) -> PaneMetrics
     func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
+    func updateHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func closeHud(_ target: String?, window: String?) -> ControlResponse
     /// hudGeneration identifies the HUD now showing over `session`, nil when it shows none.
     func hudGeneration(session: String) -> Int?
@@ -38,7 +40,7 @@ protocol RemoteAttaching: AnyObject {
     func remoteSessionOrigin(host: String) async -> RemoteSessionOrigin
     func createRemoteSession(_ request: RemoteSessionCreate, origin: RemoteSessionCreate.Origin,
                              destination: RemoteSessionDestination, recordsHistory: Bool,
-                             progress: (String) -> Void) async -> ControlResponse
+                             progress: (RemoteSessionProgress) -> Void) async -> ControlResponse
     /// attachedRoute is how `request` runs on its row's origin when the row is attached from another host; nil otherwise.
     func attachedRoute(_ request: ControlRequest) -> RemoteRoute?
     func runRemoteRoute(_ route: RemoteRoute, recordsHistory: Bool) async -> ControlResponse
@@ -56,6 +58,10 @@ protocol RemoteAttaching: AnyObject {
 }
 
 extension ControlServer: RemoteAttaching {
+    func hudMetrics(for session: Session) -> PaneMetrics {
+        hudMeasurement(for: session, fontSize: session.fontSize ?? GhosttyApp.shared.baseFontSize).metrics
+    }
+
     func hudGeneration(session: String) -> Int? {
         library.allOpenSessions().first { $0.id.uuidString == session && $0.hudActive }?.overlaySlotGeneration
     }
@@ -201,10 +207,15 @@ extension AppActions {
 
     func newRemoteSession(on host: String, into destination: RemoteSessionDestination, in windowID: WindowInfo.ID) {
         guard uiActionsEnabled(for: windowID), let remoteAttacher else { return }
-        let hud = RemoteAttachHud(attacher: remoteAttacher, session: destination.store.selectedSessionID?.uuidString,
+        let session = destination.store.activeSession
+        let hud = RemoteAttachHud(attacher: remoteAttacher, session: session?.id.uuidString,
                                   window: windowID.uuidString, action: "New Remote Session")
+        if let session {
+            hud.reserveProgressWidth(for: RemoteSessionProgress.allCases.map { $0.message(host: host) },
+                                     pane: remoteAttacher.hudMetrics(for: session))
+        }
         Task {
-            hud.progress("asking \(host) what it runs…")
+            hud.progress(RemoteSessionProgress.probing.message(host: host))
             let origin: RemoteSessionCreate.Origin
             switch await remoteAttacher.remoteSessionOrigin(host: host) {
             case .failed(let reason):
@@ -225,7 +236,9 @@ extension AppActions {
                 origin = .mac(window: chosen.id)
             }
             let reply = await remoteAttacher.createRemoteSession(RemoteSessionCreate(host: host), origin: origin,
-                                                                 destination: destination, recordsHistory: true) { hud.progress($0) }
+                                                                 destination: destination, recordsHistory: true) {
+                hud.progress($0.message(host: host))
+            }
             if reply.ok {
                 hud.close()
                 return
@@ -356,8 +369,21 @@ final class RemoteAttachHud {
         self.action = action
     }
 
+    private var progressWidth: Int?
+
+    /// Reserve the widest progress message for this operation. Errors still size to their own content.
+    func reserveProgressWidth(for messages: [String], pane: PaneMetrics) {
+        guard pane.paneWidth > 0 else { return }
+        progressWidth = messages.map { HudLayout.panelSize(for: progressSpec($0), pane: pane).widthPercent }.max()
+    }
+
+    private func progressSpec(_ text: String, width: Int? = nil) -> HudSpec {
+        HudSpec(message: message(text), spinner: .bar, sizePercent: width, hideAfter: AppActions.remoteAttachProgressSeconds,
+                alignLeading: width != nil)
+    }
+
     func progress(_ text: String) {
-        open(HudSpec(message: message(text), spinner: .bar, hideAfter: AppActions.remoteAttachProgressSeconds), error: false)
+        open(progressSpec(text, width: progressWidth), error: false)
     }
 
     func close() {
@@ -387,11 +413,16 @@ final class RemoteAttachHud {
     @discardableResult
     private func open(_ spec: HudSpec, error: Bool) -> Bool {
         guard let session else { return false }
-        if let showing = attacher.hudGeneration(session: session), showing != owned, showing != Self.failed[session] {
-            return false
+        let showing = attacher.hudGeneration(session: session)
+        if let showing, showing == owned {
+            // Reuse the panel across progress steps and the final error.
+            guard attacher.updateHud(session, window: window, spec: spec).ok else { return false }
+        } else {
+            // A previous error may be replaced, but a different caller's live progress owns its slot.
+            if let showing, showing != Self.failed[session] { return false }
+            guard attacher.openHud(session, window: window, spec: spec).ok else { return false }
+            owned = attacher.hudGeneration(session: session)
         }
-        guard attacher.openHud(session, window: window, spec: spec).ok else { return false }
-        owned = attacher.hudGeneration(session: session)
         Self.failed[session] = error ? owned : nil
         return true
     }

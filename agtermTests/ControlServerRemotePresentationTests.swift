@@ -49,10 +49,6 @@ final class ControlServerRemotePresentationTests: XCTestCase {
                         remaining: remaining)
     }
 
-    private func body(of session: Session) -> String {
-        (try? String(contentsOfFile: ControlServer.bodyFile(for: session.id), encoding: .utf8)) ?? ""
-    }
-
     @MainActor
     private final class Transport: RemotePresentationTransport {
         final class Link: RemotePresentationLink {

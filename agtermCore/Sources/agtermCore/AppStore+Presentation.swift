@@ -58,7 +58,12 @@ extension AppStore {
     /// panel (agterm-server): no helper command, body file or measured size, so the tree reports no geometry for it.
     /// A live HUD is replaced, and a running program refuses, as `openHud`, including one handed to the presenter.
     @discardableResult public func openHeadlessHud(_ sessionID: UUID, spec: HudSpec, paneIdentity: UUID? = nil) -> Bool {
-        guard let session = session(withID: sessionID), session.remoteOverlays.slot(nil) == nil else { return false }
+        guard session(withID: sessionID)?.remoteOverlays.slot(nil) == nil else { return false }
+        return reserveHud(sessionID, spec: spec, paneIdentity: paneIdentity)
+    }
+
+    func reserveHud(_ sessionID: UUID, spec: HudSpec, paneIdentity: UUID?) -> Bool {
+        guard let session = session(withID: sessionID) else { return false }
         if session.hudActive { closeOverlay(sessionID) }
         guard !session.overlayActive else { return false }
         session.overlayExitCode = nil
@@ -79,7 +84,7 @@ extension AppStore {
         return true
     }
 
-    /// Publishes the session's live HUD to attached viewers. Called once its body is on disk, never before:
+    /// Publishes the session's live HUD to attached viewers. Called after the store accepts the change:
     /// a rejected open or update must not reach a viewer as a panel the origin is not showing.
     public func publishHud(forSession id: UUID, expiresAt: Date?, now: Date = Date()) {
         guard let session = session(withID: id), session.hudActive else { return }

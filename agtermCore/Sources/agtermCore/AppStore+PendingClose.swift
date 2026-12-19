@@ -644,7 +644,7 @@ extension AppStore {
             session.teardownOverlaySlot()
             session.teardownPaneOverlays()
             session.scratchSurface?.teardown()
-            session.discardHudBody() // a HUD whose surface never realized has no teardown to delete its body file
+            session.discardHudBody()
             session.discardInfo()
             WatermarkStorage.removeAllRenderedText(sessionID: session.id)
             removeFromRecency(session.id)

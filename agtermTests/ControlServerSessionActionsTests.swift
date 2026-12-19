@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import agterm
 import agtermCore
@@ -343,12 +344,7 @@ final class ControlServerSessionActionsTests: XCTestCase {
         let store = try XCTUnwrap(library.activeStore)
         let owner = try XCTUnwrap(store.currentWorkspaceID)
         let session = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
-        addTeardownBlock { try? FileManager.default.removeItem(atPath: ControlServer.bodyFile(for: session.id)) }
         return (store, session)
-    }
-
-    private func bodyText(_ session: Session) -> String? {
-        try? String(contentsOfFile: ControlServer.bodyFile(for: session.id), encoding: .utf8)
     }
 
     private final class PresenterSink: PresentationSink {
@@ -429,7 +425,7 @@ final class ControlServerSessionActionsTests: XCTestCase {
         XCTAssertEqual(server.sessionOverlayResult(session.id.uuidString, window: nil, pane: nil).result?.exitCode, 3)
     }
 
-    func testHudOverALiveProgramOverlayIsRefusedAndWritesNothing() throws {
+    func testHudOverALiveProgramOverlayIsRefused() throws {
         let (store, session) = try makeHudSession()
         XCTAssertTrue(store.openOverlay(session.id, command: "true"))
 
@@ -437,7 +433,97 @@ final class ControlServerSessionActionsTests: XCTestCase {
 
         XCTAssertFalse(response.ok)
         XCTAssertEqual(response.error, "overlay already open")
-        XCTAssertNil(bodyText(session), "a refused open must leave no temp file behind")
+        XCTAssertEqual(session.overlayCommand, "true")
+    }
+
+    func testNativeHudLinkUsesCommandClickAndLeavesFocusAlone() async throws {
+        func panel(_ suffix: String, path: String = "pr") -> DesktopHudPanel {
+            let spec = HudSpec(message: "[Review](https://example.com/\(path))" + suffix, spinner: .bar,
+                               markdown: true, alignLeading: true)
+            return DesktopHudPanel(spec: spec, fontFamily: nil, fontSize: 14, foreground: .white,
+                                   background: .black, visible: true)
+        }
+        let host = NSHostingView(rootView: panel(" changes in progress"))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 100),
+                              styleMask: [], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        func marker(in view: NSView) -> HudLinkMarker.Marker? {
+            if let link = view as? HudLinkMarker.Marker { return link }
+            for child in view.subviews {
+                if let result = marker(in: child) { return result }
+            }
+            return nil
+        }
+        let initialX = try XCTUnwrap(marker(in: host)).convert(.zero as NSPoint, to: host).x
+        host.rootView = panel("")
+        host.layoutSubtreeIfNeeded()
+        let link = try XCTUnwrap(marker(in: host))
+        XCTAssertEqual(link.convert(.zero as NSPoint, to: host).x, initialX, accuracy: 1)
+        let point = link.convert(NSPoint(x: link.bounds.midX, y: link.bounds.midY), to: nil)
+        func mouse(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: 0,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        let old = LinkOpener.shared
+        defer { LinkOpener.shared = old }
+        LinkOpener.shared = LinkOpener()
+        var opened: URL?
+        LinkOpener.shared.open = { opened = $0 }
+        let responder = window.firstResponder
+        HudLinkClick.hover(mouse(.mouseMoved, .command))
+        XCTAssertEqual(link.model?.label, "https://example.com/pr")
+        host.rootView = panel("", path: "updated")
+        host.layoutSubtreeIfNeeded()
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertEqual(link.model?.label, "https://example.com/updated")
+        XCTAssertFalse(HudLinkClick.consumes(mouse(.leftMouseDown, [])))
+        XCTAssertTrue(HudLinkClick.consumes(mouse(.leftMouseDown, .command)))
+        XCTAssertTrue(HudLinkClick.consumes(mouse(.leftMouseUp, .command)))
+        XCTAssertEqual(opened?.absoluteString, "https://example.com/updated")
+        XCTAssertTrue(window.firstResponder === responder)
+    }
+
+    func testReloadRemeasuresOpenHudWithoutReplacingIt() async throws {
+        let (_, session) = try makeHudSession()
+        session.hudPaneFrames.detail = HudPaneFrame(x: 0, y: 0, width: 900, height: 600)
+        let id = session.id.uuidString
+        let spec = HudSpec(message: "Attaching", fontSize: 17)
+        XCTAssertTrue(server.openHud(id, window: nil, spec: spec).ok)
+        let generation = session.overlaySlotGeneration
+        let height = try XCTUnwrap(session.hudHeightPoints)
+        // Simulate cached measurements from a different face without changing the app's config files.
+        session.hudFontName = "PreviousFace"
+        session.hudHeightPoints = height * 2
+        server.settingsModel.reloadGhosttyConfig()
+        for _ in 0..<100 where server.hudGeometryPending.contains(session.id) { await Task.yield() }
+        XCTAssertEqual(session.hudFontName, server.settingsModel.settings.fontFamily)
+        XCTAssertEqual(session.hudHeightPoints, height)
+        XCTAssertEqual(session.hudFontSize, 17)
+        XCTAssertEqual(session.overlaySlotGeneration, generation)
+        XCTAssertTrue(server.closeHud(id, window: nil).ok)
+        XCTAssertNil(session.hudFontName)
+    }
+
+    func testNativeHudUpdatesAndDismissesInPlace() throws {
+        let (_, session) = try makeHudSession()
+        let id = session.id.uuidString
+        let first = HudSpec(message: "Starting", spinner: .bar, sizePercent: 50, fontSize: 14, alignLeading: true)
+        XCTAssertTrue(server.openHud(id, window: nil, spec: first).ok)
+        let generation = session.overlaySlotGeneration
+        let next = HudSpec(message: "Attaching", spinner: .bar, sizePercent: 50, alignLeading: true)
+        XCTAssertTrue(server.updateHud(id, window: nil, spec: next).ok)
+        XCTAssertEqual(session.overlaySlotGeneration, generation)
+        XCTAssertEqual(session.effectiveHudSpec?.message, "Attaching")
+        XCTAssertEqual(session.effectiveHudSpec?.alignLeading, true)
+        XCTAssertEqual(session.hudFontSize, 14)
+        XCTAssertEqual(session.overlaySizePercent, 50)
+        XCTAssertTrue(server.closeHud(id, window: nil).ok)
+        XCTAssertFalse(session.overlayActive)
+        XCTAssertNil(session.hudSpec)
     }
 
     // MARK: - session.overlay.* against a hud

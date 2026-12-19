@@ -83,12 +83,10 @@ public struct ControlHudNode: Codable, Sendable, Equatable {
     /// static case included, so a caller reads one field rather than inferring absence.
     public let spinner: String
     /// The panel's own `#rrggbb` background; nil/omitted when it keeps the session's terminal background. The
-    /// color the open set, which survives every `session.hud.update` — the surface reads it once at creation,
-    /// so this always names what the panel paints.
+    /// background is fixed at open.
     public let backgroundColor: String?
     /// The panel's `#rrggbb` TEXT color; nil/omitted when it keeps the terminal foreground. Unlike
-    /// `backgroundColor` this tracks the LATEST `session.hud.update`, the header the helper re-reads being
-    /// what paints it.
+    /// the background, this tracks the latest update.
     public let textColor: String?
     /// The EFFECTIVE share of the pane's WIDTH the panel occupies — the app's measurement, or the caller's
     /// `sizePercent` override, either way bounded by `HudLayout.clampSizePercent`, so a requested 100 reads

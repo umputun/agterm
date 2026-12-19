@@ -136,11 +136,8 @@ final class SurfaceRetirementTests: XCTestCase {
         _ = try stopChild()
         let dir = FileManager.default.temporaryDirectory
         let codeFile = dir.appendingPathComponent("agterm-retire-code-\(UUID().uuidString)").path
-        let bodyFile = dir.appendingPathComponent("agterm-retire-hud-\(UUID().uuidString)").path
         try "7\n".write(toFile: codeFile, atomically: true, encoding: .utf8)
-        try "body".write(toFile: bodyFile, atomically: true, encoding: .utf8)
         terminal.overlayCodeFile = codeFile
-        terminal.hudBodyFile = bodyFile
         var captured: Int?
         terminal.onExitCodeCaptured = { captured = $0 }
         terminal.onExit = {}
@@ -150,8 +147,6 @@ final class SurfaceRetirementTests: XCTestCase {
         XCTAssertEqual(retirement.pendingCount, 1)
         XCTAssertEqual(captured, 7)
         XCTAssertFalse(FileManager.default.fileExists(atPath: codeFile))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: bodyFile), "a replacement HUD writes this same path")
-        XCTAssertNil(terminal.hudBodyFile)
         XCTAssertNil(terminal.onExit, "a surface that never frees must not keep the store alive")
     }
 

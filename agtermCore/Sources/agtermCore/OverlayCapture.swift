@@ -41,12 +41,9 @@ public struct OverlayLaunchContext: Codable, Equatable, Sendable {
         explicit ?? session.localWorkingDirectory(reported: session.effectiveCwd, homeDirectory: homeDirectory)
     }
 
-    /// The environment of a local overlay surface: this context plus the wrapper's exit-code file, and the
-    /// body file when the slot holds a HUD.
-    public func localEnvironment(codeFile: String, hudFile: String?) -> [String: String] {
+    public func localEnvironment(codeFile: String) -> [String: String] {
         var environment = environment
         environment[OverlayCapture.codeEnvKey] = codeFile
-        if let hudFile { environment[HudLayout.fileEnvKey] = hudFile }
         return environment
     }
 }

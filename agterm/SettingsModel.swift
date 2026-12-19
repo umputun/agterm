@@ -663,7 +663,14 @@ final class SettingsModel {
         // open windows reset live, closed ones by rewriting their snapshot file (the shared config reset
         // every surface to the default size, so a closed window mustn't reopen later overriding the new default).
         library.resetSessionFontSizesAllWindows()
+        return broadcastConfig(isDark: isDark)
+    }
+
+    @discardableResult
+    private func broadcastConfig(isDark: Bool) -> Int {
         let count = GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        // The primary face may change even if the pane bounds and terminal cell size stay the same.
+        for session in library.allOpenSessions() where session.hudActive { session.onHudGeometryChange?() }
         clearProgressIfDisabled()
         return count
     }
@@ -680,8 +687,7 @@ final class SettingsModel {
     /// silently wipe zoom; only explicit reloads carry that contract. The latch records the `isDark`
     /// actually applied.
     private func reloadConfigPreservingSessionZoom(isDark: Bool) {
-        GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
-        clearProgressIfDisabled()
+        broadcastConfig(isDark: isDark)
         lastAppliedIsDark = isDark
     }
 
