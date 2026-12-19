@@ -141,6 +141,7 @@ struct SessionWaitCommandsTests {
             .wait(dependencies: fake.dependencies)
         #expect(outcome == .matched(id: worker, status: .active))
         #expect(fake.sleeps == [EventStreamState.firstRetryDelay])
+        #expect(fake.requests.map(\.cmd) == [.eventsRead, .windowList, .tree, .eventsRead, .tree, .tree, .eventsRead])
     }
 
     @Test(arguments: [("completed", "idle", true), ("idle", "active", false)])
