@@ -209,9 +209,10 @@ struct PresentationHubTests {
         let restored = PresentationStatus(status: .completed, blink: false, color: nil, shape: nil, pane: nil, changedAt: 42,
                                           restored: true)
         let snapshot = PresentationSnapshot(status: restored, hud: nil)
-        let currentHello = PresentationHello(version: 1, kinds: Self.hello.kinds + [PresentationHub.statusRestoredKind], mode: .mirror)
+        let currentHello = PresentationHello(version: 1, kinds: Self.checkmarkHello.kinds + [PresentationHub.statusRestoredKind],
+                                             mode: .mirror)
 
-        try hub.subscribe(session: Self.session, hello: Self.hello, sink: old) { snapshot }
+        try hub.subscribe(session: Self.session, hello: Self.checkmarkHello, sink: old) { snapshot }
         try hub.subscribe(session: Self.session, hello: currentHello, sink: current) { snapshot }
         hub.publish(.status(restored), session: Self.session)
 

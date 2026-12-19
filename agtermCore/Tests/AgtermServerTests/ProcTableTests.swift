@@ -14,7 +14,8 @@ struct ProcTableTests {
         let line = try #require(ProcFile.text(atPath: path))
 
         #expect(ProcDaemon.row(pid: 100, stat: line) == ZmxDaemonLeader.Row(parent: 10, ownsTerminal: true, foreground: 120))
-        #expect(ProcProcessTable.record(pid: 100, stat: line, bootTime: 0, ticksPerSecond: 100)?.foreground == 120)
+        #expect(ProcProcessTable.record(pid: 100, stat: line)?.foreground == 120)
+        #expect(ProcProcessTable.record(pid: 100, stat: line)?.started == 98765)
         #expect(ProcCwd.parseForegroundGroup(line) == 120)
         #expect(ProcFile.text(atPath: path + "-missing") == nil)
     }

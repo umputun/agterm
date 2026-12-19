@@ -78,7 +78,7 @@ extension AppStore {
                            shape: $0.shape, statusPane: owner?.pane)
         } ?? AgentIndicator()
         writeAgentIndicator(indicator, forSession: id, announce: status?.restored != true)
-        // kept so a promotion this Mac applies from the origin's layout re-tags it without announcing it
+        // set after the write, which already published, so `presentationStatus` stamps `restored` on later snapshots
         session.statusRestored = status?.restored == true
         // the origin's word replaces any local pane activity, which a later local clear would otherwise bring back
         session.paneActivity.removeAll()

@@ -117,31 +117,49 @@ extension Session {
                 guard let deadline else { return dependencies.sleep(delay) }
                 dependencies.sleep(min(delay, max(0, deadline - dependencies.now())))
             }
-
-            while true {
-                if let deadline, dependencies.now() >= deadline { return .timedOut }
-                let response: ControlResponse
-                do {
-                    response = try dependencies.send(stream.makeRequest())
-                } catch {
-                    guard let delay = stream.retryDelay(after: error) else { throw error }
-                    pause(delay)
-                    continue
+            /// nil once the deadline passes; a refused connect is retried within the stream's budget
+            func send(_ request: ControlRequest) throws -> ControlResponse? {
+                while true {
+                    if let deadline, dependencies.now() >= deadline { return nil }
+                    do {
+                        return try dependencies.send(request)
+                    } catch {
+                        guard let delay = stream.retryDelay(after: error) else { throw error }
+                        pause(delay)
+                    }
                 }
+            }
+
+            var treeCompleted = false
+            while true {
+                guard let response = try send(stream.makeRequest()) else { return .timedOut }
                 let events = try stream.consume(response)
+                var treeChanged = false
                 for event in events {
-                    // a silent status change, a restored completion's, shows only as its window's tree change
                     if event.kind == .treeChanged {
-                        guard event.window == window,
-                              let status = treeStatus(of: id, window: window, send: dependencies.send),
-                              statuses.contains(status) else { continue }
-                        return .matched(id: id, status: status)
+                        treeChanged = treeChanged || event.window == window
+                        continue
                     }
                     guard event.session.flatMap(UUID.init(uuidString:)) == id else { continue }
                     if event.kind == .sessionClosed { return .closed }
+                    // a restored completion is silent, so the change leaving it can be the only event naming it
+                    if statuses.contains(.completed), event.payload.previous == AgentStatus.completed.rawValue {
+                        return .matched(id: id, status: .completed)
+                    }
                     if let status = event.payload.status.flatMap(AgentStatus.init(rawValue:)), statuses.contains(status) {
                         return .matched(id: id, status: status)
                     }
+                }
+                // otherwise a restored completion shows only as its window's tree change. The tree reads the status
+                // now, which can be later than events still queued, so its completion counts only once a read
+                // comes back empty
+                if treeCompleted, events.isEmpty { return .matched(id: id, status: .completed) }
+                if treeChanged, statuses.contains(.completed), !treeCompleted {
+                    var args = ControlArgs()
+                    args.window = window
+                    guard let reply = try send(ControlRequest(cmd: .tree, args: args)) else { return .timedOut }
+                    treeCompleted = status(of: id, in: reply) == .completed
+                    if treeCompleted { continue }
                 }
                 if events.isEmpty { pause(Self.pollDelay) }
             }
@@ -179,12 +197,10 @@ extension Session {
             return (id, window, node.status.flatMap(AgentStatus.init(rawValue:)) ?? .idle)
         }
 
-        /// treeStatus is `id`'s status in `window`'s tree now; nil when the tree cannot be read or no longer holds it,
-        /// which `session.closed` reports.
-        func treeStatus(of id: UUID, window: String, send: (ControlRequest) throws -> ControlResponse) -> AgentStatus? {
-            var args = ControlArgs()
-            args.window = window
-            guard let reply = try? send(ControlRequest(cmd: .tree, args: args)), reply.ok,
+        /// status is `id`'s status in a tree reply; nil when the window is gone or no longer holds it, which
+        /// `session.closed` reports.
+        func status(of id: UUID, in reply: ControlResponse) -> AgentStatus? {
+            guard reply.ok,
                   let node = reply.result?.tree?.workspaces.flatMap(\.sessions).first(where: { UUID(uuidString: $0.id) == id })
             else { return nil }
             return node.status.flatMap(AgentStatus.init(rawValue:)) ?? .idle

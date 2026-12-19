@@ -64,8 +64,8 @@ public struct ProcProcessTable: ProcessTable {
 
     public func snapshot() -> [ProcessRecord]? {
         #if os(Linux)
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: "/proc"), let read = Self.reader() else { return nil }
-        return entries.compactMap { Int32($0).flatMap(read) }
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: "/proc") else { return nil }
+        return entries.compactMap { Int32($0).flatMap(Self.row) }
         #else
         return nil
         #endif
@@ -73,20 +73,15 @@ public struct ProcProcessTable: ProcessTable {
 
     public func record(of pid: Int32) -> ProcessRecord? {
         #if os(Linux)
-        return Self.reader()?(pid)
+        return Self.row(pid)
         #else
         return nil
         #endif
     }
 
     #if os(Linux)
-    /// reader reads one pid's row against the boot time it read once, nil when `/proc/stat` cannot be read.
-    private static func reader() -> ((Int32) -> ProcessRecord?)? {
-        guard let stat = try? String(contentsOfFile: "/proc/stat", encoding: .utf8), let boot = bootTime(stat) else { return nil }
-        let ticks = Int64(sysconf(Int32(_SC_CLK_TCK)))
-        return { pid in
-            ProcFile.text(atPath: "/proc/\(pid)/stat").flatMap { Self.record(pid: pid, stat: $0, bootTime: boot, ticksPerSecond: ticks) }
-        }
+    private static func row(_ pid: Int32) -> ProcessRecord? {
+        ProcFile.text(atPath: "/proc/\(pid)/stat").flatMap { record(pid: pid, stat: $0) }
     }
     #endif
 
@@ -96,24 +91,13 @@ public struct ProcProcessTable: ProcessTable {
 
     /// record parses one `/proc/<pid>/stat`, counting fields after the command name's closing parenthesis since the
     /// name may hold spaces: the state is field 3 (`T` for a job-control stop), pgrp field 5, tpgid field 8, and the
-    /// start time field 22, in clock ticks since boot.
-    static func record(pid: Int32, stat: String, bootTime: Int64, ticksPerSecond: Int64) -> ProcessRecord? {
-        guard ticksPerSecond > 0, let close = stat.lastIndex(of: ")") else { return nil }
+    /// start time field 22, in clock ticks since boot, which a wall-clock step cannot move.
+    static func record(pid: Int32, stat: String) -> ProcessRecord? {
+        guard let close = stat.lastIndex(of: ")") else { return nil }
         let fields = stat[stat.index(after: close)...].split(separator: " ")
         guard fields.count > 19, let group = Int32(fields[2]), let foreground = Int32(fields[5]),
               let started = Int64(fields[19]) else { return nil }
-        let micros = bootTime * 1_000_000 + started * 1_000_000 / ticksPerSecond
-        return ProcessRecord(pid: pid, started: micros, group: group, foreground: max(foreground, 0), stopped: fields[0] == "T")
-    }
-
-    /// bootTime is the `btime` line of `/proc/stat`, seconds since the epoch.
-    static func bootTime(_ stat: String) -> Int64? {
-        stat.split(whereSeparator: \.isNewline).lazy
-            .compactMap { line -> Int64? in
-                let parts = line.split(separator: " ")
-                return parts.count == 2 && parts[0] == "btime" ? Int64(parts[1]) : nil
-            }
-            .first
+        return ProcessRecord(pid: pid, started: started, group: group, foreground: max(foreground, 0), stopped: fields[0] == "T")
     }
 }
 

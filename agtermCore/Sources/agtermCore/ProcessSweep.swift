@@ -4,7 +4,8 @@ import Foundation
 /// is not mistaken for the process that held it.
 public struct ProcessRecord: Equatable, Hashable, Sendable {
     public let pid: Int32
-    /// started is the start time in microseconds since the epoch.
+    /// started is the start time, compared only for identity: microseconds since the epoch on macOS, clock ticks
+    /// since boot on Linux.
     public let started: Int64
     public let group: Int32
     /// foreground is the foreground process group of the process's terminal, 0 without one.

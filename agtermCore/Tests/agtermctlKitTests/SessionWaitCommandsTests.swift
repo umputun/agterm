@@ -18,8 +18,8 @@ struct SessionWaitCommandsTests {
     private final class FakeApp {
         var eventPages: [Result<ControlResponse, Error>] = []
         var trees: [String: ControlTree]
-        /// later replaces every tree after the first read.
         var later: ControlTree?
+        var laterTreeErrors: [Error] = []
         var windows: [ControlWindowNode]
         var requests: [ControlRequest] = []
         var sleeps: [TimeInterval] = []
@@ -37,8 +37,9 @@ struct SessionWaitCommandsTests {
                     switch request.cmd {
                     case .windowList: return ControlResponse(ok: true, result: ControlResult(windows: self.windows))
                     case .tree:
-                        if let later = self.later, self.requests.filter({ $0.cmd == .tree }).count > 1 {
-                            return ControlResponse(ok: true, result: ControlResult(tree: later))
+                        if self.requests.filter({ $0.cmd == .tree }).count > 1 {
+                            if !self.laterTreeErrors.isEmpty { throw self.laterTreeErrors.removeFirst() }
+                            if let later = self.later { return ControlResponse(ok: true, result: ControlResult(tree: later)) }
                         }
                         guard let tree = self.trees[request.args?.window ?? ""] else {
                             return ControlResponse(ok: false, error: "window not open")
@@ -104,12 +105,52 @@ struct SessionWaitCommandsTests {
         fake.later = tree([session(worker, status: "completed")])
         fake.eventPages = [
             .success(fake.page([])),
-            .success(fake.page([ControlEvent(seq: 11, ts: 1, kind: .treeChanged, window: UUID().uuidString),
-                                ControlEvent(seq: 12, ts: 1, kind: .treeChanged, window: window.uuidString)])),
+            .success(fake.page([ControlEvent(seq: 11, ts: 1, kind: .treeChanged, window: UUID().uuidString)])),
+            .success(fake.page([ControlEvent(seq: 12, ts: 1, kind: .treeChanged, window: window.uuidString)])),
         ]
         let outcome = try command(["--target", worker.uuidString, "--until", "completed"]).wait(dependencies: fake.dependencies)
         #expect(outcome == .matched(id: worker, status: .completed))
-        #expect(fake.requests.filter { $0.cmd == .tree }.count == 2)
+        #expect(fake.requests.map(\.cmd) == [.eventsRead, .windowList, .tree, .eventsRead, .eventsRead, .tree, .eventsRead])
+    }
+
+    @Test func aBatchsStatusesMatchInOrderBeforeItsTreeChangeIsRead() throws {
+        let fake = app(worker: "active")
+        fake.later = tree([session(worker, status: "completed")])
+        fake.eventPages = [
+            .success(fake.page([])),
+            .success(fake.page([ControlEvent(seq: 11, ts: 1, kind: .treeChanged, window: window.uuidString),
+                                statusEvent(12, session: worker, "blocked", previous: "active"),
+                                statusEvent(13, session: worker, "completed", previous: "blocked")])),
+        ]
+        let outcome = try command(["--target", worker.uuidString, "--until", "blocked", "--until", "completed", "--timeout", "1"])
+            .wait(dependencies: fake.dependencies)
+        #expect(outcome == .matched(id: worker, status: .blocked))
+    }
+
+    @Test func aRefusedTreeReadIsRetriedAndEventsQueuedMeanwhileMatchFirst() throws {
+        let fake = app()
+        fake.later = tree([session(worker, status: "completed")])
+        fake.laterTreeErrors = [SocketClientError("connect failed: Connection refused", connectErrno: ECONNREFUSED)]
+        fake.eventPages = [
+            .success(fake.page([])),
+            .success(fake.page([ControlEvent(seq: 11, ts: 1, kind: .treeChanged, window: window.uuidString)])),
+            .success(fake.page([statusEvent(12, session: worker, "active", previous: "idle"),
+                                statusEvent(13, session: worker, "completed", previous: "active")])),
+        ]
+        let outcome = try command(["--target", worker.uuidString, "--until", "active", "--until", "completed", "--timeout", "10"])
+            .wait(dependencies: fake.dependencies)
+        #expect(outcome == .matched(id: worker, status: .active))
+        #expect(fake.sleeps == [EventStreamState.firstRetryDelay])
+        #expect(fake.requests.map(\.cmd) == [.eventsRead, .windowList, .tree, .eventsRead, .tree, .tree, .eventsRead])
+    }
+
+    @Test(arguments: [("completed", "idle", true), ("idle", "active", false)])
+    func onlyACompletionIsMatchedByTheChangeLeavingIt(wanted: String, next: String, matches: Bool) throws {
+        let fake = app(worker: "active")
+        fake.eventPages = [.success(fake.page([])), .success(fake.page([statusEvent(11, session: worker, next, previous: wanted)]))]
+        let outcome = try command(["--target", worker.uuidString, "--until", wanted, "--timeout", "1"])
+            .wait(dependencies: fake.dependencies)
+        #expect(outcome == (matches ? .matched(id: worker, status: .completed) : .timedOut))
     }
 
     @Test func laterEventForTheSessionMatchesAndOthersAreIgnored() throws {

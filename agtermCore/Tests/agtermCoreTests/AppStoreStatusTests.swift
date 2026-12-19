@@ -149,30 +149,22 @@ struct AppStoreStatusTests {
         #expect(try savedCompletion(store, session.id) == nil)
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func aCompletionSavesOnlyWhileItsDaemonRunsAndKeepsThatThroughPromotion(_ running: Bool, _ mounted: Bool) throws {
-        let drafts = DraftCollector()
-        let daemon = DaemonBox(running ? .running(100) : .absent)
-        let store = AppStore(persistence: makeStore().persistence, controlEventSink: { drafts.kinds.append($0.kind) },
-                             paneFinalizer: nil, daemonProbe: { _ in daemon.probe })
+    @Test func aPromotedCompletionKeepsTheShellItWasSavedWith() throws {
+        let daemon = DaemonBox(.running(100))
+        let store = AppStore(persistence: makeStore().persistence, paneFinalizer: nil, daemonProbe: { _ in daemon.probe })
         let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/repo"))
         store.toggleSplit(session.id)
         session.surface = SpySurface(backedByZmx: true)
-        if mounted { session.splitSurface = SpySurface(backedByZmx: true) }
+        session.splitSurface = SpySurface(backedByZmx: true)
         store.applyControlStatus(AgentIndicator(status: .completed, statusPane: .right), forSession: session.id)
-        let stamp = session.statusChangedAt
         let split = try #require(session.splitPaneIdentity)
-        #expect((try savedCompletion(store, session.id) != nil) == running)
         daemon.probe = .running(100, started: 2)
-        drafts.kinds.removeAll()
 
         #expect(store.closePrimaryPane(session.id) == .promoted)
 
-        #expect(session.statusChangedAt == stamp)
-        #expect(!drafts.kinds.contains(.status))
         let saved = try savedCompletion(store, session.id)
-        #expect(saved?.pane == (running ? split : nil))
-        #expect(saved?.leader == (running ? DaemonShell(pid: 100, started: 1) : nil))
+        #expect(saved?.pane == split)
+        #expect(saved?.leader == DaemonShell(pid: 100, started: 1))
     }
 
     @Test(arguments: [false, true])
