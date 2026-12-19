@@ -71,7 +71,7 @@ struct ComposePanel: View {
     let atBottom: Bool
     let travel: CGFloat
     let flip: () -> Void
-    @GestureState private var dragged: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var dragged: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var editorHeight = 112
 
     var body: some View {

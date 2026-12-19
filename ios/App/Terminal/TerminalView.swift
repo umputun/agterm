@@ -94,7 +94,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             uncover()
         }
     }
-    private var keyboardCover: CGFloat = 0
+    private var keyboardFrame: CGRect?
     var covered = false {
         didSet {
             guard covered != oldValue else { return }
@@ -221,11 +221,17 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     @objc private func keyboardMoved(_ note: Notification) {
-        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let screen = window?.screen else { return }
-        // the frame is in the screen's coordinates, not the window's
-        keyboardCover = bounds.intersection(convert(end, from: screen.coordinateSpace)).height
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        keyboardFrame = end
         if keyboardCover > 0 { canvas.follows = true }
         uncover()
+    }
+
+    // measured against the current bounds, since the host can resize after the keyboard notification; the frame is in
+    // the screen's coordinates, not the window's
+    private var keyboardCover: CGFloat {
+        guard let keyboardFrame, let screen = window?.screen else { return 0 }
+        return bounds.intersection(convert(keyboardFrame, from: screen.coordinateSpace)).height
     }
 
     private func uncover() {

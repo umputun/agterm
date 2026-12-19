@@ -16,7 +16,7 @@ final class TerminalCanvas: UIView {
     var selection: TerminalSelection? {
         didSet { setNeedsDisplay() }
     }
-    /// visibleHeight is how much of the canvas the keyboard leaves; the drawing moves up so the cursor row shows in it.
+    /// visibleHeight is how much of the canvas the keyboard or an editor over its bottom leaves; the drawing moves up so the cursor row shows in it.
     var visibleHeight: CGFloat? {
         didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
     }
