@@ -198,7 +198,7 @@ enum ProcForeground {
     static func argv(leader: Int32) -> [String]? {
         #if os(Linux)
         let group = ProcCwd.foregroundGroup(of: leader) ?? leader
-        guard let data = FileManager.default.contents(atPath: "/proc/\(group)/cmdline") else { return nil }
+        guard let data = ProcFile.data(atPath: "/proc/\(group)/cmdline") else { return nil }
         return parseCmdline(data)
         #else
         return nil

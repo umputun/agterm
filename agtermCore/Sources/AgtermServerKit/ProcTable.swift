@@ -49,12 +49,32 @@ extension ProcessTable {
     }
 }
 
-/// ProcFile reads a per-process `/proc` text file.
+/// ProcFile is how the server reads every `/proc` file.
 enum ProcFile {
+    /// data reads the file through `read(2)`: before Swift 6.4, Foundation's `contents(atPath:)` on Linux leaks 4 KiB for
+    /// each file that reports size 0 and reads empty, as a kernel thread's `cmdline` does (swift-foundation#2304).
+    /// Nil when the file cannot be read.
+    static func data(atPath path: String) -> Data? {
+        let fd = open(path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var data = Data()
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = read(fd, &chunk, chunk.count)
+            if count == 0 { return data }
+            if count > 0 {
+                data.append(contentsOf: chunk[..<count])
+            } else if errno != EINTR {
+                return nil
+            }
+        }
+    }
+
     /// text decodes the file lossily: the kernel cuts a command name to 15 bytes, which can split a multibyte character,
     /// and a strict decode would then drop the whole line. Nil when the file cannot be read.
     static func text(atPath path: String) -> String? {
-        FileManager.default.contents(atPath: path).map { String(decoding: $0, as: UTF8.self) }
+        data(atPath: path).map { String(decoding: $0, as: UTF8.self) }
     }
 }
 
@@ -108,8 +128,8 @@ enum ProcReplay {
         #if os(Linux)
         let group = ProcCwd.foregroundGroup(of: leader) ?? leader
         let pid = group > 0 ? group : leader
-        let argv = FileManager.default.contents(atPath: "/proc/\(pid)/cmdline").flatMap(ProcForeground.parseCmdline)
-        let environment = FileManager.default.contents(atPath: "/proc/\(pid)/environ").flatMap(ProcForeground.parseCmdline)
+        let argv = ProcFile.data(atPath: "/proc/\(pid)/cmdline").flatMap(ProcForeground.parseCmdline)
+        let environment = ProcFile.data(atPath: "/proc/\(pid)/environ").flatMap(ProcForeground.parseCmdline)
         return RestartReplay.Observation(foreground: argv.flatMap { CommandRestore.paneForeground(argv: $0, extra: shell) },
                                          isDaemonLeader: pid == leader, workingDirectory: directory("/proc/\(pid)/cwd"),
                                          executablePath: link("/proc/\(pid)/exe"),
@@ -163,7 +183,7 @@ enum ProcDaemon {
     /// now is the current instant in clock ticks since boot, the unit `/proc/<pid>/stat` records starts in.
     static func now() -> Int64 {
         #if os(Linux)
-        guard let text = try? String(contentsOfFile: "/proc/uptime", encoding: .utf8),
+        guard let text = ProcFile.text(atPath: "/proc/uptime"),
               let seconds = text.split(separator: " ").first.flatMap({ Double($0) }) else { return 0 }
         return Int64(seconds * Double(sysconf(Int32(_SC_CLK_TCK))))
         #else
@@ -188,8 +208,8 @@ enum ProcDaemon {
         let pids = entries.compactMap { Int32($0) }
         let table = StatTable(pids: pids)
         let processes = pids.map { pid in
-            Process(pid: pid, argv: { read("/proc/\(pid)/cmdline").flatMap(ProcForeground.parseCmdline) },
-                    environment: { read("/proc/\(pid)/environ").flatMap(ProcForeground.parseCmdline) },
+            Process(pid: pid, argv: { ProcFile.data(atPath: "/proc/\(pid)/cmdline").flatMap(ProcForeground.parseCmdline) },
+                    environment: { ProcFile.data(atPath: "/proc/\(pid)/environ").flatMap(ProcForeground.parseCmdline) },
                     started: { stat(of: pid).flatMap(startTicks(stat:)) }, children: { table.children(of: pid) })
         }
         return body(processes, table.row(of:))
@@ -269,10 +289,6 @@ enum ProcDaemon {
     }
 
     #if os(Linux)
-    private static func read(_ path: String) -> Data? {
-        FileManager.default.contents(atPath: path)
-    }
-
     private static func stat(of pid: Int32) -> String? {
         ProcFile.text(atPath: "/proc/\(pid)/stat")
     }
