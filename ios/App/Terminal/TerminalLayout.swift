@@ -1,7 +1,6 @@
 import CoreGraphics
 
-/// TerminalGrid sizes the pane from its laid-out area. The keyboard never counts: it covers the pane and the view moves
-/// so the cursor row shows, while the grid, and with it the program's layout, stays the same.
+/// TerminalGrid sizes the pane from its laid-out area, which the keyboard and the key row shrink.
 enum TerminalGrid {
     static func fit(_ size: CGSize, cell: CGSize) -> (cols: Int, rows: Int) {
         guard cell.width > 0, cell.height > 0 else { return (2, 2) }
