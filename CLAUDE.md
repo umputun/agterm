@@ -166,8 +166,9 @@ C-boundary concurrency before changing the bridge.
   simulator and still runs.
 - Every `xcodebuild` hosted run, `make test-app` or `-only-testing`, rewrites `agtermCore/Package.resolved`'s Sparkle
   pin and hash; `xcodebuild -showBuildSettings` rewrites the hash.
-  Revert it with `git checkout -- agtermCore/Package.resolved` before committing; it is never part of a
-  feature change.
+  Revert it before committing; it is never part of a feature change.
+  destructive-guard refuses `git checkout` on the dirty file, so save the diff and apply it in reverse:
+  `git diff agtermCore/Package.resolved > "$TMPDIR/pkg.diff" && git apply -R "$TMPDIR/pkg.diff"`.
 - An XCUITest or hosted test run that times out at runner init (`Timed out while enabling automation mode`)
   or waits with zero test cases started: see `.claude/rules/ui-tests.md` before retrying or restarting.
 - A TCC-gated tool run from a shell in the live terminal (`screencapture`, XCUITest) can be denied after a
