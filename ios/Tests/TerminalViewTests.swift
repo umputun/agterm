@@ -41,6 +41,22 @@ struct TerminalViewTests {
         #expect(arrows.count == sent)
     }
 
+    @Test func aCoveredTerminalTakesNoKeysUntilTheCoverLifts() {
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        var typed: [Data] = []
+        screen.openInput(typed: { typed.append($0) }, gesture: { _ in })
+        let host = TerminalHost()
+        host.attach(screen)
+
+        host.covered = true
+        host.keys.insertText("x")
+        #expect(typed.isEmpty)
+
+        host.covered = false
+        host.keys.insertText("y")
+        #expect(typed == [Data("y".utf8)])
+    }
+
     @Test func aWholeRowGlideAtTheEndOfHistoryLeavesTheNextTapToTheTerminal() throws {
         let defaults = try #require(UserDefaults(suiteName: "smooth-\(UUID().uuidString)"))
         defaults.set(false, forKey: SmoothScroll.key)

@@ -689,6 +689,14 @@ struct PaneSessionTests {
         await settle()
         #expect(harness.attach.sent == [Data("hi".utf8), Data([0x0D]), Data("rm".utf8)])
         #expect(!harness.pane.sending)
+
+        #expect(harness.pane.send("mv", to: identity(harness)) == .sent)
+        await settle()
+        harness.attach.role("leader", 4)
+        harness.clock.fire(PaneSession.returnGap)
+        await settle()
+        #expect(harness.attach.sent == [Data("hi".utf8), Data([0x0D]), Data("rm".utf8), Data("mv".utf8)])
+        #expect(!harness.pane.sending)
     }
 
     @Test func closingHandsAnUnansweredAskBackAfterWithdrawingTheLead() async {
