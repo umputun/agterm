@@ -605,7 +605,11 @@ extension KeyInputView {
 
     func setMarkedText(_ markedText: String?, selectedRange: NSRange) {}
     func unmarkText() {}
-    func replace(_ range: UITextRange, withText text: String) { insertText(text) }
+    // the placeholder stands for nothing in the pane, so a replaced range deletes nothing there
+    func replace(_ range: UITextRange, withText text: String) {
+        guard !text.isEmpty else { return }
+        insertText(text)
+    }
     func text(in range: UITextRange) -> String? { range.isEmpty ? "" : " " }
 
     func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
