@@ -223,9 +223,7 @@ extension WindowContentView {
         }
     }
 
-    /// A primary that has not realized mounts unseen behind a focused hidden split, so its shell starts and the
-    /// launch pacer moves past it while the right pane stays on screen. Realized, it leaves on a later render,
-    /// detached as a shown primary is when the split hides with the right focused.
+    // mounted unseen so the launch pacer moves past an unrealized primary while its hidden split is shown
     @ViewBuilder private func unrealizedPrimaryBehindSplit(_ session: Session) -> some View {
         if session.content == .terminal, session.surface?.isRealized != true,
            deckHostsSurface(session: session, surface: .primary) {

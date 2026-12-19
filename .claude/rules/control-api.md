@@ -344,8 +344,9 @@ while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own stat
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
 `session.wait` command and nothing new to read back. It cannot be a server command: the inline accept loop
 would hold the very status writes it waits for. It anchors the cursor BEFORE reading the tree, so a status
-set between the two is replayed, and re-reads its window's tree on `tree.changed`, the only signal of a silent
-status change (a restored completion). It resolves `--target` client-side with `ControlResolve.resolve`, the
+set between the two is replayed. A restored completion is silent, so a wait including `completed` also matches
+a status event whose `previous` is `completed`, and re-reads its window's tree after a batch holding that
+window's `tree.changed`, once the batch's own events are handled. It resolves `--target` client-side with `ControlResolve.resolve`, the
 server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits indefinitely, so
 `SessionWaitWatchdog` enforces `--timeout` from a timer that exits 124 even while a send is blocked; a
 deadline check in the poll loop alone cannot.
