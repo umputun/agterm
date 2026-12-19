@@ -664,6 +664,33 @@ struct PaneSessionTests {
         #expect(harness.attach.sent == [Data("y".utf8)])
     }
 
+    @Test func aSendPressesReturnInItsOwnWriteAfterTheGapAndNotOnceInputClosedMeanwhile() async {
+        let harness = Harness()
+        await harness.typing()
+
+        #expect(harness.pane.send("hi", to: identity(harness)) == .sent)
+        await settle()
+        #expect(harness.attach.sent == [Data("hi".utf8)])
+        #expect(harness.pane.sending)
+        harness.clock.fire(PaneSession.returnGap)
+        await settle()
+        #expect(harness.attach.sent == [Data("hi".utf8), Data([0x0D])])
+        #expect(!harness.pane.sending)
+
+        #expect(harness.pane.send("rm", to: identity(harness)) == .sent)
+        await settle()
+        harness.attach.role("follower", 2)
+        harness.attach.role("leader", 3)
+        harness.attach.print("$ ")
+        harness.clock.fire(PaneSession.quiet)
+        await settle()
+        #expect(harness.pane.inputOpen)
+        harness.clock.fire(PaneSession.returnGap)
+        await settle()
+        #expect(harness.attach.sent == [Data("hi".utf8), Data([0x0D]), Data("rm".utf8)])
+        #expect(!harness.pane.sending)
+    }
+
     @Test func closingHandsAnUnansweredAskBackAfterWithdrawingTheLead() async {
         let harness = Harness()
         await harness.typing()

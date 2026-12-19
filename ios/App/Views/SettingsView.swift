@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(TerminalFontSize.key) private var textSize = Double(TerminalFontSize.standard)
     @AppStorage(KeepHostSize.key) private var keepHostSize = false
     @AppStorage(SmoothScroll.key) private var smoothScroll = true
+    @AppStorage(ComposeSends.key) private var composeSends = true
 
     var body: some View {
         NavigationStack {
@@ -47,6 +48,14 @@ struct SettingsView: View {
                     Text("Pinch in a session changes the text size too. With Keep current size, a pane you open keeps the size "
                          + "it has on the host instead of fitting the phone: pinch zooms and two fingers move around it. "
                          + "Without Smooth scrolling, history scrolls a whole line at a time.")
+                }
+                Section {
+                    Toggle("Send presses Return", isOn: $composeSends)
+                        .accessibilityIdentifier("settings-compose-sends")
+                } header: {
+                    Text("Compose")
+                } footer: {
+                    Text("Turned off, compose's Send becomes Insert: the text goes in at the cursor and waits for you to press Return.")
                 }
                 Section("About") {
                     LabeledContent("Version", value: AppVersion.text)

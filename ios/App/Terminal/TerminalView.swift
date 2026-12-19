@@ -7,7 +7,7 @@ import UIKit
 struct TerminalView: View {
     let screen: TerminalScreen
     let keyboard: Bool
-    /// covered is whether a card, page or sheet is over the terminal, which allows no scroll glide.
+    /// covered is whether a card, page, sheet or compose is over the terminal, which allows no scroll glide and no keys.
     var covered = false
     var showKeyboard: () -> Void = {}
     /// zoomable answers, at each pinch step, whether the pane may take a new size now.
@@ -81,7 +81,17 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         }
     }
     var covered = false {
-        didSet { if covered, !oldValue { stopGlide() } }
+        didSet {
+            guard covered != oldValue else { return }
+            if covered {
+                stopGlide()
+                // a drag begun before the cover would go on scrolling the program through it
+                pan.isEnabled = false
+                pan.isEnabled = true
+            }
+            // the keyboard moves to a cover's own editor a runloop later, and a key held through that reaches the pane
+            keys.input = covered ? nil : screen?.input
+        }
     }
     var fixed: KeptGrid? {
         didSet { if fixed != oldValue { fixedChanged() } }
@@ -145,7 +155,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         guard self.screen !== screen else { return }
         stopGlide()
         self.screen = screen
-        keys.input = screen.input
+        keys.input = covered ? nil : screen.input
         screen.redraw = { [weak self] in self?.canvas.setNeedsDisplay() }
         screen.onInput = { [weak self] in
             self?.stopGlide()
@@ -592,6 +602,8 @@ struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
     let compose: () -> Void
+    /// covered is compose open over the pane, which takes every key until it closes.
+    var covered = false
     @State private var repeater: KeyRepeat?
     @State private var pasteRefused = false
 
@@ -627,10 +639,11 @@ struct KeyRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .disabled(!screen.open)
+        .disabled(!screen.open || covered)
         .onAppear { repeater = repeater ?? KeyRepeat(send: { [screen] in screen.input.key($0) }, isOpen: { [screen] in screen.open }) }
         .onDisappear { repeater?.stop() }
         .onChange(of: screen.open) { if !screen.open { repeater?.stop() } }
+        .onChange(of: covered) { if covered { repeater?.stop() } }
         .alert("Not pasted", isPresented: $pasteRefused) {
             Button("OK", role: .cancel) {}
         } message: {

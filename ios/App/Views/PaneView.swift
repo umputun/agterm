@@ -9,13 +9,15 @@ struct PaneView: View {
     let sessions: HostSessions
     @State private var keyboard = false
     @State private var compose = ComposeSlot()
+    @State private var composeRefusal: String?
+    @AppStorage(ComposeSends.key) private var composeSends = true
     @State private var copiedPane: UUID?
     @State private var commands = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
-            if pane.panes.count > 1 { switcher }
+            if pane.panes.count > 1 { switcher.disabled(compose.open != nil) }
             if pane.phase == .reconnecting {
                 ReconnectingBanner(text: "Reconnecting… input paused.").accessibilityIdentifier("pane-reconnecting")
             }
@@ -29,10 +31,13 @@ struct PaneView: View {
                                          showKeyboard: { if pane.inputOpen { keyboard = true } },
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
+                            .allowsHitTesting(compose.open == nil)
                             if pane.phase == .opening { ProgressView().controlSize(.large) }
                         }
                         .anchorPreference(key: TerminalArea.self, value: .bounds) { $0 }
-                        KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose)
+                        KeyRow(screen: pane.screen, keyboard: $keyboard, compose: startCompose, covered: compose.open != nil)
+                            .allowsHitTesting(compose.open == nil)
+                            .accessibilityHidden(compose.open != nil)
                     }
                     .allowsHitTesting(pageBar.covering == nil)
                     .accessibilityHidden(pageBar.covering != nil)
@@ -54,6 +59,17 @@ struct PaneView: View {
                         .allowsHitTesting(false)
                     }
                 }
+                // compose sits above a HUD, which would otherwise hide the draft, and below cards and asks
+                .overlayPreferenceValue(TerminalArea.self) { area in
+                    if let area, compose.open != nil {
+                        GeometryReader { proxy in
+                            let rect = proxy[area]
+                            composePanel.padding(8)
+                                .frame(width: rect.width, height: rect.height, alignment: .top)
+                                .offset(x: rect.minX, y: rect.minY)
+                        }
+                    }
+                }
                 if let card { card.padding() }
                 if let ask = pane.ask {
                     AskCard(card: ask, side: askSide) { pane.answer(ask, buttonAt: $0) }.padding()
@@ -66,6 +82,7 @@ struct PaneView: View {
         .onChange(of: pane.screen.hostDark) { SystemAppearance.shared.refresh() }
         .onDisappear { SystemAppearance.shared.refresh() }
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(compose.open != nil)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if pageBar.covering != nil {
@@ -77,10 +94,10 @@ struct PaneView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) { pageBar.pageButton }
+            ToolbarItem(placement: .topBarTrailing) { pageBar.pageButton.disabled(compose.open != nil) }
             if commandWindow != nil, pageBar.covering == nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    CustomCommandsButton(shown: $commands).disabled(!commandsUsable)
+                    CustomCommandsButton(shown: $commands).disabled(!commandsUsable || compose.open != nil)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -91,13 +108,9 @@ struct PaneView: View {
                 }
             }
         }
-        .sheet(item: $compose.open) { draft in
-            // a text update must not reopen a dismissed sheet or reach another pane's draft
-            ComposeSheet(draft: Binding(get: { compose.open ?? draft }, set: { new in
-                if compose.open?.id == draft.id { compose.open?.text = new.text }
-            }), pane: pane)
-        }
-        // a card or page sits under the sheet and its buttons are the way out, so the sheet gives way and keeps the draft
+        .onChange(of: compose.open?.text) { composeRefusal = nil }
+        .onChange(of: composeDelivered) { if composeDelivered { compose.open = nil } }
+        // a card or page's buttons are the way out, so compose gives way to it and keeps the draft
         .onChange(of: covered) { _, covered in
             guard covered else { return }
             compose.yield()
@@ -129,7 +142,9 @@ struct PaneView: View {
     private var pageBar: PageBar { PageBar(pages: pane.pages, interactive: pane.pageInput) }
 
     private func startCompose() {
+        guard compose.open == nil else { return }
         compose.start(pane: pane.pane.identity)
+        composeRefusal = nil
         if copiedPane == pane.pane.identity { copiedPane = nil }
     }
 
@@ -139,7 +154,42 @@ struct PaneView: View {
         }
         .accessibilityLabel("Compose")
         .accessibilityIdentifier("pane-compose")
-        .disabled(!pane.inputOpen)
+        .disabled(!pane.inputOpen || compose.open != nil)
+    }
+
+    @ViewBuilder private var composePanel: some View {
+        if let open = compose.open {
+            let colors = pane.screen.terminal.defaultColors()
+            // the terminal's own colors get the same floor its text gets, so a program's background cannot hide the draft
+            let foreground = pane.screen.terminal.readable ? ContrastFloor.raise(colors.foreground, on: colors.background) : colors.foreground
+            // a late text update must not reopen a closed panel, reach another pane's draft or edit a sent one
+            ComposePanel(draft: Binding(get: { compose.open ?? open }, set: { new in
+                if compose.open?.id == open.id, compose.open?.sent == false { compose.open?.text = new.text }
+            }), reason: composeBlocker ?? composeRefusal, action: composeSends ? "Send" : "Insert", disabled: !composeSubmittable,
+                         background: Color(TerminalCanvas.color(colors.background)), foreground: Color(TerminalCanvas.color(foreground)),
+                         submit: submitCompose, cancel: { compose.open = nil })
+        }
+    }
+
+    private var composeBlocker: String? {
+        compose.open?.blocker(shown: pane.pane.identity, open: pane.inputOpen)
+    }
+
+    private var composeSubmittable: Bool {
+        guard let open = compose.open else { return false }
+        return !open.sent && !open.text.isEmpty && composeBlocker == nil
+    }
+
+    /// composeDelivered is a sent draft whose Return went out or was dropped, which closes the panel.
+    private var composeDelivered: Bool { compose.open?.sent == true && !pane.sending }
+
+    // the paste mode is the program's and changes without the view hearing of it, so only the paste itself can tell
+    private func submitCompose() {
+        guard composeSubmittable, let open = compose.open else { return }
+        let outcome = composeSends ? pane.send(open.text, to: open.pane) : pane.screen.input.paste(open.text)
+        composeRefusal = ComposeDraft.refusal(outcome)
+        guard composeRefusal == nil else { return }
+        if composeSends { compose.open?.sent = true } else { compose.open = nil }
     }
 
     private var subtitle: String {
