@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.48.0 - 2026-12-19
+
+### New Features
+
+- **Snooze sessions.** A session or companion can be put away for 1 hour to 1 week from its sidebar menu, File ▸ Snooze or `agtermctl session snooze --for 4h`, while it keeps running. It leaves the sidebar, navigation and attention lists, and its alerts are muted, not replayed when it returns. Wake modes show it while it is blocked or end the snooze when it blocks. Navigate ▸ Go to Snoozed… lists snoozed sessions, and `agtermctl session unsnooze` ends one. A snooze set on a remote or attached session applies to that window on this Mac only, so the host still alerts #1274 @umputun
+- **HTML panel in the sidebar.** `agtermctl sidebar panel open --html FILE` docks a page at the bottom of a window's sidebar, or of every open window with `--all-windows`, with fold, Reload and Close in its header. The page takes clicks but never the keyboard, comes back with its window, and its buttons can run agterm commands, so use a file you trust. `tree` reports it as `sidebarPanel` #1261 @umputun
+- **iPhone app: manage sessions.** A session's long-press menu offers Rename, Duplicate Session, New Companion, Close Session and Snooze, the + in the session list starts a session in a picked or new workspace, and a pane from a Mac has a Custom Commands button that runs the command in the pane the phone shows. Close Session names the companions that close with it and asks again if that list changes. Close Session and Snooze need this release on the host, and Custom Commands in a split session needs it on the Mac #1272 #1274 @umputun
+- **iPhone app: Keep current size.** With Settings ▸ Terminal ▸ Keep current size on, the phone shows a pane at the host's size instead of resizing it. The pane opens zoomed out to fit, pinch zooms, pans with two fingers and follows the cursor while typing #1278 @umputun
+- **iPhone app: Settings screen.** A gear on the host list opens Keep screen awake, a text size stepper, Appearance (System, Light, Dark) and About #1268 #1269 @umputun
+- a completed status left uncleared comes back after reopening a window, relaunching in Live sessions mode or restarting agterm-server, when the pane's shell kept running. `agtermctl session wait --until completed` sees it #1264 @bot-rogerthat #1290 @umputun
+- `agtermctl session overlay page` prints the HTML of the page an HTML or URL overlay shows, its rendered text with `--text`, and its address and title too with `--json`, on the Mac that renders it, so a script can read a site the user signed in to in a `--persistent` page #1285 @umputun
+- `agtermctl pick` items take a `search` string that the picker matches but never shows. The new `session-finder` cookbook recipe uses it to find a session by its panes' recent output #1287 @umputun
+- `agtermctl session select --no-reveal` selects a session without unfolding its workspace or parent and without scrolling the sidebar #1276 @FoxyBOA #1279 @umputun
+
+### Improved
+
+- iPhone app: **Send in Compose pastes the text and then presses Return.** Settings ▸ Compose ▸ Send presses Return off brings back Insert. Compose is a panel in the terminal's colors that starts at the top of the pane, so the prompt stays in view, a drag on its grip moves it down to the keyboard and it keeps the last place, and the compose key sits in the key row above the keyboard #1260 #1291 #1295 @umputun
+- iPhone app: history scrolling follows the finger instead of jumping a row at a time, a flick glides smoothly at up to 120 Hz, and Settings ▸ Terminal ▸ Smooth scrolling off keeps whole-row scrolling #1275 #1277 #1278 @umputun
+- iPhone app: the session list has a Flagged filter, and the filter choice is remembered #1267 @umputun
+- iPhone app: NEEDS YOU shows where each session sits, as window · workspace · parent › session, with only the parts that apply #1273 @umputun
+- an Android client sending `android` as its device is treated as a phone, not a Mac: a pane it leads reads "In use from Android", and a refused command names another device instead of another Mac #1281 @airobot
+- the hover help for close, undo and attention navigation names the chords set in `keymap.conf` #1262 @umputun
+- `multi-agent-git-info` cookbook recipe: Copilot CLI support, and `AGTERM_GIT_INFO_ICONS=1` for branch icons #1258 @MrZoidberg
+- `annotate-document` cookbook recipe: a wide table scrolls in its own box, so the page keeps its width on a phone #1282 @paskal
+
+### Bug Fixes
+
+- **agterm-server leaked memory on every `tree`.** Each call kept about 1 MB on the reported host, so a client polling it took a server to 33 GiB before the system killed it #1294 @dddpaul
+- **A declined SSH agent prompt came back every few minutes.** After a confirming agent such as Secretive refused a login, an attached session or a remote window kept retrying and asking again. It now pauses until Retry Connection, `agtermctl session reconnect` or `agtermctl window remote reconnect` #1253 @ksverdlov #1257 @umputun
+- in Live sessions mode a pane's `session restore` pin did not run when its shell was gone at launch, as after a Mac restart #1254 @bot-rogerthat
+- `agtermctl session restart` sent right after `session new` could report success and leave a bare login shell #1286 @umputun
+- a new or reopened session taking the selection left the previous session's auto-reset completion shown and in attention navigation #1265 @umputun
+- the undo-close chord did nothing after closing a session in a remote window or one attached from another Mac #1262 @umputun
+- a large message to another Mac, such as a long answer to a question, was lost and the connection restarted #1262 @umputun
+- a page clearing session flags cleared them in the frontmost window instead of its own #1261 @umputun
+- choosing an item in a picker could dismiss the next picker before it was seen #1287 @umputun
+- iPhone app: a held Backspace deleted one character instead of repeating #1292 @umputun
+- iPhone app: the block cursor was drawn as an outline, which made the pane look inactive #1288 @umputun
+- iPhone app: text a program colored for a dark background was hard to read in the phone's own light look #1266 @umputun
+
 ## v0.47.2 - 2026-12-16
 
 ### Improved
