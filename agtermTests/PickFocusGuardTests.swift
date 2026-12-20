@@ -47,6 +47,19 @@ final class PickFocusGuardTests: XCTestCase {
         XCTAssertTrue(pick.openAsk(PendingAsk(id: "gui", title: "GUI", buttons: [], style: .gui)))
         XCTAssertFalse(input.ownsInput(in: fixture.window))
         pick.cancelAsk()
+        let content = try XCTUnwrap(fixture.window.contentView)
+        let editor = NSTextView()
+        let page = NativeTextView(theme: NativeTextTheme(HtmlOverlayRegistry.shared.theme(backgroundColor: nil), zoom: 1), gutter: false)
+        content.addSubview(editor)
+        content.addSubview(page)
+        defer {
+            editor.removeFromSuperview()
+            page.removeFromSuperview()
+        }
+        XCTAssertTrue(fixture.window.makeFirstResponder(editor))
+        XCTAssertFalse(input.ownsInput(in: fixture.window))
+        XCTAssertTrue(fixture.window.makeFirstResponder(page.body))
+        XCTAssertTrue(input.ownsInput(in: fixture.window))
         fixture.window.keyEligible = false
         XCTAssertFalse(input.ownsInput(in: fixture.window))
     }

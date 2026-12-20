@@ -6,7 +6,7 @@ import agtermCore
 @MainActor
 final class MarkdownPageRenderingTests: HtmlPageTestCase {
     func testAMarkdownPageRendersThemedWithCodeAndTasksAndGetsNoBridge() async throws {
-        let page = registry.page(for: try openMarkdown("doc.md", "# Title\n\n- [x] done\n- [ ] open\n\n```swift\nlet x = 1\n```\n"),
+        let page = try registry.webPage(for: try openMarkdown("doc.md", "# Title\n\n- [x] done\n- [ ] open\n\n```swift\nlet x = 1\n```\n"),
                                  store: store)
         try await waitForScript("document.querySelector('h1')?.textContent ?? ''", in: page.webView) { $0 == "Title" }
 
@@ -36,7 +36,7 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
 
             ![remote](https://example.com/r.png) ![inline](data:image/png;base64,iVBORw0KGgo=) ![local](shot.png)
             """
-        let page = registry.page(for: try openMarkdown("doc.md", source), store: store)
+        let page = try registry.webPage(for: try openMarkdown("doc.md", source), store: store)
         page.webView.configuration.userContentController.addUserScript(WKUserScript(source: """
             document.addEventListener('securitypolicyviolation', e => {
               document.documentElement.dataset.blocked = (document.documentElement.dataset.blocked || '') + e.blockedURI + ' ';
@@ -60,7 +60,7 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         let first = try writeMarkdown("a.md", "# A\n")
         try "# Outside\n".write(to: directory.appendingPathComponent("outside.md"), atomically: true, encoding: .utf8)
         let overlay = try openLinkPage(first)
-        let page = registry.page(for: overlay, store: store)
+        let page = try registry.webPage(for: overlay, store: store)
         try await waitForHeading("A", in: page.webView)
         try FileManager.default.removeItem(atPath: first)
         try FileManager.default.createSymbolicLink(atPath: first, withDestinationPath: directory.appendingPathComponent("outside.md").path)
@@ -80,7 +80,7 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         let doc = pages.appendingPathComponent("doc.md")
         try "# Remote\n\n![s](shot.png) ![x](../outside.png)\n".write(to: doc, atomically: true, encoding: .utf8)
 
-        let page = registry.page(for: openReplica(doc.path, .markdown), store: store, replica: replicaLink())
+        let page = try registry.webPage(for: openReplica(doc.path, .markdown), store: store, replica: replicaLink())
 
         try await waitForScript("document.querySelector('h1')?.textContent ?? ''", in: page.webView) { $0 == "Remote" }
         try await waitForScript("document.querySelectorAll('img[src^=\"data:image/png\"]').length", in: page.webView) { $0 == "1" }

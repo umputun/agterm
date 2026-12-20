@@ -67,9 +67,10 @@ struct SessionAskInput {
         return ownsInput(in: window, pane: pane)
     }
 
-    /// Whether a text editor other than this dialog's own holds the keyboard.
+    /// Whether a text editor other than this dialog's own holds the keyboard. A page's own text views, a native
+    /// page's read-only body included, are the page the ask covers.
     private func editsElsewhere(_ responder: NSResponder?) -> Bool {
-        guard responder is NSText else { return false }
+        guard responder is NSText, !AppActions.htmlPageOwnsKeys(responder: responder, session: nil) else { return false }
         return AskKeyCatcher.KeyCatcherView.sessionCatchers.object(forKey: session.id as NSUUID)?.holds(responder) != true
     }
 

@@ -134,26 +134,26 @@
 - Modify: `agterm/Views/TextPageActions.swift`, `agterm/Views/TextPageBridge.swift`, `ios/App/Pages/PanePages.swift` (call site at 349-350)
 - Modify: `agtermTests/TextPageRenderingTests.swift`, `agtermTests/HtmlOverlayRegistryTests.swift`
 
-- [ ] `OverlayPage` protocol and a common lookup; the registry, `HtmlWebViewHost`, `wire(to:)`, `focusCover`, zoom,
+- [x] `OverlayPage` protocol and a common lookup; the registry, `HtmlWebViewHost`, `wire(to:)`, `focusCover`, zoom,
   reload, navigate, copy link, ⌘F and `ControlServer+TextPage` go through it; `HtmlOverlayPage` adopts it with no
   behavior change; `ControlServer+PageRead`, `ControlServer+Insert`, the sidebar panel and the web page tests
   (`HtmlPageTestCase`, `MarkdownPageRenderingTests`, `ControlServerRemotePageTests`,
   `ControlServerSessionActionsTests`) keep a typed web-page lookup, so the app and test bundle build after this task
-- [ ] the shared text-action protocol is declared in `TextPageActions.swift` here, and `TextPageBridge` adopts it
+- [x] the shared text-action protocol is declared in `TextPageActions.swift` here, and `TextPageBridge` adopts it
   here, since `ControlServer+TextPage` and `ios/App/Pages/PanePages.swift:349-350` switch to it in this task
-- [ ] `NativeTextView`: read-only, inert TextKit 1 NSTextView with non-contiguous layout, the ruler gutter, band,
+- [x] `NativeTextView`: read-only, inert TextKit 1 NSTextView with non-contiguous layout, the ruler gutter, band,
   target and match drawing; wrap sizes the container to the visible width so no character clips at the right edge
-- [ ] `NativeTextPage` for `.text` and `.replica(_, .text)`: local reads through `TextProbe`/`BoundedFile`, replicas
+- [x] `NativeTextPage` for `.text` and `.replica(_, .text)`: local reads through `TextProbe`/`BoundedFile`, replicas
   through `HtmlReplicaLink`, the document built off the main actor; a load overtaken by a reload or close dropped
-- [ ] the page writes `setHtmlPage` (path, history flags) and `setHtmlLoadState` (loading, loaded, failed and its
+- [x] the page writes `setHtmlPage` (path, history flags) and `setHtmlLoadState` (loading, loaded, failed and its
   error); handles `reloadRevision`; refuses browser and Finder hand-off as `HtmlOverlayPage.navigate` does for text
-- [ ] the terminal-palette theme; theme and zoom changes rebuild from the kept source and style runs and keep the
+- [x] the terminal-palette theme; theme and zoom changes rebuild from the kept source and style runs and keep the
   view's position
-- [ ] the marked text view, its `cancelOperation`, and the `htmlPageOwnsKeys` and undo-close checks treating it as a
+- [x] the marked text view, its `cancelOperation`, and the `htmlPageOwnsKeys` and undo-close checks treating it as a
   page
-- [ ] `TextPageRenderingTests`' hostile-content cases build `HtmlOverlayPage` directly (the phone's renderer) with
+- [x] `TextPageRenderingTests`' hostile-content cases build `HtmlOverlayPage` directly (the phone's renderer) with
   the fixed sleep removed; `testAnOffScreenPageLeavesTheDropToTheViewBeneathIt` runs on a native page too
-- [ ] run those two test classes with `-only-testing`
+- [x] run those two test classes with `-only-testing`
 
 ### Task 3: Native bar, input and the model writes
 

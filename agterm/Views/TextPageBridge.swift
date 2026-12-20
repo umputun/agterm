@@ -6,21 +6,8 @@ import agtermCore
 /// document, takes the page's reports through one message handler, and hands the page the model's search. A log page's
 /// reading stays in `LogFollower`, which the bridge owns.
 @MainActor
-final class TextPageBridge {
+final class TextPageBridge: TextPageSteps {
     static let handlerName = "agtermTextPage"
-
-    /// Reads is where a page's text comes from: a file on this Mac, or the Mac that opened a replica.
-    struct Reads {
-        let text: @MainActor () async -> Result<String, HtmlReplicaLink.ReadFailure>
-        let log: LogFollower.Reader
-
-        static func local(_ path: String) -> Reads {
-            Reads(text: {
-                await Task.detached(priority: .userInitiated) { TextProbe.load(path: path) }.value
-                    .mapError { HtmlReplicaLink.ReadFailure(message: $0.description) }
-            }, log: LogFollower.fileReader)
-        }
-    }
 
     let follower: LogFollower?
     var onScreen = true { didSet { follower?.onScreen = onScreen } }
@@ -54,7 +41,7 @@ final class TextPageBridge {
 
     /// init builds the bridge of a text page reading through `reads` and registers its page handler; nil for any
     /// other page.
-    init?(for overlay: HtmlOverlay, reads: Reads, webView: WKWebView, sink: (any HtmlPageSink)?, world: WKContentWorld,
+    init?(for overlay: HtmlOverlay, reads: TextPageReads, webView: WKWebView, sink: (any HtmlPageSink)?, world: WKContentWorld,
           onFail: @escaping (String) -> Void) {
         let file: String, at: Int?
         switch overlay.source {

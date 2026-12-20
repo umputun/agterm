@@ -14,14 +14,15 @@ final class TextPageRenderingTests: HtmlPageTestCase {
 
     func testHostileTextStaysTextWhetherPlainOrHighlighted() async throws {
         for name in ["hostile.txt", "hostile.js"] {
-            let page = registry.page(for: try openText(name, Self.hostile), store: store)
+            let page = webTextPage(try openText(name, Self.hostile))
+            defer { page.close() }
             page.webView.configuration.userContentController.addUserScript(WKUserScript(source: """
                 document.addEventListener('securitypolicyviolation', e => {
                   document.documentElement.dataset.blocked = (document.documentElement.dataset.blocked || '') + e.blockedURI + ' ';
                 });
                 """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "probe")))
             try await waitForScript("document.querySelector('pre code')?.textContent.length ?? 0", in: page.webView) { $0 != "0" }
-            try await Task.sleep(for: .milliseconds(300))
+            try await waitForScript("document.readyState", in: page.webView) { $0 == "complete" }
 
             let dom = try await page.webView.evaluateJavaScript("""
                 [document.querySelector('pre code').textContent === \(try json(Self.hostile)),
@@ -39,7 +40,8 @@ final class TextPageRenderingTests: HtmlPageTestCase {
     }
 
     func testTheRendererRunsIsolatedWithPageScriptOffNoBridgeAndNoBaseURL() async throws {
-        let page = registry.page(for: try openText("main.go", "package main\n"), store: store)
+        let page = webTextPage(try openText("main.go", "package main\n"))
+        defer { page.close() }
         try await waitForScript("document.querySelector('pre code')?.textContent ?? ''", in: page.webView) { $0 == "package main\n" }
 
         XCTAssertFalse(page.webView.configuration.defaultWebpagePreferences.allowsContentJavaScript)
@@ -57,25 +59,8 @@ final class TextPageRenderingTests: HtmlPageTestCase {
 
 @MainActor
 extension TextPageRenderingTests {
-    private static let count = "document.querySelector('.agterm-count')?.textContent ?? ''"
-    private static let code = "document.querySelector('pre code')?.textContent ?? ''"
-
-    private func step(_ forward: Bool, on page: HtmlOverlayPage) async throws -> String {
-        let model = try XCTUnwrap(current)
-        let bridge = try XCTUnwrap(page.textPage)
-        let found = try await bridge.step(forward: forward, query: model.textSearch?.query ?? "", revision: model.searchRevision).get()
-        return "\(found.current) of \(found.matches)"
+    private func webTextPage(_ overlay: HtmlOverlay) -> HtmlOverlayPage {
+        HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: nil, theme: registry.theme(backgroundColor: nil),
+                        browser: browser, sharing: sharing, storage: .ready(.nonPersistent()))
     }
-}
-
-@MainActor
-extension TextPageRenderingTests {
-    private func stepChange(_ forward: Bool, on page: HtmlOverlayPage) async throws -> String {
-        let found = try await XCTUnwrap(page.textPage).stepChange(forward: forward).get()
-        return "\(found.current) of \(found.count)"
-    }
-}
-
-@MainActor
-extension TextPageRenderingTests {
 }

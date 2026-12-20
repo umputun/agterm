@@ -510,36 +510,11 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    // a replica's text comes over its channel, judged here as a local file's would be; its log end arrives raw and is
-    // cut into lines here, so a log over the text cap still opens
-    private func textReads() -> TextPageBridge.Reads? {
+    private func textReads() -> TextPageReads? {
         switch overlay.source {
-        case .text(let path, _):
-            return .local(path)
-        case .replica(let path, .text):
-            guard let logTail = replica?.logTail else { return nil }
-            let text: @MainActor () async -> Result<String, ReplicaContentFailure> = { [weak self] in
-                guard let self else { return .failure(ReplicaContentFailure(message: OverlayHtmlError.remoteFile)) }
-                let fetched = await fetchReplica(path, limit: TextPage.maxBytes,
-                                                 local: (TextProbe.Failure.tooLarge(path).description, TextProbe.Failure.unreadable(path).description))
-                guard case .success(let data) = fetched else { return fetched.map { _ in "" } }
-                return await Task.detached(priority: .userInitiated) {
-                    TextProbe.text(data, path: path).mapError { ReplicaContentFailure(message: $0.description) }
-                }.value
-            }
-            // a read cancelled by a hide is no answer about the file, so it never marks the page waiting
-            return TextPageBridge.Reads(text: text, log: { _, tail, stamp in
-                do {
-                    guard let read = try await logTail(stamp) else { return .success(nil) }
-                    return .success(TextProbe.LogRead(read, tail: tail))
-                } catch is CancellationError {
-                    return .success(nil)
-                } catch {
-                    return .failure(.unreadable(path))
-                }
-            })
-        default:
-            return nil
+        case .text(let path, _): .local(path)
+        case .replica(let path, .text): replica.map { .replica(path, link: $0, revision: revision) }
+        default: nil
         }
     }
 

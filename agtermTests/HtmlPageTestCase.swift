@@ -154,7 +154,7 @@ class HtmlPageTestCase: XCTestCase {
     }
 
     func shown(_ overlay: HtmlOverlay) throws -> (HtmlOverlayPage, NSWindow) {
-        let page = registry.page(for: overlay, store: store)
+        let page = try registry.webPage(for: overlay, store: store)
         return (page, try host(page.webView))
     }
 
@@ -205,5 +205,13 @@ final class CancelRecordingWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) {
         cancels += 1
+    }
+}
+
+@MainActor
+extension HtmlOverlayRegistry {
+    func webPage(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
+                 replica: HtmlReplicaLink? = nil) throws -> HtmlOverlayPage {
+        try XCTUnwrap(page(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) as? HtmlOverlayPage)
     }
 }

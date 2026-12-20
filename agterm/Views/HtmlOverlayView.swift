@@ -211,7 +211,7 @@ private struct HtmlToolbarButton: View {
     }
 }
 
-/// HtmlWebViewHost mounts the registry's web view for a page. Like `TerminalView` it never owns the view:
+/// HtmlWebViewHost mounts the registry's view for a page. Like `TerminalView` it never owns the view:
 /// dismantling is a no-op, so the page survives remounts and only `HtmlOverlayRegistry.release` ends it.
 struct HtmlWebViewHost: NSViewRepresentable {
     let store: AppStore
@@ -223,27 +223,28 @@ struct HtmlWebViewHost: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context _: Context) -> HtmlOverlayWebView {
-        HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).webView
+    func makeNSView(context _: Context) -> NSView {
+        HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor).view
     }
 
-    func updateNSView(_ view: HtmlOverlayWebView, context: Context) {
-        HtmlOverlayRegistry.shared.existing(overlay.id)?.apply(overlay)
-        view.setDropsEnabled(visible)
-        HtmlOverlayRegistry.shared.existing(overlay.id)?.setOnScreen(visible)
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let page = HtmlOverlayRegistry.shared.existing(overlay.id) else { return }
+        page.apply(overlay)
+        page.setDropsEnabled(visible)
+        page.setOnScreen(visible)
         guard isActive else {
             context.coordinator.didFocus = false
-            if view.holdsFocus { view.window?.makeFirstResponder(nil) }
+            if page.holdsFocus { view.window?.makeFirstResponder(nil) }
             return
         }
         // focus once per activation and never over a text field editor, as `TerminalSurfaceHost.focusIfNeeded` does
-        guard let window = view.window, !context.coordinator.didFocus, !view.holdsFocus,
-              !(window.firstResponder is NSText), !view.deferFocusToAsk(in: session) else { return }
+        guard let window = view.window, !context.coordinator.didFocus, !page.holdsFocus,
+              !(window.firstResponder is NSText), !page.deferFocusToAsk(in: session) else { return }
         context.coordinator.didFocus = true
-        window.makeFirstResponder(view)
+        window.makeFirstResponder(page.focusView)
     }
 
-    static func dismantleNSView(_: HtmlOverlayWebView, coordinator _: Coordinator) {}
+    static func dismantleNSView(_: NSView, coordinator _: Coordinator) {}
 
     final class Coordinator {
         var didFocus = false

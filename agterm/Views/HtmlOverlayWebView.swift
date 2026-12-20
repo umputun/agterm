@@ -219,7 +219,7 @@ final class HtmlOverlayWebView: WKWebView {
 
     // the two chords AppKit sends as cancelOperation:; a failed page handles bare Esc and reads ⌘. from the Command table,
     // since layouts like Dvorak - QWERTY ⌘ put period on a different key in that table
-    private static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
+    static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if event.keyCode == 53 { return !failed || held.isEmpty }
         return held == .command && (failed ? event.characters : event.charactersIgnoringModifiers) == "."

@@ -11,7 +11,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
     private func failedViewer() async throws -> (HtmlOverlay, HtmlOverlayPage, CancelRecordingWindow) {
         let overlay = HtmlOverlay(source: .markdown(path: pages.appendingPathComponent("gone.md").path))
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-        let page = registry.page(for: overlay, store: store)
+        let page = try registry.webPage(for: overlay, store: store)
         let window = CancelRecordingWindow()
         _ = try host(page.webView, in: window)
         window.makeKeyAndOrderFront(nil)

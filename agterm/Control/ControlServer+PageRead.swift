@@ -25,7 +25,7 @@ extension ControlServer {
         case .loading: return ControlResponse(ok: false, error: OverlayHtmlError.pageNotLoaded)
         case .failed: return ControlResponse(ok: false, error: OverlayHtmlError.pageFailed(page.loadError))
         }
-        guard let view = HtmlOverlayRegistry.shared.existing(page.id) else {
+        guard let view = HtmlOverlayRegistry.shared.existingWeb(page.id) else {
             return ControlResponse(ok: false, error: OverlayHtmlError.notRealized)
         }
         switch await view.readDocument(visibleText: visibleText) {

@@ -46,7 +46,7 @@ extension ControlServer {
         case .loading: return .failure(InsertRefused(OverlayHtmlError.pageNotLoaded))
         case .failed: return .failure(InsertRefused(OverlayHtmlError.pageFailed(overlay.loadError)))
         }
-        guard let page = HtmlOverlayRegistry.shared.existing(id), page.webView.window === key, page.webView.holdsFocus else {
+        guard let page = HtmlOverlayRegistry.shared.existingWeb(id), page.webView.window === key, page.webView.holdsFocus else {
             return .failure(InsertRefused(InsertRefusal.noFocus))
         }
         return .success(page)
