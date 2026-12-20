@@ -16,6 +16,7 @@ public final class SshConnectionPool {
     private let login: Runner
     private var slots: [Slot] = []
     private var closed = false
+    private var lastLogin: Task<Bool, Never>?
     /// paused is set when the SSH agent refused a master's login, and holds every new start until `resume`, so no
     /// caller or wake asks the agent again.
     public private(set) var paused = false
@@ -70,8 +71,23 @@ public final class SshConnectionPool {
     public func ready(_ path: String) async -> Bool {
         guard !closed, RemoteSession.isHost(host), let slot = slots.first(where: { $0.path == path }) else { return false }
         if let preparing = slot.preparing { return await preparing.value }
-        let task = Task { @MainActor [weak self, runner, login, host] in
+        let task = Task { @MainActor [weak self, runner, host] in
             if await runner(Self.checkCommand(host: host, path: path)) == 0 { return self?.closed == false }
+            return await self?.startConnection(path) ?? false
+        }
+        slot.preparing = task
+        let started = await task.value
+        if slot.preparing == task { slot.preparing = nil }
+        return started
+    }
+
+    /// startConnection logs `path`'s master in after the pool's previous login has finished: an agent that prompts per
+    /// signing cancels its own prompt when several requests arrive at once, and a refusal must pause the pool
+    /// before the next login asks.
+    private func startConnection(_ path: String) async -> Bool {
+        let previous = lastLogin
+        let turn = Task { @MainActor [weak self, runner, login, host] in
+            _ = await previous?.value
             guard self?.closed == false, self?.paused == false else { return false }
             // ssh -E appends, so only what this start wrote can name its failure
             let log = path + ".log"
@@ -87,10 +103,8 @@ public final class SshConnectionPool {
             }
             return status == 0
         }
-        slot.preparing = task
-        let started = await task.value
-        if slot.preparing == task { slot.preparing = nil }
-        return started
+        lastLogin = turn
+        return await turn.value
     }
 
     /// resume lets masters start again after an agent refusal paused them.

@@ -158,6 +158,24 @@ final class RemoteCatalogClientTests {
         #expect(transport.links.count == 2)
     }
 
+    // regression: a catalog master lost while the version probe ran left the subscription to log in on its own
+    @Test func aFirstConnectWhoseSharedConnectionDiesDuringTheProbeOpensNoStream() async throws {
+        let root = directory.appendingPathComponent("ssh").path
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        var up = true
+        let pool = SshConnectionPool(host: "box", root: root, key: "w") { argv in argv.contains("check") && up ? 0 : 255 }
+        let mirror = RemoteCatalogMirror(host: "box", store: store, effects: effects, viewState: RemoteWindowViewState(), pool: pool)
+        let client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: { [unowned self] _ in
+            up = false
+            return (0, versionReply(Self.versions))
+        }, pool: pool, sleep: { _ in })
+
+        await client.connect()
+        client.stop()
+
+        #expect(transport.links.isEmpty)
+    }
+
     @Test func aGapSubscribesAgainOnAFreshStream() async throws {
         answers = [(0, versionReply(Self.versions))]
         let client = client()
