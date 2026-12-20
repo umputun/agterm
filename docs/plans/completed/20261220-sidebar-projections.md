@@ -303,7 +303,7 @@
 - [x] gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
 - [x] ➕ live trial on an isolated Debug instance: fixed the updater's EXIT trap (locals out of scope under `set -u`),
       the leaked `agtermctl events` reader (killed a subshell, not the reader) and the raw JSON in the refusal HUD
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 
