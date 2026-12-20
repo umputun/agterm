@@ -98,6 +98,34 @@ struct TerminalViewTests {
         #expect(arrows.isEmpty)
     }
 
+    @Test func aSidewaysDragOverAWideKeptGridPansItAndSendsTheProgramNoArrows() {
+        let screen = TerminalScreen(cols: 80, rows: 5)
+        var arrows: [Data] = []
+        screen.openInput(typed: { _ in }, gesture: { arrows.append($0) })
+        screen.feed(Data("\u{1b}[?1049h\u{1b}[?1007h".utf8))
+        let host = TerminalHost()
+        host.frame = CGRect(x: 0, y: 0, width: 100, height: 200)
+        host.attach(screen)
+        host.canvas.terminal = screen.terminal
+        host.fixed = KeptGrid(grid: PtyGrid(cols: 80, rows: 5), pane: UUID())
+        let pan = FixedPan()
+        host.addGestureRecognizer(pan)
+
+        // a real pan reports zero translation at .began, which read every sideways start as vertical
+        let steps: [(UIGestureRecognizer.State, CGPoint, CGPoint)] = [(.began, .zero, CGPoint(x: -900, y: 10)),
+                                                                     (.changed, CGPoint(x: -8, y: -60), CGPoint(x: 0, y: 2000)),
+                                                                     (.ended, CGPoint(x: -8, y: -60), CGPoint(x: 0, y: 2000))]
+        for (state, moved, speed) in steps {
+            pan.moved = moved
+            pan.speed = speed
+            pan.state = state
+            host.scrolled(pan)
+        }
+        host.tick(0.05)
+        #expect(arrows.isEmpty)
+        #expect(host.canvas.origin.x > 0)
+    }
+
     // a glide that ran out short of half a row eased back against its own direction
     @Test(arguments: [(52.0, -16.0), (52.0, 16.0), (-300.0, 9.0), (2500.0, -0.5), (-2500.0, 0.0)])
     func aLandingGlideOnlyMovesAheadAndRestsOnAWholeRow(velocity: Double, carry: Double) throws {
@@ -124,8 +152,9 @@ struct TerminalViewTests {
 }
 
 private final class FixedPan: UIPanGestureRecognizer {
-    private var speed: CGFloat = 2000
-    override func translation(in view: UIView?) -> CGPoint { .zero }
-    override func velocity(in view: UIView?) -> CGPoint { CGPoint(x: 0, y: speed) }
-    override func setTranslation(_ translation: CGPoint, in view: UIView?) { speed = 0 }
+    var moved = CGPoint.zero
+    var speed = CGPoint(x: 0, y: 2000)
+    override func translation(in view: UIView?) -> CGPoint { moved }
+    override func velocity(in view: UIView?) -> CGPoint { speed }
+    override func setTranslation(_ translation: CGPoint, in view: UIView?) { speed = .zero }
 }
