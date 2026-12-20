@@ -145,5 +145,7 @@ paths:
   newer than it answers "too old". Give the fixture a `ForceCommand` script that prepends the Debug bundle's
   `Contents/MacOS` and runs `"$SSH_ORIGINAL_COMMAND"` with `/bin/sh -c`; a running phone link keeps the old config
   until the app reconnects.
+  `phone pair` refuses an sshd with `ForceCommand`: pair against a copy of the config without it, then restart sshd
+  with the full config.
 - Before creating the sessions the phone should open, run the Debug `agtermctl restore mode live --socket
   <state>/agterm.sock` and relaunch: a Mac host must be in Live mode, and a pane joins zmx only when it is created.
