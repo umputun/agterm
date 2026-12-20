@@ -24,7 +24,9 @@ if [[ -z "$device" ]]; then
 fi
 
 # -quiet hides Swift Testing's failed expectations; the summary after "Failing tests:" names tests a crashed host failed.
-xcodebuild test -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
+# a second checkout testing on the same simulator kills the first run's test host.
+lock="$(getconf DARWIN_USER_TEMP_DIR)agterm-test-ios-$device.lock"
+/usr/bin/lockf -k "$lock" xcodebuild test -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
   -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile 2>&1 |
   awk '/Failing tests:|Testing failed:/ { rest = 1 } rest || /✘|error:|warning:|\*\* TEST/ { print; fflush() }'
 xcodebuild build -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination 'generic/platform=iOS' \
