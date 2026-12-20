@@ -1553,7 +1553,8 @@ error keeps those names for compatibility.
   page again.
 - `session overlay reload [--current] [--pane left|right] [--target] [--window W]` — reload an HTML
   overlay: the file or URL it was opened with (after you rewrote the artifact), or with `--current` the
-  page it shows now. Errors `no overlay`, and `the overlay is not an html page` for a program.
+  page it shows now. Errors `no overlay`, and `the overlay is not an html page` for a program. The user's
+  ⌘R (`reload_page`) is the `--current` reload of the page in front.
 - `session overlay navigate back|forward|browser|finder [--pane left|right] [--target] [--window W]` — step the
   page's history, or open it in the default browser with no prompt: a file page's original file, a URL
   page's current address (within its origin). `finder` reveals the current file, including a sibling reached
@@ -2460,7 +2461,8 @@ Two built-ins are legitimately absent from `menu`, both delivered by a key monit
 item: `undo_close` (⌘Z by default), so native text undo keeps working in the rename, palette and Settings
 fields, and `toggle_fullscreen` (⌃⌘F by default), because agterm ships no full screen menu item — macOS
 adds its own, carrying `fn+f`. Their missing menu entries are expected and not a fault. So is an
-`alternates` entry: only an action's `chord` can reach the menu bar.
+`alternates` entry: only an action's `chord` can reach the menu bar. `reload_page` (⌘R) is under `menu`
+only while a page is in front and no palette is open.
 
 Menu chords use the same vocabulary as the file (`cmd+opt+up`, `cmd+shift+return`), so the two lists
 compare as plain strings. One exception: the globe/fn modifier prints as `fn+`, which no `keymap.conf`
@@ -2588,7 +2590,7 @@ so `{AGT_SESSION_NAME}` and `{AGT_SESSION_PWD}` are as untrusted as `{AGT_SELECT
 
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
 `open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `snooze_1h` … `snooze_1w` (`1h`, `4h`, `8h`, `1d`, `2d`, `1w`), `go_to_snoozed`, `increase_font_size`,
-`decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
+`decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `reload_page`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,

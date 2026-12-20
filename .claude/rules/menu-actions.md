@@ -138,6 +138,12 @@ paths:
 - View ▸ Hide/Show Overlays, the palette's Toggle Overlays, the optional title-bar button and `toggle_overlay`
   run `AppActions.toggleOverlays`, the store toggle `session.overlay.toggle` uses. The item's title follows the
   active session's state; it is enabled through `PaletteContext.activeSessionHasOverlay`.
+- View ▸ Reload Page (`reload_page`, default Command-R) reloads `Session.reloadablePage`, the topmost page unless
+  an ask covers the focused pane, through the toolbar's `HtmlOverlayRegistry.reload(.current)`; its control twin is
+  `session overlay reload --current`. It is enabled through `PaletteContext.activeSessionShowsPage`, which the
+  quick terminal holding the keys also clears. The item carries its chord only while enabled and no palette is open
+  (`pageReloadChordAllowed`), so `DisabledMenuChord` never takes ⌘R from the terminal; `perform(_:in:)` applies
+  the same palette rule to the key monitor, because a page can hold first responder under an open palette.
 - The View menu carries no fullscreen item of agterm's own, and `toggle_fullscreen` rides the key monitor
   rather than a menu shortcut; see [[windows]]. It remains rebindable and control-drivable.
 - Font shortcuts call libghostty binding actions on the key window's first-responder surface, falling back

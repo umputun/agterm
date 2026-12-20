@@ -20,7 +20,8 @@ You are inside agterm (`AGTERM_ENABLED=1`). Use:
   entry carries it (or a different item does), the keymap is fine and the menu is the problem: SwiftUI
   rebuilds the menu lazily (on activation or a key press), so switch to another app and back, then relaunch if it
   persists. Exceptions: `undo_close` (⌘Z) and `toggle_fullscreen` (⌃⌘F) are delivered by a key monitor
-  rather than a menu item, so they never appear under `menu` and their absence there means nothing.
+  rather than a menu item, so they never appear under `menu` and their absence there means nothing, and
+  `reload_page` (⌘R) appears there only while a page is in front.
 - **Ghostty settings** - `agtermctl config reload` re-reads the ghostty config and prints the diagnostic
   count (`0` = clean). The count covers every config source, not just `ghostty.conf` (libghostty does not
   record which file a diagnostic came from), so check the Console log for the offending line. `ghostty.conf`

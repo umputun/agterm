@@ -9,6 +9,14 @@ extension AppActions {
         store.toggleOverlaysHidden(session.id, pane: nil)
     }
 
+    // a page can hold first responder under an open palette
+    var pageReloadChordAllowed: Bool { palette?.mode == nil }
+
+    func reloadPage() {
+        guard let store, let page = store.activeSession?.reloadablePage else { return }
+        HtmlOverlayRegistry.shared.reload(page.id, target: .current, store: store)
+    }
+
     func answerHiddenOverlayRefusal(_ id: UUID) {
         guard let store, store.session(withID: id).map({ !$0.sessionSlotShown }) == true else { return }
         // a pane-held cover still needs a refusal signal

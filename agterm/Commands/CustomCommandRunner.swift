@@ -300,10 +300,10 @@ final class CustomCommandRunner {
                 return true
             }
             // a focused page receives key equivalents before the menu, and one cancelling the keydown makes WebKit
-            // report it handled, so close_session's and toggle_overlay's menu chords never reach their items.
+            // report it handled, so these menu chords never reach their items.
             // Taken here while a page holds focus; the chords' other owners keep the menu path.
             if Self.pageHoldsFocus(responder) {
-                for action in [BuiltinAction.closeSession, .toggleOverlay] where chord == settings.keymap.equivalent(for: action) {
+                for action in [BuiltinAction.closeSession, .toggleOverlay, .reloadPage] where chord == settings.keymap.equivalent(for: action) {
                     actions.perform(action, in: keyWindow)
                     return true
                 }

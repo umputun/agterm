@@ -221,8 +221,8 @@ paths:
   rather than a menu equivalent: `undo_close` through `UndoCloseShortcut`, so native text undo still
   works, and `toggle_fullscreen` through `CustomCommandRunner`, because agterm ships no full screen menu
   item for it to ride — see [[windows]]. Both are absent from `keymap list`'s `menu` by design.
-  `close_session` and `toggle_overlay` keep their menu items, but `CustomCommandRunner` also matches their
-  chords while an `HtmlOverlayWebView` holds focus: WebKit hands key equivalents to the page first and reports a cancelled
+  `close_session`, `toggle_overlay` and `reload_page` keep their menu items, but `CustomCommandRunner` also matches
+  their chords while an `HtmlOverlayWebView` holds focus: WebKit hands key equivalents to the page first and reports a cancelled
   keydown as handled, so the menu would never see it.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and
   `shift+.` for `>`. `CustomCommandRunner` translates with Shift left out to recover that
@@ -295,7 +295,8 @@ paths:
   an old file explicitly uses `cmd+shift+g`, `attach_remote`'s when one uses `cmd+shift+r`,
   `toggle_overlay`'s when one uses `cmd+shift+j`,
   `attach_remote_attention`'s when one uses `cmd+opt+shift+r`,
-  and `session_back`'s and `session_forward`'s when one uses `cmd+[` or `cmd+]`.
+  `session_back`'s and `session_forward`'s when one uses `cmd+[` or `cmd+]`,
+  and `reload_page`'s when one uses `cmd+r`, a leader such as `cmd+r>t` included.
   An explicit map for the new action opts into its new chord.
 - **`{AGT_X}` interpolation is intentionally raw and unquoted.** Selection, OSC title, OSC 7 pwd, and the
   session/workspace/window names and `--cwd` a caller supplies over control or the GUI can all inject

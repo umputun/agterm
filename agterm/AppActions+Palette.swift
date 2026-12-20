@@ -51,6 +51,7 @@ extension AppActions {
             hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
+            activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
             activeSessionIsCompanion: activeStore?.activeSession?.parentID != nil,
             activeSessionIsRemote: activeStore?.activeSession?.remoteHost != nil,
@@ -120,6 +121,7 @@ extension AppActions {
         case .swapPanes: swapActiveSessionPanes()
         case .toggleScratch: toggleScratch()
         case .toggleOverlay: toggleOverlays()
+        case .reloadPage: reloadPage()
         case .toggleTerminalZoom: toggleTerminalZoom()
         case .toggleSidebar: toggleSidebar()
         case .toggleFlag: toggleFlagActiveSession()
@@ -171,6 +173,7 @@ extension AppActions {
     func perform(_ action: BuiltinAction, in window: NSWindow?) {
         if let command = PaletteCommand.allCases.first(where: { $0.builtinAction == action }) {
             guard command.isEnabled(in: paletteContext) else { return }
+            if command == .reloadPage, !pageReloadChordAllowed { return }
             // the MENU's close rung, not the palette's: with no cover and no session left to close, ⌘W closes
             // the window — the zero-session window a keybind still fires in. The menu's other rung, an
             // auxiliary key window keeping its own ⌘W, is unreachable here: the monitor fires only inside an

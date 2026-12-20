@@ -55,6 +55,8 @@ public struct PaletteContext: Sendable, Equatable {
     public let pickerActive: Bool
     /// activeSessionHasOverlay says the active session holds a program or page that can be hidden or shown.
     public let activeSessionHasOverlay: Bool
+    /// activeSessionShowsPage says the active session shows a page that takes the reload chord (`Session.reloadablePage`).
+    public let activeSessionShowsPage: Bool
     /// activeSessionIsPage says the active session is a page session, which has no terminal.
     public let activeSessionIsPage: Bool
     /// activeSessionIsCompanion says the active session already sits under a parent.
@@ -111,6 +113,7 @@ public struct PaletteContext: Sendable, Equatable {
                 hasDashboardContent: Bool = true,
                 pickerActive: Bool = false,
                 activeSessionHasOverlay: Bool = false,
+                activeSessionShowsPage: Bool = false,
                 activeSessionIsPage: Bool = false,
                 activeSessionIsCompanion: Bool = false,
                 activeSessionIsRemote: Bool = false,
@@ -160,6 +163,7 @@ public struct PaletteContext: Sendable, Equatable {
         self.hasDashboardContent = hasDashboardContent
         self.pickerActive = pickerActive
         self.activeSessionHasOverlay = activeSessionHasOverlay
+        self.activeSessionShowsPage = activeSessionShowsPage
     }
 }
 
@@ -171,7 +175,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case previousWorkspace, nextWorkspace
     case previousWindow, nextWindow
     case firstSession, lastSession, sessionBack, sessionForward, showAttention
-    case toggleSplit, toggleHorizontalSplit, closeSplit, swapPanes, toggleScratch, toggleOverlay, toggleTerminalZoom
+    case toggleSplit, toggleHorizontalSplit, closeSplit, swapPanes, toggleScratch, toggleOverlay, reloadPage, toggleTerminalZoom
     case toggleSidebar, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, toggleFullscreen
     case increaseFontSize, decreaseFontSize, resetFontSize, selectTheme
@@ -215,6 +219,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
             return context.hasActiveSession && context.activeSessionHasSplit
         case .toggleOverlay:
             return context.hasActiveSession && context.activeSessionHasOverlay
+        case .reloadPage:
+            return context.hasActiveSession && context.activeSessionShowsPage
         case .renameWorkspace, .toggleWorkspaceCollapse:
             return context.hasCurrentWorkspace && !context.activeWorkspaceIsRoot
         case .deleteWorkspace:
@@ -362,6 +368,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .swapPanes: return "Swap Panes"
         case .toggleScratch: return "Toggle Scratch"
         case .toggleOverlay: return "Toggle Overlays"
+        case .reloadPage: return "Reload Page"
         case .toggleTerminalZoom: return "Toggle Terminal Zoom"
         case .toggleSidebar: return "Toggle Sidebar"
         case .toggleFlag: return context.activeSessionFlagged ? "Unflag Session" : "Flag Session"
@@ -439,6 +446,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleHorizontalSplit: return .toggleHorizontalSplit
         case .toggleScratch: return .toggleScratch
         case .toggleOverlay: return .toggleOverlay
+        case .reloadPage: return .reloadPage
         case .toggleTerminalZoom: return .toggleTerminalZoom
         case .toggleSidebar: return .toggleSidebar
         case .toggleFlag: return .toggleFlag

@@ -42,6 +42,12 @@ extension Session {
         return focusedOverlayPane.flatMap { paneOverlay($0)?.html }
     }
 
+    /// reloadablePage is the page the reload_page chord reloads: the topmost page, unless an ask over the focused
+    /// pane holds the keys. An ask on the other pane of a session-wide page does not.
+    public var reloadablePage: HtmlOverlay? {
+        askCovers(focusedPane) ? nil : topmostHtmlOverlay
+    }
+
     /// teardownOverlaySlot discards the session-wide occupant where the whole session goes away; a page has
     /// no surface, so tearing down `overlaySurface` alone would leave it running.
     public func teardownOverlaySlot() {
