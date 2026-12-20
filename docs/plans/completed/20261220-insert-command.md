@@ -200,7 +200,7 @@
 - [x] live check on a real webrev note: a selection in its textarea replaced by a multi-line insert, and Save or
   Submit carrying the text
 - [x] run `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
-- [ ] move this plan to `docs/plans/completed/`
+- [x] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 *Items requiring manual intervention or external systems - no checkboxes, informational only*
