@@ -189,15 +189,17 @@
 - Modify: `site/docs.html`, `site/commands.html`, `plugins/agterm/skills/agterm/SKILL.md`,
   `plugins/agterm/skills/agterm/reference.md` (or the reference file that lists overlay commands)
 
-- [ ] document `insert` for users (docs) and its arguments, exit codes, `result.insert` and refusals (commands page);
+- [x] document `insert` for users (docs) and its arguments, exit codes, `result.insert` and refusals (commands page);
   add it to the page-bridge refused list in `site/docs.html` and the skill reference
-- [ ] skill: a `description` trigger (dictation or text into a page or ask field), shortened elsewhere to stay within
+- [x] skill: a `description` trigger (dictation or text into a page or ask field), shortened elsewhere to stay within
   1024 UTF-16 units (`SkillInstallTests`), and a section pointing to the reference
-- [ ] live check in an isolated Debug instance: a page with a textarea and a selection (text replaces it, `input`
-  fires, the page's own submit includes it); exit 1 with nothing changed for no focused field, a read-only
+- [x] live check in an isolated Debug instance: a page with a textarea and a selection (text replaces it, `input`
+  fires and the page's own handler reads the new value); exit 1 with nothing changed for no focused field, a read-only
   field, a `maxlength` overflow (no cut) and a page or ask replaced after its id was read; exit 2 for a cancelled
   `beforeinput`; a terminal ask and a GUI ask
-- [ ] run `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
+- [x] live check on a real webrev note: a selection in its textarea replaced by a multi-line insert, and Save or
+  Submit carrying the text
+- [x] run `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
 - [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
