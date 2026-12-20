@@ -2,18 +2,18 @@ import Foundation
 
 /// JSONLines lays out a JSON Lines file for reading: each line holding a JSON object or array is spread over
 /// indented rows built from its own tokens, so key order, duplicate keys, escapes and number literals are kept.
-enum JSONLines {
+public enum JSONLines {
     /// Formatted is the laid-out text and, for each source line from 0, the formatted line it starts on, then the
     /// formatted line count, so a gutter numbers source lines.
-    struct Formatted: Equatable {
-        let text: String
-        let starts: [Int]
+    public struct Formatted: Equatable, Sendable {
+        public let text: String
+        public let starts: [Int]
     }
 
     /// format lays out `text` within `budget` UTF-8 bytes. A line that is not an object or array, fails to parse,
     /// or would overrun the budget stays as written; the budget reserves room for the raw lines still to come.
     /// CR and CRLF end a line, as they do on any text page.
-    static func format(_ text: String, budget: Int) -> Formatted {
+    public static func format(_ text: String, budget: Int) -> Formatted {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         var lines = Array(normalized.utf8).split(separator: 0x0A, omittingEmptySubsequences: false)
         let trailing = lines.count > 1 && lines.last?.isEmpty == true

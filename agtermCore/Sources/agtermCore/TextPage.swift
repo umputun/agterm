@@ -77,7 +77,7 @@ public enum TextPage {
 
     /// diffLanguages maps each path a patch's `--- ` or `+++ ` row names, as the row spells it up to a tab, to the
     /// file's language. A changed row can look like a header, so the renderer looks up only rows outside hunks.
-    static func diffLanguages(in text: String) -> [String: String] {
+    public static func diffLanguages(in text: String) -> [String: String] {
         var found: [String: String] = [:]
         for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let row = TerminalText.strippingEscapes(String(raw))
@@ -92,7 +92,7 @@ public enum TextPage {
     /// diffSections lists a patch's files in patch order, each at the line its header starts on. A section opens at a
     /// `diff ` row, or at a `--- ` row directly followed by `+++ ` outside a `diff ` header, so rename, mode and binary
     /// sections count. Rows inside a hunk are never headers. A CR ends a line too, as the HTML parser makes it one.
-    static func diffSections(in text: String) -> [DiffSection] {
+    public static func diffSections(in text: String) -> [DiffSection] {
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let rows = lines.components(separatedBy: "\n").map(TerminalText.strippingEscapes)
         var sections: [DiffSection] = []
@@ -141,8 +141,39 @@ public enum TextPage {
 
     /// hunkCounts reads a hunk header's old and new line counts, each 1 when the header leaves it out.
     private static func hunkCounts(_ row: String) -> (Int, Int)? {
-        guard let match = row.firstMatch(of: /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/) else { return nil }
+        guard row.hasPrefix("@@ "), let match = row.firstMatch(of: /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/) else { return nil }
         return (match.1.flatMap { Int($0) } ?? 1, match.2.flatMap { Int($0) } ?? 1)
+    }
+
+    /// diffLayout reads a patch's shown rows, escapes already removed and every break a LF. nil when no row sits in a
+    /// hunk: there is no unified layout, and the page renders the text as any other file. `languages` is `diffLanguages`' map, empty to leave the sides uncolored.
+    public static func diffLayout(_ plain: String, languages: [String: String]) -> DiffLayout? {
+        var old = 0, added = 0, hunk = 0
+        var from = ""
+        var language: String?
+        var inHunk = false
+        let rows: [DiffRow] = plain.split(separator: "\n", omittingEmptySubsequences: false).map { row in
+            if old > 0 || added > 0 {
+                inHunk = true
+                if row.hasPrefix("\\") { return DiffRow(kind: .noNewline, hunk: hunk, language: language) }
+                let kind: DiffRow.Kind = row.hasPrefix("-") ? .removed : row.hasPrefix("+") ? .added : .context
+                if kind != .added { old -= 1 }
+                if kind != .removed { added -= 1 }
+                if old <= 0, added <= 0 { old = 0; added = 0 }
+                return DiffRow(kind: kind, hunk: hunk, language: language)
+            }
+            if row.hasPrefix("--- ") {
+                from = String(row.dropFirst(4).prefix { $0 != "\t" })
+                language = nil
+            } else if row.hasPrefix("+++ ") {
+                language = languages[String(row.dropFirst(4).prefix { $0 != "\t" })] ?? languages[from]
+            } else if let counts = hunkCounts(String(row)) {
+                hunk += 1
+                (old, added) = counts
+            }
+            return DiffRow(kind: .meta, hunk: hunk, language: nil)
+        }
+        return inHunk ? DiffLayout(rows: rows) : nil
     }
 
     /// headerPath is a `---` or `+++` row's path, unquoted, without the timestamp a plain `diff -u` adds after a tab.
@@ -305,7 +336,77 @@ public enum TextPage {
 }
 
 /// DiffSection is one file of a patch: the path it shows and the 0-based line its header starts on.
-struct DiffSection: Codable, Equatable, Sendable {
-    let path: String
-    let line: Int
+public struct DiffSection: Codable, Equatable, Sendable {
+    public let path: String
+    public let line: Int
+}
+
+/// DiffRow is one row of a patch: its kind, the 1-based hunk it belongs to (0 before the first), and for a row in a
+/// hunk the language of the file the hunk changes.
+public struct DiffRow: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case meta, context, removed, added, noNewline
+    }
+
+    public let kind: Kind
+    public let hunk: Int
+    public let language: String?
+}
+
+/// DiffLayout is what a diff page draws and steps through, by 0-based row.
+public struct DiffLayout: Equatable, Sendable {
+    /// Side is one hunk's rows in one file's language: `old` the rows the old file shows (context and removed),
+    /// `new` the rows the new one shows (context and added), each highlighted as one piece of code.
+    public struct Side: Equatable, Sendable {
+        public let language: String
+        public let old: [Int]
+        public let new: [Int]
+    }
+
+    public let rows: [DiffRow]
+    /// changes is each run of removed and added rows, the no-newline marker inside it skipped, as the stepper moves.
+    public let changes: [ClosedRange<Int>]
+    /// bands is each run of rows of one kind, removed or added, as the page shades them.
+    public let bands: [(rows: ClosedRange<Int>, added: Bool)]
+    public let sides: [Side]
+
+    init(rows: [DiffRow]) {
+        self.rows = rows
+        var changes: [ClosedRange<Int>] = []
+        var bands: [(rows: ClosedRange<Int>, added: Bool)] = []
+        var change: ClosedRange<Int>?
+        var band: Int?
+        var sides: [Int: (language: String, old: [Int], new: [Int])] = [:]
+        var order: [Int] = []
+        for (index, row) in rows.enumerated() {
+            let changed = row.kind == .removed || row.kind == .added
+            if changed {
+                change = change.map { $0.lowerBound...index } ?? index...index
+                if band == nil { band = index }
+                if index + 1 == rows.count || rows[index + 1].kind != row.kind {
+                    bands.append(((band ?? index)...index, row.kind == .added))
+                    band = nil
+                }
+            } else if row.kind != .noNewline, let open = change {
+                changes.append(open)
+                change = nil
+            }
+            guard let language = row.language, row.kind != .meta, row.kind != .noNewline else { continue }
+            if sides[row.hunk] == nil {
+                sides[row.hunk] = (language, [], [])
+                order.append(row.hunk)
+            }
+            if row.kind != .added { sides[row.hunk]?.old.append(index) }
+            if row.kind != .removed { sides[row.hunk]?.new.append(index) }
+        }
+        if let open = change { changes.append(open) }
+        self.changes = changes
+        self.bands = bands
+        self.sides = order.compactMap { sides[$0].map { Side(language: $0.language, old: $0.old, new: $0.new) } }
+    }
+
+    public static func == (lhs: DiffLayout, rhs: DiffLayout) -> Bool {
+        lhs.rows == rhs.rows && lhs.changes == rhs.changes && lhs.sides == rhs.sides
+            && lhs.bands.map(\.rows) == rhs.bands.map(\.rows) && lhs.bands.map(\.added) == rhs.bands.map(\.added)
+    }
 }

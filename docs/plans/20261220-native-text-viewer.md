@@ -103,24 +103,24 @@
 ### Task 1: Renderer-free text model in agtermCore
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/TextStyleRuns.swift`, `agtermCore/Sources/agtermCore/TextLineIndex.swift`
-- Modify: `agtermCore/Sources/agtermCore/TerminalText.swift`, `agtermCore/Sources/agtermCore/TextPage.swift`, `agtermCore/Sources/agtermCore/JSONLines.swift`
-- Create: `agtermCore/Tests/agtermCoreTests/TextStyleRunsTests.swift`, `agtermCore/Tests/agtermCoreTests/TextLineIndexTests.swift`
+- Create: `agtermCore/Sources/agtermCore/TextStyleRuns.swift`, `agtermCore/Sources/agtermCore/TextLineIndex.swift`, `agtermCore/Sources/agtermCore/TextMatches.swift`
+- Modify: `agtermCore/Sources/agtermCore/TerminalText.swift`, `agtermCore/Sources/agtermCore/TextPage.swift`, `agtermCore/Sources/agtermCore/JSONLines.swift`, `agtermCore/Sources/agtermCore/LogTail.swift`
+- Create: `agtermCore/Tests/agtermCoreTests/TextStyleRunsTests.swift`, `agtermCore/Tests/agtermCoreTests/TextLineIndexTests.swift`, `agtermCore/Tests/agtermCoreTests/TextMatchesTests.swift`, `agtermCore/Tests/agtermCoreTests/LogTailTests.swift`
 - Modify: `agtermCore/Tests/agtermCoreTests/TextPageTests.swift`
 
-- [ ] style runs on the `TerminalText.strippingEscapes` scanner, so its plain output and the runs' text are the
+- [x] style runs on the `TerminalText.strippingEscapes` scanner, so its plain output and the runs' text are the
   same string; a start style in, the open style out; an incomplete trailing escape is reported
-- [ ] `TextLineIndex`: line starts with the CR rule, a front cut plus an append updated in place
-- [ ] incremental search over a front cut plus an append, case-insensitive
-- [ ] diff rows: hunk regex only on `@@ ` rows, change blocks and per-side language spans from `diffLanguages`;
+- [x] `TextLineIndex`: line starts with the CR rule, a front cut plus an append updated in place
+- [x] incremental search (`TextMatches`) over a front cut plus an append, case-insensitive
+- [x] diff rows: hunk regex only on `@@ ` rows, change blocks and per-side language spans from `diffLanguages`;
   files from `diffSections`, renames and binary-only files included
-- [ ] log overlap check: given the previous and new snapshot bytes and offsets, say whether the kept text can be
+- [x] log overlap check (`LogTail.edit`): given the previous and new snapshot bytes and offsets, say whether the kept text can be
   reused, or the full path is needed
-- [ ] `JSONLines` exposes the laid-out text and record starts publicly, within the page's `maxBytes`
-- [ ] tests: the line index and search equal a full rebuild across a cut inside a line, a lone-CR file and a match
+- [x] `JSONLines` exposes the laid-out text and record starts publicly, within the page's `maxBytes`
+- [x] tests: the line index and search equal a full rebuild across a cut inside a line, a lone-CR file and a match
   split across the append; a patch cut mid-hunk indexes without an empty range (the spike's crash); an equal-size
   rewrite and a regrown copytruncate fail the overlap check
-- [ ] run `swift test --filter 'TextStyleRunsTests|TextLineIndexTests|TextPageTests'` in `agtermCore`
+- [x] run `swift test --filter 'TextStyleRunsTests|TextLineIndexTests|TextMatchesTests|LogTailTests|TextPageTests'` in `agtermCore`
 
 ### Task 2: The page seam and the native view
 

@@ -46,4 +46,25 @@ struct TextPageTests {
             """
         #expect(TextPage.diffSections(in: patch).map { "\($0.line) \($0.path)" } == ["0 café.txt", "4 logo.png", "6 gone.sql", "12 plain.txt"])
     }
+
+    @Test func aPatchCutShortKeepsEveryChangeInsideItsRows() {
+        let patch = """
+            --- a/x.swift
+            +++ b/x.swift
+            @@ -1,3 +1,3 @@
+             let a = 1
+
+            -let b = 2
+            +let b = 3
+            \\ No newline at end of file
+            @@ -9,3 +9,9 @@
+            -old
+            """
+        let layout = TextPage.diffLayout(patch, languages: TextPage.diffLanguages(in: patch))
+
+        #expect(layout?.changes == [5...6, 9...9])
+        #expect(layout?.bands.map(\.rows) == [5...5, 6...6, 9...9])
+        #expect(layout?.sides == [DiffLayout.Side(language: "swift", old: [3, 4, 5], new: [3, 4, 6]),
+                                  DiffLayout.Side(language: "swift", old: [9], new: [])])
+    }
 }
