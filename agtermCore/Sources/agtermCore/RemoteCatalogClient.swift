@@ -99,6 +99,15 @@ public final class RemoteCatalogClient {
             return
         }
         guard mirror.checkVersions(response.result?.versions, mac: response.result?.macCatalog, app: response.result?.app) else { return }
+        // the catalog master can die while the probe queues behind another slot's login; open()'s ssh would log in itself
+        if let pool {
+            let ready = await pool.ready(pool.lease("catalog"))
+            guard !stopped else { return }
+            guard ready else {
+                lost("\(host) did not answer")
+                return
+            }
+        }
         open()
     }
 
