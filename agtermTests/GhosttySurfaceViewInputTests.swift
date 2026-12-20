@@ -349,13 +349,6 @@ private final class LinkClickFixture {
         surface.mouseUp(with: mouseEvent(.leftMouseUp, at: end, flags: flags))
     }
 
-    func passiveClick(flags: NSEvent.ModifierFlags) {
-        let point = surface.convert(link, to: nil)
-        surface.passivePointer(at: point, with: mouseEvent(.mouseMoved, at: link, flags: flags))
-        surface.passiveClick(GHOSTTY_MOUSE_PRESS, with: mouseEvent(.leftMouseDown, at: link, flags: flags))
-        surface.passiveClick(GHOSTTY_MOUSE_RELEASE, with: mouseEvent(.leftMouseUp, at: link, flags: flags))
-    }
-
     func flagsChanged(keyCode: UInt16, flags: NSEvent.ModifierFlags) {
         let event = NSEvent.keyEvent(with: .flagsChanged, location: link, modifierFlags: flags, timestamp: 0,
                                      windowNumber: window.windowNumber, context: nil, characters: "",

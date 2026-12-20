@@ -104,6 +104,48 @@ final class RemoteAttachTests: XCTestCase {
         XCTAssertEqual(attacher.attaches.first?.window, windowID.uuidString)
     }
 
+    func testRemoteProgressKeepsTheSameBoxAndReleasesItForErrors() async throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let workspace = try XCTUnwrap(store.workspaces.first)
+        let destination = RemoteSessionDestination(store: store, workspace: workspace)
+        attacher.createResponse = ControlResponse(ok: false, error: "offline")
+        actions.newRemoteSession(on: String(repeating: "studio", count: 10), into: destination, in: windowID)
+        await waitUntil("progress and failure") { attacher.huds.count == 4 }
+        guard attacher.huds.count == 4,
+              case let .opened(_, _, asking) = attacher.huds[0],
+              case let .updated(_, _, creating) = attacher.huds[1],
+              case let .updated(_, _, attaching) = attacher.huds[2],
+              case let .updated(_, _, failure) = attacher.huds[3] else {
+            return XCTFail("expected one open and three updates")
+        }
+        let progress = [asking, creating, attaching]
+        let width = try XCTUnwrap(asking.sizePercent)
+        let size = HudLayout.panelSize(for: asking, pane: attacher.metrics)
+        for spec in progress {
+            XCTAssertTrue(spec.alignLeading)
+            XCTAssertEqual(spec.sizePercent, width)
+            XCTAssertEqual(HudLayout.panelSize(for: spec, pane: attacher.metrics), size)
+        }
+        XCTAssertFalse(failure.alignLeading)
+        XCTAssertNil(failure.sizePercent)
+        XCTAssertEqual(failure.reservedRows, 0)
+    }
+
+    func testProgressReopensAfterExpiryAndLeavesAnotherCallersPanelAlone() {
+        let session = UUID().uuidString
+        let window = windowID.uuidString
+        let hud = RemoteAttachHud(attacher: attacher, session: session, window: window)
+        hud.progress("asking")
+        _ = attacher.closeHud(session, window: window)
+        hud.progress("creating")
+        guard case .opened = attacher.huds.last else { return XCTFail("expected a fresh panel") }
+        attacher.postHud(HudSpec(message: "another caller"), session: session, generation: 100)
+        let before = attacher.huds
+        hud.progress("attaching")
+        hud.close()
+        XCTAssertEqual(attacher.huds, before)
+    }
+
     private func window(_ id: String, _ name: String, open: Bool = true) -> ControlWindowNode {
         ControlWindowNode(id: id, name: name, open: open, active: false)
     }
@@ -121,6 +163,7 @@ private final class FakeAttacher: RemoteAttaching {
 
     enum Hud: Equatable {
         case opened(session: String?, window: String?, spec: HudSpec)
+        case updated(session: String?, window: String?, spec: HudSpec)
         case closed(session: String?, window: String?)
     }
 
@@ -178,15 +221,24 @@ private final class FakeAttacher: RemoteAttaching {
 
     func createRemoteSession(_ request: RemoteSessionCreate, origin: RemoteSessionCreate.Origin,
                              destination: RemoteSessionDestination, recordsHistory: Bool,
-                             progress: (String) -> Void) async -> ControlResponse {
+                             progress: (RemoteSessionProgress) -> Void) async -> ControlResponse {
         creates.append(Create(host: request.host, origin: origin, destination: destination, recordsHistory: recordsHistory))
-        progress("creating a session on \(request.host)…")
+        progress(.creating)
+        progress(.attaching)
         return createResponse
     }
+
+    let metrics = PaneMetrics(cellWidth: 10, cellHeight: 20, paneWidth: 1000, paneHeight: 600)
+    func hudMetrics(for _: Session) -> PaneMetrics { metrics }
 
     func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse {
         opens += 1
         postHud(spec, session: target, window: window, generation: opens)
+        return ControlResponse(ok: true)
+    }
+
+    func updateHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse {
+        huds.append(.updated(session: target, window: window, spec: spec))
         return ControlResponse(ok: true)
     }
 

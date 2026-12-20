@@ -168,6 +168,13 @@ extension GhosttySurfaceView {
         return column
     }
 
+    /// Ghostty returns a retained copy of its primary Core Text face, including fonts loaded from config files.
+    func primaryFont(at size: Double) -> CTFont? {
+        guard let surface, let raw = ghostty_surface_quicklook_font(surface) else { return nil }
+        let font = Unmanaged<CTFont>.fromOpaque(raw).takeRetainedValue()
+        return CTFontCreateCopyWithAttributes(font, size, nil, nil)
+    }
+
     /// This surface's real cell in points, nil when the surface is not created or reports no grid. The
     /// height is what `ghostty_surface_ime_point` returns over the content scale, and the width follows from
     /// the pixel ratio, as `readCursorColumn` derives it.

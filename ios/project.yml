@@ -31,6 +31,7 @@ targets:
       # the Mac's Icon Composer document; its square design is shared with iOS
       - path: ../agterm/AppIcon.icon
       # the page code both apps run, and the renderers and stylesheets it reads from the bundle's markdown folder
+      - path: ../agterm/Views/HudPanelContent.swift
       - path: ../agterm/Views/MarkdownAssets.swift
       - path: ../agterm/Views/DocumentRules.swift
       - path: ../agterm/Views/HtmlPageSchemeHandler.swift

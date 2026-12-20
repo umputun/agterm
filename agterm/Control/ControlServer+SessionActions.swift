@@ -185,7 +185,7 @@ extension ControlServer: ControlActions {
     }
 
     /// Closes a HUD too, as a courtesy: the slot is shared, so `closeOverlay` tears either occupant down and
-    /// discards the HUD state and its body file with it.
+    /// discards the HUD state with it.
     func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
             // a remote job first: an origin HUD opened during its run shares the slot and must not absorb the close
@@ -197,10 +197,7 @@ extension ControlServer: ControlActions {
         }
     }
 
-    /// A HUD resizes through the same slot and field as any floating panel, but never to FULL, which would
-    /// make the message cover the session it is about. The percent sets its WIDTH; `refreshHud` then
-    /// measures the height that width needs and rewrites the body, since the helper centers on the grid in
-    /// that file's header. A refused rewrite puts the size back rather than leave the two disagreeing.
+    /// Width changes can reflow a HUD, so measure its height again before publishing.
     func resizeSessionOverlay(_ target: String?, window: String?, sizePercent: Int?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
             if let resized = store.resizeRemoteOverlay(id, sizePercent: sizePercent) {
@@ -212,17 +209,10 @@ extension ControlServer: ControlActions {
             if sizePercent == nil, hud {
                 return ControlResponse(ok: false, error: OverlayHudError.fullResize)
             }
-            let previousSize = session?.hudPanelSize
-            let previousForcedWidth = session?.hudResizedWidthPercent
             guard store.resizeOverlay(id, sizePercent: sizePercent) else {
                 return ControlResponse(ok: false, error: "no overlay")
             }
-            if hud, let session, !self.refreshHud(session) {
-                if let previousSize {
-                    store.setHudSize(id, size: previousSize, forcedWidthPercent: previousForcedWidth)
-                }
-                return ControlResponse(ok: false, error: OverlayHudError.writeFailed)
-            }
+            if hud, let session { self.refreshHud(session) }
             if hud { store.publishHudResize(forSession: id, now: self.hudClock()) }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

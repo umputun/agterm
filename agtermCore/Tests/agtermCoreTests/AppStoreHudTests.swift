@@ -12,7 +12,7 @@ struct AppStoreHudTests {
         session.splitPaneIdentity = splitIdentity
         session.hasSplit = true
         session.isSplit = true
-        store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: "split"), file: "/tmp/hud",
+        store.openHud(session.id, spec: HudSpec(message: "split"),
                       size: HudPanelSize(widthPercent: 30, heightPercent: 8), paneIdentity: splitIdentity)
 
         store.closeSplit(session.id)
@@ -21,7 +21,7 @@ struct AppStoreHudTests {
         session.splitPaneIdentity = UUID()
         session.hasSplit = true
         session.isSplit = true
-        store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: "primary"), file: "/tmp/hud",
+        store.openHud(session.id, spec: HudSpec(message: "primary"),
                       size: HudPanelSize(widthPercent: 30, heightPercent: 8), paneIdentity: session.paneIdentity)
         store.closeSplit(session.id)
         #expect(session.hudActive)
@@ -59,7 +59,7 @@ struct AppStoreHudTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/repo"))
-        store.openHud(session.id, command: "hud.sh", spec: spec, file: "/tmp/hud",
+        store.openHud(session.id, spec: spec,
                       size: HudLayout.panelSize(for: spec, pane: pane))
         return (store, session)
     }
@@ -101,10 +101,25 @@ struct AppStoreHudTests {
 
     private func openAndPublish(_ message: String, hideAfter: Double? = nil, in store: AppStore,
                                 session: Session, paneIdentity: UUID? = nil) {
-        store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: message, hideAfter: hideAfter),
-                      file: "/tmp/agterm-test-hud-\(session.id)", size: Self.size, paneIdentity: paneIdentity)
+        store.openHud(session.id, spec: HudSpec(message: message, hideAfter: hideAfter),
+                      size: Self.size, paneIdentity: paneIdentity)
         store.publishHud(forSession: session.id, expiresAt: hideAfter.map { Self.start.addingTimeInterval($0) },
                          now: Self.start)
+    }
+
+    @Test func viewersOnlyInheritAnExplicitProgressResize() throws {
+        let fix = try mirroredStore()
+        let spec = HudSpec(message: "asking", sizePercent: 35, alignLeading: true, reservedRows: 3)
+        let id = fix.session.id
+        fix.store.openHud(id, spec: spec, size: Self.size)
+        fix.store.publishHud(forSession: id, expiresAt: nil)
+        let published = try #require(fix.store.presentationHud(of: fix.session, now: Self.start))
+        #expect(published.spec.sizePercent == nil)
+        #expect(published.spec.reservedRows == 0)
+        #expect(fix.session.effectiveHudSpec == spec)
+        fix.store.resizeOverlay(id, sizePercent: 55)
+        fix.store.publishHudResize(forSession: id)
+        #expect(fix.store.presentationHud(of: fix.session, now: Self.start)?.spec.sizePercent == 55)
     }
 
     @Test func aProgramOverlayReplacingTheHudPublishesAbsence() throws {

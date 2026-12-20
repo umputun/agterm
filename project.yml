@@ -57,7 +57,6 @@ targets:
           - "Resources/terminfo"
           - "Resources/zmx"
           - "Resources/agent-status"
-          - "Resources/hud"
           - "Resources/markdown"
           # committed SOURCE for agterm's own bundled theme(s); setup.sh stages it
           # into Resources/ghostty/themes (above), so the source dir itself must not
@@ -86,12 +85,6 @@ targets:
       # Lands at Contents/Resources/agent-status — the installer copies it from
       # there to ~/.config/agterm/agent-status.
       - path: agterm/Resources/agent-status
-        type: folder
-        buildPhase: resources
-      # The session.hud panel painter. Folder reference (not the default "group") so hud.sh keeps its
-      # exec bit. Lands at Contents/Resources/hud — ControlServer.helperCommand() resolves it there and
-      # shell-escapes it into the overlay command.
-      - path: agterm/Resources/hud
         type: folder
         buildPhase: resources
       # The markdown page renderer and stylesheet, with the vendored libraries' LICENSE files, which a group

@@ -8,6 +8,19 @@ enum RemoteSessionOrigin {
     case failed(String)
 }
 
+/// Measure the same messages the creation flow emits, including stages reached after an SSH wait.
+enum RemoteSessionProgress: CaseIterable {
+    case probing, creating, attaching
+
+    func message(host: String) -> String {
+        switch self {
+        case .probing: return "asking \(host) what it runs…"
+        case .creating: return "creating a session on \(host)…"
+        case .attaching: return "attaching the session…"
+        }
+    }
+}
+
 /// RemoteSessionDestination is where the new session's row goes here, taken before any picker or ssh wait so a
 /// selection that changes meanwhile cannot move it.
 struct RemoteSessionDestination {
@@ -83,13 +96,13 @@ extension ControlServer {
     /// `destination`. A creation whose outcome is unknown is reported, never resent.
     func createRemoteSession(_ request: RemoteSessionCreate, origin: RemoteSessionCreate.Origin,
                              destination: RemoteSessionDestination, recordsHistory: Bool = false,
-                             progress: (String) -> Void = { _ in }) async -> ControlResponse {
+                             progress: (RemoteSessionProgress) -> Void = { _ in }) async -> ControlResponse {
         let host = request.host
         let arguments = request.arguments(origin: origin, workspaceName: request.workspaceName ?? destination.name)
         guard (try? RemoteSession.controlCommand(host: host, arguments: arguments)) != nil else {
             return ControlResponse(ok: false, error: "invalid host")
         }
-        progress("creating a session on \(host)…")
+        progress(.creating)
         guard let result = await runRemoteControl(host: host, arguments: arguments, attaching: request.command != nil) else {
             return ControlResponse(ok: false, error: "invalid host")
         }
@@ -112,7 +125,7 @@ extension ControlServer {
         guard let created = reply.result?.id, UUID(uuidString: created) != nil else {
             return ControlResponse(ok: false, error: "\(host) created a session but did not name it")
         }
-        progress("attaching the session…")
+        progress(.attaching)
         let outcome = await attachWhenListed(created, host: host, closed: "the window or workspace to attach into was closed") { [library] in
             guard library.windowID(for: destination.store) != nil,
                   destination.store.workspaces.contains(where: { $0.id == destination.workspace }) else { return nil }

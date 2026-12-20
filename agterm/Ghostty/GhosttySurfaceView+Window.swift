@@ -66,6 +66,5 @@ extension GhosttySurfaceView {
         // the split re-parent invalidates the Metal drawable, and neither a same-grid set_size nor the tick
         // (dirty surfaces only) repaints it — force one or the re-hosted pane stays blank over a live buffer.
         ghostty_surface_refresh(surface)
-        onGridChange?()
     }
 }

@@ -302,12 +302,8 @@ extension WindowContentView {
         }
     }
 
-    /// FULL, FLOATING, and HUD overlays render in `sessionDetail`'s always-present preference layer. Content
-    /// is gated INSIDE the GeometryReader so the ZStack shape never changes. All three share one surface, so
-    /// `session.overlay.resize`
-    /// switching full<->% only re-flows the frame and never re-parents the NSView (which would blank its
-    /// Metal drawable). `OverlayPanelStyle` supplies every per-occupant parameter, so the chain below is the
-    /// same chain whichever one is up.
+    /// The native HUD and program overlays share this placement layer. Keep its structure stable
+    /// so resizing a program overlay leaves the terminal view attached to its Metal drawable.
     @ViewBuilder private func overlayPanel(session: Session, isActive: Bool, onScreen: Bool,
                                            paneAnchors: HudPaneAnchors) -> some View {
         let style = OverlayPanelStyle.resolve(session)
@@ -337,14 +333,12 @@ extension WindowContentView {
                         if style.backdrop { backdropWash(session, paneFrames: paneFrames) }
                         Color.clear.contentShape(Rectangle())
                     }
-                    // `viewOnly` is the NSView-level half of the same passivity, and the layer that OWNS it:
-                    // `mouseDown` makes the surface first responder, which would swallow every keystroke the
-                    // user meant for the session, and the dashboard learned that `.allowsHitTesting(false)`
-                    // alone is not what stops AppKit routing a click there. `deckVisible: live` is deliberate
-                    // too — a passive panel registers no drag types and tracks no pointer, so a file drop
-                    // keeps reaching the pane behind it. Its one cursor write is `HudLinkClick`'s, over a link.
                     Group {
-                        if let page = session.htmlOverlay, session.htmlOverlayActive {
+                        if let spec = session.effectiveHudSpec, session.hudActive {
+                            DesktopHudPanel(spec: spec, appearance: HudAppearance.forSession(session),
+                                            foreground: chromeText, background: terminalColor,
+                                            visible: onScreen && shown)
+                        } else if let page = session.htmlOverlay, session.htmlOverlayActive {
                             HtmlOverlayView(store: store, session: session, overlay: page,
                                             backgroundColor: session.overlayBackgroundColor, isActive: live,
                                             visible: live, toolTipsShown: live && !chromeCovered && !session.askCoversAnyPane,
@@ -355,7 +349,7 @@ extension WindowContentView {
                             TerminalView(session: session, surfaceKeyPath: \.overlaySurface,
                                          makeSurface: { makeOverlaySurface($0, nil) },
                                          isActive: live, deckVisible: live, viewOnly: !style.interactive,
-                                         onScreen: onScreen && shown, labelAbove: session.hudActive)
+                                         onScreen: onScreen && shown)
                         }
                     }
                         .frame(width: panelFrame.width, height: panelFrame.height)

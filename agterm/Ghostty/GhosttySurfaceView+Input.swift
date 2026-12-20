@@ -231,32 +231,6 @@ extension GhosttySurfaceView {
         _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, forwarded)
     }
 
-    /// Forwards the ⌘-click or ⌘⌥-click `HudLinkClick` claims for a HUD panel, so libghostty opens the link
-    /// under it, or reveals its file. It moves no focus.
-    func passiveClick(_ state: ghostty_input_mouse_state_e, with event: NSEvent) {
-        guard let surface else { return }
-        reportMousePos(from: event)
-        let intent = state == GHOSTTY_MOUSE_RELEASE ? clickIntent(event) : nil
-        releaseIntent.withLock { $0 = intent }
-        defer { releaseIntent.withLock { $0 = nil } }
-        _ = ghostty_surface_mouse_button(surface, state, GHOSTTY_MOUSE_LEFT, linkMods(event))
-    }
-
-    /// Tells a HUD panel where the pointer is while `HudLinkClick` sees ⌘ held over it, or with nil that it
-    /// is gone, so libghostty resolves the link under it and asks for the pointing hand.
-    func passivePointer(at windowPoint: NSPoint?, with event: NSEvent) {
-        guard let surface else { return }
-        guard let windowPoint else {
-            ghostty_surface_mouse_pos(surface, -1, -1, GHOSTTY_MODS_NONE)
-            lastReportedMousePoint = NSPoint(x: -1, y: -1)
-            return
-        }
-        let local = convert(windowPoint, from: nil)
-        let point = NSPoint(x: local.x, y: bounds.height - local.y)
-        ghostty_surface_mouse_pos(surface, point.x, point.y, linkMods(event))
-        lastReportedMousePoint = point
-    }
-
     // forward right-/middle-button press/release so libghostty's mouse bindings fire (right-click-action),
     // in the left handlers' `mouse_pos`-then-`mouse_button` order minus the focus grab — these buttons
     // don't move first responder. no terminal context menu, so the return value is discarded.
@@ -599,8 +573,6 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     func applyMouseShape(_ shape: ghostty_action_mouse_shape_e) {
         guard shape != mouseShape else { return }
         mouseShape = shape
-        // a HUD panel is never `deckVisible`; it paints the shape only while `HudLinkClick` hovers it
-        if HudLinkClick.hovered === self { Self.nsCursor(for: shape).set() }
         if deckVisible, pointerInside, ownsPointer() { Self.nsCursor(for: shape).set() }
     }
 
@@ -670,7 +642,7 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
 
     /// underHoveredHud is true while a HUD panel over this pane has the pointer: the panel takes the link chord's click,
     /// so this pane's links are unreachable and show no target.
-    private var underHoveredHud: Bool { HudLinkClick.hovered.map { $0 !== self } ?? false }
+    private var underHoveredHud: Bool { HudLinkClick.hovered != nil }
 
     /// linkClickPane is the identity of the pane this surface shows, nil for a surface no session pane owns. A scratch
     /// running on its row's origin is named by the origin's identity, which the click carries there.
@@ -684,7 +656,7 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     var linkClickRemoteSession: UUID? {
         if let session { return session.remoteHost == nil ? nil : session.id }
         if let owner = scratchOwner { return owner.originScratch == nil ? nil : owner.id }
-        guard hudBodyFile == nil, let owner = focusSession, owner.overlayRunsOnOrigin(self) else { return nil }
+        guard let owner = focusSession, owner.overlayRunsOnOrigin(self) else { return nil }
         return owner.id
     }
 
@@ -698,9 +670,7 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
     }
 
     /// Which kind of surface a clicked link came from, read off the ownership each factory already sets.
-    /// HUD first: its surface sits in the session's overlay slot like a program's.
     var linkClickOrigin: LinkPolicy.ClickOrigin {
-        if hudBodyFile != nil { return .hud }
         if let session { return session.remoteHost == nil ? .pane(session.id) : .remotePane(session.id) }
         if let owner = watermarkSession { return owner.originScratch == nil ? .scratch(owner.id) : .remotePane(owner.id) }
         return focusSession == nil ? .quick : .programOverlay

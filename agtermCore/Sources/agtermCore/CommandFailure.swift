@@ -35,9 +35,7 @@ public enum CommandFailure {
         return name.isEmpty ? reason : name + separator + reason
     }
 
-    /// Strips escape sequences and control characters: the HUD helper prints these bytes into a live terminal,
-    /// where an unstripped CSI would paint outside the panel. `TerminalText.sanitized` removes the C0 range
-    /// but leaves the `[31m` an escape sequence trails behind, so the sequences go first.
+    /// Remove entire escape sequences before stripping individual control characters.
     private static func cleaned(_ text: String) -> String {
         TerminalText.sanitized(TerminalText.strippingEscapes(text)).trimmingCharacters(in: .whitespaces)
     }

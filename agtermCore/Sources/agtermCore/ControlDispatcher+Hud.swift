@@ -1,9 +1,7 @@
 import Foundation
 
 extension ControlDispatcher {
-    /// Validates host-free HUD arguments before the host measures the terminal font, writes the rendered
-    /// message file, and takes the session's overlay slot. Text, color, percent, position, and pane spelling
-    /// are checked here; slot occupancy, pane identity, and sizing need the store and stay app-side.
+    /// Validate the request before the host measures and reserves the panel.
     func dispatchHudCommand(_ request: ControlRequest) -> ControlResponse {
         if request.cmd == .sessionHudClose {
             return actions.closeHud(request.target, window: request.args?.window)
@@ -38,14 +36,13 @@ extension ControlDispatcher {
     private func parseHudSpec(_ request: ControlRequest) -> HudSpecParse {
         let args = request.args
         let markdown = args?.markdown ?? false
-        // blank joins absent: `HudLayout.wrap` drops whitespace-only text, so the panel would paint an empty
+        // blank joins absent: `HudLayout` drops whitespace-only text, so the panel would paint an empty
         // frame while `tree` reported a live HUD. `session.background text` refuses the same input.
         guard let message = args?.message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .rejected(ControlResponse(ok: false, error: "\(request.cmd.rawValue) requires a message"))
         }
-        // the helper prints these bytes straight into a live terminal, so an escape sequence would paint
-        // outside the panel; a plain newline joins the rejected class because `detail` is the second line on
-        // offer, while markdown needs LF for its blocks and TAB for its indentation.
+        // Older viewers still render HUD text in a terminal. Reject escape sequences and allow
+        // newlines and tabs only where Markdown needs them for blocks and indentation.
         let messageIsSafe = markdown ? !containsMarkdownControlCharacters(message) : !containsControlCharacters(message)
         guard messageIsSafe, !containsControlCharacters(args?.detail ?? "") else {
             return .rejected(ControlResponse(ok: false, error: "hud text must not contain control characters"))

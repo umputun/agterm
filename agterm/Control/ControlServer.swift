@@ -78,7 +78,7 @@ final class ControlServer {
     var hudAutoHide: [UUID: HudAutoHide] = [:]
     /// Live info-line expiry timers, one per session; `ControlServer+SessionInfo` owns the logic.
     var infoAutoHide: [UUID: InfoAutoHide] = [:]
-    /// hudGeometryPending holds the sessions whose HUD body rewrite is queued for this main-actor turn.
+    /// hudGeometryPending holds the sessions whose HUD layout update is queued for this main-actor turn.
     var hudGeometryPending: Set<UUID> = []
     /// The clock HUD expiry deadlines are stamped from.
     var hudClock: () -> Date = Date.init

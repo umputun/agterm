@@ -217,23 +217,19 @@ struct AppStorePaneTests {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!
-        store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: "one"), file: "/tmp/a", size: HudPanelSize(widthPercent: 20, heightPercent: 9))
-        let hud = SpySurface()
-        session.overlaySurface = hud
+        store.openHud(session.id, spec: HudSpec(message: "one"), size: HudPanelSize(widthPercent: 20, heightPercent: 9))
         let generation = session.overlaySlotGeneration
         #expect(store.openOverlay(session.id, command: "htop") == true)
         #expect(session.hudSpec == nil)
-        #expect(session.hudFile == nil)
         #expect(session.hudActive == false)
         #expect(session.overlayCommand == "htop")
         #expect(session.fullOverlayActive == true)
-        // the HUD's surface is torn down and the identity moves, so the program actually mounts.
-        #expect(hud.teardownCount == 1)
+        // The generation changes so the new program gets its own host.
         #expect(session.overlaySurface == nil)
         #expect(session.overlaySlotGeneration > generation)
         // a RUNNING program still owns the slot against everything.
         #expect(store.openOverlay(session.id, command: "other") == false)
-        #expect(store.openHud(session.id, command: "hud.sh", spec: HudSpec(message: "x"), file: "/tmp/c",
+        #expect(store.openHud(session.id, spec: HudSpec(message: "x"),
                               size: HudPanelSize(widthPercent: 20, heightPercent: 9)) == false)
         #expect(session.overlayCommand == "htop")
         #expect(session.hudSpec == nil)
