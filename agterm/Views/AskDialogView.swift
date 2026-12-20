@@ -184,7 +184,7 @@ struct AskDialogView: View {
     @State private var navigation: AskNavigation
     @State private var focusRevision = 0
     @State private var buttonFrames: [CGRect] = []
-    @State private var editorBox = AskEditorBox()
+    @State private var editorBox: AskEditorBox
     @State private var openingRow: String?
 
     init(ask: PendingAsk, anchorFrame: CGRect, font: NSFont, foreground: Color, background: Color,
@@ -205,6 +205,7 @@ struct AskDialogView: View {
         self.onAnswer = onAnswer
         self.onDismiss = onDismiss
         _navigation = State(initialValue: AskNavigation(buttons: ask.buttons, defaultID: ask.defaultID, destructiveID: ask.destructiveID))
+        _editorBox = State(initialValue: AskEditorBox(askID: ask.id))
     }
 
     private var currentDraft: AskDraft { draft ?? AskDraft(form: ask.form) }

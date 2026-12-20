@@ -67,6 +67,34 @@ final class AskDialogViewTests: XCTestCase {
         XCTAssertEqual(remounted.string, "kept")
     }
 
+    func testAnInsertNamingOneAskNeverReachesAnotherAsksEditor() throws {
+        let fixture = try SessionAskTestFixture()
+        defer { fixture.close() }
+        try fixture.open(form: .input(AskInputForm(mode: .line)))
+        fixture.mount()
+        let editor = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
+        let pick = PickController()
+        PickRegistry.shared.register(fixture.windowID, controller: pick)
+        let unmounted = PendingAsk(id: UUID().uuidString, title: "Other", buttons: [ControlAskButton(id: "ok", label: "OK")],
+                                   form: .input(AskInputForm(mode: .line)))
+        XCTAssertTrue(pick.openAsk(unmounted))
+
+        let refused = ControlServer.insertIntoAsk(unmounted.id, store: fixture.store, window: fixture.window,
+                                                  windowID: fixture.windowID, text: "dictated")
+        XCTAssertEqual(refused.error, InsertRefusal.noFocus)
+        XCTAssertEqual(editor.string, "")
+        XCTAssertEqual(fixture.session.askDraft?.text ?? "", "")
+        XCTAssertEqual(pick.askDraft?.text ?? "", "")
+        pick.cancelAsk()
+
+        let shown = try XCTUnwrap(fixture.session.askPending?.id)
+        let inserted = ControlServer.insertIntoAsk(shown, store: fixture.store, window: fixture.window,
+                                                   windowID: fixture.windowID, text: "dictated")
+        XCTAssertTrue(inserted.ok, inserted.error ?? "")
+        XCTAssertEqual(editor.string, "dictated")
+        XCTAssertEqual(fixture.session.askDraft?.text, "dictated")
+    }
+
     func testHotkeysFoldCaseAndIgnoreCommandControlOrOption() throws {
         XCTAssertEqual(AskKeyCatcher.key(for: try event(0, text: "A", modifiers: .shift)), .hotkey("a"))
         XCTAssertEqual(AskKeyCatcher.key(for: try event(0, text: "a")), .hotkey("a"))

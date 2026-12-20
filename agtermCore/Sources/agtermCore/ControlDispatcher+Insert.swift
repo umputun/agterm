@@ -18,6 +18,23 @@ public enum InsertOutcome {
     }
 }
 
+/// InsertRefusal holds the texts of an `insert` refused with nothing typed.
+public enum InsertRefusal {
+    public static let notKey = "window is not the key window"
+    public static let switcherOpen = "session switcher is open"
+    public static let askNotPending = "ask is not pending in this window"
+    public static let askNotOnTop = "ask is not on top"
+    public static let pageNotOnTop = "page is not on top"
+    public static let noFocus = "field does not have focus"
+    public static let noField = "no text field is focused"
+    public static let readOnly = "field is read-only"
+    public static let oneLine = "field takes one line"
+    public static let controlCharacters = "text has control characters the field refuses"
+    public static let tooLong = "text exceeds the field's limit"
+    public static let inFrame = "field is in a frame"
+    public static let composing = "composition in progress"
+}
+
 extension ControlDispatcher {
     func dispatchInsert(_ request: ControlRequest) async -> ControlResponse {
         let args = request.args

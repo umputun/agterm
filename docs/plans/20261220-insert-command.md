@@ -162,11 +162,11 @@
 - Create: `agterm/Control/ControlServer+Insert.swift`
 - Modify: `agtermTests/AskDialogViewTests.swift`
 
-- [ ] give `AskEditorBox` the ask id it serves and a lookup from a window's first responder to its box
-- [ ] resolve a session-slot ask (`ownsInput`) and a window GUI ask (`PickRegistry`), require the box to own the
+- [x] give `AskEditorBox` the ask id it serves and a lookup from a window's first responder to its box
+- [x] resolve a session-slot ask (`ownsInput`) and a window GUI ask (`PickRegistry`), require the box to own the
   first responder, refuse marked text, preflight `askEditAllowed`, call `insertText:`, then check the editor and draft
-- [ ] test: an insert naming one ask never reaches another ask's focused editor (extend `AskDialogViewTests`)
-- [ ] run the touched hosted tests with `-only-testing:`
+- [x] test: an insert naming one ask never reaches another ask's focused editor (extend `AskDialogViewTests`)
+- [x] run the touched hosted tests with `-only-testing:`
 
 ### Task 3: Insert into a page field
 
