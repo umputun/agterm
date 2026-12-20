@@ -38,6 +38,21 @@ struct HostLinkTests {
         link.suspend()
     }
 
+    @Test func aFailedDialKeepsItsReasonOnlyUntilTheLinkConnects() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: "", status: 0) }
+        defer { server.stop() }
+        let link = link(server)
+        keys.refusal = LinkError.timedOut("connect")
+        link.start()
+        #expect(await eventually { link.state == .unreachable && link.failure != nil })
+
+        keys.refusal = nil
+        link.retry()
+        #expect(await eventually { link.state == .connected })
+        #expect(link.failure == nil)
+        link.suspend()
+    }
+
     @Test func anOpenThatNeverAnswersDropsTheConnectionAndDialsAgain() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .silent }
         defer { server.stop() }
@@ -50,7 +65,7 @@ struct HostLinkTests {
         #expect(await eventually { sleep.pending.contains(10) })
         sleep.fire(10)
 
-        #expect(await eventually { closes == [String(describing: LinkError.timedOut("open"))] })
+        #expect(await eventually { closes == [LinkFailure.words(LinkError.timedOut("open"))] })
         #expect(await eventually { link.state == .reconnecting && sleep.pending.contains(1) })
         sleep.fire(1)
         #expect(await eventually { link.state == .connected && server.seen.connections == 2 })
@@ -66,6 +81,7 @@ struct HostLinkTests {
         #expect(await eventually { link.state == .connected })
 
         #expect(await link.upgradeKey() == upgrade)
+        #expect(link.state == (upgrade == .changed ? .reconnecting : .connected))
 
         #expect(await eventually { link.state == .connected && server.seen.connections == connections })
         await settle()

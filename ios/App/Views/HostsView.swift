@@ -178,20 +178,27 @@ struct HostRow: View {
         case .connecting, .reconnecting, .idle:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text(link.state == .connecting ? "connecting…" : "reconnecting…").font(.caption).foregroundStyle(.secondary)
+                Text(link.state == .connecting ? "connecting…" : Self.reconnecting(link.failure)).font(.caption).foregroundStyle(.secondary)
             }
         case .unreachable:
-            Text(Self.unreachable(lastSeen: host.lastSeen)).font(.caption).foregroundStyle(.secondary)
+            Text(Self.unreachable(lastSeen: host.lastSeen, reason: link.failure)).font(.caption).foregroundStyle(.secondary)
         case .stopped(let reason):
             Text(Self.stopped(reason)).font(.caption).foregroundStyle(.orange)
         }
     }
 
-    static func unreachable(lastSeen: Date?, now: Date = Date()) -> String {
-        guard let lastSeen else { return "not reachable" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return "not reachable · last seen \(formatter.localizedString(for: lastSeen, relativeTo: now))"
+    static func unreachable(lastSeen: Date?, reason: String?, now: Date = Date()) -> String {
+        var parts = ["not reachable"] + [reason].compactMap { $0 }
+        if let lastSeen {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.unitsStyle = .short
+            parts.append("last seen \(formatter.localizedString(for: lastSeen, relativeTo: now))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    static func reconnecting(_ reason: String?) -> String {
+        (["reconnecting…"] + [reason].compactMap { $0 }).joined(separator: " · ")
     }
 
     static func stopped(_ reason: LinkError) -> String {

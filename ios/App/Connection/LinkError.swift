@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import NIOPosix
 import NIOSSH
 
 /// LinkError is why a connection to a host, or one channel on it, ended or never started.
@@ -25,6 +26,30 @@ enum LinkError: Error, Equatable, Sendable {
         case .hostKeyChanged, .hostKeyNotInCode, .keyRefused, .presenceNeeded: true
         default: false
         }
+    }
+}
+
+/// LinkFailure puts an error that ended a dial or a command into the few words a status line shows.
+enum LinkFailure {
+    static let maxLength = 160
+
+    static func words(_ error: Error) -> String {
+        if let dial = DialFailure(error) { return dial.words }
+        if let failed = error as? NIOConnectionError, failed.connectionErrors.isEmpty, (failed.dnsAError ?? failed.dnsAAAAError) != nil {
+            return "could not resolve host"
+        }
+        switch error as? LinkError {
+        case .timedOut(let step)?: return "\(step) timed out"
+        case .refused(let what)?: return "the host refused the \(what) request"
+        case .closed(let why)?: return bounded(why)
+        case .overflow?: return "the reply was too long"
+        default: return bounded(String(describing: error))
+        }
+    }
+
+    static func bounded(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        return line.count > maxLength ? String(line.prefix(maxLength)) + "…" : line
     }
 }
 

@@ -13,7 +13,7 @@ final class HostSessions {
         case noOpenWindows
         case cannotServe(String)
         /// unanswered is a host that did not say what it serves; a refresh or the next connection asks again.
-        case unanswered
+        case unanswered(String)
     }
 
     /// Catalog is one catalog the list shows: a Mac window's, or agterm-server's with no window.
@@ -56,6 +56,8 @@ final class HostSessions {
     private(set) var waking = false
 
     private var blocked: Availability?
+    /// probing is true while a connection's `version` call runs; a stream's reason from before it does not apply yet.
+    private var probing = false
     private var server: CatalogFeed?
     private var mac: MacFeed?
     private var folds: [UUID?: Set<UUID>] = [:]
@@ -90,6 +92,8 @@ final class HostSessions {
     }
 
     var availability: Availability {
+        // the reason is from the last connection; while the link is down its own failure is the one shown
+        if case .unanswered = blocked, link.state != .connected { return .waiting }
         if let blocked { return blocked }
         if let server { return server.refusal.map(Availability.cannotServe) ?? .serving }
         guard let mac else { return .waiting }
@@ -97,6 +101,9 @@ final class HostSessions {
         if !mac.windows.isEmpty { return .serving }
         return mac.listed ? .noOpenWindows : .waiting
     }
+
+    /// dropped is why the session list's stream last ended while connected, nil while that connection is checked.
+    var dropped: String? { probing ? nil : server?.dropped ?? mac?.dropped }
 
     /// windows is a Mac's open windows in its window order, the last list kept while the stream is reached again.
     var windows: [CatalogWindowEntry] { mac?.windows ?? [] }
@@ -581,6 +588,7 @@ final class HostSessions {
     func pause() {
         loading?.cancel()
         loading = nil
+        probing = false
         server?.close()
         mac?.close()
     }
@@ -606,15 +614,24 @@ final class HostSessions {
 
     private func load() {
         loading?.cancel()
+        probing = true
         loading = Task { [weak self] in await self?.loadServed() }
     }
 
     /// loadServed reads `version` on every connection: a Mac updated or downgraded since the last one serves its windows
     /// only when it says so now.
     private func loadServed() async {
+        defer { if !Task.isCancelled { probing = false } }
         guard let host = store.hosts.first(where: { $0.id == hostID }),
               let argv = try? RemoteSession.controlCommand(host: host.address, arguments: ["version"]) else { return }
-        let result = await link.run(argv)
+        if case .unanswered = blocked { blocked = nil }
+        var result: (status: Int32, stdout: String) = (-1, "")
+        var thrown: String?
+        do {
+            result = try await link.attempt(argv)
+        } catch {
+            thrown = LinkFailure.words(error)
+        }
         guard !Task.isCancelled else { return }
         var everyWindow = Host.Kind.servesEveryWindow(stdout: result.stdout)
         switch Host.Kind.probe(status: result.status, stdout: result.stdout) {
@@ -626,10 +643,10 @@ final class HostSessions {
         case .cannotServe:
             blocked = .cannotServe("\(host.name) cannot serve its sessions; update agterm there or run agterm-server")
             return
-        case .noAnswer:
+        case .noAnswer(let why):
             // a host that served on an earlier connection keeps its stream, whose feed reports what fails now
             guard server != nil || mac != nil else {
-                blocked = .unanswered
+                blocked = .unanswered(thrown ?? why)
                 return
             }
             everyWindow = true

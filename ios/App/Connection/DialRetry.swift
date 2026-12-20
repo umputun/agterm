@@ -40,6 +40,14 @@ enum DialFailure: Equatable {
         guard !codes.isEmpty, codes.allSatisfy({ $0 == EHOSTUNREACH || $0 == ENETUNREACH }) else { return nil }
         self = .unreachable
     }
+
+    var words: String {
+        switch self {
+        case .unreachable: "no route to host"
+        case .refused: "connection refused"
+        case .timedOut: "timed out"
+        }
+    }
 }
 
 /// DialRetry dials again while the dial is `unreachable`. iOS answers that way while the user has not yet answered its

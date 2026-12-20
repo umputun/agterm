@@ -90,16 +90,26 @@ extension Host.Kind {
         case serves(Host.Kind)
         /// cannotServe is an agterm that answered without a catalog to offer.
         case cannotServe
-        case noAnswer
+        case noAnswer(String)
     }
 
     /// probe reads `version`: agterm-server advertises `versions`, a Mac serving its windows `macCatalog` alone.
     static func probe(status: Int32, stdout: String) -> Probe {
-        guard status == 0, let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(stdout.utf8)), response.ok
-        else { return .noAnswer }
+        let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(stdout.utf8))
+        if let response, !response.ok { return .noAnswer(LinkFailure.bounded(response.error ?? "agtermctl refused")) }
+        guard status == 0 else { return .noAnswer(exited(status)) }
+        guard let response else { return .noAnswer("its reply could not be read") }
         if response.result?.versions != nil { return .serves(.server) }
         if response.result?.macCatalog != nil { return .serves(.mac) }
         return .cannotServe
+    }
+
+    private static func exited(_ status: Int32) -> String {
+        switch status {
+        case ..<0: "the command ended without an exit status"
+        case 127: "agtermctl was not found there"
+        default: "agtermctl exited with status \(status)"
+        }
     }
 
     /// servesEveryWindow reads whether a Mac's `version` offers every window's catalog on one stream.
