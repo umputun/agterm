@@ -70,6 +70,7 @@ struct RemotePresentationClientTests {
         var ends = 0
         var acks = 0
         var renamed: [String] = []
+        var statusSinces: [Double?] = []
         var onRenamed: ((String) -> Void)?
         var onName: ((String?) -> Void)?
     }
@@ -89,8 +90,9 @@ struct RemotePresentationClientTests {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
-            status: { recorder.statuses.append($0) },
+            status: { recorder.statuses.append($0); recorder.order.append("status") },
             snapshotStatus: {
+                recorder.order.append("status")
                 recorder.statuses.append($0)
                 recorder.snapshotStatuses.append($0)
             },
@@ -133,6 +135,7 @@ struct RemotePresentationClientTests {
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
             renamed: { recorder.renamed.append($0); recorder.onRenamed?($0) },
+            statusSince: { recorder.statusSinces.append($0); recorder.order.append("since") },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
                                         transport: transport, effects: effects, now: { clock.now }, observer: observer, activeMirror: activeMirror,
@@ -256,6 +259,18 @@ struct RemotePresentationClientTests {
 
         #expect(transport.links[1].sent.map(\.body).last == .presenterAcquire)
         #expect(recorder.modes == [.mirror, .presenter, .mirror, .presenter])
+    }
+
+    @Test func theOriginsStatusStampFollowsTheSnapshotAndEachStatus() throws {
+        let client = makeClient()
+        client.start()
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, statusSince: 10))
+        let live = PresentationFrame(gen: 7, rev: 2, body: .status(Self.blocked), statusSince: 20)
+        transport.deliver(try PresentationCodec.encode(live).dropLast())
+
+        #expect(recorder.statuses == [nil, Self.blocked])
+        #expect(recorder.statusSinces == [10, 20])
+        #expect(recorder.order == ["status", "since", "status", "since"])
     }
 
     @Test func aFrameFromAnotherGenerationOrAnOldRevisionIsIgnored() {

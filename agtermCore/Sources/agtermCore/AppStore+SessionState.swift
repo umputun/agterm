@@ -12,7 +12,8 @@ extension AppStore {
         session.flagged = on
         if on { appendFlaggedArrivals() } else { dropFromFlaggedOrder([id]) }
         pruneSidebarSelection()
-        reselectIfSelectionHidden()
+        // a projection ignores flags, so a flag change there hides nothing; this also covers catalog refresh
+        if activeProjection == nil { reselectIfSelectionHidden() }
         save()
     }
 
@@ -58,7 +59,7 @@ extension AppStore {
         if changed {
             if on { appendFlaggedArrivals() } else { dropFromFlaggedOrder(targetIDs) }
             pruneSidebarSelection()
-            reselectIfSelectionHidden() // the batch can unflag the active session too
+            if activeProjection == nil { reselectIfSelectionHidden() } // the batch can unflag the active session too
             save()
         }
     }

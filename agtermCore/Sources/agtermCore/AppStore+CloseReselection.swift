@@ -27,7 +27,7 @@ extension AppStore {
         guard !scope.isEmpty else { return nil }
         if let recent = sessionRecency.top(1, in: scope).first { return recent }
         // reachable with no recency at all, e.g. the first close after a restore.
-        let narrowed = sidebarMode == .flagged || focusEnabled
+        let narrowed = sidebarMode == .flagged || focusEnabled || activeProjection != nil
         if narrowed, let inScope = nearestInSavedFlaggedOrder(to: removedID, scope: scope) {
             return inScope
         }

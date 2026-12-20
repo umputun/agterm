@@ -108,6 +108,12 @@ public final class AppStore {
     /// in `Snapshot`, flipped via `setSidebarMode(_:)` (bottom bar, View menu, palette, `sidebar.mode`).
     public var sidebarMode: SidebarMode = .tree
 
+    /// sidebarProjections are this window's caller-supplied session sets by name (`AppStore+Projection`); in memory only.
+    public internal(set) var sidebarProjections: [String: Set<UUID>] = [:]
+    /// activeProjection names the projection the sidebar shows, nil for the mode's own view. `sidebarMode` stays `.tree`
+    /// underneath it, so a save while one is shown restores Workspaces.
+    public internal(set) var activeProjection: String?
+
     /// sidebarPanel is this window's page docked above the sidebar footer, nil with none (`AppStore+Sidebar`).
     public internal(set) var sidebarPanel: SidebarPanel?
     /// sidebarPanelReleased is set once the window's teardown freed the panel's page; the view then builds no page.
@@ -402,7 +408,7 @@ public final class AppStore {
     public var currentWorkspaceID: UUID? {
         if let freshWorkspaceID, workspaces.contains(where: { $0.id == freshWorkspaceID }) { return freshWorkspaceID }
         let selected = selectedSessionID.flatMap { workspace(forSession: $0)?.id }
-        if sidebarMode == .tree, let sole = soleFocusedWorkspaceID, sole != selected { return sole }
+        if showsOrdinaryTree, let sole = soleFocusedWorkspaceID, sole != selected { return sole }
         return selected ?? namedWorkspaces.last?.id ?? rootWorkspace?.id
     }
 
@@ -830,14 +836,17 @@ public final class AppStore {
         setSidebarVisible(!sidebarVisible)
     }
 
-    /// Sets the sidebar mode and persists it; clean no-op when unchanged, so delta-computed control/menu
-    /// callers stay idempotent. BOTH flips reselect when they would hide the active session.
+    /// setSidebarMode sets the mode and persists it, leaving any projection; clean no-op when unchanged, so delta-computed
+    /// control/menu callers stay idempotent. BOTH flips reselect when they would hide the active session.
     public func setSidebarMode(_ mode: SidebarMode) {
-        guard sidebarMode != mode else { return }
+        guard sidebarMode != mode || activeProjection != nil else { return }
+        let leavesProjection = activeProjection != nil
         sidebarMode = mode
+        activeProjection = nil
         pruneSidebarSelection()
         reselectIfSelectionHidden()
         save()
+        if leavesProjection { scheduleTreeChanged() }
     }
 
     /// Sets one workspace's expand/collapse state and persists it; clean no-op for an unknown id or when

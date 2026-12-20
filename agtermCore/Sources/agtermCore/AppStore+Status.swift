@@ -93,7 +93,8 @@ extension AppStore {
     }
 
     func publishStatus(of session: Session) {
-        presentationHub?.publish(.status(presentationStatus(of: session)), session: session.id)
+        presentationHub?.publish(.status(presentationStatus(of: session)), session: session.id,
+                                 statusSince: session.statusSince?.timeIntervalSince1970)
     }
 
     /// Sets a session's agent status indicator, the single mutation point for `session.status`. Stamps

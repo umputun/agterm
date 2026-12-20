@@ -191,29 +191,29 @@
 - Modify: `agterm/Control/ControlServer+RemotePresentation.swift` (wires the new effect; app target)
 - Modify: `agtermCore/Tests/agtermCoreTests/AppStoreNavigationTests.swift`
 
-- [ ] stored state in `AppStore.swift`; `setProjection`, `showProjection`, `deleteProjection` and the two predicates
+- [x] stored state in `AppStore.swift`; `setProjection`, `showProjection`, `deleteProjection` and the two predicates
       in `AppStore+Projection.swift`; `setSidebarMode` compares mode and active name and clears the projection;
       `tree.changed` scheduled only on a real change
-- [ ] route `navigableSessions`, sidebar selection targets and close fallback through "sessions the sidebar shows";
+- [x] route `navigableSessions`, sidebar selection targets and close fallback through "sessions the sidebar shows";
       close reselection counts a projection as narrowed
-- [ ] ordinary-tree predicate at `canStepWorkspaces`, `disableFocusIfSelectionOutsideSet` and the sole-focus
+- [x] ordinary-tree predicate at `canStepWorkspaces`, `disableFocusIfSelectionOutsideSet` and the sole-focus
       override in `currentWorkspaceID`; public `SidebarDrop.resolveDirectoryWorkspace` keeps its signature
-- [ ] guard `setFlag` (both setters) and `commitFocus` while a projection is active; prune without reselect on an
+- [x] guard `setFlag` (both setters) and `commitFocus` while a projection is active; prune without reselect on an
       active `set`
-- [ ] origin `statusSince` as a sibling of the status on the delta and the snapshot, through the codec,
+- [x] origin `statusSince` as a sibling of the status on the delta and the snapshot, through the codec,
       `PresentationHub` and a new defaulted `statusSince` effect in `RemotePresentationClient`
-- [ ] test: an idle snapshot and a live status delta carrying `statusSince` each reach the store through the hub and
+- [x] test: an idle snapshot and a live status delta carrying `statusSince` each reach the store through the hub and
       the client's effects (held and replayed included), and frames an
       older origin wrote (no stamp key) still decode and keep local history (a reconnect misreporting Recent; bytes
       an older build wrote)
-- [ ] test: next/previous and Ctrl-Tab candidates stay inside the projection in tree order, ignoring focus, and
+- [x] test: next/previous and the scoped MRU (`navigableRecentSessions`) stay inside the projection in tree order, ignoring focus, and
       workspace stepping is refused
-- [ ] test: republishing the active projection (narrow, then widen), `setFlag` and a catalog refresh leave the selected
+- [x] test: republishing the active projection (narrow, then widen) and `setFlag` (the path a catalog refresh's marks take) leave the selected
       session selected and do not revive a hidden batch target
-- [ ] test: a close with no recency selects a member, never a hidden neighbor
-- [ ] test: members absent after a catalog reload return when the sessions come back; an equal `set` schedules no
+- [x] test: a close with no recency selects a member, never a hidden neighbor
+- [x] test: members absent after an undoable close return when the sessions come back; an equal `set` schedules no
       `tree.changed`
-- [ ] run `cd agtermCore && swift test` filtered to the touched suites
+- [x] run `cd agtermCore && swift test` filtered to the touched suites
 
 ### Task 2: Control API, CLI and read-back
 
@@ -274,6 +274,7 @@
 - [ ] remote windows: a `RemoteCatalogMirror` reload keeps the store's projections, and a mirrored row shows once its
       session arrives
 - [ ] `make build`
+- [ ] ➕ Ctrl-Tab switcher (`SessionSwitcher.begin`) starts at candidate 1 only when candidate 0 is the selected session, else 0, and its `count > 1` guard becomes a check that the chosen index exists, so a hidden selection (projection refresh, Flagged) neither skips the first visible candidate nor blocks a lone one
 
 ### Task 4: Docs, skill, cookbook recipe and gates
 
