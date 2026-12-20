@@ -23,7 +23,7 @@ final class SshConnectionPoolTests {
                 if holdChecks, !gateOpen { await withCheckedContinuation { gate = $0 } }
                 return alive.contains(path) ? 0 : 255
             }
-            if holdStarts, !gateOpen { await withCheckedContinuation { gate = $0 } }
+            if holdStarts, !gateOpen, gate == nil { await withCheckedContinuation { gate = $0 } }
             if let startLog { try? Self.append(startLog, to: path + ".log") }
             if startStatus == 0 { alive.insert(path) }
             return startStatus
@@ -31,6 +31,10 @@ final class SshConnectionPoolTests {
     }
 
     private var starts: Int { ran.filter { $0.first == "/bin/sh" }.count }
+
+    private func checked(_ path: String) -> Bool {
+        ran.contains { $0.contains("check") && $0.contains("ControlPath=" + path) }
+    }
 
     private func settle() async {
         for _ in 0..<50 { await Task.yield() }
@@ -138,6 +142,34 @@ final class SshConnectionPoolTests {
         startStatus = 0
         #expect(await pool.ready(path))
         #expect(starts == refused + 1)
+    }
+
+    // #1298: cold slots started their masters together, so a Touch ID agent got several signing requests at once
+    @Test func coldConnectionsLogInOneAtATimeSoARefusalStopsTheRest() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString.prefix(8))").path
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let pool = pool(root: root)
+        holdStarts = true
+        startStatus = 255
+        startLog = "sign_and_send_pubkey: signing failed for ECDSA \"key\" from agent: agent refused operation\n"
+            + "user@box: Permission denied (publickey)."
+
+        let first = pool.lease("pane:0")
+        for index in 1..<SshConnectionPool.channelsPerConnection { pool.lease("pane:\(index)") }
+        let second = pool.lease("pane:\(SshConnectionPool.channelsPerConnection)")
+        #expect(await held())
+        for _ in 0..<1000 where !checked(second) { await Task.yield() }
+        await settle()
+        #expect(first != second)
+        #expect(checked(second))
+        #expect(starts == 1)
+
+        openGate()
+        #expect(await !pool.ready(first))
+        #expect(await !pool.ready(second))
+        #expect(pool.paused)
+        #expect(starts == 1)
     }
 
     @Test func theConnectionStartsDetachedFromTheRunnersPipes() {
