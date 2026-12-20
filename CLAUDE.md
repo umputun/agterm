@@ -23,6 +23,10 @@ C-boundary concurrency before changing the bridge.
 - A change to how the phone feels under the finger (scrolling, gestures, animation) is judged by Eugene on an
   ad-hoc build on his phone (`.claude/rules/local-builds.md`), installed as soon as a candidate exists;
   simulator numbers only size it.
+- Check a gesture change in the simulator before building for the phone: `axe swipe` sends real touches to a
+  booted simulator, aimed at a throwaway hosted harness with temporary logging.
+  A real `UIPanGestureRecognizer` reports zero translation at `.began` (iOS 26.5), so a direction decided there
+  must read `velocity(in:)`.
 - Judge any change that can leave a long-standing visual artifact by what the user is left looking at,
   never by whether the mechanism is sound. A panel, badge, marker or overlay that outlives the thing it
   describes is a defect however correct the code that posted it. Give it a way to clear itself, and put
