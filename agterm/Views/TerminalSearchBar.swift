@@ -16,6 +16,8 @@ struct TerminalSearchBar: View {
     let terminalColor: Color
     /// False while a window modal covers the bar, whose AppKit tooltips would otherwise show through it.
     var toolTipsShown = true
+    /// takesFocus is false while an open palette holds this window's keys.
+    var takesFocus = true
 
     @FocusState private var fieldFocused: Bool
 
@@ -55,7 +57,7 @@ struct TerminalSearchBar: View {
         .background(HudClickCover())
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chromeText.opacity(0.18), lineWidth: 1))
         .shadow(radius: 8)
-        .onAppear { fieldFocused = true }
+        .onAppear { if takesFocus { fieldFocused = true } }
     }
 
     /// A borderless chrome-tinted glyph button (the up/down/close controls), styled to the theme.

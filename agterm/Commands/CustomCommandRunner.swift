@@ -54,7 +54,8 @@ private struct StderrFile: @unchecked Sendable {
 /// a fired command runs detached as `/bin/sh -c` with the session's context in `{AGT_X}` tokens and `$AGT_X`
 /// environment. The same matcher also carries the built-in binds an `NSMenuItem` key equivalent cannot hold —
 /// a `map` line's alternatives beyond its first single chord — dispatched through `AppActions.perform(_:in:)`,
-/// plus two menu chords it matches itself: `toggle_fullscreen`, and `close_session` while an HTML page has focus.
+/// plus menu chords it matches itself: `toggle_fullscreen`, and `close_session`, `toggle_overlay` and
+/// `reload_page` while an HTML page has focus.
 ///
 /// Constructed once as `@State` in `agtermApp`. `start()`/`stop()` install/remove the monitor; `start()` is
 /// idempotent because the scene `.task` fires once per window, and the matcher rebuilds there and on

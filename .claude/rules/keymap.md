@@ -142,6 +142,8 @@ paths:
 - **An alternative does what its line's MENU chord does, no more and no less.** So `perform(_:in:)` runs the
   palette row's body behind `PaletteCommand.isEnabled(in:)`, the single predicate the menu item spells as
   its `.disabled(…)`; [[menu-actions]] owns it, so never restate a menu term here or in `perform`.
+  `reload_page` is the one chord term: `pageReloadChordAllowed` (no palette open), which its menu item applies
+  to the chord rather than to `.disabled`, so the palette's own Reload Page row still works.
   `close_session` is the one row whose menu BODY differs from
   its palette row: the menu falls back to closing the key window when there was no cover and no session, so
   `perform` takes `closeActiveSessionOrWindow(_:)` with the window the chord fired in, not the palette's

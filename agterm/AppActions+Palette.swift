@@ -168,7 +168,8 @@ extension AppActions {
     /// Run a built-in action fired by `CustomCommandRunner`'s key monitor in `window` — a `map` line's
     /// alternative beyond the menu key equivalent. The MENU chord is the reference behavior: an alternative of
     /// a line does what its menu-bound sibling does, so it runs the palette row's body behind
-    /// `isEnabled(in:)`, the predicate the menu item spells as its `.disabled(…)`. The rest go through
+    /// `isEnabled(in:)`, the predicate the menu item spells as its `.disabled(…)`; `reload_page` adds
+    /// `pageReloadChordAllowed`, which its menu item applies to the chord instead. The rest go through
     /// `paletteLessHandler(for:)`, whose entry points carry their gate themselves.
     func perform(_ action: BuiltinAction, in window: NSWindow?) {
         if let command = PaletteCommand.allCases.first(where: { $0.builtinAction == action }) {

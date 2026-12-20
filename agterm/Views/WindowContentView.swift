@@ -476,7 +476,8 @@ struct WindowContentView: View {
                 onClose: { actions.endSearch() },
                 chromeText: chromeText,
                 terminalColor: terminalColor,
-                toolTipsShown: !chromeCovered
+                toolTipsShown: !chromeCovered,
+                takesFocus: !(isFrontmost && palette.mode != nil)
             )
             .padding(.top, 8)
             .padding(.trailing, 8)

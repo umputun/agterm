@@ -822,7 +822,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     }
 
     private func retryReparentFocus(attempt: Int, heldFor: Int) {
-        guard !isDestroyed, !Self.paletteOwnsFocus(in: window), !deferFocusToAsk() else {
+        guard !isDestroyed, !hiddenInDeck, !Self.paletteOwnsFocus(in: window), !deferFocusToAsk() else {
             reparentFocusInFlight = false
             return
         }
