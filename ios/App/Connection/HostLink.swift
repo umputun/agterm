@@ -260,6 +260,7 @@ final class HostLink {
         let current = generation
         if case .stopped = state { state = .connecting }
         if state == .idle { state = .connecting }
+        if state == .connected { state = .reconnecting }
         attempt = Task { [host, keys, timing] in
             if delay > 0 { await timing.sleep(delay) }
             guard !Task.isCancelled, current == self.generation else { return }

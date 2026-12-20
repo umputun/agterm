@@ -81,6 +81,7 @@ struct HostLinkTests {
         #expect(await eventually { link.state == .connected })
 
         #expect(await link.upgradeKey() == upgrade)
+        #expect(link.state == (upgrade == .changed ? .reconnecting : .connected))
 
         #expect(await eventually { link.state == .connected && server.seen.connections == connections })
         await settle()
