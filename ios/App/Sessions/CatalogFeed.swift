@@ -9,6 +9,8 @@ import Observation
 final class CatalogFeed {
     /// silenceLimit is how long a stream may stay quiet; the server pings every 10 seconds.
     static let silenceLimit: TimeInterval = 35
+    /// silent is `dropped` for a stream reopened after `silenceLimit`, whose own close is never reported.
+    static let silent = "no session list updates for \(Int(silenceLimit)) seconds"
 
     /// Events are what a feed reports to its owner.
     struct Events {
@@ -132,6 +134,7 @@ final class CatalogFeed {
         silence = Task { [weak self, sleep] in
             await sleep(Self.silenceLimit)
             guard let self, !Task.isCancelled, current == self.generation else { return }
+            self.dropped = Self.silent
             self.open()
         }
     }

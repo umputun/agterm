@@ -65,7 +65,7 @@ struct HostLinkTests {
         #expect(await eventually { sleep.pending.contains(10) })
         sleep.fire(10)
 
-        #expect(await eventually { closes == [String(describing: LinkError.timedOut("open"))] })
+        #expect(await eventually { closes == [LinkFailure.words(LinkError.timedOut("open"))] })
         #expect(await eventually { link.state == .reconnecting && sleep.pending.contains(1) })
         sleep.fire(1)
         #expect(await eventually { link.state == .connected && server.seen.connections == 2 })

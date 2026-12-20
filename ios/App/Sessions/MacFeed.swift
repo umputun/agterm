@@ -275,6 +275,7 @@ final class MacFeed {
         silence = Task { [weak self, sleep] in
             await sleep(CatalogFeed.silenceLimit)
             guard let self, !Task.isCancelled, current == self.generation else { return }
+            self.dropped = CatalogFeed.silent
             self.open()
         }
     }

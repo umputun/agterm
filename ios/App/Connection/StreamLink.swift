@@ -147,7 +147,7 @@ final class StreamLink: RemotePresentationLink {
     /// fail ends a link that could not open or start.
     func fail(_ error: LinkError) {
         gate.abandon()
-        framer.fail(String(describing: error))
+        framer.fail(LinkFailure.words(error))
     }
 
     func send(_ line: Data) {

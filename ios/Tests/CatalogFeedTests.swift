@@ -43,6 +43,7 @@ struct CatalogFeedTests {
 
         #expect(await eventually { server.seen.commands.count == 2 })
         #expect(await eventually { server.seen.channelCloses == 1 })
+        #expect(feed.dropped == CatalogFeed.silent)
         link.suspend()
     }
 
