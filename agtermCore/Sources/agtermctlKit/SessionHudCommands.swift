@@ -181,7 +181,7 @@ extension Session {
         /// original background and font size until closed or replaced.
         struct Update: RequestCommand {
             static let configuration = CommandConfiguration(
-                abstract: "Replace the panel's text in place (no re-spawn, no blink).")
+                abstract: "Replace the panel's text in place, with no blink.")
             @Argument(help: "New message; it replaces the old one entirely (omit with --file).") var message: String?
             @Option(name: .long, help: "Read the new message from FILE instead of the argument.") var file: String?
             @Flag(name: .long, help: "Render the message as markdown; omit to return the panel to plain text.")
@@ -191,7 +191,7 @@ extension Session {
             var spinner = false
             @Option(name: .long, help: """
                 Switch the spinner to \(HudSpinner.acceptedNamesPhrase); implies --spinner, and repaints \
-                the live panel without a re-spawn. \(HudSpinner.noneName) stops it.
+                the live panel. \(HudSpinner.noneName) stops it.
                 """)
             var spinnerStyle: String?
             @Option(name: .long, help: "Move the panel to \(HudPosition.acceptedNamesPhrase) (default: center).") var position: String?

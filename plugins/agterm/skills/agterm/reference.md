@@ -1267,8 +1267,8 @@ error keeps those names for compatibility.
   HUD a percent is accepted and re-flows its WIDTH (the panel re-flows and its `hud.sizePercent` reports the
   new value; the height is measured again for that width, and the width holds through later window
   resizes until the next `session hud` or `session hud update`) but `--full` is refused with `a hud is always floating: pass --size-percent, not --full` — full size
-  would cover the session the message is about. The resize rewrites the body header itself, so the panel
-  re-centres on its new grid within a tick — no `session hud update` is needed to correct the placement.
+  would cover the session the message is about. The panel re-flows at once, so no
+  `session hud update` is needed to correct the placement.
 - `session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a local HTML file (an artifact you generated: a report, chart or prototype) in the overlay slot
   instead of running a program. Same placement, sizing, `--follow`, ⌘W and `session overlay close` as a
@@ -1593,7 +1593,7 @@ error keeps those names for compatibility.
   Mac, for a page shown there for another Mac, `submit on the Mac that opened the page` (the page stays open).
 - `session overlay result [--pane left|right] [--target] [--window W]` — returns `result.exitCode` once
   the overlay has closed. Errors `overlay still running` while up, `no overlay result` if none ran.
-  `--pane` reads that pane's overlay; omit it for the session-wide one. A HUD runs the app's own painter,
+  `--pane` reads that pane's overlay; omit it for the session-wide one. A HUD shows the app's own message,
   not a caller's program, so there is no status to report and the session-wide arm errors
   `no overlay result: the slot holds a hud`; the `--pane` arm still reads the separate pane-overlay slot,
   since HUD pane scope changes placement without changing slot ownership. An HTML page has no exit status
@@ -1684,15 +1684,14 @@ error keeps those names for compatibility.
   caller leaves that room and keeps its lines from wrapping. Both read back, as `hud.sticky` and
   `hud.frame`, and an update that omits either returns the panel to its margin or its frame. `--background-color #rrggbb` gives the panel its own solid
   background, read once when the panel is created; `--text-color #rrggbb` colors the TEXT and, unlike the
-  background, rides the panel's body file, so an update can change it. Both read back, as
+  background, an update can change it. Both read back, as
   `hud.backgroundColor` and `hud.textColor`. Message and detail are capped at 256 characters and
-  reject control characters — newline included, since the panel prints straight into a live terminal and
-  `--detail` is the second line on offer.
+  reject control characters, newline included; `--detail` is the second line on offer.
   `--markdown` renders the message as standard markdown (CommonMark plus GFM tables): headings, bold, italic,
   strikethrough, nested lists, code blocks, block quotes, rules and tables; an image shows its
   alt text and raw HTML stays literal. A link shows its label, underlined when a ⌘-click opens it:
   `http`, `https`, `mailto` and `ftp` open, a local `file://` link is revealed in Finder, and a link to
-  anything else is its plain label. That ⌘-click is the one click the panel takes, and it moves no focus. It raises the message cap to 4096 characters and allows newlines and tabs
+  anything else is its plain label. A link cut by the row or column limit is no longer clickable. That ⌘-click is the one click the panel takes, and it moves no focus. It raises the message cap to 4096 characters and allows newlines and tabs
   in it; every other control character is still refused and the detail keeps the plain rules. Markdown
   semantics apply: a single newline inside a paragraph is a space, so end a line with two spaces or a
   backslash, or use list items, to keep rows apart; lists always render tight. Text wraps as the sizing
@@ -1706,7 +1705,7 @@ error keeps those names for compatibility.
   fails there with `cannot read --file <path>: <reason>` or `--file <path> is not valid UTF-8`; passing both or
   neither fails with `MESSAGE and --file are mutually exclusive` or `provide MESSAGE or --file`, and every cap
   still applies to what is sent. `--font-size PT` (6–72) sets the
-  panel's own font, used for its surface and its measurement; it is fixed for the panel's life, and omitting
+  panel's own font, used to draw and measure it; it is fixed for the panel's life, and omitting
   it uses the session's size at open. A window resize or divider drag re-measures the panel by itself.
   Errors `session.hud.open requires a message` on a missing or
   empty message, `hud text must not contain control characters`, `hud message too long (max 256
@@ -1722,22 +1721,20 @@ error keeps those names for compatibility.
   A second `hud` replaces the first; a `session overlay open` replaces a HUD, while a HUD over a RUNNING
   program is refused with `overlay already open` — a message is replaceable, a program is not.
 - `session hud update <message>|--file FILE [--markdown] [--detail T] [--spinner] [--spinner-style S] [--position P] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID] [--target] [--window W]`
-  — repaint the live panel in place: no re-spawn, no blink, the panel does not flicker. It REPLACES the
+  — change the live panel in place, with no blink. It REPLACES the
   whole spec rather than patching it, so `--detail`, the spinner, `--position`, `--text-color`, and pane selectors must be
   repeated to survive and an omitted one drops. `--spinner-style` may name a DIFFERENT style than the panel
-  opened with, and `--text-color` a different color; both ride the message file, so the look changes on the
-  next tick with no re-spawn. It shares `open`'s message, text, color, position, spinner, and pane-spelling
+  opened with, and `--text-color` a different color; both change in place. It shares `open`'s message, text, color, position, spinner, and pane-spelling
   validation. Pane lifecycle differs: update accepts a hidden target, while a missing split errors
-  `session has no split` instead of `pane not visible`. There is no `--background-color`: the surface reads
-  that once at creation, so only a fresh `session hud` can change it, and `tree` keeps reporting the creation
+  `session has no split` instead of `pane not visible`. There is no `--background-color`: the panel keeps
+  the color it opened with, so only a fresh `session hud` can change it, and `tree` keeps reporting the creation
   color across updates. The same holds for the font: `update` takes no `--font-size`, and a raw protocol
   update carrying `fontSize` is refused with
   `session.hud.update: --font-size is fixed at open; reopen the hud to change it`. `--markdown` must be repeated
   like every other option, or the panel returns to plain text. Errors `no hud` when none is up.
-- `session hud close [--target] [--window W]` — take the panel down and delete its message file. Errors
+- `session hud close [--target] [--window W]` — take the panel down. Errors
   `no hud` when none is up, so it is not idempotent. A program overlay in the same slot is left alone;
-  `session overlay close`, ⌘W, and closing the session or its window also tear a HUD down and delete that
-  file.
+  `session overlay close`, ⌘W, and closing the session or its window also tear a HUD down.
 
 **Displaying an image inline.** This skill bundles `scripts/show-image.sh`. It opens an overlay (a
 real terminal surface) and renders the image there via the kitty graphics protocol, which ghostty —
@@ -3325,7 +3322,6 @@ a terminal surface's.
 `a hud measures its own height: --width/--height do not apply` /
 `--width/--height are not supported for an overlay this Mac shows for another Mac; resize it on that Mac` /
 `session.hud.open: --size-percent must be 1...100` /
-`hud helper is not bundled in this build` / `could not write the hud message` /
 `invalid position: <value> (top-left|top-center|top-right|center-left|center|center-right|bottom-left|bottom-center|bottom-right|top|bottom)`
 (session hud over the raw socket; the `agtermctl` CLI rejects the same value locally with
 `position must be one of: top-left, top-center, top-right, center-left, center, center-right, bottom-left, bottom-center, bottom-right, top, bottom`),

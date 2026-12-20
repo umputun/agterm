@@ -19,8 +19,8 @@ public enum OverlayResultError {
 /// shared, so these rejections need the live session and fire in `ControlServer`, not the dispatcher.
 /// `session.overlay.close` is deliberately absent: closing a HUD is a courtesy the shared teardown gives.
 public enum OverlayHudError {
-    /// A HUD runs the app's painter, not the caller's program, so there is no status to report — and
-    /// `overlayActive` alone would otherwise answer the misleading "overlay still running".
+    /// noResult answers a result read on a HUD, which shows the app's own message and has no status to report;
+    /// `overlayActive` alone would answer the misleading "overlay still running".
     public static let noResult = "no overlay result: the slot holds a hud"
     /// A HUD is always floating (`AppStore.openHud`): it must never cover the session it is a message about.
     /// A percent is accepted but bounded by `HudLayout.clampSizePercent(_:for:)`.

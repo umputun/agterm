@@ -1,14 +1,7 @@
 import XCTest
 
-/// End-to-end coverage for `session.hud.*` over the real control socket: the store takes the session's
-/// overlay slot, the app spawns the bundled painter into it, and `tree` reports the panel through its own
-/// `hud` node. The read-back contract these pin is the one a polling script depends on — a HUD is never a
-/// program overlay, `position` always carries its effective value, and `overlay result` refuses the slot.
 @MainActor
 final class ControlHudUITests: ControlAPITestCase {
-    /// `XCUIApplication.terminate()` kills the app without running surface teardown, so a HUD left up would
-    /// leave the painter spinning on a body file nothing deletes. Closing it first keeps the runner's
-    /// machine clean; the assertions have all run by then.
     override func tearDown() async throws {
         _ = try? sendCommand(request(command: "session.hud.close"))
         try await super.tearDown()
@@ -43,7 +36,7 @@ final class ControlHudUITests: ControlAPITestCase {
 
         let afterClick = markerDir.appendingPathComponent("hud-focus-after-click")
         XCTAssertEqual(keyboardTTY(to: afterClick), expected,
-                       "a click on the panel must reach the session, never make the painter first responder")
+                       "a click on the panel must reach the session, never make the panel first responder")
         XCTAssertNotNil(hudNode(session), "and the hud must still be up throughout")
     }
 

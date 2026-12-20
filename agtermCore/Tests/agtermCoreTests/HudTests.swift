@@ -37,10 +37,43 @@ struct HudTests {
     }
 
     @Test func slashCommandsStayPlainAlongsideFileLinks() {
-        let spec = HudSpec(message: "/help /compact </b> /tmp/report ~/notes /index.md")
-        let rows = HudLayout.nativeRows(for: spec, columns: 80, rows: 8)
-        #expect(rows.joined().compactMap(\.link) == ["/tmp/report", "~/notes", "/index.md"])
+        let message = "/help /compact </b> /tmp/report ~/notes /index.md. Try /help. Type /init for src/main.swift "
+            + "/Users/me/My Dir/a.txt"
+        let rows = HudLayout.nativeRows(for: HudSpec(message: message), columns: 200, rows: 8)
+        #expect(rows.joined().compactMap(\.link) == ["/tmp/report", "~/notes", "/index.md.", "/Users/me/My Dir/a.txt"])
     }
+
+    // a link cut by the panel opened its hidden tail
+    @Test func aLinkCutByThePanelOpensOnlyWhatItShows() {
+        let url = "https://accounts.example.com@evil.example/landing"
+        func line(_ text: String, link: String? = nil, _ kind: HudMarkdown.Line.Kind = .text) -> HudMarkdown.Line {
+            HudMarkdown.Line(lead: "", hang: "", runs: [HudMarkdown.Run(text: text, style: [], link: link)], kind: kind)
+        }
+        let label = HudMarkdown.Line(lead: "", hang: "", runs: [HudMarkdown.Run(text: "read ", style: [], link: url),
+                                                                HudMarkdown.Run(text: "the report", style: .bold, link: url)],
+                                     kind: .table)
+        let spaced = HudMarkdown.Line(lead: "", hang: "", runs: [HudMarkdown.Run(text: "go further", style: []),
+                                                                 HudMarkdown.Run(text: " on", style: [], link: url)],
+                                      kind: .text)
+        let lines = [line(url, .table), label, line("details ", link: url), spaced, line("/tmp/My File.txt"),
+                     line("https://example.com/a"), line("https://example.com/a"), line(url)]
+        let rows = HudMarkdown.fitted(HudMarkdown.rows(lines, width: 10), columns: 10, rows: 12)
+        let linked = rows.joined().filter { $0.link != nil }
+        func shown(_ link: String) -> String { linked.filter { $0.link == link }.map(\.text).joined() }
+        #expect(Set(linked.compactMap(\.link)) == [url, "/tmp/My File.txt", "https://example.com/a"])
+        #expect(shown(url) == "detailson")
+        #expect(shown("/tmp/My File.txt") == "/tmp/MyFile.txt")
+        #expect(shown("https://example.com/a") == "https://example.com/a")
+    }
+
+    #if canImport(Darwin)
+    @Test func aMarkdownAutolinkCutByThePanelOpensNothing() {
+        let message = "| www.accounts.example.com.evil.example/landing |\n|---|"
+        let rows = HudLayout.nativeRows(for: HudSpec(message: message, markdown: true), columns: 16, rows: 12)
+        #expect(rows.joined().map(\.text).joined().contains("www.acc"))
+        #expect(rows.joined().allSatisfy { $0.link == nil })
+    }
+    #endif
 
     @Test(arguments: [
         "https://en.wikipedia.org/wiki/Swift_(programming_language)",

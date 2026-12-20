@@ -597,6 +597,8 @@ struct WindowContentView: View {
             dashboardOverlay
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // a window modal is SwiftUI drawn over the deck, which HudLinkClick's event monitor cannot see
+        .background { if chromeCovered { HudClickCover() } }
     }
 
     /// True only for the frontmost window: the palette and switcher are app-global singles on the frontmost

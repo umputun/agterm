@@ -18,6 +18,14 @@ public enum HudMarkdown {
         public var style: Style
         /// A Markdown destination or a detected URL or path, preserved across line breaks.
         public var link: String?
+        /// span places this fragment in the visible text of its link, so a cut one can be found.
+        var span: Span?
+    }
+
+    /// Span is a fragment's scalar offset into the visible text of one link occurrence, and that text.
+    struct Span: Equatable, Sendable {
+        var offset: Int
+        var text: String
     }
 
     /// Line is one logical row. `lead` prefixes its first wrapped row (indent, quote bars, list marker) and `hang`
@@ -131,6 +139,16 @@ public enum HudMarkdown {
         return url
     }
 
+    /// isSlashCommand tells a bare command such as /help from a path. The matcher carries a rooted path across
+    /// spaces into the prose after one ("/help for help."), so the first word alone decides, and a root-level
+    /// name with no extension needs an explicit Markdown link.
+    private static func isSlashCommand(_ raw: String) -> Bool {
+        guard raw.hasPrefix("/") else { return false }
+        var head = raw.prefix { $0 != " " }
+        while let last = head.last, ".,;:!?".contains(last) { head = head.dropLast() }
+        return !head.dropFirst().contains("/") && !head.contains(".")
+    }
+
     static func detectingLinks(_ run: Run) -> [Run] {
         guard run.link == nil, let linkPattern else { return [run] }
         let text = run.text
@@ -140,9 +158,7 @@ public enum HudMarkdown {
             guard let range = Range(match.range, in: text) else { continue }
             let candidate = destination(text[range])
             let raw = String(candidate)
-            // Bare slash commands such as /help are common in agent output. A root-level file
-            // without an extension can still be linked explicitly in Markdown.
-            if raw.hasPrefix("/"), !raw.dropFirst().contains("/"), !raw.contains(".") { continue }
+            if isSlashCommand(raw) { continue }
             guard LinkPolicy.disposition(for: raw) != .ignore else { continue }
             if start < range.lowerBound {
                 result.append(Run(text: String(text[start..<range.lowerBound]), style: run.style))
@@ -410,7 +426,12 @@ public enum HudMarkdown {
 }
 
 extension HudMarkdown {
-    private typealias Cell = (scalar: Unicode.Scalar, style: Style, link: String?)
+    private struct Cell {
+        let scalar: Unicode.Scalar
+        let style: Style
+        let link: String?
+        let span: Span?
+    }
 
     static let ellipsis = "…"
     static let ruleGlyph = "─"
@@ -423,7 +444,7 @@ extension HudMarkdown {
         let rows = lines.map { line -> [[Run]] in
             guard line.kind != .rule else { return [] }
             var linked = line
-            linked.runs = line.runs.flatMap(detectingLinks)
+            linked.runs = placingLinks(line.runs.flatMap(detectingLinks))
             let result = wrapped(linked, width: width)
             widest = max(widest, result.map(HudMarkdown.width).max() ?? 0)
             return result
@@ -432,6 +453,29 @@ extension HudMarkdown {
         return zip(lines, rows).flatMap { line, result in
             line.kind == .rule ? wrapped(line, width: ruleWidth) : result
         }
+    }
+
+    /// placingLinks gives each linked run its span: adjacent runs with one target, such as the styled parts
+    /// of `[read **this**](url)`, form one occurrence, as HudLinkClick reads them.
+    private static func placingLinks(_ runs: [Run]) -> [Run] {
+        var out = runs
+        var start = 0
+        while start < out.count {
+            guard let link = out[start].link else {
+                start += 1
+                continue
+            }
+            var end = start + 1
+            while end < out.count, out[end].link == link { end += 1 }
+            let text = out[start..<end].map(\.text).joined()
+            var offset = 0
+            for index in start..<end {
+                out[index].span = Span(offset: offset, text: text)
+                offset += out[index].text.unicodeScalars.count
+            }
+            start = end
+        }
+        return out
     }
 
     /// fitted clips `rows` to a `columns` x `rows` budget. A row too wide keeps `columns - 1` cells and ends in
@@ -443,7 +487,44 @@ extension HudMarkdown {
             kept = Array(rows.prefix(limit - 1))
             kept.append([Run(text: "\(ellipsis) \(rows.count - kept.count) more", style: .dim)])
         }
-        return kept.map { clipped($0, columns: columns) }
+        return unlinkingCutTargets(kept.map { clipped($0, columns: columns) })
+    }
+
+    /// unlinkingCutTargets drops the target of every link whose visible text the budget cut, labels included:
+    /// a click opens the whole target, and a parser-normalized one cannot be checked against what is shown.
+    /// Fragments of one link chain by offset in reading order; only the spaces a wrap drops may lie between two,
+    /// before the first or after the last.
+    private static func unlinkingCutTargets(_ rows: [[Run]]) -> [[Run]] {
+        func blank(_ scalars: ArraySlice<Unicode.Scalar>) -> Bool { scalars.allSatisfy { $0 == " " } }
+        struct Chain {
+            let link: String
+            let text: [Unicode.Scalar]
+            let whole: Bool
+            var reached: Int
+        }
+        var chains: [Chain] = []
+        var chainOf: [Int] = []
+        for run in rows.joined() {
+            guard let span = run.span, let link = run.link else { continue }
+            let end = span.offset + run.text.unicodeScalars.count
+            let text = Array(span.text.unicodeScalars)
+            if let last = chains.last, last.link == link, last.text == text,
+               last.reached <= span.offset, blank(text[last.reached..<span.offset]) {
+                chains[chains.count - 1].reached = end
+            } else {
+                chains.append(Chain(link: link, text: text, whole: blank(text[..<span.offset]), reached: end))
+            }
+            chainOf.append(chains.count - 1)
+        }
+        var next = chainOf.makeIterator()
+        return rows.map { row in
+            row.map { run in
+                guard run.span != nil, let index = next.next() else { return run }
+                let chain = chains[index]
+                guard !chain.whole || !blank(chain.text[chain.reached...]) else { return run }
+                return Run(text: run.text, style: run.style.subtracting([.detectedLink, .underline]))
+            }
+        }
     }
 
     static func clipped(_ row: [Run], columns: Int) -> [Run] {
@@ -532,16 +613,22 @@ extension HudMarkdown {
     }
 
     private static func cells(_ runs: [Run]) -> [Cell] {
-        runs.flatMap { run in run.text.unicodeScalars.map { (scalar: $0, style: run.style, link: run.link) } }
+        runs.flatMap { run in
+            run.text.unicodeScalars.enumerated().map { index, scalar in
+                Cell(scalar: scalar, style: run.style, link: run.link,
+                     span: run.span.map { Span(offset: $0.offset + index, text: $0.text) })
+            }
+        }
     }
 
     private static func merged(_ cells: [Cell]) -> [Run] {
         var runs: [Run] = []
         for cell in cells {
-            if let last = runs.last, last.style == cell.style, last.link == cell.link {
+            if let last = runs.last, last.style == cell.style, last.link == cell.link,
+               last.span.map({ $0.offset + last.text.unicodeScalars.count }) == cell.span?.offset {
                 runs[runs.count - 1].text.unicodeScalars.append(cell.scalar)
             } else {
-                runs.append(Run(text: String(cell.scalar), style: cell.style, link: cell.link))
+                runs.append(Run(text: String(cell.scalar), style: cell.style, link: cell.link, span: cell.span))
             }
         }
         return runs
