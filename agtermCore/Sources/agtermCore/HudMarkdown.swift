@@ -18,14 +18,14 @@ public enum HudMarkdown {
         public var style: Style
         /// A Markdown destination or a detected URL or path, preserved across line breaks.
         public var link: String?
-        /// spelled places this fragment in a link whose text spells its target, so a cut one can be found.
-        var spelled: Span?
+        /// span places this fragment in the visible text of its link, so a cut one can be found.
+        var span: Span?
     }
 
-    /// Span is a fragment's offset into its link text and that text's length, in scalars.
+    /// Span is a fragment's scalar offset into the visible text of one link occurrence, and that text.
     struct Span: Equatable, Sendable {
         var offset: Int
-        var total: Int
+        var text: String
     }
 
     /// Line is one logical row. `lead` prefixes its first wrapped row (indent, quote bars, list marker) and `hang`
@@ -430,7 +430,7 @@ extension HudMarkdown {
         let scalar: Unicode.Scalar
         let style: Style
         let link: String?
-        let spelled: Span?
+        let span: Span?
     }
 
     static let ellipsis = "…"
@@ -444,7 +444,7 @@ extension HudMarkdown {
         let rows = lines.map { line -> [[Run]] in
             guard line.kind != .rule else { return [] }
             var linked = line
-            linked.runs = line.runs.flatMap(detectingLinks).map(spellingTarget)
+            linked.runs = placingLinks(line.runs.flatMap(detectingLinks))
             let result = wrapped(linked, width: width)
             widest = max(widest, result.map(HudMarkdown.width).max() ?? 0)
             return result
@@ -455,11 +455,27 @@ extension HudMarkdown {
         }
     }
 
-    private static func spellingTarget(_ run: Run) -> Run {
-        guard let link = run.link, link == run.text else { return run }
-        var spelled = run
-        spelled.spelled = Span(offset: 0, total: run.text.unicodeScalars.count)
-        return spelled
+    /// placingLinks gives each linked run its span: adjacent runs with one target, such as the styled parts
+    /// of `[read **this**](url)`, form one occurrence, as HudLinkClick reads them.
+    private static func placingLinks(_ runs: [Run]) -> [Run] {
+        var out = runs
+        var start = 0
+        while start < out.count {
+            guard let link = out[start].link else {
+                start += 1
+                continue
+            }
+            var end = start + 1
+            while end < out.count, out[end].link == link { end += 1 }
+            let text = out[start..<end].map(\.text).joined()
+            var offset = 0
+            for index in start..<end {
+                out[index].span = Span(offset: offset, text: text)
+                offset += out[index].text.unicodeScalars.count
+            }
+            start = end
+        }
+        return out
     }
 
     /// fitted clips `rows` to a `columns` x `rows` budget. A row too wide keeps `columns - 1` cells and ends in
@@ -474,29 +490,29 @@ extension HudMarkdown {
         return unlinkingCutTargets(kept.map { clipped($0, columns: columns) })
     }
 
-    /// unlinkingCutTargets drops the target of every fragment whose link text the budget cut: a click opens
-    /// the whole target, so it would reach text the panel no longer shows. A labelled link keeps its target.
+    /// unlinkingCutTargets drops the target of every link whose visible text the budget cut, labels included:
+    /// a click opens the whole target, and a parser-normalized one cannot be checked against what is shown.
     /// Fragments of one link chain by offset in reading order; only the spaces a wrap drops may lie between two.
     private static func unlinkingCutTargets(_ rows: [[Run]]) -> [[Run]] {
         var chains: [(whole: Bool, reached: Int, total: Int)] = []
         var chainOf: [Int] = []
-        var previous: (link: String, end: Int)?
+        var previous: (link: String, span: Span, end: Int)?
         for run in rows.joined() {
-            guard let span = run.spelled, let link = run.link else { continue }
+            guard let span = run.span, let link = run.link else { continue }
             let end = span.offset + run.text.unicodeScalars.count
-            if let previous, previous.link == link, previous.end <= span.offset,
-               Array(link.unicodeScalars)[previous.end..<span.offset].allSatisfy({ $0 == " " }) {
+            if let previous, previous.link == link, previous.span.text == span.text, previous.end <= span.offset,
+               Array(span.text.unicodeScalars)[previous.end..<span.offset].allSatisfy({ $0 == " " }) {
                 chains[chains.count - 1].reached = end
             } else {
-                chains.append((span.offset == 0, end, span.total))
+                chains.append((span.offset == 0, end, span.text.unicodeScalars.count))
             }
             chainOf.append(chains.count - 1)
-            previous = (link, end)
+            previous = (link, span, end)
         }
         var next = chainOf.makeIterator()
         return rows.map { row in
             row.map { run in
-                guard run.spelled != nil, let index = next.next() else { return run }
+                guard run.span != nil, let index = next.next() else { return run }
                 let chain = chains[index]
                 guard !chain.whole || chain.reached != chain.total else { return run }
                 return Run(text: run.text, style: run.style.subtracting([.detectedLink, .underline]))
@@ -593,7 +609,7 @@ extension HudMarkdown {
         runs.flatMap { run in
             run.text.unicodeScalars.enumerated().map { index, scalar in
                 Cell(scalar: scalar, style: run.style, link: run.link,
-                     spelled: run.spelled.map { Span(offset: $0.offset + index, total: $0.total) })
+                     span: run.span.map { Span(offset: $0.offset + index, text: $0.text) })
             }
         }
     }
@@ -602,10 +618,10 @@ extension HudMarkdown {
         var runs: [Run] = []
         for cell in cells {
             if let last = runs.last, last.style == cell.style, last.link == cell.link,
-               last.spelled.map({ $0.offset + last.text.unicodeScalars.count }) == cell.spelled?.offset {
+               last.span.map({ $0.offset + last.text.unicodeScalars.count }) == cell.span?.offset {
                 runs[runs.count - 1].text.unicodeScalars.append(cell.scalar)
             } else {
-                runs.append(Run(text: String(cell.scalar), style: cell.style, link: cell.link, spelled: cell.spelled))
+                runs.append(Run(text: String(cell.scalar), style: cell.style, link: cell.link, span: cell.span))
             }
         }
         return runs

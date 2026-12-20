@@ -1691,7 +1691,7 @@ error keeps those names for compatibility.
   strikethrough, nested lists, code blocks, block quotes, rules and tables; an image shows its
   alt text and raw HTML stays literal. A link shows its label, underlined when a ⌘-click opens it:
   `http`, `https`, `mailto` and `ftp` open, a local `file://` link is revealed in Finder, and a link to
-  anything else is its plain label. That ⌘-click is the one click the panel takes, and it moves no focus. It raises the message cap to 4096 characters and allows newlines and tabs
+  anything else is its plain label. A link cut by the row or column limit is no longer clickable. That ⌘-click is the one click the panel takes, and it moves no focus. It raises the message cap to 4096 characters and allows newlines and tabs
   in it; every other control character is still refused and the detail keeps the plain rules. Markdown
   semantics apply: a single newline inside a paragraph is a space, so end a line with two spaces or a
   backslash, or use list items, to keep rows apart; lists always render tight. Text wraps as the sizing
