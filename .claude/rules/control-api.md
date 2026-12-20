@@ -1458,10 +1458,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   (`HudMarkdown.rendersVisibleText`).
   A link renders as its label, underlined only when `LinkPolicy` accepts its target, and `Run` carries `link`
   through wrapping and clipping, so each row's piece opens it. In markdown, Foundation's parser links bare
-  `https://` and `www.` URLs and email addresses itself, its target normalized (`http://` or `mailto:` added,
-  characters percent-encoded), so link and text can differ. `HudMarkdown.linkPattern` finds what is left, and
-  bare URLs and rooted paths in plain text; it is modelled on libghostty's URL and path branches but not a
-  copy: relative paths are not detected, and a bare slash command such as `/help` is not a path.
+  `http://`, `https://` and `ftp://` URLs, `www.` hosts and email addresses itself, its target normalized
+  (`http://` or `mailto:` added, characters percent-encoded), so link and text can differ.
+  `HudMarkdown.linkPattern` finds what is left, and bare URLs and rooted paths in plain text; it is modelled on
+  libghostty's URL and path branches but not a copy: relative paths are not detected, and a bare slash command
+  such as `/help` is not a path.
   A link loses its target when the row or column budget cuts its visible text, a label included, since a
   click opens the whole target; a complete copy elsewhere keeps its own.
   A table renders framed in box-drawing borders with a header rule only when the header has cells, and a

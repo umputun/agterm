@@ -52,13 +52,16 @@ struct HudTests {
         let label = HudMarkdown.Line(lead: "", hang: "", runs: [HudMarkdown.Run(text: "read ", style: [], link: url),
                                                                 HudMarkdown.Run(text: "the report", style: .bold, link: url)],
                                      kind: .table)
-        let lines = [line(url, .table), label, line("details", link: url), line("/tmp/My File.txt"),
+        let spaced = HudMarkdown.Line(lead: "", hang: "", runs: [HudMarkdown.Run(text: "go further", style: []),
+                                                                 HudMarkdown.Run(text: " on", style: [], link: url)],
+                                      kind: .text)
+        let lines = [line(url, .table), label, line("details ", link: url), spaced, line("/tmp/My File.txt"),
                      line("https://example.com/a"), line("https://example.com/a"), line(url)]
-        let rows = HudMarkdown.fitted(HudMarkdown.rows(lines, width: 10), columns: 10, rows: 10)
+        let rows = HudMarkdown.fitted(HudMarkdown.rows(lines, width: 10), columns: 10, rows: 12)
         let linked = rows.joined().filter { $0.link != nil }
         func shown(_ link: String) -> String { linked.filter { $0.link == link }.map(\.text).joined() }
         #expect(Set(linked.compactMap(\.link)) == [url, "/tmp/My File.txt", "https://example.com/a"])
-        #expect(shown(url) == "details")
+        #expect(shown(url) == "detailson")
         #expect(shown("/tmp/My File.txt") == "/tmp/MyFile.txt")
         #expect(shown("https://example.com/a") == "https://example.com/a")
     }

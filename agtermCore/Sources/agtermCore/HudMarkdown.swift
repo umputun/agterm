@@ -492,29 +492,36 @@ extension HudMarkdown {
 
     /// unlinkingCutTargets drops the target of every link whose visible text the budget cut, labels included:
     /// a click opens the whole target, and a parser-normalized one cannot be checked against what is shown.
-    /// Fragments of one link chain by offset in reading order; only the spaces a wrap drops may lie between two.
+    /// Fragments of one link chain by offset in reading order; only the spaces a wrap drops may lie between two,
+    /// before the first or after the last.
     private static func unlinkingCutTargets(_ rows: [[Run]]) -> [[Run]] {
-        var chains: [(whole: Bool, reached: Int, total: Int)] = []
+        func blank(_ scalars: ArraySlice<Unicode.Scalar>) -> Bool { scalars.allSatisfy { $0 == " " } }
+        struct Chain {
+            let link: String
+            let text: [Unicode.Scalar]
+            let whole: Bool
+            var reached: Int
+        }
+        var chains: [Chain] = []
         var chainOf: [Int] = []
-        var previous: (link: String, span: Span, end: Int)?
         for run in rows.joined() {
             guard let span = run.span, let link = run.link else { continue }
             let end = span.offset + run.text.unicodeScalars.count
-            if let previous, previous.link == link, previous.span.text == span.text, previous.end <= span.offset,
-               Array(span.text.unicodeScalars)[previous.end..<span.offset].allSatisfy({ $0 == " " }) {
+            let text = Array(span.text.unicodeScalars)
+            if let last = chains.last, last.link == link, last.text == text,
+               last.reached <= span.offset, blank(text[last.reached..<span.offset]) {
                 chains[chains.count - 1].reached = end
             } else {
-                chains.append((span.offset == 0, end, span.text.unicodeScalars.count))
+                chains.append(Chain(link: link, text: text, whole: blank(text[..<span.offset]), reached: end))
             }
             chainOf.append(chains.count - 1)
-            previous = (link, span, end)
         }
         var next = chainOf.makeIterator()
         return rows.map { row in
             row.map { run in
                 guard run.span != nil, let index = next.next() else { return run }
                 let chain = chains[index]
-                guard !chain.whole || chain.reached != chain.total else { return run }
+                guard !chain.whole || !blank(chain.text[chain.reached...]) else { return run }
                 return Run(text: run.text, style: run.style.subtracting([.detectedLink, .underline]))
             }
         }

@@ -1267,8 +1267,8 @@ error keeps those names for compatibility.
   HUD a percent is accepted and re-flows its WIDTH (the panel re-flows and its `hud.sizePercent` reports the
   new value; the height is measured again for that width, and the width holds through later window
   resizes until the next `session hud` or `session hud update`) but `--full` is refused with `a hud is always floating: pass --size-percent, not --full` — full size
-  would cover the session the message is about. The resize rewrites the body header itself, so the panel
-  re-centres on its new grid within a tick — no `session hud update` is needed to correct the placement.
+  would cover the session the message is about. The panel re-flows at once, so no
+  `session hud update` is needed to correct the placement.
 - `session overlay open --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a local HTML file (an artifact you generated: a report, chart or prototype) in the overlay slot
   instead of running a program. Same placement, sizing, `--follow`, ⌘W and `session overlay close` as a
