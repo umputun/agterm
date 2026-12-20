@@ -35,15 +35,19 @@ extension AppStore {
     /// showsOrdinaryTree is whether the sidebar renders the full workspace tree.
     public var showsOrdinaryTree: Bool { sidebarMode == .tree && activeProjection == nil }
 
-    /// shownProjectionMembers are the members of the projection the sidebar shows, nil while none is shown.
-    public var shownProjectionMembers: Set<UUID>? { activeProjection.flatMap { sidebarProjections[$0] } }
-
-    /// projectedSessions are the active projection's live members in tree order, nil while none is shown.
-    /// workspace focus does not apply, and snoozed sessions are not removed here.
+    /// projectedSessions are the shown projection's rows in tree order, nil while none is shown: its live members a snooze
+    /// leaves shown, plus the parent of each such companion, so the projection keeps the tree's shape. Focus does not apply.
     var projectedSessions: [Session]? {
-        guard let members = shownProjectionMembers else { return nil }
-        return displayWorkspaces.flatMap(\.sessions).filter { members.contains($0.id) }
+        guard let members = activeProjection.flatMap({ sidebarProjections[$0] }) else { return nil }
+        let hidden = snoozeHiddenIDs()
+        let sessions = displayWorkspaces.flatMap(\.sessions)
+        let listed = sessions.filter { members.contains($0.id) && !hidden.contains($0.id) }
+        let shown = Set(listed.map(\.id)).union(listed.compactMap(\.parentID))
+        return sessions.filter { shown.contains($0.id) }
     }
+
+    /// projectedSessionIDs are `projectedSessions` as a set, built once per filter pass.
+    public var projectedSessionIDs: Set<UUID>? { projectedSessions.map { Set($0.map(\.id)) } }
 
     /// liveMembers lists a projection's members this store holds, in tree order; nil for an unknown name.
     func liveMembers(ofProjection name: String) -> [UUID]? {

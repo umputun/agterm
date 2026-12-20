@@ -2224,7 +2224,8 @@ drops them, and window restore never captures them, so a script rebuilds them. A
 by undo returns to its projections, unless a later `set` left it out.
 
 `agtermctl sidebar projection show <name> [--window W]` — show it. Workspaces with none of its sessions have no
-row, companions list beside their parent, snoozed sessions stay hidden and the workspace filter does not apply.
+row, a listed companion nests under its parent (shown even when not listed), snoozed sessions stay hidden and the
+workspace filter does not apply.
 `session go`, Ctrl-Tab and close reselection stay inside it while it shows a session; closing its last one selects
 the most recently used session in the window. A selection it hides moves to the most recently used session it
 shows. Showing the one already shown is a no-op; an unknown name is an error. Read back as the tree's `activeProjection`; `sidebar mode` and

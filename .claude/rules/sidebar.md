@@ -190,17 +190,20 @@ paths:
 - A projection is a per-window named set of session ids (`sidebarProjections`) the sidebar can show in place of the
   tree (`activeProjection`), over a base `sidebarMode` of `.tree`. Control-only in v1 ([[control-api]]); in memory only.
 - Two predicates and no inline spelling: `showsOrdinaryTree` (tree mode and no projection) gates everything that
-  belongs to the full tree, and `projectedSessions`/`shownProjectionMembers` say what the projection shows.
-  `showsOrdinaryTree` guards the focus override and reveal, `canStepWorkspaces`, `nestsCompanions`, the forced focus
-  expansion and workspace-row drags. The flag setters and `commitFocus` skip their reselect while
+  belongs to the full tree, and `projectedSessions`/`projectedSessionIDs` say what the projection shows: its listed
+  sessions a snooze leaves shown, plus each such companion's parent, so it keeps the tree's shape.
+  `showsOrdinaryTree` guards the focus override and reveal, `canStepWorkspaces`, the forced focus expansion and
+  workspace-row drags. The flag setters and `commitFocus` skip their reselect while
   `activeProjection != nil`, since neither changes what a projection shows; close reselection counts a projection as
   narrowing.
 - Members survive the loss of their session (an undoable close, a remote catalog reload) and are intersected with
   live sessions at display time; `tree` reports live members only. `set` on the shown projection prunes the
   multi-selection but never moves the selection, so a script republishing on events cannot redirect typing.
-- It renders through the flagged-tree path: `flaggedLayout` is `.tree` under a projection, and
-  `showsOnFlaggedTree` (projection membership, else `flagged`) drives `workspaceProjection`, `displayedUnseen` and
-  the drop indices. Companions list unindented as `parent › companion`, snooze hiding applies, focus does not.
+- It renders as the tree filtered: `flaggedLayout` is `.tree` under a projection, `rowFilter` (the projection's rows,
+  else `flagged` in Flagged, less snoozed sessions) drives `workspaceProjection`, `displayedUnseen` and every drop
+  index, and `nestsCompanions` (tree mode, so a projection too) nests companions with their `displayName` and fold
+  state. Drops take the ordinary tree's paths over rendered rows; `FlaggedTree.changesView` refuses a reorder that
+  moves only unlisted sessions, and a nest compares the listed companions. Focus does not apply.
   A Finder directory drop is refused, since the session it makes would not be listed.
 - Every toggle leaves a projection for the tree through `AppStore.applySidebarViewMode(.toggle)`: footer, View menu,
   palette, keymap and `sidebar.mode`. `PaletteContext.sidebarShowsFlaggedOnly` is `!showsOrdinaryTree`, so they read
@@ -369,8 +372,9 @@ paths:
 
 ## Companions
 
-- In the ordinary tree a companion row nests under its parent's row (`sessionNodes(for:)`); every flagged layout
-  lists companions unindented. `TreeShape.parentIDs` carries the nesting, so a regroup rebuilds.
+- In the ordinary tree and a projection a companion row nests under its parent's row (`sessionNodes(for:)`); every
+  flagged layout lists companions unindented as `parent › companion`, since it hides part of the tree.
+  `TreeShape.parentIDs` carries the nesting, so a regroup rebuilds.
 - `expandedParentIDs` tracks open parents the way `expandedWorkspaceIDs` tracks workspaces: only a genuine
   toggle persists, through `setSessionExpanded`. A selection reveal opens the workspace, then the parent, with
   persistence suppressed. `applyParentExpansion(under:)` re-applies parents when their workspace opens.

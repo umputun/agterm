@@ -18,10 +18,17 @@ extension WorkspaceSidebar.Coordinator {
 
     var viewKey: ViewKey { ViewKey(mode: store.sidebarMode, layout: flaggedLayout, projection: store.activeProjection) }
 
-    /// showsOnFlaggedTree is whether a session has a row on the flagged tree path: the shown projection's members, else
-    /// the flagged sessions.
-    func showsOnFlaggedTree(_ session: Session) -> Bool {
-        store.shownProjectionMembers.map { $0.contains(session.id) } ?? session.flagged
+    /// rowFilter answers which sessions have a row: not snoozed, and the shown projection's rows, else the flagged
+    /// sessions in Flagged, else all. Build it once per pass: a projection's rows are derived.
+    func rowFilter() -> (Session) -> Bool {
+        let hidden = store.snoozeHiddenIDs()
+        let projected = store.projectedSessionIDs
+        let flaggedOnly = store.sidebarMode == .flagged
+        return { session in
+            guard !hidden.contains(session.id) else { return false }
+            if let projected { return projected.contains(session.id) }
+            return !flaggedOnly || session.flagged
+        }
     }
 
     var rendersWorkspaceRows: Bool {
@@ -31,13 +38,13 @@ extension WorkspaceSidebar.Coordinator {
     /// The workspace rows and their session rows, in display order, the root first. The flagged tree reads ALL
     /// workspaces, not `visibleWorkspaces`: it ignores the focus filter, and a group none of whose sessions shows has no row.
     var workspaceProjection: [(workspace: Workspace, sessions: [Session])] {
-        let hidden = store.snoozeHiddenIDs()
+        let shows = rowFilter()
         guard !store.showsOrdinaryTree else {
-            return store.visibleWorkspaces.map { workspace in (workspace, workspace.sessions.filter { !hidden.contains($0.id) }) }
+            return store.visibleWorkspaces.map { workspace in (workspace, workspace.sessions.filter(shows)) }
         }
         return store.displayWorkspaces.compactMap { workspace in
-            let flagged = workspace.sessions.filter { showsOnFlaggedTree($0) && !hidden.contains($0.id) }
-            return flagged.isEmpty ? nil : (workspace, flagged)
+            let rows = workspace.sessions.filter(shows)
+            return rows.isEmpty ? nil : (workspace, rows)
         }
     }
 
@@ -50,8 +57,8 @@ extension WorkspaceSidebar.Coordinator {
 
     /// displayedUnseen is the unseen count a workspace row shows: its RENDERED children's, less those a snooze holds. A flagged-tree
     /// header would otherwise report notifications from rows the view leaves out.
-    func displayedUnseen(for workspace: Workspace) -> Int {
+    func displayedUnseen(for workspace: Workspace, shows: (Session) -> Bool) -> Int {
         guard flaggedLayout == .tree else { return store.countedUnseen(workspace.sessions) }
-        return store.countedUnseen(workspace.sessions.filter(showsOnFlaggedTree))
+        return store.countedUnseen(workspace.sessions.filter(shows))
     }
 }

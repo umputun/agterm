@@ -89,7 +89,7 @@ extension WorkspaceSidebar.Coordinator {
             field.setAccessibilityLabel(workspace?.name ?? "")
             // roll-up badge so an unseen notification stays visible when the workspace is collapsed
             // (gated by the Settings badge toggle, like the session badge below)
-            applyBadge(toCell: cell, count: effectiveUnseen(workspace.map(displayedUnseen(for:)) ?? 0))
+            applyBadge(toCell: cell, count: effectiveUnseen(workspace.map { displayedUnseen(for: $0, shows: rowFilter()) } ?? 0))
             // a workspace in the focus set draws the SAME grid glyph at BLACK weight, keyed on MEMBERSHIP
             // alone and NOT on `focusEnabled` — so the marked set stays legible with the filter off, while
             // looking at the whole tree.
@@ -103,7 +103,7 @@ extension WorkspaceSidebar.Coordinator {
             let session = store.session(withID: node.id)
             // the row's value carries its name, so the companion role goes in the label
             field.setAccessibilityLabel(session?.parentID != nil ? "companion" : nil)
-            cell.setCompanionMarker(foldedAttention(forSession: node.id))
+            cell.setCompanionMarker(foldedAttention(forSession: node.id, projected: store.projectedSessionIDs))
             applyBadge(toCell: cell, count: effectiveUnseen(session.map(store.countedUnseen(of:)) ?? 0))
             cell.statusIcon.apply(effectiveIndicator(forSession: node.id))
             cell.setProgress(rowProgress(for: session))

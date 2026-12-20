@@ -202,7 +202,7 @@ extension WorkspaceSidebar.Coordinator {
     private func resolveSessionMove(from info: NSDraggingInfo, item: Any?, childIndex index: Int) -> SessionMove? {
         let sessionIDs = draggedSessionIDs(from: info)
         guard !sessionIDs.isEmpty, let (rowID, rowKind) = dropRow(item: item, childIndex: index) else { return nil }
-        let flaggedTree = !store.showsOrdinaryTree
+        let flaggedTree = !nestsCompanions
 
         let target: SidebarDrop.SessionDropTarget
         var childIndex = index
@@ -252,7 +252,7 @@ extension WorkspaceSidebar.Coordinator {
         guard sources.count == sessionIDs.count,
               let move = SidebarDrop.resolveSessions(sources: sources, target: target, childIndex: childIndex)
         else { return nil }
-        if flaggedTree, !flaggedTreeView().changesView(moving: sessionIDs, to: move) { return nil }
+        if !store.showsOrdinaryTree, !flaggedTreeView().changesView(moving: sessionIDs, to: move) { return nil }
         guard store.canMoveSessions(sessionIDs, toWorkspace: move.workspace, at: move.destination) else { return nil }
         // the ordinary tree nests companions, so a flat index is no outline slot: re-resolve through the slot
         // validateDrop sets, which is what acceptDrop reads back
@@ -339,8 +339,11 @@ extension WorkspaceSidebar.Coordinator {
 
     private func resolveNestDrop(from info: NSDraggingInfo, item: Any?) -> NestDrop? {
         let ids = draggedSessionIDs(from: info)
+        // a projection compares its rows only, or a nest that moves only unlisted siblings would pass
+        let projected = store.projectedSessionIDs
         guard let parent = (item as? SidebarNode)?.id, store.session(withID: parent).map(store.isSnoozed) == false,
-              store.companions(of: parent).prefix(ids.count).map(\.id) != ids else { return nil }
+              store.companions(of: parent).filter({ projected?.contains($0.id) ?? true }).prefix(ids.count).map(\.id) != ids
+        else { return nil }
         let topLevel = ids.map { store.session(withID: $0)?.parentID == nil }
         guard Set(topLevel).count == 1, ids.allSatisfy({
             if case .success = store.canMoveCompanion($0, under: parent) { return true }
@@ -372,26 +375,26 @@ extension WorkspaceSidebar.Coordinator {
 
     private func outlineSlot(forFlatIndex flat: Int, in workspaceID: UUID, moving ids: [UUID]) -> (SidebarNode?, Int) {
         let sessions = store.workspaces.first { $0.id == workspaceID }?.sessions ?? []
-        let hidden = store.snoozeHiddenIDs()
+        let shows = rowFilter()
         let parentIDs = Set(ids.map { store.session(withID: $0)?.parentID })
         if parentIDs.count == 1, let parentID = parentIDs.first ?? nil,
            let parentIndex = sessions.firstIndex(where: { $0.id == parentID }) {
             let between = sessions[min(parentIndex + 1, sessions.count)..<max(parentIndex + 1, min(flat, sessions.count))]
-            return (node(for: parentID, kind: .session), between.filter { !hidden.contains($0.id) }.count)
+            return (node(for: parentID, kind: .session), between.filter(shows).count)
         }
-        return (nil, sessions.prefix(max(0, flat)).filter { $0.parentID == nil && !hidden.contains($0.id) }.count)
+        return (nil, sessions.prefix(max(0, flat)).filter { $0.parentID == nil && shows($0) }.count)
     }
 
     private func topLevelIndices(inWorkspace id: UUID) -> [Int] {
         let sessions = store.workspaces.first { $0.id == id }?.sessions ?? []
-        let hidden = store.snoozeHiddenIDs()
-        return sessions.indices.filter { sessions[$0].parentID == nil && !hidden.contains(sessions[$0].id) }
+        let shows = rowFilter()
+        return sessions.indices.filter { sessions[$0].parentID == nil && shows(sessions[$0]) }
     }
 
     /// visiblePositions lists the positions in `sessions` the outline renders, ascending.
     private func visiblePositions(_ sessions: [Session]) -> [Int] {
-        let hidden = store.snoozeHiddenIDs()
-        return sessions.indices.filter { !hidden.contains(sessions[$0].id) }
+        let shows = rowFilter()
+        return sessions.indices.filter { shows(sessions[$0]) }
     }
 
     // a flat or plain list's rows are sessions only, so a gap drop arrives with no item
@@ -409,8 +412,8 @@ extension WorkspaceSidebar.Coordinator {
 
     private func flaggedIndices(inWorkspace id: UUID) -> [Int] {
         let sessions = store.workspaces.first { $0.id == id }?.sessions ?? []
-        let hidden = store.snoozeHiddenIDs()
-        return sessions.indices.filter { showsOnFlaggedTree(sessions[$0]) && !hidden.contains(sessions[$0].id) }
+        let shows = rowFilter()
+        return sessions.indices.filter { shows(sessions[$0]) }
     }
 
     private func groupStarts(inWorkspace id: UUID) -> [Int] {

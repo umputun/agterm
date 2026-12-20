@@ -357,11 +357,12 @@ struct WorkspaceSidebar: NSViewRepresentable {
         // global status colors are absent from RowContent, so a settings change needs this sweep
         private func reapplyStatusGlyphs() {
             guard let outline = outlineView else { return }
+            let projected = store.projectedSessionIDs
             for row in 0 ..< outline.numberOfRows {
                 guard let node = outline.item(atRow: row) as? SidebarNode, node.kind == .session,
                       let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { continue }
                 cell.statusIcon.apply(effectiveIndicator(forSession: node.id))
-                cell.setCompanionMarker(foldedAttention(forSession: node.id))
+                cell.setCompanionMarker(foldedAttention(forSession: node.id, projected: projected))
             }
         }
 
@@ -508,10 +509,11 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 let row = outline.row(forItem: node)
                 if content.info != previous?.info, row >= 0 { outline.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row)) }
             }
+            let (shows, projected) = (rowFilter(), store.projectedSessionIDs)
             for workspace in store.workspaces {
-                reloadIfChanged(workspace.id, rowContent(forWorkspace: workspace))
+                reloadIfChanged(workspace.id, rowContent(forWorkspace: workspace, shows: shows))
                 for session in workspace.sessions {
-                    reloadIfChanged(session.id, rowContent(forSession: session, workspaceName: workspace.name))
+                    reloadIfChanged(session.id, rowContent(forSession: session, workspaceName: workspace.name, projected: projected))
                 }
             }
         }
@@ -531,10 +533,11 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// Records every row's current visible content, keyed by id, so the next reconcile can diff it.
         private func snapshotRowContent() {
             var snapshot: [UUID: RowContent] = [:]
+            let (shows, projected) = (rowFilter(), store.projectedSessionIDs)
             for workspace in store.workspaces {
-                snapshot[workspace.id] = rowContent(forWorkspace: workspace)
+                snapshot[workspace.id] = rowContent(forWorkspace: workspace, shows: shows)
                 for session in workspace.sessions {
-                    snapshot[session.id] = rowContent(forSession: session, workspaceName: workspace.name)
+                    snapshot[session.id] = rowContent(forSession: session, workspaceName: workspace.name, projected: projected)
                 }
             }
             lastRowContent = snapshot
@@ -542,8 +545,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
 
         /// The visible content of a workspace row. One builder shared by `reloadChangedContentRows` and
         /// `snapshotRowContent` so the snapshot and the diff can't drift.
-        private func rowContent(forWorkspace workspace: Workspace) -> RowContent {
-            RowContent(label: workspace.name, hasSplit: false, splitAxis: .leftRight, unseen: effectiveUnseen(displayedUnseen(for: workspace)),
+        private func rowContent(forWorkspace workspace: Workspace, shows: (Session) -> Bool) -> RowContent {
+            RowContent(label: workspace.name, hasSplit: false, splitAxis: .leftRight,
+                       unseen: effectiveUnseen(displayedUnseen(for: workspace, shows: shows)),
                        indicator: AgentIndicator(), flagged: false, focusMember: store.focusedWorkspaceIDs.contains(workspace.id),
                        tint: workspace.tint, workspaceWeight: GhosttyApp.shared.sidebarWorkspaceWeight)
         }
@@ -551,13 +555,13 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// The visible content of a session row. One builder shared by `reloadChangedContentRows` and
         /// `snapshotRowContent` so the snapshot and the diff can't drift. Both callers pass the owning
         /// `workspaceName` in, so the label needs no per-session lookup and the reconcile stays linear.
-        private func rowContent(forSession session: Session, workspaceName: String) -> RowContent {
+        private func rowContent(forSession session: Session, workspaceName: String, projected: Set<UUID>?) -> RowContent {
             RowContent(label: rowLabel(for: session, workspaceName: workspaceName), hasSplit: session.hasSplit,
                        splitAxis: session.splitAxis,
                        unseen: effectiveUnseen(store.countedUnseen(of: session)),
                        indicator: session.agentIndicator, flagged: session.flagged,
                        focusMember: false, presentationNotice: presentationNotice(for: session), tint: session.tint,
-                       foldedAttention: foldedAttention(forSession: session.id), companion: session.parentID != nil,
+                       foldedAttention: foldedAttention(forSession: session.id, projected: projected), companion: session.parentID != nil,
                        info: sessionInfo(for: session))
         }
 
@@ -960,7 +964,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
 
         /// The row label from an already-resolved session and its owning workspace name.
         func rowLabel(for session: Session, workspaceName: String) -> String {
-            guard let flaggedLayout else { return session.displayName }
+            guard !nestsCompanions, let flaggedLayout else { return session.displayName }
             let label = store.listLabel(for: session)
             return flaggedLayout == .flat && !workspaceName.isEmpty ? "\(label) : \(workspaceName)" : label
         }

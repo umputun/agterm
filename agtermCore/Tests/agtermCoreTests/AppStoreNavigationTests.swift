@@ -52,6 +52,20 @@ struct AppStoreNavigationTests {
         #expect(store.navigableRecentSessions(limit: 5) == [rows[2].id, rows[0].id, rows[3].id])
     }
 
+    @Test func aListedCompanionBringsItsParentUnlessASnoozeHidesTheCompanion() throws {
+        let (store, _, rows) = try projectedStore()
+        let first = try store.addCompanion(to: rows[1].id).get()
+        let second = try store.addCompanion(to: rows[1].id).get()
+        try store.setProjection("mine", sessions: [rows[0].id, first.id, second.id])
+        try store.showProjection("mine")
+        store.selectSession(rows[0].id)
+
+        #expect(store.navigableSessions.map(\.id) == [rows[0].id, rows[1].id, first.id, second.id])
+        #expect(store.liveMembers(ofProjection: "mine") == [rows[0].id, first.id, second.id])
+        #expect(store.snooze([first.id, second.id], until: Date().addingTimeInterval(3600)))
+        #expect(store.navigableSessions.map(\.id) == [rows[0].id])
+    }
+
     @Test func republishingTheShownProjectionOrFlaggingKeepsTheSelectionAndRevivesNoHiddenTarget() throws {
         let (store, _, rows) = try projectedStore()
         try store.setProjection("mine", sessions: [rows[0].id, rows[1].id, rows[3].id])
