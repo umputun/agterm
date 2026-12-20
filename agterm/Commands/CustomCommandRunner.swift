@@ -54,7 +54,8 @@ private struct StderrFile: @unchecked Sendable {
 /// a fired command runs detached as `/bin/sh -c` with the session's context in `{AGT_X}` tokens and `$AGT_X`
 /// environment. The same matcher also carries the built-in binds an `NSMenuItem` key equivalent cannot hold —
 /// a `map` line's alternatives beyond its first single chord — dispatched through `AppActions.perform(_:in:)`,
-/// plus two menu chords it matches itself: `toggle_fullscreen`, and `close_session` while an HTML page has focus.
+/// plus menu chords it matches itself: `toggle_fullscreen`, and `close_session`, `toggle_overlay` and
+/// `reload_page` while an HTML page has focus.
 ///
 /// Constructed once as `@State` in `agtermApp`. `start()`/`stop()` install/remove the monitor; `start()` is
 /// idempotent because the scene `.task` fires once per window, and the matcher rebuilds there and on
@@ -300,10 +301,10 @@ final class CustomCommandRunner {
                 return true
             }
             // a focused page receives key equivalents before the menu, and one cancelling the keydown makes WebKit
-            // report it handled, so close_session's and toggle_overlay's menu chords never reach their items.
+            // report it handled, so these menu chords never reach their items.
             // Taken here while a page holds focus; the chords' other owners keep the menu path.
             if Self.pageHoldsFocus(responder) {
-                for action in [BuiltinAction.closeSession, .toggleOverlay] where chord == settings.keymap.equivalent(for: action) {
+                for action in [BuiltinAction.closeSession, .toggleOverlay, .reloadPage] where chord == settings.keymap.equivalent(for: action) {
                     actions.perform(action, in: keyWindow)
                     return true
                 }

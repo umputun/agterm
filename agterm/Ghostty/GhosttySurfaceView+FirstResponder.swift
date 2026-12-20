@@ -14,6 +14,23 @@ extension GhosttySurfaceView {
         return catcher.sessionInput?.blocksTerminalFocus(in: window, pane: pane) == true
     }
 
+    static weak var actions: AppActions?
+
+    /// paletteOwnsFocus says an open palette holds `window`'s keyboard; the palette is app-wide, but only the
+    /// frontmost window shows it.
+    static func paletteOwnsFocus(in window: NSWindow?) -> Bool {
+        guard let actions, actions.palette?.mode != nil, let window,
+              let windowID = WindowRegistry.shared.windowID(for: window) else { return false }
+        return actions.library.activeWindowID == windowID
+    }
+
+    /// hiddenInDeck says this surface's session is mounted but not selected, so a grab would type where the user
+    /// cannot see. A zoomed surface (`suppressFocusChange`) shows above the deck and is never hidden.
+    var hiddenInDeck: Bool {
+        guard !suppressFocusChange, let focusSession, let actions = Self.actions else { return false }
+        return !actions.sessionIsSelected(focusSession)
+    }
+
     override var acceptsFirstResponder: Bool { !viewOnly }
 
     /// In view-only mode refuse hit-testing, so a click passes THROUGH to the SwiftUI cell overlay instead of

@@ -315,7 +315,7 @@ struct agtermApp: App {
                         // and order-independent of resolveStore/onAppear (later windows seed in resolveStore).
                         settingsModel.applyWindowSettingsToAllWindows()
                         actions.customCommandRunner = customCommandRunner
-                        // the action hub opens the .themes palette for the "Select Theme…" launcher + menu.
+                        GhosttySurfaceView.actions = actions
                         actions.palette = palette
                         // register the notification delegate + request authorization (idempotent); the hub +
                         // library let a banner click reach the firing pane and stamp its window id in.
@@ -666,6 +666,7 @@ struct agtermApp: App {
     static func handlePaneExit(_ view: GhosttySurfaceView, store: AppStore, sessionID: UUID,
                                library: WindowLibrary, alreadyFinalized: UUID? = nil) {
         guard let session = store.session(withID: sessionID), session.surface === view || session.splitSurface === view else { return }
+        let selectedBefore = store.selectedSessionID
         // the catalog owns a remote window's panes: an exit here attaches again, or keeps an ended row's screen
         if session.remotePresentation?.binding.catalogOwned == true {
             let pane = view.isSplitPane ? session.splitPaneIdentity : session.paneIdentity
@@ -692,12 +693,10 @@ struct agtermApp: App {
                     .promoteSplitMember(session: sessionID)
             }
         }
-        // focus the surviving (now maximized) pane, else the session reselected to; the collapse/switch re-hosts
-        // the target, hence the retry. `topmostSurface` prefers an overlay/scratch cover over the pane it hides.
-        if let survivor = store.session(withID: sessionID) ?? store.activeSession,
-           HtmlOverlayRegistry.shared.focusCover(of: survivor) { return }
-        let target = store.session(withID: sessionID)?.topmostSurface ?? store.activeSession?.topmostSurface
-        (target as? GhosttySurfaceView)?.focusAfterReparent()
+        // refocus the selected session's survivor, or the session reselected to: a background session's exit
+        // leaves the keys where they are. The collapse/switch re-hosts the target, hence `refocus`'s retry.
+        guard selectedBefore == sessionID || store.selectedSessionID != selectedBefore, let active = store.activeSession else { return }
+        HtmlOverlayRegistry.shared.refocus(active)
     }
 
     /// This launch's replay policy, latched before the deck mounted: the rerun master switch, the user's

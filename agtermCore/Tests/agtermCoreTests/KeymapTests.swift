@@ -187,11 +187,16 @@ struct KeymapTests {
         ])
     }
 
-    @Test func existingCmdBracketCustomCommandsAreNotBrokenBySessionHistoryDefaults() {
-        let (keymap, diagnostics) = parseKeymap("command \"Prev\" cmd+[ echo prev\ncommand \"Next\" cmd+] echo next")
+    @Test func existingCustomCommandsAreNotBrokenByLaterDefaults() {
+        let (keymap, diagnostics) = parseKeymap("""
+            command "Prev" cmd+[ echo prev
+            command "Next" cmd+] echo next
+            command "Rerun" cmd+r>t make test
+            """)
         #expect(diagnostics.isEmpty)
-        #expect(keymap.commands.map(\.shortcut) == ["cmd+[", "cmd+]"])
+        #expect(keymap.commands.map(\.shortcut) == ["cmd+[", "cmd+]", "cmd+r>t"])
         #expect(keymap.equivalent(for: .sessionBack) == nil)
         #expect(keymap.equivalent(for: .sessionForward) == nil)
+        #expect(keymap.equivalent(for: .reloadPage) == nil)
     }
 }

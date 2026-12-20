@@ -51,6 +51,7 @@ extension AppActions {
             hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
+            activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
             activeSessionIsCompanion: activeStore?.activeSession?.parentID != nil,
             activeSessionIsRemote: activeStore?.activeSession?.remoteHost != nil,
@@ -120,6 +121,7 @@ extension AppActions {
         case .swapPanes: swapActiveSessionPanes()
         case .toggleScratch: toggleScratch()
         case .toggleOverlay: toggleOverlays()
+        case .reloadPage: reloadPage()
         case .toggleTerminalZoom: toggleTerminalZoom()
         case .toggleSidebar: toggleSidebar()
         case .toggleFlag: toggleFlagActiveSession()
@@ -166,11 +168,13 @@ extension AppActions {
     /// Run a built-in action fired by `CustomCommandRunner`'s key monitor in `window` — a `map` line's
     /// alternative beyond the menu key equivalent. The MENU chord is the reference behavior: an alternative of
     /// a line does what its menu-bound sibling does, so it runs the palette row's body behind
-    /// `isEnabled(in:)`, the predicate the menu item spells as its `.disabled(…)`. The rest go through
+    /// `isEnabled(in:)`, the predicate the menu item spells as its `.disabled(…)`; `reload_page` adds
+    /// `pageReloadChordAllowed`, which its menu item applies to the chord instead. The rest go through
     /// `paletteLessHandler(for:)`, whose entry points carry their gate themselves.
     func perform(_ action: BuiltinAction, in window: NSWindow?) {
         if let command = PaletteCommand.allCases.first(where: { $0.builtinAction == action }) {
             guard command.isEnabled(in: paletteContext) else { return }
+            if command == .reloadPage, !pageReloadChordAllowed { return }
             // the MENU's close rung, not the palette's: with no cover and no session left to close, ⌘W closes
             // the window — the zero-session window a keybind still fires in. The menu's other rung, an
             // auxiliary key window keeping its own ⌘W, is unreachable here: the monitor fires only inside an

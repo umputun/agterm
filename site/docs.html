@@ -551,6 +551,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <ul>
 <li>A strip above the page names the file or site, then the page's title dimmed, with a close button, and a hide button while the title-bar hide-overlays button is enabled. ⌘W closes it like any overlay.</li>
 <li><code>--navigation</code> adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL.</li>
+<li>⌘R reloads the page in front of you, with or without <code>--navigation</code>, as View ▸ Reload Page does; <code>reload_page</code> rebinds it. With no page in front, ⌘R keeps its usual behavior. An open palette blocks page reload by shortcut.</li>
 <li><code>--chromeless</code> drops the strip from a file page, so a dashboard fills its session or pane like a native view. A web page may drop it too when served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>, and then loads frames from its own site only.</li>
 <li>⌘+, ⌘− and ⌘0 zoom the page, and every later page opens at that zoom.</li>
 <li>A web page over plain http loads only from a local address: <code>localhost</code>, a name under it such as <code>app.localhost</code>, another name without a dot, a <code>.local</code> name, or a loopback, private or link-local IP address. Names like <code>app.localhost</code> work by themselves on macOS 26 and later; on macOS 14 and 15 your DNS or <code>/etc/hosts</code> must know them.</li>
@@ -1320,7 +1321,7 @@ close_session   reopen_recent   undo_close   clear_status
 snooze_1h   snooze_4h   snooze_8h   snooze_1d   snooze_2d   snooze_1w   go_to_snoozed
 increase_font_size   decrease_font_size   reset_font_size
 toggle_split   toggle_horizontal_split   toggle_scratch   toggle_search
-toggle_sidebar   toggle_flag   toggle_flagged_view   toggle_overlay
+toggle_sidebar   toggle_flag   toggle_flagged_view   toggle_overlay   reload_page
 focus_left_pane   focus_right_pane   focus_workspace   toggle_workspace_filter
 toggle_workspace_collapse
 previous_session   next_session   first_session   last_session
@@ -1436,7 +1437,7 @@ open Makefile,*.go,*.tex code -g &quot;$AGT_PATH:${AGT_LINE:-1}&quot;</code></pr
 </ul>
 <p><strong>Files on another host.</strong> In a session attached from another Mac or served by agterm-server, the clicked file is on that host. agterm copies it to <code>agterm/open</code> in your cache folder, readable only by you, and runs the rule on the copy, so an edit made there never reaches the original; copies older than an hour are removed at launch and on the next copy. Only that one file is copied: files next to it are not, and a log is copied once, not followed. A file larger than its page's limit is not copied and follows the built-in page rules. When a panel is up over the session and the path can still be clicked, the rule runs on a copy and the panel stays; such a click never opens a page. A host whose agterm predates rules opens its page as it always did. A failed copy is reported like any refused remote click.</p>
 <h3 id="keymap-check">Check what is bound</h3>
-<p><code>agtermctl keymap list</code> prints every built-in with the chords it resolved to (the menu shortcut first, then the alternatives, joined with <code>|</code>), the custom commands, each diagnostic in full, and the shortcuts the menu bar actually carries. If a binding does not fire, compare the last two: an action whose chord no menu item holds is usually a menu problem, not a keymap one. Only menu shortcuts appear in that last list: alternatives never do, nor do <code>undo_close</code> (⌘Z) and <code>toggle_fullscreen</code> (⌃⌘F), which agterm handles itself.</p>
+<p><code>agtermctl keymap list</code> prints every built-in with the chords it resolved to (the menu shortcut first, then the alternatives, joined with <code>|</code>), the custom commands, each diagnostic in full, and the shortcuts the menu bar actually carries. If a binding does not fire, compare the last two: an action whose chord no menu item holds is usually a menu problem, not a keymap one. Only menu shortcuts appear in that last list: alternatives never do, nor do <code>undo_close</code> (⌘Z) and <code>toggle_fullscreen</code> (⌃⌘F), which agterm handles itself. The menu carries <code>reload_page</code>'s ⌘R only while a page is in front and no palette is open.</p>
 <p><code>increase_font_size</code>'s default is listed as <code>cmd++</code>, which the file cannot parse: write that chord as <code>cmd+shift+=</code> in <code>keymap.conf</code>.</p>
 <h3 id="keymap-limits">Limits</h3>
 <ul>

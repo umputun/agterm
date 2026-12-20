@@ -138,6 +138,12 @@ paths:
 - View ▸ Hide/Show Overlays, the palette's Toggle Overlays, the optional title-bar button and `toggle_overlay`
   run `AppActions.toggleOverlays`, the store toggle `session.overlay.toggle` uses. The item's title follows the
   active session's state; it is enabled through `PaletteContext.activeSessionHasOverlay`.
+- View ▸ Reload Page (`reload_page`, default Command-R) reloads `Session.reloadablePage`, the topmost page unless
+  an ask covers the focused pane, through the toolbar's `HtmlOverlayRegistry.reload(.current)`; its control twin is
+  `session overlay reload --current`. It is enabled through `PaletteContext.activeSessionShowsPage`, which the
+  quick terminal holding the keys also clears. The item carries its chord only while enabled and no palette is open
+  (`pageReloadChordAllowed`), so `DisabledMenuChord` never takes ⌘R from the terminal; `perform(_:in:)` applies
+  the same palette rule to the key monitor, because a page can hold first responder under an open palette.
 - The View menu carries no fullscreen item of agterm's own, and `toggle_fullscreen` rides the key monitor
   rather than a menu shortcut; see [[windows]]. It remains rebindable and control-drivable.
 - Font shortcuts call libghostty binding actions on the key window's first-responder surface, falling back
@@ -357,6 +363,12 @@ paths:
   on a non-Latin layout. See [[keymap]] for the layout rule.
 - Keep the next-runloop `fieldFocused = true` retry: button-opened palettes otherwise lose first responder,
   even though no current titlebar button uses this path.
+- An open palette owns its window's keyboard: `focusActiveSession` checks `palette.mode`, `focusCover` and both
+  surface focus retries check `GhosttySurfaceView.paletteOwnsFocus`, a search bar appearing under it leaves the
+  field alone, and closing the palette refocuses the cover.
+  Keep it out of `pickOwnsFocus`, which also sets `deckActive`, gates the mouse and hands focus to an ask.
+- A pane exit refocuses only when its session was selected or the selection moved, and `focusAfterReparent`
+  stops on `hiddenInDeck`: a hook selecting another session mid-retry must not have the keys pulled back.
 - Rename actions post begin-edit notifications; the Coordinator edits the selected row asynchronously after
   palette dismissal. `renamePending` suppresses terminal focus restoration for about 0.6 seconds.
 - Ctrl-Tab snapshots `sessionRecency` and cycles without reordering until commit. Limit candidates to 10

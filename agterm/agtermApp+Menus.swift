@@ -446,6 +446,11 @@ extension agtermApp {
                 }
                 .keyboardShortcut(shortcut(for: .toggleOverlay))
                 .disabled(!PaletteCommand.toggleOverlay.isEnabled(in: context))
+                // a disabled item keeps no chord, or DisabledMenuChord would take ⌘R from the terminal
+                let pageReloadable = PaletteCommand.reloadPage.isEnabled(in: context)
+                Button { actions.reloadPage() } label: { Label("Reload Page", systemImage: "arrow.clockwise") }
+                    .keyboardShortcut(pageReloadable && actions.pageReloadChordAllowed ? shortcut(for: .reloadPage) : nil)
+                    .disabled(!pageReloadable)
                 // search the focused terminal's scrollback. data-driven shortcut (⌘F default), no hardcoded
                 // literal; the bar's open/close toggle lives in onSearchStart.
                 Button { actions.toggleSearch() } label: { Label("Find…", systemImage: "magnifyingglass") }
