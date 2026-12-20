@@ -81,6 +81,10 @@ C-boundary concurrency before changing the bridge.
   saving is off.
   Launch through `env -u NAME ...` naming every such variable, which drops `AGTERM_STATE_DIR` too, so pass
   the isolated one back with `open -n --env AGTERM_STATE_DIR=...`; verify with `ps eww -p <pid>`.
+- `agtermctl window select` on a Debug instance only records its frontmost window; it does not activate the app,
+  so `NSApp.keyWindow` stays elsewhere and a key-window-gated command such as `insert` refuses
+  `window is not the key window`. Bring the running instance forward with the same
+  `env -u ... open --env AGTERM_STATE_DIR=...` call on its bundle path.
 - A fresh isolated state dir reads as a first launch and opens the welcome alert.
   `mkdir -p "$AGTERM_STATE_DIR/windows"` before launching to skip it: `FirstRunWelcome.hasPriorState`
   looks for `settings.json`, `workspaces.json`, or `windows` before the app writes anything.
