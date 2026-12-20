@@ -252,14 +252,11 @@ public protocol ControlActions {
     /// HTML, or with `visibleText` its rendered text.
     func readSessionOverlayPage(_ target: String?, window: String?, pane: OverlayPane?,
                                 visibleText: Bool) async -> ControlResponse
-    /// Post a message panel over the session, occupying the same overlay slot a program overlay uses. The
-    /// dispatcher validated the text, color, percent, and position; the host measures the terminal font,
-    /// renders the message to a file, and drives the store.
+    /// The host measures the validated message and reserves the shared overlay slot for the native panel.
     func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func openHud(_ target: String?, window: String?, spec: HudSpec,
                  placement: ControlHudPlacement) -> ControlResponse
-    /// Replace a live panel's text in place — same surface, no respawn. `spec.backgroundColor` cannot change
-    /// here, the surface having read it once at creation.
+    /// Update the panel in place, preserving the background and font size chosen at open.
     func updateHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse
     func updateHud(_ target: String?, window: String?, spec: HudSpec,
                    placement: ControlHudPlacement) -> ControlResponse

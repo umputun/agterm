@@ -33,7 +33,7 @@ struct HudPanel: View {
         let corner = spec.frame ? HudLayout.cornerRadius : 0
         return HudPanelContent(spec: spec, rows: layout.rows, cell: cell, foreground: foreground)
             .font(Font(font))
-            .padding(.vertical, spec.frame ? cell.height : 0)
+            .padding(.vertical, CGFloat(HudLayout.verticalPadding(for: spec)) * cell.height)
             .background(background, in: RoundedRectangle(cornerRadius: corner))
             .overlay {
                 if spec.frame { RoundedRectangle(cornerRadius: corner).strokeBorder(Color.white.opacity(HudLayout.borderOpacity)) }

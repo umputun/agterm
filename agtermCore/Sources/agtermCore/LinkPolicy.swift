@@ -437,9 +437,8 @@ public enum LinkPolicy {
         case normal, browser, reveal
     }
 
-    /// ClickSource says what produced an opened link. `detected` is text libghostty recognized as a link and the
-    /// user clicked; `osc8` is a hyperlink whose target the printing program chose and the screen need not show;
-    /// `other` is anything else: a detected link opened outside a mouse release, or a kind this build does not know.
+    /// Both the terminal and native HUD distinguish detected text from explicit destinations.
+    /// Markdown links follow the same policy as OSC 8 links. Other actions may have no source.
     public enum ClickSource: Equatable, Sendable {
         case detected, osc8, other
     }

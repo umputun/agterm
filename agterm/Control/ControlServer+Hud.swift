@@ -94,14 +94,14 @@ extension ControlServer {
                 pane = nil
             }
             let fontSize = spec.fontSize ?? session.fontSize ?? GhosttyApp.shared.baseFontSize
-            let (metrics, fontName) = self.hudMeasurement(for: session, pane: pane, fontSize: fontSize)
+            let (metrics, font) = self.hudMeasurement(for: session, pane: pane, fontSize: fontSize)
             guard store.openHud(id, spec: spec,
                                 size: HudLayout.panelSize(for: spec, pane: metrics),
                                 paneIdentity: paneIdentity, fontSize: fontSize) else {
                 return ControlResponse(ok: false, error: "overlay already open")
             }
             self.watchHudGeometry(session)
-            session.hudFontName = fontName
+            HudAppearance.forSession(session).update(font: font)
             self.armHudAutoHide(session, spec: spec)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
@@ -128,11 +128,11 @@ extension ControlServer {
                 pane = targetPane
             case .rejected(let response): return response
             }
-            let (metrics, fontName) = self.hudMeasurement(for: session, pane: pane,
+            let (metrics, font) = self.hudMeasurement(for: session, pane: pane,
                                                          fontSize: self.liveHudFontSize(session))
             store.updateHud(id, spec: spec, size: HudLayout.panelSize(for: spec, pane: metrics),
                             paneIdentity: paneIdentity)
-            session.hudFontName = fontName
+            HudAppearance.forSession(session).update(font: font)
             self.armHudAutoHide(session, spec: spec)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
@@ -166,9 +166,9 @@ extension ControlServer {
 
     /// Remeasure without replacing the panel or restarting its expiry timer.
     func refreshHud(_ session: Session) {
-        let (metrics, fontName) = hudMeasurement(for: session, pane: session.hudTargetPane,
+        let (metrics, font) = hudMeasurement(for: session, pane: session.hudTargetPane,
                                                  fontSize: liveHudFontSize(session))
-        session.hudFontName = fontName
+        HudAppearance.forSession(session).update(font: font)
         library.store(forSession: session.id)?.remeasureHud(session.id, pane: metrics)
     }
 
@@ -177,10 +177,11 @@ extension ControlServer {
     }
 
     func hudMeasurement(for session: Session, pane: OverlayPane? = nil,
-                        fontSize: Double) -> (metrics: PaneMetrics, fontName: String?) {
+                        fontSize: Double) -> (metrics: PaneMetrics, font: CTFont) {
         let surface = pane == .right ? session.splitSurface : session.surface
-        let fontName = (surface as? GhosttySurfaceView)?.primaryFontName ?? settingsModel.settings.fontFamily
-        let cell = Self.cellSize(family: fontName, size: fontSize)
+        let font = (surface as? GhosttySurfaceView)?.primaryFont(at: fontSize)
+            ?? Self.hudFont(family: settingsModel.settings.fontFamily, size: fontSize)
+        let cell = Self.cellSize(font: font)
         let size: (width: Double, height: Double)
         if let pane, let frame = session.hudPaneFrames[pane] {
             size = (frame.width, frame.height)
@@ -206,18 +207,15 @@ extension ControlServer {
                                   paneWidth: size.width, paneHeight: size.height,
                                   paddingWidth: Self.windowPadding.horizontal,
                                   paddingHeight: Self.windowPadding.vertical)
-        return (metrics, fontName)
+        return (metrics, font)
     }
 
     static func hudFont(family: String?, size: Double) -> NSFont {
         family.flatMap { NSFont(name: $0, size: size) } ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
-    /// One cell of `family` at `size`: the horizontal advance of a digit (every glyph advances the same in
-    /// a monospaced face) and ascent + descent + leading for the line box. An unresolvable family falls
-    /// back to the system monospaced face rather than to a guessed ratio.
-    static func cellSize(family: String?, size: Double) -> (width: Double, height: Double) {
-        let font = hudFont(family: family, size: size)
+    /// Use the same Core Text face for measurement and SwiftUI, including Ghostty's bundled fonts.
+    static func cellSize(font: CTFont) -> (width: Double, height: Double) {
         var characters: [UniChar] = Array("0".utf16)
         var glyph = CGGlyph()
         var advance = CGSize.zero
@@ -226,7 +224,7 @@ extension ControlServer {
         } else {
             // a face with no glyph for "0" would otherwise leave the advance at zero and drive every panel to
             // the clamp's floor with nothing to explain it
-            NSLog("hud: no digit glyph in %@, falling back to a one-point cell", font.fontName)
+            NSLog("hud: no digit glyph in %@, falling back to a one-point cell", CTFontCopyPostScriptName(font) as String)
         }
         let height = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
         return (width: max(advance.width, 1), height: max(height, 1))

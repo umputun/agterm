@@ -169,10 +169,10 @@ extension GhosttySurfaceView {
     }
 
     /// Ghostty returns a retained copy of its primary Core Text face, including fonts loaded from config files.
-    var primaryFontName: String? {
+    func primaryFont(at size: Double) -> CTFont? {
         guard let surface, let raw = ghostty_surface_quicklook_font(surface) else { return nil }
         let font = Unmanaged<CTFont>.fromOpaque(raw).takeRetainedValue()
-        return CTFontCopyPostScriptName(font) as String
+        return CTFontCreateCopyWithAttributes(font, size, nil, nil)
     }
 
     /// This surface's real cell in points, nil when the surface is not created or reports no grid. The

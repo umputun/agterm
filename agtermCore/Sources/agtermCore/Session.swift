@@ -375,8 +375,6 @@ public final class Session: Identifiable {
     /// or the session's size at open. Measuring reads it, so a session zoom after open cannot change the
     /// cell a HUD is sized with. Cleared with the rest of the HUD state, never persisted.
     @ObservationIgnored public var hudFontSize: Double?
-    /// The face used for measurement. A config reload can change it without changing the box dimensions.
-    public var hudFontName: String?
 
     /// Bumped on every overlay-slot OPEN so the deck can key the panel's view identity on it. A HUD is
     /// REPLACED in place — `closeOverlay` then `openOverlay` inside one store call — so `overlayActive`
@@ -506,7 +504,6 @@ public final class Session: Identifiable {
         hudHeightPercent = nil
         hudHeightPoints = nil
         hudFontSize = nil
-        hudFontName = nil
         hudExpiresAt = nil
         hudResizedWidthPercent = nil
         remotePresentation?.hudBridged = false

@@ -107,6 +107,21 @@ struct AppStoreHudTests {
                          now: Self.start)
     }
 
+    @Test func viewersOnlyInheritAnExplicitProgressResize() throws {
+        let fix = try mirroredStore()
+        let spec = HudSpec(message: "asking", sizePercent: 35, alignLeading: true, reservedRows: 3)
+        let id = fix.session.id
+        fix.store.openHud(id, spec: spec, size: Self.size)
+        fix.store.publishHud(forSession: id, expiresAt: nil)
+        let published = try #require(fix.store.presentationHud(of: fix.session, now: Self.start))
+        #expect(published.spec.sizePercent == nil)
+        #expect(published.spec.reservedRows == 0)
+        #expect(fix.session.effectiveHudSpec == spec)
+        fix.store.resizeOverlay(id, sizePercent: 55)
+        fix.store.publishHudResize(forSession: id)
+        #expect(fix.store.presentationHud(of: fix.session, now: Self.start)?.spec.sizePercent == 55)
+    }
+
     @Test func aProgramOverlayReplacingTheHudPublishesAbsence() throws {
         let fix = try mirroredStore()
         let (store, session, sink) = (fix.store, fix.session, fix.sink)

@@ -3,7 +3,7 @@ import Testing
 @testable import agtermCore
 
 struct HudMarkdownTests {
-    // the markdown renderer is Foundation's, Darwin only; the run, wrap and SGR tests below it run everywhere
+    // the markdown renderer is Foundation's, Darwin only; the link target checks also run on Linux
     #if canImport(Darwin)
     private func plain(_ source: String) -> [String] {
         HudMarkdown.lines(source).map { line in

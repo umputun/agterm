@@ -566,9 +566,7 @@ extension AppStore {
         return true
     }
 
-    /// Sets a live HUD's size as one step, the width bounded for its own spec. `forcedWidthPercent` is what
-    /// `overlay.resize` left in force, nil when the width is the spec's own; a rollback passes back what it
-    /// captured, so a failed write cannot turn a measured width into a forced one.
+    /// Apply both dimensions together. Only an explicit overlay resize overrides the spec's width.
     @discardableResult public func setHudSize(_ sessionID: UUID, size: HudPanelSize,
                                               forcedWidthPercent: Int?) -> Bool {
         guard let session = session(withID: sessionID), let spec = session.hudSpec, session.hudActive else {

@@ -31,8 +31,7 @@ extension Session {
             }
         }
 
-        /// Shared by open and update, which both set the panel's text color; `--background-color` has no
-        /// update counterpart because only the text color rides the header a live panel re-reads.
+        /// Open and update both accept a text color. Only open sets the background.
         static func validateTextColor(_ textColor: String?) throws {
             if let textColor, !WatermarkConfig.isValidColorHex(textColor) {
                 throw ValidationError("text-color must be a #rrggbb hex value")
@@ -178,10 +177,8 @@ extension Session {
             }
         }
 
-        /// Repaints the live panel in place. An update replaces the whole message, so every argument it
-        /// accepts must be repeated to survive, including `--spinner`, `--text-color`, and pane scope.
-        /// `--background-color` is deliberately absent: the surface reads it once at creation, so only a
-        /// fresh `hud` can change it, while the text color rides the header the helper re-reads every tick.
+        /// Replace the message, spinner, text color and pane scope. The panel retains its
+        /// original background and font size until closed or replaced.
         struct Update: RequestCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Replace the panel's text in place (no re-spawn, no blink).")

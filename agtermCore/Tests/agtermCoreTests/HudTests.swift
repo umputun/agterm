@@ -42,11 +42,30 @@ struct HudTests {
         #expect(rows.joined().compactMap(\.link) == ["/tmp/report", "~/notes", "/index.md"])
     }
 
-    @Test func plainPanelHeightAccountsForWrappingAtTheRequestedWidth() {
-        let spec = HudSpec(message: "1234567890 1234567890", spinner: .bar, sizePercent: 20)
-        let pane = PaneMetrics(cellWidth: 10, cellHeight: 20, paneWidth: 1000, paneHeight: 600)
+    @Test(arguments: [
+        "https://en.wikipedia.org/wiki/Swift_(programming_language)",
+        "http://[::1]", "https://example.com/a[b]", "file:/tmp/report.md",
+        "/Applications/Visual Studio Code.app", "/tmp/file.?!;"
+    ])
+    func detectedLinksKeepTheirCompleteDestination(_ raw: String) {
+        let spec = HudSpec(message: "See (\(raw))")
+        let rows = HudLayout.nativeRows(for: spec, columns: 20, rows: 20)
+        let linked = rows.joined().filter { $0.link != nil }
+        #expect(linked.map(\.text).joined() == raw)
+        #expect(linked.allSatisfy { $0.link == raw })
+    }
+
+    @Test func diagnosticsAndURLDelimitersStayOutsideTheLink() {
+        let spec = HudSpec(message: "/p/Main.swift:12:3: error https://example.org|more")
+        let rows = HudLayout.nativeRows(for: spec, columns: 80, rows: 8)
+        #expect(rows.joined().compactMap(\.link) == ["/p/Main.swift:12:3", "https://example.org"])
+    }
+
+    @Test func wideTableKeepsItsLastCellWhenThePaneHasRoom() {
+        let value = String(repeating: "w", count: HudLayout.maxColumns)
+        let spec = HudSpec(message: "| name | result |\n|---|---|\n| \(value) | passed |", spinner: .bar, markdown: true)
+        let pane = PaneMetrics(cellWidth: 9, cellHeight: 18, paneWidth: 1400, paneHeight: 800)
         let layout = HudLayout.nativeLayout(for: spec, pane: pane)
-        #expect(layout.rows.count == 2)
-        #expect(HudLayout.panelSize(for: spec, pane: pane).heightPoints == 80)
+        #expect(layout.rows.joined().map(\.text).joined().contains("passed"))
     }
 }

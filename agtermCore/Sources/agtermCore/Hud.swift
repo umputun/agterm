@@ -32,6 +32,8 @@ public struct HudSpec: Codable, Equatable, Sendable {
     public let frame: Bool
     /// Keep a fixed left edge while progress messages change length.
     public let alignLeading: Bool
+    /// Local progress reservation in content rows. Other panes measure their own text.
+    public internal(set) var reservedRows = 0
 
     /// maxTextLength caps `detail` and a plain `message` in `HudLayout.textLength`'s unit; a markdown message
     /// takes `maxMarkdownLength` instead.
@@ -64,13 +66,14 @@ public struct HudSpec: Codable, Equatable, Sendable {
                 backgroundColor: String? = nil, textColor: String? = nil,
                 sizePercent: Int? = nil, position: HudPosition = .defaultPosition,
                 hideAfter: Double? = nil, markdown: Bool = false, fontSize: Double? = nil,
-                sticky: Bool = false, frame: Bool = true, alignLeading: Bool = false) {
+                sticky: Bool = false, frame: Bool = true, alignLeading: Bool = false, reservedRows: Int = 0) {
         self.hideAfter = hideAfter
         self.markdown = markdown
         self.fontSize = fontSize
         self.sticky = sticky
         self.frame = frame
         self.alignLeading = alignLeading
+        self.reservedRows = max(0, min(reservedRows, Self.maxTextLength))
         self.message = message
         self.detail = detail
         self.spinner = spinner
@@ -89,13 +92,15 @@ public struct HudSpec: Codable, Equatable, Sendable {
     func holdingCreationFields(of live: HudSpec) -> HudSpec {
         HudSpec(message: message, detail: detail, spinner: spinner, backgroundColor: live.backgroundColor,
                 textColor: textColor, sizePercent: sizePercent, position: position, hideAfter: hideAfter,
-                markdown: markdown, fontSize: live.fontSize, sticky: sticky, frame: frame, alignLeading: alignLeading)
+                markdown: markdown, fontSize: live.fontSize, sticky: sticky, frame: frame,
+                alignLeading: alignLeading, reservedRows: reservedRows)
     }
 
     func withSizePercent(_ percent: Int?) -> HudSpec {
         HudSpec(message: message, detail: detail, spinner: spinner, backgroundColor: backgroundColor,
                 textColor: textColor, sizePercent: percent, position: position, hideAfter: hideAfter,
-                markdown: markdown, fontSize: fontSize, sticky: sticky, frame: frame, alignLeading: alignLeading)
+                markdown: markdown, fontSize: fontSize, sticky: sticky, frame: frame,
+                alignLeading: alignLeading, reservedRows: reservedRows)
     }
 
     public init(from decoder: Decoder) throws {
@@ -349,10 +354,10 @@ public enum HudLayout {
     public static let minSizePercent = 10
 
     /// Frame padding in cells, applied on both sides of the content.
-    static let horizontalPadding = 2
+    public static let horizontalPadding = 2
     static let verticalPadding = 1
     /// Cells the spinner glyph and its trailing space claim, so turning the spinner on cannot rewrap text.
-    static let spinnerWidth = 2
+    public static let spinnerWidth = 2
     /// in points
     public static let cornerRadius = 8.0
     public static let borderOpacity = 0.30
@@ -379,7 +384,7 @@ public enum HudLayout {
     }
 
     /// Blank rows above and below the text: one each for a framed panel, none for a frameless one.
-    static func verticalPadding(for spec: HudSpec) -> Int { spec.frame ? verticalPadding : 0 }
+    public static func verticalPadding(for spec: HudSpec) -> Int { spec.frame ? verticalPadding : 0 }
 
     /// box returns the cell box the panel needs for `spec`: the wrapped content plus the frame padding. It
     /// decides how BIG the panel is (through `widthPercent` and `heightPercent`); `panelGrid` decides where
@@ -388,7 +393,7 @@ public enum HudLayout {
         let widths = contentRows(for: spec, columns: wrapColumns).map(HudMarkdown.width)
         let content = max((widths.max() ?? 0) + (spec.spinner != nil ? spinnerWidth : 0), 1)
         return (columns: content + horizontalPadding * 2,
-                rows: max(widths.count, 1) + verticalPadding(for: spec) * 2)
+                rows: max(widths.count, spec.reservedRows, 1) + verticalPadding(for: spec) * 2)
     }
 
     /// panelSize is the ONE place the two axes are decided together: the caller's `--size-percent` reaches
@@ -407,15 +412,20 @@ public enum HudLayout {
                                       ?? maxWidthPercent(for: spec),
                                   heightPercent: maxSizePercent)
         guard let grid = panelGrid(size: widest, pane: pane) else { return maxColumns }
-        return textColumns(in: grid.columns, for: spec)
+        return wrapLimit(textColumns(in: grid.columns, for: spec), for: spec)
     }
 
-    /// textColumns is what a panel `columns` wide leaves for text once its padding and the spinner's gutter
-    /// are taken. `maxColumns` bounds it only while the app measures the width: a caller who set one asked
-    /// for text that wide.
-    public static func textColumns(in columns: Int, for spec: HudSpec) -> Int {
-        let available = max(columns - horizontalPadding * 2 - (spec.spinner != nil ? spinnerWidth : 0), 1)
-        return spec.sizePercent == nil ? min(available, maxColumns) : available
+    /// The clip limit uses the full grid. Only wrappable text observes the auto-size line length.
+    static func textColumns(in columns: Int, for spec: HudSpec) -> Int {
+        max(columns - horizontalPadding * 2 - (spec.spinner != nil ? spinnerWidth : 0), 1)
+    }
+
+    private static func wrapLimit(_ columns: Int, for spec: HudSpec) -> Int {
+        spec.sizePercent == nil ? min(columns, maxColumns) : columns
+    }
+
+    public static func progressRows(for spec: HudSpec, pane: PaneMetrics) -> Int {
+        contentRows(for: spec, columns: wrapColumns(for: spec, pane: pane)).count
     }
 
     /// widthPercent returns the share of the pane's WIDTH the panel takes: the box's columns plus the
@@ -456,13 +466,23 @@ public enum HudLayout {
     /// when no points were measured. An unmeasured pane has no grid yet.
     public static func panelGrid(size: HudPanelSize, pane: PaneMetrics) -> (columns: Int, rows: Int)? {
         guard pane.cellWidth > 0, pane.cellHeight > 0, pane.paneWidth > 0, pane.paneHeight > 0 else { return nil }
-        let columns = Int((pane.paneWidth * Double(size.widthPercent) / 100
-            - pane.paddingWidth * 2) / pane.cellWidth)
+        let width = pane.paneWidth * Double(size.widthPercent) / 100
         let height = size.heightPoints ?? pane.paneHeight * Double(size.heightPercent) / 100
-        // the points were built from whole rows, and the division can land a hair under the integer
+        let grid = panelGrid(width: width, height: height, pane: pane)
+        return grid.columns > 0 && grid.rows > 0 ? grid : nil
+    }
+
+    private static func panelGrid(width: Double, height: Double, pane: PaneMetrics) -> (columns: Int, rows: Int) {
+        let columns = Int((width - pane.paddingWidth * 2) / pane.cellWidth)
         let rows = Int((height - pane.paddingHeight * 2) / pane.cellHeight + 0.001)
-        guard columns > 0, rows > 0 else { return nil }
-        return (columns: columns, rows: rows)
+        return (columns, rows)
+    }
+
+    /// The desktop host has already applied the panel's size and placement.
+    public static func nativeRows(for spec: HudSpec, panel: PaneMetrics) -> [[HudMarkdown.Run]] {
+        guard panel.cellWidth > 0, panel.cellHeight > 0 else { return [] }
+        let grid = panelGrid(width: panel.paneWidth, height: panel.paneHeight, pane: panel)
+        return nativeRows(for: spec, columns: textColumns(in: grid.columns, for: spec), rows: grid.rows)
     }
 
     /// Measure the panel and lay out its visible text using the same cell grid.
@@ -475,10 +495,13 @@ public enum HudLayout {
         return (size.widthPercent, columns, nativeRows(for: spec, columns: columns, rows: grid.rows))
     }
 
-    /// The desktop host already positions the panel. Lay out rows inside its final bounds.
-    public static func nativeRows(for spec: HudSpec, columns: Int, rows: Int) -> [[HudMarkdown.Run]] {
-        HudMarkdown.fitted(contentRows(for: spec, columns: columns), columns: columns,
-                           rows: max(rows - verticalPadding(for: spec) * 2, 1))
+    static func nativeRows(for spec: HudSpec, columns: Int, rows: Int) -> [[HudMarkdown.Run]] {
+        let capacity = max(rows - verticalPadding(for: spec) * 2, 1)
+        let content = contentRows(for: spec, columns: wrapLimit(columns, for: spec))
+        var visible = HudMarkdown.fitted(content, columns: columns, rows: capacity)
+        // Pad below the message to keep the first baseline still when a shorter stage replaces it.
+        while visible.count < min(capacity, spec.reservedRows) { visible.append([]) }
+        return visible
     }
 
     private static func contentRows(for spec: HudSpec, columns: Int) -> [[HudMarkdown.Run]] {
@@ -503,7 +526,7 @@ public enum HudLayout {
     static func cellCount(_ text: String) -> Int { text.unicodeScalars.count }
 
     /// textLength measures `HudSpec.maxTextLength`'s cap in the SAME unit and on the same precomposed form
-    /// `wrap` lays the text out in, so the cap bounds what the panel actually has to fit.
+    /// the native panel lays out, so the cap bounds what the panel actually has to fit.
     static func textLength(_ text: String) -> Int {
         cellCount(text.precomposedStringWithCanonicalMapping)
     }

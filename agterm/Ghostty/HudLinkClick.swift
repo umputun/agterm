@@ -5,14 +5,30 @@ import agtermCore
 /// The marker takes no hits. The local monitor handles only link chords, leaving input with the pane.
 struct HudLinkMarker: NSViewRepresentable {
     let model: LinkHoverModel
-    let target: HudLinkClick.Target
+    /// A nil target marks the whole panel, including unlinked text and padding.
+    let target: HudLinkClick.Target?
 
     final class Marker: NSView {
         weak var model: LinkHoverModel?
         var target: HudLinkClick.Target?
         func showLabel() {
-            if let target { model?.label = LinkHover.label(for: target.raw) { _ in nil } }
+            if let target, target.preview {
+                model?.label = LinkHover.label(for: target.raw) { _ in nil }
+            } else {
+                model?.label = nil
+            }
         }
+
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
+            HudLinkClick.scheduleHoverRefresh()
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            HudLinkClick.scheduleHoverRefresh()
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -22,23 +38,33 @@ struct HudLinkMarker: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Marker { Marker() }
     func updateNSView(_ view: Marker, context: Context) {
-        let changed = view.target != target || view.model !== model
         view.model = model
         view.target = target
-        guard changed, HudLinkClick.hovered === view else { return }
-        // Publish after SwiftUI finishes updating. The pointer may have left or the link changed again.
-        DispatchQueue.main.async { [weak view] in
-            guard let view, HudLinkClick.hovered === view else { return }
-            view.showLabel()
-        }
+        // Ancestors can move a segment even when its own frame and destination are unchanged.
+        HudLinkClick.scheduleHoverRefresh()
     }
 }
 
 @MainActor
 enum HudLinkClick {
+    struct Settings: Equatable {
+        var detected = true
+        var explicit = true
+        var previews = "true"
+
+        func target(for run: HudMarkdown.Run) -> Target? {
+            guard let raw = run.link else { return nil }
+            let automatic = run.style.contains(.detectedLink)
+            guard automatic ? detected : explicit else { return nil }
+            return Target(raw: raw, source: automatic ? .detected : .osc8,
+                          preview: previews == "true" || (previews == "osc8" && !automatic))
+        }
+    }
+
     struct Target: Equatable {
         let raw: String
         let source: LinkPolicy.ClickSource
+        let preview: Bool
     }
 
     struct Segment {
@@ -47,11 +73,10 @@ enum HudLinkClick {
     }
 
     /// Keep a Markdown label's destination even when its visible text looks like another URL.
-    static func segments(_ row: [HudMarkdown.Run]) -> [Segment] {
+    static func segments(_ row: [HudMarkdown.Run], settings: Settings) -> [Segment] {
         var parts: [Segment] = []
         for run in row {
-            let source: LinkPolicy.ClickSource = run.style.contains(.detectedLink) ? .detected : .osc8
-            let target = run.link.map { Target(raw: $0, source: source) }
+            let target = settings.target(for: run)
             if let last = parts.indices.last, parts[last].target == target {
                 parts[last].runs.append(run)
             } else {
@@ -65,11 +90,16 @@ enum HudLinkClick {
     private static var monitor: Any?
     private static weak var pressed: HudLinkMarker.Marker?
     private static var pressedTarget: Target?
+    private static var claimedPress = false
+    private static weak var pointerWindow: NSWindow?
+    private static var pointer = NSPoint.zero
+    private static var refreshPending = false
     private(set) static weak var hovered: HudLinkMarker.Marker?
     static var ownsCursor: Bool { hovered != nil }
 
     /// A panel freed while tracked leaves the monitor installed, which costs nothing: `panels` is weak.
     static func track(_ panel: HudLinkMarker.Marker, _ tracked: Bool) {
+        scheduleHoverRefresh()
         guard tracked else {
             panels.remove(panel)
             if hovered === panel {
@@ -95,23 +125,38 @@ enum HudLinkClick {
 
     static func hover(_ event: NSEvent) {
         let point = event.type == .flagsChanged ? event.window?.mouseLocationOutsideOfEventStream : event.locationInWindow
-        let marker = isLinkChord(event.modifierFlags) && event.type != .mouseExited
-            ? point.flatMap { panel(in: event.window, at: $0) } : nil
+        pointerWindow = isLinkChord(event.modifierFlags) && event.type != .mouseExited ? event.window : nil
+        if let point { pointer = point }
+        refreshHover()
+    }
+
+    /// Re-hit-test after layout, including when a different link slides under a stationary pointer.
+    static func scheduleHoverRefresh() {
+        guard pointerWindow != nil, !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.async {
+            refreshPending = false
+            refreshHover()
+        }
+    }
+
+    private static func refreshHover() {
+        let marker = panel(in: pointerWindow, at: pointer)
         let owned = ownsCursor
         if hovered !== marker { hovered?.model?.label = nil }
         hovered = marker
         marker?.showLabel()
         guard owned || ownsCursor else { return }
         DispatchQueue.main.async {
-            if ownsCursor { NSCursor.pointingHand.set() } else if owned { NSCursor.iBeam.set() }
+            if hovered?.target != nil { NSCursor.pointingHand.set() } else if owned || ownsCursor { NSCursor.iBeam.set() }
         }
     }
 
     static func consumes(_ event: NSEvent) -> Bool {
         if event.type == .leftMouseUp {
-            guard let target = pressedTarget else { return false }
-            defer { pressed = nil; pressedTarget = nil }
-            guard let pressed, pressed.target == target, isLinkChord(event.modifierFlags),
+            guard claimedPress else { return false }
+            defer { claimedPress = false; pressed = nil; pressedTarget = nil }
+            guard let target = pressedTarget, let pressed, pressed.target == target, isLinkChord(event.modifierFlags),
                   panel(in: event.window, at: event.locationInWindow) === pressed else { return true }
             let intent: LinkPolicy.ClickIntent = event.modifierFlags.contains(.option) ? .reveal : .normal
             LinkOpener.shared.follow(target.raw, from: .hud, pane: nil, cwd: nil,
@@ -120,6 +165,7 @@ enum HudLinkClick {
         }
         guard event.type == .leftMouseDown, isLinkChord(event.modifierFlags),
               let marker = panel(in: event.window, at: event.locationInWindow) else { return false }
+        claimedPress = true
         pressed = marker
         pressedTarget = marker.target
         return true
@@ -155,9 +201,16 @@ enum HudLinkClick {
     private static func panel(in window: NSWindow?, at point: NSPoint) -> HudLinkMarker.Marker? {
         guard let window, window.attachedSheet == nil, !askCovers(point, in: window),
               !chromeCovers(point, in: window) else { return nil }
-        return panels.allObjects.first { panel in
-            !panel.isHiddenOrHasHiddenAncestor && panel.window === window && panel.visibleRect.contains(panel.convert(point, from: nil))
+        var background: HudLinkMarker.Marker?
+        for marker in panels.allObjects where marker.window === window && !marker.isHiddenOrHasHiddenAncestor {
+            // SwiftUI hosts can leave clipsToBounds off. AppKit's visibleRect can then include
+            // the entire panel even for a marker only as wide as one word.
+            let local = marker.convert(point, from: nil)
+            guard marker.bounds.contains(local), marker.visibleRect.contains(local) else { continue }
+            if marker.target != nil { return marker }
+            background = marker
         }
+        return background
     }
 }
 

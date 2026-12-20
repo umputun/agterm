@@ -9,10 +9,11 @@ struct HudPanelContent: View {
     let foreground: Color
     #if os(macOS)
     let links: LinkHoverModel?
+    let linkSettings: HudLinkClick.Settings
     #endif
 
     var body: some View {
-        let gutter = spec.spinner == nil ? 0 : cell.width * 2
+        let gutter = spec.spinner == nil ? 0 : cell.width * CGFloat(HudLayout.spinnerWidth)
         VStack(alignment: spec.markdown || spec.alignLeading ? .leading : .center, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 0) {
@@ -30,7 +31,7 @@ struct HudPanelContent: View {
         }
         .lineLimit(1)
         .foregroundStyle(foreground)
-        .padding(.horizontal, cell.width * 2)
+        .padding(.horizontal, cell.width * CGFloat(HudLayout.horizontalPadding))
         .frame(maxWidth: .infinity, alignment: spec.alignLeading ? .leading : .center)
     }
 
@@ -46,7 +47,7 @@ struct HudPanelContent: View {
     @ViewBuilder private func rowText(_ row: [HudMarkdown.Run]) -> some View {
         #if os(macOS)
         if let links {
-            ForEach(Array(HudLinkClick.segments(row).enumerated()), id: \.offset) { _, segment in
+            ForEach(Array(HudLinkClick.segments(row, settings: linkSettings).enumerated()), id: \.offset) { _, segment in
                 Text(text(segment.runs, foreground: foreground))
                     .background {
                         if let target = segment.target {

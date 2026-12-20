@@ -211,7 +211,7 @@ extension AppActions {
         let hud = RemoteAttachHud(attacher: remoteAttacher, session: session?.id.uuidString,
                                   window: windowID.uuidString, action: "New Remote Session")
         if let session {
-            hud.reserveProgressWidth(for: RemoteSessionProgress.allCases.map { $0.message(host: host) },
+            hud.reserveProgressSize(for: RemoteSessionProgress.allCases.map { $0.message(host: host) },
                                      pane: remoteAttacher.hudMetrics(for: session))
         }
         Task {
@@ -370,16 +370,20 @@ final class RemoteAttachHud {
     }
 
     private var progressWidth: Int?
+    private var progressRows = 0
 
-    /// Reserve the widest progress message for this operation. Errors still size to their own content.
-    func reserveProgressWidth(for messages: [String], pane: PaneMetrics) {
+    /// Reserve the widest and tallest progress messages for this operation. Errors still size to their own content.
+    func reserveProgressSize(for messages: [String], pane: PaneMetrics) {
         guard pane.paneWidth > 0 else { return }
         progressWidth = messages.map { HudLayout.panelSize(for: progressSpec($0), pane: pane).widthPercent }.max()
+        progressRows = messages.map {
+            HudLayout.progressRows(for: progressSpec($0, width: progressWidth), pane: pane)
+        }.max() ?? 0
     }
 
     private func progressSpec(_ text: String, width: Int? = nil) -> HudSpec {
         HudSpec(message: message(text), spinner: .bar, sizePercent: width, hideAfter: AppActions.remoteAttachProgressSeconds,
-                alignLeading: width != nil)
+                alignLeading: width != nil, reservedRows: width == nil ? 0 : progressRows)
     }
 
     func progress(_ text: String) {

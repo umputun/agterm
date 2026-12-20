@@ -831,6 +831,13 @@ final class GhosttyApp {
         return key.withCString { ghostty_config_get(config, &value, $0, UInt(key.utf8.count)) } ? value : nil
     }
 
+    var hudLinkSettings: HudLinkClick.Settings {
+        guard let config else { return .init() }
+        return .init(detected: Self.bool(from: config, key: "link-url") ?? true,
+                     explicit: Self.bool(from: config, key: "link-osc8") ?? true,
+                     previews: Self.string(from: config, key: "link-previews") ?? "true")
+    }
+
     // MARK: - Resources
 
     /// Candidate ghostty resource dirs, highest priority first. agterm ships its own (from setup.sh) at

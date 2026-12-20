@@ -55,7 +55,7 @@ extension AppStore {
     }
 
     /// openHeadlessHud reserves the HUD slot with its spec alone, for a store whose presenter draws and measures the
-    /// panel (agterm-server): no helper command, body file or measured size, so the tree reports no geometry for it.
+    /// panel (agterm-server). The tree reports no geometry until the host measures it.
     /// A live HUD is replaced, and a running program refuses, as `openHud`, including one handed to the presenter.
     @discardableResult public func openHeadlessHud(_ sessionID: UUID, spec: HudSpec, paneIdentity: UUID? = nil) -> Bool {
         guard session(withID: sessionID)?.remoteOverlays.slot(nil) == nil else { return false }
@@ -109,7 +109,12 @@ extension AppStore {
     /// The published HUD as it travels to a viewer, its remaining lifetime sampled at `now`.
     func presentationHud(of session: Session, now: Date) -> PresentationHud? {
         guard session.onHudWithdrawn != nil, let live = session.hudSpec else { return nil }
-        let spec = session.effectiveHudSpec ?? live
+        var spec = session.effectiveHudSpec ?? live
+        // Explicit resizes travel to viewers. A progress reservation belongs to this pane alone.
+        if spec.alignLeading {
+            spec = spec.withSizePercent(session.hudResizedWidthPercent)
+            spec.reservedRows = 0
+        }
         return PresentationHud(spec: spec, pane: session.hudPaneIdentity.map(PresentationPane.identity),
                                generation: session.hudPublishGeneration,
                                remaining: session.hudExpiresAt.map { max(0, $0.timeIntervalSince(now)) })

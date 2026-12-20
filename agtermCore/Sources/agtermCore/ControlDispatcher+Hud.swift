@@ -41,9 +41,8 @@ extension ControlDispatcher {
         guard let message = args?.message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .rejected(ControlResponse(ok: false, error: "\(request.cmd.rawValue) requires a message"))
         }
-        // the helper prints these bytes straight into a live terminal, so an escape sequence would paint
-        // outside the panel; a plain newline joins the rejected class because `detail` is the second line on
-        // offer, while markdown needs LF for its blocks and TAB for its indentation.
+        // Older viewers still render HUD text in a terminal. Reject escape sequences and allow
+        // newlines and tabs only where Markdown needs them for blocks and indentation.
         let messageIsSafe = markdown ? !containsMarkdownControlCharacters(message) : !containsControlCharacters(message)
         guard messageIsSafe, !containsControlCharacters(args?.detail ?? "") else {
             return .rejected(ControlResponse(ok: false, error: "hud text must not contain control characters"))

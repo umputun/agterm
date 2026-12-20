@@ -16,7 +16,7 @@ public enum HudMarkdown {
     public struct Run: Equatable, Sendable {
         public var text: String
         public var style: Style
-        /// link is the target a click on this run opens, set only for a URL `linkTarget` accepts.
+        /// A Markdown destination or a detected URL or path, preserved across line breaks.
         public var link: String?
     }
 
@@ -99,8 +99,37 @@ public enum HudMarkdown {
 
     /// Mark visible URLs and absolute paths before wrapping so every fragment has the full destination.
     /// Explicit Markdown destinations always win over the text of their labels.
-    private static let linkPattern = try? NSRegularExpression(
-        pattern: #"(?i)(?<![\w:/.])(?:https?://|ftp://|mailto:|file://|~?/)[^\s<>"']+"#)
+    private static let linkPattern: NSRegularExpression? = {
+        // Follow Ghostty's URL and rooted-path branches. Dotted paths only extend across spaces
+        // into another path component. A diagnostic's trailing colon ends either kind of path.
+        let url = #"(?:(?:https?|ftp)://|mailto:|file:)[\w\-.~:/?#@!$&*+,;=%()\[\]]+"#
+        let part = #"[\w\-.~:/?#@!$&*+;=%]"#
+        let space = #"(?<!:) (?!\w+://|\.{0,2}/|~/)"#
+        let dotted = #"(?=\#(part)*\.)\#(part)+(?:\#(space)\#(part)*[/.])*"#
+        let directory = #"(?!\#(part)*\.)\#(part)+(?:\#(space)\#(part)+)*"#
+        let path = #"~?/(?!/)(?:\#(dotted)|\#(directory))(?<!:)"#
+        return try? NSRegularExpression(pattern: #"(?i)(?<![\w:/.])(?:\#(url)|\#(path))"#)
+    }()
+
+    /// Keep balanced URL brackets (including IPv6 hosts). Leave path punctuation intact so
+    /// LinkPolicy can try the literal filename before its trimmed spellings.
+    private static func destination(_ match: Substring) -> Substring {
+        if match.hasPrefix("/") || match.hasPrefix("~/") { return match }
+        var brackets: [(Character, String.Index)] = []
+        var end = match.endIndex
+        for index in match.indices {
+            let ch = match[index]
+            if ch == "(" || ch == "[" {
+                brackets.append((ch == "(" ? ")" : "]", index))
+            } else if ch == ")" || ch == "]" {
+                guard brackets.last?.0 == ch else { end = index; break }
+                brackets.removeLast()
+            }
+        }
+        var url = match[..<(brackets.first?.1 ?? end)]
+        while url.last == "." || url.last == "," { url.removeLast() }
+        return url
+    }
 
     static func detectingLinks(_ run: Run) -> [Run] {
         guard run.link == nil, let linkPattern else { return [run] }
@@ -108,9 +137,9 @@ public enum HudMarkdown {
         var start = text.startIndex
         var result: [Run] = []
         for match in linkPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            guard let range = Range(match.range, in: text),
-                  let last = text[range].lastIndex(where: { !".,;!?)]}".contains($0) }) else { continue }
-            let raw = String(text[range.lowerBound...last])
+            guard let range = Range(match.range, in: text) else { continue }
+            let candidate = destination(text[range])
+            let raw = String(candidate)
             // Bare slash commands such as /help are common in agent output. A root-level file
             // without an extension can still be linked explicitly in Markdown.
             if raw.hasPrefix("/"), !raw.dropFirst().contains("/"), !raw.contains(".") { continue }
@@ -119,7 +148,7 @@ public enum HudMarkdown {
                 result.append(Run(text: String(text[start..<range.lowerBound]), style: run.style))
             }
             result.append(Run(text: raw, style: run.style.union(.detectedLink), link: raw))
-            start = text.index(after: last)
+            start = candidate.endIndex
         }
         guard !result.isEmpty else { return [run] }
         if start < text.endIndex { result.append(Run(text: String(text[start...]), style: run.style)) }

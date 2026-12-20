@@ -302,12 +302,8 @@ extension WindowContentView {
         }
     }
 
-    /// FULL, FLOATING, and HUD overlays render in `sessionDetail`'s always-present preference layer. Content
-    /// is gated INSIDE the GeometryReader so the ZStack shape never changes. All three share one surface, so
-    /// `session.overlay.resize`
-    /// switching full<->% only re-flows the frame and never re-parents the NSView (which would blank its
-    /// Metal drawable). `OverlayPanelStyle` supplies every per-occupant parameter, so the chain below is the
-    /// same chain whichever one is up.
+    /// The native HUD and program overlays share this placement layer. Keep its structure stable
+    /// so resizing a program overlay leaves the terminal view attached to its Metal drawable.
     @ViewBuilder private func overlayPanel(session: Session, isActive: Bool, onScreen: Bool,
                                            paneAnchors: HudPaneAnchors) -> some View {
         let style = OverlayPanelStyle.resolve(session)
@@ -339,8 +335,7 @@ extension WindowContentView {
                     }
                     Group {
                         if let spec = session.effectiveHudSpec, session.hudActive {
-                            DesktopHudPanel(spec: spec, fontFamily: session.hudFontName,
-                                            fontSize: session.hudFontSize ?? GhosttyApp.shared.baseFontSize,
+                            DesktopHudPanel(spec: spec, appearance: HudAppearance.forSession(session),
                                             foreground: chromeText, background: terminalColor,
                                             visible: onScreen && shown)
                         } else if let page = session.htmlOverlay, session.htmlOverlayActive {
