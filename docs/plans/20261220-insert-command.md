@@ -175,13 +175,13 @@
 - Modify: `agterm/Control/ControlServer+Insert.swift`
 - Create or modify: a hosted test beside `HtmlPageTestCase.swift`
 
-- [ ] add the preflight and verify scripts in the `agterm-insert` world, bounded like `readDocument`, and the
+- [x] add the preflight and verify scripts in the `agterm-insert` world, bounded like `readDocument`, and the
   composition listener in the page's script set, installed ahead of the `styled` guard so URL pages get it too
-- [ ] wire the page route: window, top page, no covering ask, web view `holdsFocus`, checked before and after preflight,
+- [x] wire the page route: window, top page, no covering ask, web view `holdsFocus`, checked before and after preflight,
   then `insertText:` and the verify step
-- [ ] test against a real web view: a textarea selection is replaced; a `maxlength` overflow is refused with the value
+- [x] test against a real web view: a textarea selection is replaced; a `maxlength` overflow is refused with the value
   unchanged (WebKit would cut it silently); a cancelled `beforeinput` reads unconfirmed
-- [ ] run the touched hosted tests with `-only-testing:`
+- [x] run the touched hosted tests with `-only-testing:`
 
 ### Task 4: Docs, command reference, agent skill, gates and live check
 

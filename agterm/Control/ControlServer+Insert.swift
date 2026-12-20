@@ -8,13 +8,72 @@ extension ControlServer {
         case .failure(let response): return response
         case .success(let id): windowID = id
         }
-        guard let key = NSApp.keyWindow, WindowRegistry.shared.windowID(for: key) == windowID,
-              let store = library.store(for: windowID) else { return Self.refused(InsertRefusal.notKey) }
-        guard actions.sessionSwitcher?.isActive != true else { return Self.refused(InsertRefusal.switcherOpen) }
+        guard let store = library.store(for: windowID) else { return Self.refused(InsertRefusal.notKey) }
         switch target {
-        case .ask(let id): return Self.insertIntoAsk(id, store: store, window: key, windowID: windowID, text: text)
-        case .page: return ControlResponse(ok: false, error: ControlActionsUnsupported.message("insert --page"))
+        case .ask(let id):
+            switch keyWindow(windowID) {
+            case .failure(let refusal): return Self.refused(refusal.message)
+            case .success(let key): return Self.insertIntoAsk(id, store: store, window: key, windowID: windowID, text: text)
+            }
+        case .page(let id): return await insertIntoPage(id, store: store, windowID: windowID, text: text)
         }
+    }
+
+    private func keyWindow(_ windowID: UUID) -> Result<NSWindow, InsertRefused> {
+        guard let key = NSApp.keyWindow, WindowRegistry.shared.windowID(for: key) == windowID else {
+            return .failure(InsertRefused(InsertRefusal.notKey))
+        }
+        guard actions.sessionSwitcher?.isActive != true else { return .failure(InsertRefused(InsertRefusal.switcherOpen)) }
+        return .success(key)
+    }
+
+    // checked again after the preflight, which gives the user time to switch away
+    private func insertablePage(_ id: UUID, store: AppStore, windowID: UUID) -> Result<HtmlOverlayPage, InsertRefused> {
+        let key: NSWindow
+        switch keyWindow(windowID) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let window): key = window
+        }
+        guard actions.uiActionsEnabled(for: windowID), let session = store.activeSession,
+              let overlay = session.topmostHtmlOverlay, overlay.id == id, let slot = store.htmlOverlaySlot(id), slot.session === session,
+              !(slot.pane.map(session.askCovers) ?? session.askCoversAnyPane) else {
+            return .failure(InsertRefused(InsertRefusal.pageNotOnTop))
+        }
+        switch overlay.loadState {
+        case .loaded: break
+        case .loading: return .failure(InsertRefused(OverlayHtmlError.pageNotLoaded))
+        case .failed: return .failure(InsertRefused(OverlayHtmlError.pageFailed(overlay.loadError)))
+        }
+        guard let page = HtmlOverlayRegistry.shared.existing(id), page.webView.window === key, page.webView.holdsFocus else {
+            return .failure(InsertRefused(InsertRefusal.noFocus))
+        }
+        return .success(page)
+    }
+
+    private func insertIntoPage(_ id: UUID, store: AppStore, windowID: UUID, text: String) async -> ControlResponse {
+        guard !AskInputForm.hasForbiddenControls(text, mode: .multiline) else { return Self.refused(InsertRefusal.controlCharacters) }
+        let page: HtmlOverlayPage
+        switch insertablePage(id, store: store, windowID: windowID) {
+        case .failure(let refusal): return Self.refused(refusal.message)
+        case .success(let found): page = found
+        }
+        let token = UUID().uuidString
+        switch await page.preflightInsert(text, token: token) {
+        case nil: return Self.refused(OverlayHtmlError.pageNoAnswer)
+        case .ready: break
+        case .composing: return Self.refused(InsertRefusal.composing)
+        case .frame: return Self.refused(InsertRefusal.inFrame)
+        case .noField: return Self.refused(InsertRefusal.noField)
+        case .readOnly: return Self.refused(InsertRefusal.readOnly)
+        case .oneLine: return Self.refused(InsertRefusal.oneLine)
+        case .tooLong: return Self.refused(InsertRefusal.tooLong)
+        }
+        switch insertablePage(id, store: store, windowID: windowID) {
+        case .failure(let refusal): return Self.refused(refusal.message)
+        case .success(let current): guard current === page else { return Self.refused(InsertRefusal.noFocus) }
+        }
+        page.webView.insertText(text)
+        return await page.verifyInsert(token: token) ? ControlResponse(ok: true) : InsertOutcome.unconfirmedResponse
     }
 
     /// insertIntoAsk runs after the key-window check: `window` is the key window registered as `windowID`.
@@ -47,4 +106,12 @@ extension ControlServer {
     }
 
     private static func refused(_ error: String) -> ControlResponse { ControlResponse(ok: false, error: error) }
+}
+
+struct InsertRefused: Error {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
 }
