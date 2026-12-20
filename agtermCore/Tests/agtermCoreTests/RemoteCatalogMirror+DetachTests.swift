@@ -171,6 +171,20 @@ final class RemoteCatalogMirrorDetachTests {
         #expect(store.selectedSessionID == other.id)
     }
 
+    @Test func aReattachedWorkspaceSelectsARowTheShownProjectionLists() throws {
+        let first = session()
+        let second = session()
+        open([first, second])
+        try store.setProjection("mine", sessions: [second.id])
+        try store.showProjection("mine")
+        mirror.detach(workspace: workspaceID)
+        #expect(store.selectedSessionID == nil)
+
+        _ = mirror.reattach(workspace: workspaceID)
+
+        #expect(store.selectedSessionID == second.id)
+    }
+
     @Test func anOlderViewStateFileDecodesWithNothingDetached() throws {
         let json = #"{"collapsedWorkspaces":[],"sessions":[]}"#
 

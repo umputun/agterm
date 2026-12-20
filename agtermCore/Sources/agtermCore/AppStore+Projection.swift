@@ -35,10 +35,13 @@ extension AppStore {
     /// showsOrdinaryTree is whether the sidebar renders the full workspace tree.
     public var showsOrdinaryTree: Bool { sidebarMode == .tree && activeProjection == nil }
 
+    /// shownProjectionMembers are the members of the projection the sidebar shows, nil while none is shown.
+    public var shownProjectionMembers: Set<UUID>? { activeProjection.flatMap { sidebarProjections[$0] } }
+
     /// projectedSessions are the active projection's live members in tree order, nil while none is shown.
     /// workspace focus does not apply, and snoozed sessions are not removed here.
     public var projectedSessions: [Session]? {
-        guard let members = activeProjection.flatMap({ sidebarProjections[$0] }) else { return nil }
+        guard let members = shownProjectionMembers else { return nil }
         return displayWorkspaces.flatMap(\.sessions).filter { members.contains($0.id) }
     }
 

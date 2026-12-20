@@ -257,23 +257,25 @@
 - Modify: `agterm/AppActions.swift`, `agterm/AppActions+Palette.swift`
 - Modify: `agtermCore/Sources/agtermCore/PaletteCatalog.swift`
 
-- [ ] one "flagged tree path" predicate (flagged mode with the tree layout, or an active projection) drives
+- [x] one "flagged tree path" predicate (flagged mode with the tree layout, or an active projection) drives
       `flaggedLayout`, `workspaceProjection`, `rendersWorkspaceRows`, `displayedUnseen`, `nestsCompanions` and
       `rowLabel`, so members show under workspace rows and lone companions read `parent › companion`
-- [ ] forced focus expansion (`WorkspaceSidebar.swift:663`) uses the ordinary-tree predicate; reconciliation
+- [x] forced focus expansion (`WorkspaceSidebar.swift:663`) uses the ordinary-tree predicate; reconciliation
       observes `activeProjection` and the active set, and a switch rebuilds and reveals the selection like a mode
       switch. New code goes in the extensions; if `WorkspaceSidebar.swift` would pass 1000 lines, ask Eugene before
       splitting it
-- [ ] drops take the full filtered path (`changesView`, on-session targeting, member indices in place of
+- [x] drops take the full filtered path (`changesView`, on-session targeting, member indices in place of
       `flaggedIndices`); the workspace drag guard and the Finder-drop caller (`WorkspaceSidebar+DragDrop.swift:421`)
       refuse under a projection
-- [ ] one host-free store method backs the View menu item, palette entries, footer `flagged-view-toggle` and built-in
+- [x] one host-free store method backs the View menu item, palette entries, footer `flagged-view-toggle` and built-in
       `toggleFlaggedView` (whose `AppActions.swift` body becomes that one call): from a projection it returns to Workspaces, stays enabled with zero flags, and its label and
       tooltip read Show All Sessions there; `sidebar mode flagged` is what enters Flagged from a projection
-- [ ] remote windows: a `RemoteCatalogMirror` reload keeps the store's projections, and a mirrored row shows once its
+- [x] remote windows: a `RemoteCatalogMirror` reload keeps the store's projections, and a mirrored row shows once its
       session arrives
-- [ ] `make build`
-- [ ] ➕ Ctrl-Tab switcher (`SessionSwitcher.begin`) starts at candidate 1 only when candidate 0 is the selected session, else 0, and its `count > 1` guard becomes a check that the chosen index exists, so a hidden selection (projection refresh, Flagged) neither skips the first visible candidate nor blocks a lone one
+- [x] `make build`
+- [x] ➕ Ctrl-Tab switcher (`SessionSwitcher.begin`) starts at candidate 1 only when candidate 0 is the selected session, else 0, and its `count > 1` guard becomes a check that the chosen index exists, so a hidden selection (projection refresh, Flagged) neither skips the first visible candidate nor blocks a lone one
+
+- [x] ➕ a remote catalog reload that leaves no selection (`RemoteCatalogMirror.selectRow`) picks from what the sidebar lists, the saved row first, before falling back to the whole tree
 
 ### Task 4: Docs, skill, cookbook recipe and gates
 

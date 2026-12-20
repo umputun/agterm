@@ -336,16 +336,19 @@ public final class RemoteCatalogMirror {
         onCatalogMoved?(true)
     }
 
-    /// selectRow keeps a selection that still names a row, else takes the saved one, else the first shown row. A nil
-    /// selection the window already had while showing rows (`keepingNil`) was left empty on purpose, as when every row
-    /// is snoozed, so no later row takes it; one this update emptied by removing the selected row is filled again.
+    /// selectRow keeps a selection that still names a row, else takes the saved one, else the first shown row, both from
+    /// what the sidebar lists (a projection, the flagged view) before the whole tree. A nil selection the window already
+    /// had while showing rows (`keepingNil`) was left empty on purpose, as when every row is snoozed, so no later row
+    /// takes it; one this update emptied by removing the selected row is filled again.
     private func selectRow(keepingNil: Bool) {
         guard let store, store.selectedSessionID.flatMap(store.session(withID:)) == nil else { return }
         guard store.selectedSessionID != nil || !keepingNil else { return }
         let hidden = store.snoozeHiddenIDs()
+        let listed = store.navigableSessions
+        let listedPick = listed.first { $0.id == viewState.selectedSessionID } ?? listed.first
         let saved = viewState.selectedSessionID.flatMap(store.session(withID:)).flatMap { hidden.contains($0.id) ? nil : $0 }
         let first = store.displayWorkspaces.flatMap(\.sessions).first { !hidden.contains($0.id) }
-        if let target = saved ?? first { store.selectSession(target.id, recordsHistory: false) }
+        if let target = listedPick ?? saved ?? first { store.selectSession(target.id, recordsHistory: false) }
     }
 
     func pauseChanged() {

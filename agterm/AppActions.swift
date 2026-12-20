@@ -566,12 +566,11 @@ final class AppActions {
         toggleFlag(id)
     }
 
-    /// Flip the sidebar between the workspace tree and the flagged working-set view. Shared by the
-    /// bottom-bar toggle, the View menu, the palette and `sidebar.mode`; `ContentView` animates the switch.
+    /// toggleFlaggedView flips the sidebar between the workspace tree and the flagged view, and leaves a projection for
+    /// the tree; the footer, View menu, palette and keymap share it.
     func toggleFlaggedView() {
         guard uiActionsEnabled else { return }
-        guard let store else { return }
-        store.setSidebarMode(store.sidebarMode == .flagged ? .tree : .flagged)
+        store?.applySidebarViewMode(.toggle)
     }
 
     /// Unflag every session across all workspaces, confirming first when at least one is flagged (a bulk

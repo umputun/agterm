@@ -107,8 +107,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
         }
         _ = store.selectedSessionID.map(store.suppressesReveal(of:))
         _ = store.sidebarSelectionIDs
-        // sidebarMode flips the whole data source (tree ↔ flagged view), so a mode change must rebuild.
-        _ = store.sidebarMode
+        // the mode and the shown projection flip the whole data source, so a change to either must rebuild.
+        _ = (store.sidebarMode, store.activeProjection, store.sidebarProjections)
         _ = store.flaggedOrder // the flat and plain rows follow it; a control move changes nothing else read here
         _ = store.snoozeHiddenIDs() // a snooze, a return, an episode or a hold reshapes every layout
         // the marked set restricts the tree to its members while the filter is on; BOTH fields are read so
@@ -147,8 +147,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         private var lastShape: [TreeShape] = []
         /// The sidebar mode and flagged layout the outline was last BUILT for, written by `rebuildAndReload`
         /// so the mount's own rebuild counts as rendered. A change to either swaps the whole data source.
-        private var lastMode: SidebarMode = .tree
-        private var lastFlaggedLayout: FlaggedViewLayout?
+        private var lastView = ViewKey()
         /// The next rebuild reloads every row rather than applying rows in place: the first build has no loaded
         /// outline to edit, and a metrics change must re-run the cell builder for rows that stay.
         private var needsFullReload = true
@@ -474,7 +473,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func reconcile() {
             defer { applyRowProgress() }
             // a mode or layout flip swaps the whole data source, so rebuild regardless of the shape diff.
-            if store.sidebarMode != lastMode || flaggedLayout != lastFlaggedLayout || currentShape() != lastShape {
+            if viewKey != lastView || currentShape() != lastShape {
                 rebuildAndReload()
                 return
             }
@@ -578,7 +577,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // selected id stays the same: forget the last reveal so the next `syncSelection` reveals it again
             // unless a `--no-reveal` select holds it.
             // Only a switch does this. Any other rebuild must leave a deliberate fold alone.
-            let switched = store.sidebarMode != lastMode || flaggedLayout != lastFlaggedLayout
+            let switched = viewKey != lastView
             if switched { lastRevealedSelection = nil }
             let fullReload = switched || needsFullReload
             needsFullReload = false
@@ -587,8 +586,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             let renderedColumns = (outline as? SidebarOutlineView).map { [$0.reservesDisclosureColumn, $0.listsSessionsFlat] }
             // record what this build renders HERE, not in `reconcile`: the mount builds directly, and an
             // unrecorded first build makes the next reconcile rebuild for a change that never happened.
-            lastMode = store.sidebarMode
-            lastFlaggedLayout = flaggedLayout
+            lastView = viewKey
             lastShape = currentShape()
             snapshotRowContent()
             (outline as? SidebarOutlineView)?.reservesDisclosureColumn = rendersWorkspaceRows && !leadingHidden.contains(.workspaceChevrons)
@@ -659,8 +657,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // collapse while `tree` still reported it `collapsed`. The re-apply is a VIEW restore, so
             // suppress the persist: a marked-but-collapsed workspace keeps its persisted collapse.
             suppressExpansionPersist = true
-            // flagged mode ignores the focus filter, so its tree never zooms to the marked workspace.
-            let forceExpanded = store.sidebarMode == .tree ? store.soleFocusedWorkspaceID : nil
+            // flagged mode and a projection ignore the focus filter, so their trees never zoom to the marked workspace.
+            let forceExpanded = store.showsOrdinaryTree ? store.soleFocusedWorkspaceID : nil
             for node in roots where expandedWorkspaceIDs.contains(node.id) || forceExpanded == node.id {
                 outline.expandItem(node)
             }

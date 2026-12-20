@@ -20,8 +20,8 @@ extension WorkspaceSidebar.Coordinator {
         if expanded { outline.expandItem(node) } else { outline.collapseItem(node) }
     }
 
-    /// Companions nest under their parent only in the ordinary tree; flagged layouts list them unindented.
-    var nestsCompanions: Bool { store.sidebarMode == .tree }
+    /// nestsCompanions is whether companions nest under their parent, only in the ordinary tree.
+    var nestsCompanions: Bool { store.showsOrdinaryTree }
 
     func foldedAttention(forSession id: UUID) -> [CompanionStatus] {
         guard nestsCompanions, !expandedParentIDs.contains(id) else { return [] }
