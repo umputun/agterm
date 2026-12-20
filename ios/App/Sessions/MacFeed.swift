@@ -37,6 +37,8 @@ final class MacFeed {
     private(set) var catalogs: [UUID: Catalog] = [:]
     /// refusal is why the Mac will not serve this phone at all; only `connected` asks again.
     private(set) var refusal: String?
+    /// dropped is why the last stream ended, until a stream serves again; nil when it ended without saying.
+    private(set) var dropped: String?
 
     @ObservationIgnored private let host: String
     @ObservationIgnored private let transport: RemotePresentationTransport
@@ -70,7 +72,7 @@ final class MacFeed {
         close()
         let current = generation
         link = transport.open(argv, onLine: { [weak self] line in self?.receive(line, current) },
-                              onClose: { [weak self] _ in self?.ended(current) })
+                              onClose: { [weak self] reason in self?.ended(current, reason) })
         send(.hello(CatalogHello(version: CatalogCodec.version, activity: true, windows: true)))
         listen(current)
     }
@@ -100,6 +102,7 @@ final class MacFeed {
     func connected() {
         failures = 0
         refusal = nil
+        dropped = nil
         open()
     }
 
@@ -213,6 +216,7 @@ final class MacFeed {
         let removed = Set(windows.map(\.id)).subtracting(ids)
         windows = entries
         listed = true
+        dropped = nil
         if !removed.isEmpty { events.removed(removed) }
         events.listed(ids)
         for window in Array(catalogs.keys) where !ids.contains(window) { catalogs[window] = nil }
@@ -252,9 +256,10 @@ final class MacFeed {
     }
 
     /// ended opens the stream again after the backoff; a parent that cannot open it is the host link's to redial.
-    private func ended(_ current: Int) {
+    private func ended(_ current: Int, _ reason: String? = nil) {
         guard current == generation else { return }
         close()
+        dropped = reason.map(LinkFailure.bounded)
         let current = generation
         failures += 1
         let delay = RemoteRetryBackoff.delay(afterFailures: failures)

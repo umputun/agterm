@@ -56,6 +56,8 @@ final class HostSessions {
     private(set) var waking = false
 
     private var blocked: Availability?
+    /// probing is true while a connection's `version` call runs; a stream's reason from before it does not apply yet.
+    private var probing = false
     private var server: CatalogFeed?
     private var mac: MacFeed?
     private var folds: [UUID?: Set<UUID>] = [:]
@@ -99,6 +101,9 @@ final class HostSessions {
         if !mac.windows.isEmpty { return .serving }
         return mac.listed ? .noOpenWindows : .waiting
     }
+
+    /// dropped is why the session list's stream last ended while connected, nil while that connection is checked.
+    var dropped: String? { probing ? nil : server?.dropped ?? mac?.dropped }
 
     /// windows is a Mac's open windows in its window order, the last list kept while the stream is reached again.
     var windows: [CatalogWindowEntry] { mac?.windows ?? [] }
@@ -583,6 +588,7 @@ final class HostSessions {
     func pause() {
         loading?.cancel()
         loading = nil
+        probing = false
         server?.close()
         mac?.close()
     }
@@ -608,12 +614,14 @@ final class HostSessions {
 
     private func load() {
         loading?.cancel()
+        probing = true
         loading = Task { [weak self] in await self?.loadServed() }
     }
 
     /// loadServed reads `version` on every connection: a Mac updated or downgraded since the last one serves its windows
     /// only when it says so now.
     private func loadServed() async {
+        defer { if !Task.isCancelled { probing = false } }
         guard let host = store.hosts.first(where: { $0.id == hostID }),
               let argv = try? RemoteSession.controlCommand(host: host.address, arguments: ["version"]) else { return }
         if case .unanswered = blocked { blocked = nil }

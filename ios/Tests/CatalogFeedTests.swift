@@ -45,4 +45,25 @@ struct CatalogFeedTests {
         #expect(await eventually { server.seen.channelCloses == 1 })
         link.suspend()
     }
+
+    @Test func anEndedStreamKeepsItsReasonUntilASnapshotArrives() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .stream }
+        defer { server.stop() }
+        let link = try await connected(server)
+        let feed = feed(link)
+        feed.open()
+        #expect(await eventually { server.streamsOpened == 1 })
+
+        server.endStreams()
+
+        #expect(await eventually { feed.dropped == "closed" })
+        let backoff = RemoteRetryBackoff.delay(afterFailures: 1)
+        #expect(await eventually { sleep.pending.contains(backoff) })
+        sleep.fire(backoff)
+        #expect(await eventually { server.streamsOpened == 2 })
+        #expect(feed.dropped == "closed")
+        server.emit(Make.text([Make.hello(), .snapshot(Make.snapshot([Make.workspace("w", [Make.session("s")])]))]))
+        #expect(await eventually { feed.fresh && feed.dropped == nil })
+        link.suspend()
+    }
 }

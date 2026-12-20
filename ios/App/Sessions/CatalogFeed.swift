@@ -25,6 +25,8 @@ final class CatalogFeed {
     private(set) var fresh = false
     /// refusal is why the host will not serve this catalog; the backoff never retries it, only `connected` does.
     private(set) var refusal: String?
+    /// dropped is why the last stream ended, until a stream serves again; nil when it ended without saying.
+    private(set) var dropped: String?
 
     @ObservationIgnored private let host: String
     @ObservationIgnored private let transport: RemotePresentationTransport
@@ -52,7 +54,7 @@ final class CatalogFeed {
         close()
         let current = generation
         link = transport.open(argv, onLine: { [weak self] line in self?.receive(line, current) },
-                              onClose: { [weak self] _ in self?.ended(current) })
+                              onClose: { [weak self] reason in self?.ended(current, reason) })
         send(.hello(CatalogHello(version: CatalogCodec.version, pageRows: true, window: window?.uuidString, activity: true)))
         listen(current)
     }
@@ -76,6 +78,7 @@ final class CatalogFeed {
     func connected() {
         failures = 0
         refusal = nil
+        dropped = nil
         open()
     }
 
@@ -89,6 +92,7 @@ final class CatalogFeed {
             guard let taken = cursor.snapshot else { return }
             snapshot = taken
             fresh = true
+            dropped = nil
             failures = 0
             events.snapshot(taken)
         case .changed:
@@ -109,9 +113,10 @@ final class CatalogFeed {
     }
 
     /// ended opens the stream again after the backoff; a parent that cannot open it is the host link's to redial.
-    private func ended(_ current: Int) {
+    private func ended(_ current: Int, _ reason: String? = nil) {
         guard current == generation else { return }
         close()
+        dropped = reason.map(LinkFailure.bounded)
         let current = generation
         failures += 1
         let delay = RemoteRetryBackoff.delay(afterFailures: failures)

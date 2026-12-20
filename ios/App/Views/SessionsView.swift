@@ -331,15 +331,24 @@ struct SessionsView: View {
         }
     }
 
-    /// banner says why a list on screen is dimmed while it is being reached again; a refusal or a stopped link is not that.
+    /// banner gives the link's failure while it is down and the session list's while it is up; a stopped link, or a
+    /// refusal while connected, gets none.
     private var banner: String? {
         if case .stopped = link.state { return nil }
+        let up = link.state == .connected
+        if up, case .cannotServe = sessions.availability { return nil }
         let catching = sessions.catalogs.contains { $0.snapshot != nil && $0.refusal == nil && !$0.fresh }
         guard catching || (!sessions.current && !sessions.catalogs.isEmpty) else {
+            if up { return sessions.dropped.map { "Cannot load \(host.name)'s sessions: \(Self.listStopped($0))." } }
             return link.failure.map { "Cannot reach \(host.name): \($0)." }
         }
-        if link.state == .connected { return "Catching up with \(host.name)…" }
+        if up { return "Catching up with \(host.name)…" + (sessions.dropped.map { " Last try: \(Self.listStopped($0))." } ?? "") }
         return "Reconnecting… sessions keep running on \(host.name)." + (link.failure.map { " Last try: \($0)." } ?? "")
+    }
+
+    /// listStopped words a session-list stream's end; "closed" is a stream that ended without an exit status.
+    static func listStopped(_ reason: String) -> String {
+        reason == "closed" ? "the session list stopped" : "the session list stopped (\(reason))"
     }
 
     static func stopped(_ reason: LinkError, host: String) -> String {
