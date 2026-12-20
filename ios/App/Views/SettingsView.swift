@@ -46,7 +46,7 @@ struct SettingsView: View {
                     Text("Terminal")
                 } footer: {
                     Text("Pinch in a session changes the text size too. With Keep current size, a pane you open keeps the size "
-                         + "it has on the host instead of fitting the phone: pinch zooms and two fingers move around it. "
+                         + "it has on the host instead of fitting the phone: pinch zooms, a sideways drag or two fingers move around it. "
                          + "Without Smooth scrolling, history scrolls a whole line at a time.")
                 }
                 Section {

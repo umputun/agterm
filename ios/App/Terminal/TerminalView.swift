@@ -116,6 +116,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private var leastZoom = TerminalFontSize.range.lowerBound
     private var dragged: CGFloat = 0
     private var dragRoute: ScrollRoute?
+    private var sideways = false
     // a touch that stopped a glide does not also count as a tap, as in a scroll view
     private var braked = false
     private var glide: ScrollMomentum?
@@ -256,6 +257,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         guard canvas.pans, !covered, canvas.selection == nil else { return }
         let step = pan.translation(in: self)
         pan.setTranslation(.zero, in: self)
+        move(by: step)
+    }
+
+    private func move(by step: CGPoint) {
         canvas.follows = false
         canvas.origin = CGPoint(x: canvas.origin.x - step.x, y: canvas.origin.y - step.y)
         canvas.setNeedsDisplay()
@@ -267,10 +272,21 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     @objc func scrolled(_ pan: UIPanGestureRecognizer) {
-        guard canvas.selection == nil, canvas.terminal != nil else { return }
+        guard canvas.selection == nil, let terminal = canvas.terminal else { return }
         let dropped = pan.state == .cancelled || pan.state == .failed
         if dropped || !slides { show(0) }
         if dropped { return }
+        if pan.state == .began {
+            // a pan begins with zero translation, so only its velocity shows which way it set off
+            let start = pan.velocity(in: self)
+            sideways = canvas.pans && !covered && CGFloat(terminal.cols) * canvas.cell.width > bounds.width && abs(start.x) > abs(start.y)
+        }
+        // locked until lift: a sideways drag's own y motion or release speed would scroll rows or send the program keys
+        if sideways {
+            let step = pan.translation(in: self)
+            pan.setTranslation(.zero, in: self)
+            return move(by: CGPoint(x: step.x, y: 0))
+        }
         let route = screen?.input.scrollRoute
         // following the cursor would move a kept grid back over every row this drag scrolls
         if route == .local { canvas.follows = false }
