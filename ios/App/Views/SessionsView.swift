@@ -10,6 +10,7 @@ struct SessionsView: View {
     let show: (HostSessions.Opened) -> Void
     @State private var asked: SessionList.Row?
     @AppStorage("sessionsShown") private var shown = Shown.all
+    @AppStorage(KeepHostSize.key) private var keepHostSize = false
     @State private var query = ""
     @State private var creating = false
     /// reasked is a close the host refused because the group changed, asked again from the list: the row that asked
@@ -119,7 +120,9 @@ struct SessionsView: View {
 
     private var rowActions: RowActions {
         RowActions(host: host.name, offered: offered, act: act, group: { sessions.closing($0.id, window: $0.window) }, close: close,
-                   snooze: snooze, unsnooze: unsnooze)
+                   snooze: snooze, unsnooze: unsnooze,
+                   otherSize: keepHostSize ? ("Open at Phone Size", "arrow.down.right.and.arrow.up.left", { open($0, keeping: false) })
+                       : ("Open at Current Size", "arrow.up.left.and.arrow.down.right", { open($0, keeping: true) }))
     }
 
     /// offered are the long-press actions for a row: a snoozed one's snooze actions, then a live one's host actions;
@@ -314,13 +317,17 @@ struct SessionsView: View {
     }
 
     private func open(_ row: SessionList.Row) {
-        open(row.id, window: row.window, pane: row.question?.pane)
+        open(row, keeping: nil)
     }
 
-    private func open(_ id: UUID, window: UUID?, pane: UUID?) {
+    private func open(_ row: SessionList.Row, keeping: Bool?) {
+        open(row.id, window: row.window, pane: row.question?.pane, keeping: keeping)
+    }
+
+    private func open(_ id: UUID, window: UUID?, pane: UUID?, keeping: Bool? = nil) {
         asked = nil
         sessions.reach(id, window: window) {
-            if let opened = sessions.open(id, window: window, pane: pane) { show(opened) }
+            if let opened = sessions.open(id, window: window, pane: pane, keeping: keeping) { show(opened) }
         }
     }
 
@@ -617,6 +624,7 @@ private struct RowActions {
     let close: (HostSessions.Closing) -> Void
     let snooze: (SessionList.Row, _ preset: String?, _ wake: SnoozeWakeMode?) -> Void
     let unsnooze: (SessionList.Row) -> Void
+    let otherSize: (title: String, symbol: String, open: (SessionList.Row) -> Void)
 }
 
 /// SessionRow opens its session on tap; a row holding an agent question opens the question instead, with Open on a
@@ -660,13 +668,26 @@ private struct SessionRow: View {
                 .contextMenu {
                     Button("Answer", systemImage: "questionmark.bubble") { ask(row) }
                     Button("Open Session", systemImage: "terminal") { open(row) }
+                    otherSize
                     if !offered.isEmpty { Divider() }
                     menu(offered)
                 }
-        } else if !offered.isEmpty {
-            button.contextMenu { menu(offered) }
+        } else if sizable || !offered.isEmpty {
+            button.contextMenu {
+                otherSize
+                if sizable, !offered.isEmpty { Divider() }
+                menu(offered)
+            }
         } else {
             button
+        }
+    }
+
+    private var sizable: Bool { !row.page && !row.ended && !row.stale }
+
+    @ViewBuilder private var otherSize: some View {
+        if sizable {
+            Button(actions.otherSize.title, systemImage: actions.otherSize.symbol) { actions.otherSize.open(row) }
         }
     }
 
