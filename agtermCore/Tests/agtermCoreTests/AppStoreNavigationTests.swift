@@ -101,4 +101,29 @@ struct AppStoreNavigationTests {
         }
         #expect(store.liveMembers(ofProjection: "mine") == [rows[0].id, rows[1].id])
     }
+
+    @Test func everyToggleLeavesAProjectionForTheWorkspaceTreeEvenWithNothingFlagged() throws {
+        let (store, _, rows) = try projectedStore()
+        try store.setProjection("mine", sessions: [rows[0].id])
+        try store.showProjection("mine")
+
+        store.applySidebarViewMode(.toggle)
+
+        #expect(store.showsOrdinaryTree)
+        store.applySidebarViewMode(.toggle)
+        #expect(store.sidebarMode == .flagged)
+    }
+
+    @Test func aSetResolvesSessionTargetsAndStoresNothingWhenOneIsUnknown() throws {
+        let (store, _, rows) = try projectedStore()
+        store.selectSession(rows[2].id)
+
+        let refused = store.setProjection("mine", targets: [rows[0].id.uuidString, "nope"])
+        #expect(!refused.ok)
+        #expect(store.sidebarProjections["mine"] == nil)
+
+        let prefix = String(rows[1].id.uuidString.prefix(8)).lowercased()
+        #expect(store.setProjection("mine", targets: [prefix, "active"]).ok)
+        #expect(store.liveMembers(ofProjection: "mine") == [rows[1].id, rows[2].id])
+    }
 }

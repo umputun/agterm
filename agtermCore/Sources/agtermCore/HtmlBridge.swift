@@ -80,6 +80,8 @@ public enum HtmlBridge {
     // app-global commands that refuse any window
     private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
                                                    .recentList, .recentClear, .updateCheck]
+    // they act on the frontmost window unless the page names one, so a page keeps driving the window in front
+    private static let frontmost: Set<Command> = [.sidebarMode]
     // their ids name something else (a remote session, dashboard cells), and they still land in a local window
     private static let placedLocally: Set<Command> = [.zmxAttach, .zmxAttachGroup, .dashboard, .recentOpen]
 
@@ -126,7 +128,7 @@ public enum HtmlBridge {
         if request.cmd == .sessionOverlayReload, args.current == nil { args.current = true }
         if placedLocally.contains(request.cmd) || clearsFlags(request) {
             if args.window == nil { args.window = window }
-        } else if !addressed(request), !windowless.contains(request.cmd), !opensInEveryWindow(request) {
+        } else if !addressed(request), !windowless.contains(request.cmd), !frontmost.contains(request.cmd), !opensInEveryWindow(request) {
             if isSessionTargeted(request.cmd, args: args) {
                 guard let session else { return .failure(.noSelectedSession) }
                 request.target = session.uuidString

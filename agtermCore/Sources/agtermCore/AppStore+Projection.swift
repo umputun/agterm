@@ -9,6 +9,16 @@ public enum ProjectionError: Error, Equatable, Sendable {
     /// nameLimit is the longest name accepted, in characters.
     public static let nameLimit = 64
 
+    /// response runs `body` and answers ok, or the refusal it threw.
+    @MainActor public static func response(_ body: () throws(ProjectionError) -> Void) -> ControlResponse {
+        do {
+            try body()
+            return ControlResponse(ok: true)
+        } catch {
+            return ControlResponse(ok: false, error: error.message)
+        }
+    }
+
     /// message is the control reply's error text.
     public var message: String {
         switch self {
@@ -77,5 +87,28 @@ extension AppStore {
             reselectIfSelectionHidden()
         }
         scheduleTreeChanged()
+    }
+
+    /// applySidebarViewMode applies one `sidebar.mode`; its toggle leaves a projection for the workspace tree.
+    public func applySidebarViewMode(_ mode: ControlSidebarViewMode) {
+        switch mode {
+        case .tree: setSidebarMode(.tree)
+        case .flagged: setSidebarMode(.flagged)
+        case .toggle: setSidebarMode(showsOrdinaryTree ? .flagged : .tree)
+        }
+    }
+
+    /// setProjection(_:targets:) resolves each target as a session command does, then stores the set.
+    public func setProjection(_ name: String, targets: [String]) -> ControlResponse {
+        let ids = workspaces.flatMap(\.sessions).map(\.id)
+        var members: [UUID] = []
+        for target in targets {
+            let resolution = ControlResolve.resolve(target, candidates: ids, active: selectedSessionID)
+            guard case .resolved(let id) = resolution else {
+                return ControlResponse(ok: false, error: ControlResolve.errorMessage(noun: "session", target: target, resolution: resolution))
+            }
+            members.append(id)
+        }
+        return ProjectionError.response { () throws(ProjectionError) in try setProjection(name, sessions: members) }
     }
 }

@@ -176,6 +176,12 @@ public protocol ControlActions {
     func listThemes() -> ControlResponse
     func setSidebarVisibility(_ mode: ControlToggleMode) -> ControlResponse
     func setSidebarViewMode(_ mode: ControlSidebarViewMode) -> ControlResponse
+    /// setSidebarViewMode with `window` sets that window's mode; the frontmost one's when nil.
+    func setSidebarViewMode(_ mode: ControlSidebarViewMode, window: String?) -> ControlResponse
+    /// setSidebarProjection stores `sessions`, session targets, as the window's projection `name` without showing it.
+    func setSidebarProjection(_ name: String, sessions: [String], window: String?) -> ControlResponse
+    func showSidebarProjection(_ name: String, window: String?) -> ControlResponse
+    func deleteSidebarProjection(_ name: String, window: String?) -> ControlResponse
     func setFlaggedViewLayout(_ mode: ControlFlaggedLayoutMode) -> ControlResponse
     func setSidebarDensity(_ mode: ControlSidebarDensityMode) -> ControlResponse
     func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) -> ControlResponse

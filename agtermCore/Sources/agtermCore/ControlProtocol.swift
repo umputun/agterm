@@ -108,6 +108,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarPanelReload = "sidebar.panel.reload"
     case sidebarPanelCollapse = "sidebar.panel.collapse"
     case sidebarPanelExpand = "sidebar.panel.expand"
+    case sidebarProjectionSet = "sidebar.projection.set"
+    case sidebarProjectionShow = "sidebar.projection.show"
+    case sidebarProjectionDelete = "sidebar.projection.delete"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
@@ -588,6 +591,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var wake: String?
     /// ask is the ask id `insert` types into: a session's `ask.id` or a window's `askPending`.
     public var ask: String?
+    /// sessions are the session targets `sidebar.projection.set` stores, in any order; empty is a valid set.
+    public var sessions: [String]?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,

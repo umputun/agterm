@@ -744,7 +744,7 @@ struct Sidebar: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Sidebar visibility and view mode.",
         subcommands: [Visibility.self, Mode.self, FlaggedLayout.self, Density.self, WorkspaceWeight.self, Expand.self,
-                      Collapse.self, Width.self, Panel.self],
+                      Collapse.self, Width.self, Panel.self, Projection.self],
         defaultSubcommand: Visibility.self
     )
 
@@ -760,11 +760,12 @@ struct Sidebar: ParsableCommand {
         }
     }
 
-    /// Flips the frontmost window's sidebar between the workspace tree and the flagged working-set view.
+    /// Mode flips a window's sidebar between the workspace tree and the flagged view; any mode leaves a projection.
     struct Mode: RequestCommand {
-        static let configuration = CommandConfiguration(commandName: "mode", abstract: "Sidebar view mode (tree|flagged|toggle).")
+        static let configuration = CommandConfiguration(
+            commandName: "mode", abstract: "Sidebar view mode (tree|flagged|toggle); any mode leaves a shown projection.")
         @Argument(help: "Mode: tree, flagged, or toggle (default).") var mode: String = "toggle"
-        @OptionGroup var options: BasicOptions
+        @OptionGroup var options: ClientOptions
 
         func validate() throws {
             guard ["tree", "flagged", "toggle"].contains(mode) else {
@@ -773,7 +774,7 @@ struct Sidebar: ParsableCommand {
         }
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .sidebarMode, args: ControlArgs(mode: mode))
+            ControlRequest(cmd: .sidebarMode, args: options.withWindow(ControlArgs(mode: mode)))
         }
     }
 

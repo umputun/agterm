@@ -118,4 +118,10 @@ struct HtmlBridgeTests {
         #expect(named.args?.window == "W2")
         #expect(try request(#"{"cmd":"tree","args":{"allWindows":true}}"#).args?.window == "W1")
     }
+
+    @Test func aPagesSidebarModeStaysOnTheFrontmostWindowWhileItsProjectionsTakeItsOwn() throws {
+        #expect(try request(#"{"cmd":"sidebar.mode","args":{"mode":"toggle"}}"#).args?.window == nil)
+        #expect(try request(#"{"cmd":"sidebar.mode","args":{"mode":"tree","window":"W2"}}"#).args?.window == "W2")
+        #expect(try request(#"{"cmd":"sidebar.projection.show","args":{"name":"mine"}}"#).args?.window == "W1")
+    }
 }

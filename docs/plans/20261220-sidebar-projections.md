@@ -230,20 +230,19 @@
 - Modify: `agtermCore/Sources/agtermCore/HtmlBridge.swift`
 - Create: `agtermCore/Sources/agtermctlKit/SidebarProjectionCommands.swift`
 - Modify: `agtermCore/Sources/agtermctlKit/MiscCommands.swift` (registration only)
-- Modify: `agtermCore/Tests/agtermCoreTests/MockControlActions.swift`
 - Modify: `agterm/Control/ControlServer.swift` (exhaustive fallback switch)
 - Modify: `agterm/Control/ControlServer+AppCommands.swift`
 
-- [ ] `sidebar.projection.set|show|delete` dispatcher-first with `--window` resolution; `sidebar.mode` takes `window`,
+- [x] `sidebar.projection.set|show|delete` dispatcher-first with `--window` resolution; `sidebar.mode` takes `window`,
       and its `toggle` from a projection returns to Workspaces
-- [ ] `ControlActions` methods with defaults, the overload for `setSidebarViewMode`, the mock, the exhaustive switch,
+- [x] `ControlActions` methods with defaults, the overload for `setSidebarViewMode`, the exhaustive switch,
       the headless refusal, and the page bridge exclusion for `sidebar.mode` in its own set (not `windowless`, which
       means "refuses any window"); the `ControlServer.swift` switch edit stays net-zero
-- [ ] app adapter resolves the target window's store instead of `library.activeStore`
-- [ ] `tree` read-back: `activeProjection`, `projections` (live members), session `statusSince`; the row-visibility
+- [x] app adapter resolves the target window's store instead of `library.activeStore`
+- [x] `tree` read-back: `activeProjection`, `projections` (live members), session `statusSince`; the row-visibility
       contract doc in `ControlProjection.swift`
-- [ ] `agtermctl sidebar projection set|show|delete` and `sidebar mode --window`, with usage text
-- [ ] run the touched `agtermCore` suites
+- [x] `agtermctl sidebar projection set|show|delete` and `sidebar mode --window`, with usage text
+- [x] run the touched `agtermCore` suites
 
 ### Task 3: Sidebar rendering, drops and toggles in the app
 
