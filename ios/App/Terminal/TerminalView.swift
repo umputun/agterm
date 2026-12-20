@@ -272,15 +272,17 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     @objc func scrolled(_ pan: UIPanGestureRecognizer) {
-        guard canvas.selection == nil, let terminal = canvas.terminal else { return }
-        let dropped = pan.state == .cancelled || pan.state == .failed
-        if dropped || !slides { show(0) }
-        if dropped { return }
+        // decided ahead of the guard, so a drag the guard turns away at .began carries no earlier drag's axis
         if pan.state == .began {
             // a pan begins with zero translation, so only its velocity shows which way it set off
             let start = pan.velocity(in: self)
-            sideways = canvas.pans && !covered && CGFloat(terminal.cols) * canvas.cell.width > bounds.width && abs(start.x) > abs(start.y)
+            let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > bounds.width
+            sideways = canvas.selection == nil && canvas.pans && !covered && wide && abs(start.x) > abs(start.y)
         }
+        guard canvas.selection == nil, canvas.terminal != nil else { return }
+        let dropped = pan.state == .cancelled || pan.state == .failed
+        if dropped || !slides { show(0) }
+        if dropped { return }
         // locked until lift: a sideways drag's own y motion or release speed would scroll rows or send the program keys
         if sideways {
             let step = pan.translation(in: self)
