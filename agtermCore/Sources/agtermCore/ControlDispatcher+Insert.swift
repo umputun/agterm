@@ -22,6 +22,7 @@ public enum InsertOutcome {
 public enum InsertRefusal {
     public static let notKey = "window is not the key window"
     public static let switcherOpen = "session switcher is open"
+    public static let paletteOpen = "command palette is open"
     public static let askNotPending = "ask is not pending in this window"
     public static let askNotOnTop = "ask is not on top"
     public static let pageNotOnTop = "page is not on top"

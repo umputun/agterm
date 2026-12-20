@@ -39,6 +39,8 @@ extension ControlServer {
               !(slot.pane.map(session.askCovers) ?? session.askCoversAnyPane) else {
             return .failure(InsertRefused(InsertRefusal.pageNotOnTop))
         }
+        // drawn over the key window whoever holds first responder, and a page can take that back from its search field
+        guard actions.palette?.mode == nil else { return .failure(InsertRefused(InsertRefusal.paletteOpen)) }
         switch overlay.loadState {
         case .loaded: break
         case .loading: return .failure(InsertRefused(OverlayHtmlError.pageNotLoaded))

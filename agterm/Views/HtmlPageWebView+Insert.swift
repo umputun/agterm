@@ -10,8 +10,10 @@ extension HtmlOverlayPage {
     // a world of its own: the page cannot see the field state kept between the two steps, or fake the events counted
     static let insertWorld = WKContentWorld.world(name: "agterm-insert")
 
-    // the web view answers hasMarkedText with NO, so the page tracks its own compositions
+    // the web view answers hasMarkedText with NO, so the page tracks its own compositions;
+    // agtermInsert starts as an own property, or a page element of that id or name is what the preflight reads
     static let compositionScript = """
+        globalThis.agtermInsert = null;
         let composing = false;
         addEventListener('compositionstart', e => { if (e.isTrusted) composing = true; }, true);
         addEventListener('compositionend', e => { if (e.isTrusted) composing = false; }, true);

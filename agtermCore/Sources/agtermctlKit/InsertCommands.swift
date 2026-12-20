@@ -10,7 +10,7 @@ struct Insert: RequestCommand {
     )
     @Argument(help: "Text to insert (omit with --stdin).") var text: String?
     @Flag(name: .long, help: "Read the text from stdin instead of an argument.") var stdin = false
-    @Option(name: .long, help: "Window id or unique prefix from tree; 'active' is refused.") var window: String
+    @Option(name: .long, help: "Window id or unique prefix from window list; 'active' is refused.") var window: String
     @Option(name: .long, help: "Page id from tree's htmlOverlays[].id.") var page: String?
     @Option(name: .long, help: "Ask id from tree's session ask.id or the window's askPending.") var ask: String?
     @OptionGroup var options: BasicOptions

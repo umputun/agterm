@@ -58,7 +58,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
     func testAnInsertReplacesTheSelectionAndRefusesWhatTheFieldWouldCutOrCancel() async throws {
         let url = pages.appendingPathComponent("form.html")
         try """
-            <textarea id='t'>hello world</textarea><input id='i' maxlength='5' value='ab'><textarea id='c'>x</textarea>
+            <textarea id='t'>hello world</textarea><input id='i' maxlength='5' value='ab'><textarea id='c'>x</textarea><p id='agtermInsert'></p>
             <script>document.getElementById('c').addEventListener('beforeinput', e => e.preventDefault())</script>
             """.write(to: url, atomically: true, encoding: .utf8)
         let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true)
