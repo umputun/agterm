@@ -335,8 +335,11 @@ struct SessionsView: View {
     private var banner: String? {
         if case .stopped = link.state { return nil }
         let catching = sessions.catalogs.contains { $0.snapshot != nil && $0.refusal == nil && !$0.fresh }
-        guard catching || (!sessions.current && !sessions.catalogs.isEmpty) else { return nil }
-        return link.state == .connected ? "Catching up with \(host.name)…" : "Reconnecting… sessions keep running on \(host.name)."
+        guard catching || (!sessions.current && !sessions.catalogs.isEmpty) else {
+            return link.failure.map { "Cannot reach \(host.name): \($0)." }
+        }
+        if link.state == .connected { return "Catching up with \(host.name)…" }
+        return "Reconnecting… sessions keep running on \(host.name)." + (link.failure.map { " Last try: \($0)." } ?? "")
     }
 
     static func stopped(_ reason: LinkError, host: String) -> String {

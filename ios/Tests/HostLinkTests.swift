@@ -38,6 +38,21 @@ struct HostLinkTests {
         link.suspend()
     }
 
+    @Test func aFailedDialKeepsItsReasonOnlyUntilTheLinkConnects() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: "", status: 0) }
+        defer { server.stop() }
+        let link = link(server)
+        keys.refusal = LinkError.timedOut("connect")
+        link.start()
+        #expect(await eventually { link.state == .unreachable && link.failure != nil })
+
+        keys.refusal = nil
+        link.retry()
+        #expect(await eventually { link.state == .connected })
+        #expect(link.failure == nil)
+        link.suspend()
+    }
+
     @Test func anOpenThatNeverAnswersDropsTheConnectionAndDialsAgain() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .silent }
         defer { server.stop() }

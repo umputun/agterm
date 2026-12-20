@@ -46,6 +46,8 @@ final class HostLink {
     private static let logger = Logger(subsystem: "com.umputun.agterm.ios", category: "link")
 
     private(set) var state = State.idle
+    /// failure is why the last dial failed while the link keeps dialing; nil once it connects, stops or is suspended.
+    private(set) var failure: String?
     let host: Host
     /// onConnected runs each time a connection comes up, so the streams over it can open again.
     @ObservationIgnored var onConnected: () -> Void = {}
@@ -89,6 +91,7 @@ final class HostLink {
         attempt = nil
         closeParent()
         everConnected = false
+        failure = nil
         if case .stopped(let reason) = state, reason != .presenceNeeded { return }
         state = .idle
     }
@@ -278,6 +281,7 @@ final class HostLink {
         budget = ChannelBudget()
         failures = 0
         everConnected = true
+        failure = nil
         state = .connected
         seen(Date())
         onConnected()
@@ -298,14 +302,17 @@ final class HostLink {
         attempt = nil
         if (error as NSError).domain == LAError.errorDomain {
             keys.forget()
+            failure = nil
             state = .stopped(.presenceNeeded)
             return
         }
         if let reason = error as? LinkError, reason.waitsForUser {
+            failure = nil
             state = .stopped(reason)
             return
         }
         Self.logger.notice("dial failed: \(String(describing: error), privacy: .public)")
+        failure = LinkFailure.words(error)
         failures += 1
         state = everConnected ? .reconnecting : .unreachable
         dial(after: RemoteRetryBackoff.delay(afterFailures: failures))
