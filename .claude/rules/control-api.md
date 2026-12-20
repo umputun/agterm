@@ -259,7 +259,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `insert`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.workspace-weight`, `sidebar.expand`,
   `sidebar.collapse`, `sidebar.width`, `sidebar.panel.open`, `.reload`, `.close`, `.collapse`, `.expand`,
-  `notify`
+  `sidebar.projection.set`, `.show`, `.delete`, `notify`
 - `font.inc`, `font.dec`, `font.reset`
 - `window.new`, `.list`, `.select`, `.go`, `.close`, `.rename`, `.delete`, `.resize`, `.move`, `.zoom`,
   `.fullscreen`, `.minimize`, `.remote.open`, `.remote.dismiss`, `.remote.reconnect`
@@ -1321,7 +1321,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `zmx.attach.group`, `dashboard`, `recent.open` and `session.flag clear` (`clearsFlags`: clear ignores its target, so it
   would reach the frontmost window) keep their ids and get the page's window when they name none, and `hooks.*`, which
   refuse any window, and `browser.clear`, `browser.links`, `recent.list`, `recent.clear`, `update.check` and `remote.list` get none.
-  `sidebar` and `sidebar.mode` read no window, so a page drives the frontmost one.
+  `sidebar` reads no window, so a page drives the frontmost one; `sidebar.mode` does too unless the page names one
+  (`HtmlBridge.frontmost`), while `sidebar.projection.*` get the page's window.
   A `sidebar.panel.open` carrying `allWindows` gets no window either; an explicit one stays for the dispatcher to refuse.
   A sidebar panel page builds through `request(from:panel:)`: its session default is its window's selected session
   at request time, refused `no selected session in this window` with none, never another window's; its untargeted
@@ -1954,7 +1955,16 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   light/dark. CLI marks active entries and includes `default ghostty`. Theme is app-global.
 - `sidebar show|hide|toggle` is per-frontmost-window, persisted and animated from one root value.
   It shares titlebar, View, palette, and Control-Shift-Command-S behavior.
-- `sidebar.mode tree|flagged|toggle` is frontmost and reads live `sidebarMode`.
+- `sidebar.mode tree|flagged|toggle` acts on `args.window` or the frontmost window through
+  `setSidebarViewMode(_:window:)`, whose `ControlActions` default serves a nil window through the old form and refuses
+  a named one. Every mode leaves a shown projection; `toggle` from one returns to the tree, even with nothing flagged
+  (`AppStore.applySidebarViewMode`, which the GUI toggles share).
+- `sidebar.projection.set|show|delete` keep per-window named session lists (`AppStore+Projection`, contract in
+  [[sidebar]]). `set` resolves every target against the window's store and stores nothing when one fails; an equal set
+  is a no-op with no `tree.changed`. Read back as top-level `activeProjection` and `projections` (live members, sorted
+  by name). Projections are in memory only, a deliberate exemption from window restore and the remote view state: a
+  script rebuilds them. They run locally against a remote window's store, never routed to its origin, and an
+  agterm-server host refuses them (`HeadlessCommandPolicy`).
 - `sidebar.flagged-layout flat|plain|tree|toggle` is APP-WIDE: no `activeStore` guard and no window target, since it
   writes the `FlaggedViewLayout` setting through `SettingsModel.setFlaggedViewLayout`, the seam the Settings
   picker uses, whose delta guard skips an unchanged value. `toggle` resolves from the effective setting, leaving `tree` for `flat` and
@@ -1969,7 +1979,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `SettingsModel.setSidebarWorkspaceWeight`; the weight is required, and the read-back is top-level `sidebarWorkspaceWeight`.
 - `sidebar.expand` and `.collapse` target optional open window, post object-scoped store notifications, and
   no-op under the flat flagged list. Collapse preserves/scrolls active workspace. GUI forms are frontmost only.
-- `sidebar.width <points>` targets an optional open window, unlike frontmost-only `sidebar`/`sidebar.mode`:
+- `sidebar.width <points>` targets an optional open window, unlike frontmost-only `sidebar`:
   it is per-window state and new commands do not inherit that limitation. Clamps to
   `AppStore.sidebarWidthMin...Max` through `clampSidebarWidth`, shared with the drag and the `restore()`
   clamp, and ECHOES the stored width as `result.sidebarWidth`, following `session.resize`, without which a
@@ -1984,10 +1994,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - `workspace.focus on` replaces/enables; off removes and disables on empty; toggle clears sole applied
   target or replaces/enables; add inserts without changing enabled state. There is no membership toggle.
   Clear Focus loops off over members; `workspace.filter off` only suspends.
-- Read membership independently as `focused`. A workspace row is visible exactly when
-  `sidebarVisible && ((sidebarMode == "tree" && (!workspaceFilter || focused)) ||
-  (sidebarMode == "flagged" && sidebarFlaggedLayout == "tree" && one of its sessions is flagged))`.
-  Preserve all terms and the parentheses. The control tree stays the unfiltered workspace/session model;
+- Read membership independently as `focused`. [[sidebar]] owns the row-visibility contract it feeds.
+  The control tree stays the unfiltered workspace/session model;
   never filter it to match what the GUI draws.
 - `workspace.filter on|off|toggle` targets optional window, changes only enabled state, and refuses to
   enable empty membership. Read live top-level `workspaceFilter`.

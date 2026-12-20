@@ -286,21 +286,23 @@
 - Create: `cookbook/recent-projection/README.md`, `cookbook/recent-projection/agt-recent-projection.sh`
 - Modify: `cookbook/README.md` (index row)
 
-- [ ] docs.html: projections (what they are, per window and in memory, how to return, remote rows from an older origin
+- [x] docs.html: projections (what they are, per window and in memory, how to return, remote rows from an older origin
       keep this Mac's stamp); commands.html: the three commands, `--window` on `sidebar mode`, the read-back fields, the row-visibility
       contract with the projection term
-- [ ] rules: sidebar.md (both predicates, guards, rendering path, the contract); control-api.md (commands, read-back,
+- [x] rules: sidebar.md (both predicates, guards, rendering path, the contract); control-api.md (commands, read-back,
       in-memory exemption from restore, `sidebar.mode` window targeting and the page bridge lines at 1324 and 1978)
-- [ ] skill: SKILL.md description trigger ("show only some sessions in the sidebar", "sidebar view") and a section;
+- [x] skill: SKILL.md description trigger ("show only some sessions in the sidebar", "sidebar view") and a section;
       reference.md and examples.md entries, the contract wherever it is quoted
-- [ ] recipe: a custom command shows the `recent` projection and starts a background updater only when none runs
+- [x] recipe: a custom command shows the `recent` projection and starts a background updater only when none runs
       for that window and socket, so Recent, Workspaces, Recent reuses the one updater; the updater only `set`s,
       on `status` events and on a timer; a per-window pid file decides whether one runs. Recent counts every
       non-idle status plus idle transitions within the cutoff (`statusSince`). The loop exits when the projection is deleted, its window
       closes or the socket refuses. A HUD reports start, refusal and failure only, never a refresh, falling back to a
       notification that needs no session when the window is gone. Runs on `/usr/bin/jq` 1.7.1; pinned
       minimum version; `Author:` line and index row
-- [ ] gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
+- [x] gates: `make test`, `make test-app`, `make lint`, `make test-ios`; revert `agtermCore/Package.resolved`
+- [x] ➕ live trial on an isolated Debug instance: fixed the updater's EXIT trap (locals out of scope under `set -u`),
+      the leaked `agtermctl events` reader (killed a subshell, not the reader) and the raw JSON in the refusal HUD
 - [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion

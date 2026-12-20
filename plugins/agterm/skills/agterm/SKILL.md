@@ -17,7 +17,7 @@ when_to_use: >
   split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask,
   ask the user to type a value or a message, let the user pick one or several items from a list,
   show an image inline, show this markdown file rendered, show this PDF, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
-  it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, search the scrollback, flag every session in a workspace, snooze or park a session or companion for a while, unsnooze it, tint a session or workspace row a color, show status or activity under a session in the sidebar, show a panel at the bottom of the sidebar, keep my usage limits in view, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, type dictated text into the page field or question I am looking at, wait for a message, tell me when the selected session changes, wait until that worker session finishes, watch a build's progress, show a progress bar for my job or hook in the sidebar, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, list the hosts in remotes.conf or which one is this Mac, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, pair my iPhone with this Mac or server, list or remove paired phones, why my iPhone got or missed an alert, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, check my keymap.conf for errors before reload, what recipes are there,
+  it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, search the scrollback, flag every session in a workspace, snooze or park a session or companion for a while, unsnooze it, tint a session or workspace row a color, show status or activity under a session in the sidebar, show only some sessions in the sidebar or switch between my own sidebar views, show a panel at the bottom of the sidebar, keep my usage limits in view, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, type dictated text into the page field or question I am looking at, wait for a message, tell me when the selected session changes, wait until that worker session finishes, watch a build's progress, show a progress bar for my job or hook in the sidebar, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, list the hosts in remotes.conf or which one is this Mac, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, pair my iPhone with this Mac or server, list or remove paired phones, why my iPhone got or missed an alert, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, check my keymap.conf for errors before reload, what recipes are there,
   the keymap editor will not open.
 allowed-tools: Bash(agtermctl *)
 ---
@@ -126,7 +126,8 @@ read-only top-level fields — `idleMs` (ms since the last user input in the win
 navigation also stops on active sessions), `attentionNavigationAcrossWindows` (whether GUI attention
 navigation walks every open window; `session go` stays in its window), `sidebarVisible` (whether the window's
 sidebar is currently shown — the read side of the write-only `sidebar` command), `sidebarMode`
-(`tree` or `flagged` — the read side of `sidebar mode`), `canGoBack`/`canGoForward` (whether
+(`tree` or `flagged` — the read side of `sidebar mode`), `activeProjection` and `projections` (the shown sidebar
+projection and every projection with its live `sessions`, both omitted when none), `canGoBack`/`canGoForward` (whether
 `session go --to back|forward` has a target in the user's Back/Forward history), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide —
 the read side of `browser links`), `sidebarFlaggedLayout` (`flat`, `plain` or `tree`, app-wide —
 the read side of `sidebar flagged-layout`), `sidebarDensity` (`default` or `compact`, app-wide — the read side of
@@ -259,7 +260,8 @@ the configured color or shape — the tint and the silhouette report the per-cal
 `statusChangedAt` (when that status was last set, in epoch seconds — the same clock as an event's `ts`;
 omitted before any set, and refreshed by every set including idle and a re-push of the SAME status, so
 `now - statusChangedAt` is how long ago the status was last written; automatic and manual clears count
-too; retained for a restored completion), `lastSelectedAt` (when the session last became or
+too; retained for a restored completion), `statusSince` (when the status last CHANGED to its current value, idle
+included, so `now - statusSince` is how long it has been in that state), `lastSelectedAt` (when the session last became or
 stopped being its window's selected session, on the same clock; persisted, omitted when no selection has
 been recorded, so find sessions nobody has looked at in a while by age, not by absence), `background` (the background
 spec — image/text watermark or solid color — set via `session background`, omitted when none — the read side of set/clear),
@@ -361,13 +363,9 @@ the others WITHOUT switching the filter on; read membership back from the tree w
 `focused` flag) ·
 `workspace filter [on|off|toggle]` (apply or suspend that filter for the whole window WITHOUT losing the marked
 set — no `--target`; read it back from the tree top-level `workspaceFilter`. Build a working set with
-repeated `workspace focus add`, then apply it once with `workspace filter on`; a workspace row renders iff
-`sidebarVisible && ((sidebarMode == "tree" && (!workspaceFilter || focused)) || (sidebarMode == "flagged" &&
-sidebarFlaggedLayout == "tree" && one of its sessions is flagged))` — no workspace row renders at
-all with the sidebar hidden or under the flat flagged list, the ordinary tree renders whole while the filter is
-off and narrows to the members only while it is on, and the flagged tree ignores the filter — and
-`workspace filter on` with nothing marked is
-refused so the pair can never lie) ·
+repeated `workspace focus add`, then apply it once with `workspace filter on`; the filter narrows only the
+ordinary tree, never the flagged view or a projection, and the full row-visibility rule is on the `focused` field
+in reference.md's `tree` section; `workspace filter on` with nothing marked is refused so the pair can never lie) ·
 `workspace flag [on|off|toggle]` (flag or unflag EVERY session of one workspace as one value; `toggle` (default)
 unflags only when all are flagged, otherwise flags all; read back from each session's `flagged`) ·
 `workspace collapse [--target W] [--window W]` · `workspace expand [--target W] [--window W]` (collapse/expand ONE workspace
@@ -744,8 +742,10 @@ with `quick show` stays up when agterm loses focus, unlike one the user summoned
 per app, so none of them take `--target`/`--window`/`--pane`; all three still need an open window.
 
 **sidebar** — `sidebar [show|hide|toggle]` (visibility; read back from the tree's `sidebarVisible`) ·
-`sidebar mode [tree|flagged|toggle]` (flip between the workspace tree and the flagged working set; read
-back from the tree's top-level `sidebarMode`) · `sidebar flagged-layout [flat|plain|tree|toggle]` (arrange the flagged
+`sidebar mode [tree|flagged|toggle] [--window W]` (flip between the workspace tree and the flagged working set;
+every mode leaves a shown projection; read back from the tree's top-level `sidebarMode`) ·
+`sidebar projection set <name> [<session>...] [--window W]` / `show <name>` / `delete <name>` (a projection is a
+named list of sessions the sidebar shows in place of the tree, under their workspace rows; see Sidebar projections) · `sidebar flagged-layout [flat|plain|tree|toggle]` (arrange the flagged
 view as one flat list, `plain` for the same list without workspace names, or nested under workspace rows; app-wide, no `--window`, echoes the resulting layout; read
 back from `sidebarFlaggedLayout`) · `sidebar density [default|compact|toggle]` (sidebar row spacing, `compact` for
 shorter rows and a smaller indent; app-wide, no `--window`, echoes the result; read back from `sidebarDensity`) ·
@@ -911,6 +911,29 @@ works as a preflight from a keymap-launched script, which has no `$TERM_PROGRAM_
 socket explicitly (`--socket "$AGTERM_SOCKET"`, or `"$AGT_SOCKET"` in a keymap child): a bare call
 resolves the DEFAULT socket, which may be another app. The same identity is on the tree top level as
 `app`.
+
+## Sidebar projections
+
+A projection is a named list of sessions a window's sidebar shows in place of the ordinary tree, each under its
+workspace row in tree order. Use it when the user wants the sidebar to show only some sessions ("just the ones I am
+working on", "this ticket's sessions"), or to switch between views of their own; flags and the workspace filter
+remain the GUI's own ways to narrow.
+
+```sh
+agtermctl sidebar projection set mine "$a" "$b"   # store or replace; ids, unique prefixes or `active`; none = empty
+agtermctl sidebar projection show mine            # switch the sidebar to it
+agtermctl sidebar projection set mine "$a" "$c"   # the shown one updates in place; the selected session stays
+agtermctl sidebar mode tree                       # back to the ordinary tree (every mode and GUI toggle leaves it)
+agtermctl sidebar projection delete mine          # forget it; deleting the shown one returns to the ordinary tree
+```
+
+- Per window (`--window`, else the frontmost) and in memory only: a restart drops them, so a script rebuilds them.
+- `set` refuses the whole call when a session is unknown, and an equal set is a no-op.
+- Navigation, Ctrl-Tab and close reselection stay inside the shown projection while it shows a session; snoozed
+  sessions stay hidden in it.
+- Read back from `tree --json`: `activeProjection`, and `projections` as `{name, sessions}` with live members.
+- A view that follows status ("sessions with a recent status") rebuilds the list from `tree`'s `status` and
+  `statusSince` on `events --kind status` and a timer; the `recent-projection` cookbook recipe does exactly that.
 
 ## Showing a markdown file rendered
 
@@ -1174,8 +1197,8 @@ A button outside a form needs `type="button"`.
 
 - A session command the page leaves untargeted acts on the page's own session (its own overlay commands
   on its pane too; a sidebar panel page uses the window's selected session, see reference.md), and a command addressing one window on the page's window; an explicit target or
-  `--window` is used as given. Global commands stay global, and `window.go`, `sidebar` and `sidebar.mode`
-  act from the frontmost window.
+  `--window` is used as given. Global commands stay global, and `window.go` and `sidebar` act from the frontmost
+  window, as does `sidebar.mode` unless the page names one; `sidebar.projection.*` act on the page's window.
 - Rows written into the file are a snapshot. For a live list open the page with `--js` and call
   `agterm.request(cmd, {target, args})`, which returns a promise with the reply: build rows from
   `agterm.request('tree')` and redraw on a Refresh button.

@@ -334,7 +334,11 @@
               when untinted), <code>status</code>, <code>statusPane</code>, <code>statusBlink</code>,
               <code>statusColor</code>, <code>statusShape</code>, <code>statusChangedAt</code> (when the status was last
               set, in epoch seconds on the same clock as an event's <code>ts</code>; omitted before any set, refreshed
-              by every set including idle and repeated values, and retained for a restored or promoted completion), <code>lastSelectedAt</code> (when
+              by every set including idle and repeated values, and retained for a restored or promoted completion),
+              <code>statusSince</code> (when the status last changed to its current value, idle included, in epoch
+              seconds; retained for a restored completion; a row from another host carries that host's time when it
+              sends one, agterm 0.49.0 or later on a Mac or agterm-server, and this Mac's otherwise),
+              <code>lastSelectedAt</code> (when
               the session last became or stopped being its window's selected session, in epoch seconds; persisted,
               omitted when no selection has been recorded, including a session restored from a build that did not record
               it), <code>foreground</code> / <code>splitForeground</code> (each pane's live foreground argv, omitted at
@@ -387,13 +391,14 @@
               side of <code class="nowrap">workspace focus</code>, distinct from <code>active</code>; reported
               independently of whether the filter is applied, so a workspace row renders iff
               <code
-                >sidebarVisible &amp;&amp; ((sidebarMode == "tree" &amp;&amp; (!workspaceFilter || focused)) ||
-                (sidebarMode == "flagged" &amp;&amp; sidebarFlaggedLayout == "tree" &amp;&amp; one of its sessions is
-                flagged))</code
+                >sidebarVisible &amp;&amp; ((sidebarMode == "tree" &amp;&amp; activeProjection == null &amp;&amp;
+                (!workspaceFilter || focused)) || (activeProjection != null &amp;&amp; one of its sessions is listed in
+                that projection's sessions and not hidden by a snooze) || (sidebarMode == "flagged" &amp;&amp;
+                sidebarFlaggedLayout == "tree" &amp;&amp; one of its sessions is flagged))</code
               >
               — no workspace row at all with the sidebar hidden or under the flat flagged list; in the ordinary tree,
-              the whole tree while the filter is off and only the members while it is on; in the flagged tree, the
-              workspaces holding a flagged session, whatever the filter says),
+              the whole tree while the filter is off and only the members while it is on; in the flagged tree and a
+              projection, the workspaces holding a session they show, whatever the filter says),
               <code>collapsed</code> (the read side of <code class="nowrap">workspace collapse</code>/<code
                 class="nowrap"
                 >expand</code
@@ -412,6 +417,10 @@
               on active sessions; a Settings toggle with no command),
               <code>attentionNavigationAcrossWindows</code> (whether the GUI attention keys walk every open window; a
               Settings toggle with no command), <code>sidebarVisible</code>, <code>sidebarMode</code>,
+              <code>activeProjection</code> (the projection the sidebar shows, omitted when none; the read side of
+              <code class="nowrap">sidebar projection show</code>), <code>projections</code> (each of the window's
+              projections as <code>name</code> and <code>sessions</code>, its live members in tree order, sorted by
+              name; omitted when there are none),
               <code>canGoBack</code> and <code>canGoForward</code> (whether
               <code>session go --to back|forward</code> has a session to go to; live, so <code>tree</code>-only, and
               omitted by an agterm-server host), <code>linkOpenMode</code> (<code>browser</code>, <code>overlay</code>,
@@ -3410,14 +3419,20 @@
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl sidebar mode [tree|flagged|toggle]</div>
+            <div class="sig">agtermctl sidebar mode [tree|flagged|toggle] [--window W]</div>
             <div class="wire">sidebar.mode</div>
             <p>
-              Flip the sidebar view between the workspace tree and the flagged working set. In its default flat layout
-              each row is labeled
+              Flip the sidebar view between the workspace tree and the flagged working set, in the frontmost window or
+              the one <code>--window</code> names. In its default flat layout each row is labeled
               <code class="nowrap">session : workspace</code> even across workspaces. <code>toggle</code> is the
-              default; idempotent; persisted per-window. Read back via the tree's <code>sidebarMode</code>.
+              default; <code>tree</code> and <code>flagged</code> are idempotent; persisted per-window. Read back via
+              the tree's <code>sidebarMode</code>.
               <code class="nowrap">sidebar flagged-layout</code> picks how the flagged view is arranged.
+            </p>
+            <p class="note">
+              Every mode leaves a shown projection: <code>tree</code> and <code>toggle</code> return to the ordinary
+              tree with the workspace filter as it was, even with nothing flagged, and <code>flagged</code> goes to the
+              flagged view.
             </p>
             <p class="note">
               While in <code>flagged</code> mode, <code class="nowrap">session go</code> navigation, the Ctrl-Tab
@@ -3428,6 +3443,47 @@
               <code>flagged</code> when it is unflagged, and <code>tree</code> when an applied workspace filter hides a
               session that was selected in the flagged view. The most recently used session still visible is selected
               instead — read back as <code>active</code> on the session node.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar projection set &lt;name&gt; [&lt;session&gt;...] [--window W]</div>
+            <div class="wire">sidebar.projection.set</div>
+            <p>
+              Store sessions as a named projection of a window: a list the sidebar can show in place of the ordinary
+              tree, under the sessions' workspace rows in tree order. Sessions are ids, unique prefixes or
+              <code>active</code>, all of that window; none stores an empty projection. It replaces the projection's
+              sessions as a whole, does not show it, and refuses the whole call when one session is unknown. Replacing
+              the shown projection's sessions updates the sidebar in place: the selected session stays selected and the
+              multi-selection drops sessions no longer listed. Setting the same sessions again changes nothing. A name
+              is 1 to 64 characters. Read back via the tree's <code>projections</code>.
+            </p>
+            <p class="note">
+              Projections live in memory, per window: a restart or a closed window drops them, and window restore never
+              captures them. A member session closed and brought back by undo returns to its projections, unless a later
+              <code>set</code> left it out.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar projection show &lt;name&gt; [--window W]</div>
+            <div class="wire">sidebar.projection.show</div>
+            <p>
+              Show a projection in the sidebar. Workspaces with none of its sessions have no row, companions list beside
+              their parent, snoozed sessions stay hidden, and the workspace filter does not apply. Navigation, the
+              Ctrl-Tab switcher and close reselection stay inside it while it shows a session; closing its last one
+              selects the most recently used session in the window. A selection it hides moves to the most recently
+              used session it shows. Showing the projection already shown changes nothing; an unknown name errors. Read
+              back via the tree's <code>activeProjection</code>; <code class="nowrap">sidebar mode</code> leaves it.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar projection delete &lt;name&gt; [--window W]</div>
+            <div class="wire">sidebar.projection.delete</div>
+            <p>
+              Forget a projection. Deleting the shown one returns the sidebar to the ordinary tree. An unknown name
+              errors.
             </p>
           </div>
 
@@ -3480,8 +3536,8 @@
             <div class="sig">agtermctl sidebar expand [--window W]</div>
             <div class="wire">sidebar.expand</div>
             <p>
-              Expand every workspace row in a window's sidebar tree. Unlike
-              <code>sidebar</code>/<code class="nowrap">sidebar mode</code>, it honors <code>--window</code>, so a
+              Expand every workspace row in a window's sidebar tree. Unlike <code>sidebar</code>, it honors
+              <code>--window</code>, so a
               script can expand a background window's tree. Idempotent; a graceful no-op under the flat flagged list,
               which has no workspace rows. In either tree layout it applies to all workspaces, including those the view
               omits.

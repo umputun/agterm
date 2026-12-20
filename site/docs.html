@@ -380,7 +380,7 @@ agtermctl session overlay open --html report.html --page</code></pre>
 <li>Folder-picking panels (<strong>Open Directory…</strong> and the Settings directory choosers) open in the focused pane's directory, or in the directory already configured where there is one, else in your home directory.</li>
 </ul>
 <h3 id="workspaces-narrow">Narrowing the sidebar</h3>
-<p>Two independent ways to cut a crowded sidebar down. If narrowing would hide the session you are working in, agterm moves you to the most recent session still on screen, unless nothing is left visible at all.</p>
+<p>Three ways to cut a crowded sidebar down. If switching views or applying a filter would hide the session you are working in, agterm moves you to the most recent session still on screen, unless nothing is left visible at all.</p>
 <p><strong>Flag</strong> sessions across workspaces into a working set. A flag is durable and survives a move.</p>
 <ul>
 <li>The flagged view is one flat list, or with <strong>Settings ▸ General ▸ Flagged view layout</strong> set to Workspace tree, nested under their workspaces, leaving out the ones with nothing flagged.</li>
@@ -395,6 +395,14 @@ agtermctl session overlay open --html report.html --page</code></pre>
 <li>The top-level sessions take part like a workspace: the context menu of a session among them offers <strong>Focus Top-Level Sessions</strong> and <strong>Add Top-Level Sessions to Focus</strong>, View ▸ Focus reads the same while the top-level sessions are current, and the focus editor lists them first. While the filter is on and they are not focused, the ordinary tree hides them; the flagged view ignores the filter, as for workspaces.</li>
 <li>Creating a workspace while the filter is on adds it to the set. Selecting a session outside the set suspends the filter rather than discarding it.</li>
 <li>The set is per window and remembered across restarts.</li>
+</ul>
+<p id="projections"><strong>Projections</strong> are named lists of sessions a script hands the sidebar, such as "everything with a recent status" or "this ticket's sessions". A projection shows its sessions under their workspace rows, in tree order, with companions listed beside their parent as <code>parent › companion</code>, and leaves out the workspaces it has nothing in.</p>
+<ul>
+<li>Scripts define and switch them through <code>agtermctl sidebar projection set NAME [SESSION...]</code>, <code>show NAME</code> and <code>delete NAME</code>; the <a href="https://github.com/umputun/agterm/tree/master/cookbook/recent-projection">Recent sessions</a> recipe keeps one current. <code>set</code> stores or replaces a projection's sessions without showing it, and <code>show</code> switches the sidebar to it. Replacing the shown projection's sessions updates the sidebar in place: the session you are in stays selected, and a multi-selection drops the sessions no longer listed.</li>
+<li>Next and previous session, Ctrl-Tab and closing a session stay inside the shown projection while it has a session left; closing its last one moves you to the most recent session in the window. Snoozed sessions stay hidden in it, and the workspace filter does not apply.</li>
+<li>Leaving it returns to the ordinary tree, with the workspace filter as it was: the flagged-view footer button, <strong>View ▸ Show All Sessions</strong>, the palette, <code>agtermctl sidebar mode tree</code> and <code>toggle</code>. They stay enabled with nothing flagged. <code>agtermctl sidebar mode flagged</code> goes to the flagged view instead.</li>
+<li>Projections are per window and kept in memory only: a restart starts without them. A session closed and reopened with undo comes back into its projections, unless a later <code>set</code> left it out.</li>
+<li><code>agtermctl tree --json</code> reports the shown projection as <code>activeProjection</code> and every projection with its sessions under <code>projections</code>. Each session also reports <code>statusSince</code>, when its status last changed to the current value. A session from another Mac or an agterm-server host carries that host's time when it sends one (agterm 0.49.0 or later), and this Mac's time of the change otherwise.</li>
 </ul>
 <h3 id="snooze">Snoozing sessions</h3>
 <p>Snooze a session you are done with for now, a companion an agent opened on the fly or a whole group, and it leaves the sidebar until its time is up, then comes back in its place. It keeps running while snoozed.</p>
@@ -1597,7 +1605,7 @@ agtermctl notify &quot;needs input&quot; --target &quot;$AGT_SESSION_ID&quot; --
 <li><code>session.overlay.close</code>, <code>reload</code>, <code>resize</code>, <code>navigate</code> and <code>submit</code> act on the page itself; <code>reload</code> re-reads the shown page.</li>
 <li><code>hide</code>, <code>show</code> and <code>toggle</code> act on the page's pane, or on every overlay of its session for a page that covers the whole session.</li>
 <li><code>session.flag clear</code>, which clears every flag in a window, clears the page's window unless it names one.</li>
-<li>An explicit target, <code>active</code> or window is used as given. Global commands stay global, and <code>window.go</code>, <code>sidebar</code> and <code>sidebar mode</code> act from the frontmost window, as over the socket.</li>
+<li>An explicit target, <code>active</code> or window is used as given. Global commands stay global, and <code>window.go</code> and <code>sidebar</code> act from the frontmost window, as over the socket; so does <code>sidebar mode</code> unless the page names a window. <code>sidebar projection</code> commands act on the page's window.</li>
 </ul>
 <h3 id="page-bridge-js">JavaScript</h3>
 <p>Without JavaScript, the buttons above are what the file says when it was written. A live list, built from <code>tree</code> and redrawn on Refresh, needs <code>--js</code>, which also gives the page <code>agterm.request(cmd, {target, args})</code>. It returns a promise with the reply, or rejects with the error.</p>
@@ -1766,7 +1774,8 @@ agtermctl session resize --grow-left 0.05          # or --grow-right|top|bottom|
 agtermctl session scratch toggle                   # on | off | toggle
 agtermctl session flag on                          # on | off | toggle | clear
 agtermctl session seen --target 9f3c               # clear the unseen badge without focusing
-agtermctl sidebar mode flagged                     # tree | flagged | toggle
+agtermctl sidebar mode flagged                     # tree | flagged | toggle; any mode leaves a projection
+agtermctl sidebar projection set mine &quot;$a&quot; &quot;$b&quot;    # a named list of sessions; show mine | delete mine
 agtermctl quick toggle                             # show | hide | toggle
 agtermctl quick type &#39;ls -la&#39;                      # or --stdin; quick text reads it back
 agtermctl surface zoom                             # fill the window with the active pane

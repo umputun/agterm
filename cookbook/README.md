@@ -18,6 +18,7 @@ its *needs* column, so searching this page for `claude` or `kiro` finds those di
 | [project-launcher](project-launcher/) | pick a project anywhere — or type "project + prompt" — and get a session in its workspace | 0.19.0, jq | [@x9x9x9x9x9x91](https://github.com/x9x9x9x9x9x91) |
 | [project-session-picker](project-session-picker/) | pick an agterm session or zoxide folder with Television, reusing the folder's session | 0.39.0, zsh, jq, zoxide, Television | [@sysradium](https://github.com/sysradium) |
 | [project-switcher](project-switcher/) | show only one project's workspaces in the sidebar | 0.18.0, jq | [@umputun](https://github.com/umputun) |
+| [recent-projection](recent-projection/) | one chord switches the sidebar to the sessions with a recent status and keeps the list current | 0.49.0, jq | [@umputun](https://github.com/umputun) |
 | [session-snapshot](session-snapshot/) | snapshot every open session into a browsable page, close them, and restore any one later with its own Claude conversation | 0.7.1, jq, python3 | [@ne0r0mancer](https://github.com/ne0r0mancer) |
 | [window-per-project](window-per-project/) | park every other window in the Dock and raise one | 0.17.1, jq | [@umputun](https://github.com/umputun) |
 | [window-switcher](window-switcher/) | jump to a window by number, or pick one with its waiting sessions in view | 0.28.0, jq | [@anadale](https://github.com/anadale) |
