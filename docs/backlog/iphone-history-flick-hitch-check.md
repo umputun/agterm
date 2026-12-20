@@ -14,4 +14,11 @@ Measure the hitch rate with Instruments on an ad-hoc build on a ProMotion iPhone
 A taller margin is not small: `VTFrame` keeps one row above and below, the canvas margin is one row, and the
 slide and glide assume a carry under one row. Drawing off the main thread changes how rendering is built.
 
-Raised in https://github.com/umputun/agterm/discussions/1270 (point 4 of the 2026-12-20 reply).
+The same device session also measures the kept-size view (Keep current size), separately: a history flick
+reuses shaped rows, but each quarter-point pinch step in `zoomView` rebuilds the font and clears the whole row
+cache, and a two-finger pan repaints at a fixed size, so a flick trace says nothing about either. The suggested
+fix there, scaling and moving the canvas by transform during the gesture and redrawing sharp on lift, is not
+small: the canvas backing covers only the visible area plus one row, so zooming out or panning sideways shows
+blank space at once, and it has to coordinate with the history slide's own transform.
+
+Raised in https://github.com/umputun/agterm/discussions/1270 (points 2 and 4 of the 2026-12-20 reply).
