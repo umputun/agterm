@@ -29,9 +29,10 @@ final class SessionSwitcher {
     /// recent-sessions popover so the two list the same sessions.
     static let maxCandidates = 10
 
-    init(library: WindowLibrary, canSwitch: @escaping () -> Bool) {
-        self.library = library
-        self.canSwitch = canSwitch
+    init(actions: AppActions) {
+        self.library = actions.library
+        self.canSwitch = { actions.uiActionsEnabled }
+        actions.sessionSwitcher = self
     }
 
     /// Install the local monitors once: `.keyDown` for Ctrl+Tab / Ctrl+Shift+Tab / Esc, and

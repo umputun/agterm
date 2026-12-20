@@ -256,6 +256,7 @@ renumbering. Do not reintroduce a count anywhere.
   `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
+- `insert`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.workspace-weight`, `sidebar.expand`,
   `sidebar.collapse`, `sidebar.width`, `sidebar.panel.open`, `.reload`, `.close`, `.collapse`, `.expand`,
   `notify`
@@ -719,6 +720,16 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   overlay's output is otherwise unobservable, while its program is the caller's own and needs no second way in.
   Do not add a write twin, and do not make a covered `session.type` fail — a caller would lose the pane it
   still legitimately addresses.
+- `insert` is not that twin: it never reaches a pty. It types into the editor the user is looking at, a page's
+  focused field or an ask's, named by page or ask id with a concrete `--window`, and only while that window is key,
+  the named page or ask is on top and its own editor holds first responder; anything else is refused with nothing
+  typed. It goes through `insertText:`, so the page sees ordinary input events and no text enters script source.
+  A refusal sent after `insertText:` when delivery could not be confirmed answers `result.insert = "unconfirmed"`,
+  and the CLI exits 2 for it and for a failure once the whole request body is written (the server dispatches a
+  complete body that ends at EOF without its newline), 1 for any refusal before. It runs on the Mac that draws the page or ask, so `remoteRoute` leaves it
+  local and agterm-server refuses it as a window command. A one-shot edit, so it adds no tree field and the reply is
+  the read-back; what the field does with its value still reads back where it lands, as a text page's Find query
+  does in `htmlOverlays[].text.search.query`.
 - `session.type` ok means the keystrokes were queued to the pty, not that the shell read or ran them (#350).
   Nothing is lost in between: libghostty's write mailbox blocks instead of dropping, messages queued before
   the io thread starts are drained once the subprocess is up, and no code path flushes pending tty input.
@@ -1319,6 +1330,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
   `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
+  `insert` is refused as well: a page must not type into another editor.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;

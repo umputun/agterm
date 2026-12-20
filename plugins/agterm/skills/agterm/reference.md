@@ -1348,7 +1348,7 @@ error keeps those names for compatibility.
   defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
-  page shown on another Mac), and any request from a frame. Escape outside text you put in a page: it
+  page shown on another Mac), `insert` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
@@ -2365,6 +2365,30 @@ scratch running on the host, for a row attached alone with `zmx attach` or from 
 predates these counts reports none on such a row. A local pane and
 a server pane cannot message each other yet: a Mac send to a server row is rejected `unknown pane` with detail
 `remote session`, a server send to a Mac session `unknown pane`, and a server row as `--as` is refused.
+
+## insert
+
+`agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)` (`insert`, args `window`, `page` or `ask`,
+`text`) types text into the focused text field of an HTML page or a question dialog through the native typing path:
+it replaces the selection and the page gets `beforeinput` and `input`, so a page that keeps a draft keeps it.
+
+- `--window` is required: an id or unique prefix, never `active`. `--page` is an `htmlOverlays[].id`; `--ask` is a
+  session's `ask.id` (a handed-over question included) or the window's top-level `askPending`. On the Mac showing them, `W` comes
+  from `window list` and the ids from `tree --window W --json`; plain `tree` omits them. Exactly one of the two, and exactly one of
+  non-empty TEXT and `--stdin`.
+- It types only while the window is the key window and the Ctrl-Tab switcher is closed. A page must be loaded and on
+  top of the window's selected session, with no picker, GUI question, dashboard or zoomed terminal over the window,
+  no question over the page, and the keyboard in the page; its focused element is a main-frame `textarea` or text
+  input with a caret or selection, not read-only or disabled, with no composition in progress. A one-line input refuses a line
+  break; a `maxlength` overflow is refused, never cut; control characters other than newline and tab are refused.
+  A question must be the one on top in that window with its own field focused, within the field's limits.
+- Exit 0: the field holds the text. Exit 1: refused, nothing typed (a failed check, a stale id, a socket failure before
+  the request was sent). Exit 2: delivery unconfirmed, `ok: false` with `result.insert = "unconfirmed"`, or the reply
+  was lost after the request went out; the field may hold the whole text, so check before retrying. Never fall back
+  to `session type` or `session paste` on 1 or 2: the target may be stale. Exit 64: usage. Each refusal names its
+  check; the texts are in the [command reference](https://agterm.com/commands#insert).
+- No tree field: the reply is the read-back. It never reaches a pty and nothing falls back to `session type`. It runs
+  on the Mac that draws the page or question, an attached session's included; agterm-server and page bridges refuse it.
 
 ## font
 

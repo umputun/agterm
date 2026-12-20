@@ -68,7 +68,7 @@ extension HtmlOverlayPage {
 }
 
 @MainActor
-private final class ReadOnce {
+final class ReadOnce {
     private var done = false
 
     func claim() -> Bool {

@@ -140,6 +140,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("ask.result"))
     }
 
+    func insertText(window _: String, target _: InsertTarget, text _: String) async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("insert"))
+    }
+
     func cancelAsk(_: String, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("ask.cancel"))
     }

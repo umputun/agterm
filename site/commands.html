@@ -119,6 +119,7 @@
           <a href="#sidebar">sidebar</a>
           <a href="#notify">notify</a>
           <a href="#msg">msg</a>
+          <a href="#insert">insert</a>
           <a href="#font">font</a>
           <a href="#theme">theme</a>
           <a href="#keymap">keymap</a>
@@ -3654,6 +3655,58 @@
               message each other yet: a Mac send to a server row is rejected <code>unknown pane</code> with detail
               <code>remote session</code>, a server send to a Mac session <code>unknown pane</code>, and a server row as
               <code>--as</code> is refused.
+            </p>
+          </div>
+        </section>
+
+        <!-- INSERT -->
+        <section id="insert">
+          <h2>insert</h2>
+
+          <div class="cmd">
+            <div class="sig">agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)</div>
+            <div class="wire">insert</div>
+            <p>
+              Type TEXT, or the text read from stdin, into the focused text field of an HTML page or a question dialog,
+              the way typing does: it replaces the selection and fires the page's <code>beforeinput</code> and
+              <code>input</code> events. <code>--window</code> is required and names a window by id or unique prefix,
+              never <code>active</code>. <code>--page</code> is an <code>htmlOverlays[].id</code> and <code>--ask</code> a
+              session's <code>ask.id</code>, a handed-over question included, or the window's top-level
+              <code>askPending</code>, read from <code>tree --window W --json</code> on the Mac showing them,
+              <code>W</code> from <code>window list</code>. Exactly one of
+              them, and exactly one of non-empty TEXT and <code>--stdin</code>.
+            </p>
+            <p>
+              It types only while the window is the key window and the Ctrl-Tab switcher is closed. For a page: no
+              picker, GUI question, dashboard or zoomed terminal covers the window, the page is loaded and on top of
+              the window's selected session with no question over it, and the page has the keyboard; the focused
+              element is a <code>textarea</code> or a text input with a caret or selection, in the page itself, not read-only or
+              disabled, and no composition is in progress. A one-line input refuses a line break, a
+              <code>maxlength</code> the text would pass is refused rather than cut, and control characters other than
+              newline and tab are refused. For a question: it is the one on top in that window and its own field has
+              the keyboard, within the field's own limits.
+            </p>
+            <p>
+              Exits 0 when the field holds the text; 1 when refused with nothing typed (a failed check, a stale id, or a
+              socket failure before the request was sent); 2 when delivery could not be confirmed: focus moved, the
+              check after typing failed, or the reply was lost after the request went out. The field may hold the
+              whole text, so check it before retrying. Never send the text to a terminal instead, on 1 or 2: the target
+              may be stale. 64 on a usage error.
+            </p>
+            <p class="note">
+              An unconfirmed reply is <code>ok: false</code> with <code>result.insert</code> set to
+              <code>unconfirmed</code> and the error <code>insertion unconfirmed: the field may have changed</code>.
+              Refusals name the check: <code>window is not the key window</code>, <code>session switcher is open</code>,
+              <code>command palette is open</code>,
+              <code>page is not on top</code>, <code>ask is not on top</code>, <code>ask is not pending in this
+              window</code>, <code>field does not have focus</code>, <code>no text field is focused</code>,
+              <code>field is read-only</code>, <code>field takes one line</code>, <code>text has control characters
+              the field refuses</code>, <code>text exceeds the field's limit</code>, <code>field is in a frame</code>,
+              <code>composition in progress</code>, <code>the page did not answer</code>, <code>page not loaded</code> and
+              the page's load error. It adds
+              no <code>tree</code> field: the reply is the read-back. It never reaches a terminal; nothing falls back to
+              <code>session type</code>. It runs on the Mac that draws the page or question, a session attached from
+              another Mac included; agterm-server and pages themselves refuse it.
             </p>
           </div>
         </section>

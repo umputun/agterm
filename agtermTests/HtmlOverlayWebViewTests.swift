@@ -54,6 +54,47 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         XCTAssertEqual(window.cancels, 0)
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
+
+    func testAnInsertReplacesTheSelectionAndRefusesWhatTheFieldWouldCutOrCancel() async throws {
+        let url = pages.appendingPathComponent("form.html")
+        try """
+            <textarea id='t'>hello world</textarea><input id='i' maxlength='5' value='ab'><textarea id='c'>x</textarea><p id='agtermInsert'></p>
+            <script>document.getElementById('c').addEventListener('beforeinput', e => e.preventDefault())</script>
+            """.write(to: url, atomically: true, encoding: .utf8)
+        let overlay = HtmlOverlay(source: .file(path: url.path, grantRoot: pages.path), javascript: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let (page, window) = try shown(overlay)
+        defer { window.orderOut(nil) }
+        window.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(window.makeFirstResponder(page.webView))
+        try await waitForScript("document.getElementById('c') !== null", in: page.webView) { $0 == "true" }
+
+        try await select("t", from: 6, to: 11, in: page.webView)
+        let textarea = await page.preflightInsert("dictated\nline", token: "t")
+        XCTAssertEqual(textarea, .ready)
+        page.webView.insertText("dictated\nline")
+        let confirmed = await page.verifyInsert(token: "t")
+        XCTAssertTrue(confirmed)
+        try await waitForScript("document.getElementById('t').value", in: page.webView) { $0 == "hello dictated\nline" }
+
+        try await select("i", from: 2, to: 2, in: page.webView)
+        let limited = await page.preflightInsert("cdefgh", token: "i")
+        XCTAssertEqual(limited, .tooLong)
+        try await waitForScript("document.getElementById('i').value", in: page.webView) { $0 == "ab" }
+
+        try await select("c", from: 0, to: 1, in: page.webView)
+        let cancelling = await page.preflightInsert("x", token: "c")
+        XCTAssertEqual(cancelling, .ready)
+        page.webView.insertText("x")
+        let cancelled = await page.verifyInsert(token: "c")
+        XCTAssertFalse(cancelled)
+        try await waitForScript("document.getElementById('c').value", in: page.webView) { $0 == "x" }
+    }
+
+    private func select(_ id: String, from start: Int, to end: Int, in view: WKWebView) async throws {
+        _ = try await view.evaluateJavaScript("document.getElementById('\(id)').focus(); "
+                                              + "document.getElementById('\(id)').setSelectionRange(\(start), \(end)); 0")
+    }
 }
 
 private final class FocusableView: NSView {
