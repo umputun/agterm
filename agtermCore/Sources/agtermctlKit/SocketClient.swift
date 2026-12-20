@@ -15,9 +15,13 @@ struct SocketClientError: Error, CustomStringConvertible {
     let description: String
     /// The errno of a failed `connect`, nil for every other failure.
     let connectErrno: Int32?
-    init(_ description: String, connectErrno: Int32? = nil) {
+    /// bodyWritten is true once the whole request body went out: the server dispatches a complete body even
+    /// without its newline, so the command may have run.
+    let bodyWritten: Bool
+    init(_ description: String, connectErrno: Int32? = nil, bodyWritten: Bool = false) {
         self.description = description
         self.connectErrno = connectErrno
+        self.bodyWritten = bodyWritten
     }
 }
 
@@ -63,12 +67,12 @@ struct SocketClient {
         try Self.writeAll(fd, data)
 
         guard let line = Self.readLine(fd) else {
-            throw SocketClientError("no response from \(path)")
+            throw SocketClientError("no response from \(path)", bodyWritten: true)
         }
         do {
             return SocketReply(response: try JSONDecoder().decode(ControlResponse.self, from: line), raw: line)
         } catch {
-            throw SocketClientError("could not decode response: \(error.localizedDescription)")
+            throw SocketClientError("could not decode response: \(error.localizedDescription)", bodyWritten: true)
         }
     }
 
@@ -163,7 +167,9 @@ struct SocketClient {
             let base = raw.bindMemory(to: UInt8.self).baseAddress!
             while offset < data.count {
                 let n = UnixSocket.write(fd, base + offset, data.count - offset)
-                if n <= 0 { throw SocketClientError("write failed: \(String(cString: strerror(errno)))") }
+                if n <= 0 {
+                    throw SocketClientError("write failed: \(String(cString: strerror(errno)))", bodyWritten: offset >= data.count - 1)
+                }
                 offset += n
             }
         }

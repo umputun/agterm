@@ -192,6 +192,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case questionAnswer = "question.answer"
     /// questionPresence is a phone opening or leaving a pane, which keeps that pane's agent questions in its terminal.
     case questionPresence = "question.presence"
+    /// insert types text into the focused field of a page or ask the user is looking at, refusing anything else.
+    case insert = "insert"
     case recentList = "recent.list"
     case recentOpen = "recent.open"
     case recentClear = "recent.clear"
@@ -585,6 +587,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var until: Double?
     /// wake is a `session.snooze` wake mode by its public name (`never`, `while-blocked`, `on-blocked`).
     public var wake: String?
+    /// ask is the ask id `insert` types into: a session's `ask.id` or a window's `askPending`.
+    public var ask: String?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,
@@ -876,6 +880,9 @@ public struct ControlResult: Codable, Sendable, Equatable {
     /// updates is the Sparkle schedule on `version`, omitted by a build with no update feed.
     public var updates: ControlUpdateStatus?
     public var remotes: ControlRemoteList?
+    /// insert is `unconfirmed` on an `insert` refusal sent after `insertText:` when delivery could not be
+    /// confirmed: the field may have changed.
+    public var insert: String?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,

@@ -135,25 +135,25 @@
 - Modify: `agterm/Control/ControlServer.swift` (exhaustive switch), `.claude/rules/control-api.md`
 - Modify: `agtermCore/Tests/agtermCoreTests/HtmlBridgeTests.swift`, the agtermctlKit CLI test file
 
-- [ ] add `insert`, `ControlArgs.ask`, `InsertTarget`, the dispatcher validation and the `ControlActions` requirement
+- [x] add `insert`, `ControlArgs.ask`, `InsertTarget`, the dispatcher validation and the `ControlActions` requirement
   with a refusing default
-- [ ] add `agtermctl insert` on `BasicOptions` with a required `--window`, exactly one of TEXT and `--stdin`
+- [x] add `agtermctl insert` on `BasicOptions` with a required `--window`, exactly one of TEXT and `--stdin`
   (`decodeTypedStdin`), and its own `run`: human and `--json` output as `defaultRun` prints them, exit 2 for an
   unconfirmed reply and for a reply lost or undecodable after the write, 1 for a refusal or a failure before the write
-- [ ] let `SocketClient` report whether the whole JSON body was written before a failure: the server dispatches a
+- [x] let `SocketClient` report whether the whole JSON body was written before a failure: the server dispatches a
   complete body that ends at EOF without its newline, so a failure once the body is out (the newline write, the read,
   the decode) is a lost reply (2), and only a failure before that is exit 1; server framing stays as it is
-- [ ] add `insert` to `HtmlBridge.refused` and to `HeadlessCommandPolicy.physicalWindowCommands` (agterm-server's
+- [x] add `insert` to `HtmlBridge.refused` and to `HeadlessCommandPolicy.physicalWindowCommands` (agterm-server's
   refusal reason; `ServerCommandPolicyTests` requires one classification); keep it out of `ServerCommandPolicy.served`,
   `RemoteOperation.structuralCommands`, `localOnlyCommands` and `PageSessionRefusal`
-- [ ] add `ControlResult.insert` (`"unconfirmed"` on the `ok: false` reply)
-- [ ] record in `control-api.md`: the command's contract, why it is not the write twin, its place in the catalog
+- [x] add `ControlResult.insert` (`"unconfirmed"` on the `ok: false` reply)
+- [x] record in `control-api.md`: the command's contract, why it is not the write twin, its place in the catalog
   list, its read-back exemption (a one-shot edit: `insert` adds no tree field and the reply reports delivery; what the field itself does with its
   value still applies, as a text page's Find query reads back as `htmlOverlays[].text.search.query`),
   and `insert` in the HtmlBridge refused-commands bullet
-- [ ] test: a page's bridge request for `insert` is refused (extend `HtmlBridgeTests`)
-- [ ] test: the CLI maps an unconfirmed reply and a reply lost after the write to 2, and a refusal to 1
-- [ ] run the touched core tests
+- [x] test: a page's bridge request for `insert` is refused (extend `HtmlBridgeTests`)
+- [x] test: the CLI maps an unconfirmed reply and a reply lost after the write to 2, and a refusal to 1
+- [x] run the touched core tests
 
 ### Task 2: Insert into an ask editor
 
