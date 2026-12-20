@@ -222,7 +222,13 @@ extension WorkspaceSidebar.Coordinator {
             // the ordinary tree, so the proposed slot counts those, not the flat session list
             let visible = flaggedTree ? flaggedIndices(inWorkspace: rowID) : topLevelIndices(inWorkspace: rowID)
             if index != SidebarDrop.onItemIndex {
-                childIndex = SidebarDrop.flaggedTreeChildIndex(visibleIndices: visible, slot: index)
+                if flaggedTree, sessionIDs.contains(where: { store.session(withID: $0)?.parentID == nil }) {
+                    guard let slot = SidebarDrop.flaggedTreeChildIndex(visibleIndices: visible, groupStarts: groupStarts(inWorkspace: rowID),
+                                                                       slot: index) else { return nil }
+                    childIndex = slot
+                } else {
+                    childIndex = SidebarDrop.flaggedTreeChildIndex(visibleIndices: visible, slot: index)
+                }
                 highlight = index
             }
         case .session where index != SidebarDrop.onItemIndex:
@@ -407,9 +413,17 @@ extension WorkspaceSidebar.Coordinator {
         return sessions.indices.filter { showsOnFlaggedTree(sessions[$0]) && !hidden.contains(sessions[$0].id) }
     }
 
+    private func groupStarts(inWorkspace id: UUID) -> [Int] {
+        let sessions = store.workspaces.first { $0.id == id }?.sessions ?? []
+        let index = Dictionary(uniqueKeysWithValues: sessions.enumerated().map { ($1.id, $0) })
+        return sessions.indices.map { i in sessions[i].parentID.flatMap { index[$0] } ?? i }
+    }
+
     private func flaggedTreeView() -> SidebarDrop.FlaggedTree {
-        SidebarDrop.FlaggedTree(workspaces: store.workspaces.map { ($0.id, $0.sessions.map(\.id)) },
-                                flagged: Set(store.navigableSessions.map(\.id)))
+        let sessions = store.workspaces.flatMap(\.sessions)
+        return SidebarDrop.FlaggedTree(workspaces: store.workspaces.map { ($0.id, $0.sessions.map(\.id)) },
+                                       flagged: Set(store.navigableSessions.map(\.id)),
+                                       parents: Dictionary(uniqueKeysWithValues: sessions.compactMap { s in s.parentID.map { (s.id, $0) } }))
     }
 
     /// Resolves a Finder drop to existing directory URLs and a destination workspace: a workspace row adds

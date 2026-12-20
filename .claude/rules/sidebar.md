@@ -122,7 +122,9 @@ paths:
 - Session rows drag in every flagged layout; workspace rows drag only in the ordinary tree. A flat or plain
   drop is a `moveFlagged` resolved by `SidebarDrop.resolveFlaggedReorder`, and a gap arrives with no item.
   A flagged-tree drop maps its visible slot through `flaggedTreeChildIndex` into the ordinary `moveSessions`
-  path and is refused when `FlaggedTree.changesView` sees no visible change. A drop ON a session row there
+  path and is refused when `FlaggedTree.changesView` sees no visible change. A top-level drop lands before a whole
+  group: above a group's first shown member it goes before the parent the view hides, and a gap between two shown
+  members of one group is refused, since the move would place it after the group. A drop ON a session row there
   keeps that row as the drop item, since `acceptDrop` reads back what `validateDrop` set.
 - `SidebarScrollView.layout()` owns placement of the non-scrolling empty-state stack.
   The link calls `perform(.editFlaggedSessions, in:)`, asking `isEnabled(in:)` at the click, and declines first
@@ -232,7 +234,8 @@ paths:
 - The complete row-visibility contract is
   `sidebarVisible && ((sidebarMode == "tree" && activeProjection == null && (!workspaceFilter || focused)) ||
   (activeProjection != null && one of its sessions is listed in that projection and survives snooze filtering) ||
-  (sidebarMode == "flagged" && sidebarFlaggedLayout == "tree" && one of its sessions is flagged))`.
+  (sidebarMode == "flagged" && sidebarFlaggedLayout == "tree" && one of its sessions is flagged and survives snooze
+  filtering))`.
   Do not shorten it, and keep the parentheses: focus restricts the ordinary tree only.
   `focused && workspaceFilter` fails when filtering is off, while `!workspaceFilter || focused` ignores
   hidden-sidebar and flat-list rendering.
@@ -266,8 +269,8 @@ paths:
   order), and the Ctrl-P session palette. This supersedes global navigation that revealed hidden targets.
 - `selectSession` calls `disableFocusIfSelectionOutsideSet`. An explicit hidden selection, notification,
   move, or close disables filtering but keeps the set, keeping active session and
-  `currentWorkspaceID` visible. It is a no-op while filtering is off, selection is nil/in-set, or mode is
-  flagged; flagged mode is cross-workspace and sticky.
+  `currentWorkspaceID` visible. It is a no-op while filtering is off, selection is nil/in-set, mode is
+  flagged, or a projection is shown; flagged mode is cross-workspace and sticky.
 - Narrowing calls `reselectIfSelectionHidden` from `commitFocus`, `setSidebarMode`, both flag setters, and
   the end of restore after MRU seeding. Choose the most recent navigable session, then the first. Nil
   selection stays nil; with an empty visible set the selection stays unless a snooze hides it, which moves it to the

@@ -394,7 +394,8 @@
                 >sidebarVisible &amp;&amp; ((sidebarMode == "tree" &amp;&amp; activeProjection == null &amp;&amp;
                 (!workspaceFilter || focused)) || (activeProjection != null &amp;&amp; one of its sessions is listed in
                 that projection's sessions and not hidden by a snooze) || (sidebarMode == "flagged" &amp;&amp;
-                sidebarFlaggedLayout == "tree" &amp;&amp; one of its sessions is flagged))</code
+                sidebarFlaggedLayout == "tree" &amp;&amp; one of its sessions is flagged and not hidden by a
+                snooze))</code
               >
               — no workspace row at all with the sidebar hidden or under the flat flagged list; in the ordinary tree,
               the whole tree while the filter is off and only the members while it is on; in the flagged tree and a
@@ -652,8 +653,9 @@
               <code class="nowrap">session go</code>
               navigation is scoped to the marked workspaces' sessions, and an explicit
               <code class="nowrap">session select</code> of a session outside the set suspends the filter while keeping
-              the set — in TREE mode only, since the flagged list ignores the marked set, so a selection made there
-              leaves the filter applied. Read membership back via the workspace node's <code>focused</code> field.
+              the set — in the ordinary tree only, since the flagged list and a projection ignore the marked set, so a
+              selection made there leaves the filter applied. Read membership back via the workspace node's
+              <code>focused</code> field.
             </p>
             <p class="note">
               A narrowing mode CAN move the selection: when

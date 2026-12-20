@@ -354,8 +354,8 @@ non-members, and absent entirely when nothing is marked. Membership is reported 
 the filter is applied, so a marked-but-not-filtering set reads back too; a workspace ROW RENDERS in the
 sidebar iff `sidebarVisible && ((sidebarMode == "tree" && activeProjection == null && (!workspaceFilter || focused)) ||
 (activeProjection != null && one of its sessions is listed in that projection and not hidden by a snooze) ||
-(sidebarMode == "flagged" && sidebarFlaggedLayout == "tree" && one of its sessions is flagged))`, every term but the
-snooze on the same tree response — the sidebar hidden renders nothing, `flagged` mode renders NO workspace rows under
+(sidebarMode == "flagged" && sidebarFlaggedLayout == "tree" && one of its sessions is flagged and not hidden by a
+snooze))`, every term but the snooze on the same tree response — the sidebar hidden renders nothing, `flagged` mode renders NO workspace rows under
 the flat layout and, under the tree layout, the workspaces holding a flagged session whatever the filter
 says, a projection renders the workspaces holding one of its shown sessions whatever the filter says, `tree` mode with the filter OFF renders the whole tree regardless of membership, and only `tree`
 mode with the filter ON narrows visibility to the members), and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
@@ -473,8 +473,8 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   While the filter is applied, `session go` navigation is scoped to the marked workspaces' sessions (and
   to the flagged set in flagged mode); an explicit `session select` of a session outside the set switches
   the filter OFF while KEEPING the set, so re-applying it costs one `workspace filter on`.
-  That reveal is TREE-MODE ONLY: the flagged list is cross-workspace and ignores the marked set, so
-  selecting an off-set session there leaves the filter applied.
+  That reveal is ORDINARY-TREE ONLY (no `activeProjection`): the flagged list and a projection ignore the
+  marked set, so selecting an off-set session there leaves the filter applied.
   The converse also holds for the commands listed below, and it MOVES THE SELECTION: when one of them
   leaves the selected session invisible, the most recently used session still visible is selected instead
   — read back as `active` on `tree`. The transitions that do it: `workspace focus on` and a narrowing `toggle`; a

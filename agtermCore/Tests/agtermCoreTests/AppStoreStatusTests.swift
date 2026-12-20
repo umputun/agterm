@@ -266,7 +266,7 @@ struct AppStoreStatusTests {
         origin.applyControlStatus(AgentIndicator(), forSession: session.id)
         let stamp = try #require(session.statusSince).timeIntervalSince1970
 
-        let idle = try PresentationCodec.decode(PresentationCodec.encode(try #require(sink.frames.last)))
+        let idle = try #require(sink.frames.last)
         #expect(idle.body == .status(nil))
         #expect(idle.statusSince == stamp)
         #expect(origin.presentationSnapshot(forSession: session.id).statusSince == stamp)

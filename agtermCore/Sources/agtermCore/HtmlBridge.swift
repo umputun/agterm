@@ -82,8 +82,11 @@ public enum HtmlBridge {
                                                    .recentList, .recentClear, .updateCheck]
     // they act on the frontmost window unless the page names one, so a page keeps driving the window in front
     private static let frontmost: Set<Command> = [.sidebarMode]
-    // their ids name something else (a remote session, dashboard cells), and they still land in a local window
-    private static let placedLocally: Set<Command> = [.zmxAttach, .zmxAttachGroup, .dashboard, .recentOpen]
+    // a target names no window for these (a remote session, dashboard cells, or nothing the command reads), so they still
+    // land in the page's window
+    private static let placedLocally: Set<Command> = [.zmxAttach, .zmxAttachGroup, .dashboard, .recentOpen,
+                                                      .sidebarProjectionSet, .sidebarProjectionShow,
+                                                      .sidebarProjectionDelete]
 
     public static func request(from data: Data, page: HtmlBridgePage) -> Result<ControlRequest, HtmlBridgeError> {
         decode(data).flatMap { withDefaults($0, window: page.window, session: page.session, pane: page.pane) }

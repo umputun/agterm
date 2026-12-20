@@ -7,7 +7,7 @@ public enum ProjectionError: Error, Equatable, Sendable {
     case unknownProjection(String)
 
     /// nameLimit is the longest name accepted, in characters.
-    public static let nameLimit = 64
+    static let nameLimit = 64
 
     /// response runs `body` and answers ok, or the refusal it threw.
     @MainActor public static func response(_ body: () throws(ProjectionError) -> Void) -> ControlResponse {
@@ -40,13 +40,13 @@ extension AppStore {
 
     /// projectedSessions are the active projection's live members in tree order, nil while none is shown.
     /// workspace focus does not apply, and snoozed sessions are not removed here.
-    public var projectedSessions: [Session]? {
+    var projectedSessions: [Session]? {
         guard let members = shownProjectionMembers else { return nil }
         return displayWorkspaces.flatMap(\.sessions).filter { members.contains($0.id) }
     }
 
     /// liveMembers lists a projection's members this store holds, in tree order; nil for an unknown name.
-    public func liveMembers(ofProjection name: String) -> [UUID]? {
+    func liveMembers(ofProjection name: String) -> [UUID]? {
         guard let members = sidebarProjections[name] else { return nil }
         return displayWorkspaces.flatMap(\.sessions).map(\.id).filter(members.contains)
     }
@@ -54,7 +54,7 @@ extension AppStore {
     /// setProjection stores `sessions`, all of this store, under `name` without showing it; returns whether it changed.
     /// replacing the shown one never moves the selection, so a script republishing on events cannot redirect typing.
     @discardableResult
-    public func setProjection(_ name: String, sessions: [UUID]) throws(ProjectionError) -> Bool {
+    func setProjection(_ name: String, sessions: [UUID]) throws(ProjectionError) -> Bool {
         guard !name.isEmpty, name.count <= ProjectionError.nameLimit else { throw .invalidName }
         let live = Set(workspaces.flatMap(\.sessions).map(\.id))
         let unknown = sessions.filter { !live.contains($0) }

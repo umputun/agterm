@@ -122,7 +122,7 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
         let sidebar = mount(store)
         let a2 = try XCTUnwrap(store.namedWorkspaces[0].sessions.last)
         let c1 = try XCTUnwrap(store.namedWorkspaces[2].sessions.first)
-        try store.setProjection("mine", sessions: [a2.id, c1.id])
+        XCTAssertTrue(store.setProjection("mine", targets: [a2.id.uuidString, c1.id.uuidString]).ok)
         try store.showProjection("mine")
         sidebar.update()
         XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a2", "ws:Gamma", "s:c1"])

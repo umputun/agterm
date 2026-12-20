@@ -12,10 +12,11 @@ win=${AGT_WINDOW_ID:?run this as an agterm custom command, which supplies AGT_WI
 ctl() { "$AGTERMCTL" "$@" --socket "$socket"; }
 pidfile="${TMPDIR:-/tmp}/agt-recent-projection-$(printf '%s %s' "$socket" "$win" | cksum | cut -d' ' -f1).pid"
 
-# a HUD over the session the chord fired in, or a desktop notification when that session or window is gone
+# a HUD over the session the chord fired in (or $2), or a desktop notification when that session or window is gone
 report() {
-	if [ -n "${AGT_SESSION_ID:-}" ] &&
-		ctl session hud open "$1" --hide-after 6 --target "$AGT_SESSION_ID" >/dev/null 2>&1; then
+	local target=${2:-${AGT_SESSION_ID:-}}
+	if [ -n "$target" ] &&
+		ctl session hud open "$1" --hide-after 6 --target "$target" --window "$win" >/dev/null 2>&1; then
 		return 0
 	fi
 	/usr/bin/osascript - "Recent sessions" "$1" <<'AS' >/dev/null 2>&1 || true
@@ -42,13 +43,14 @@ publish() {
 	}
 }
 
-# refresh fails once the window is closed, the socket refuses, or the projection was deleted
+# refresh fails once the window is closed, the socket refuses, or the projection was deleted. a refused set,
+# such as a session closing between the read and the write, is reported and retried on the next refresh
 refresh() {
 	local tree
 	tree=$(ctl tree --json --window "$win" 2>/dev/null) || return 1
 	printf '%s' "$tree" | NAME=$NAME "$JQ" -e '(.result.tree.projections // []) | any(.name == env.NAME)' >/dev/null ||
 		return 1
-	printf '%s' "$tree" | publish
+	printf '%s' "$tree" | publish || true
 }
 
 # fifo and events stay global: the EXIT trap runs after update has returned
@@ -66,6 +68,13 @@ update() {
 		read -r -t "$RECENT_REFRESH" _ <&3 || kill -0 "$events" 2>/dev/null || break
 	done
 }
+
+case $RECENT_REFRESH in
+'' | *[!0-9]* | 0*)
+	report "Recent sessions refused: RECENT_REFRESH must be a whole number of seconds above 0, got '$RECENT_REFRESH'"
+	exit 0
+	;;
+esac
 
 if [ "${1:-}" = update ]; then
 	update
@@ -86,4 +95,4 @@ if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
 fi
 nohup "$0" update >/dev/null 2>&1 &
 echo $! >"$pidfile"
-report "Showing sessions with a status in the last $RECENT_MINUTES minutes. The list follows status changes."
+report "Showing sessions with a status in the last $RECENT_MINUTES minutes. The list follows status changes." active

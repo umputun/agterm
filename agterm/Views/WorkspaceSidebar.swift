@@ -145,8 +145,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         private var lastRevealedParent: UUID?
         /// Last-seen `TreeShape`; a change is structural and forces a full rebuild.
         private var lastShape: [TreeShape] = []
-        /// The sidebar mode and flagged layout the outline was last BUILT for, written by `rebuildAndReload`
-        /// so the mount's own rebuild counts as rendered. A change to either swaps the whole data source.
+        // the view last built, recorded by `rebuildAndReload` so the mount's own build counts as rendered
         private var lastView = ViewKey()
         /// The next rebuild reloads every row rather than applying rows in place: the first build has no loaded
         /// outline to edit, and a metrics change must re-run the cell builder for rows that stay.
@@ -472,7 +471,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// an in-progress rename is skipped so a tick can't drop the edit; progress bars redraw in place regardless.
         func reconcile() {
             defer { applyRowProgress() }
-            // a mode or layout flip swaps the whole data source, so rebuild regardless of the shape diff.
+            // a view switch swaps the whole data source, so rebuild regardless of the shape diff.
             if viewKey != lastView || currentShape() != lastShape {
                 rebuildAndReload()
                 return
@@ -573,7 +572,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 return
             }
             deferredRebuild = false
-            // a mode or layout switch moves the selected row, possibly under a collapsed workspace, while the
+            // a view switch moves the selected row, possibly under a collapsed workspace, while the
             // selected id stays the same: forget the last reveal so the next `syncSelection` reveals it again
             // unless a `--no-reveal` select holds it.
             // Only a switch does this. Any other rebuild must leave a deliberate fold alone.

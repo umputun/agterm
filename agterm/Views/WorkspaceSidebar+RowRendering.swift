@@ -374,11 +374,7 @@ extension WorkspaceSidebar.Coordinator {
         return btn
     }
 
-    /// The row's label: the session `displayName` in tree mode, its `listLabel` in the flagged layouts, and
-    /// `label : workspace` in the `flat` one, so a flagged row from a different workspace stays distinguishable. The cell path (`cellForRow`) only has the node id, so it resolves
-    /// the session by id (and the workspace only in flagged mode, where the name is shown — tree mode
-    /// skips that O(n) scan); the reconcile path passes the already-loaded session + name (see
-    /// `rowLabel(for:workspaceName:)`) to stay off the O(n) lookups.
+    // the cell path has only the node id; the reconcile path passes the loaded session and name to skip these O(n) lookups
     private func rowLabel(forSession id: UUID) -> String {
         guard let session = store.session(withID: id) else { return "" }
         let workspaceName = flaggedLayout == .flat ? store.workspace(forSession: id)?.name ?? "" : ""

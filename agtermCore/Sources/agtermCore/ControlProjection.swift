@@ -748,8 +748,8 @@ public struct ControlWorkspaceNode: Codable, Sendable, Equatable {
     /// A workspace ROW is VISIBLE iff `tree.sidebarVisible && ((tree.sidebarMode == "tree" && tree.activeProjection == null &&
     /// (!tree.workspaceFilter || focused)) || (tree.activeProjection != null && one of its sessions is listed in that
     /// projection's `sessions` and survives snooze filtering) || (tree.sidebarMode == "flagged" &&
-    /// tree.sidebarFlaggedLayout == "tree" && one of its sessions is `flagged`))`, every term but the
-    /// snooze filtering on the same `tree` response. The parentheses matter: the focus filter restricts the
+    /// tree.sidebarFlaggedLayout == "tree" && one of its sessions is `flagged` and survives snooze filtering))`, every
+    /// term but the snooze filtering on the same `tree` response. The parentheses matter: the focus filter restricts the
     /// ordinary tree only, and flagged mode ignores it. The shorter forms are wrong: `focused &&
     /// workspaceFilter` reports nothing visible while the filter is off, and a bare `!workspaceFilter ||
     /// focused` reports rows behind a hidden sidebar and under the FLAT flagged list, which has none. The

@@ -760,8 +760,8 @@ docked above the sidebar footer, one per window, replacing the one there; it tak
 restores with its window, and reads back from the tree's top-level `sidebarPanel`) ·
 `sidebar panel reload|close|collapse|expand [--window W]`. Use it for something the user wants always in view, such
 as agent usage limits; reference.md has the details.
-Visibility/mode act on the frontmost window; `sidebar expand`/`collapse`/`width` default to the frontmost but take a
-`--window` selector to target any open window.
+Visibility acts on the frontmost window; `sidebar mode`, `sidebar projection` and `sidebar expand`/`collapse`/`width`
+default to the frontmost but take a `--window` selector to target any open window.
 
 **notify** — `notify <body> [--title T]` — post a desktop notification attributed to a session. To signal that you need the user, prefer `session status` (`blocked`/`completed`), a persistent typed attention state rather than a one-shot banner; keep `notify` for a one-off nudge.
 

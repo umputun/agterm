@@ -38,7 +38,7 @@ Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`. Any fre
 Custom commands do not load your shell profile. Override these variables in the keymap line when needed:
 
 - `RECENT_MINUTES`: how long an idle session stays in the list after its status went idle. Default `30`.
-- `RECENT_REFRESH`: seconds between refreshes when no status changes. Default `60`.
+- `RECENT_REFRESH`: seconds between refreshes when no status changes, a whole number above 0. Default `60`.
 - `JQ`: path to `jq`. Default `jq`.
 - `AGTERMCTL`: path to `agtermctl`. Default `agtermctl`.
 
@@ -48,7 +48,7 @@ command "Recent Sessions" ctrl+shift+e --error-hud RECENT_MINUTES=60 ~/bin/agt-r
 
 ## Usage
 
-Press the chord. A short panel over the session says the view is on and how far back it looks; pressing the chord again later says nothing, since the updater is already running. To stop the updater for good, delete the projection:
+Press the chord. A short panel over the selected session says the view is on and how far back it looks; pressing the chord again later says nothing, since the updater is already running. To stop the updater for good, delete the projection:
 
 ```sh
 agtermctl sidebar projection delete recent --window <window id>
@@ -60,7 +60,7 @@ A sidebar projection is a named list of session ids the sidebar can show in plac
 
 One `agtermctl tree --json --window` read gives every session its `status` (absent when idle) and `statusSince`, the epoch second the status last changed to its current value. A `jq` filter keeps every non-idle session and every idle one whose `statusSince` is inside the cutoff.
 
-The chord sets and shows the projection, then starts the updater only when none is running for that window and socket. A pid file under `$TMPDIR`, named from both, decides that. The updater re-runs the script with an internal `update` verb under `nohup`, with its output sent to `/dev/null`, so the custom command finishes at once. It reads `agtermctl events --kind status` through a FIFO and refreshes on every status event, or after `RECENT_REFRESH` seconds without one. Before each refresh it reads the window's `tree` and stops when the tree is gone (closed window), the read fails (agterm quit or the socket refuses), or `projections` no longer lists `recent`.
+The chord sets and shows the projection, then starts the updater only when none is running for that window and socket. A pid file under `$TMPDIR`, named from both, decides that. The updater re-runs the script with an internal `update` verb under `nohup`, with its output sent to `/dev/null`, so the custom command finishes at once. It reads `agtermctl events --kind status` through a FIFO and refreshes on every status event, or after `RECENT_REFRESH` seconds without one. Before each refresh it reads the window's `tree` and stops when the tree is gone (closed window), the read fails (agterm quit or the socket refuses), or `projections` no longer lists `recent`. A refused write, as when a session closes between the read and the write, shows a panel and is retried on the next refresh.
 
 ## Limits
 

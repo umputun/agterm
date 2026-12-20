@@ -232,6 +232,17 @@ public enum SidebarDrop {
         return fullSlot(visiblePositions: visibleIndices, slot: slot)
     }
 
+    /// flaggedTreeChildIndex(visibleIndices:groupStarts:slot:) maps a gap for a drag holding a top-level session, which
+    /// lands before a whole group: `groupStarts[i]` is session `i`'s group parent's index, nil for a gap inside one group.
+    public static func flaggedTreeChildIndex(visibleIndices: [Int], groupStarts: [Int], slot: Int) -> Int? {
+        guard slot != onItemIndex, (0..<visibleIndices.count).contains(slot) else {
+            return flaggedTreeChildIndex(visibleIndices: visibleIndices, slot: slot)
+        }
+        let start = groupStarts[visibleIndices[slot]]
+        if slot > 0, groupStarts[visibleIndices[slot - 1]] == start { return nil }
+        return start
+    }
+
     /// fullSlot maps a gap among the rendered members of a list to a slot in the whole list. `visiblePositions` are
     /// the rendered members' positions in the whole list, ascending: a gap above one lands right before it and the gap
     /// after the last right after it, so a member the view hides (unflagged, snoozed) never crosses the drop.
@@ -286,15 +297,17 @@ public enum SidebarDrop {
         return resolved.parent == currentParent ? nil : resolved
     }
 
-    /// FlaggedTree is the workspace tree as the flagged tree layout sees it: every session, and which are
-    /// flagged.
+    /// FlaggedTree is the workspace tree as the flagged tree layout sees it: every session, which are flagged, and
+    /// each companion's parent.
     public struct FlaggedTree: Sendable {
         public let workspaces: [(id: UUID, sessions: [UUID])]
         public let flagged: Set<UUID>
+        public let parents: [UUID: UUID]
 
-        public init(workspaces: [(id: UUID, sessions: [UUID])], flagged: Set<UUID>) {
+        public init(workspaces: [(id: UUID, sessions: [UUID])], flagged: Set<UUID>, parents: [UUID: UUID] = [:]) {
             self.workspaces = workspaces
             self.flagged = flagged
+            self.parents = parents
         }
 
         /// changesView says whether moving `dragged` as `resolution` describes changes any workspace's flagged
@@ -302,10 +315,24 @@ public enum SidebarDrop {
         /// check in `resolveSessions` cannot see, changes nothing on screen.
         public func changesView(moving dragged: [UUID], to resolution: SessionResolution) -> Bool {
             let moving = Set(dragged)
-            var after = workspaces.map { (id: $0.id, sessions: $0.sessions.filter { !moving.contains($0) }) }
+            let parentsMoving = moving.filter { parents[$0] == nil }
+            // the store moves a dragged parent's whole group and lands it before the next top-level session
+            let block = workspaces.flatMap(\.sessions).filter {
+                parentsMoving.isEmpty ? moving.contains($0) : parentsMoving.contains(parents[$0] ?? $0)
+            }
+            let blockIDs = Set(block)
+            var after = workspaces.map { (id: $0.id, sessions: $0.sessions.filter { !blockIDs.contains($0) }) }
             guard let target = after.firstIndex(where: { $0.id == resolution.workspace }) else { return false }
-            let destination = max(0, min(resolution.destination, after[target].sessions.count))
-            after[target].sessions.insert(contentsOf: dragged, at: destination)
+            let destination: Int
+            if parentsMoving.isEmpty {
+                destination = max(0, min(resolution.destination, after[target].sessions.count))
+            } else {
+                let remaining = workspaces[target].sessions.filter { !moving.contains($0) }
+                let start = max(0, min(resolution.destination, remaining.count))
+                let anchor = remaining[start...].first { !blockIDs.contains($0) && parents[$0] == nil }
+                destination = anchor.flatMap { after[target].sessions.firstIndex(of: $0) } ?? after[target].sessions.count
+            }
+            after[target].sessions.insert(contentsOf: block, at: destination)
             return flaggedRows(after) != flaggedRows(workspaces)
         }
 

@@ -44,6 +44,25 @@ struct SidebarDropTests {
         #expect(drop(from: there, 0, at: 2) == 4)
     }
 
+    @MainActor @Test func aTopLevelDropAboveAShownCompanionOfAHiddenParentLandsAboveIt() throws {
+        let store = makeStore()
+        let work = store.addWorkspace(name: "work")
+        let other = store.addWorkspace(name: "other")
+        let parent = try #require(store.addSession(toWorkspace: work.id, cwd: "/p"))
+        let companion = try store.addCompanion(to: parent.id).get()
+        let after = try #require(store.addSession(toWorkspace: work.id, cwd: "/z"))
+        let dragged = try #require(store.addSession(toWorkspace: other.id, cwd: "/x"))
+        let groups = [0, 0, 2]
+
+        #expect(SidebarDrop.flaggedTreeChildIndex(visibleIndices: [0, 1, 2], groupStarts: groups, slot: 1) == nil)
+        #expect(SidebarDrop.flaggedTreeChildIndex(visibleIndices: [1, 2], groupStarts: groups, slot: 1) == 2)
+        let child = try #require(SidebarDrop.flaggedTreeChildIndex(visibleIndices: [1, 2], groupStarts: groups, slot: 0))
+        let move = try #require(SidebarDrop.resolveSessions(sources: [.init(workspace: other.id, index: 0)],
+                                                            target: .workspaceRow(id: work.id, sessionCount: 3), childIndex: child))
+        store.moveSessions([dragged.id], toWorkspace: work.id, at: move.destination)
+        #expect(store.workspace(forSession: dragged.id)?.sessions.map(\.id) == [dragged.id, parent.id, companion.id, after.id])
+    }
+
     @Test func flaggedRowsAreReorderedOnlyWhenWhatIsShownChanges() {
         let (a, b, c) = (UUID(), UUID(), UUID())
         let moved = SidebarDrop.resolveFlaggedReorder(order: [a, b, c], dragged: [c, a], onRow: nil, childIndex: 1)
@@ -55,6 +74,11 @@ struct SidebarDropTests {
         let tree = SidebarDrop.FlaggedTree(workspaces: [(id: workspace, sessions: [a, b, c])], flagged: [a, c])
         #expect(!tree.changesView(moving: [a], to: .init(workspace: workspace, dropChildIndex: 2, destination: 1)))
         #expect(tree.changesView(moving: [a], to: .init(workspace: workspace, dropChildIndex: 3, destination: 2)))
+
+        let (parent, companion, hidden, last) = (UUID(), UUID(), UUID(), UUID())
+        let group = SidebarDrop.FlaggedTree(workspaces: [(id: workspace, sessions: [parent, companion, hidden, last])],
+                                            flagged: [parent, companion, last], parents: [companion: parent])
+        #expect(!group.changesView(moving: [parent], to: .init(workspace: workspace, dropChildIndex: 3, destination: 2)))
     }
 
     @Test func aDraggedCompanionJoinsTheGroupItWasDroppedOn() {

@@ -42,10 +42,10 @@ struct AppStoreNavigationTests {
         try store.showProjection("mine")
 
         #expect(store.navigableSessions.map(\.id) == [rows[0].id, rows[2].id, rows[3].id])
-        #expect(!store.canStepWorkspaces)
         store.selectSession(rows[3].id)
         _ = store.navigateSession(.next)
         #expect(store.selectedSessionID == rows[0].id)
+        #expect(!store.canStepWorkspaces)
         _ = store.navigateSession(.next)
         #expect(store.selectedSessionID == rows[2].id)
         store.selectSession(rows[1].id)
