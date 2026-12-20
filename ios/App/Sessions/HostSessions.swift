@@ -13,7 +13,7 @@ final class HostSessions {
         case noOpenWindows
         case cannotServe(String)
         /// unanswered is a host that did not say what it serves; a refresh or the next connection asks again.
-        case unanswered
+        case unanswered(String)
     }
 
     /// Catalog is one catalog the list shows: a Mac window's, or agterm-server's with no window.
@@ -90,6 +90,8 @@ final class HostSessions {
     }
 
     var availability: Availability {
+        // the reason is from the last connection; while the link is down its own failure is the one shown
+        if case .unanswered = blocked, link.state != .connected { return .waiting }
         if let blocked { return blocked }
         if let server { return server.refusal.map(Availability.cannotServe) ?? .serving }
         guard let mac else { return .waiting }
@@ -614,7 +616,14 @@ final class HostSessions {
     private func loadServed() async {
         guard let host = store.hosts.first(where: { $0.id == hostID }),
               let argv = try? RemoteSession.controlCommand(host: host.address, arguments: ["version"]) else { return }
-        let result = await link.run(argv)
+        if case .unanswered = blocked { blocked = nil }
+        var result: (status: Int32, stdout: String) = (-1, "")
+        var thrown: String?
+        do {
+            result = try await link.attempt(argv)
+        } catch {
+            thrown = LinkFailure.words(error)
+        }
         guard !Task.isCancelled else { return }
         var everyWindow = Host.Kind.servesEveryWindow(stdout: result.stdout)
         switch Host.Kind.probe(status: result.status, stdout: result.stdout) {
@@ -626,10 +635,10 @@ final class HostSessions {
         case .cannotServe:
             blocked = .cannotServe("\(host.name) cannot serve its sessions; update agterm there or run agterm-server")
             return
-        case .noAnswer:
+        case .noAnswer(let why):
             // a host that served on an earlier connection keeps its stream, whose feed reports what fails now
             guard server != nil || mac != nil else {
-                blocked = .unanswered
+                blocked = .unanswered(thrown ?? why)
                 return
             }
             everyWindow = true

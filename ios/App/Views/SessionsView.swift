@@ -367,8 +367,8 @@ struct SessionsView: View {
         switch sessions.availability {
         case .cannotServe(let reason):
             Section { Text(reason).foregroundStyle(.secondary) }
-        case .unanswered:
-            Section { Text("\(host.name) did not say what it serves. Pull to try again.").foregroundStyle(.secondary) }
+        case .unanswered(let why):
+            Section { Text(verbatim: "\(host.name) did not say what it serves: \(why). Pull to try again.").foregroundStyle(.secondary) }
         case .noOpenWindows:
             ContentUnavailableView("No open windows", systemImage: "macwindow",
                                    description: Text("Open a window on \(host.name) to see its sessions here."))

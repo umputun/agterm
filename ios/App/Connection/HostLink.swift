@@ -109,10 +109,16 @@ final class HostLink {
     /// run runs one command, its deadline covering the wait for a slot, the channel open and the reply. A command whose
     /// task is cancelled before it is sent never runs. `stdin` is the command's whole input.
     func run(_ argv: [String], deadline: TimeInterval, stdin: Data? = nil) async -> (status: Int32, stdout: String) {
-        guard let command = RemoteCommand(argv: argv), let parent else { return (-1, "") }
+        (try? await attempt(argv, deadline: deadline, stdin: stdin)) ?? (-1, "")
+    }
+
+    /// attempt is `run` that throws the error `run` turns into `-1`.
+    func attempt(_ argv: [String], deadline: TimeInterval? = nil, stdin: Data? = nil) async throws -> (status: Int32, stdout: String) {
+        guard let command = RemoteCommand(argv: argv) else { throw LinkError.closed("not a remote command") }
+        guard let parent else { throw LinkError.closed("not connected") }
         let budget = budget
         do {
-            return try await Deadline.bounded(deadline, sleep: timing.sleep, error: .timedOut("run")) {
+            return try await Deadline.bounded(deadline ?? timing.run, sleep: timing.sleep, error: .timedOut("run")) {
                 guard await budget.queue(.oneShot) else { throw LinkError.closed("no slot") }
                 do {
                     let result = try await parent.run(command, stdin: stdin)
@@ -125,7 +131,7 @@ final class HostLink {
             }
         } catch {
             Self.logger.notice("run failed: \(String(describing: error), privacy: .public)")
-            return (-1, "")
+            throw error
         }
     }
 
