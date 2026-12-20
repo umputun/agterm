@@ -2526,7 +2526,7 @@
               overlay; omit it for the session-wide one.
             </p>
             <p class="note">
-              A <a href="#hud">HUD</a> runs the app's own painter, not a caller's program, so there is no status to
+              A <a href="#hud">HUD</a> shows the app's own message, not a caller's program, so there is no status to
               report and the session-wide arm errors <code>no overlay result: the slot holds a hud</code>. The
               <code>--pane</code> arm is unaffected — a HUD only ever takes the session-wide slot. An HTML page has no
               exit status either and errors <code>no overlay result: the slot holds an html page</code> on either arm;
@@ -2685,13 +2685,11 @@
               <code class="nowrap">--position top --size-percent 100</code> they make a caption: a strip across the top
               as tall as its text. Both read back, as <code>sticky</code> and <code>frame</code>.
               <code>--background-color</code> gives the panel its own solid background, read once when the panel is
-              created, while <code>--text-color</code> colors the TEXT and rides the panel's body file, so an update can
-              change it. Both effective shares read back, as <code>sizePercent</code> and <code>heightPercent</code>,
+              created, while <code>--text-color</code> colors the TEXT, and an update can change it. Both effective shares read back, as <code>sizePercent</code> and <code>heightPercent</code>,
               and both colors as <code>backgroundColor</code> and <code>textColor</code>.
             </p>
             <p class="note">
-              Message and detail cap at 256 characters and reject control characters, newline included — the panel
-              prints straight into a live terminal, and
+              Message and detail cap at 256 characters and reject control characters, newline included;
               <code>--detail</code> is the second line on offer. A second <code>hud</code> replaces the first and
               <code class="nowrap">session overlay open</code>
               replaces a HUD, but a HUD over a RUNNING program errors
@@ -2713,8 +2711,8 @@
               framed in box-drawing borders with a rule under its header. <code>--file FILE</code> reads the message
               from a UTF-8 file instead of the argument (exactly one of the two), once per command with nothing watching
               it, dropping one trailing newline; an unreadable or non-UTF-8 file fails in <code>agtermctl</code> before
-              anything is sent. <code>--font-size PT</code> (6–72) sets the panel's own font for its surface and its
-              measurement, fixed for the panel's life; omitted, the panel uses the session's size at open. A window
+              anything is sent. <code>--font-size PT</code> (6–72) sets the panel's own font for drawing and
+              measuring it, fixed for the panel's life; omitted, the panel uses the session's size at open. A window
               resize or divider drag re-measures the panel by itself. Both read back, as <code>markdown</code> and
               <code>fontSize</code>.
             </p>
@@ -2732,7 +2730,7 @@
             </div>
             <div class="wire">session.hud.update</div>
             <p>
-              Repaint the live panel in place — no re-spawn, no blink. It REPLACES the whole spec rather than patching
+              Repaint the live panel in place, with no blink. It REPLACES the whole spec rather than patching
               it, so
               <code>--detail</code>, <code>--spinner</code>, <code>--position</code>, and <code>--text-color</code>,
               <code>--pane</code>, and <code>--pane-id</code> must be repeated to survive; an omitted one drops. It
@@ -2741,11 +2739,10 @@
               <code>pane not visible</code>. Errors <code>no hud</code> when none is up.
             </p>
             <p class="note">
-              It takes no <code>--background-color</code>: the surface reads that once at creation, so only a fresh
+              It takes no <code>--background-color</code>: the panel keeps the color it opened with, so only a fresh
               <code>session hud</code> can change it. A <code>color</code> sent on an update over the raw protocol is
               ignored for the same reason, and the read-back keeps naming the color the panel actually paints.
-              <code>--text-color</code> is the half that CAN change: it rides the body file the panel's painter re-reads
-              every tick, so the live text recolors with no re-spawn. The font is fixed the same way:
+              <code>--text-color</code> is the half that CAN change: the live text recolors in place. The font is fixed the same way:
               <code>update</code> takes no <code>--font-size</code>, and a raw protocol update carrying
               <code>fontSize</code> errors
               <code>session.hud.update: --font-size is fixed at open; reopen the hud to change it</code>.
@@ -4952,8 +4949,6 @@
               <code class="error">hud detail too long (max 256 characters)</code>
               <code class="error">session.hud.open requires a message</code>
               <code class="error">session.hud.open: --size-percent must be 1...100</code>
-              <code class="error">hud helper is not bundled in this build</code>
-              <code class="error">could not write the hud message</code>
               <code class="error">invalid position: &lt;value&gt;<span> (hud)</span></code>
               <code class="error">invalid spinner: &lt;value&gt;<span> (hud)</span></code>
               <code class="error">invalid flag mode</code>

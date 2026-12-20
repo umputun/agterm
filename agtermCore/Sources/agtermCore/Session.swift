@@ -518,8 +518,8 @@ public final class Session: Identifiable {
     /// remoteConnectionRevision changes with the connection, so an observer of `remoteConnection` is told.
     var remoteConnectionRevision = 0
 
-    /// Tells attached viewers the panel is gone. Set when the HUD is published, so a panel whose body was
-    /// never written, and so never published, withdraws nothing.
+    /// onHudWithdrawn tells attached viewers the panel is gone. It is set when the HUD is published, so a panel
+    /// never published withdraws nothing.
     @ObservationIgnored var onHudWithdrawn: (() -> Void)?
 
     /// When the app hides the published panel, nil for a persistent one.

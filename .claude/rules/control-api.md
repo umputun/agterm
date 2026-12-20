@@ -896,20 +896,19 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   so the Command-W ladder, `coverHidesActiveSession`, `searchTarget`, and session-close teardown are
   unchanged. It is control-native: no menu item, chord, or palette entry, a deliberate exemption from
   [[menu-actions]]'s shared-action-seam rule because there is nothing here for a human to invoke by hand.
-- Passivity is four deck exemptions plus two NSView-level gates, none reading the raw slot: `gates.overlaid`,
-  the floating click catcher, `backdropWashActive`, the scratch's focus gate, `TerminalView.viewOnly` on the
-  panel, and the cover-only key for the overlay-close refocus. The deck gates read the visible layer (the hide
-  bullet above); `OverlayPanelStyle` resolves the backdrop, `overlayPanel`'s shown gate drives hit testing,
-  and `viewOnly` follows the occupant's interactivity. The HTML bullet below says which read the cover predicate and which the program one. `viewOnly` owns the
-  NSView layer, where `mouseDown` makes a surface first responder; the panel's ancestor
-  `.allowsHitTesting(false)` currently blocks the click before that, so the two are belt and braces and
-  neither is the place to economise.
-  A ⌘-click on a HUD opens a link without passing either gate: `HudLinkClick`'s app-wide monitor claims
-  it and `passiveClick` forwards it to libghostty, whose own resolution reaches `openLink`. It grabs no
-  focus. A HUD has no tracking area, so the monitor also reports the pointer to the panel while ⌘ is held
-  over it and takes it away when ⌘ is released or the pointer leaves, which is what raises and drops the
-  pointing hand. It claims nothing under a terminal ask drawn over the panel, nor under chrome that marks
-  itself with `HudClickCover`, which the search bar does.
+- The panel is SwiftUI (`DesktopHudPanel`, `HudPanelContent`, shared with the phone) with
+  `.allowsHitTesting(false)`, so it has no terminal surface, pty or first responder. Passivity is that plus
+  deck exemptions, none reading the raw slot: `gates.overlaid`, the floating click catcher,
+  `backdropWashActive`, the scratch's focus gate and the cover-only key for the overlay-close refocus. The
+  deck gates read the visible layer (the hide bullet above); `OverlayPanelStyle` resolves the backdrop and
+  `overlayPanel`'s shown gate drives hit testing. The HTML bullet below says which read the cover predicate
+  and which the program one.
+  A ⌘-click on a HUD opens a link with no hit test: `HudLinkClick`'s app-wide monitor finds the
+  `HudLinkMarker` under the pointer and follows its target through `LinkOpener` with origin `.hud`, honoring
+  the user's `link-url`, `link-osc8` and `link-previews`. It grabs no focus. The monitor also raises and drops
+  the pointing hand while ⌘ is held over a link. It claims nothing under a terminal ask drawn over the panel,
+  nor under chrome that marks itself with `HudClickCover`: the search bar and the window modals
+  (`WindowContentView.chromeCovered`), which are SwiftUI drawn over the deck and invisible to the monitor.
   Keying the refocus on the raw slot instead yanks focus out of a search field or a rename on every
   close. Never spell it inline; two spellings will disagree. `OverlayPanelStyle` resolves
   every per-occupant parameter, so the modifier chain stays constant and only values flip. `overlayPanel`'s
@@ -917,7 +916,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `makeNSView` and `updateNSView` hits a torn-down view.
 - The visible-layer predicates govern focus routing too: `Session.topmostSurface`, `focusTarget(wantSplit:)`,
   `onScreenSurface`, `AppActions.searchTarget`'s scratch rung, and the scratch factory's `suppressAutoFocus`.
-  A raw `overlayActive` read at any of them hands first responder or a buffer read to the HUD painter.
+  A raw `overlayActive` read at any of them treats the passive HUD as a cover and takes focus or a buffer read
+  away from the pane under it.
 - An HTML page (`Session.htmlOverlay`, `PaneOverlay.html`) is a third occupant: it covers and owns input
   like a program but has no terminal surface, zoom target or exit status. `programOverlayActive` excludes
   it; `coverOverlayActive` (program or page) is occupancy and `coverOverlayVisible` the input-exclusion
@@ -1391,21 +1391,19 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - The height is held in POINTS, capped once in `HudLayout.panelSize`; that one value drives the frame, the
   paint grid's rows and the derived `heightPercent`. Nil only over an unmeasured pane, where the percent
   path still answers.
-- `ControlServer.refreshHud` is the one remeasure path, for the deck's geometry trigger, `overlay.resize`
-  and the panel surface's `onGridChange` (a size push or `CELL_SIZE`). It is not an update: spec, pane
-  scope, slot generation and the auto-hide deadline stay, and a failed write puts the size back. The deck
-  trigger observes the bounds the panel is laid out in, never the panel's own size.
+- `ControlServer.refreshHud` is the one remeasure path, reached through `Session.onHudGeometryChange` from
+  the deck's geometry trigger, a pane realizing its surface, a config reload, and directly from
+  `overlay.resize`. It is not an update: spec, pane scope, slot generation and the auto-hide deadline stay.
+  The deck trigger observes the bounds the panel is laid out in, never the panel's own size.
 - Measure and paint from `Session.effectiveHudSpec`, never the stored spec: it carries the width
   `overlay.resize` forced (`hudResizedWidthPercent`, cleared by the store's open and update), without
   which a geometry change undoes the resize.
-- A session-wide HUD is measured from `hudPaneFrames.detail`, never the terminal views: zoom and the
-  dashboard move those to another host. A live panel is measured with its own surface's cell
-  (`HudPanelSurface`), matched by its pinned creation size, never `currentFontSize`, which is nil under
-  `window-inherit-font-size = false`.
-- The panel's surface gets `ControlServer.windowPadding` plus `window-padding-balance` in its per-surface
-  config; libghostty keeps creation-time padding without the balance key, and `ghostty_config_get` cannot
-  read the user's. That overlay loads AFTER `ghostty_config_load_recursive_files`, or a `config-file`
-  include outranks it.
+- A session-wide HUD is measured from `hudPaneFrames.detail`, and from the terminal views only until the deck
+  reports it: zoom and the dashboard move those views to another host. It is measured and drawn with the target
+  pane's own primary face (`GhosttySurfaceView.primaryFont`) at `liveHudFontSize`, or the settings font family
+  before that pane realizes; never `currentFontSize`, which is nil under
+  `window-inherit-font-size = false`; `HudAppearance` keeps that face per session, since an embedded font
+  cannot be reopened by name. `ControlServer.windowPadding` is the panel's fixed inset.
 - `sticky` zeroes `OverlayPanelStyle.edgeMargin`; `center` ignores it. `frame` false zeroes the radius,
   the border and the box's blank rows while `framed` stays true, since that flag is also the opaque backing.
 - `HudPosition` is the nine anchors of a 3x3 grid, spelled exactly as `BackgroundWatermark.Position` so
@@ -1419,22 +1417,18 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - An unmeasured pane splits the fallback: width takes `maxSizePercent` (nothing is known to fit), height
   takes `minSizePercent` (80% of a pane is a cover, not a message). `OverlayPanelStyle` falls back the same
   way for a HUD whose height has not been measured yet.
-- `HudSpinner` owns the spinner: one case per style, each carrying its own FRAMES and tick interval, and
-  both ride the body header so the helper holds no table and a case is one edit. Frames must be single
-  scalars that render one column and contain no space — the header is word-split, and `spinnerWidth`
-  reserves exactly two cells. `dot`'s blank frame is U+00A0, not a space, for that reason.
+- `HudSpinner` owns the spinner: one case per style, each carrying its own FRAMES and tick interval, which
+  `HudPanelContent` animates with a `TimelineView`. Frames must be single scalars that render one column, since
+  `spinnerWidth` reserves exactly two cells.
   The CLI keeps `--spinner` as the on switch for `HudSpinner.defaultStyle` and adds `--spinner-style`,
   which implies it; both resolve client-side, so `ControlArgs.spinner` always carries a style name or
   nothing and the dispatcher validates one thing. `noneName` is ACCEPTED by both, not just the socket —
   refusing it in the CLI would fail a value `tree` had just handed the caller — and beats a bare
   `--spinner` beside it. Rejection messages list it through `acceptedNamesList`, never the styles alone.
-- The panel's two colors are owned by different layers, which is why only one is updatable:
-  `backgroundColor` is a per-surface config the factory reads ONCE at creation, `textColor` rides the body
-  file's header as SGR PARAMETERS the helper re-reads every tick. So `hud.update` recolors text in place and
-  cannot touch the backing, and the CLI's `update` takes `--text-color` but no `--background-color`.
-  `HudLayout.foregroundSGR` owns the encoding, host-free, and resolves a malformed hex to the
-  `noTextColor` sentinel rather than a partial run; the helper converts nothing and wraps only digits and
-  semicolons, so a malformed header cannot emit an arbitrary escape into the pane.
+- `backgroundColor` and `fontSize` are creation fields: `AppStore.updateHud` carries the open's values
+  forward (`HudSpec.holdingCreationFields`), so `hud.backgroundColor` never names a color the panel does not
+  paint. `textColor` is not, so `hud.update` recolors text in place, and the CLI's `update` takes
+  `--text-color` but no `--background-color`.
 - Read back `ControlSessionNode.hud` with BOTH shares, `sizePercent` and `heightPercent`, `sticky` and
   `frame` (always present, absent keys decoding to false and true), `overlay` false
   and `overlaySizePercent` omitted beside it, plus `textColor` (omitted when the panel keeps the terminal
@@ -1449,21 +1443,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Split close, promotion, a pane swap and the unrealized-overlay cleanup signal a pane slot they empty
   or move, a remote reservation's included.
   Session, workspace and window removal do not: `session.closed` and the window close already do.
-- The panel is a pty running bundled `Resources/hud/hud.sh`, spawned `autoFocus: false` with
-  `AGTERM_HUD_FILE` as its only HUD-SPECIFIC variable (the surface still inherits the session environment
-  and the overlay wrapper's `AGTERM_OVL_*` pair) and capturing no exit code. Grid, spinner (flag, interval
-  and frames), text color and the APP'S PID
-  ride the body file's HEADER line and are re-read every tick, so `hud.update` repaints in place with no
-  respawn; write that file atomically. The frames are LAST because they alone are variable-length and the
-  helper shifts the fixed fields off to reach them, so a new fixed field goes before them and owes the
-  helper a matching shift count. It is per SESSION, so an update rewrites the path the running helper
-  already opened. `Session.discardHudBody` is the only deleter and every store teardown runs it — close,
-  ⌘W, session/workspace/window teardown — so a HUD closed before its surface realized cannot strand the
-  message text in `/tmp`. An update carries the OPEN's background color forward, the factory reading it once
-  at creation, so `hud.backgroundColor` never names a color the panel will not paint.
-- The header's grid is `HudLayout.paintGrid`, the panel's laid-out cells, NOT `HudLayout.box`, which only
-  decides the size; `box` is the fallback when nothing is measured. Every path that changes the panel's size
-  rewrites the header through `ControlServer.writeHudBody`, which reads the size the STORE resolved.
+- `Session.discardHudBody` is the one place HUD state is dropped, and every store teardown runs it (close,
+  ⌘W, session/workspace/window teardown), so its timer and its publication to viewers go with the panel.
+- `HudLayout.nativeRows` lays the rows out at the panel's measured size and clips them on both axes
+  (`HudMarkdown.fitted`). `HudLayout.box` only decides the size; `nativeLayout` falls back to it when nothing is
+  measured.
 - `--markdown` (`HudSpec.markdown`) renders standard markdown through Foundation's `.full` parser in
   `HudMarkdown`, with no dialect of its own: a single LF inside a paragraph is a soft break, lists always
   render tight because the parser does not say which a list was, and trailing all-empty table rows and an
@@ -1472,30 +1456,22 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   and caps it at `HudSpec.maxMarkdownLength`; the renderer replaces control characters the parser decoded
   from entities. The dispatcher also refuses a markdown message that renders nothing visible
   (`HudMarkdown.rendersVisibleText`).
-  A link renders as its label. A target `LinkPolicy` accepts is underlined and wrapped in OSC 8, which
-  is why `Run` carries `link` through wrapping and clipping: every row reopens its own hyperlink.
+  A link renders as its label, underlined only when `LinkPolicy` accepts its target, and `Run` carries `link`
+  through wrapping and clipping, so each row's piece opens it. Bare URLs and rooted paths in plain and markdown
+  text are found by `HudMarkdown.linkPattern`, modelled on libghostty's URL and path branches but not a copy:
+  relative paths are not detected, and a bare slash command such as `/help` is not a path.
+  A link whose text spells its target loses its link when the panel cuts it, since a click would open text
+  the panel does not show; a labelled `[text](dest)` keeps its link.
   A table renders framed in box-drawing borders with a header rule only when the header has cells, and a
-  thematic break spans the widest other row. Text wraps as the width bullet above says, table rows stay intact, and all rows are clipped to the grid on
-  both axes in `renderedBody`, so the painter never measures them: the header's seventh field, `blockwidth`, is 0 for plain mode and the
-  painted width of the finished rows otherwise, and the helper prints those rows verbatim at one shared
-  offset. The painter draws the spinner glyph on the first row; the renderer indents the others by the gutter.
-- `--font-size` (`HudSpec.fontSize`, `HudSpec.fontSizeRange`) is open-only, like `--background-color`, because
-  the surface reads it at creation; update rejects it. `Session.hudFontSize` records the EFFECTIVE creation
+  thematic break spans the widest other row. Text wraps as the width bullet above says and table rows stay
+  intact. The spinner glyph sits on the first row; the others are indented by the gutter.
+- `--font-size` (`HudSpec.fontSize`, `HudSpec.fontSizeRange`) is open-only, like `--background-color`;
+  update rejects it. `Session.hudFontSize` records the EFFECTIVE creation
   size, resolved before measuring and stored by `AppStore.openHud` after a replaced HUD's teardown clears it,
   and every later measurement (update, `overlay.resize`, geometry refresh) uses it, so a session zoom never
   changes the cell a HUD is measured with. `hud.fontSize` reads back the request, omitted when inherited.
-- The helper forces `LC_CTYPE=UTF-8` on itself: `${#line}` counts BYTES otherwise, and a Dock-launched app
-  inherits launchd's locale-less environment. Under it `${#line}` counts CODE POINTS, so the app measures in
-  `HudLayout.cellCount` (Unicode scalars, precomposed first) rather than `String.count`, whose grapheme
-  clusters disagree on every combining mark and ZWJ emoji. Neither side counts display columns, so a
-  double-width glyph overflows the frame — accepted, not fixed.
-- It skips a repaint whose frame is byte-identical to the last, so a spinner-less panel writes once and
-  stops waking the renderer, and traps WINCH to invalidate that cache. This is a cache, not a measurement:
-  the box still comes only from the body file.
-- The helper stops on either the file disappearing or a builtin `kill -0` on that pid failing. The pid is
-  the only stop a HARD-killed app has: `destroySurface` never runs, so the body file survives, and no SIGHUP
-  arrives because the pty's session leader is the surviving `login`. Without it every crash, `kill -9` and
-  XCUITest `terminate()` leaves a 2-10 Hz repaint loop running forever.
+- Layout counts cells in `HudLayout.cellCount` (Unicode scalars, precomposed first), not display columns, so a
+  double-width glyph takes more room than counted and SwiftUI truncates the row: accepted, not fixed.
 - `surface.zoom show|hide|toggle` reparents exactly one surface below a slim titlebar. Explicit IDs are
   `surface:<session-id>:<left|right|scratch|overlay|overlay-left|overlay-right>`, including hidden live
   panes. The active target is the single case `TerminalZoomSurface.isActive` accepts: the session overlay,

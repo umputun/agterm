@@ -22,7 +22,7 @@ extension Session {
             return ControlResponse(ok: false, error: OverlayResultError.ended(failure))
         }
         // a HUD opened after a program clears its result, so one recorded here is a remote job's that
-        // ended under a HUD; the painter itself never reports a status
+        // ended under a HUD; the panel itself never reports a status
         if exitCode == nil, pane == nil, hudActive {
             return ControlResponse(ok: false, error: OverlayHudError.noResult)
         }

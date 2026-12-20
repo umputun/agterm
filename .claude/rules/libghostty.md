@@ -34,7 +34,7 @@ paths:
   the free, which is what joins the render thread. The current pin carries the upstream fix, so this is
   defence against building on a libghostty that does not — keep it even though it looks redundant.
 - `ghostty_surface_set_occlusion(false)` stops hidden rendering and releases the Metal swap chain on the
-  current pin. Drive it from `deckOnScreen`, not `deckVisible`: dashboard cells and passive HUDs paint while
+  current pin. Drive it from `deckOnScreen`, not `deckVisible`: dashboard cells paint while
   non-interactive, and `deckVisible`'s quick-terminal `holdsKey` term is focus ownership, not visibility —
   the inset panel leaves panes on screen. A detached quick/scratch/split host is hidden regardless of its
   last deck value, and the ordered-out quick panel clears `deckOnScreen` itself since `orderOut` keeps
@@ -117,7 +117,7 @@ paths:
   primary launches, takes its pacer turn, and a right-pane exit collapses to it (`closeSplitPane` reads `surface`).
 - `dismantleNSView` is a no-op. Every close and pane swap frees through `retireSurface` (scripts/ghostty-patches
   0003); `destroySurface` is the synchronous free. Both run `releaseCallbacksAndFiles` before the free: it reads
-  the overlay exit status, deletes the HUD body file, then nils every store-capturing callback to break the
+  the overlay exit status, then nils every store-capturing callback to break the
   store/session/surface/closure cycle, so none of it waits on a retired surface.
   A retired surface takes no config, binding or IO pushes (the 0003 README says why).
   Quit runs `SurfaceRetirement.drainForQuitOnceWindowless` from the last window's `willClose` and from

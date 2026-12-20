@@ -186,12 +186,13 @@ enum HudLinkClick {
         }
     }
 
-    /// Chrome drawn above a panel whose clicks are its own, the search bar today. Weak, so a view that
-    /// unmounts stops covering.
+    /// covers is the chrome drawn above a panel whose clicks are its own: the search bar and the window modals.
+    /// Weak, so a view that unmounts stops covering.
     private static let covers = NSHashTable<NSView>.weakObjects()
 
     static func trackCover(_ view: NSView, _ tracked: Bool) {
         if tracked { covers.add(view) } else { covers.remove(view) }
+        scheduleHoverRefresh()
     }
 
     private static func chromeCovers(_ point: NSPoint, in window: NSWindow) -> Bool {

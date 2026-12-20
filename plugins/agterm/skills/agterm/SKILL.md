@@ -638,11 +638,11 @@ omitted when expanded).
   The height always follows the message. `--sticky` (no margin at the edge or corner `--position` names)
   and `--no-frame` (no border, rounding or blank rows) pin a caption to an edge; reference.md has the
   example. `--text-color` colors the panel's TEXT and `--background-color` its
-  backing, independently. `session hud update` repaints in place with no re-spawn and no blink,
+  backing, independently. `session hud update` repaints in place with no blink,
   and REPLACES the whole spec. Repeat `--detail`/`--spinner`/`--text-color`/`--sticky`/`--no-frame`/`--pane`/`--pane-id` to keep them, since an omitted
-  one drops. It takes no `--background-color`: the surface reads that once at creation, so only a fresh
-  `session hud` changes it and `tree` keeps reporting the creation color across updates, while the text color rides
-  the panel's body file and an update recolors it in place. Message and detail are capped at 256 characters and reject control characters, newline included.
+  one drops. It takes no `--background-color`: the panel keeps the color it opened with, so only a fresh
+  `session hud` changes it and `tree` keeps reporting the creation color across updates, while an update
+  recolors the text in place. Message and detail are capped at 256 characters and reject control characters, newline included.
   It occupies the SAME slot as `session overlay open`, so: a second `session hud` replaces the first,
   `session overlay open` replaces a HUD (a running program is never replaced), `session overlay close`
   and ⌘W take a HUD down, `session overlay result` refuses with
