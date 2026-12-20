@@ -147,7 +147,7 @@ final class HtmlOverlayRegistry {
     @discardableResult func focusCover(of session: Session) -> Bool {
         guard let overlay = session.topmostHtmlOverlay else { return false }
         if let view = pages[overlay.id]?.webView, let window = view.window, !view.holdsFocus,
-           !view.deferFocusToAsk(in: session) {
+           !GhosttySurfaceView.paletteOwnsFocus(in: window), !view.deferFocusToAsk(in: session) {
             window.makeFirstResponder(view)
         }
         return true

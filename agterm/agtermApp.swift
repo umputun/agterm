@@ -315,7 +315,7 @@ struct agtermApp: App {
                         // and order-independent of resolveStore/onAppear (later windows seed in resolveStore).
                         settingsModel.applyWindowSettingsToAllWindows()
                         actions.customCommandRunner = customCommandRunner
-                        // the action hub opens the .themes palette for the "Select Theme…" launcher + menu.
+                        GhosttySurfaceView.actions = actions
                         actions.palette = palette
                         // register the notification delegate + request authorization (idempotent); the hub +
                         // library let a banner click reach the firing pane and stamp its window id in.

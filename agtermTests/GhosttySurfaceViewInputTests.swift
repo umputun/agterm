@@ -250,6 +250,32 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         XCTAssertFalse(terminal.askBlocksFocus)
     }
 
+    // a cover shown or a scratch hidden under an open palette moved the keys off its field
+    func testReparentFocusLeavesAnOpenPaletteItsKeys() throws {
+        let fixture = try SessionAskTestFixture()
+        defer { fixture.close() }
+        let palette = PaletteController()
+        fixture.actions.palette = palette
+        GhosttySurfaceView.actions = fixture.actions
+        defer { GhosttySurfaceView.actions = nil }
+        let terminal = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/bin/cat")
+        defer { terminal.teardown() }
+        terminal.focusSession = fixture.session
+        terminal.frame = CGRect(x: 300, y: 0, width: 300, height: 300)
+        fixture.window.contentView?.addSubview(terminal)
+        terminal.createSurface()
+        XCTAssertNotNil(terminal.surface)
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 200, height: 24))
+        fixture.window.contentView?.addSubview(field)
+        palette.open(.actions)
+        fixture.window.makeFirstResponder(field)
+        terminal.focusAfterReparent()
+        XCTAssertTrue(fixture.window.firstResponder is NSText)
+        palette.close()
+        terminal.focusAfterReparent()
+        XCTAssertTrue(fixture.window.firstResponder === terminal)
+    }
+
     private var surface: GhosttySurfaceView!
 
     override func setUp() async throws {

@@ -363,6 +363,9 @@ paths:
   on a non-Latin layout. See [[keymap]] for the layout rule.
 - Keep the next-runloop `fieldFocused = true` retry: button-opened palettes otherwise lose first responder,
   even though no current titlebar button uses this path.
+- An open palette owns its window's keyboard: `focusActiveSession` checks `palette.mode`, `focusCover` and both
+  surface focus retries check `GhosttySurfaceView.paletteOwnsFocus`, and closing the palette refocuses the cover.
+  Keep it out of `pickOwnsFocus`, which also sets `deckActive`, gates the mouse and hands focus to an ask.
 - Rename actions post begin-edit notifications; the Coordinator edits the selected row asynchronously after
   palette dismissal. `renamePending` suppresses terminal focus restoration for about 0.6 seconds.
 - Ctrl-Tab snapshots `sessionRecency` and cycles without reordering until commit. Limit candidates to 10
