@@ -2094,7 +2094,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <ul>
 <li>Any ghostty terminal key goes here; the <a href="https://ghostty.org/docs/config">key reference</a> lists them. A common one: <code>macos-option-as-alt = true</code>.</li>
 <li><strong>File ▸ Edit ghostty.conf…</strong> opens it in a 95% editor overlay, as Edit Keymap does.</li>
-<li><strong>File ▸ Reload Config</strong> or <code>agtermctl config reload</code> applies edits made elsewhere. A malformed line is skipped and the good ones still apply; the returned diagnostic count covers every config source.</li>
+<li><strong>File ▸ Reload Config</strong> or <code>agtermctl config reload</code> applies edits made elsewhere. A malformed line is skipped and the good ones still apply; the returned diagnostic count covers every config source. Some settings, such as <code>grapheme-width-method</code>, take effect only in sessions and split panes created after the reload.</li>
 </ul>
 <p><strong>What it cannot change</strong></p>
 <table>
