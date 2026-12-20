@@ -190,12 +190,14 @@ final class HostSessions {
         case page(PageSession)
     }
 
-    func open(_ id: UUID, window: UUID?, pane showing: UUID? = nil) -> Opened? {
+    /// open shows a page or a pane. `keeping` nil follows Keep current size on each attach; a choice lasts across split
+    /// switches until the pane closes.
+    func open(_ id: UUID, window: UUID?, pane showing: UUID? = nil, keeping: Bool? = nil) -> Opened? {
         if let snapshot = catalogs.first(where: { $0.window == window })?.snapshot,
            let session = Self.session(id, in: snapshot), session.fields.page != nil {
             return openPage(session, window: window).map(Opened.page)
         }
-        return openPane(id, window: window, pane: showing).map(Opened.pane)
+        return openPane(id, window: window, pane: showing, keeping: keeping).map(Opened.pane)
     }
 
     private func openPage(_ session: CatalogSession, window: UUID?) -> PageSession? {
@@ -221,7 +223,7 @@ final class HostSessions {
     }
 
     /// openPane shows `id` from the catalog of `window`, on `pane` when given, after the pane shown before it has left.
-    func openPane(_ id: UUID, window: UUID?, pane showing: UUID? = nil) -> PaneSession? {
+    func openPane(_ id: UUID, window: UUID?, pane showing: UUID? = nil, keeping: Bool? = nil) -> PaneSession? {
         notice = nil
         if let pane, pane.sessionID == id, pane.phase != .closed, !pane.isLeaving { return pane }
         guard let host = store.hosts.first(where: { $0.id == hostID }), kind != nil,
@@ -242,7 +244,7 @@ final class HostSessions {
         }
         environment.presenceCleared = { await presence.cleared() }
         environment.pageHost = pageHost
-        environment.keepsHostSize = { [defaults] in defaults.bool(forKey: KeepHostSize.key) }
+        environment.keepsHostSize = { [defaults] in keeping ?? defaults.bool(forKey: KeepHostSize.key) }
         environment.hostGrid = { [link, address = host.address] pane in
             guard let argv = try? RemoteSession.screenCommand(host: address, endpoint: pane.endpoint, daemon: pane.daemon) else { return nil }
             let result = await link.run(argv, deadline: 5)

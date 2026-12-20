@@ -39,7 +39,7 @@ struct PaneEnvironment {
     var presenceCleared: @MainActor () async -> Void = {}
     /// pageHost serves handed-over pages' channels and forwards; nil refuses pages that need either.
     var pageHost: PageHost?
-    /// keepsHostSize is the Keep current size setting, read before each attach.
+    /// keepsHostSize is read before each attach.
     var keepsHostSize: @MainActor () -> Bool = { false }
     /// hostGrid is nil when the read failed.
     var hostGrid: @MainActor (CatalogPane) async -> PtyGrid? = { _ in nil }
