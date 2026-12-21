@@ -18,6 +18,9 @@ struct NativeMarkdown: @unchecked Sendable {
     private let anchors: [String: Int]
     /// headings are the document's headings in order, each where it starts and with its text as the browser has it.
     let headings: [(location: Int, text: String)]
+    /// sections are the `<details>` sections, laid out open: every offset here counts their whole text.
+    let sections: [MarkdownFolds.Section]
+    private let summaries: [(range: NSRange, section: Int)]
 
     /// shownPictures bounds the attachments a page draws, as `render.js` bounds its pictures.
     static let shownPictures = MarkdownPage.maxImages
@@ -63,6 +66,8 @@ struct NativeMarkdown: @unchecked Sendable {
         }
         self.anchors = anchors
         headings = builder.headings
+        sections = builder.sections
+        summaries = builder.summaries
     }
 
     /// link is the target of the followable link numbered `index`, as the shown text's `markdownLink` attribute names it.
@@ -95,6 +100,25 @@ struct NativeMarkdown: @unchecked Sendable {
         for (range, index) in linked {
             text.addAttributes([.markdownLink: index, .cursor: NSCursor.pointingHand], range: range)
         }
+        for (range, section) in summaries {
+            text.addAttributes([.markdownSection: section, .cursor: NSCursor.pointingHand], range: range)
+        }
+        return text
+    }
+
+    /// shown is `rendered`, the text `render` made, with the closed sections' bodies left out and each triangle set.
+    /// It cuts whole paragraphs, so no table or code box style moves to the line left beside the cut.
+    static func shown(_ rendered: NSAttributedString, folds: MarkdownFolds) -> NSAttributedString {
+        guard !folds.sections.isEmpty else { return rendered }
+        let text = NSMutableAttributedString(attributedString: rendered)
+        text.beginEditing()
+        for (index, section) in folds.sections.enumerated() {
+            text.replaceCharacters(in: NSRange(location: section.marker, length: 1), with: folds.open.contains(index) ? "▼" : "▶")
+        }
+        for body in folds.hidden.reversed() {
+            text.deleteCharacters(in: NSRange(location: body.lowerBound, length: body.count))
+        }
+        text.endEditing()
         return text
     }
 }
@@ -103,6 +127,8 @@ extension NSAttributedString.Key {
     /// markdownLink marks a followable link's text with its index into the page's links. AppKit knows nothing of it,
     /// so it opens, previews and drags nothing; the page follows the click.
     static let markdownLink = NSAttributedString.Key("agtermMarkdownLink")
+    /// markdownSection marks a `<details>` section's summary line with its index into the page's sections.
+    static let markdownSection = NSAttributedString.Key("agtermMarkdownSection")
 }
 
 extension NativeTextDocument {
@@ -153,6 +179,7 @@ private struct Inline: OptionSet {
     static let alt = Inline(rawValue: 32)
     static let marker = Inline(rawValue: 64)
     static let done = Inline(rawValue: 128)
+    static let triangle = Inline(rawValue: 256)
 }
 
 private struct Piece {
@@ -162,6 +189,8 @@ private struct Piece {
     var link: Int?
     /// plain is the text the browser shows for the piece when it differs from what is drawn.
     var plain: String?
+    /// section is the `<details>` section whose summary line the piece belongs to.
+    var section: Int?
 }
 
 private struct Builder {
@@ -175,6 +204,11 @@ private struct Builder {
     var blocks: [(range: NSRange, block: Block)] = []
     var spans: [(range: NSRange, inline: Inline)] = []
     var pictures: [(location: Int, image: Int)] = []
+    var sections: [MarkdownFolds.Section] = []
+    var summaries: [(range: NSRange, section: Int)] = []
+    // the sections still open around the walk, and whether the innermost has shown nothing yet
+    private var around: [Int] = []
+    private var awaiting = false
     private var shown = 0
     private var items: Set<Int> = []
     private var lists: Set<Int> = []
@@ -214,20 +248,71 @@ private struct Builder {
         var group: (key: Int, components: [PresentationIntent.IntentType], pieces: [Piece])?
         for run in parsed.runs {
             let components = run.presentationIntent?.components ?? []
-            // a raw HTML block carries no block intent, so each of its runs stands alone
+            if run.inlinePresentationIntent?.contains(.blockHTML) == true {
+                if let open = group { place(open.pieces, components: open.components) }
+                group = nil
+                html(String(parsed[run.range].characters), components: components)
+                continue
+            }
+            var text = String(parsed[run.range].characters)
+            if run.inlinePresentationIntent?.contains(.inlineHTML) == true {
+                text = MarkdownDisclosure.withoutComments(text)
+                if text.isEmpty { continue }
+            }
+            // a run with no block intent stands alone
             let key = components.first?.identity ?? freshID()
             if let open = group, open.key != key {
                 place(open.pieces, components: open.components)
                 group = nil
             }
-            let piece = piece(String(parsed[run.range].characters), inline: run.inlinePresentationIntent ?? [],
+            let piece = piece(text, inline: run.inlinePresentationIntent ?? [],
                               link: run.link, image: run.imageURL)
             if group == nil { group = (key, components, []) }
             group?.pieces.append(piece)
         }
         if let group { place(group.pieces, components: group.components) }
+        while !around.isEmpty { closeSection([]) }
         flushTable()
+        // a body goes with the line ends of its own paragraphs, except at the end of the text, where none follows
+        for index in sections.indices where !sections[index].body.isEmpty {
+            let body = sections[index].body
+            sections[index].body = body.upperBound < text.length ? (body.lowerBound + 1)..<(body.upperBound + 1) : body
+        }
     }
+
+    private mutating func html(_ html: String, components: [PresentationIntent.IntentType]) {
+        for token in MarkdownDisclosure.tokens(html, depth: around.count, awaiting: awaiting) {
+            switch token {
+            case .text(let text): place([Piece(text: text)], components: components, raw: true)
+            case .open(let expanded):
+                nameSection(MarkdownDisclosure.defaultSummary, components)
+                around.append(sections.count)
+                sections.append(MarkdownFolds.Section(marker: 0, body: 0..<0, expanded: expanded))
+                awaiting = true
+            case .summary(let label): nameSection(label, components)
+            case .close: closeSection(components)
+            }
+        }
+    }
+
+    // every section gets a summary line, or a closed one could not be opened
+    private mutating func nameSection(_ label: String, _ components: [PresentationIntent.IntentType]) {
+        guard awaiting, let section = around.last else { return }
+        awaiting = false
+        place([Piece(text: Self.triangle, inline: .triangle, section: section), Piece(text: "\u{2002}" + label, section: section)],
+              components: components, raw: true)
+        sections[section].body = text.length..<text.length
+    }
+
+    private mutating func closeSection(_ components: [PresentationIntent.IntentType]) {
+        nameSection(MarkdownDisclosure.defaultSummary, components)
+        flushTable()
+        guard let section = around.popLast() else { return }
+        sections[section].body = sections[section].body.lowerBound..<text.length
+    }
+
+    // stands for the triangle in the searched text, so Find never stops on one; `shown` draws the real one
+    private static let triangle = "\u{FFFC}"
 
     private mutating func freshID() -> Int {
         nextID -= 1
@@ -262,9 +347,11 @@ private struct Builder {
         return Piece(text: text, inline: flags, link: target)
     }
 
-    private mutating func place(_ pieces: [Piece], components: [PresentationIntent.IntentType]) {
+    // the innermost component is the block itself, except for raw HTML, whose components are only its containers
+    private mutating func place(_ pieces: [Piece], components: [PresentationIntent.IntentType], raw: Bool = false) {
+        nameSection(MarkdownDisclosure.defaultSummary, [])
         var quotes: [Int] = [], depth = 0, item: Item?
-        for (index, component) in components.enumerated().dropFirst() {
+        for (index, component) in components.enumerated().dropFirst(raw ? 0 : 1) {
             switch component.kind {
             case .blockQuote: quotes.insert(component.identity, at: 0)
             case .listItem(let ordinal):
@@ -276,7 +363,7 @@ private struct Builder {
             default: break
             }
         }
-        let first = components.first
+        let first = raw ? nil : components.first
         if case .tableCell(let column) = first?.kind { return cell(pieces, column: column, components: components) }
         flushTable()
         var block = Block(kind: .paragraph, id: first?.identity ?? freshID(), quotes: quotes, depth: depth)
@@ -290,7 +377,8 @@ private struct Builder {
                 pieces.append(last)
             }
         case .thematicBreak: return emit([Piece(text: "\u{00A0}")], Block(kind: .rule, id: block.id, quotes: quotes, depth: depth))
-        case nil: pieces = pieces.map { Piece(text: $0.text.hasSuffix("\n") ? String($0.text.dropLast()) : $0.text) }
+        case nil:
+            for index in pieces.indices where pieces[index].text.hasSuffix("\n") { pieces[index].text.removeLast() }
         default: break
         }
         if let item, items.insert(item.id).inserted {
@@ -370,11 +458,15 @@ private struct Builder {
             if let picture = piece.picture { pictures.append((at, picture)) }
             if !piece.inline.isEmpty, range.length > 0 { spans.append((range, piece.inline)) }
             if let link = piece.link, range.length > 0 { linked.append((range, link)) }
+            if let section = piece.section {
+                if piece.text == Self.triangle { sections[section].marker = at }
+                summaries.append((range, section))
+            }
         }
         // a heading's id comes from its text as the browser has it, which holds no list marker or shown picture
         if case .heading = block.kind {
             let shown = pieces.filter { $0.picture == nil && !$0.inline.contains(.marker) }
-            headings.append((start, shown.map { $0.plain ?? $0.text }.joined()))
+            headings.append((start, shown.map { $0.plain ?? $0.text }.joined().trimmingCharacters(in: .whitespaces)))
         }
         // an empty paragraph at the end of the text has no character to carry its style, so its cell or box is lost
         if text.length == start { text.append("\u{200B}") }
@@ -501,6 +593,10 @@ private struct Styler {
         if inline.contains(.link) { attributes[.foregroundColor] = theme.linkColor }
         if inline.contains(.alt) || inline.contains(.marker) { attributes[.foregroundColor] = theme.mutedColor }
         if inline.contains(.done) { attributes[.foregroundColor] = theme.doneColor }
+        if inline.contains(.triangle) {
+            attributes[.font] = NSFont.systemFont(ofSize: em(0.72))
+            attributes[.baselineOffset] = em(0.08)
+        }
         text.addAttributes(attributes, range: range)
     }
 

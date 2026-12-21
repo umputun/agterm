@@ -102,7 +102,7 @@ struct NativeTextDocument: Sendable {
     /// italic or bold scope, its font, derived from `font` or the theme's.
     static func highlight(_ code: String, language name: String, theme: NativeTextTheme, font: NSFont? = nil,
                           apply: (NSRange, [NSAttributedString.Key: Any]) -> Void) {
-        let language = Language.named(highlightNames[name] ?? name)
+        let language = NativeTextGrammars.language(named: highlightNames[name] ?? name)
         guard language.id != Language.plainText.id else { return }
         let highlighted = language.highlight(code).nsAttributedString(theme: theme.syntax, font: font ?? theme.font)
         highlighted.enumerateAttributes(in: NSRange(location: 0, length: highlighted.length)) { attributes, range, _ in

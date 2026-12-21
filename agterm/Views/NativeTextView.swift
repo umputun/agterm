@@ -282,6 +282,9 @@ final class NativeTextView: NSView, OverlayPageView {
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: matches[current])
     }
 
+    /// line is the shown line holding `character`.
+    func line(at character: Int) -> Int { lines.line(at: character) }
+
     /// topLine is the file line at the top of the visible area.
     var topLine: Int { lines.line(at: topCharacter) }
 
@@ -426,6 +429,8 @@ final class NativeTextBody: NSTextView {
     var onCancel: (() -> Void)?
     /// onLink hears a click on a followable link, with its index into the page's links.
     var onLink: ((Int) -> Void)?
+    /// onSection hears a click on a section's summary line, with its index into the page's sections.
+    var onSection: ((Int) -> Void)?
     /// loadFailed is true while the failure cover hides the page: keys and the Edit items then reach nothing under it.
     var loadFailed: (() -> Bool)?
     private var droppedKeys = Set<UInt16>()
@@ -445,21 +450,27 @@ final class NativeTextBody: NSTextView {
         onUserInput?()
         onFocus?()
         onClick?()
-        let link = event.clickCount == 1 ? link(at: event.locationInWindow) : nil
+        let link = event.clickCount == 1 ? index(.markdownLink, at: event.locationInWindow) : nil
+        let section = index(.markdownSection, at: event.locationInWindow)
         super.mouseDown(with: event)
         // the text view tracks the press until it ends, and a drag that selected text was no click on the link
         if let link, selectedRange().length == 0 { onLink?(link) }
+        // a second quick click selects the word under it, and closes again what the first one opened
+        if let section, event.clickCount > 1 || selectedRange().length == 0 {
+            setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+            return onSection?(section) ?? ()
+        }
         if selectedRange().length > 0, GhosttyApp.shared.copiesSelection { copy(nil) }
     }
 
     // the glyph under the point, not the nearest one, so a click beside a line's end follows nothing
-    private func link(at point: NSPoint) -> Int? {
+    private func index(_ key: NSAttributedString.Key, at point: NSPoint) -> Int? {
         guard let layout = layoutManager, let container = textContainer, let storage = textStorage, storage.length > 0 else { return nil }
         let local = convert(point, from: nil)
         let inContainer = NSPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y)
         let glyph = layout.glyphIndex(for: inContainer, in: container)
         guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(inContainer) else { return nil }
-        return storage.attribute(.markdownLink, at: layout.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? Int
+        return storage.attribute(key, at: layout.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? Int
     }
 
     // a viewer steps back one layer per press, so a held cancel's repeats close nothing behind it; the failed-state

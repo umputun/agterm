@@ -4,11 +4,13 @@ import agtermCore
 /// MarkdownHistory is a native markdown page's Back and Forward list of paths and scroll positions. It holds no
 /// document: moving to another one reads it again through the page's grant.
 struct MarkdownHistory {
-    /// Entry is one visited place: the file, the heading it was opened at, and the first character the view showed.
+    /// Entry is one visited place: the file, the heading it was opened at, and once left, the first character the view
+    /// showed, counted in the full text, with the sections open then.
     struct Entry: Equatable {
         var path: String
         var fragment: String?
         var top: Int?
+        var open: Set<Int>?
     }
 
     /// Commit is how a shown document changes the list: a new entry dropping everything forward, the current entry
@@ -25,9 +27,10 @@ struct MarkdownHistory {
     var canGoForward: Bool { index + 1 < entries.count }
 
     /// remember records where the view stands on the current entry before it leaves.
-    mutating func remember(top: Int) {
+    mutating func remember(top: Int, open: Set<Int>) {
         guard entries.indices.contains(index) else { return }
         entries[index].top = top
+        entries[index].open = open
     }
 
     mutating func commit(_ entry: Entry, _ commit: Commit) {

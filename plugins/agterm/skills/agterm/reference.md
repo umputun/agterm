@@ -1429,7 +1429,8 @@ error keeps those names for compatibility.
   - render a `.md` or `.markdown` file as a page in the terminal theme, the view a user's ⌘-click on its path opens
   (at the link-open size, 95% when links open in the browser). Code is highlighted, task lists show boxes, and
   headings get GitHub-style anchors. Pictures in the file's own folder are embedded, symlinks resolved first;
-  any other picture, and any past the first 256, shows its alt text and nothing is fetched. Raw HTML stays text and the page runs no script
+  any other picture, and any past the first 256, shows its alt text and nothing is fetched. On the Mac a `<details>` section opens and closes with a click, and
+  a search step, `files --go` or a link to something inside it opens it, and HTML comments are hidden; other raw HTML stays text and the page runs no script
   of its own; a web link opens in the browser after the confirmation, a `#heading` link scrolls, any other link
   is plain text. With `--navigation` (a ⌘-clicked file asks for it) a relative link to a `.md`/`.markdown`
   file in its folder or below opens that file in the same page, with back and forward through the strip and

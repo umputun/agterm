@@ -943,7 +943,7 @@ Render a `.md` or `.markdown` file as a themed page with `--markdown`, at 95% he
 agtermctl session overlay open --markdown /path/to/plan.md --size-percent 95 --target "$AGTERM_SESSION_ID"
 ```
 
-Pictures kept in the file's own folder show; other pictures show their alt text, raw HTML stays text, and a web
+Pictures kept in the file's own folder show; other pictures show their alt text, `<details>` sections fold and HTML comments are hidden on the Mac, other raw HTML stays text, and a web
 link opens in the browser after the user confirms. Add `--navigation` to let a relative link to another `.md`
 file in its folder or below open in the same page with back and forward; a ⌘-clicked file asks for it. A file
 directly in `/` or the home folder opens without it, and so does a page shown on an older agterm on another Mac. The user gets the same view by ⌘-clicking the file's path in a

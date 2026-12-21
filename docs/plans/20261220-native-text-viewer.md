@@ -256,6 +256,9 @@
   would get under 80 points; page text uses the terminal font and size; copy-on-select follows the terminal; Find
   opens and closes like the terminal search (⌘F, `/`, Esc) at the top right; the terminal search bar sits on the pane
   it searches and hides under a page covering that pane
+- [x] ➕ picked in review: a `<details>` section starts closed and opens with a click; a search step, a heading pick or a
+  link to something inside a closed section opens it; HTML comments are hidden; other HTML stays text;
+  the iPhone keeps showing the tags. YAML text blocks and apostrophes in prose no longer color as strings
 
 ### Task 6: Log follow on the native page
 

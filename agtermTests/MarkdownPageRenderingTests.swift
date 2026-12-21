@@ -131,6 +131,63 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         XCTAssertEqual(current?.textFiles?.path, "B")
     }
 
+    func testASearchHitInAClosedSectionOpensItAndHitsBelowStayOnTheirWords() async throws {
+        let text = """
+        <details><summary>Outer</summary>
+
+        |a|b|
+        |-|-|
+        |1|cell needle|
+
+        <details><summary>Inner</summary>
+
+        ### Deep
+
+        </details>
+
+        ```
+        code needle
+        ```
+
+        </details>
+
+        last needle
+        """
+        _ = try writeMarkdown("folds.md", text)
+        let overlay = try openLinkPage(try writeMarkdown("start.md", "# Start\n\nneedle\n"))
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
+        let view = try XCTUnwrap(page.view as? NativeTextView)
+        let window = try host(view)
+        try await waitFor("the page loads") { self.current?.loadState == .loaded }
+        let first = try await page.step(forward: true, query: "needle", revision: 1).get()
+        XCTAssertEqual(first.matches, 1)
+        XCTAssertEqual(current?.textFiles?.path, "Start")
+
+        page.follow(.document(path: "folds.md", fragment: nil))
+        let open = ["▼\u{2002}Outer", "a", "b", "1", "cell needle", "▶\u{2002}Inner", "code needle", "last needle"]
+        try await waitFor("the hit's section opens") { self.shown(view) == open }
+        XCTAssertNil(current?.textFiles)
+        XCTAssertEqual(page.bar.file?.path, "Headings")
+
+        for (step, line) in ["code needle", "last needle", "cell needle"].enumerated() {
+            let reply = try await page.step(forward: true, query: "needle", revision: step + 2).get()
+            XCTAssertEqual(reply.matches, 3)
+            let hit = try XCTUnwrap(currentHit(view))
+            let string = view.body.string as NSString
+            XCTAssertEqual(string.substring(with: hit), "needle")
+            XCTAssertEqual(string.substring(with: string.lineRange(for: hit)).trimmingCharacters(in: .newlines), line)
+        }
+        XCTAssertEqual(shown(view), open)
+
+        try click("Outer", in: view, window)
+        XCTAssertEqual(shown(view), ["▶\u{2002}Outer", "last needle"])
+        try click("Outer", in: view, window)
+        XCTAssertEqual(shown(view), open)
+        _ = try await page.goFile("Deep").get()
+        XCTAssertTrue(shown(view).contains("Deep"))
+        XCTAssertEqual(current?.textFiles?.path, "Deep")
+    }
+
     func testAWebLinkOpensNothingUntilTheUserApprovesIt() async throws {
         let overlay = try openMarkdown("doc.md", "# Doc\n\n[site](https://example.com/x)\n")
         let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
@@ -185,6 +242,36 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         page.follow(.document(path: "next.md", fragment: nil))
         try await waitFor("the linked file shows") { view.body.string.hasPrefix("Next") }
         XCTAssertEqual(fetched, [doc, shot, next])
+    }
+
+    private func shown(_ view: NativeTextView) -> [String] {
+        view.body.string.components(separatedBy: "\n")
+    }
+
+    private func currentHit(_ view: NativeTextView) -> NSRange? {
+        let length = (view.body.string as NSString).length
+        var at = 0
+        while at < length {
+            var range = NSRange()
+            let color = view.body.layoutManager?.temporaryAttribute(.foregroundColor, atCharacterIndex: at, longestEffectiveRange: &range,
+                                                                    in: NSRange(location: 0, length: length))
+            if color != nil { return range }
+            at = max(at + 1, NSMaxRange(range))
+        }
+        return nil
+    }
+
+    private func click(_ text: String, in view: NativeTextView, _ window: NSWindow) throws {
+        let range = (view.body.string as NSString).range(of: text)
+        guard range.location != NSNotFound else { return XCTFail("\(text) is not shown") }
+        let word = view.rect(of: range)
+        let point = view.body.convert(NSPoint(x: word.midX, y: word.midY), to: nil)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+        view.body.mouseDown(with: try event(.leftMouseDown))
     }
 
     private func writeMarkdown(_ name: String, _ text: String) throws -> String {

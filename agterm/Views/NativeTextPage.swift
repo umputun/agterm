@@ -21,10 +21,10 @@ final class NativeTextPage: OverlayPage {
     private var visit: (load: Int, entry: MarkdownHistory.Entry, commit: MarkdownHistory.Commit)?
     private var visitTask: Task<Void, Never>?
     private let revision: HtmlReplicaRevision
-    private let textView: NativeTextView
+    let textView: NativeTextView
     let bar = NativeTextBarModel()
     let findHost: NativeFindHost
-    private var theme: NativeTextTheme
+    private(set) var theme: NativeTextTheme
     /// raw is the text the last read returned, kept so Expand lays it out again without a read.
     private var raw: String?
     private var selectPane: (() -> Void)?
@@ -33,7 +33,7 @@ final class NativeTextPage: OverlayPage {
     private var documentLoad = 0
     /// shown is the document the view holds and the load that built it: what Find and the change steps act on, since
     /// `document` runs ahead of the view while a build paints
-    private var shown: (document: NativeTextDocument, load: Int)?
+    private(set) var shown: (document: NativeTextDocument, load: Int)?
     /// load counts reads and rebuilds, so one a later one or a close overtook is dropped.
     private var load = 0
     /// paint counts renders, so only the newest document in the current theme reaches the view.
@@ -44,23 +44,31 @@ final class NativeTextPage: OverlayPage {
     private var busy = true
     /// place is where the next paint opens the text; a paint with none keeps the view where it is.
     private var place: NativeTextView.Place?
+    // sections: the shown document's open ones, its whole text as painted, and those a visit opens, nil for the ones
+    // its file marks open
+    var folds = MarkdownFolds()
+    var painted: NSAttributedString?
+    private var opening: Set<Int>?
+    /// folding holds tracking off while the text and its folds change together.
+    var folding = false
     private var builtExpand = false
     private var appliedRevision: Int
     private var closed = false
     // search: the query the field shows, the newest model revision taken, and the matches in the shown text
     private var query: String
     private var searchRevision: Int
-    private var found = TextMatches(query: "", in: "")
+    /// found holds offsets in the document's full text, as headings, links and history do; `folds` maps them to the view.
+    var found = TextMatches(query: "", in: "")
     private var foundIn = -1
-    private var currentMatch: Int?
+    var currentMatch: Int?
     // changes: the current one, and the view top a file pick left, where that change stays a step's origin
     private var change: Int?
     private var entered: CGFloat?
     // files: nil while the index builds; a pick or step pins the file shown while the view stays where it left it
-    private var sections: [DiffSection]?
+    var sections: [DiffSection]?
     private var indexing: Task<Void, Never>?
     private var file = 0
-    private var pin: CGFloat?
+    var pin: CGFloat?
     private var followRow: Int?
     private var listed: [Int] = []
 
@@ -106,6 +114,7 @@ final class NativeTextPage: OverlayPage {
         textView.install(find: findHost, list: listHost)
         textView.findShown = !query.isEmpty
         textView.onScroll = { [weak self] in self?.trackFile() }
+        textView.body.onSection = { [weak self] in self?.toggleSection($0) }
         textView.body.onKey = { [weak self] in self?.key($0) ?? false }
         textView.body.onLink = { [weak self] in self?.clicked($0) }
         textView.onDetach = { [weak self] in self?.prompt.end() }
@@ -125,10 +134,10 @@ final class NativeTextPage: OverlayPage {
 
     private var path: String { Self.path(of: overlay.source) }
     /// markdown is a markdown page, which always wraps and keeps its search to itself.
-    private var markdown: Bool { overlay.source.kind == .markdown }
+    var markdown: Bool { overlay.source.kind == .markdown }
 
     // a laid-out file opens on its source line's whole record; a line past the end opens as if none was asked for
-    private func target(in document: NativeTextDocument) -> ClosedRange<Int>? {
+    func target(in document: NativeTextDocument) -> ClosedRange<Int>? {
         guard overlay.textLog == nil else { return nil }
         let line: Int? = switch overlay.source {
         case .text(_, let line), .replica(_, .text(let line)): line
@@ -252,7 +261,8 @@ final class NativeTextPage: OverlayPage {
         }
         let superseded = drop()
         busy = false
-        if let at = target(of: entry, in: document) { textView.scroll(toCharacter: at) }
+        if let open = entry.open { setOpen(open) }
+        if let at = target(of: entry, in: document) { scroll(toFull: at) }
         history.commit(entry, commit)
         reportMarkdownPage()
         if superseded { sink?.setHtmlLoadState(id, state: .loaded, error: nil) }
@@ -271,10 +281,14 @@ final class NativeTextPage: OverlayPage {
             documentLoad = shown?.load ?? 0
             place = nil
         }
-        if shown != nil { history.remember(top: textView.topCharacter) }
+        rememberPlace()
         load += 1
         pending = nil
         return superseded
+    }
+
+    private func rememberPlace() {
+        if shown != nil { history.remember(top: folds.full(textView.topCharacter), open: folds.open) }
     }
 
     private func go(_ entry: MarkdownHistory.Entry, _ commit: MarkdownHistory.Commit, keep: Bool = false) {
@@ -298,6 +312,7 @@ final class NativeTextPage: OverlayPage {
             case .success(let document):
                 raw = document.plain
                 let at = keep ? nil : target(of: entry, in: document)
+                opening = entry.open
                 install(document, load: load, place: keep ? .keep : at.map { .character($0) } ?? .initial, read: true)
             }
         }
@@ -345,7 +360,7 @@ final class NativeTextPage: OverlayPage {
         case .fragment(let slug):
             let entry = MarkdownHistory.Entry(path: current.path, fragment: slug)
             guard overlay.markdownLinks == nil else { return travel(to: entry, .push) }
-            if let at = target(of: entry, in: document) { textView.scroll(toCharacter: at) }
+            if let at = target(of: entry, in: document) { scroll(toFull: at) }
         case .document(let relative, let fragment):
             guard overlay.markdownLinks != nil else { return }
             travel(to: MarkdownHistory.Entry(path: MarkdownLink.resolved(relative, from: current.path), fragment: fragment), .push)
@@ -406,22 +421,30 @@ final class NativeTextPage: OverlayPage {
             guard let self, paint == self.paint, !closed else { return }
             let place = self.place ?? .keep
             self.place = nil
+            let arriving = visit.flatMap { $0.load == load ? $0 : nil }
+            // the outgoing page stays usable while a visit loads, so its place is taken as it leaves
+            if arriving != nil { rememberPlace() }
             textView.applyTheme(theme)
             // a fresh read's navigation goes before its text replaces the old: showing scrolls, and tracking then
             // must not measure the outgoing headings or files against the incoming text
             let fresh = pending.map { $0.load == load && $0.read } ?? false
             if fresh { resetNavigation() }
-            textView.show(.init(text: rendered.text, lines: document.lines, records: document.records,
-                                bands: document.bands(theme), target: target(in: document)), place: place)
+            // a reload of the shown file keeps the open sections, a visit opens its own
+            let open = arriving?.commit == .replace ? folds.open : opening
+            if shown?.load != load { folds = MarkdownFolds(sections: document.markdown?.sections ?? [], open: open) }
+            // a match's number means nothing in another file
+            let visiting = arriving.map { $0.commit != .replace } ?? false
+            if visiting, shown != nil { currentMatch = nil }
+            show(document, rendered: rendered.text, place: place)
             shown = (document, load)
-            if let visit, visit.load == load {
-                history.commit(visit.entry, visit.commit)
+            if let arriving {
+                history.commit(arriving.entry, arriving.commit)
                 self.visit = nil
                 reportMarkdownPage()
             }
             if fresh { installHeadings(document) }
             if overlay.textLog != nil, case .initial = place { textView.scrollToEnd() }
-            restoreNavigation(document, load: load)
+            restoreNavigation(document, load: load, visiting: visiting)
             guard let pending, pending.load == self.load else { return }
             self.pending = nil
             busy = false
@@ -435,14 +458,16 @@ final class NativeTextPage: OverlayPage {
 
     // a paint drops the view's matches and change, so each one draws them again; text the matches were not found in
     // is searched again, keeping the current match where it is still valid and never scrolling for it
-    private func restoreNavigation(_ document: NativeTextDocument, load: Int) {
+    private func restoreNavigation(_ document: NativeTextDocument, load: Int, visiting: Bool) {
         if foundIn != load {
             foundIn = load
             found = TextMatches(query: query, in: document.plain as NSString)
-            if currentMatch.map({ $0 >= found.matches.count }) ?? true { currentMatch = pick() }
+            let kept = currentMatch.map { $0 < found.matches.count } ?? false
+            if !kept { currentMatch = pick() }
+            if visiting || !kept, let currentMatch { open(over: found.matches[currentMatch]) }
             if !query.isEmpty { reportSearch() }
         }
-        textView.setMatches(found.matches.map { NSRange(location: $0.lowerBound, length: $0.count) }, current: currentMatch)
+        paintMatches()
         textView.setChange(change.flatMap { blocks.indices.contains($0) ? blocks[$0] : nil })
         bar.expanded = expandable ? builtExpand : nil
         paintBar()
@@ -658,9 +683,9 @@ extension NativeTextPage {
         found = TextMatches(query: query, in: shown.document.plain as NSString)
         foundIn = shown.load
         currentMatch = pick()
-        textView.setMatches(found.matches.map { NSRange(location: $0.lowerBound, length: $0.count) }, current: currentMatch)
+        paintMatches()
         paintBar()
-        if let currentMatch, !following { textView.reveal(range(of: currentMatch)) }
+        if !following { revealMatch() }
         reportSearch()
     }
 
@@ -671,18 +696,13 @@ extension NativeTextPage {
         let count = found.matches.count
         guard count > 0 else { return nil }
         if following { return count - 1 }
-        let top = textView.topCharacter
+        let top = folds.full(textView.topCharacter)
         var low = 0, high = count
         while low < high {
             let mid = (low + high) / 2
             if found.matches[mid].lowerBound < top { low = mid + 1 } else { high = mid }
         }
         return low < count ? low : 0
-    }
-
-    private func range(of match: Int) -> NSRange {
-        let hit = found.matches[match]
-        return NSRange(location: hit.lowerBound, length: hit.count)
     }
 
     /// jump moves to the next or previous match, pausing a following log first.
@@ -692,9 +712,9 @@ extension NativeTextPage {
         if following { sink?.setTextLogFollowing(id, following: false) }
         let next = currentMatch.map { ($0 + (forward ? 1 : count - 1)) % count } ?? 0
         currentMatch = next
-        textView.setMatches(found.matches.map { NSRange(location: $0.lowerBound, length: $0.count) }, current: next)
+        paintMatches()
         paintBar()
-        textView.reveal(range(of: next))
+        revealMatch()
         reportSearch()
     }
 
@@ -792,7 +812,6 @@ extension NativeTextPage {
         guard let headings = document.markdown?.headings else { return }
         sections = headings.map { DiffSection(path: $0.text, line: document.lines.line(at: $0.location)) }
         guard !headings.isEmpty else { return sink?.setTextFilesReport(id, files: nil) ?? () }
-        showFile()
         trackFile()
     }
 
@@ -840,14 +859,13 @@ extension NativeTextPage {
     // a markdown heading sits where a fragment link scrolls it: its text, not the spacing above it, below the top inset
     private func headerTop(_ index: Int) -> CGFloat {
         guard let sections else { return 0 }
-        let line = sections[index].line
-        guard markdown, let start = shown?.document.lines.starts[line] else { return textView.rowTop(line) }
-        return textView.rect(of: NSRange(location: start, length: 1)).minY - textView.body.textContainerOrigin.y
+        guard let start = headingStart(index) else { return textView.rowTop(sections[index].line) }
+        return textView.rect(of: NSRange(location: folds.cover(start), length: 1)).minY - textView.body.textContainerOrigin.y
     }
 
     // the file shown follows the view, unless a pick or step pinned it and the view has not moved since
-    fileprivate func trackFile() {
-        guard let sections, !sections.isEmpty else { return }
+    func trackFile() {
+        guard !folding, let sections, !sections.isEmpty else { return }
         let area = textView.visibleArea
         if let pin, pin == area.minY { return }
         pin = nil
@@ -857,7 +875,11 @@ extension NativeTextPage {
             let mid = (low + high + 1) / 2
             if headerTop(mid) <= view { low = mid } else { high = mid - 1 }
         }
-        guard low != file else { return }
+        // a heading in a closed section sits at that section's line, and is never the one in view
+        while low > 0, inClosedSection(low) { low -= 1 }
+        if inClosedSection(low) { low = sections.indices.first { !inClosedSection($0) } ?? low }
+        let named = bar.file?.place.isEmpty == false
+        guard bar.file == nil || low != file || named == inClosedSection(low) else { return }
         file = low
         showFile()
     }
@@ -866,8 +888,14 @@ extension NativeTextPage {
     // the document it shows, which a visit replaces only at its paint
     private var reportsCurrent: Bool { markdown ? shown != nil : shown?.load == load }
 
+    // with every heading in a closed section none is in view, and the button only opens the list
     private func showFile() {
         guard let sections, sections.indices.contains(file) else { return }
+        if inClosedSection(file) {
+            bar.file = (path: "Headings", place: "")
+            sink?.setTextFilesReport(id, files: nil)
+            return
+        }
         bar.file = (path: sections[file].path, place: "\(file + 1)/\(sections.count)")
         guard reportsCurrent else { return }
         sink?.setTextFilesReport(id, files: TextFiles(count: sections.count, current: file + 1, path: sections[file].path))
@@ -893,7 +921,8 @@ extension NativeTextPage {
     // a pick puts the file's header at the top and makes its first change current, the origin of the next step
     private func go(to index: Int) {
         guard let sections else { return }
-        let start = sections[index].line
+        if let start = headingStart(index) { open(over: start..<(start + 1)) }
+        let start = headingStart(index).map { textView.line(at: folds.cover($0)) } ?? sections[index].line
         let end = index + 1 < sections.count ? sections[index + 1].line : Int.max
         textView.settle(start)
         textView.scroll(toY: headerTop(index), x: 0)
