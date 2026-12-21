@@ -30,19 +30,22 @@ struct SidebarPanelSection: View {
                     .accessibilityIdentifier("sessions-panel-page")
             }
         } header: {
-            Button(action: toggle) {
-                HStack(spacing: 6) {
-                    Text(panel.title).lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    FoldChevron(folded: folded)
-                }
-                .contentShape(Rectangle())
+            // a tap target rather than a Button, whose own press would take the long press the menu needs
+            HStack(spacing: 6) {
+                Text(panel.title).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+                FoldChevron(folded: folded)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggle)
             .contextMenu {
                 Button("Reload", systemImage: "arrow.clockwise") { command("reload") }
                 Button("Close", systemImage: "xmark", role: .destructive) { command("close") }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Reload") { command("reload") }
+            .accessibilityAction(named: "Close") { command("close") }
             .accessibilityValue(folded ? "collapsed" : "expanded")
             .accessibilityIdentifier("sessions-panel")
         }

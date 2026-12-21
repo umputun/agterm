@@ -51,8 +51,10 @@ final class SidebarPanels {
         load(window)
     }
 
+    /// A folded panel keeps its page running, as the Mac's does, until the list itself leaves (`releaseHidden`).
     func disappear(_ window: UUID) {
         visible.remove(window)
+        if folded.contains(window), pages[window] != nil { return }
         unload(window)
         if waiting.contains(window) { waiting.remove(window) }
     }
@@ -70,6 +72,14 @@ final class SidebarPanels {
         if !ended.isEmpty { pages = [:] }
         loaded = [:]
         for page in ended.values { page.close() }
+    }
+
+    /// releaseHidden ends the pages of panels not on screen, folded ones, when the list leaves for a pane or a page.
+    func releaseHidden() {
+        for window in pages.keys where !visible.contains(window) {
+            loaded[window] = nil
+            pages.removeValue(forKey: window)?.close()
+        }
     }
 
     func connected() {
