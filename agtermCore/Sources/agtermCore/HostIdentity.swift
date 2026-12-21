@@ -144,7 +144,6 @@ public struct HostIdentity: Sendable {
         let scanned = scan(address: address, port: port)
         let keys = hostKeys(config)
         let all = keys.compactMap { fingerprint($0.file) }
-        // with Remote Login off there are no key files either, and the missing listener is the cause to name
         guard let scanned else {
             return .unconfirmed(.noListener(address: address, port: port), fingerprints: all)
         }
