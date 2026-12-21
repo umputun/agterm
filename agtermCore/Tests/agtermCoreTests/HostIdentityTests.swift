@@ -69,9 +69,11 @@ import Testing
         let empty = keys.appendingPathComponent("fresh")
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
         let pub = empty.appendingPathComponent("ssh_host_ed25519_key.pub")
+        let remoteLoginOn = Locked(false)
         let identity = HostIdentity(user: "me", home: "/Users/me", keyDirectory: empty.path) { argv in
             switch argv[0] {
             case "ssh-keyscan":
+                guard remoteLoginOn.withLock({ $0 }) else { return nil }
                 try? Data("\(Self.ed25519) root@host\n".utf8).write(to: pub)
                 return HostIdentity.Output(status: 0, stdout: Data("host \(Self.ed25519)\n".utf8))
             case "ssh-keygen": return HostIdentity.Output(status: 0, stdout: Data("256 SHA256:k root@host (ED25519)\n".utf8))
@@ -79,15 +81,10 @@ import Testing
             }
         }
         #expect(identity.pairing(address: "127.0.0.1", port: 22, config: nil)
-            == .code(PairingCode(host: "127.0.0.1", port: 22, user: "me", fingerprints: ["SHA256:k"])))
-    }
-
-    @Test func remoteLoginOffNamesTheMissingListenerNotTheMissingKeys() throws {
-        let empty = keys.appendingPathComponent("never-started")
-        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
-        let identity = HostIdentity(user: "me", home: "/Users/me", keyDirectory: empty.path) { _ in nil }
-        #expect(identity.pairing(address: "127.0.0.1", port: 22, config: nil)
             == .unconfirmed(.noListener(address: "127.0.0.1", port: 22), fingerprints: []))
+        remoteLoginOn.withLock { $0 = true }
+        #expect(identity.pairing(address: "127.0.0.1", port: 22, config: nil)
+            == .code(PairingCode(host: "127.0.0.1", port: 22, user: "me", fingerprints: ["SHA256:k"])))
     }
 
     @Test(arguments: ["-oProxyCommand=touch /tmp/x", "a,b", "10.0.0.0/8", "mac local"])
