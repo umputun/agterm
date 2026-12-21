@@ -58,6 +58,8 @@ struct NativeTextTheme: Sendable {
     var currentMatch: NSColor { slot(11).nsColor() }
     var addedBand: NSColor { slot(2).nsColor(alpha: 0.16) }
     var removedBand: NSColor { slot(1).nsColor(alpha: 0.16) }
+    var changeBand: NSColor { slot(12).nsColor(alpha: 0.04) }
+    var changeRule: NSColor { slot(12).nsColor() }
 
     /// color is an SGR color: the first 16 from the theme, xterm's where it gave none, then xterm's cube and gray ramp.
     func color(_ color: TextColor) -> NSColor? {

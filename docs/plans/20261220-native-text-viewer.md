@@ -10,7 +10,9 @@
   rebuilds, copy, the control commands and their `htmlOverlays[].text` read-back.
 - One behavior changes, by Eugene's pick: a followed log keeps the color an SGR code opened after that code's line
   leaves the kept tail, as a terminal does. A reload, reopen or handoff reparses the tail and shows those lines plain.
-- Markdown pages, the iPhone and older presenting Macs keep their WebKit renderers and bundled `text.js`.
+- Markdown pages on the Mac render natively too, in the same text view (Tasks 4 and 5): Foundation's markdown parser,
+  already used by HUD boards, walked into attributed text, with SwiftHighlight for fenced code and frontmatter.
+- The iPhone and older presenting Macs keep their WebKit renderers, bundled `text.js` and `render.js`.
 
 ## Context (from discovery)
 - Page side today: `agterm/Views/TextPageBridge.swift` (document build, reports, steps), `LogFollower.swift`
@@ -163,32 +165,92 @@
 - Modify: `agterm/Commands/CustomCommandRunner.swift`, `agterm/Control/ControlServer+Insert.swift`
 - Modify: `agtermTests/ControlServerTextPageTests.swift`, `agtermTests/CustomCommandRunnerTests.swift`
 
-- [ ] the bar per the approved mockup; the keys, Esc layering and diff navigation in Technical Details
-- [ ] `TerminalSearchBar` gains a focus request, optional autofocus, and caret and selection restore across a
-  rebuild; the terminal's own bar keeps its behavior
-- [ ] `CustomCommandRunner` (`handleKeyDown`'s `NSText` pass-through, `pageHoldsFocus`) treats the marked body as a
+- [x] the bar per the approved mockup; the keys, Esc layering and diff navigation in Technical Details
+- [x] `TerminalSearchBar` gains a focus request and optional autofocus; the terminal's own bar keeps its behavior.
+  No caret restore mechanism: a rebuild leaves the field's caret alone, checked in the Debug instance
+- [x] `CustomCommandRunner` (`handleKeyDown`'s `NSText` pass-through, `pageHoldsFocus`) treats the marked body as a
   page and its Find and filter fields as text fields; a page under an ask, or hidden, resigns focus as a web page does
-- [ ] model writes as today: `setTextSearch` for typed and cleared queries and `setTextSearchReport` for counts; the
+- [x] model writes as today: `setTextSearch` for typed and cleared queries and `setTextSearchReport` for counts; the
   echo of the field's own typing never overwrites newer typing, while a query set by a control command replaces the
   field (`text.js:607-624`, `TextPageBridge.swift:260-270`); `setTextChangesReport` and
   `setTextFilesReport`, cleared on a fresh read and published before a command's reply; `setTextWrap`,
   `setTextExpand`; settings written before mount apply on load
-- [ ] the native page adopts the Task 2 protocol for step, stepChange and goFile; refused while
+- [x] the native page adopts the Task 2 protocol for step, stepChange and goFile; refused while
   not loaded; a search step pauses following only when it lands on a hit
-- [ ] the file index builds off the main actor after first paint; the file button shows it is indexing, and a
+- [x] the file index builds off the main actor after first paint; the file button shows it is indexing, and a
   `files --go` before it is ready waits for it rather than answering "no file"
-- [ ] Wrap keeps the displayed line under the bar, or the bottom while following; Expand lays records out from
+- [x] Wrap keeps the displayed line under the bar, or the bottom while following; Expand lays records out from
   `JSONLines` and keeps the source record under the bar, the gutter numbering source lines
-- [ ] `ControlServer+Insert.swift:31-78` finds a native page and writes into its focused Find or filter field only
+- [x] `ControlServer+Insert.swift:31-78` finds a native page and writes into its focused Find or filter field only
   when that field belongs to the page, keeping today's checks (key window, topmost, single line, marked text,
   selection replacement, UTF-16 limit) and refusals; never falls through to the terminal
-- [ ] show Eugene the rendered bar in a Debug instance before writing its tests
-- [ ] tests: `CustomCommandRunnerTests` sends a custom-command chord and Esc with the native body as first responder,
-  and a key into Find stays in the field; `ControlServerTextPageTests` checks fixed `htmlOverlays[].text` values on
-  a native diff page after a search, a change step and a file jump, that the model is written before the reply, and
-  that a step before load is refused; run both classes with `-only-testing`
+- [x] show Eugene the rendered bar in a Debug instance before writing its tests
+- [x] tests: `CustomCommandRunnerTests` fires a chord and ⌘W with the native body as first responder;
+  `NativeTextPageTests` checks Esc closing the file list, then the search, then the page, wrap keeping the top line,
+  and the model holding a search, change step and file jump before each reply, a step before load refused
 
-### Task 4: Log follow on the native page
+### Task 4: Native markdown page
+
+**Files:**
+- Create: `agterm/Views/NativeMarkdown.swift` (parsed markdown to attributed text)
+- Modify: `agterm/Views/NativeTextPage.swift`, `agterm/Views/NativeTextView.swift`, `agterm/Views/NativeTextBar.swift`,
+  `agterm/Views/HtmlOverlayRegistry.swift` (a `--markdown` page and a clicked `.md` make the native page on the Mac),
+  `agterm/Views/MarkdownProbe.swift`, `agterm/Views/MarkdownPageSource.swift` (checked bytes split from the HTML
+  build, which stays for the phone), `agterm/AppActions+PageSearch.swift` (⌘F reaches a markdown page's Find)
+- Modify: `agtermTests/MarkdownPageRenderingTests.swift`, `agtermTests/HtmlOverlayRegistryTests.swift` (retargeted to
+  the native page; the symlink-on-reload and replica picture checks kept)
+
+- [ ] parse with `AttributedString(markdown:)` (`.full`, partial on failure), as `HudMarkdown` does, and build fresh
+  styled runs from its `PresentationIntent`: headings, paragraphs, emphasis, strikethrough, inline code, ordered,
+  bullet and nested lists, block quotes, thematic breaks, tables (`NSTextTable`, column alignment) and fenced code
+  colored by SwiftHighlight for known languages on a code background. Never import HTML, never copy the source's
+  `.link`/`.imageURL` attributes into the shown text
+- [ ] task-list boxes: `[ ]`, `[x]` or `[X]` plus whitespace at the start of an item's first plain text only (never in
+  code or a link), drawn as disabled boxes (`render.js:77-89`)
+- [ ] inline and block HTML show as literal text, tags included; a file mixing HTML and markdown drops no content
+- [ ] frontmatter: the exact leading YAML block is split off before parsing and before collecting pictures (CRLF and
+  trailing spaces on the closing `---` honored, an unclosed opener stays markdown) and shows first as a colored YAML
+  code block (`render.js:36-44`)
+- [ ] pictures through `MarkdownProbe`'s checked bytes, before any base64: attachments scaled to the page width, one
+  decoded image shared per file, the 256 distinct probes, 256 shown occurrences, 32 MiB and total pixel caps kept;
+  any other picture, or one past a cap, shows its alt text, or its source when the alt is empty
+- [ ] the page always wraps, has no gutter, and ignores `w` and model wrap and expand; wide code and tables stay
+  readable; it wears the terminal theme, zooms, rebuilds on a theme change and copies text
+- [ ] Find is new on a markdown page: ⌘F and `/` open it, it searches the rendered text, `n`/`N` and the Esc layering
+  work as on a text page; it stays local, since the model and replicas exclude markdown from text search
+  (`HtmlOverlay+Text.swift:21-26`, `AppStore+ReplicaPage.swift:205-211`)
+- [ ] tests (only nameable failures): HTML in a markdown file reaches the page as text; a picture outside the file's
+  folder is not read
+
+### Task 5: Markdown links, Back/Forward and the remote path
+
+**Files:**
+- Modify: `agterm/Views/NativeTextPage.swift`, `agterm/Views/NativeTextView.swift`,
+  `agterm/Views/MarkdownPageSource.swift`, `agterm/Views/HtmlOverlayView.swift`, `agterm/Views/HtmlOverlayRegistry.swift`
+
+- [ ] every link click goes through the page and is consumed, refusals included: links carry internal destinations, and
+  the text view's default open, preview, context menu and attachment double-click are disabled
+- [ ] a deliberate click on an http(s) link asks before handing it to the browser, through `HtmlBrowser.confirm`
+  reworked to take a window rather than a `WKWebView` on the Mac side only (the phone's `PhoneWeb.swift:55` and
+  `HtmlPageTestCase.swift:14` callers keep theirs), Cancel the default, cancelled when the page hides or closes; no
+  bare-URL linkification and no other scheme
+- [ ] a `#fragment` scrolls to the heading by `render.js`'s slug rule, duplicate and Unicode headings included
+- [ ] on a link page a relative `.md`/`.markdown` link (no leading slash, no backslash anywhere, no scheme) opens in the
+  same page, then scrolls to its `#fragment` if it has one, after `MarkdownPage.linkedDocument` checks it, on every read including the first, a reload, history moves and a
+  symlink retargeted; pictures stay under the shown document's folder; a page with no grant (a file directly in `/` or
+  home, or no `--navigation`) shows only its local neighbor links as text, keeping http(s) links and fragments, as
+  `render.js:54-59` does
+- [ ] Back, Forward and reload reuse `HtmlOverlayView.swift:45-55`'s controls: history entries keep path, fragment and
+  scroll, the original and current reload stay distinct, `setHtmlPage` and both history flags are updated; a failed
+  link or reload after the first load keeps the old document, history and loaded state; page sessions and companions
+  included
+- [ ] a markdown page another Mac presents here renders natively: linked paths resolved lexically here and fetched
+  through `HtmlReplicaLink`, where only the origin resolves symlinks; pictures fetched the same way
+- [ ] control: the markdown page keeps every command and read-back field it has today
+- [ ] tests (only nameable failures): a link outside the grant does not open; a web link opens nothing without the
+  confirmation
+
+### Task 6: Log follow on the native page
 
 **Files:**
 - Modify: `agterm/Views/LogFollower.swift` (seam at `loadDocument`, `setFollowing`, `rendererReady`, `push`)
@@ -208,7 +270,7 @@
 - [ ] `LogFollowerTests` move to the seam; one added case applies consecutive edits at a forced wrap width and checks
   the shown text equals the parsed snapshot; run the class with `-only-testing`
 
-### Task 5: Remote check, speed, docs and gate
+### Task 7: Remote check, speed, docs and gate
 
 **Files:**
 - Modify: `site/docs.html`, `.claude/rules/control-api.md`, `ARCHITECTURE.md`
@@ -225,7 +287,7 @@
 - [ ] wrapped-text check: a wrapped page in a Debug instance shows no character clipped at the right edge
 - [ ] docs: `site/docs.html` text page section (look, key table, the Resume sentence at 2268, retained log color,
   colored languages), `control-api.md` text page bullets (native page on the Mac, what stays WebKit),
-  `ARCHITECTURE.md` page kinds; the diff screenshot `site/assets/docs-page-diff.webp` retaken through
+  `ARCHITECTURE.md` page kinds, the markdown page paragraph (Find added); the diff and markdown screenshots retaken through
   `ScreenshotUITests.testDiffPage` under a new name, after asking, since it takes the keyboard
 - [ ] gate: `make test`, `make test-app`, `make lint`, `make test-ios`; revert the Sparkle rewrite in
   `agtermCore/Package.resolved` before committing; move this plan to `docs/plans/completed/`

@@ -131,30 +131,46 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.sidebarVisible, !fix.sidebarBefore)
     }
 
-    /// An HTML page open in the active session, with first responder on a page view when `focused`.
-    private func openPage(_ fix: Fixture, focused: Bool) throws -> Session {
+    private enum PageFocus { case web, native }
+
+    private func openPage(_ fix: Fixture, focus: PageFocus?) throws -> Session {
         let session = try XCTUnwrap(fix.store.activeSession)
         let page = HtmlOverlay(source: .file(path: "/tmp/agterm-runner-page.html", grantRoot: nil))
         XCTAssertNil(fix.store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil))
-        if focused {
+        switch focus {
+        case .web:
             let webView = HtmlOverlayWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 100),
                                              configuration: WKWebViewConfiguration())
             window.contentView?.addSubview(webView)
             XCTAssertTrue(window.makeFirstResponder(webView))
+        case .native:
+            let text = NativeTextView(theme: NativeTextTheme(HtmlOverlayRegistry.shared.theme(backgroundColor: nil), zoom: 1),
+                                      gutter: false)
+            text.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+            window.contentView?.addSubview(text)
+            XCTAssertTrue(window.makeFirstResponder(text.body))
+        case nil: break
         }
         return session
     }
 
     private var commandW: NSEvent { keyDown("w", keyCode: 13, mods: [.command]) }
 
-    // regression: a page that cancels keydown swallowed ⌘W, leaving a chromeless page with no way to close
-    func testCloseChordClosesAFocusedPage() throws {
+    // regression: a focused page swallowed ⌘W and chords, leaving a chromeless page with no way to close
+    func testChordsReachTheCommandsOverAFocusedPage() throws {
         let fix = try fixture()
-        let session = try openPage(fix, focused: true)
+        for focus in [PageFocus.web, .native] {
+            let session = try openPage(fix, focus: focus)
+            let sidebar = fix.store.sidebarVisible
 
-        XCTAssertTrue(fix.runner.handleKeyDown(commandW, in: window))
-        XCTAssertNil(session.htmlOverlay, "⌘W should close the page")
-        XCTAssertTrue(fix.store.workspaces.flatMap(\.sessions).contains { $0 === session }, "the session stays")
+            XCTAssertTrue(fix.runner.handleKeyEvent(leader, in: window), "\(focus)")
+            XCTAssertTrue(fix.runner.handleKeyEvent(sidebarTail, in: window), "\(focus)")
+            XCTAssertEqual(fix.store.sidebarVisible, !sidebar, "\(focus)")
+            XCTAssertTrue(fix.runner.handleKeyDown(commandW, in: window), "\(focus)")
+            XCTAssertNil(session.htmlOverlay, "⌘W should close the page, \(focus)")
+            XCTAssertTrue(fix.store.workspaces.flatMap(\.sessions).contains { $0 === session }, "the session stays")
+            window.contentView?.subviews.forEach { $0.removeFromSuperview() }
+        }
     }
 
     // keymap.md requires the reload path, not only a seeded file: the matcher rebuilds on

@@ -1,5 +1,5 @@
 import AppKit
-import SwiftHighlight
+import SwiftUI
 import agtermCore
 
 /// NativeTextPage shows a text file without WebKit: a source file, a patch or a log tail, on this Mac or read from the
@@ -15,17 +15,46 @@ final class NativeTextPage: OverlayPage {
     private let reads: TextPageReads?
     private let revision: HtmlReplicaRevision
     private let textView: NativeTextView
+    private let bar = NativeTextBarModel()
     private var theme: NativeTextTheme
+    /// raw is the text the last read returned, kept so Expand lays it out again without a read.
+    private var raw: String?
+    private var selectPane: (() -> Void)?
     private var document: NativeTextDocument?
-    /// load counts reads, so a read a later one or a close overtook is dropped.
+    /// documentLoad is the load that built `document`, which a theme repaint during a newer read keeps
+    private var documentLoad = 0
+    /// shown is the document the view holds and the load that built it: what Find and the change steps act on, since
+    /// `document` runs ahead of the view while a build paints
+    private var shown: (document: NativeTextDocument, load: Int)?
+    /// load counts reads and rebuilds, so one a later one or a close overtook is dropped.
     private var load = 0
     /// paint counts renders, so only the newest document in the current theme reaches the view.
     private var paint = 0
-    /// settling is the read whose document is waiting to be drawn; its first paint reports the page loaded.
-    private var settling: Int?
-    private var shown = false
+    /// pending is the build waiting for its first paint; a read's reports the page loaded there.
+    private var pending: (load: Int, read: Bool)?
+    /// busy refuses control steps from a read or rebuild until its document is shown, and after a failed read.
+    private var busy = true
+    /// place is where the next paint opens the text; a paint with none keeps the view where it is.
+    private var place: NativeTextView.Place?
+    private var builtExpand = false
     private var appliedRevision: Int
     private var closed = false
+    // search: the query the field shows, the newest model revision taken, and the matches in the shown text
+    private var query: String
+    private var searchRevision: Int
+    private var found = TextMatches(query: "", in: "")
+    private var foundIn = -1
+    private var currentMatch: Int?
+    // changes: the current one, and the view top a file pick left, where that change stays a step's origin
+    private var change: Int?
+    private var entered: CGFloat?
+    // files: nil while the index builds; a pick or step pins the file shown while the view stays where it left it
+    private var sections: [DiffSection]?
+    private var indexing: Task<Void, Never>?
+    private var file = 0
+    private var pin: CGFloat?
+    private var followRow: Int?
+    private var listed: [Int] = []
 
     /// shows is true for the sources this page draws: a text file here or on the Mac that opened it.
     static func shows(_ source: HtmlSource) -> Bool {
@@ -43,6 +72,9 @@ final class NativeTextPage: OverlayPage {
         self.backgroundColor = backgroundColor
         self.theme = NativeTextTheme(theme, zoom: zoom)
         appliedRevision = overlay.reloadRevision
+        query = overlay.textSearch?.query ?? ""
+        searchRevision = overlay.searchRevision
+        currentMatch = overlay.textSearch.flatMap { $0.current > 0 ? $0.current - 1 : nil }
         let revision = HtmlReplicaRevision()
         revision.value = overlay.reloadRevision
         self.revision = revision
@@ -52,12 +84,23 @@ final class NativeTextPage: OverlayPage {
         }
         textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil)
         textView.setWrap(overlay.textWrap)
+        bar.page = self
+        bar.wrapped = overlay.textWrap
+        bar.query = query
+        paintBar()
+        let barHost = NSHostingView(rootView: NativeTextBar(model: bar))
+        let listHost = NSHostingView(rootView: NativeTextFileList(model: bar))
+        barHost.sizingOptions = []
+        listHost.sizingOptions = []
+        textView.install(bar: barHost, list: listHost)
+        textView.onScroll = { [weak self] in self?.trackFile() }
+        textView.body.onKey = { [weak self] in self?.key($0) ?? false }
         read()
     }
 
     var view: NSView { textView }
     var focusView: NSView { textView.body }
-    var textSteps: (any TextPageSteps)? { nil }
+    var textSteps: (any TextPageSteps)? { self }
 
     private static func path(of source: HtmlSource) -> String {
         switch source {
@@ -66,55 +109,89 @@ final class NativeTextPage: OverlayPage {
         }
     }
 
-    // a line past the end of the file opens the page as if none was asked for
-    private func targetLine(in document: NativeTextDocument) -> Int? {
+    private var path: String { Self.path(of: overlay.source) }
+
+    // a laid-out file opens on its source line's whole record; a line past the end opens as if none was asked for
+    private func target(in document: NativeTextDocument) -> ClosedRange<Int>? {
         guard overlay.textLog == nil else { return nil }
         let line: Int? = switch overlay.source {
         case .text(_, let line), .replica(_, .text(let line)): line
         default: nil
         }
-        guard let line, (1...document.lines.lineCount).contains(line) else { return nil }
-        return line - 1
+        guard let line, line >= 1 else { return nil }
+        if let records = document.records {
+            guard line < records.count else { return nil }
+            return records[line - 1]...max(records[line - 1], records[line] - 1)
+        }
+        guard line <= document.lines.lineCount else { return nil }
+        return (line - 1)...(line - 1)
     }
+
+    private var expandable: Bool { overlay.textLog == nil && TextPage.language(forFile: path) == "jsonl" }
 
     /// wire gives the body what only the Mac's store provides: split focus, activity and Esc.
     func wire(to store: AppStore) {
         let id = id
         textView.setAccessibilityIdentifier("htmlOverlay.page")
-        textView.body.onFocus = { [weak store] in
+        selectPane = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
             slot.session.splitFocused = pane == .right
         }
+        textView.body.onFocus = selectPane
         // mirrors deferMouseToAsk: a click on a session-wide page beside a pane ask selects the uncovered pane
-        textView.body.onClick = { [weak store] in
+        textView.body.onClick = { [weak self, weak store] in
+            self?.closeFiles(refocus: false)
             guard let slot = store?.htmlOverlaySlot(id), slot.pane == nil, let target = slot.session.askTargetPane else { return }
             slot.session.splitFocused = target == .left
         }
         textView.body.onUserInput = { [weak store] in store?.noteUserActivity() }
-        textView.body.onCancel = { [weak store] in store?.closeViewerOnEscape(id) }
+        // a cancel steps back one layer: the file list closes first, then the query clears, then the page closes
+        textView.body.onCancel = { [weak self, weak store] in
+            guard let self else { return }
+            if bar.listOpen { return closeFiles(refocus: true) }
+            guard query.isEmpty else { return closeSearch() }
+            store?.closeViewerOnEscape(id)
+        }
+        textView.onResize = { [weak self] in
+            guard let self else { return }
+            closeFiles(refocus: textView.listHoldsFocus)
+        }
         textView.body.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
     }
 
+    // called inside a view update, so the search and the rebuild it starts write the model from a task
     func apply(_ overlay: HtmlOverlay) {
         self.overlay = overlay
-        if overlay.textWrap != textView.wrapped { textView.setWrap(overlay.textWrap) }
+        if overlay.textWrap != textView.wrapped {
+            textView.setWrap(overlay.textWrap)
+            bar.wrapped = overlay.textWrap
+        }
+        if overlay.searchRevision > searchRevision {
+            let query = overlay.textSearch?.query ?? "", revision = overlay.searchRevision
+            Task { [weak self] in self?.takeQuery(query, revision: revision) }
+        }
+        if expandable, overlay.textExpand != builtExpand, !busy { Task { [weak self] in self?.rebuild() } }
         guard overlay.reloadRevision != appliedRevision else { return }
         appliedRevision = overlay.reloadRevision
         revision.value = overlay.reloadRevision
         read()
     }
 
-    // only a read settles the load state, once the view holds its text. The model hears of it from a task, since a page
-    // is built and reloaded inside a view update, where a model write must not happen
     private func read() {
         guard let reads else { return }
         load += 1
-        let load = load, path = Self.path(of: overlay.source), log = overlay.textLog
-        let reload = document != nil
+        busy = true
+        let load = load, path = path, log = overlay.textLog
+        let reload = raw != nil
         Task { [weak self] in
             guard let self, load == self.load else { return }
             sink?.setHtmlPage(id, HtmlPageInfo(page: path, title: nil, canGoBack: false, canGoForward: false))
             if reload { sink?.setHtmlLoadState(id, state: .loading, error: nil) }
+            // the file may now hold other changes, so the old ones' reports go before the read
+            if log == nil {
+                sink?.setTextChangesReport(id, changes: nil)
+                sink?.setTextFilesReport(id, files: nil)
+            }
             let text: Result<String, HtmlReplicaLink.ReadFailure>
             if let log {
                 text = await Self.readLog(path, tail: log.tail, reads: reads)
@@ -124,16 +201,11 @@ final class NativeTextPage: OverlayPage {
             guard load == self.load else { return }
             switch text {
             case .failure(let failure):
-                settling = nil
+                pending = nil
                 sink?.setHtmlLoadState(id, state: .failed, error: failure.message)
             case .success(let text):
-                let document = await Task.detached(priority: .userInitiated) {
-                    NativeTextDocument(text: text, path: path, log: log != nil)
-                }.value
-                guard load == self.load else { return }
-                self.document = document
-                settling = load
-                render()
+                raw = text
+                await build(text, load: load, place: reload ? .keep : .initial, read: true)
             }
         }
     }
@@ -145,31 +217,108 @@ final class NativeTextPage: OverlayPage {
         return .success(read.snapshot?.text ?? "")
     }
 
-    // renders the newest document in the current theme off the main actor: a newer read or a theme or zoom change
-    // starts another and drops this one. A page already shown keeps its top line; the first show goes to the target
-    // line, or a log's end
+    private func build(_ text: String, load: Int, place: NativeTextView.Place, read: Bool) async {
+        let path = path, log = overlay.textLog != nil, expand = expandable && overlay.textExpand
+        let document = await Task.detached(priority: .userInitiated) {
+            NativeTextDocument(text: text, path: path, log: log, expand: expand)
+        }.value
+        guard load == self.load, !closed else { return }
+        builtExpand = expand
+        self.document = document
+        documentLoad = load
+        self.place = place
+        pending = (load, read)
+        render()
+    }
+
+    // an expand toggle lays the kept text out again, keeping the source record under the bar
+    private func rebuild() {
+        guard let raw, let document, !busy, expandable, overlay.textExpand != builtExpand else { return }
+        let top = textView.topLine
+        let record = document.records.map { records in records.lastIndex { $0 <= top } ?? 0 } ?? top
+        load += 1
+        busy = true
+        let load = load
+        Task { [weak self] in
+            guard let self else { return }
+            let expand = overlay.textExpand
+            let path = path
+            let laid = await Task.detached(priority: .userInitiated) {
+                NativeTextDocument(text: raw, path: path, log: false, expand: expand)
+            }.value
+            guard load == self.load, !closed else { return }
+            builtExpand = expand
+            self.document = laid
+            documentLoad = load
+            place = .line(laid.records.map { $0[min(record, $0.count - 1)] } ?? record)
+            pending = (load, false)
+            render()
+        }
+    }
+
+    // renders the newest document in the current theme off the main actor: a newer build or a theme or zoom change
+    // starts another and drops this one
     private func render() {
         guard let document else { return textView.applyTheme(theme) }
         paint += 1
-        let paint = paint, theme = theme
+        let paint = paint, theme = theme, load = documentLoad
         Task { [weak self] in
             let rendered = await Task.detached(priority: .userInitiated) { document.render(theme) }.value
             guard let self, paint == self.paint, !closed else { return }
-            let keepTop = shown
-            shown = true
+            let place = self.place ?? .keep
+            self.place = nil
             textView.applyTheme(theme)
-            textView.show(rendered.text, lines: document.lines, bands: document.bands(theme), target: targetLine(in: document),
-                          keepTop: keepTop)
-            if overlay.textLog != nil, !keepTop { textView.scrollToEnd() }
-            if let settling, settling == load {
-                self.settling = nil
+            textView.show(.init(text: rendered.text, lines: document.lines, records: document.records,
+                                bands: document.bands(theme), target: target(in: document)), place: place)
+            shown = (document, load)
+            // a fresh read's navigation goes only once its text is on screen: a step taken on the outgoing text while
+            // this one painted would otherwise index the new changes
+            if let pending, pending.load == load, pending.read { resetNavigation() }
+            if overlay.textLog != nil, case .initial = place { textView.scrollToEnd() }
+            restoreNavigation(document, load: load)
+            guard let pending, pending.load == self.load else { return }
+            self.pending = nil
+            busy = false
+            if pending.read {
                 sink?.setHtmlLoadState(id, state: .loaded, error: nil)
+                startIndexing(document)
             }
+            if expandable, overlay.textExpand != builtExpand { rebuild() }
         }
+    }
+
+    // a paint drops the view's matches and change, so each one draws them again; text the matches were not found in
+    // is searched again, keeping the current match where it is still valid and never scrolling for it
+    private func restoreNavigation(_ document: NativeTextDocument, load: Int) {
+        if foundIn != load {
+            foundIn = load
+            found = TextMatches(query: query, in: document.plain as NSString)
+            if currentMatch.map({ $0 >= found.matches.count }) ?? true { currentMatch = pick() }
+            if !query.isEmpty { reportSearch() }
+        }
+        textView.setMatches(found.matches.map { NSRange(location: $0.lowerBound, length: $0.count) }, current: currentMatch)
+        textView.setChange(change.flatMap { blocks.indices.contains($0) ? blocks[$0] : nil })
+        bar.expanded = expandable ? builtExpand : nil
+        paintBar()
+        if document.isDiff, pending?.read == true { reportChanges() }
+    }
+
+    private func resetNavigation() {
+        change = nil
+        entered = nil
+        sections = nil
+        indexing?.cancel()
+        indexing = nil
+        file = 0
+        pin = nil
+        followRow = nil
+        bar.file = nil
+        closeFiles(refocus: false)
     }
 
     func applyTheme(_ theme: HtmlOverlayTheme) {
         self.theme = NativeTextTheme(theme, zoom: self.theme.zoom)
+        paintBar()
         render()
     }
 
@@ -179,6 +328,16 @@ final class NativeTextPage: OverlayPage {
         render()
     }
 
+    private func paintBar() {
+        bar.foreground = Color(nsColor: theme.textColor)
+        bar.background = Color(nsColor: theme.backgroundColor)
+        bar.rule = Color(nsColor: theme.ruleColor)
+        bar.counter = query.isEmpty ? "" : found.matches.isEmpty ? "no matches"
+            : "\((currentMatch ?? 0) + 1) of \(found.matches.count)"
+        bar.changes = blocks.isEmpty ? nil : change.map { "change \($0 + 1) of \(blocks.count)" }
+            ?? "\(blocks.count) \(blocks.count == 1 ? "change" : "changes")"
+    }
+
     func setOnScreen(_: Bool) {}
 
     func setDropsEnabled(_ enabled: Bool) {
@@ -186,7 +345,22 @@ final class NativeTextPage: OverlayPage {
     }
 
     func focusSearch() {
-        textView.window?.makeFirstResponder(textView.body)
+        bar.focusRequest += 1
+    }
+
+    /// holdsField is true when `editor` is the field editor of this page's Find or file filter.
+    func holdsField(_ editor: NSTextView) -> Bool {
+        editor.isFieldEditor && (editor.delegate as? NSView)?.isDescendant(of: textView) == true
+    }
+
+    /// fieldShows is true when the field `editor` edits, Find or the file filter, holds `text` as the model sees it.
+    func fieldShows(_ text: String, in editor: NSTextView) -> Bool {
+        textView.listHoldsFocus && textView.window?.firstResponder === editor ? bar.listOpen && bar.filter == text : bar.query == text
+    }
+
+    /// fieldFocused selects the page's pane when Find or the file filter takes the keyboard, as a click on the text does.
+    func fieldFocused() {
+        selectPane?()
     }
 
     func navigate(_ navigation: HtmlNavigation) -> String? {
@@ -201,7 +375,7 @@ final class NativeTextPage: OverlayPage {
     }
 
     func copyLink() {
-        HtmlOverlayRegistry.shared.sharing.copy(URL(fileURLWithPath: Self.path(of: overlay.source)).absoluteString)
+        HtmlOverlayRegistry.shared.sharing.copy(URL(fileURLWithPath: path).absoluteString)
     }
 
     func retryClose(in _: any HtmlPageSink) {}
@@ -211,163 +385,357 @@ final class NativeTextPage: OverlayPage {
         closed = true
         load += 1
         paint += 1
+        indexing?.cancel()
+        textView.onScroll = nil
+        textView.body.onKey = nil
         textView.body.onFocus = nil
         textView.body.onUserInput = nil
         textView.body.onCancel = nil
     }
+
+    // the keys text.js takes outside its fields; a key the page has no use for goes on to the text view
+    private func key(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), let key = event.characters else { return false }
+        switch key {
+        case "/": focusSearch()
+        case "n" where !query.isEmpty: jump(forward: true)
+        case "N" where !query.isEmpty: jump(forward: false)
+        case "]" where !blocks.isEmpty: moveChange(forward: true)
+        case "[" where !blocks.isEmpty: moveChange(forward: false)
+        case "f" where document?.isDiff == true && sections?.isEmpty != true: toggleFiles()
+        case "w": toggleWrap()
+        case "e" where expandable: toggleExpand()
+        default: return false
+        }
+        return true
+    }
+
+    func toggleWrap() {
+        let wrapped = !textView.wrapped
+        textView.setWrap(wrapped)
+        bar.wrapped = wrapped
+        sink?.setTextWrap(id, wrapped: wrapped)
+    }
+
+    // the page shows the model's expand once a rebuild lays it out, which apply starts
+    func toggleExpand() {
+        sink?.setTextExpand(id, expanded: !overlay.textExpand)
+    }
 }
 
-/// NativeTextDocument is a text page's content as the native page draws it, kept so a theme or zoom change redraws
-/// without reading the file again.
-struct NativeTextDocument: Sendable {
-    let plain: String
-    let lines: TextLineIndex
-    /// runs are the SGR styles of text that carried escapes; empty when it carried none or showed as a patch.
-    let runs: [TextStyleRun]
-    /// language is the grammar the text is highlighted in, nil when it shows plain or in its writer's colors.
-    let language: String?
-    let diff: DiffLayout?
+// MARK: - search
 
-    /// Rendered is attributed text built off the main actor and handed to the view, which copies it into its storage.
-    struct Rendered: @unchecked Sendable {
-        let text: NSAttributedString
+extension NativeTextPage {
+    /// typed takes the field's text, cut to `TextSearch.maxQuery` UTF-16 units as the web field cuts it; the model's
+    /// echo of the revision it returns is ignored, so newer typing is never overwritten.
+    func typed(_ value: String) {
+        let capped = Self.capped(value)
+        bar.query = capped
+        guard capped != query else { return }
+        query = capped
+        if let revision = sink?.setTextSearch(id, query: capped) { searchRevision = revision }
+        run()
     }
 
-    init(text raw: String, path: String, log: Bool) {
-        let styled = StyledText.parse(raw)
-        plain = styled.plain
-        lines = TextLineIndex(plain as NSString)
-        // measured before escapes go, as the web page measures it
-        let highlight = raw.utf8.count <= TextPage.maxHighlightBytes
-        // a unified patch shows its bands and per-file syntax whatever its escapes said, as the web page does
-        if !log, TextPage.isDiff(file: path),
-           let layout = TextPage.diffLayout(plain, languages: highlight ? TextPage.diffLanguages(in: plain) : [:]) {
-            runs = []
-            language = nil
-            diff = layout
-            return
+    static func capped(_ value: String) -> String {
+        let text = value as NSString
+        guard text.length > TextSearch.maxQuery else { return value }
+        return text.substring(to: text.rangeOfComposedCharacterSequence(at: TextSearch.maxQuery).location)
+    }
+
+    // a query set by a control command replaces the field; one the field's own typing or a step already moved past is
+    // dropped, so it never overwrites newer typing
+    private func takeQuery(_ value: String, revision: Int) {
+        guard revision > searchRevision else { return }
+        searchRevision = revision
+        guard value != query else { return reportSearch() }
+        query = value
+        bar.query = value
+        run()
+    }
+
+    /// closeSearch empties Find and hands the keys back to the text, as Esc in the field or on the page does.
+    func closeSearch() {
+        typed("")
+        textView.window?.makeFirstResponder(textView.body)
+    }
+
+    private func run() {
+        guard let shown else { return paintBar() }
+        found = TextMatches(query: query, in: shown.document.plain as NSString)
+        foundIn = shown.load
+        currentMatch = pick()
+        textView.setMatches(found.matches.map { NSRange(location: $0.lowerBound, length: $0.count) }, current: currentMatch)
+        paintBar()
+        if let currentMatch, !following { textView.reveal(range(of: currentMatch)) }
+        reportSearch()
+    }
+
+    private var following: Bool { overlay.textLog != nil && overlay.logState?.following == true }
+
+    // a fresh query starts at the first match at or below the view's top, or at the last one on a following page
+    private func pick() -> Int? {
+        let count = found.matches.count
+        guard count > 0 else { return nil }
+        if following { return count - 1 }
+        let top = textView.visibleArea.minY
+        var low = 0, high = count
+        while low < high {
+            let mid = (low + high) / 2
+            if textView.rect(of: range(of: mid)).minY < top { low = mid + 1 } else { high = mid }
         }
-        diff = nil
-        runs = styled.runs
-        // text with escapes shows its writer's colors, never the language's, even when every run is plain
-        let escaped = raw.unicodeScalars.contains { $0.value == 0x1B }
-        language = highlight && !escaped ? TextPage.grammar(forFile: path) : nil
+        return low < count ? low : 0
     }
 
-    func bands(_ theme: NativeTextTheme) -> [(rows: ClosedRange<Int>, color: NSColor)] {
-        diff?.bands.map { ($0.rows, $0.added ? theme.addedBand : theme.removedBand) } ?? []
+    private func range(of match: Int) -> NSRange {
+        let hit = found.matches[match]
+        return NSRange(location: hit.lowerBound, length: hit.count)
     }
 
-    func render(_ theme: NativeTextTheme) -> Rendered {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = theme.lineHeight
-        paragraph.maximumLineHeight = theme.lineHeight
-        let text = NSMutableAttributedString(string: plain, attributes: [.font: theme.font, .foregroundColor: theme.textColor,
-                                                                         .paragraphStyle: paragraph])
-        text.beginEditing()
-        if let diff {
-            paint(diff, into: text, theme: theme)
-        } else if !runs.isEmpty {
-            paintRuns(into: text, theme: theme)
-        } else if let language {
-            Self.highlight(plain, language: language, theme: theme) { range, attributes in
-                text.addAttributes(attributes, range: range)
+    /// jump moves to the next or previous match, pausing a following log first.
+    func jump(forward: Bool) {
+        let count = found.matches.count
+        guard count > 0 else { return }
+        if following { sink?.setTextLogFollowing(id, following: false) }
+        let next = currentMatch.map { ($0 + (forward ? 1 : count - 1)) % count } ?? 0
+        currentMatch = next
+        textView.setMatches(found.matches.map { NSRange(location: $0.lowerBound, length: $0.count) }, current: next)
+        paintBar()
+        textView.reveal(range(of: next))
+        reportSearch()
+    }
+
+    private func reportSearch() {
+        sink?.setTextSearchReport(id, revision: searchRevision, query: query, matches: found.matches.count,
+                                  current: currentMatch.map { $0 + 1 } ?? 0)
+    }
+}
+
+// MARK: - control steps
+
+extension NativeTextPage: TextPageSteps {
+    func step(forward: Bool, query: String, revision: Int) async -> Result<(matches: Int, current: Int), TextSearchFailure> {
+        guard !busy, document != nil else { return .failure(.notLoaded) }
+        takeQuery(query, revision: revision)
+        jump(forward: forward)
+        return .success((found.matches.count, currentMatch.map { $0 + 1 } ?? 0))
+    }
+
+    func stepChange(forward: Bool) async -> Result<TextChanges, TextChangesFailure> {
+        guard !busy, document != nil else { return .failure(.notLoaded) }
+        guard !blocks.isEmpty else { return .failure(.noChanges) }
+        moveChange(forward: forward)
+        return .success(TextChanges(count: blocks.count, current: (change ?? 0) + 1))
+    }
+
+    func goFile(_ target: String) async -> Result<TextFiles, TextChangesFailure> {
+        guard !busy, document != nil else { return .failure(.notLoaded) }
+        let load = load
+        if sections == nil { await indexing?.value }
+        guard load == self.load, !busy, !closed else { return .failure(.notLoaded) }
+        // a number is a file's place in the list only when it is all ASCII digits, as text.js reads it
+        let number = target.allSatisfy { $0.isASCII && $0.isNumber } ? Int(target) : nil
+        let index = number.map { $0 - 1 } ?? sections?.firstIndex { $0.path == target }
+        guard let sections, let index, sections.indices.contains(index) else { return .failure(.noFile(target)) }
+        closeFiles(refocus: false)
+        go(to: index)
+        return .success(TextFiles(count: sections.count, current: index + 1, path: sections[index].path))
+    }
+}
+
+// MARK: - changes
+
+extension NativeTextPage {
+    private var blocks: [ClosedRange<Int>] { shown?.document.diff?.changes ?? [] }
+
+    /// moveChange moves to the next or previous change: on from the current one while it is in view or the view stays
+    /// where a file pick left it, from the view's top otherwise, so a step never jumps back above what is shown.
+    func moveChange(forward: Bool) {
+        let count = blocks.count
+        guard count > 0 else { return }
+        let area = textView.visibleArea
+        let origin = change.map { visible(blocks[$0], in: area) || entered == area.minY } ?? false
+        entered = nil
+        if origin, let change {
+            self.change = (change + (forward ? 1 : count - 1)) % count
+        } else {
+            let below = blocks.firstIndex { textView.rowTop($0.lowerBound) >= area.minY }
+            let previous = (below ?? count) - 1
+            change = forward ? below ?? 0 : previous < 0 ? count - 1 : previous
+        }
+        guard let change else { return }
+        let rows = blocks[change]
+        textView.setChange(rows)
+        let start = textView.rowTop(rows.lowerBound)
+        if start < area.minY || start + theme.lineHeight > area.maxY {
+            textView.settle(rows.lowerBound)
+            textView.scroll(toY: textView.rowTop(rows.lowerBound) - area.height / 3)
+        }
+        paintBar()
+        reportChanges()
+        followFile(row: rows.lowerBound)
+    }
+
+    private func visible(_ rows: ClosedRange<Int>, in area: NSRect) -> Bool {
+        textView.rowBottom(rows.upperBound) > area.minY && textView.rowTop(rows.lowerBound) < area.maxY
+    }
+
+    private func reportChanges() {
+        guard reportsCurrent else { return }
+        sink?.setTextChangesReport(id, changes: TextChanges(count: blocks.count, current: (change ?? -1) + 1))
+    }
+}
+
+// MARK: - files
+
+extension NativeTextPage {
+    // a patch's files are indexed after the first paint, so a long patch shows before its file list exists
+    private func startIndexing(_ document: NativeTextDocument) {
+        guard document.isDiff, sections == nil else { return }
+        bar.file = (path: "indexing files…", place: "")
+        let load = load
+        indexing = Task { [weak self] in
+            let sections = await Task.detached(priority: .utility) { TextPage.diffSections(in: document.plain) }.value
+            guard let self, load == self.load, !closed, !Task.isCancelled else { return }
+            self.sections = sections
+            guard !sections.isEmpty else {
+                bar.file = nil
+                return closeFiles(refocus: true)
             }
-        }
-        text.endEditing()
-        return Rendered(text: text)
-    }
-
-    private func paintRuns(into text: NSMutableAttributedString, theme: NativeTextTheme) {
-        var at = 0
-        for run in runs {
-            defer { at += run.length }
-            guard !run.style.isPlain else { continue }
-            var attributes: [NSAttributedString.Key: Any] = [:]
-            if let color = run.style.foreground.flatMap(theme.color) { attributes[.foregroundColor] = color }
-            if let color = run.style.background.flatMap(theme.color) { attributes[.backgroundColor] = color }
-            if run.style.bold { attributes[.font] = theme.boldFont }
-            text.addAttributes(attributes, range: NSRange(location: at, length: run.length))
+            if let followRow {
+                self.followRow = nil
+                followFile(row: followRow)
+            } else {
+                showFile()
+                trackFile()
+            }
+            if bar.listOpen { fillFiles() }
         }
     }
 
-    // the names SwiftHighlight spells otherwise; a language it lacks shows plain
-    private static let highlightNames = ["bash": "shell", "less": "scss", "objectivec": "objective-c"]
-
-    /// highlight hands each colored stretch of `code` to `apply`, as ranges in `code`: its color and, for an
-    /// italic or bold scope, its font.
-    private static func highlight(_ code: String, language name: String, theme: NativeTextTheme,
-                                  apply: (NSRange, [NSAttributedString.Key: Any]) -> Void) {
-        let language = Language.named(highlightNames[name] ?? name)
-        guard language.id != Language.plainText.id else { return }
-        let highlighted = language.highlight(code).nsAttributedString(theme: theme.syntax, font: theme.font)
-        highlighted.enumerateAttributes(in: NSRange(location: 0, length: highlighted.length)) { attributes, range, _ in
-            var kept: [NSAttributedString.Key: Any] = [:]
-            if let color = attributes[.foregroundColor] { kept[.foregroundColor] = color }
-            if let font = attributes[.font] { kept[.font] = font }
-            apply(range, kept)
-        }
+    private func headerTop(_ index: Int) -> CGFloat {
+        guard let sections else { return 0 }
+        return textView.rowTop(sections[index].line)
     }
 
-    // offsets are ascending row starts; the row holding `location` is the last one starting at or before it
-    private static func row(at location: Int, in offsets: [Int]) -> Int {
-        var low = 0, high = offsets.count - 1
+    // the file shown follows the view, unless a pick or step pinned it and the view has not moved since
+    fileprivate func trackFile() {
+        guard let sections, !sections.isEmpty else { return }
+        let area = textView.visibleArea
+        if let pin, pin == area.minY { return }
+        pin = nil
+        let view = area.minY + 1
+        var low = 0, high = sections.count - 1
         while low < high {
             let mid = (low + high + 1) / 2
-            if offsets[mid] <= location { low = mid } else { high = mid - 1 }
+            if headerTop(mid) <= view { low = mid } else { high = mid - 1 }
         }
-        return low
+        guard low != file else { return }
+        file = low
+        showFile()
     }
 
-    // a row's marker column is kept in the text for search and copy but drawn zero width, as text.css does; each
-    // hunk's old and new sides are highlighted as one piece of code each, so a construct spanning rows stays whole
-    private func paint(_ diff: DiffLayout, into text: NSMutableAttributedString, theme: NativeTextTheme) {
-        let string = plain as NSString
-        let starts = lines.starts
-        let marker: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 0.01, weight: .regular),
-                                                     .foregroundColor: NSColor.clear]
-        func content(_ row: Int) -> NSRange {
-            NSRange(location: starts[row], length: max(0, starts[row + 1] - starts[row] - (row + 2 < starts.count ? 1 : 0)))
+    // the reports a read cleared stay clear while the outgoing document is still on screen
+    private var reportsCurrent: Bool { shown?.load == load }
+
+    private func showFile() {
+        guard let sections, sections.indices.contains(file) else { return }
+        bar.file = (path: sections[file].path, place: "\(file + 1)/\(sections.count)")
+        guard reportsCurrent else { return }
+        sink?.setTextFilesReport(id, files: TextFiles(count: sections.count, current: file + 1, path: sections[file].path))
+    }
+
+    private func pinFile(_ index: Int) {
+        pin = textView.visibleArea.minY
+        guard index != file || bar.file?.place.isEmpty != false else { return }
+        file = index
+        showFile()
+    }
+
+    // a step shows the file holding the change it reached; one taken while the index builds is pinned when it is done
+    private func followFile(row: Int) {
+        guard let sections else {
+            followRow = row
+            return
         }
-        for (index, row) in diff.rows.enumerated() where index + 1 < starts.count {
-            let range = content(index)
-            guard range.length > 0 else { continue }
-            switch row.kind {
-            case .meta: text.addAttribute(.foregroundColor, value: theme.mutedColor, range: range)
-            case .noNewline: break
-            case .context, .removed, .added: text.addAttributes(marker, range: NSRange(location: range.location, length: 1))
-            }
+        guard !sections.isEmpty else { return }
+        pinFile(sections.lastIndex { $0.line <= row } ?? 0)
+    }
+
+    // a pick puts the file's header at the top and makes its first change current, the origin of the next step
+    private func go(to index: Int) {
+        guard let sections else { return }
+        let start = sections[index].line
+        let end = index + 1 < sections.count ? sections[index + 1].line : Int.max
+        textView.settle(start)
+        textView.scroll(toY: headerTop(index), x: 0)
+        pinFile(index)
+        change = blocks.firstIndex { $0.lowerBound >= start && $0.lowerBound < end }
+        entered = textView.visibleArea.minY
+        textView.setChange(change.map { blocks[$0] })
+        paintBar()
+        if !blocks.isEmpty || document?.isDiff == true { reportChanges() }
+    }
+
+    func toggleFiles() {
+        if bar.listOpen { return closeFiles(refocus: true) }
+        guard document?.isDiff == true, sections?.isEmpty != true else { return }
+        bar.filter = ""
+        bar.listOpen = true
+        fillFiles()
+        // the filter field can take focus only once the list is laid out and shown
+        textView.layoutSubtreeIfNeeded()
+        bar.listRequest += 1
+    }
+
+    // the field commits its text when it loses focus, after a pick has closed the list
+    func filterFiles(_ value: String) {
+        guard bar.listOpen else { return }
+        bar.filter = value
+        fillFiles()
+    }
+
+    private func fillFiles() {
+        guard bar.listOpen else { return }
+        let filter = bar.filter.lowercased()
+        let sections = sections ?? []
+        listed = sections.indices.filter { filter.isEmpty || sections[$0].path.lowercased().contains(filter) }
+        bar.rows = listed.map { ($0 + 1, sections[$0].path) }
+        bar.listNote = self.sections == nil ? "indexing files…" : listed.isEmpty ? "no matching files" : nil
+        bar.selected = filter.isEmpty ? listed.firstIndex(of: file) ?? 0 : 0
+        let width = min(560, textView.bounds.width - 12)
+        let room = textView.bounds.height - NativeTextView.barHeight - 12
+        let height = min(room, 400, 46 + CGFloat(max(listed.count, 1)) * 22)
+        textView.listFrame = NSRect(x: max(6, min(bar.fileButtonX, textView.bounds.width - 6 - width)), y: 2, width: width,
+                                    height: height)
+    }
+
+    func moveFileSelection(by step: Int) {
+        guard !listed.isEmpty else { return }
+        bar.selected = (bar.selected + step + listed.count) % listed.count
+    }
+
+    /// pickFile goes to the file at `index` in the patch, as the list's row for it holds it.
+    func pickFile(index: Int) {
+        guard bar.listOpen, let sections, sections.indices.contains(index) else { return }
+        closeFiles(refocus: true)
+        go(to: index)
+    }
+
+    /// filterBlurred closes the list once focus has left it; a click on a row takes focus from the field to the list
+    /// first, and closing then would drop the click.
+    func filterBlurred() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !textView.listHoldsFocus else { return }
+            closeFiles(refocus: false)
         }
-        for side in diff.sides {
-            for (rows, keep) in [(side.old, DiffRow.Kind.removed), (side.new, nil)] {
-                let pieces = rows.map { row -> NSRange in
-                    let range = content(row)
-                    return range.length > 0 ? NSRange(location: range.location + 1, length: range.length - 1) : range
-                }
-                let code = pieces.map { string.substring(with: $0) }.joined(separator: "\n")
-                var offsets: [Int] = []
-                var at = 0
-                for piece in pieces {
-                    offsets.append(at)
-                    at += piece.length + 1
-                }
-                Self.highlight(code, language: side.language, theme: theme) { range, attributes in
-                    var row = Self.row(at: range.location, in: offsets)
-                    var location = range.location
-                    let end = NSMaxRange(range)
-                    // a colored stretch can cross rows, so it is cut at each row's end
-                    while row < pieces.count, location < end {
-                        let rowEnd = offsets[row] + pieces[row].length
-                        let length = min(end, rowEnd) - location
-                        if length > 0, keep == nil || diff.rows[rows[row]].kind == keep {
-                            text.addAttributes(attributes, range: NSRange(location: pieces[row].location + location - offsets[row],
-                                                                          length: length))
-                        }
-                        row += 1
-                        location = row < pieces.count ? max(location, offsets[row]) : end
-                    }
-                }
-            }
-        }
+    }
+
+    /// closeFiles hides the file list, keeping the search; `refocus` hands the keys back to the text.
+    func closeFiles(refocus: Bool) {
+        guard bar.listOpen else { return }
+        bar.listOpen = false
+        textView.listFrame = nil
+        if refocus { textView.window?.makeFirstResponder(textView.body) }
     }
 }
