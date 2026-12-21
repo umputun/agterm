@@ -38,3 +38,5 @@ A newly understood flake gets its entry there, and a rule here only when it show
   `SessionHostClientTests` keeps unique IDs because it loads real launchd jobs and boots them out by label prefix.
 - Keep parameterized arguments short. This one is about diagnosis: `gh run view` stops at a 65 KB argument
   line and drops the failure that follows it.
+- `testAWebPageCancellingItsFrameCallbacksStillGetsTheBrowserCanvas` needs an unlocked screen: it timed out in every
+  run while the screen was locked and passed after the unlock (2026-12-21).

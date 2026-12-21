@@ -55,6 +55,10 @@ C-boundary concurrency before changing the bridge.
   root, a URL page's origin, and any origin for a `--browse` page; a terminal click may replace a hidden clicked page.
   Features that make it a general browser (tabs, an address bar, links followed past those bounds) are declined.
   What a mouse-capturing program does with a click is that program's, not agterm's.
+- Text viewers (source, log, diff, markdown) are one viewer with several formats: the same bar, keys and Find, with a
+  format's own list (a diff's files, a markdown file's headings) behind the same control.
+  They are part of the terminal, so font size, copy-on-select and colors follow its settings.
+  A change to one format is made for, and checked on screen in, every format it applies to.
 - A decline of a feature request that a custom command covers explains the extension model with the request
   as the worked example: README's "bind X yourself", `site/docs.html#extend`, the agent skill, the cookbook.
   It also points "can you add X" requests to Discussions ▸ Ideas instead of issues.
