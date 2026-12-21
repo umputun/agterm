@@ -32,7 +32,7 @@ struct SessionsView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .disabled(working != nil || sessions.waking)
         .onDisappear {
-            sessions.panels.releaseHidden()
+            sessions.panels.release()
             sessions.stopReaching()
             pending?.cancel()
             pending = nil

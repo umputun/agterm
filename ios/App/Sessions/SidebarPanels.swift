@@ -68,18 +68,16 @@ final class SidebarPanels {
     /// pause ends every page and keeps which rows are on screen, so the next connection loads them again.
     func pause() {
         paused = true
+        release()
+    }
+
+    /// release ends every page when the list leaves for a pane or a page; rows report leaving after it, and a folded
+    /// panel's row never does.
+    func release() {
         let ended = pages
         if !ended.isEmpty { pages = [:] }
         loaded = [:]
         for page in ended.values { page.close() }
-    }
-
-    /// releaseHidden ends the pages of panels not on screen, folded ones, when the list leaves for a pane or a page.
-    func releaseHidden() {
-        for window in pages.keys where !visible.contains(window) {
-            loaded[window] = nil
-            pages.removeValue(forKey: window)?.close()
-        }
     }
 
     func connected() {
@@ -111,6 +109,11 @@ final class SidebarPanels {
         guard let panel = latest[window] else {
             if waiting.contains(window) { waiting.remove(window) }
             return
+        }
+        // a panel on screen goes before a folded one, which loads again when it unfolds
+        if pages.count >= channels, let folded = pages.keys.first(where: { !visible.contains($0) }) {
+            loaded[folded] = nil
+            pages.removeValue(forKey: folded)?.close()
         }
         guard pages.count < channels else {
             if !waiting.contains(window) { waiting.insert(window) }

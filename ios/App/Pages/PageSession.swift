@@ -218,7 +218,7 @@ final class PageSession {
                 let view = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: background, theme: theme,
                                            browser: PhoneBrowser(), sharing: PhoneSharing(),
                                            storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica,
-                                           prepare: { $0.refusesText = panel })
+                                           runsHidden: panel, prepare: { $0.refusesText = panel })
                 view.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
                 return view
             })

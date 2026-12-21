@@ -71,7 +71,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// are installed, since a file drop adds its own script to that set.
     init(overlay: HtmlOverlay, sink: any HtmlPageSink, backgroundColor: String?, theme: HtmlOverlayTheme,
          browser: any HtmlBrowser, sharing: any HtmlSharing, storage: Storage, replica: HtmlReplicaLink? = nil,
-         prepare: (HtmlOverlayPage) -> Void = { _ in }) {
+         runsHidden: Bool = false, prepare: (HtmlOverlayPage) -> Void = { _ in }) {
         id = overlay.id
         self.replica = replica
         staged = switch overlay.source.kind {
@@ -102,6 +102,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         // the page's own scripts only; the theme user script and app evaluation run either way
         configuration.defaultWebpagePreferences.allowsContentJavaScript = overlay.javascript
+        // a phone's folded sidebar panel is out of the view hierarchy, where WebKit would otherwise suspend its timers
+        if runsHidden { configuration.preferences.inactiveSchedulingPolicy = .none }
         if let staged {
             configuration.setURLSchemeHandler(HtmlPageSchemeHandler(pageID: overlay.id, source: staged.source), forURLScheme: HtmlPageSchemeHandler.scheme)
         } else if case .replica = overlay.source, let replica {

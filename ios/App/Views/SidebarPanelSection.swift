@@ -25,7 +25,7 @@ struct SidebarPanelSection: View {
                     .frame(height: maxHeight > 0 ? min(CGFloat(panel.height), maxHeight) : CGFloat(panel.height))
                     .listRowInsets(EdgeInsets())
                     .onAppear { shown(true) }
-                    .onChange(of: SystemAppearance.shared.dark) { page?.applyTheme() }
+                    .onChange(of: SystemAppearance.shared.dark, initial: true) { page?.applyTheme() }
                     .onDisappear { shown(false) }
                     .accessibilityIdentifier("sessions-panel-page")
             }
