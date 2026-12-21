@@ -10,6 +10,7 @@ struct SidebarPanelSection: View {
     let panel: CatalogPanel
     let page: PageSession?
     let waiting: Bool
+    let maxHeight: CGFloat
     let folded: Bool
     let toggle: () -> Void
     /// shown follows the page's row on screen, which alone holds a page channel.
@@ -21,7 +22,7 @@ struct SidebarPanelSection: View {
         Section {
             if !folded {
                 content
-                    .containerRelativeFrame(.vertical) { length, _ in min(CGFloat(panel.height), length * Self.maxShare) }
+                    .frame(height: max(min(CGFloat(panel.height), maxHeight), 44))
                     .listRowInsets(EdgeInsets())
                     .onAppear { shown(true) }
                     .onChange(of: SystemAppearance.shared.dark) { page?.applyTheme() }

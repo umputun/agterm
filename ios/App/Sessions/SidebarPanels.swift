@@ -52,7 +52,7 @@ final class SidebarPanels {
     func disappear(_ window: UUID) {
         visible.remove(window)
         unload(window)
-        waiting.remove(window)
+        if waiting.contains(window) { waiting.remove(window) }
     }
 
     /// removed forgets a window the Mac no longer lists.
@@ -95,15 +95,15 @@ final class SidebarPanels {
     private func load(_ window: UUID) {
         guard visible.contains(window), pages[window] == nil else { return }
         guard let panel = latest[window] else {
-            waiting.remove(window)
+            if waiting.contains(window) { waiting.remove(window) }
             return
         }
         guard pages.count < channels else {
-            waiting.insert(window)
+            if !waiting.contains(window) { waiting.insert(window) }
             return
         }
         guard let page = make(panel, window) else { return }
-        waiting.remove(window)
+        if waiting.contains(window) { waiting.remove(window) }
         pages[window] = page
         loaded[window] = panel
         page.open()

@@ -22,11 +22,14 @@ struct SessionsView: View {
     @State private var outcome: String?
     @State private var pending: Task<Void, Never>?
     @State private var snoozedFolded = true
+    /// height is the list's, which caps a sidebar panel's page; a list row sized from its own container never settles.
+    @State private var height: CGFloat = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             list(narrowing: narrowing(at: timeline.date), now: timeline.date)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .disabled(working != nil || sessions.waking)
         .onDisappear {
             sessions.stopReaching()
@@ -463,9 +466,13 @@ struct SessionsView: View {
                         sessions: sessions, actions: rowActions, open: open, ask: askWaking)
             if let window = catalog.window, let panel = snapshot.panel {
                 SidebarPanelSection(panel: panel, page: sessions.panels.pages[window], waiting: sessions.panels.waiting.contains(window),
+                                    maxHeight: height * SidebarPanelSection.maxShare,
                                     folded: sessions.panels.folded.contains(window),
                                     toggle: { sessions.panels.toggleFold(window) },
-                                    shown: { $0 ? sessions.panels.appear(window) : sessions.panels.disappear(window) },
+                                    // a row's appearance is reported during layout; the page it loads changes the list after it
+                                    shown: { visible in
+                                        Task { @MainActor in visible ? sessions.panels.appear(window) : sessions.panels.disappear(window) }
+                                    },
                                     command: { verb in
                                         perform(verb == "close" ? "Closing panel…" : "Reloading panel…",
                                                 unanswered: "\(host.name) did not answer. Check the panel on the Mac.") {
