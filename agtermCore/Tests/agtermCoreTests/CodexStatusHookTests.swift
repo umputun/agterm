@@ -135,6 +135,16 @@ struct CodexStatusHookTests {
         #expect(try run("stop", input: input).statusCalls == ["blocked"])
     }
 
+    @Test(arguments: [
+        (#"Done.\n````md\n```\nContinue?\n```\n````\nAll set."#, "completed --auto-reset"),
+        (#"Done.\n~~~\nContinue?\n~~~\nAll set."#, "completed --auto-reset"),
+        (#"Done.\n````md\n```\nx\n```\n````\nContinue?"#, "blocked"),
+    ])
+    func stopReadsOnlyQuestionsOutsideCodeBlocks(message: String, status: String) throws {
+        let input = #"{"hook_event_name":"Stop","last_assistant_message":""# + message + #""}"#
+        #expect(try run("stop", input: input).statusCalls == [status])
+    }
+
     @Test func watcherReportsBlockedOncePerAppearanceThenRestoresActive() throws {
         let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
         let cleared = "Working (12s · esc to interrupt)\n"
