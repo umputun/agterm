@@ -52,15 +52,17 @@ assistant_message_contains_question() {
   message=$(json_string last_assistant_message) || return 1
   # a ? that opens quoted text ("? for shortcuts") ends no word, yet its opener would pass as one
   quoted_mark=$'s/(^|[[:space:]])([“‘"\'([*_]+)\\?/\\1\\2/g'
-  # a block ends only at a bare fence of its own character, at least as long as the opening one.
+  # a block ends only at a bare fence of its own character, at least as long as the opening one, and
+  # a line of inline ```code``` opens none.
   # a span becomes a word rather than nothing so "run `make test`?" keeps its ? attached
   # shellcheck disable=SC2016 # the backticks are literal markdown
   prose=$(printf '%s\n' "$message" \
     | /usr/bin/awk '
       match($0, /^[[:space:]]*(```+|~~~+)/) {
-        mark = substr($0, 1, RLENGTH); sub(/^[[:space:]]+/, "", mark)
-        if (fence == "") { fence = mark; next }
-        if (index(mark, fence) == 1 && substr($0, RLENGTH + 1) !~ /[^[:space:]]/) { fence = ""; next }
+        mark = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1); sub(/^[[:space:]]+/, "", mark)
+        if (fence == "") {
+          if (mark ~ /^~/ || rest !~ /`/) { fence = mark; next }
+        } else if (index(mark, fence) == 1 && rest !~ /[^[:space:]]/) { fence = ""; next }
       }
       fence == ""' \
     | /usr/bin/sed -E -e 's/`[^`]*`/code/g' -e "$quoted_mark")

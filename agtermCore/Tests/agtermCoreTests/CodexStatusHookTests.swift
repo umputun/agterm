@@ -139,6 +139,7 @@ struct CodexStatusHookTests {
         (#"Done.\n````md\n```\nContinue?\n```\n````\nAll set."#, "completed --auto-reset"),
         (#"Done.\n~~~\nContinue?\n~~~\nAll set."#, "completed --auto-reset"),
         (#"Done.\n````md\n```\nx\n```\n````\nContinue?"#, "blocked"),
+        (#"Pick:\n```make a```\n```make b```\nWhich one?"#, "blocked"),
     ])
     func stopReadsOnlyQuestionsOutsideCodeBlocks(message: String, status: String) throws {
         let input = #"{"hook_event_name":"Stop","last_assistant_message":""# + message + #""}"#
