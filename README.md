@@ -149,6 +149,7 @@ A small ecosystem has grown around agterm. These are independent projects, not m
 **Reimplementation**
 
 - [agwinterm](https://github.com/yeroo/agwinterm) by [@yeroo](https://github.com/yeroo) is a native Windows terminal for AI coding agents (C#, Win32/Direct2D), an independent from-scratch homage to agterm's design.
+- [agterm-win](https://github.com/Dis1092006/agterm-win) by [@Dis1092006](https://github.com/Dis1092006) is an unofficial Windows port (.NET, WinUI 3) that keeps agterm's `agtermctl` commands, `AGTERM_*` variables and `keymap.conf` format.
 
 **Companion tools**
 
