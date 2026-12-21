@@ -22,6 +22,7 @@ jobs:
       cookbook: ${{ steps.filter.outputs.cookbook }}
       ios: ${{ steps.filter.outputs.ios }}
       relay: ${{ steps.filter.outputs.relay }}
+      shell: ${{ steps.filter.outputs.shell }}
       # the owner's same-repo PRs defer the macOS jobs to the master push: they reach CI after the local test,
       # test-app and lint gates, and the Release checks run on master before a release; a workflow change still
       # runs everything before merge
@@ -63,6 +64,9 @@ jobs:
               - ".github/workflows/ci.yml"
             relay:
               - "push-relay/**"
+              - ".github/workflows/ci.yml"
+            shell:
+              - "**/*.sh"
               - ".github/workflows/ci.yml"
             workflow:
               - ".github/workflows/ci.yml"
@@ -697,6 +701,20 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Test
         run: npm test
+
+  shell:
+    name: Shell script lint
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        # one file per run, as in a local check: files passed together resolve each other's sourced paths.
+        # bash explicitly, for pipefail, so a failed listing cannot pass as nothing to lint
+        shell: bash
+        run: git ls-files -z '*.sh' ':!cookbook/**' | xargs -0 -r -n1 shellcheck
 
   cookbook:
     name: Cookbook checks

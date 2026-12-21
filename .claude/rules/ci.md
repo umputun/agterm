@@ -138,6 +138,8 @@ paths:
   `node --test` suite on Node 26. It installs with `npm ci --ignore-scripts`: the tests import only
   `@peculiar/x509` and `reflect-metadata`, and workerd's install script fetches a runtime they never start.
   It deploys nothing.
+- A `shell` filter (`**/*.sh`, `ci.yml`) gates the Linux `shell` job, which runs `shellcheck` on each tracked `.sh`
+  outside `cookbook/`. The version is the runner image's, so an image update can fail it on an untouched script.
 - The cookbook job builds nothing. It compares the `cookbook/README.md` table and recipe directories in
   both directions; requires kebab-case directories, a `README.md` with all six exact
   (`grep -qxF`) headings and an `Author: [@login](https://github.com/login)` line, and shebangs for `.sh`/`.zsh`/`.fish`/`.py`; runs `shellcheck` on `.sh`; parses
