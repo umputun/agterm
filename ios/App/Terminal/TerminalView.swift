@@ -12,6 +12,8 @@ struct TerminalView: View {
     /// bottomCover is how far up from its bottom an editor over the terminal hides it; the cursor row stays above it.
     var bottomCover: CGFloat = 0
     var showKeyboard: () -> Void = {}
+    /// switchPane moves to the split pane `step` segments away after a sideways swipe; nil when there is no split.
+    var switchPane: ((_ step: Int) -> Void)?
     /// zoomable answers, at each pinch step, whether the pane may take a new size now.
     var zoomable: () -> Bool = { false }
     /// fixed is a pty size kept from the host, which the view pans and zooms over instead of fitting.
@@ -20,7 +22,7 @@ struct TerminalView: View {
 
     var body: some View {
         TerminalHostView(screen: screen, open: screen.open, keyboard: keyboard, covered: covered, hidesCursor: hidesCursor, bottomCover: bottomCover,
-                         showKeyboard: showKeyboard, zoomable: zoomable, fixed: fixed, grid: grid)
+                         showKeyboard: showKeyboard, switchPane: switchPane, zoomable: zoomable, fixed: fixed, grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
@@ -33,6 +35,7 @@ private struct TerminalHostView: UIViewRepresentable {
     let hidesCursor: Bool
     let bottomCover: CGFloat
     let showKeyboard: () -> Void
+    let switchPane: ((Int) -> Void)?
     let zoomable: () -> Bool
     let fixed: KeptGrid?
     let grid: (_ cols: Int, _ rows: Int) -> Void
@@ -45,6 +48,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.attach(screen)
         host.grid = grid
         host.tapped = showKeyboard
+        host.paging = switchPane
         host.zoomable = zoomable
         if host.canvas.terminal !== screen.terminal { host.stopGlide() }
         host.canvas.terminal = screen.terminal
@@ -73,6 +77,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     var grid: (Int, Int) -> Void = { _, _ in }
     /// tapped runs on a tap that has no selection to clear.
     var tapped: () -> Void = {}
+    var paging: ((Int) -> Void)?
     var zoomable: () -> Bool = { false }
     private let defaults: UserDefaults
     private let pasteboard: UIPasteboard
@@ -117,6 +122,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private var dragged: CGFloat = 0
     private var dragRoute: ScrollRoute?
     private var sideways = false
+    // a split switch takes a clearly sideways start, so a diagonal scroll or pan never turns into one
+    private var pages = false
+    // how far a sideways drag in a split went past the grid's edge, negative to the left
+    private var pull: CGFloat = 0
     // a touch that stopped a glide does not also count as a tap, as in a scroll view
     private var braked = false
     private var glide: ScrollMomentum?
@@ -277,17 +286,26 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             // a pan begins with zero translation, so only its velocity shows which way it set off
             let start = pan.velocity(in: self)
             let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > bounds.width
-            sideways = canvas.selection == nil && canvas.pans && !covered && wide && abs(start.x) > abs(start.y)
+            let free = canvas.selection == nil && !covered
+            pages = free && paging != nil && abs(start.x) > 2 * abs(start.y)
+            sideways = pages || free && canvas.pans && wide && abs(start.x) > abs(start.y)
         }
         guard canvas.selection == nil, canvas.terminal != nil else { return }
         let dropped = pan.state == .cancelled || pan.state == .failed
         if dropped || !slides { show(0) }
-        if dropped { return }
+        if dropped {
+            letGo()
+            return
+        }
         // locked until lift: a sideways drag's own y motion or release speed would scroll rows or send the program keys
         if sideways {
-            let step = pan.translation(in: self)
+            let step = pan.translation(in: self).x
+            // resetting the translation also resets the velocity
+            let flick = pan.velocity(in: self).x
             pan.setTranslation(.zero, in: self)
-            return move(by: CGPoint(x: step.x, y: 0))
+            sidestep(step)
+            if pan.state == .ended { turn(flick: flick) }
+            return
         }
         let route = screen?.input.scrollRoute
         // following the cursor would move a kept grid back over every row this drag scrolls
@@ -313,6 +331,33 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         guard pan.state == .ended else { return }
         glide(velocity: pan.velocity(in: self).y, at: cell, carry: shown ?? 0)
         if glide == nil { settle(shown ?? 0) }
+    }
+
+    private func sidestep(_ dx: CGFloat) {
+        let edge = canvas.pans ? max(0, CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width - bounds.width) : 0
+        let proposed = canvas.origin.x - pull - dx
+        let x = min(max(proposed, 0), edge)
+        // a drag held at the edge still stops the view following the cursor away from under the finger
+        if canvas.pans { canvas.follows = false }
+        if x != canvas.origin.x { move(by: CGPoint(x: canvas.origin.x - x, y: 0)) }
+        pull = pages ? x - proposed : 0
+        viewport.bounds.origin.x = -pull / 2
+    }
+
+    private func turn(flick: CGFloat) {
+        let pulled = letGo()
+        guard let paging, abs(pulled) * 2 >= bounds.width || abs(pulled) >= 60 && flick * pulled > 0 && abs(flick) >= 800 else { return }
+        paging(pulled < 0 ? 1 : -1)
+    }
+
+    @discardableResult
+    private func letGo() -> CGFloat {
+        let pulled = pull
+        pull = 0
+        if pulled != 0 {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.viewport.bounds.origin.x = 0 }
+        }
+        return pulled
     }
 
     /// slide moves the drawing by `rest`, the part of a row a local drag has not scrolled yet, and answers how much of it
