@@ -830,7 +830,7 @@ final class ControlServer {
                 .configReload, .themeSet, .themeList,
                 .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand,
                 .sidebarCollapse, .sidebarWidth, .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload,
-                .sidebarPanelCollapse, .sidebarPanelExpand, .sessionType, .sessionCopy,
+                .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete, .sessionType, .sessionCopy,
                 .sessionPaste, .sessionPasteText, .sessionSelectAll,
                 .sessionSearch, .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize,
                 .sessionOverlayReload, .sessionOverlayNavigate,

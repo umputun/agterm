@@ -233,7 +233,7 @@ struct CommandPalette: View {
         let base = "Return toggles · Esc closes · Changes apply immediately"
         guard mode == .focusEditor, let store = actions.store else { return base }
         let filter = store.focusEnabled ? "Filter on" : "Filter off"
-        return store.sidebarMode == .flagged ? "\(base)\n\(filter), applies in tree view" : "\(base)\n\(filter)"
+        return store.showsOrdinaryTree ? "\(base)\n\(filter)" : "\(base)\n\(filter), applies in tree view"
     }
 
     /// Enter/leave the live-preview theme session as the palette opens, switches mode, or closes: entering

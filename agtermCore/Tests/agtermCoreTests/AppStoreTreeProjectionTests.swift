@@ -57,6 +57,7 @@ struct AppStoreTreeProjectionTests {
         b.backgroundWatermark = BackgroundWatermark(kind: .text, text: "PROD")
         store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .right), forSession: b.id)
         b.statusChangedAt = Date(timeIntervalSince1970: 1_700_000_000) // wall-clock stamp, pinned to compare
+        b.statusSince = Date(timeIntervalSince1970: 1_699_999_000)
         store.selectSession(b.id)
         a.lastSelectedAt = Date(timeIntervalSince1970: 1_600_000_000)
         b.lastSelectedAt = Date(timeIntervalSince1970: 1_700_000_100)
@@ -85,7 +86,8 @@ struct AppStoreTreeProjectionTests {
                                hasSplit: true, backedByZmx: false,
                                splitAxis: "vertical", splitFocused: false,
                                overlay: true, scratch: true, flagged: true,
-                               status: "blocked", statusPane: "right", statusChangedAt: 1_700_000_000, activePanes: [],
+                               status: "blocked", statusPane: "right", statusChangedAt: 1_700_000_000,
+                               statusSince: 1_699_999_000, activePanes: [],
                                background: BackgroundWatermark(kind: .text, text: "PROD"),
                                surfaces: [
                                 ControlSurfaceNode(id: TerminalSurfaceID(sessionID: b.id, surface: .primary).rawValue,

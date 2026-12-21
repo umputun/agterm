@@ -24,9 +24,9 @@ extension AppActions {
         return PaletteContext(
             canRemoveWorkspace: activeStore?.canCloseWorkspace == true,
             hasFlaggedSessions: (activeStore?.clearableFlagCount ?? 0) > 0,
-            sidebarShowsWorkspaceTree: activeStore?.sidebarMode == .tree,
+            sidebarShowsWorkspaceTree: activeStore?.showsOrdinaryTree == true,
             sidebarShowsWorkspaceRows: activeStore?.rendersWorkspaceRows(flaggedLayout: GhosttyApp.shared.flaggedViewLayout) == true,
-            sidebarShowsFlaggedOnly: activeStore?.sidebarMode == .flagged,
+            sidebarShowsFlaggedOnly: activeStore.map { !$0.showsOrdinaryTree } == true,
             activeSessionFlagged: activeStore?.activeSession?.flagged == true,
             hasMarkedWorkspaces: activeStore?.focusedWorkspaceIDs.isEmpty == false,
             activeWorkspaceMarked: activeStore?.isCurrentWorkspaceFocusMember == true,

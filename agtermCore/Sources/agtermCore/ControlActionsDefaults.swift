@@ -365,6 +365,24 @@ public extension ControlActions {
         ControlResponse(ok: false, error: "sidebar.width is not supported by this control host")
     }
 
+    /// setSidebarViewMode forwards a nil window to the frontmost-window form and refuses a named one.
+    func setSidebarViewMode(_ mode: ControlSidebarViewMode, window: String?) -> ControlResponse {
+        guard window == nil else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.mode --window")) }
+        return setSidebarViewMode(mode)
+    }
+
+    func setSidebarProjection(_: String, sessions _: [String], window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.projection.set"))
+    }
+
+    func showSidebarProjection(_: String, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.projection.show"))
+    }
+
+    func deleteSidebarProjection(_: String, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.projection.delete"))
+    }
+
     func openSidebarPanel(_: ControlSidebarPanelOpenOptions, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.open"))
     }

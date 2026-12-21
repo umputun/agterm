@@ -20,12 +20,16 @@ extension WorkspaceSidebar.Coordinator {
         if expanded { outline.expandItem(node) } else { outline.collapseItem(node) }
     }
 
-    /// Companions nest under their parent only in the ordinary tree; flagged layouts list them unindented.
+    /// nestsCompanions is whether companions nest under their parent: in the ordinary tree and a projection, whose base
+    /// mode is always the tree.
     var nestsCompanions: Bool { store.sidebarMode == .tree }
 
-    func foldedAttention(forSession id: UUID) -> [CompanionStatus] {
+    /// foldedAttention lists a folded parent's companions for its marker. `projected` is `projectedSessionIDs`, read
+    /// once per pass by a caller walking many rows.
+    func foldedAttention(forSession id: UUID, projected: Set<UUID>?) -> [CompanionStatus] {
         guard nestsCompanions, !expandedParentIDs.contains(id) else { return [] }
-        return store.companionsByStatus(of: id).map { CompanionStatus(name: $0.displayName, indicator: $0.agentIndicator) }
+        return store.companionsByStatus(of: id).filter { projected?.contains($0.id) ?? true }
+            .map { CompanionStatus(name: $0.displayName, indicator: $0.agentIndicator) }
     }
 
     /// The session rows of one workspace, each companion nested under the parent row it follows.
@@ -67,6 +71,6 @@ extension WorkspaceSidebar.Coordinator {
         if !suppressExpansionPersist { store.setSessionExpanded(parent.id, expanded: expanded) }
         guard let outline = outlineView, case let row = outline.row(forItem: parent), row >= 0,
               let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { return }
-        cell.setCompanionMarker(foldedAttention(forSession: parent.id))
+        cell.setCompanionMarker(foldedAttention(forSession: parent.id, projected: store.projectedSessionIDs))
     }
 }

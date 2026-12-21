@@ -99,6 +99,14 @@ extension AppStore {
         applyRemoteStatus(status, forSession: id)
     }
 
+    /// applyRemoteStatusSince takes the origin's status stamp after its status was applied. A status this Mac set and a
+    /// snapshot left in place keeps its own stamp, and an origin that sends none leaves the local history.
+    public func applyRemoteStatusSince(_ stamp: Double?, forSession id: UUID) {
+        guard let stamp, let session = session(withID: id), let state = session.remotePresentation else { return }
+        if !state.statusBridged, session.agentIndicator.status != .idle { return }
+        session.statusSince = Date(timeIntervalSince1970: stamp)
+    }
+
     /// Moves the stream's state. Leaving `connected` withdraws what the bridge put on screen, since a glyph
     /// or a panel outliving the stream that fed it would describe nothing.
     public func setRemoteConnection(_ connection: RemotePresentationConnection, forSession id: UUID) {

@@ -93,6 +93,9 @@ public struct RemotePresentationEffects {
     /// calls it before `rename` returns, in stream order with the frames around the answer.
     public var renamed: @MainActor (String) -> Void
     public var warn: @MainActor (String) -> Void
+    /// statusSince carries when the origin's status last changed, in epoch seconds, after each status and snapshot;
+    /// nil from an origin that sends none.
+    public var statusSince: @MainActor (Double?) -> Void
 
     public init(status: @escaping @MainActor (PresentationStatus?) -> Void,
                 snapshotStatus: @escaping @MainActor (PresentationStatus?) -> Void,
@@ -132,6 +135,7 @@ public struct RemotePresentationEffects {
                 ended: @escaping @MainActor () -> Void = {},
                 acked: @escaping @MainActor () -> Void = {},
                 renamed: @escaping @MainActor (String) -> Void = { _ in },
+                statusSince: @escaping @MainActor (Double?) -> Void = { _ in },
                 warn: @escaping @MainActor (String) -> Void) {
         self.status = status
         self.snapshotStatus = snapshotStatus
@@ -172,6 +176,7 @@ public struct RemotePresentationEffects {
         self.acked = acked
         self.renamed = renamed
         self.warn = warn
+        self.statusSince = statusSince
     }
 }
 
@@ -439,6 +444,7 @@ public final class RemotePresentationClient {
 
     private func apply(_ frame: PresentationFrame, on link: RemotePresentationLink) {
         apply(frame.body, on: link)
+        if case .status = frame.body { effects.statusSince(frame.statusSince) }
     }
 
     private func apply(_ body: PresentationFrame.Body, on link: RemotePresentationLink) {
@@ -450,6 +456,7 @@ public final class RemotePresentationClient {
             report(.connected)
             if let layout = snapshot.layout { applyLayout(layout) }
             effects.snapshotStatus(snapshot.status)
+            effects.statusSince(snapshot.statusSince)
             effects.hud(snapshot.hud)
             effects.context(snapshot.context)
             effects.name(snapshot.name)

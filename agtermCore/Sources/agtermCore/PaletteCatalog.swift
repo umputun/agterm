@@ -8,6 +8,8 @@ public struct PaletteContext: Sendable, Equatable {
     /// layout. Wider than `sidebarShowsWorkspaceTree`, which workspace stepping still keys on. An init call
     /// that omits it takes `sidebarShowsWorkspaceTree`, so a caller with no flagged tree keeps its fold commands.
     public let sidebarShowsWorkspaceRows: Bool
+    /// sidebarShowsFlaggedOnly is whether the sidebar shows less than the ordinary tree, the flagged view or a projection,
+    /// so the flagged toggle reads Show All Sessions and leads back to the tree.
     public let sidebarShowsFlaggedOnly: Bool
     public let activeSessionFlagged: Bool
     /// Whether ANY workspace is MARKED in the focus set — membership, NOT whether the filter is applied

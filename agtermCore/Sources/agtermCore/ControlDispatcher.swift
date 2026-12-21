@@ -69,6 +69,8 @@ public struct ControlDispatcher {
             return await dispatchZmxCommand(request)
         case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand:
             return dispatchSidebarPanelCommand(request)
+        case .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete:
+            return dispatchSidebarProjectionCommand(request)
         case .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .windowRemoteDismiss,
              .windowRemoteReconnect:
             return dispatchDetachCommand(request)
@@ -611,7 +613,7 @@ public struct ControlDispatcher {
             guard let mode = ControlSidebarViewMode.parse(request.args?.mode) else {
                 return ControlResponse(ok: false, error: "invalid sidebar mode: \(request.args?.mode ?? "toggle")")
             }
-            return actions.setSidebarViewMode(mode)
+            return actions.setSidebarViewMode(mode, window: request.args?.window)
         case .sidebarFlaggedLayout:
             guard let mode = ControlFlaggedLayoutMode.parse(request.args?.mode) else {
                 return ControlResponse(ok: false, error: "invalid flagged layout: \(request.args?.mode ?? "toggle")")

@@ -3,7 +3,7 @@ import Foundation
 extension PresentationFrame: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, gen, rev, hello, snapshot, status, context, info, layout, hud, notify, message, mail, companions, progress, sound, ask, pick, overlay, page, respawn, link,
-             pending, lead, devices, view, held, handback, name, rename, appearance
+             pending, lead, devices, view, held, handback, name, rename, appearance, statusSince
     }
 
     public init(from decoder: Decoder) throws {
@@ -16,7 +16,9 @@ extension PresentationFrame: Codable {
         case "ping": body = .ping
         case "ack": body = .ack
         case "snapshot": body = .snapshot(try container.decode(PresentationSnapshot.self, forKey: .snapshot))
-        case "status": body = .status(try container.decodeIfPresent(PresentationStatus.self, forKey: .status))
+        case "status":
+            body = .status(try container.decodeIfPresent(PresentationStatus.self, forKey: .status))
+            statusSince = try container.decodeIfPresent(Double.self, forKey: .statusSince)
         case "context": body = .context(try container.decodeIfPresent(String.self, forKey: .context))
         case "info": body = .info(try container.decodeIfPresent(PresentationInfo.self, forKey: .info))
         case "layout": body = .layout((try? container.decode(PresentationLayout.self, forKey: .layout)) ?? .invalid)
@@ -83,7 +85,9 @@ extension PresentationFrame: Codable {
         switch body {
         case .hello(let hello): try container.encode(hello, forKey: .hello)
         case .snapshot(let snapshot): try container.encode(snapshot, forKey: .snapshot)
-        case .status(let status): try container.encodeIfPresent(status, forKey: .status)
+        case .status(let status):
+            try container.encodeIfPresent(status, forKey: .status)
+            try container.encodeIfPresent(statusSince, forKey: .statusSince)
         case .context(let context): try container.encodeIfPresent(context, forKey: .context)
         case .info(let info): try container.encodeIfPresent(info, forKey: .info)
         case .layout(let layout): try container.encode(layout, forKey: .layout)

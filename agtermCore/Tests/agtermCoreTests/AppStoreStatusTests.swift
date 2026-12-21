@@ -258,6 +258,34 @@ struct AppStoreStatusTests {
         #expect(status.changedAt == session.statusChangedAt?.timeIntervalSince1970)
     }
 
+    @Test func theOriginsStatusStampReachesAViewerIdleIncludedAndAnOlderOriginKeepsTheLocalOne() throws {
+        let (origin, session, sink) = try mirroredStore()
+        let viewer = makeStore()
+        let row = try addAttachedRow(to: viewer, workspace: viewer.addWorkspace(name: "work").id)
+        origin.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
+        origin.applyControlStatus(AgentIndicator(), forSession: session.id)
+        let stamp = try #require(session.statusSince).timeIntervalSince1970
+
+        let idle = try #require(sink.frames.last)
+        #expect(idle.body == .status(nil))
+        #expect(idle.statusSince == stamp)
+        #expect(origin.presentationSnapshot(forSession: session.id).statusSince == stamp)
+        viewer.applyRemoteStatus(nil, forSession: row.id)
+        viewer.applyRemoteStatusSince(idle.statusSince, forSession: row.id)
+        #expect(row.statusSince?.timeIntervalSince1970 == stamp)
+
+        let older = try PresentationCodec.decode(Data(#"{"kind":"status","gen":1,"rev":5}"#.utf8))
+        viewer.applyRemoteStatus(nil, forSession: row.id)
+        viewer.applyRemoteStatusSince(older.statusSince, forSession: row.id)
+        #expect(row.statusSince?.timeIntervalSince1970 == stamp)
+
+        viewer.setAgentIndicator(AgentIndicator(status: .active), forSession: row.id)
+        let local = row.statusSince
+        viewer.applyRemoteSnapshotStatus(nil, forSession: row.id)
+        viewer.applyRemoteStatusSince(stamp, forSession: row.id)
+        #expect(row.statusSince == local)
+    }
+
     private func blockedSession(split: Bool = false, autoReset: Bool = false) throws -> (AppStore, Session) {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

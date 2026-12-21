@@ -68,11 +68,13 @@ struct PresentationHubTests {
         let sink = Sink()
 
         try hub.subscribe(session: Self.session, hello: Self.hello, sink: sink) {
-            hub.publish(.status(Self.blocked), session: Self.session)
+            hub.publish(.status(Self.blocked), session: Self.session, statusSince: 5)
             return Self.empty
         }
+        hub.publish(.status(nil), session: Self.session, statusSince: 6)
 
-        #expect(sink.bodies == [.hello(Self.hello), .snapshot(Self.empty), .status(Self.blocked)])
+        #expect(sink.bodies == [.hello(Self.hello), .snapshot(Self.empty), .status(Self.blocked), .status(nil)])
+        #expect(sink.frames.map(\.statusSince) == [nil, nil, 5, 6])
     }
 
     @Test func aFullQueueDisconnectsThatSubscriberOnly() throws {

@@ -40,8 +40,8 @@ public final class PresentationHub {
         var revision = 0
         // the first ping still unanswered; a late heartbeat sends a ping before it can call the viewer stale
         var pingedAt: Date?
-        /// Deltas published while the snapshot is being taken, held so they land after it.
-        var held: [PresentationFrame.Body]? = []
+        /// held is the deltas published while the snapshot is being taken, so they land after it, each with its status stamp.
+        var held: [(body: PresentationFrame.Body, statusSince: Double?)]? = []
         /// mail is the counts this viewer last accepted, from its snapshot or a mail frame.
         var mail: PresentationMail?
         /// companions is the membership this viewer last accepted, from its snapshot or a companions frame.
@@ -275,8 +275,9 @@ public final class PresentationHub {
         state.appearance = subscriber.kinds.contains(Self.appearanceKind) ? appearance : nil
         // presenter is offered only to a viewer that asked for it, so a slice-1 viewer stays a mirror
         let answer = PresentationHello(version: version, kinds: kinds, mode: hello.mode)
-        for body in [.hello(answer), .snapshot(state)] + held where takes(body, subscriber) {
-            guard send(body, to: id) else { break }
+        let opening: [(body: PresentationFrame.Body, statusSince: Double?)] = [(.hello(answer), nil), (.snapshot(state), nil)]
+        for (body, statusSince) in opening + held where takes(body, subscriber) {
+            guard send(body, to: id, statusSince: statusSince) else { break }
         }
         return id
     }
@@ -364,7 +365,7 @@ public final class PresentationHub {
     public func publishMail(_ mail: PresentationMail, session: UUID) {
         for (id, subscriber) in subscribers where subscriber.session == session {
             if subscriber.held != nil {
-                subscriber.held?.append(.mail(mail))
+                subscriber.held?.append((.mail(mail), nil))
                 continue
             }
             if subscriber.mail != mail { send(.mail(mail), to: id) }
@@ -376,7 +377,7 @@ public final class PresentationHub {
     public func publishCompanions(_ companions: PresentationCompanions, session: UUID) {
         for (id, subscriber) in subscribers where subscriber.session == session {
             if subscriber.held != nil {
-                subscriber.held?.append(.companions(companions))
+                subscriber.held?.append((.companions(companions), nil))
                 continue
             }
             if takes(.companions(companions), subscriber) { send(.companions(companions), to: id) }
@@ -436,13 +437,14 @@ public final class PresentationHub {
         for session in subscribedSessions { publish(.appearance(value), session: session) }
     }
 
-    public func publish(_ body: PresentationFrame.Body, session: UUID) {
+    /// publish sends `body` to every viewer of `session`; `statusSince` rides beside a status body.
+    public func publish(_ body: PresentationFrame.Body, session: UUID, statusSince: Double? = nil) {
         for (id, subscriber) in subscribers where subscriber.session == session {
             if subscriber.held != nil {
-                subscriber.held?.append(body)
+                subscriber.held?.append((body, statusSince))
                 continue
             }
-            if takes(body, subscriber) { send(body, to: id) }
+            if takes(body, subscriber) { send(body, to: id, statusSince: statusSince) }
         }
     }
 
@@ -602,9 +604,10 @@ public final class PresentationHub {
     }
 
     @discardableResult
-    private func send(_ body: PresentationFrame.Body, to id: SubscriberID) -> Bool {
+    private func send(_ body: PresentationFrame.Body, to id: SubscriberID, statusSince: Double? = nil) -> Bool {
         guard let subscriber = subscribers[id] else { return false }
-        let frame = PresentationFrame(gen: subscriber.generation, rev: subscriber.revision, body: subscriber.decodable(body))
+        let frame = PresentationFrame(gen: subscriber.generation, rev: subscriber.revision, body: subscriber.decodable(body),
+                                      statusSince: statusSince)
         guard subscriber.sink.offer(frame) else {
             drop(id, reason: .stalled)
             return false
