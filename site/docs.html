@@ -2187,7 +2187,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 </tr>
 <tr>
 <td>source, config and text files</td>
-<td>a read-only page, highlighted when its language is known, in terminal colors when it carries color codes</td>
+<td>a read-only page, in its language's colors when that is known and the file is up to 256 KB, in terminal colors when it carries color codes; Perl, R, VB.NET and WebAssembly text open plain on the Mac</td>
 </tr>
 <tr>
 <td><code>.log</code>, <code>.out</code></td>
@@ -2223,8 +2223,8 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <li>From a HUD or the quick terminal, or while the session's overlay is busy, the file is revealed instead. A hidden page an earlier click opened is replaced, as with a web link.</li>
 <li>Revealing selects the file without running it, so a link in untrusted output pointing at a <code>.app</code> or <code>.command</code> cannot launch it; opening stays a separate, explicit action. A <code>file://</code> link naming another host is ignored, so a stray link cannot trigger a Finder network mount. Web and <code>mailto</code> links open as before.</li>
 </ul>
-<p>Esc or ⌘. closes a picture, markdown, text, log, diff or PDF page, one step per press: it first closes the diff file list, clears the search or leaves the find box, and only then closes the page. A clicked <code>.html</code> page, pages opened with <code>--html</code> or <code>--url</code>, and page companions keep Esc for themselves; <code>--esc</code> changes that for a <a href="#terminals-overlay"><code>--url</code> page</a>.</p>
-<p><strong>Text pages</strong> run nothing, load nothing and link nowhere: a URL in a log stays text. Long lines run off the right edge until you wrap them; a wrapped line keeps its number on its first row, and the page keeps the choice until it closes. ⌘F always searches what is on top, so over a page or overlay it never reaches the terminal behind.</p>
+<p>Esc or ⌘. closes a picture, markdown, text, log, diff or PDF page, one step per press: it first closes the file or heading list, then closes Find, and only then closes the page. A clicked <code>.html</code> page, pages opened with <code>--html</code> or <code>--url</code>, and page companions keep Esc for themselves; <code>--esc</code> changes that for a <a href="#terminals-overlay"><code>--url</code> page</a>.</p>
+<p><strong>Text pages</strong> run nothing, load nothing and link nowhere: a URL in a log stays text. Text pages use the terminal font and size set in Settings; a markdown page takes the size, and the font for its code. Selecting with the mouse in either copies to the clipboard when <code>copy-on-select</code> does so in the terminal. The buttons sit in the page's top bar, moving to a row under it when the page is too narrow for them. Find works like the terminal's search: hidden until ⌘F or <code>/</code> opens it at the top right, closed by ⌘F again or Esc. A long line fades out at a side that hides more of it until you wrap it; a wrapped line keeps its number on its first row, and the page keeps the choice until it closes. ⌘F always searches what is on top, so over a page or overlay it never reaches the terminal behind.</p>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -2239,7 +2239,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <tbody>
 <tr>
 <td>⌘F or <code>/</code></td>
-<td>focus the find box</td>
+<td>open Find, or move into it (⌘F again closes it)</td>
 </tr>
 <tr>
 <td>Return, Shift-Return or <code>n</code>, <code>N</code></td>
@@ -2247,7 +2247,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 </tr>
 <tr>
 <td>Esc or ⌘.</td>
-<td>clear the search or leave the find box; otherwise close the page</td>
+<td>close the file or heading list, else Find, else the page</td>
 </tr>
 <tr>
 <td><code>w</code> or the Wrap button</td>
@@ -2263,20 +2263,20 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 </tr>
 <tr>
 <td><code>G</code> or End, <code>g</code> or Home</td>
-<td>log: bottom and follow, top</td>
+<td>log: bottom and follow, top and pause</td>
 </tr>
 <tr>
-<td><code>]</code>, <code>[</code> or the bar's arrows</td>
-<td>diff: next, previous change</td>
+<td><code>]</code>, <code>[</code></td>
+<td>diff: next, previous change, as the bar's arrows do; markdown: next, previous heading</td>
 </tr>
 <tr>
 <td><code>f</code> or the file button</td>
-<td>diff: the patch's file list</td>
+<td>diff: the patch's file list; markdown: the page's headings</td>
 </tr>
 </tbody>
 </table>
 <p><strong>JSON Lines pages</strong> show the file as written, one record per line, colored as JSON. Expand lays every record out over indented rows, numbered by its line in the file, and keeps the record you were reading under the bar; the page keeps the choice until it closes. A line that is not a JSON object or array, or does not parse, stays as written, and so does a record that does not fit the page's 4 MB layout budget. A file over 4 MB does not open: the click reveals it in Finder. A <code>.jsonl</code> opened as a log (<code>--tail</code>, <code>--follow-file</code>) stays as written and has no Expand.</p>
-<p><strong>Log pages</strong> show the last 5,000 lines, read from the end so a log of any size opens, and follow the file as it grows. The bar shows whether it follows. Scroll up to pause; scroll back to the bottom or press Resume to follow again. A rotated or truncated log is picked up, and a missing one shows waiting until it returns. <code>app.log:120</code> opens the plain page at that line instead.</p>
+<p><strong>Log pages</strong> read from the file's end, so a log of any size opens. A clicked one shows the last 5,000 lines and follows the file as it grows; as new lines arrive, a line keeps its terminal colors after the line that set them scrolls out; reloading or reopening the page, or a read that replaces the text, shows such a line plain. The bar's button reads Follow while it does and Paused while it does not. Scroll up or press it to pause; scroll back to the bottom or press it again to follow. A rotated or truncated log is picked up. While the file is missing or unreadable, the page says so and keeps the last text it read. <code>app.log:120</code> opens the plain page at that line instead.</p>
 <figure>
 <a href="/assets/docs-page-diff.webp" title="Enlarge"><img src="/assets/docs-page-diff.webp" alt="A patch shown as a diff page with change and file navigation, green and red bands for added and removed lines" width="760" height="535" loading="lazy"></a>
 <figcaption>
@@ -2290,7 +2290,7 @@ A clicked <code>.patch</code>: the bar steps between changes and between files.
 A clicked <code>.md</code> file, rendered in the terminal's theme.
 </figcaption>
 </figure>
-<p><strong>Markdown pages</strong> show a leading YAML frontmatter block as code, pictures kept in the file's own folder, and the alt text of any other picture. They run none of the file's script and hand a web link to the browser only after asking. A relative link to another <code>.md</code> or <code>.markdown</code> file in the same folder or below opens in the same page, with Back and Forward. A file directly in <code>/</code> or your home folder keeps its links as text and shows no Back or Forward.</p>
+<p><strong>Markdown pages</strong> show a leading YAML frontmatter block as code, pictures kept in the file's own folder, and the alt text of any other picture. Find, <code>]</code>, <code>[</code> and <code>f</code> work as on a text page: the heading button names the heading in view and lists every heading the way a diff lists its files, and a step or pick puts the heading at the top. On the Mac a <code>&lt;details&gt;</code> section starts closed, or open when the file marks it <code>open</code>, and a click on its line opens or closes it. Find counts matches in closed sections, and stepping to a match, a heading or a link inside one opens it. HTML comments are hidden, and other HTML shows as text. They run none of the file's script and hand a web link to the browser only after asking. A relative link to another <code>.md</code> or <code>.markdown</code> file in the same folder or below opens in the same page, with Back and Forward. A file directly in <code>/</code> or your home folder keeps its links as text and shows no Back or Forward.</p>
 <p><strong>Remote sessions.</strong> In a session attached from another Mac or in a remote window, a path names a file on that Mac or Linux host, so the click goes there; a scratch running there works the same way. The picture, markdown, text, log, HTML or PDF page opens and shows here, a relative path looked up in that pane's directory there. A web link to <code>localhost</code>, a <code>*.localhost</code> name, <code>127.0.0.1</code> or <code>::1</code> names that host, so it opens through an ssh forward from this Mac once the forward answers. A click that cannot open, a ⌘⌥-click, and a click while that Mac runs an older agterm show a short panel saying why, or beep when no panel can be shown.</p>
 <h4 id="links-session">Session links</h4>
 <p>A ⌘-click on an <code>agterm://session/&lt;id&gt;</code> link in a pane, split or scratch selects that session and raises its window, with no confirmation. Print one from a shell:</p>

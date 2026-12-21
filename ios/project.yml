@@ -46,6 +46,7 @@ targets:
       - path: ../agterm/Views/HtmlPageWebView+StagedPages.swift
       - path: ../agterm/Views/HtmlPageSink.swift
       - path: ../agterm/Views/TextPageBridge.swift
+      - path: ../agterm/Views/TextPageReads.swift
       - path: ../agterm/Views/TextPageActions.swift
       - path: ../agterm/Views/LogFollower.swift
       - path: ../agterm/Control/LoopbackPort.swift

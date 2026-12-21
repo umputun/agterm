@@ -121,7 +121,7 @@ final class ControlServerRemotePageTests: XCTestCase {
     private func present(_ fix: Fixture, _ page: PresentationPage) throws -> HtmlOverlayPage {
         try fix.transport.feed(.pageRequest(page))
         let local = try XCTUnwrap(fix.session.htmlOverlay?.id)
-        return try XCTUnwrap(HtmlOverlayRegistry.shared.existing(local))
+        return try XCTUnwrap(HtmlOverlayRegistry.shared.existingWeb(local))
     }
 
     private func closedNotices(_ fix: Fixture) -> Int {

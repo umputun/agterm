@@ -52,13 +52,47 @@ public enum MarkdownPage {
     /// markdown file's own folder, after symlinks on both sides are resolved; in document order, each
     /// reference once. A remote, a `data:` or an escaping reference is left out and renders as its alt text.
     public static func imageReferences(in markdown: String, folder: String) -> [Image] {
-        references(in: markdown) { localPath($0, folder: folder) }
+        references(imageSources(in: markdown)) { localPath($0, folder: folder) }
+    }
+
+    /// imageReferences resolves picture `sources` a caller already took from its own parse, in document order, as
+    /// the markdown form does.
+    public static func imageReferences(sources: [String], folder: String) -> [Image] {
+        references(sources) { localPath($0, folder: folder) }
+    }
+
+    /// frontmatter splits a leading YAML block off `markdown` as `render.js` does: `---` on the first line, the block,
+    /// and a closing `---` that may carry trailing spaces or tabs, LF or CRLF. An unclosed opener stays markdown.
+    public static func frontmatter(_ markdown: String) -> (yaml: String?, body: String) {
+        let units = Array(markdown.utf16)
+        func fence(_ at: Int) -> Bool { at + 3 <= units.count && units[at..<at + 3].allSatisfy { $0 == 0x2D } }
+        func lineEnd(_ at: Int) -> Int? {
+            if at < units.count, units[at] == 0x0A { return at + 1 }
+            if at + 1 < units.count, units[at] == 0x0D, units[at + 1] == 0x0A { return at + 2 }
+            return nil
+        }
+        guard fence(0), let start = lineEnd(3) else { return (nil, markdown) }
+        for end in start..<units.count {
+            guard let line = lineEnd(end), fence(line) else { continue }
+            var after = line + 3
+            while after < units.count, units[after] == 0x20 || units[after] == 0x09 { after += 1 }
+            guard after == units.count || lineEnd(after) != nil else { continue }
+            let rest = lineEnd(after) ?? units.count
+            return (String(decoding: units[start..<end], as: UTF16.self), String(decoding: units[rest...], as: UTF16.self))
+        }
+        return (nil, markdown)
     }
 
     /// remoteImageReferences lists the same references for a markdown file on another Mac, `folder` being its
     /// folder there, checked lexically only; a markdown-spelled one is left out, since that Mac serves it as text.
     public static func remoteImageReferences(in markdown: String, folder: String) -> [Image] {
-        references(in: markdown) { isMarkdown($0) ? nil : lexicalPath($0, folder: folder) }
+        remoteImageReferences(sources: imageSources(in: markdown), folder: folder)
+    }
+
+    /// remoteImageReferences resolves picture `sources` a caller already took from its own parse, as the markdown
+    /// form does.
+    public static func remoteImageReferences(sources: [String], folder: String) -> [Image] {
+        references(sources) { isMarkdown($0) ? nil : lexicalPath($0, folder: folder) }
     }
 
     /// linkGrant is what a page opened on `path` may follow links within, nil when its links stay text: a relative
@@ -86,9 +120,9 @@ public enum MarkdownPage {
         LinkPolicy.markdownExtensions.contains(URL(fileURLWithPath: path).pathExtension.lowercased())
     }
 
-    private static func references(in markdown: String, path: (String) -> String?) -> [Image] {
+    private static func references(_ sources: [String], path: (String) -> String?) -> [Image] {
         var found: [Image] = [], seen: Set<String> = []
-        for source in imageSources(in: markdown) {
+        for source in sources {
             let reference = source.removingPercentEncoding ?? source
             guard seen.insert(reference).inserted, let path = path(reference) else { continue }
             found.append(Image(reference: reference, path: path))
@@ -119,9 +153,10 @@ public enum MarkdownPage {
     }
 
     /// lexicalPath joins one decoded reference to `folder` and normalizes it without reading the filesystem,
-    /// nil unless the result lies strictly inside the folder: no `~`, no scheme, no `..` escape.
+    /// nil unless the result lies strictly inside the folder: no `~`, no scheme, no `..` escape. A NUL is refused
+    /// because `open` ends the path there and would read another file than the one judged.
     public static func lexicalPath(_ reference: String, folder: String) -> String? {
-        guard folder.hasPrefix("/"), !reference.isEmpty else { return nil }
+        guard folder.hasPrefix("/"), !reference.isEmpty, !reference.utf8.contains(0) else { return nil }
         let candidate: String
         if reference.hasPrefix("/") {
             candidate = reference

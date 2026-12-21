@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 import agtermCore
 
-/// HtmlOverlayRegistry owns the web view of every open HTML overlay, keyed by the page's id rather than
+/// HtmlOverlayRegistry owns the page of every open HTML overlay, web or native text, keyed by the page's id rather than
 /// by a host view or a pane, so a page survives remounts, session switches, pane swaps and the soft-close
 /// window. It drops a page only when the model releases it through `HtmlOverlayReleases`.
 @MainActor
@@ -30,7 +30,7 @@ final class HtmlOverlayRegistry {
     // the main actor is free while WebKit removes data, so a page opened then would write into the store
     // being emptied
     private var clearing = false
-    private var pages: [UUID: HtmlOverlayPage] = [:]
+    private var pages: [UUID: any OverlayPage] = [:]
     private var appearanceObserver: NSObjectProtocol?
 
     /// install connects the model's release signal and the theme refresh; called once at launch.
@@ -43,15 +43,24 @@ final class HtmlOverlayRegistry {
         }
     }
 
-    /// page returns the live page for `overlay`, creating and loading its web view on first use.
-    /// `backgroundColor` is the overlay's `--background-color`, which replaces the theme background.
-    /// `replica` is the way back to the Mac that opened a page shown here for it.
+    /// page returns the live page for `overlay`, creating and loading it on first use: a native page for a text
+    /// or markdown file, a web page otherwise. `backgroundColor` is the overlay's `--background-color`, which replaces the theme
+    /// background. `replica` is the way back to the Mac that opened a page shown here for it.
     func page(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
-              replica: HtmlReplicaLink? = nil) -> HtmlOverlayPage {
-        makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
+              replica: HtmlReplicaLink? = nil) -> any OverlayPage {
+        if let page = pages[overlay.id] { return page }
+        guard NativeTextPage.shows(overlay) else {
+            return makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
+        }
+        let page = NativeTextPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,
+                                  theme: theme(backgroundColor: backgroundColor), zoom: zoom, replica: replica,
+                                  browser: browser)
+        page.wire(to: store)
+        pages[overlay.id] = page
+        return page
     }
 
-    /// panelPage is `page(for:)` for a window's sidebar panel.
+    /// panelPage is `page(for:)` for a window's sidebar panel, which is always a web page.
     func panelPage(for overlay: HtmlOverlay, store: AppStore) -> HtmlOverlayPage {
         makePage(for: overlay, store: store) { $0.wirePanel(to: store) }
     }
@@ -59,7 +68,7 @@ final class HtmlOverlayRegistry {
     // prepare runs before the first load, so a panel page refuses focus before its autofocus can ask for it
     private func makePage(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
                           replica: HtmlReplicaLink? = nil, prepare: (HtmlOverlayPage) -> Void) -> HtmlOverlayPage {
-        if let page = pages[overlay.id] { return page }
+        if let page = pages[overlay.id] as? HtmlOverlayPage { return page }
         let page = HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,
                                    theme: theme(backgroundColor: backgroundColor), browser: browser, sharing: sharing,
                                    storage: storage(for: overlay), replica: replica, prepare: prepare)
@@ -117,7 +126,7 @@ final class HtmlOverlayRegistry {
 
     func setZoom(_ zoom: Double) {
         self.zoom = zoom
-        for page in pages.values { page.webView.pageZoom = zoom }
+        for page in pages.values { page.setZoom(zoom) }
     }
 
     /// theme is the terminal theme's colors as a page's default style, the overlay's own background first.
@@ -136,7 +145,10 @@ final class HtmlOverlayRegistry {
         for page in pages.values { page.applyTheme(theme(backgroundColor: page.backgroundColor)) }
     }
 
-    func existing(_ id: UUID) -> HtmlOverlayPage? { pages[id] }
+    func existing(_ id: UUID) -> (any OverlayPage)? { pages[id] }
+
+    /// existingWeb is `existing` for a caller that needs the web view: page read, insert and the sidebar panel.
+    func existingWeb(_ id: UUID) -> HtmlOverlayPage? { pages[id] as? HtmlOverlayPage }
 
     func release(_ id: UUID) {
         pages.removeValue(forKey: id)?.close()
@@ -146,9 +158,9 @@ final class HtmlOverlayRegistry {
     /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone.
     @discardableResult func focusCover(of session: Session) -> Bool {
         guard let overlay = session.topmostHtmlOverlay else { return false }
-        if let view = pages[overlay.id]?.webView, let window = view.window, !view.holdsFocus,
-           !GhosttySurfaceView.paletteOwnsFocus(in: window), !view.deferFocusToAsk(in: session) {
-            window.makeFirstResponder(view)
+        if let page = pages[overlay.id], let window = page.view.window, !page.holdsFocus,
+           !GhosttySurfaceView.paletteOwnsFocus(in: window), !page.deferFocusToAsk(in: session) {
+            window.makeFirstResponder(page.focusView)
         }
         return true
     }
@@ -307,8 +319,8 @@ struct SystemHtmlSharing: HtmlSharing {
 /// SystemBrowser opens with the default web browser whatever the URL's type, so a file shows as a page rather
 /// than going to the app its type maps to.
 struct SystemBrowser: HtmlBrowser {
-    func confirm(_ url: URL, over webView: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
-        guard let window = webView.window, window.attachedSheet == nil else { return nil }
+    func confirm(_ url: URL, over view: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
+        guard let window = view.window, window.attachedSheet == nil else { return nil }
         let alert = NSAlert()
         alert.messageText = "Open \(HtmlSource.origin(of: url) ?? url.absoluteString) in your browser?"
         alert.informativeText = url.absoluteString

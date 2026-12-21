@@ -122,7 +122,7 @@ private struct TerminalSurfaceHost: NSViewRepresentable {
         guard !nsView.askBlocksFocus else { return }
         if window.firstResponder === nsView { return }
         // don't steal focus from an active text field editor (a sidebar rename); its editor is an NSText.
-        if window.firstResponder is NSText { return }
+        if GhosttySurfaceView.editsText(window.firstResponder) || GhosttySurfaceView.paletteOwnsFocus(in: window) { return }
         guard !coordinator.didFocus else { return }
         coordinator.didFocus = true
         window.makeFirstResponder(nsView)

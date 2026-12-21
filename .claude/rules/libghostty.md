@@ -220,7 +220,8 @@ paths:
   view holds first responder, because `inputContext` resolves to the shared context and discarding from a
   background pane would abandon whichever view is really composing.
 - Never change the `sessionDetail` ZStack shape for per-session toggles; doing so rehosts `NSSplitView`
-  into the titlebar. Search bar is a `detailPane` top-trailing overlay, above deck, scratch, and overlays.
+  into the titlebar. Search bar is a `detailPane` overlay at the searched pane's top right corner, hidden while a
+  page or program covers that pane (`Session.searchSurfaceCovered`).
   Overlay panel stays in an always-present `sessionDetail` overlay preference layer whose internal
   content changes.
 - The boundary is the arranged subview, not what it contains. Inside one, a constant-shape ZStack may swap

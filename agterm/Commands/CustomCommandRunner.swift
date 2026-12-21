@@ -240,7 +240,7 @@ final class CustomCommandRunner {
         let responder = keyWindow.firstResponder
         // a focused text field is the window's NSText field editor and must keep its keystrokes: drop the
         // half-typed leader or open repeat window, pass through.
-        if responder is NSText {
+        if GhosttySurfaceView.editsText(responder) {
             if commandEngine.isArmed || commandEngine.isRepeating { resetMatcher() }
             return false
         }
@@ -316,7 +316,7 @@ final class CustomCommandRunner {
     private static func pageHoldsFocus(_ responder: NSResponder?) -> Bool {
         var view = responder as? NSView
         while let current = view {
-            if current is HtmlOverlayWebView { return true }
+            if current is OverlayPageView { return true }
             view = current.superview
         }
         return false

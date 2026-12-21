@@ -1429,7 +1429,8 @@ error keeps those names for compatibility.
   - render a `.md` or `.markdown` file as a page in the terminal theme, the view a user's ⌘-click on its path opens
   (at the link-open size, 95% when links open in the browser). Code is highlighted, task lists show boxes, and
   headings get GitHub-style anchors. Pictures in the file's own folder are embedded, symlinks resolved first;
-  any other picture, and any past the first 256, shows its alt text and nothing is fetched. Raw HTML stays text and the page runs no script
+  any other picture, and any past the first 256, shows its alt text and nothing is fetched. On the Mac a `<details>` section opens and closes with a click, and
+  a search step, `files --go` or a link to something inside it opens it, and HTML comments are hidden; other raw HTML stays text and the page runs no script
   of its own; a web link opens in the browser after the confirmation, a `#heading` link scrolls, any other link
   is plain text. With `--navigation` (a ⌘-clicked file asks for it) a relative link to a `.md`/`.markdown`
   file in its folder or below opens that file in the same page, with back and forward through the strip and
@@ -1460,8 +1461,8 @@ error keeps those names for compatibility.
   the pane's directory, and ⌘⌥-click (⌘⌥⇧ under mouse capture) reveals any local path in Finder.
   `--tail N` (1 to 100,000) makes it a log page: the file's last N lines, read from its end within 2 MB, so no file is
   refused for size. `--follow-file` follows the end as it grows, with 5,000 lines unless `--tail` says otherwise; it is
-  not `--follow`, which selects the session. The page has a bar with follow and search and no line numbers; a user scroll up pauses,
-  the bottom or Resume follows again. A rotated, truncated or recreated file is picked up by the next check, a missing
+  not `--follow`, which selects the session. The page has a bar with the follow state and no line numbers; a user scroll up pauses,
+  the bottom or the bar's Paused button follows again. A rotated, truncated or recreated file is picked up by the next check, a missing
   one shows waiting, and binary data keeps the last text marked unreadable. Both refuse `--line` and need `--text`.
   On a session another Mac presents, a log page opens there when that Mac's agterm shows live text pages, and is
   refused otherwise (`session.overlay.open: the Mac presenting this session cannot show a log page`). Wire fields
@@ -1473,16 +1474,18 @@ error keeps those names for compatibility.
   with `no log page`. Returns
   `result.text`, `following` or `paused`; read back `htmlOverlays[].text.following`.
 - `session overlay search TEXT | --next | --prev | --close [--pane left|right] [--target] [--window W]`
-  - search the text or log page in the addressed slot, never the terminal under it (that is `session search`):
+  - search the text, log or markdown page in the addressed slot, never the terminal under it (that is `session search`):
   case-insensitive plain text, every match highlighted. Exactly one of a query and a step. A step moves to the
   next or previous match, wrapping, pauses a following log page, and returns `result.text` as `N of M`; it is
   refused `no search query: set one first` without a query and `page not loaded` before the page exists, while a
   query set then runs when it loads. An empty slot answers `no overlay`, a program `the overlay is not an html page`,
-  and any other page `no text page`. A slot handed to the presenting Mac runs it there and answers with that Mac's
+  and any other page `no text page`; an agterm whose viewer cannot search markdown answers
+  `this viewer does not search markdown pages`. A slot handed to the presenting Mac runs it there and answers with that Mac's
   result, as `follow`, `changes` and `wrap` do (Remote sessions); a presenting agterm too old for live text pages
   answers `remote page: search it on the Mac that shows it`.
   Wire `text` and `to` (`next`, `prev`, `close`). Read back `htmlOverlays[].text.search`: `{query, matches,
-  current}`, current from 1 and 0 with no match, omitted with no query. The page's own field (`/` or ⌘F, `n`/`N`,
+  current}`, current from 1 and 0 with no match, omitted with no query; a markdown page reports it as
+  `htmlOverlays[].markdownView.search`. The page's own field (`/` or ⌘F, `n`/`N`,
   Esc) sets the same query.
 - `session overlay changes --next | --prev [--pane left|right] [--target] [--window W]`
   - step the `.diff` or `.patch` page in the addressed slot to its next or previous change, a change being one run of
@@ -1494,12 +1497,15 @@ error keeps those names for compatibility.
   the page reports. The page's own buttons and the
   `]`/`[` keys step the same way.
 - `session overlay files --go N|PATH [--pane left|right] [--target] [--window W]`
-  - show one file of the `.diff` or `.patch` page in the addressed slot, named by its number from 1 or by its path as
-  the page's file list shows it; the file's header goes under the bar and its first change becomes current. Returns
-  `result.text` as `N of M: path`. Refused `no file X` for a number or path the page does not list, plus the
-  `changes` refusals; a presenting agterm without file jumps answers `remote page: step it on the Mac that shows it`.
+  - show one file of the `.diff` or `.patch` page in the addressed slot, or one heading of the markdown page, named by
+  its number from 1 or by its text as the page's list shows it (a number wins; of equal names the first); a file's
+  header goes under the bar and its first change becomes current, a heading goes to the top. Returns `result.text` as
+  `N of M: name`. Refused `no file X` or `no heading X` for one the page does not list, `no diff or markdown page` for
+  any other page, `this viewer lists no markdown headings` from an agterm whose viewer cannot, plus the `changes`
+  refusals; a presenting agterm without file jumps answers `remote page: step it on the Mac that shows it`.
   Wire `to`. Read back `htmlOverlays[].text.files`: `{count, current, path}`, the file in view, which follows
-  scrolling and change steps; omitted on any other page and until the page reports. The bar's file button and `f`
+  scrolling and change steps; a markdown page reports its heading in view as `htmlOverlays[].markdownView.files`,
+  omitted when it has no headings or a closed `<details>` hides them all, where `files --go` still works; omitted on any other page and until the page reports. The bar's file button and `f`
   open the same list.
 - `session overlay wrap on|off|toggle [--pane left|right] [--target] [--window W]`
   - wrap the long lines of the text, log or diff page in the addressed slot, unwrap them, or toggle; returns

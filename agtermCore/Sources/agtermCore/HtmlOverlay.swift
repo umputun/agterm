@@ -201,7 +201,8 @@ public struct TextChanges: Codable, Equatable, Sendable {
     }
 }
 
-/// TextFiles is a diff page's count of files and the one in view, from 1, with the path the page shows for it.
+/// TextFiles is a diff page's count of files and the one in view, from 1, with the path the page shows for it; on a
+/// markdown page, its headings.
 public struct TextFiles: Codable, Equatable, Sendable {
     /// maxPath bounds a path sent between Macs, which a hostile patch could make as long as the file.
     public static let maxPath = 4096
@@ -216,7 +217,7 @@ public struct TextFiles: Codable, Equatable, Sendable {
     }
 }
 
-/// TextSearch is a text page's search: the query and the page's last report on it, `current` counted from 1 and 0
+/// TextSearch is a text or markdown page's search: the query and the page's last report on it, `current` counted from 1 and 0
 /// with no match.
 public struct TextSearch: Equatable, Sendable {
     /// maxQuery bounds a query in characters; `setTextSearch` cuts a longer one, so the page searches what is stored.
@@ -291,13 +292,17 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// textLog makes a text page a log page; logState is that page's live state, set exactly when textLog is.
     public let textLog: TextLog?
     public var logState: TextLogState?
-    /// textSearch is a text page's search, nil with none; searchRevision changes with every query set or closed, and a
+    /// textSearch is a text or markdown page's search, nil with none; searchRevision changes with every query set or closed, and a
     /// page report naming another revision is dropped.
     public internal(set) var textSearch: TextSearch?
     public internal(set) var searchRevision = 0
+    /// presenterSearches is false on an origin's record of a markdown page whose presenter neither searches it nor lists
+    /// its headings, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
+    public internal(set) var presenterSearches = true
     /// textChanges is a diff page's last report on its changes, nil until it reports and on any other page.
     public internal(set) var textChanges: TextChanges?
-    /// textFiles is a diff page's last report on the file in view, nil until it reports and on any other page.
+    /// textFiles is a diff page's last report on the file in view or a markdown page's on its heading, nil until it
+    /// reports and on any other page.
     public internal(set) var textFiles: TextFiles?
     /// textWrap is whether a text page wraps long lines.
     public internal(set) var textWrap = false
@@ -363,6 +368,7 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// following, the query, the wrap or the expand changed.
     mutating func mirror(_ text: PresentationTextState) -> Bool {
         let before = (logState?.following, textSearch?.query, textWrap, textExpand)
+        presenterSearches = true
         if let following = text.following { logState?.following = following }
         if let log = text.log { logState?.report = log }
         searchRevision = text.revision
@@ -374,6 +380,15 @@ public struct HtmlOverlay: Equatable, Sendable {
         textChanges = text.changes
         textFiles = text.files
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
+    }
+
+    /// dropMarkdownReports marks a markdown page whose presenter reports no text state, so read-back never keeps what
+    /// the previous presenter found. Never a transition, like counts in `mirror`.
+    mutating func dropMarkdownReports() -> Bool {
+        guard source.kind == .markdown else { return false }
+        presenterSearches = false
+        textFiles = nil
+        return false
     }
 
     /// grantError says why `file` cannot be opened under `grantRoot`, nil when it can. Both must be absolute, and the file

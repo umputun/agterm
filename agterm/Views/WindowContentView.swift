@@ -461,9 +461,12 @@ struct WindowContentView: View {
 
     /// A top-aligned `.overlay` on `detailPane` — NOT inside any session's `sessionDetail`/HSplitView ZStack,
     /// so toggling it can't perturb the split and overrun the NSSplitView into the titlebar. Shown while zoom
-    /// is off and the active session's `searchActive` is set.
+    /// is off and the active session's `searchActive` is set, and out of the way of a page or program covering the
+    /// searched pane, whose own Find takes that corner. It sits at the top right of the searched pane, so it never
+    /// covers the other pane's page; the pane frames are the ones the deck publishes for HUDs.
+    /// The frames are not observed, so a divider drag moves the bar at the next redraw.
     @ViewBuilder private var searchBarLayer: some View {
-        if terminalZoom.target == nil, let session = store.activeSession, session.searchActive {
+        if terminalZoom.target == nil, let session = store.activeSession, session.searchActive, !session.searchSurfaceCovered {
             TerminalSearchBar(
                 needle: Binding(
                     get: { session.searchNeedle },
@@ -479,9 +482,17 @@ struct WindowContentView: View {
                 toolTipsShown: !chromeCovered,
                 takesFocus: !(isFrontmost && palette.mode != nil)
             )
-            .padding(.top, 8)
-            .padding(.trailing, 8)
+            .background(HudClickCover())
+            .padding(.top, 8 + (searchPaneInsets(session)?.top ?? 0))
+            .padding(.trailing, 8 + (searchPaneInsets(session)?.trailing ?? 0))
         }
+    }
+
+    // how far the searched pane's top-right corner sits from the session detail's, nil to use the detail's own corner
+    private func searchPaneInsets(_ session: Session) -> (top: CGFloat, trailing: CGFloat)? {
+        guard let pane = session.searchPane, session.rendersPane(pane), let frame = session.hudPaneFrames[pane].map(CGRect.init),
+              let detail = session.hudPaneFrames.detail else { return nil }
+        return (frame.minY, max(0, CGFloat(detail.width) - frame.maxX))
     }
 
     /// Keeps the primary host stable through lazy surface creation, but remounts it when one live surface

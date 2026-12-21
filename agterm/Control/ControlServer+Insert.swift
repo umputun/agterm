@@ -27,8 +27,13 @@ extension ControlServer {
         return .success(key)
     }
 
+    private enum InsertablePage {
+        case web(HtmlOverlayPage)
+        case native(NativeTextPage, NSTextView)
+    }
+
     // checked again after the preflight, which gives the user time to switch away
-    private func insertablePage(_ id: UUID, store: AppStore, windowID: UUID) -> Result<HtmlOverlayPage, InsertRefused> {
+    private func insertablePage(_ id: UUID, store: AppStore, windowID: UUID) -> Result<InsertablePage, InsertRefused> {
         let key: NSWindow
         switch keyWindow(windowID) {
         case .failure(let refusal): return .failure(refusal)
@@ -46,10 +51,18 @@ extension ControlServer {
         case .loading: return .failure(InsertRefused(OverlayHtmlError.pageNotLoaded))
         case .failed: return .failure(InsertRefused(OverlayHtmlError.pageFailed(overlay.loadError)))
         }
-        guard let page = HtmlOverlayRegistry.shared.existing(id), page.webView.window === key, page.webView.holdsFocus else {
+        // a native page takes text only in its own Find or file filter, never in the read-only text
+        if let page = HtmlOverlayRegistry.shared.existing(id) as? NativeTextPage {
+            guard page.view.window === key, page.holdsFocus else { return .failure(InsertRefused(InsertRefusal.noFocus)) }
+            guard let editor = key.firstResponder as? NSTextView, page.holdsField(editor) else {
+                return .failure(InsertRefused(InsertRefusal.noField))
+            }
+            return .success(.native(page, editor))
+        }
+        guard let page = HtmlOverlayRegistry.shared.existingWeb(id), page.webView.window === key, page.holdsFocus else {
             return .failure(InsertRefused(InsertRefusal.noFocus))
         }
-        return .success(page)
+        return .success(.web(page))
     }
 
     private func insertIntoPage(_ id: UUID, store: AppStore, windowID: UUID, text: String) async -> ControlResponse {
@@ -57,7 +70,8 @@ extension ControlServer {
         let page: HtmlOverlayPage
         switch insertablePage(id, store: store, windowID: windowID) {
         case .failure(let refusal): return Self.refused(refusal.message)
-        case .success(let found): page = found
+        case .success(.native(let native, let editor)): return Self.insert(text, into: editor, of: native)
+        case .success(.web(let found)): page = found
         }
         let token = UUID().uuidString
         switch await page.preflightInsert(text, token: token) {
@@ -72,7 +86,8 @@ extension ControlServer {
         }
         switch insertablePage(id, store: store, windowID: windowID) {
         case .failure(let refusal): return Self.refused(refusal.message)
-        case .success(let current): guard current === page else { return Self.refused(InsertRefusal.noFocus) }
+        case .success(.web(let current)) where current === page: break
+        case .success: return Self.refused(InsertRefusal.noFocus)
         }
         page.webView.insertText(text)
         return await page.verifyInsert(token: token) ? ControlResponse(ok: true) : InsertOutcome.unconfirmedResponse
@@ -104,6 +119,20 @@ extension ControlServer {
         let expected = (editor.string as NSString).replacingCharacters(in: range, with: text)
         editor.insertText(text, replacementRange: range)
         guard editor.string == expected, draft() == expected else { return InsertOutcome.unconfirmedResponse }
+        return ControlResponse(ok: true)
+    }
+
+    // the page's fields take one line within `TextSearch.maxQuery` UTF-16 units, as the web page's Find does
+    static func insert(_ text: String, into editor: NSTextView, of page: NativeTextPage) -> ControlResponse {
+        if AskInputForm.hasForbiddenControls(text, mode: .line) {
+            return refused(text.contains(where: \.isNewline) ? InsertRefusal.oneLine : InsertRefusal.controlCharacters)
+        }
+        guard !editor.hasMarkedText() else { return refused(InsertRefusal.composing) }
+        let range = editor.selectedRange()
+        let expected = (editor.string as NSString).replacingCharacters(in: range, with: text)
+        guard (expected as NSString).length <= TextSearch.maxQuery else { return refused(InsertRefusal.tooLong) }
+        editor.insertText(text, replacementRange: range)
+        guard editor.string == expected, page.fieldShows(expected, in: editor) else { return InsertOutcome.unconfirmedResponse }
         return ControlResponse(ok: true)
     }
 

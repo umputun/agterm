@@ -1,5 +1,4 @@
 import os
-import WebKit
 import XCTest
 @testable import agterm
 import agtermCore
@@ -11,6 +10,13 @@ final class LogFollowerTests: XCTestCase {
     private var session: Session!
     private var log: URL!
     private var overlay: HtmlOverlay!
+    private let renderer = Renderer()
+
+    private final class Renderer: LogRenderer {
+        func loadLog() {}
+        func updateLog() {}
+        func setLogFollowing(_: Bool) {}
+    }
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-log-follower-\(UUID().uuidString)")
@@ -33,7 +39,7 @@ final class LogFollowerTests: XCTestCase {
     private func follower(following: Bool = false, interval: Duration = .seconds(60),
                           read: @escaping LogFollower.Reader = LogFollower.fileReader) -> LogFollower {
         LogFollower(path: log.path, log: TextLog(tail: 50, follow: following), following: following, pageID: overlay.id,
-                    sink: store, webView: nil, world: .defaultClient, interval: interval, read: read)
+                    sink: store, renderer: renderer, interval: interval, read: read)
     }
 
     private func write(_ text: String) throws {
@@ -92,9 +98,5 @@ final class LogFollowerTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
 
         XCTAssertEqual(follower.snapshot?.text, "a\n")
-    }
-
-    private func stamp(inode: UInt64 = 7, size: Int) -> BoundedFile.FileStamp {
-        BoundedFile.FileStamp(device: 1, inode: inode, size: size, modifiedSeconds: size, modifiedNanoseconds: 0)
     }
 }

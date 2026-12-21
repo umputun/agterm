@@ -11,7 +11,7 @@ final class FakeBrowser: HtmlBrowser {
     var opened: [URL] = []
     var available = true
 
-    func confirm(_ url: URL, over _: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
+    func confirm(_ url: URL, over _: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
         prompts.append(url)
         answers.append(done)
         return { self.dismissals += 1 }
@@ -154,7 +154,7 @@ class HtmlPageTestCase: XCTestCase {
     }
 
     func shown(_ overlay: HtmlOverlay) throws -> (HtmlOverlayPage, NSWindow) {
-        let page = registry.page(for: overlay, store: store)
+        let page = try registry.webPage(for: overlay, store: store)
         return (page, try host(page.webView))
     }
 
@@ -205,5 +205,21 @@ final class CancelRecordingWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) {
         cancels += 1
+    }
+}
+
+@MainActor
+extension HtmlPageTestCase {
+    func phoneWebPage(_ overlay: HtmlOverlay, replica: HtmlReplicaLink? = nil) -> HtmlOverlayPage {
+        HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: nil, theme: registry.theme(backgroundColor: nil),
+                        browser: browser, sharing: sharing, storage: .ready(.nonPersistent()), replica: replica)
+    }
+}
+
+@MainActor
+extension HtmlOverlayRegistry {
+    func webPage(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
+                 replica: HtmlReplicaLink? = nil) throws -> HtmlOverlayPage {
+        try XCTUnwrap(page(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) as? HtmlOverlayPage)
     }
 }

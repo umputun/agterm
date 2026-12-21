@@ -41,6 +41,9 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.9.6
+  SwiftHighlight:
+    url: https://github.com/CreatureSurvive/SwiftHighlight
+    exactVersion: 1.0.0
 
 targets:
   agterm:
@@ -201,6 +204,7 @@ targets:
       - package: agtermCore
         product: AgtermResponsibility
       - package: Sparkle
+      - package: SwiftHighlight
       - sdk: AppKit.framework
       # libghostty calls Text Input Source Services (TISCopyCurrentKeyboard…)
       # which live in Carbon; required to link the prebuilt xcframework.

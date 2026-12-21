@@ -1265,7 +1265,7 @@ final class ScreenshotUITests: ControlAPITestCase {
         XCTAssertTrue(poll(until: self.textPage(fix, pane: nil)?["files"].flatMap { ($0 as? [String: Any])?["path"] as? String }
                            == "agterm/Ghostty/ZmxClient.swift", timeout: 10), "the page should reach ZmxClient.swift")
         app.typeKey("f", modifierFlags: [])
-        let filter = app.webViews.descendants(matching: .textField)
+        let filter = app.descendants(matching: .textField)
             .matching(NSPredicate(format: "placeholderValue == %@", "Filter files")).firstMatch
         XCTAssertTrue(filter.waitForExistence(timeout: 10), "the file list should open")
         try readyFrame()
@@ -1814,13 +1814,13 @@ final class ScreenshotUITests: ControlAPITestCase {
         return page?["text"] as? [String: Any]
     }
 
-    /// A page counts as shown once WebKit finished loading it and its script put `text` on screen:
-    /// `loaded` alone passes a page whose script failed.
+    // a web page can report loaded even if its script failed
     private func pageShows(_ session: String, _ text: String) -> Bool {
         let pages = (try? sessionNodeIfPresent(id: session))?["htmlOverlays"] as? [[String: Any]] ?? []
         guard pages.contains(where: { $0["state"] as? String == "loaded" }) else { return false }
         let match = NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", text, text)
-        return app.webViews.descendants(matching: .any).matching(match).firstMatch.exists
+        return app.webViews.descendants(matching: .any).matching(match).firstMatch.exists ||
+            app.textViews.matching(match).firstMatch.exists
     }
 
     /// Whether a line starts with `marker` once indentation and an agent's bullet glyph are skipped:

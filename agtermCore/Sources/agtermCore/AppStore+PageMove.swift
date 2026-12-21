@@ -55,7 +55,7 @@ extension AppStore {
         var request = Self.pageRequest(local.overlay, source: source, token: token, backgroundColor: local.backgroundColor,
                                        pane: identity, sizePercent: local.sizePercent,
                                        points: presentablePoints(local.points, owner: owner))
-        request.textSeed = Self.textState(local.overlay)
+        request.textSeed = Self.textState(local.overlay, markdown: true)
         var page = RemotePage(overlay: local.overlay, token: token, claimDeadline: deadline)
         page.continueSeq(after: session.remoteOverlays.seqFloors[job] ?? 0)
         page.request = request
@@ -194,6 +194,7 @@ extension AppStore {
         held.overlay.loadState = .loading
         held.overlay.loadError = nil
         held.overlay.current = nil
+        held.overlay.presenterSearches = true
         // a picture the viewer fitted itself floats here at the base percent its slot records, keeping its point overrides
         guard placeHtmlOverlay(held.overlay, in: session, pane: slot.pane, sizePercent: slot.sizePercent, points: slot.points,
                                backgroundColor: held.request?.backgroundColor) == nil else { return false }

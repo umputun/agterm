@@ -8,15 +8,16 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
     private static let code = "document.querySelector('pre code')?.textContent ?? ''"
     private static let count = "document.querySelector('.agterm-count')?.textContent ?? ''"
 
-    private func failedViewer() async throws -> (HtmlOverlay, HtmlOverlayPage, CancelRecordingWindow) {
-        let overlay = HtmlOverlay(source: .markdown(path: pages.appendingPathComponent("gone.md").path))
+    private func failedViewer(markdown: Bool = false) async throws -> (HtmlOverlay, any OverlayPage, CancelRecordingWindow) {
+        let gone = pages.appendingPathComponent(markdown ? "gone.md" : "gone.png").path
+        let overlay = HtmlOverlay(source: markdown ? .markdown(path: gone) : .image(path: gone))
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
         let page = registry.page(for: overlay, store: store)
         let window = CancelRecordingWindow()
-        _ = try host(page.webView, in: window)
+        _ = try host(page.view, in: window)
         window.makeKeyAndOrderFront(nil)
         try await waitFor("the missing file failed") { self.current?.loadState == .failed }
-        window.makeFirstResponder(page.webView)
+        window.makeFirstResponder(page.focusView)
         return (overlay, page, window)
     }
 
@@ -42,17 +43,19 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
     }
 
     func testAFailedViewerLeavesMenuChordsToTheMenuAndClosesOnlyOnABareEscape() async throws {
-        let (overlay, page, window) = try await failedViewer()
-        defer { window.orderOut(nil) }
-        XCTAssertTrue(page.webView.holdsFocus)
-        XCTAssertFalse(window.performKeyEquivalent(with: try keyEvent("k", keyCode: 40, modifiers: .command, in: window)))
-        for modifier in [NSEvent.ModifierFlags.option, .control, .shift, .command] {
-            try sendKey("\u{1b}", keyCode: 53, modifiers: modifier, to: window)
+        for markdown in [false, true] {
+            let (overlay, page, window) = try await failedViewer(markdown: markdown)
+            defer { window.orderOut(nil) }
+            XCTAssertTrue(page.holdsFocus)
+            XCTAssertFalse(window.performKeyEquivalent(with: try keyEvent("k", keyCode: 40, modifiers: .command, in: window)))
+            for modifier in [NSEvent.ModifierFlags.option, .control, .shift, .command] {
+                try sendKey("\u{1b}", keyCode: 53, modifiers: modifier, to: window)
+            }
+            XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
+            try sendEscape(to: window)
+            XCTAssertEqual(window.cancels, 0)
+            try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
         }
-        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
-        try sendEscape(to: window)
-        XCTAssertEqual(window.cancels, 0)
-        try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
 
     func testEscapeLeavesAPageUnderAnOpenPalette() async throws {

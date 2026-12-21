@@ -46,19 +46,6 @@ final class HtmlOverlayWebView: WKWebView {
         return unsafeBitCast(method_getImplementation(method), to: Lookup.self)(self, selector, point, types)
     }
 
-    /// deferFocusToAsk hands the keyboard to a pending ask or picker that owns this page's slot, as a pane
-    /// terminal does, and returns true when it did.
-    func deferFocusToAsk(in session: Session) -> Bool {
-        let pane = OverlayPane.allCases.first { session.paneOverlay($0)?.html?.id == pageID }
-        guard GhosttySurfaceView.pickOwnsFocus(in: window, session: session, pane: pane) else { return false }
-        AskKeyCatcher.KeyCatcherView.sessionCatchers.object(forKey: session.id as NSUUID)?.grabFocus()
-        return true
-    }
-
-    var holdsFocus: Bool {
-        (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
-    }
-
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window == nil else { return }
@@ -219,7 +206,7 @@ final class HtmlOverlayWebView: WKWebView {
 
     // the two chords AppKit sends as cancelOperation:; a failed page handles bare Esc and reads ⌘. from the Command table,
     // since layouts like Dvorak - QWERTY ⌘ put period on a different key in that table
-    private static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
+    static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         if event.keyCode == 53 { return !failed || held.isEmpty }
         return held == .command && (failed ? event.characters : event.charactersIgnoringModifiers) == "."

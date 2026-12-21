@@ -208,16 +208,16 @@ public protocol ControlActions {
     func selectAllSession(_ target: String?, window: String?) -> ControlResponse
     func searchSession(_ target: String?, window: String?,
                        text: String?, to: String?) async -> ControlResponse
-    /// searchSessionOverlay sets, steps or closes the search on the text page in the addressed slot; a step answers
-    /// `N of M` for the match it reached.
+    /// searchSessionOverlay sets, steps or closes the search on the text or markdown page in the addressed slot;
+    /// a step answers `N of M` for the match it reached.
     func searchSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?,
                               request: TextSearchRequest) async -> ControlResponse
     /// stepSessionOverlayChanges moves the diff page in the addressed slot to its next or previous change and answers
     /// `N of M`.
     func stepSessionOverlayChanges(_ target: String?, window: String?, pane: OverlayPane?,
                                    forward: Bool) async -> ControlResponse
-    /// goSessionOverlayFiles moves the diff page in the addressed slot to a file, named by its number from 1 or its
-    /// path as the page shows it, and answers `N of M: path`.
+    /// goSessionOverlayFiles moves the diff page in the addressed slot to a file, or a markdown page to a heading, named
+    /// by its number from 1 or its path or text as the page shows it, and answers `N of M: path`.
     func goSessionOverlayFiles(_ target: String?, window: String?, pane: OverlayPane?, to: String) async -> ControlResponse
     func openSessionOverlay(_ target: String?, window: String?,
                             options: ControlSessionOverlayOpenOptions) -> ControlResponse

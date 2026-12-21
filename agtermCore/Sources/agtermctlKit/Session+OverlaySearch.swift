@@ -4,9 +4,10 @@ import agtermCore
 extension Session.Overlay {
     struct Search: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Search a text or log page: set the query, step to the next or previous match, or close it.",
+            abstract: "Search a text, log or markdown page: set the query, step to the next or previous match, or close it.",
             discussion: "Not session search, which searches a terminal. A step prints the match it reached as N of M "
-                + "and pauses a log page that follows; tree reads the query and counts as htmlOverlays[].text.search.")
+                + "and pauses a log page that follows; tree reads the query and counts as htmlOverlays[].text.search, "
+                + "or htmlOverlays[].markdownView.search on a markdown page.")
         @Argument(help: "Text to find, case-insensitive.") var text: String?
         @Flag(name: .long, help: "Step to the next match.") var next = false
         @Flag(name: .long, help: "Step to the previous match.") var prev = false

@@ -90,7 +90,7 @@ final class ControlServerSessionActionsTests: XCTestCase {
                                                        backgroundColor: nil, follow: false, pane: nil,
                                                        page: .file(path: file.path, grantRoot: nil))
         XCTAssertTrue(server.openSessionOverlay(session.id.uuidString, window: nil, options: options).ok)
-        return HtmlOverlayRegistry.shared.page(for: try XCTUnwrap(session.htmlOverlay), store: store)
+        return try HtmlOverlayRegistry.shared.webPage(for: try XCTUnwrap(session.htmlOverlay), store: store)
     }
 
     private func send(_ body: [String: Any], from page: HtmlOverlayPage) -> Replies {
@@ -184,7 +184,7 @@ final class ControlServerSessionActionsTests: XCTestCase {
 
         XCTAssertEqual(refused, ControlResponse(ok: false, error: "browser.clear: \(BrowserClearError.pagesOpen(1))"))
         XCTAssertEqual(registry.existing(overlay.id)?.usesSavedStore, true)
-        XCTAssertTrue(registry.page(for: overlay, store: store).usesSavedStore)
+        XCTAssertTrue(try registry.webPage(for: overlay, store: store).usesSavedStore)
         store.closeOverlay(session.id)
         let cleared = await server.clearBrowser()
         XCTAssertEqual(cleared, ControlResponse(ok: true))

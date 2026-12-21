@@ -224,8 +224,8 @@ paths:
   works, and `toggle_fullscreen` through `CustomCommandRunner`, because agterm ships no full screen menu
   item for it to ride — see [[windows]]. Both are absent from `keymap list`'s `menu` by design.
   `close_session`, `toggle_overlay` and `reload_page` keep their menu items, but `CustomCommandRunner` also matches
-  their chords while an `HtmlOverlayWebView` holds focus: WebKit hands key equivalents to the page first and reports a cancelled
-  keydown as handled, so the menu would never see it.
+  their chords while a page (`OverlayPageView`: a web page or a native text page) holds focus: WebKit hands key equivalents to
+  the page first and reports a cancelled keydown as handled, so the menu would never see it.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and
   `shift+.` for `>`. `CustomCommandRunner` translates with Shift left out to recover that
   base.

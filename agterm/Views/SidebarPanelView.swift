@@ -97,7 +97,7 @@ struct SidebarPanelWebHost: NSViewRepresentable {
     }
 
     func updateNSView(_ view: HtmlOverlayWebView, context _: Context) {
-        let page = HtmlOverlayRegistry.shared.existing(overlay.id)
+        let page = HtmlOverlayRegistry.shared.existingWeb(overlay.id)
         page?.apply(overlay)
         // a panel takes no text, so a drop never lands in one of its fields
         view.setDropsEnabled(false)
@@ -106,6 +106,6 @@ struct SidebarPanelWebHost: NSViewRepresentable {
 
     static func dismantleNSView(_ view: HtmlOverlayWebView, coordinator _: ()) {
         // a hidden sidebar unmounts the page while the registry keeps it
-        if let id = view.pageID { HtmlOverlayRegistry.shared.existing(id)?.setOnScreen(false) }
+        if let id = view.pageID { HtmlOverlayRegistry.shared.existingWeb(id)?.setOnScreen(false) }
     }
 }

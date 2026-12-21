@@ -910,7 +910,7 @@ final class AppActions {
     /// terminal, as on the sidebar.
     static func htmlPageOwnsKeys(responder: NSResponder?, session: Session?) -> Bool {
         let view = responder as? NSView
-        if let view, sequence(first: view, next: \.superview).contains(where: { $0 is HtmlOverlayWebView }) {
+        if let view, sequence(first: view, next: \.superview).contains(where: { $0 is OverlayPageView }) {
             return true
         }
         if view is GhosttySurfaceView { return false }

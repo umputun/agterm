@@ -77,7 +77,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         let held = holdDispatch()
         defer { held.release() }
         try write("later.html", Self.activationProbe)
-        let page = registry.page(for: try open("later.html"), store: store)
+        let page = try registry.webPage(for: try open("later.html"), store: store)
         try await waitFor("request held") { held.pending.count == 1 }
         try await waitFor("title before reply") { page.webView.title == "W" }
         held.release()
@@ -151,7 +151,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         let overlay = HtmlOverlay(source: .replica(path: pages.appendingPathComponent("drop.html").path, content: .html),
                                   javascript: true, acceptFiles: true, replicaOf: UUID())
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-        let page = registry.page(for: overlay, store: store, replica: replicaLink(mimeType: "text/html"))
+        let page = try registry.webPage(for: overlay, store: store, replica: replicaLink(mimeType: "text/html"))
         page.webView.configuration.userContentController.add(probe, name: "probe")
         let window = try host(page.webView)
         defer { window.orderOut(nil) }
@@ -199,7 +199,7 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
 
     private func accepting(probe html: String = listening()) async throws -> (HtmlOverlayPage, NSWindow) {
         let overlay = try open("drop.html", html: html, accepting: true)
-        let page = registry.page(for: overlay, store: store)
+        let page = try registry.webPage(for: overlay, store: store)
         page.webView.configuration.userContentController.add(probe, name: "probe")
         let window = try host(page.webView)
         try await waitFor("loaded") { page.webView.title == "P" }

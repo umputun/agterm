@@ -35,6 +35,19 @@ public struct ControlTextFilesNode: Codable, Sendable, Equatable {
     }
 }
 
+/// ControlMarkdownViewNode is what a native markdown page shows beside its `markdown` source: its search, omitted with
+/// no query and counting 0 until the page reports, and its headings as `files`, `path` being the heading's text, omitted
+/// until the page reports one in view. Both are omitted while a viewer that has neither shows the page.
+public struct ControlMarkdownViewNode: Codable, Sendable, Equatable {
+    public let search: ControlTextSearchNode?
+    public let files: ControlTextFilesNode?
+
+    public init(search: ControlTextSearchNode?, files: ControlTextFilesNode?) {
+        self.search = search
+        self.files = files
+    }
+}
+
 /// ControlTextOverlayNode is a text page's source: the file, the highlight.js language its name maps to
 /// (omitted when unmapped, and still reported for a file too large to highlight), and the line it was
 /// opened at, not the line in view.

@@ -95,8 +95,32 @@ struct MarkdownPageTests {
         _ = try touch("notes.txt")
 
         for requested in [folder + "/../x.md", outside, "/etc/x.md", folder + "/out.md", folder + "/guide.md",
-                          folder + "/notes.txt", folder, folder + "/", "sub/b.md", ""] {
+                          folder + "/notes.txt", folder, folder + "/", "sub/b.md", "", folder + "/.env\0.md"] {
             #expect(MarkdownPage.linkedDocument(requested, grant: grant) == nil, "\(requested)")
         }
+    }
+
+    @Test(arguments: [
+        ("https://ex.com/a", true, "web"), ("HTTP://EX.COM", false, "web"), ("mailto:x@y.z", true, "text"),
+        ("ftp://x", true, "text"), ("C:/x.md", true, "text"), ("#%D0%B7%D0%B0", false, "fragment:за"), ("#a%23b", true, "fragment:a#b"),
+        ("#a#b", true, "text"), ("sub/b.md#x", true, "document:sub/b.md#x"), ("sub/b.md", false, "text"),
+        ("../up.md", true, "document:../up.md"), ("/abs.md", true, "text"), ("back%5Cslash.md", true, "document:back\\slash.md"),
+        ("my%20doc.MD?q#f", true, "document:my doc.MD#f"), ("notes.txt", true, "text"),
+    ])
+    func aLinkIsFollowedOnlyAsRenderJsFollowsIt(href: String, links: Bool, expected: String) {
+        let found: String = switch MarkdownLink(href, links: links) {
+        case .web: "web"
+        case .fragment(let slug): "fragment:" + slug
+        case .document(let path, let fragment): "document:" + path + (fragment.map { "#" + $0 } ?? "")
+        case nil: "text"
+        }
+        #expect(found == expected)
+    }
+
+    @Test func headingSlugsMatchRenderJs() {
+        let headings = ["Hello World", "Hello World", "hello-world", "Заголовок Тест", "Cafe\u{301}", "C++ & Rust!", "x-1", "x", "x",
+                        "İstanbul", "emoji 🚀 here"]
+        #expect(MarkdownLink.slugs(headings) == ["hello-world", "hello-world-1", "hello-world-2", "заголовок-тест", "cafe", "c--rust",
+                                                 "x-1", "x", "x-2", "istanbul", "emoji--here"])
     }
 }

@@ -16,8 +16,15 @@ struct TerminalSearchBar: View {
     let terminalColor: Color
     /// False while a window modal covers the bar, whose AppKit tooltips would otherwise show through it.
     var toolTipsShown = true
-    /// takesFocus is false while an open palette holds this window's keys.
+    /// takesFocus puts the keyboard in the field when the bar appears. It is false while an open palette holds this
+    /// window's keys, and on a text page, whose bar waits for `focusRequest`.
     var takesFocus = true
+    /// focusRequest focuses the field and selects its text each time it changes.
+    var focusRequest = 0
+    /// closesOnCommandPeriod lets ⌘. close the bar as Esc does, as a text page's Find takes it.
+    var closesOnCommandPeriod = false
+    /// onFocus hears the field take the keyboard, so a page in a split pane can select its pane.
+    var onFocus: (() -> Void)?
 
     @FocusState private var fieldFocused: Bool
 
@@ -39,6 +46,7 @@ struct TerminalSearchBar: View {
                     return .handled
                 }
                 .onKeyPress(.escape) { onClose(); return .handled }
+                .onExitCommand(perform: closesOnCommandPeriod ? onClose : nil)
                 .accessibilityIdentifier("search-field")
             Text(displayText)
                 .font(.caption)
@@ -54,10 +62,19 @@ struct TerminalSearchBar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(terminalColor, in: RoundedRectangle(cornerRadius: 8))
-        .background(HudClickCover())
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chromeText.opacity(0.18), lineWidth: 1))
         .shadow(radius: 8)
         .onAppear { if takesFocus { fieldFocused = true } }
+        .onChange(of: focusRequest) {
+            guard !GhosttySurfaceView.paletteOwnsFocus(in: NSApp.keyWindow) else { return }
+            fieldFocused = true
+            // the field editor exists only once focus lands, so the select-all waits a turn
+            DispatchQueue.main.async {
+                guard fieldFocused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+                editor.selectAll(nil)
+            }
+        }
+        .onChange(of: fieldFocused) { if fieldFocused { onFocus?() } }
     }
 
     /// A borderless chrome-tinted glyph button (the up/down/close controls), styled to the theme.

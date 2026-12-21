@@ -17,21 +17,34 @@ extension HtmlOverlay {
     }
 
     /// textSearchPage is the text page `slot` holds, for a search, wrap or step request; `remote` is a slot the placement
-    /// rule hands to the presenting Mac.
-    public static func textSearchPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,
-                                      remote: Bool) -> Result<HtmlOverlay, TextSearchFailure> {
+    /// rule hands to the presenting Mac. A markdown page counts only where `markdown` says its renderer searches it.
+    public static func textSearchPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>, remote: Bool,
+                                      markdown: Bool = false) -> Result<HtmlOverlay, TextSearchFailure> {
         if remote { return .failure(.remote) }
         switch slot {
         case .failure(let failure): return .failure(.page(failure))
-        case .success(let page): return page.source.kind == .text ? .success(page) : .failure(.notText)
+        case .success(let page):
+            if page.source.kind == .markdown { return markdown ? .success(page) : .failure(.unsupported) }
+            return page.source.kind == .text ? .success(page) : .failure(.notText)
         }
     }
 
-    /// textChangesPage is the diff page `slot` holds, for a change step or a file jump, with the refusals of
-    /// `textSearchPage`.
+    /// textFilesPage is the page `slot` holds for a file jump: a diff page, or a markdown page, whose headings are its
+    /// files, where `markdown` says its renderer lists them.
+    public static func textFilesPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>, remote: Bool,
+                                     markdown: Bool) -> Result<HtmlOverlay, TextChangesFailure> {
+        if remote { return .failure(.remote) }
+        if case .success(let page) = slot, page.source.kind == .markdown { return markdown ? .success(page) : .failure(.unsupported) }
+        switch textChangesPage(slot, remote: remote) {
+        case .failure(.notDiff): return .failure(.notFiles)
+        case let other: return other
+        }
+    }
+
+    /// textChangesPage is the diff page `slot` holds, for a change step, with the refusals of `textSearchPage`.
     public static func textChangesPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,
                                        remote: Bool) -> Result<HtmlOverlay, TextChangesFailure> {
-        switch textSearchPage(slot, remote: remote) {
+        switch textSearchPage(slot, remote: remote, markdown: false) {
         case .failure(.page(let failure)): return .failure(.page(failure))
         case .failure(.remote): return .failure(.remote)
         case .failure: return .failure(.notDiff)
@@ -49,7 +62,7 @@ extension HtmlOverlay {
     /// textWrapPage is the text page `slot` holds, for a wrap request, with the refusals of `textSearchPage`.
     public static func textWrapPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,
                                     remote: Bool) -> Result<HtmlOverlay, TextWrapFailure> {
-        switch textSearchPage(slot, remote: remote) {
+        switch textSearchPage(slot, remote: remote, markdown: false) {
         case .success(let page): return .success(page)
         case .failure(.page(let failure)): return .failure(.page(failure))
         case .failure(.remote): return .failure(.remote)
@@ -62,7 +75,7 @@ extension HtmlOverlay {
     public static func textExpandPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,
                                       remote: Bool) -> Result<HtmlOverlay, TextExpandFailure> {
         let page: HtmlOverlay
-        switch textSearchPage(slot, remote: remote) {
+        switch textSearchPage(slot, remote: remote, markdown: false) {
         case .success(let found): page = found
         case .failure(.page(let failure)): return .failure(.page(failure))
         case .failure(.remote): return .failure(.remote)
@@ -105,12 +118,12 @@ extension HtmlOverlay {
         if state == .loaded { contentShown = true }
     }
 
-    /// setTextSearch sets a text page's query, cut to `TextSearch.maxQuery`, an empty one closing the search. A change
-    /// bumps `searchRevision`, clears the report and returns the new revision; nil for no change or a page that is not a
-    /// text page.
+    /// setTextSearch sets a text or markdown page's query, cut to `TextSearch.maxQuery`, an empty one closing the search. A change
+    /// bumps `searchRevision`, clears the report and returns the new revision; nil for no change or any other
+    /// page.
     public mutating func setTextSearch(_ query: String) -> Int? {
         let query = String(query.prefix(TextSearch.maxQuery))
-        guard source.kind == .text, (textSearch?.query ?? "") != query else { return nil }
+        guard [.text, .markdown].contains(source.kind), (textSearch?.query ?? "") != query else { return nil }
         searchRevision += 1
         textSearch = query.isEmpty ? nil : TextSearch(query: query)
         return searchRevision
@@ -143,7 +156,7 @@ extension HtmlOverlay {
     }
 
     public mutating func recordTextFiles(_ files: TextFiles?) {
-        guard source.kind == .text, textFiles != files else { return }
+        guard [.text, .markdown].contains(source.kind), textFiles != files else { return }
         textFiles = files
     }
 

@@ -18,7 +18,44 @@ public enum LogTail {
         }
     }
 
+    /// Edit is how a log page moves from the snapshot it shows to a newer one of the same file.
+    public enum Edit: Equatable, Sendable {
+        /// unchanged: nothing to show.
+        case unchanged
+        /// append: drop the first `droppedLines` shown lines, then add `appended` at the end; the kept text is
+        /// byte for byte the start of the new snapshot.
+        case append(droppedLines: Int, appended: String)
+        /// rebuild: the new snapshot cannot be reached by an append (another or a rewritten file, a start that moved
+        /// back, into a line or past everything shown, a kept tail ending in a CR that an arriving LF would join), so it is shown whole.
+        case rebuild
+    }
+
+    /// edit compares the shown snapshot with a newer read of the same path. The bytes are compared, so a rewrite of
+    /// equal size or a file truncated and regrown in place is a rebuild even when its stamp looks like growth.
+    public static func edit(from old: Snapshot?, stamp oldStamp: BoundedFile.FileStamp?, to new: Snapshot?,
+                            stamp newStamp: BoundedFile.FileStamp?) -> Edit {
+        guard let old, let new else { return old == new ? .unchanged : .rebuild }
+        if old == new, oldStamp == newStamp { return .unchanged }
+        guard let oldStamp, let newStamp, oldStamp.device == newStamp.device, oldStamp.inode == newStamp.inode,
+              newStamp.size >= oldStamp.size, new.startOffset >= old.startOffset else { return .rebuild }
+        let shown = Array(old.text.utf8), next = Array(new.text.utf8)
+        let gone = new.startOffset - old.startOffset
+        guard gone < shown.count else { return .rebuild }
+        let kept = shown[gone...]
+        guard next.count >= kept.count, next[..<kept.count].elementsEqual(kept), kept.last != carriageReturn else {
+            return .rebuild
+        }
+        guard gone == 0 || shown[gone - 1] == lineFeed || (shown[gone - 1] == carriageReturn && shown[gone] != lineFeed)
+        else { return .rebuild }
+        var dropped = 0
+        for index in 0..<gone where shown[index] == lineFeed || (shown[index] == carriageReturn && shown[index + 1] != lineFeed) {
+            dropped += 1
+        }
+        return .append(droppedLines: dropped, appended: String(decoding: next[kept.count...], as: UTF8.self))
+    }
+
     private static let lineFeed: UInt8 = 0x0A
+    private static let carriageReturn: UInt8 = 0x0D
 
     /// snapshot keeps the last `maxLines` whole lines of `data`, read from file offset `offset`. A read that did not
     /// start at the file's start begins one byte before its window, so a window opening on a line boundary keeps that line; the partial

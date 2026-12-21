@@ -899,7 +899,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func focusActiveTerminal(attempt: Int = 0) {
             if renameController.isRenameInFlight { return }
             let window = outlineView?.window
-            if let window, window.firstResponder is NSText { return }
+            if GhosttySurfaceView.editsText(window?.firstResponder) || GhosttySurfaceView.paletteOwnsFocus(in: window) { return }
             if let session = store.activeSession, HtmlOverlayRegistry.shared.focusCover(of: session) { return }
             if let window, let surface = store.activeSession?.topmostSurface as? GhosttySurfaceView, surface.window === window {
                 guard !surface.deferFocusToAsk() else { return }
