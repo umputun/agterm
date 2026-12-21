@@ -48,7 +48,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.attach(screen)
         host.grid = grid
         host.tapped = showKeyboard
-        host.paging = switchPane
+        host.switchPane = switchPane
         host.zoomable = zoomable
         if host.canvas.terminal !== screen.terminal { host.stopGlide() }
         host.canvas.terminal = screen.terminal
@@ -77,7 +77,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     var grid: (Int, Int) -> Void = { _, _ in }
     /// tapped runs on a tap that has no selection to clear.
     var tapped: () -> Void = {}
-    var paging: ((Int) -> Void)?
+    var switchPane: ((Int) -> Void)?
     var zoomable: () -> Bool = { false }
     private let defaults: UserDefaults
     private let pasteboard: UIPasteboard
@@ -123,7 +123,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private var dragRoute: ScrollRoute?
     private var sideways = false
     // a split switch takes a clearly sideways start, so a diagonal scroll or pan never turns into one
-    private var pages = false
+    private var turns = false
     // how far a sideways drag in a split went past the grid's edge, negative to the left
     private var pull: CGFloat = 0
     // a touch that stopped a glide does not also count as a tap, as in a scroll view
@@ -287,8 +287,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             let start = pan.velocity(in: self)
             let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > bounds.width
             let free = canvas.selection == nil && !covered
-            pages = free && paging != nil && abs(start.x) > 2 * abs(start.y)
-            sideways = pages || free && canvas.pans && wide && abs(start.x) > abs(start.y)
+            turns = free && switchPane != nil && abs(start.x) > 2 * abs(start.y)
+            sideways = turns || free && canvas.pans && wide && abs(start.x) > abs(start.y)
         }
         guard canvas.selection == nil, canvas.terminal != nil else { return }
         let dropped = pan.state == .cancelled || pan.state == .failed
@@ -340,14 +340,14 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         // a drag held at the edge still stops the view following the cursor away from under the finger
         if canvas.pans { canvas.follows = false }
         if x != canvas.origin.x { move(by: CGPoint(x: canvas.origin.x - x, y: 0)) }
-        pull = pages ? x - proposed : 0
+        pull = turns ? x - proposed : 0
         viewport.bounds.origin.x = -pull / 2
     }
 
     private func turn(flick: CGFloat) {
         let pulled = letGo()
-        guard let paging, abs(pulled) * 2 >= bounds.width || abs(pulled) >= 60 && flick * pulled > 0 && abs(flick) >= 800 else { return }
-        paging(pulled < 0 ? 1 : -1)
+        guard let switchPane, abs(pulled) * 2 >= bounds.width || abs(pulled) >= 60 && flick * pulled > 0 && abs(flick) >= 800 else { return }
+        switchPane(pulled < 0 ? 1 : -1)
     }
 
     @discardableResult

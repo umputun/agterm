@@ -32,7 +32,7 @@ struct PaneView: View {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose.open == nil && !commands,
                                          covered: covered || compose.open != nil || commands, hidesCursor: compose.open != nil,
                                          bottomCover: compose.open != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
-                                         showKeyboard: { if pane.inputOpen { keyboard = true } }, switchPane: paging,
+                                         showKeyboard: { if pane.inputOpen { keyboard = true } }, switchPane: switchPane,
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                             .allowsHitTesting(compose.open == nil)
@@ -221,7 +221,7 @@ struct PaneView: View {
         .accessibilityIdentifier("pane-switch")
     }
 
-    private var paging: ((Int) -> Void)? {
+    private var switchPane: ((Int) -> Void)? {
         guard pane.panes.count > 1 else { return nil }
         return { [pane] step in
             guard !pane.isLeaving, let index = pane.panes.firstIndex(where: { $0.identity == pane.pane.identity }),

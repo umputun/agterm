@@ -99,9 +99,9 @@ struct TerminalViewTests {
     }
 
     // a real pan reports zero translation at .began, which read every sideways start as vertical
-    @Test(arguments: [("kept", -200.0, 0.0, 10.0, 0), ("kept split", -50.0, -2000.0, 10.0, 0), ("kept split", -70.0, -2000.0, 10.0, 1),
-                      ("kept split", -70.0, -900.0, 600.0, 0), ("fitted split", -70.0, -900.0, 10.0, 1), ("fitted split", -150.0, 0.0, 10.0, 0),
-                      ("fitted split", 170.0, 0.0, 10.0, -1)])
+    @Test(arguments: [("kept", -200.0, 0.0, 10.0, 0), ("kept split", -10.0, -3000.0, 10.0, 0), ("kept split", -100.0, -3000.0, 10.0, 1),
+                      ("kept split", -100.0, -3000.0, 600.0, 0), ("fitted split", -100.0, 0.0, 10.0, 0), ("fitted split", -100.0, -3000.0, 10.0, 1),
+                      ("fitted split", 260.0, 0.0, 10.0, -1)])
     func aSidewaysDragPansAKeptGridToItsEdgeAndOnlyThenTurnsToTheSplitPaneBesideIt(setup: String, past: Double, flick: Double, rise: Double, step: Int) {
         let kept = setup.hasPrefix("kept")
         let screen = TerminalScreen(cols: 200, rows: 5)
@@ -114,7 +114,7 @@ struct TerminalViewTests {
         host.canvas.terminal = screen.terminal
         if kept { host.fixed = KeptGrid(grid: PtyGrid(cols: 200, rows: 5), pane: UUID()) }
         var turned: [Int] = []
-        if setup.hasSuffix("split") { host.paging = { turned.append($0) } }
+        if setup.hasSuffix("split") { host.switchPane = { turned.append($0) } }
         let pan = FixedPan()
         host.addGestureRecognizer(pan)
         let edge = kept ? 200 * host.canvas.cell.width - 320 : 0
