@@ -2535,7 +2535,7 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 </tr>
 <tr>
 <td>Antigravity CLI (<code>agy</code>)</td>
-<td>three hooks (<a href="#status-agy">below</a>), when <code>~/.gemini/config</code> already exists</td>
+<td>three hooks and a status line command (<a href="#status-agy">below</a>), when <code>~/.gemini/config</code> already exists</td>
 </tr>
 <tr>
 <td>GitHub Copilot CLI</td>
@@ -2548,7 +2548,7 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 <ul>
 <li>The scripts go to <code>~/.config/agterm/agent-status/</code>, with the bundled <code>agtermctl</code>'s absolute path baked in, so they work without the CLI on your PATH.</li>
 <li>A marker-guarded line for the shell integration goes into <code>~/.zshrc</code>, <code>~/.bashrc</code> and <code>~/.config/fish/config.fish</code> (fish only when that directory exists). Open a new terminal for it to take effect. A file that cannot be read as UTF-8 text is left alone, and the result names it.</li>
-<li>The Claude Code hooks are merged into <code>~/.claude/settings.json</code>, the six Codex hooks into <code>~/.codex/config.toml</code>, and the agy hooks into <code>~/.gemini/config/hooks.json</code>. Before changing any of them, the installer saves a copy beside it with a <code>.bak</code> suffix. The Copilot CLI hooks get a file of their own, <code>~/.copilot/hooks/agterm-status.json</code>, under <code>COPILOT_HOME</code> when your login shell sets it.</li>
+<li>The Claude Code hooks are merged into <code>~/.claude/settings.json</code>, the six Codex hooks into <code>~/.codex/config.toml</code>, the agy hooks into <code>~/.gemini/config/hooks.json</code>, and agy's status line into <code>~/.gemini/antigravity-cli/settings.json</code>. Before changing any of them, the installer saves a copy beside it with a <code>.bak</code> suffix. The Copilot CLI hooks get a file of their own, <code>~/.copilot/hooks/agterm-status.json</code>, under <code>COPILOT_HOME</code> when your login shell sets it.</li>
 <li>Running it again upgrades agterm-managed integrations and otherwise changes nothing.</li>
 </ul>
 <h4 id="status-claude">Claude Code</h4>
@@ -2625,7 +2625,9 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 <li>While background work agy started, such as a command, is still running, the end of the turn reports active instead of completed; agy runs a follow-up turn when a command finishes, and that turn completes. To leave background work out, export <code>AGTERM_AGY_IGNORE_BACKGROUND=1</code> in the shell that starts agy. A server agy starts as a daemon never holds the session active.</li>
 <li>A subagent agy starts reports active only while the session is idle, so its work does not replace a pending question or a completed run. Its finish still reports completed, even over a pending question, since it is often the last thing agy reports. While the main agent or another subagent is still working, the session can show completed early.</li>
 <li>When agy runs as a worker under another agent with a shell between them, as in a tool call, its hooks stay silent, and so do those of a Claude Code worker agy starts that way.</li>
-<li>Two gaps remain. agy has no event for a command or edit approval prompt, so those show as active, not blocked. And it reports nothing when it exits, so quitting while background work holds the session active leaves it active until you press Esc or Ctrl-C there or clear it.</li>
+<li>agy sends no hook for a command or edit approval prompt, so agterm also sets agy's status line command in <code>~/.gemini/antigravity-cli/settings.json</code>, which agy runs whenever its state changes. While an approval prompt is open the session shows blocked; approving it reports active, and denying it or pressing Esc reports idle, as agy then waits for you. The command prints nothing, so agy's own status line still shows. It is set only when the hooks above are installed, since only their end of turn completes the session after an approval.</li>
+<li>If you already have a status line command, it keeps working: agterm runs it in front of yours, hands it the same input and shows what it prints, outside agterm too. A status line that is disabled, or an agterm one you edited, is left untouched and reported; approval prompts then show as blocked only if your edit still runs agterm's command. Restart agy after installing.</li>
+<li>One gap remains: agy reports nothing when it exits, so quitting while background work holds the session active leaves it active until you press Esc or Ctrl-C there or clear it.</li>
 </ul>
 <h4 id="status-copilot">GitHub Copilot CLI</h4>
 <ul>

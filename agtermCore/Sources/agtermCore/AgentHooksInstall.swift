@@ -154,6 +154,82 @@ public enum AgentHooksInstall {
             AgentHooksInstall.isAdapterCommand(command, names: [wrapperName, cookbookAdapterName], actions: actions)
         }
 
+        static let statusLineAction = "statusline"
+
+        static func settingsPath(home: String) -> String {
+            home + "/.gemini/antigravity-cli/settings.json"
+        }
+
+        enum StatusLineOutcome: Equatable {
+            case merged(contents: String)
+            case wrapped(contents: String)
+            case unchanged
+            // a disabled or non-command status line, or any command naming the adapter in a form the installer never writes
+            case userOwned
+            case unparseable
+        }
+
+        /// merge the adapter into `existing`'s `statusLine` (nil or blank = no file yet), keeping every other setting.
+        /// agy runs one status line command, so a user's own goes on as one quoted argument the adapter runs.
+        static func mergeStatusLine(existing: String?, scriptDir: String) -> StatusLineOutcome {
+            guard var root = try? parsedObject(existing) else { return .unparseable }
+            let adapter = shellQuote(scriptDir + "/" + wrapperName) + " " + statusLineAction
+            guard let current = root["statusLine"] else {
+                root["statusLine"] = ["type": "command", "command": adapter, "stack_with_default": true] as [String: Any]
+                return .merged(contents: serialize(root, escapingSlashes: false))
+            }
+            guard var line = current as? [String: Any], (line["type"] as? String ?? "command") == "command",
+                  line["enabled"] as? Bool ?? true, let command = line["command"] as? String,
+                  !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .userOwned }
+            let original = wrappedOriginal(command)
+            // an edited wrapper is left alone, never wrapped a second time
+            if original == nil, command.contains(wrapperName) { return .userOwned }
+            let regenerated = switch original {
+            case nil: adapter + " " + shellQuote(command)
+            case "": adapter
+            case let original?: adapter + " " + shellQuote(original)
+            }
+            guard regenerated != command else { return .unchanged }
+            line["command"] = regenerated
+            root["statusLine"] = line
+            let contents = serialize(root, escapingSlashes: false)
+            return original == nil ? .wrapped(contents: contents) : .merged(contents: contents)
+        }
+
+        // the user's command inside our generated status line command, "" for the adapter alone, nil for any other
+        // command; only the exact form re-quoting reproduces counts
+        static func wrappedOriginal(_ command: String) -> String? {
+            var rest = Substring(command)
+            guard let path = unquotedWord(&rest), path.split(separator: "/").last.map(String.init) == wrapperName,
+                  rest.hasPrefix(" " + statusLineAction) else { return nil }
+            rest = rest.dropFirst(statusLineAction.count + 1)
+            var original = ""
+            if !rest.isEmpty {
+                guard rest.first == " " else { return nil }
+                rest = rest.dropFirst()
+                guard let word = unquotedWord(&rest), rest.isEmpty, !word.isEmpty else { return nil }
+                original = word
+            }
+            let quoted = shellQuote(path) + " " + statusLineAction + (original.isEmpty ? "" : " " + shellQuote(original))
+            return quoted == command ? original : nil
+        }
+
+        // one word as shellQuote writes it, a quote inside spelled '\'', consumed from the front of `text`
+        private static func unquotedWord(_ text: inout Substring) -> String? {
+            guard text.first == "'" else { return nil }
+            var value = ""
+            while text.first == "'" {
+                text = text.dropFirst()
+                guard let close = text.firstIndex(of: "'") else { return nil }
+                value += text[..<close]
+                text = text[text.index(after: close)...]
+                guard text.hasPrefix("\\''") else { break }
+                value += "'"
+                text = text.dropFirst(2)
+            }
+            return value
+        }
+
         // every handler's command in a named hook, flat events and matcher groups alike; nil for any other key or a
         // handler without a command, such as `"enabled": false`, so a block we did not generate reads as foreign
         private static func handlerCommands(_ block: [String: Any]) -> [String]? {

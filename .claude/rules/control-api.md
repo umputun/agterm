@@ -91,6 +91,16 @@ paths:
   while the root is mid-turn, yet is often the only final event after the root's last Stop said `false`, so it
   still completes, over a same-pane blocked too.
   A command approval prompt and the trust prompt fire no hook.
+  The approval prompt reaches agterm through agy's `statusLine` command instead (`agterm-agy-status.sh statusline`),
+  merged into `~/.gemini/antigravity-cli/settings.json` only beside merged or current hooks, since only their Stop
+  completes the turn after an approved prompt. Measured on 1.6.1: agy runs it on each state change, not on a timer,
+  with `tool_confirmation_pending: true` while the dialog is open; approval sends `working`, a denial `working` then
+  `idle`, and Esc `idle`, with no hook for either. A per-pane marker (`pending`, then `resumed`) lets the adapter post
+  blocked once, active on approval and idle after a denial (an explicit `idle` only, once resumed); a main-agent invocation or Stop retires it so a late idle
+  cannot replace completed, and a subagent's Stop is dropped while it is `pending`. A user's own command is kept as
+  one quoted argument the adapter runs with the same stdin after its status work, passing output and exit status;
+  `AgentHooksInstall.Agy.wrappedOriginal` recognizes only the exact generated form; any other command naming the
+  adapter, and a disabled status line, is left alone.
   The named hook `agterm-status` is replaced only when every command in it is
   `AgentHooksInstall.Agy.isAdapterCommand`: our adapter's or the cookbook's path plus one action.
   To capture agy hook payloads, no agterm instance is needed: agy also loads `<workspace>/.agents/hooks.json`,
