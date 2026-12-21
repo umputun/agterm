@@ -346,7 +346,7 @@ final class PanePages {
         let id = page.id, session = session
         page.record.queueText(command, perform: { [weak self] action in
             guard let self, let current = pages.first(where: { $0.id == id }) else { return nil }
-            let actions = TextPageActions(slot: .success(current.overlay), remote: false, sessionID: session,
+            let actions = TextPageActions(slot: .success(current.overlay), remote: false, markdown: false, sessionID: session,
                                           sink: self) { pageID in self.pages.first { $0.id == pageID }?.view?.textPage }
             let response = await actions.run(action)
             guard let after = pages.first(where: { $0.id == id }) else { return nil }

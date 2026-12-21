@@ -10,6 +10,8 @@ final class NativeTextBarModel {
     var wrapped = false
     /// wraps shows the Wrap toggle; a markdown page always wraps.
     var wraps = true
+    /// parts names what the file button lists: a patch's files or a markdown page's headings.
+    var parts = "Files"
     /// expanded is the Expand button's state, nil on a page that cannot lay records out.
     var expanded: Bool?
     /// changes is the change stepper's label, nil while the page has no change to step.
@@ -19,11 +21,15 @@ final class NativeTextBarModel {
     var query = ""
     var counter = ""
     var focusRequest = 0
+    /// toolTipsShown is the strip's tooltip gate, which Find over the text follows.
+    var toolTipsShown = true
     var foreground = Color.primary
     var background = Color.clear
     var rule = Color.gray
-    /// fileButtonX is the file button's left edge in the bar, where the list opens.
+    /// fileButtonX is the file button's left edge across the panel, where the list opens.
     var fileButtonX: CGFloat = 0
+    /// ready is false while the page has nothing to act on: waiting for its content, or failed.
+    var ready = true
     var listOpen = false
     var listRequest = 0
     var filter = ""
@@ -34,10 +40,40 @@ final class NativeTextBarModel {
     var listNote: String?
 }
 
-/// NativeTextBar is a native text page's bar: the toggles, the change stepper and the file button on the left, the
-/// terminal's own Find on the right.
-struct NativeTextBar: View {
+/// NativeTextFind is a native text page's Find: the terminal's own search bar on the page's query.
+struct NativeTextFind: View {
     let model: NativeTextBarModel
+
+    var body: some View {
+        TerminalSearchBar(needle: Binding(get: { model.query }, set: { model.page?.typed($0) }),
+                          displayText: model.counter,
+                          onNext: { model.page?.jump(forward: true) },
+                          onPrevious: { model.page?.jump(forward: false) },
+                          onClose: { model.page?.closeSearch() },
+                          chromeText: model.foreground, terminalColor: model.background,
+                          toolTipsShown: model.toolTipsShown, autofocus: false, focusRequest: model.focusRequest,
+                          closesOnCommandPeriod: true, onFocus: { model.page?.fieldFocused() })
+            .disabled(!model.ready)
+    }
+}
+
+/// NativeFindHost hosts a page's Find over its text, so a field focused in it counts as the page's for keys, `insert`
+/// and the walk that tells a page from a terminal.
+final class NativeFindHost: NSHostingView<NativeTextFind>, OverlayPageView {}
+
+/// NativeTextControls are a native text page's toggles, change stepper and file button. The toggles and stepper keep
+/// their width; only the file button's name gives way.
+struct NativeTextControls: View {
+    let model: NativeTextBarModel
+    let toolTipsShown: Bool
+
+    /// space is the coordinate space the file button is measured in: a row as wide as the page.
+    static let space = "nativeTextBar"
+
+    /// shown is whether the page has any control to show.
+    static func shown(_ model: NativeTextBarModel) -> Bool {
+        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -49,27 +85,11 @@ struct NativeTextBar: View {
             }
             if let changes = model.changes { stepper(changes) }
             if let file = model.file { fileButton(file) }
-            Spacer(minLength: 0)
-            TerminalSearchBar(needle: Binding(get: { model.query }, set: { model.page?.typed($0) }),
-                              displayText: model.counter,
-                              onNext: { model.page?.jump(forward: true) },
-                              onPrevious: { model.page?.jump(forward: false) },
-                              onClose: { model.page?.closeSearch() },
-                              chromeText: model.foreground, terminalColor: model.background,
-                              autofocus: false, focusRequest: model.focusRequest, closesOnCommandPeriod: true,
-                              onFocus: { model.page?.fieldFocused() })
         }
         .font(.system(size: 12))
         .foregroundStyle(model.foreground.opacity(0.7))
-        .padding(.horizontal, 6)
-        .frame(height: NativeTextView.barHeight)
-        .frame(maxWidth: .infinity)
-        .background(model.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(model.rule).frame(height: 1) }
-        .coordinateSpace(.named(Self.space))
+        .disabled(!model.ready)
     }
-
-    private static let space = "nativeTextBar"
 
     private func toggle(_ title: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -82,7 +102,8 @@ struct NativeTextBar: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help(help)
+        .toolTip(help, isShown: toolTipsShown)
+        .fixedSize()
     }
 
     private func stepper(_ label: String) -> some View {
@@ -96,6 +117,7 @@ struct NativeTextBar: View {
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(model.rule, lineWidth: 1))
             Text(label).lineLimit(1)
         }
+        .fixedSize()
     }
 
     private func glyph(_ name: String, help: String, action: @escaping () -> Void) -> some View {
@@ -108,14 +130,16 @@ struct NativeTextBar: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help(help)
+        .toolTip(help, isShown: toolTipsShown)
         .accessibilityLabel(help)
     }
 
     private func fileButton(_ file: (path: String, place: String)) -> some View {
         Button { model.page?.toggleFiles() } label: {
             HStack(spacing: 8) {
-                Text(file.path).foregroundStyle(model.foreground).lineLimit(1).truncationMode(.head)
+                Text(file.path).foregroundStyle(model.foreground).lineLimit(1)
+                    .truncationMode(model.parts == "Headings" ? .tail : .head)
+                    .frame(maxWidth: 240, alignment: .leading)
                 Text(file.place)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
@@ -126,7 +150,7 @@ struct NativeTextBar: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help("Files (f)")
+        .toolTip("\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.fileButtonX = $0 }
     }
@@ -140,7 +164,7 @@ struct NativeTextFileList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Filter files", text: Binding(get: { model.filter }, set: { model.page?.filterFiles($0) }))
+            TextField("Filter \(model.parts.lowercased())", text: Binding(get: { model.filter }, set: { model.page?.filterFiles($0) }))
                 .textFieldStyle(.plain)
                 .foregroundStyle(model.foreground)
                 .padding(.horizontal, 8)

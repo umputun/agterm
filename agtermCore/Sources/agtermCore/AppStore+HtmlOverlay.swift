@@ -66,6 +66,8 @@ public enum TextSearchRequest: Equatable, Sendable {
 public enum TextSearchFailure: Error, Equatable, Sendable {
     case page(HtmlOverlayCommandFailure)
     case notText
+    /// unsupported refuses a markdown page on a viewer whose markdown renderer has no search.
+    case unsupported
     case remote
     case notLoaded
     case noQuery
@@ -75,6 +77,7 @@ public enum TextSearchFailure: Error, Equatable, Sendable {
         switch self {
         case .page(let failure): return failure.message
         case .notText: return "no text page"
+        case .unsupported: return "this viewer does not search markdown pages"
         case .remote: return "remote page: search it on the Mac that shows it"
         case .notLoaded: return "page not loaded"
         case .noQuery: return "no search query: set one first"
@@ -90,6 +93,11 @@ public enum TextChangesFailure: Error, Equatable, Sendable {
     case notLoaded
     case noChanges
     case noFile(String)
+    /// notFiles refuses a file jump on a page with no list of parts: neither a diff nor a markdown page.
+    case notFiles
+    /// unsupported refuses a markdown page on a viewer whose markdown renderer lists no headings.
+    case unsupported
+    case noHeading(String)
 
     /// message is the control error for this refusal.
     public var message: String {
@@ -100,6 +108,9 @@ public enum TextChangesFailure: Error, Equatable, Sendable {
         case .notLoaded: return "page not loaded"
         case .noChanges: return "no changes"
         case .noFile(let target): return "no file \(target)"
+        case .notFiles: return "no diff or markdown page"
+        case .unsupported: return "this viewer lists no markdown headings"
+        case .noHeading(let target): return "no heading \(target)"
         }
     }
 }
@@ -270,7 +281,7 @@ extension AppStore {
     /// textSearchPage finds the text page in the slot `pane` addresses, for a search request: a local one, or one this Mac
     /// shows for another Mac. A slot the placement rule hands to the presenting Mac is refused.
     public func textSearchPage(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, TextSearchFailure> {
-        HtmlOverlay.textSearchPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane))
+        HtmlOverlay.textSearchPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane), markdown: Self.searchesMarkdown)
     }
 
     /// setTextSearch sets text page `id`'s query, cut to `TextSearch.maxQuery`, an empty one closing the search, from
@@ -293,6 +304,13 @@ extension AppStore {
     /// refusals of `textSearchPage`.
     public func textChangesPage(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, TextChangesFailure> {
         HtmlOverlay.textChangesPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane))
+    }
+
+    /// textFilesPage finds the local diff or markdown page in the slot `pane` addresses, for a file jump, with the slot
+    /// refusals of `textSearchPage`.
+    public func textFilesPage(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, TextChangesFailure> {
+        HtmlOverlay.textFilesPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane),
+                                  markdown: Self.searchesMarkdown)
     }
 
     /// setTextChangesReport records a diff page's count and current change, nil clearing it while a fresh read is
@@ -410,16 +428,26 @@ extension AppStore {
         return nodes.isEmpty ? nil : nodes
     }
 
+    private static func markdownView(_ page: HtmlOverlay) -> ControlMarkdownViewNode? {
+        guard page.presenterSearches else { return nil }
+        let search = page.textSearch.map { ControlTextSearchNode(query: $0.query, matches: $0.matches, current: $0.current) }
+        let files = page.textFiles.map { ControlTextFilesNode(count: $0.count, current: $0.current, path: $0.path) }
+        return search == nil && files == nil ? nil : ControlMarkdownViewNode(search: search, files: files)
+    }
+
     private func htmlOverlayNode(_ page: HtmlOverlay, pane: OverlayPane?, zoom: Double?, hidden: Bool,
                                  remote: Bool = false) -> ControlHtmlOverlayNode {
         var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?, pdf: String?
         var text: ControlTextOverlayNode?
+        var markdownView: ControlMarkdownViewNode?
         switch page.source {
         case .file(let path, let grantRoot): (file, cwd) = (path, grantRoot)
         case .url(let address): url = address.absoluteString
         case .replica(let path, .html): file = path
         case .image(let path), .replica(let path, .image): image = path
-        case .markdown(let path), .replica(let path, .markdown): markdown = path
+        case .markdown(let path), .replica(let path, .markdown):
+            markdown = path
+            markdownView = Self.markdownView(page)
         case .document(let path), .replica(let path, .document): document = path
         case .pdf(let path), .replica(let path, .pdf): pdf = path
         case .unreadable: break
@@ -437,7 +465,7 @@ extension AppStore {
                                           wrap: page.textWrap ? true : nil, expand: page.textExpand ? true : nil)
         }
         return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown, document: document, pdf: pdf, text: text,
-                                      state: page.loadState.rawValue,
+                                      markdownView: markdownView, state: page.loadState.rawValue,
                                       error: page.loadError, page: page.current?.page, title: page.current?.title,
                                       canGoBack: page.current?.canGoBack, canGoForward: page.current?.canGoForward,
                                       navigation: page.navigation ? true : nil, javascript: page.javascript, acceptFiles: page.acceptFiles,

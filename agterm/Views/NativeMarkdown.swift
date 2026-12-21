@@ -16,6 +16,8 @@ struct NativeMarkdown: @unchecked Sendable {
     private let linked: [(range: NSRange, link: Int)]
     /// anchors maps each heading's slug to where the heading starts.
     private let anchors: [String: Int]
+    /// headings are the document's headings in order, each where it starts and with its text as the browser has it.
+    let headings: [(location: Int, text: String)]
 
     /// shownPictures bounds the attachments a page draws, as `render.js` bounds its pictures.
     static let shownPictures = MarkdownPage.maxImages
@@ -60,6 +62,7 @@ struct NativeMarkdown: @unchecked Sendable {
             anchors[slug] = heading.location
         }
         self.anchors = anchors
+        headings = builder.headings
     }
 
     /// link is the target of the followable link numbered `index`, as the shown text's `markdownLink` attribute names it.

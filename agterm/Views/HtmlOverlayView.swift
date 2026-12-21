@@ -22,12 +22,23 @@ struct HtmlOverlayView: View {
     var onClose: (() -> Void)?
     let foreground: Color
     let background: Color
+    @State private var controlsBelow = false
+    @State private var controlsWidth: CGFloat = 0
+    @State private var leftWidth: CGFloat = 0
+    @State private var rightWidth: CGFloat = 0
+    @State private var stripWidth: CGFloat = 0
+    @State private var rowWidth: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
             if !overlay.chromeless {
-                strip
+                let native = nativePage
+                strip(native)
                 Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
+                if let native, controlsBelow, NativeTextControls.shown(native.bar) {
+                    controlsRow(native)
+                    Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
+                }
             }
             HtmlWebViewHost(store: store, session: session, overlay: overlay, backgroundColor: backgroundColor,
                             isActive: isActive, visible: visible)
@@ -37,54 +48,106 @@ struct HtmlOverlayView: View {
                     if overlay.awaitsFirstContent { loading }
                 }
         }
+        .onChange(of: toolTipsShown, initial: true) { _, shown in nativePage?.bar.toolTipsShown = shown }
     }
 
-    private var strip: some View {
+    // a native text page's controls sit in the strip; the page is built here if no view asked for it yet
+    private var nativePage: NativeTextPage? {
+        guard NativeTextPage.shows(overlay) else { return nil }
+        return HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: backgroundColor) as? NativeTextPage
+    }
+
+    private func strip(_ native: NativeTextPage?) -> some View {
         let registry = HtmlOverlayRegistry.shared
-        return HStack(spacing: 10) {
-            if overlay.navigation {
-                button("chevron.left", "Back", "htmlOverlay.back", enabled: overlay.current?.canGoBack == true) {
-                    _ = registry.navigate(overlay.id, .back)
+        return StripLayout(centered: native != nil) {
+            HStack(spacing: 10) {
+                if overlay.navigation {
+                    button("chevron.left", "Back", "htmlOverlay.back", enabled: overlay.current?.canGoBack == true) {
+                        _ = registry.navigate(overlay.id, .back)
+                    }
+                    button("chevron.right", "Forward", "htmlOverlay.forward", enabled: overlay.current?.canGoForward == true) {
+                        _ = registry.navigate(overlay.id, .forward)
+                    }
+                    button("arrow.clockwise", "Reload", "htmlOverlay.reload", enabled: true) {
+                        registry.reload(overlay.id, target: .current, store: store)
+                    }
                 }
-                button("chevron.right", "Forward", "htmlOverlay.forward", enabled: overlay.current?.canGoForward == true) {
-                    _ = registry.navigate(overlay.id, .forward)
-                }
-                button("arrow.clockwise", "Reload", "htmlOverlay.reload", enabled: true) {
-                    registry.reload(overlay.id, target: .current, store: store)
+                if let native, !controlsBelow, NativeTextControls.shown(native.bar) {
+                    NativeTextControls(model: native.bar, toolTipsShown: toolTipsShown)
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { controlsWidth = $0; fitControls() }
                 }
             }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { leftWidth = $0; fitControls() }
             label
-            if overlay.navigation {
-                switch overlay.source {
-                case .file:
-                    browserButton
-                    button("arrow.up.forward.app", "Show in Finder", "htmlOverlay.finder", enabled: true) {
-                        _ = registry.navigate(overlay.id, .finder)
+            HStack(spacing: 10) {
+                if overlay.navigation {
+                    switch overlay.source {
+                    case .file:
+                        browserButton
+                        button("arrow.up.forward.app", "Show in Finder", "htmlOverlay.finder", enabled: true) {
+                            _ = registry.navigate(overlay.id, .finder)
+                        }
+                    case .url:
+                        browserButton
+                        button("link", "Copy Link", "htmlOverlay.copy", enabled: true) {
+                            registry.copyLink(overlay.id)
+                        }
+                    case .replica, .image, .markdown, .text, .document, .pdf, .unreadable:
+                        EmptyView()
                     }
-                case .url:
-                    browserButton
-                    button("link", "Copy Link", "htmlOverlay.copy", enabled: true) {
-                        registry.copyLink(overlay.id)
+                }
+                if hideShown {
+                    button("minus", "Hide", "htmlOverlay.hide", enabled: true) {
+                        store.hideHtmlOverlay(overlay.id)
                     }
-                case .replica, .image, .markdown, .text, .document, .pdf, .unreadable:
-                    EmptyView()
+                }
+                button("xmark", "Close", "htmlOverlay.close", enabled: true) {
+                    if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
                 }
             }
-            if hideShown {
-                button("minus", "Hide", "htmlOverlay.hide", enabled: true) {
-                    store.hideHtmlOverlay(overlay.id)
-                }
-            }
-            button("xmark", "Close", "htmlOverlay.close", enabled: true) {
-                if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
-            }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
         }
         .font(.system(size: 12))
         .foregroundStyle(foreground)
         .padding(.horizontal, 10)
         .frame(height: HtmlOverlay.stripHeight)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { stripWidth = $0 - 20; fitControls() }
         .background(foreground.opacity(0.06))
         .background(background)
+        .coordinateSpace(.named(NativeTextControls.space))
+    }
+
+    private func controlsRow(_ native: NativeTextPage) -> some View {
+        HStack(spacing: 0) {
+            NativeTextControls(model: native.bar, toolTipsShown: toolTipsShown)
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { measureBelow($0) }
+            Spacer(minLength: 0)
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { rowWidth = $0 }
+        .padding(.horizontal, 10)
+        .frame(height: HtmlOverlay.stripHeight)
+        .background(foreground.opacity(0.06))
+        .background(background)
+        .coordinateSpace(.named(NativeTextControls.space))
+    }
+
+    // the controls leave the strip for a row of their own when the title, centered on the strip, would get less
+    // than 80 points between the wider side and its mirror. Their width is measured where nothing squeezes them and
+    // counted back in while they sit below, so both layouts give the same answer and the choice never flips.
+    private func fitControls() {
+        guard NativeTextPage.shows(overlay) else { return }
+        let left = controlsBelow ? leftWidth + controlsWidth + (leftWidth > 0 ? 10 : 0) : leftWidth
+        let below = stripWidth - 2 * (max(left, rightWidth) + StripLayout.spacing) < 80
+        if below != controlsBelow { controlsBelow = below }
+    }
+
+    // below, the controls report their full width only while the row has room to spare; a squeezed row keeps the
+    // width last measured, so controls that shrank (a shorter heading) can still move back up
+    private func measureBelow(_ width: CGFloat) {
+        guard controlsBelow, width < rowWidth - 21 else { return }
+        controlsWidth = width
+        fitControls()
     }
 
     // the title is the page's own text, so it stays a separate dimmed view that gives up width before the
@@ -108,7 +171,6 @@ struct HtmlOverlayView: View {
                     .accessibilityIdentifier("htmlOverlay.title")
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
     // over the page so a failed load never reads as a blank one; its reload is the only retry a page without
@@ -248,5 +310,41 @@ struct HtmlWebViewHost: NSViewRepresentable {
 
     final class Coordinator {
         var didFocus = false
+    }
+}
+
+/// StripLayout lays out an overlay strip's left buttons, title and right buttons: the title centered on the strip
+/// like a window title. A web page's title slides toward the wider side when a button group would reach it and is cut
+/// short only when the gap between the groups is narrower than it; a native page's stays centered, cut to the room
+/// the wider group leaves on both sides, since its controls move to a row of their own before that room gets small.
+private struct StripLayout: Layout {
+    static let spacing: CGFloat = 10
+    let centered: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let (left, title, right) = (subviews[0], subviews[1], subviews[2])
+        let leftWidth = left.sizeThatFits(.unspecified).width
+        let rightWidth = right.sizeThatFits(.unspecified).width
+        left.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        right.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        if centered {
+            let room = max(0, bounds.width - 2 * (max(leftWidth, rightWidth) + Self.spacing))
+            let width = min(title.sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
+            title.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                        proposal: ProposedViewSize(width: width, height: bounds.height))
+            return
+        }
+        let low = bounds.minX + leftWidth + (leftWidth > 0 ? Self.spacing : 0)
+        let high = bounds.maxX - rightWidth - (rightWidth > 0 ? Self.spacing : 0)
+        let gap = max(0, high - low)
+        let width = min(title.sizeThatFits(ProposedViewSize(width: gap, height: bounds.height)).width, gap)
+        let x = min(max(bounds.midX - width / 2, low), high - width)
+        title.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
     }
 }

@@ -2,20 +2,27 @@ import AppKit
 import SwiftHighlight
 import agtermCore
 
-/// NativeTextTheme is a native text page's colors and font, taken from the terminal theme the way the web page's
-/// stylesheets take them: page.css for syntax colors, text.css for the gutter, bands and matches.
+/// NativeTextTheme is a native text page's colors and font: the colors taken from the terminal theme the way the web
+/// page's stylesheets take them (page.css for syntax colors, text.css for the gutter, bands and matches), the font the
+/// terminal's, with text.css's sizes scaled from its 13 points to the terminal's size.
 struct NativeTextTheme: Sendable {
     let background: ThemeColor
     let foreground: ThemeColor
     var zoom: Double
+    let fontFamily: String?
+    let fontSize: Double
     let syntax: Theme
     /// slots holds the 16 theme colors by index, nil where the theme gave none.
     private let slots: [ThemeColor?]
 
-    init(_ theme: HtmlOverlayTheme, zoom: Double) {
+    @MainActor
+    init(_ theme: HtmlOverlayTheme, zoom: Double, fontFamily: String? = GhosttyApp.shared.baseFontFamily,
+         fontSize: Double = GhosttyApp.shared.baseFontSize) {
         background = ThemeColor(hex: theme.background) ?? ThemeColor(rgb: 0x1E1E1E)
         foreground = ThemeColor(hex: theme.foreground) ?? ThemeColor(rgb: 0xD4D4D4)
         self.zoom = zoom
+        self.fontFamily = fontFamily
+        self.fontSize = fontSize
         let slots = theme.palette.isEmpty ? Array(repeating: nil, count: 16) : theme.palette.map { ThemeColor(hex: $0) }
         self.slots = slots
         syntax = Self.syntax(background: background, foreground: foreground, dark: theme.dark, slots: slots)
@@ -87,20 +94,24 @@ struct NativeTextTheme: Sendable {
         }
     }
 
-    var font: NSFont { Self.font(size: 13 * zoom, bold: false) }
-    var boldFont: NSFont { Self.font(size: 13 * zoom, bold: true) }
-    var gutterFont: NSFont { Self.font(size: 12 * zoom, bold: false) }
-    var lineHeight: CGFloat { (20 * zoom).rounded() }
+    var font: NSFont { mono(13) }
+    var boldFont: NSFont { font(size: 13, bold: true) }
+    var gutterFont: NSFont { mono(12) }
+    var lineHeight: CGFloat { (20 * scale).rounded() }
 
-    /// mono is the page's monospace font at `size` points before zoom.
-    func mono(_ size: Double) -> NSFont { Self.font(size: size * zoom, bold: false) }
+    /// mono is the page's monospace font at text.css's `size` points, scaled to the terminal's size and zoomed.
+    func mono(_ size: Double) -> NSFont { font(size: size, bold: false) }
 
-    // text.css's --mono: JetBrains Mono when installed, the system monospace otherwise
-    private static func font(size: Double, bold: Bool) -> NSFont {
-        let named = ["JetBrainsMono Nerd Font Mono", "JetBrains Mono"].lazy.compactMap { NSFont(name: $0, size: size) }.first
-        guard let named else { return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular) }
-        guard bold else { return named }
-        return NSFont(descriptor: named.fontDescriptor.withSymbolicTraits(.bold), size: size) ?? named
+    private var scale: Double { fontSize / 13 * zoom }
+
+    // the terminal's family, then text.css's --mono: JetBrains Mono when installed, the system monospace otherwise
+    private func font(size: Double, bold: Bool) -> NSFont {
+        let size = size * scale
+        let families = [fontFamily, "JetBrainsMono Nerd Font Mono", "JetBrains Mono"].compactMap(\.self)
+        let named = families.lazy.compactMap {
+            NSFontManager.shared.font(withFamily: $0, traits: bold ? .boldFontMask : [], weight: 5, size: size)
+        }.first
+        return named ?? NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
     }
 }
 

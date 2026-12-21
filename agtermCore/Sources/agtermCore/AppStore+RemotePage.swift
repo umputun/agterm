@@ -173,7 +173,7 @@ extension AppStore {
     /// page's state. It returns the point overrides a picture the presenter sizes takes as a merge resize after it.
     func reoffer(_ request: inout PresentationPage, from slot: RemoteOverlaySlot, token: String, owner: Int) -> OverlayPointSize {
         request.token = token
-        request.textSeed = slot.page.flatMap { Self.textState($0.overlay) }
+        request.textSeed = slot.page.flatMap { Self.textState($0.overlay, markdown: true) }
         // a picture the presenter sizes goes unsized, its point overrides following as the merge resize they were made by
         if !slot.presenterSized { request.sizePercent = slot.sizePercent }
         request.points = slot.presenterSized ? OverlayPointSize() : presentablePoints(slot.points, owner: owner)

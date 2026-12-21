@@ -9,7 +9,7 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
     private static let count = "document.querySelector('.agterm-count')?.textContent ?? ''"
 
     private func failedViewer() async throws -> (HtmlOverlay, HtmlOverlayPage, CancelRecordingWindow) {
-        let overlay = HtmlOverlay(source: .markdown(path: pages.appendingPathComponent("gone.md").path))
+        let overlay = HtmlOverlay(source: .image(path: pages.appendingPathComponent("gone.png").path))
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
         let page = try registry.webPage(for: overlay, store: store)
         let window = CancelRecordingWindow()

@@ -1473,16 +1473,18 @@ error keeps those names for compatibility.
   with `no log page`. Returns
   `result.text`, `following` or `paused`; read back `htmlOverlays[].text.following`.
 - `session overlay search TEXT | --next | --prev | --close [--pane left|right] [--target] [--window W]`
-  - search the text or log page in the addressed slot, never the terminal under it (that is `session search`):
+  - search the text, log or markdown page in the addressed slot, never the terminal under it (that is `session search`):
   case-insensitive plain text, every match highlighted. Exactly one of a query and a step. A step moves to the
   next or previous match, wrapping, pauses a following log page, and returns `result.text` as `N of M`; it is
   refused `no search query: set one first` without a query and `page not loaded` before the page exists, while a
   query set then runs when it loads. An empty slot answers `no overlay`, a program `the overlay is not an html page`,
-  and any other page `no text page`. A slot handed to the presenting Mac runs it there and answers with that Mac's
+  and any other page `no text page`; an agterm whose viewer cannot search markdown answers
+  `this viewer does not search markdown pages`. A slot handed to the presenting Mac runs it there and answers with that Mac's
   result, as `follow`, `changes` and `wrap` do (Remote sessions); a presenting agterm too old for live text pages
   answers `remote page: search it on the Mac that shows it`.
   Wire `text` and `to` (`next`, `prev`, `close`). Read back `htmlOverlays[].text.search`: `{query, matches,
-  current}`, current from 1 and 0 with no match, omitted with no query. The page's own field (`/` or ⌘F, `n`/`N`,
+  current}`, current from 1 and 0 with no match, omitted with no query; a markdown page reports it as
+  `htmlOverlays[].markdownView.search`. The page's own field (`/` or ⌘F, `n`/`N`,
   Esc) sets the same query.
 - `session overlay changes --next | --prev [--pane left|right] [--target] [--window W]`
   - step the `.diff` or `.patch` page in the addressed slot to its next or previous change, a change being one run of
@@ -1494,12 +1496,15 @@ error keeps those names for compatibility.
   the page reports. The page's own buttons and the
   `]`/`[` keys step the same way.
 - `session overlay files --go N|PATH [--pane left|right] [--target] [--window W]`
-  - show one file of the `.diff` or `.patch` page in the addressed slot, named by its number from 1 or by its path as
-  the page's file list shows it; the file's header goes under the bar and its first change becomes current. Returns
-  `result.text` as `N of M: path`. Refused `no file X` for a number or path the page does not list, plus the
-  `changes` refusals; a presenting agterm without file jumps answers `remote page: step it on the Mac that shows it`.
+  - show one file of the `.diff` or `.patch` page in the addressed slot, or one heading of the markdown page, named by
+  its number from 1 or by its text as the page's list shows it (a number wins; of equal names the first); a file's
+  header goes under the bar and its first change becomes current, a heading goes to the top. Returns `result.text` as
+  `N of M: name`. Refused `no file X` or `no heading X` for one the page does not list, `no diff or markdown page` for
+  any other page, `this viewer lists no markdown headings` from an agterm whose viewer cannot, plus the `changes`
+  refusals; a presenting agterm without file jumps answers `remote page: step it on the Mac that shows it`.
   Wire `to`. Read back `htmlOverlays[].text.files`: `{count, current, path}`, the file in view, which follows
-  scrolling and change steps; omitted on any other page and until the page reports. The bar's file button and `f`
+  scrolling and change steps; a markdown page reports its heading in view as `htmlOverlays[].markdownView.files`,
+  omitted when it has no headings; omitted on any other page and until the page reports. The bar's file button and `f`
   open the same list.
 - `session overlay wrap on|off|toggle [--pane left|right] [--target] [--window W]`
   - wrap the long lines of the text, log or diff page in the addressed slot, unwrap them, or toggle; returns

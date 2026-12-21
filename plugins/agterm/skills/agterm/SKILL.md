@@ -989,7 +989,7 @@ line. The user pauses by scrolling up and resumes at the bottom or with Resume. 
 it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines page
 when that Mac also lists `page.expand`.
 
-Search a text or log page, not the terminal under it:
+Search a text, log or markdown page, not the terminal under it:
 
 ```bash
 agtermctl session overlay search ERROR --target "$AGTERM_SESSION_ID"   # highlights every match
@@ -997,7 +997,9 @@ agtermctl session overlay search --next --target "$AGTERM_SESSION_ID"  # prints 
 ```
 
 Matching is case-insensitive plain text. A step pauses a following log page, so the match stays in view; setting the
-query does not. Read back `text.search` (`{query, matches, current}`). The user has the same search in the page's
+query does not. Read back `text.search` (`{query, matches, current}`), `markdownView.search` on a markdown page.
+`agtermctl session overlay files --go N|HEADING` jumps a markdown page to a heading, as `f` and `]`/`[` do for the
+user; read back `markdownView.files`. The user has the same search in the page's
 bar: `/` or ⌘F focuses it, `n`/`N` step, Esc clears the search or leaves the box, otherwise closes the page; on a log page `F` toggles follow, `G`/End goes to the bottom and
 follows, `g`/Home to the top. A step before the page loads is refused `page not loaded`.
 

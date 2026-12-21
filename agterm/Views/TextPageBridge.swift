@@ -193,6 +193,9 @@ final class TextPageBridge: TextPageSteps {
         return .success(files)
     }
 
+    // the web page's Find is part of its own bar and stays on screen
+    func hideSearch() {}
+
     /// stop ends the follower and drops every build in flight.
     func stop() {
         documentLoad += 1

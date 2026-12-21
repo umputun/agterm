@@ -251,6 +251,11 @@
 - [x] control: the markdown page keeps every command and read-back field it has today
 - [x] tests (only nameable failures): a link outside the grant does not open; a web link opens nothing without the
   confirmation
+- [x] ➕ picked in review: markdown is one more native format (its headings are the file list, `]`/`[` step
+  headings, frontmatter rendered); every page's controls sit in the top bar, on a second row when the centered title
+  would get under 80 points; page text uses the terminal font and size; copy-on-select follows the terminal; Find
+  opens and closes like the terminal search (⌘F, `/`, Esc) at the top right; the terminal search bar sits on the pane
+  it searches and hides under a page covering that pane
 
 ### Task 6: Log follow on the native page
 

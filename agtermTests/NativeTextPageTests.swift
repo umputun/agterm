@@ -97,7 +97,7 @@ final class NativeTextPageTests: HtmlPageTestCase {
     }
 
     private func run(_ action: TextPageAction) async -> ControlResponse {
-        await TextPageActions(slot: store.htmlOverlay(session.id, pane: nil), remote: false, sessionID: session.id,
+        await TextPageActions(slot: store.htmlOverlay(session.id, pane: nil), remote: false, markdown: true, sessionID: session.id,
                               sink: store) { self.registry.existing($0)?.textSteps }.run(action)
     }
 
@@ -167,6 +167,7 @@ final class NativeTextPageTests: HtmlPageTestCase {
         try await waitFor("find takes the keys") { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
         let find = try XCTUnwrap(window.firstResponder as? NSTextView)
         XCTAssertTrue(page.holdsField(find))
+        XCTAssertTrue(page.holdsFocus)
         XCTAssertTrue(ControlServer.insert("let", into: find, of: page).ok)
         XCTAssertEqual(current?.textSearch?.query, "let")
 

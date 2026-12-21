@@ -233,6 +233,9 @@ public final class AppStore {
     @ObservationIgnored let paneFocusDebouncer = Debouncer()
     /// Where this store publishes a session's presentation state for attached viewers. One hub serves every window, since a viewer subscribes by session id alone.
     @ObservationIgnored public var presentationHub: PresentationHub?
+    /// searchesMarkdown is whether this host's markdown pages search and list their headings, so a markdown page handed
+    /// here takes and reports that state. One answer per app, set by the app whose renderer does both.
+    public static var searchesMarkdown = false
     /// Where agents' questions wait for the phone list, one book per host like the hub; nil keeps them off the list.
     @ObservationIgnored public var heldQuestions: HeldQuestions?
     /// mayHoldQuestion says whether a pane's agent question may wait for the list: a phone that takes list questions

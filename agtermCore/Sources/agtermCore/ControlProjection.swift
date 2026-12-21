@@ -567,6 +567,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// pdf is a PDF file shown by WebKit's PDF view, with no file grant or bridge.
     public let pdf: String?
     public let text: ControlTextOverlayNode?
+    /// markdownView is a markdown page's search and headings, omitted when it has neither.
+    public let markdownView: ControlMarkdownViewNode?
     /// state is `loading`, `loaded` or `failed`.
     public let state: String
     public let error: String?
@@ -609,7 +611,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     public let clicked: Bool?
 
     public init(pane: String?, file: String? = nil, cwd: String? = nil, url: String? = nil, image: String? = nil,
-                markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil, state: String,
+                markdown: String? = nil, document: String? = nil, pdf: String? = nil, text: ControlTextOverlayNode? = nil,
+                markdownView: ControlMarkdownViewNode? = nil, state: String,
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
                 chromeless: Bool = false,
@@ -629,6 +632,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.document = document
         self.pdf = pdf
         self.text = text
+        self.markdownView = markdownView
         self.state = state
         self.error = error
         self.page = page
@@ -646,7 +650,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case pane, file, cwd, url, image, markdown, document, pdf, text, state, error, page, title, canGoBack, canGoForward, navigation, javascript
+        case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
         case acceptFiles, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
     }
 
@@ -661,6 +665,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         document = try c.decodeIfPresent(String.self, forKey: .document)
         pdf = try c.decodeIfPresent(String.self, forKey: .pdf)
         text = try c.decodeIfPresent(ControlTextOverlayNode.self, forKey: .text)
+        markdownView = try c.decodeIfPresent(ControlMarkdownViewNode.self, forKey: .markdownView)
         state = try c.decode(String.self, forKey: .state)
         error = try c.decodeIfPresent(String.self, forKey: .error)
         page = try c.decodeIfPresent(String.self, forKey: .page)

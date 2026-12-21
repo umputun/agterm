@@ -109,7 +109,7 @@ extension ControlServer {
     func runTextPageAction(_ action: TextPageAction, in store: AppStore, sessionID id: UUID,
                            pane: OverlayPane?) async -> ControlResponse {
         let actions = TextPageActions(slot: store.htmlOverlay(id, pane: pane), remote: store.pageBelongsRemote(id, pane: pane),
-                                      sessionID: id, sink: store) { HtmlOverlayRegistry.shared.existing($0)?.textSteps }
+                                      markdown: true, sessionID: id, sink: store) { HtmlOverlayRegistry.shared.existing($0)?.textSteps }
         return await actions.run(action)
     }
 }

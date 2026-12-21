@@ -9,8 +9,11 @@ protocol TextPageSteps: AnyObject {
     func step(forward: Bool, query: String, revision: Int) async -> Result<(matches: Int, current: Int), TextSearchFailure>
     /// stepChange moves a diff page to its next or previous change.
     func stepChange(forward: Bool) async -> Result<TextChanges, TextChangesFailure>
-    /// goFile shows a diff page's file, `target` being its number from 1 or its path as the page lists it.
+    /// goFile shows a diff page's file or a markdown page's heading, `target` being its number from 1 or its path or
+    /// heading text as the page lists it; a number wins, and of equal names the first.
     func goFile(_ target: String) async -> Result<TextFiles, TextChangesFailure>
+    /// hideSearch hides the page's Find for a control close, which an already empty query leaves unchanged.
+    func hideSearch()
 }
 
 /// TextPageActions runs a control text action on the page a slot holds, for the Mac's store and the phone's page model
@@ -20,6 +23,8 @@ struct TextPageActions {
     let slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>
     /// remote marks a slot the placement rule hands to the presenting Mac.
     let remote: Bool
+    /// markdown says the renderer searches a markdown page and lists its headings.
+    let markdown: Bool
     let sessionID: UUID
     let sink: any HtmlPageSink
     /// steps finds the loaded page a step goes to.
@@ -66,7 +71,7 @@ struct TextPageActions {
             }
         case .files(let target):
             let page: HtmlOverlay
-            switch HtmlOverlay.textChangesPage(slot, remote: remote) {
+            switch HtmlOverlay.textFilesPage(slot, remote: remote, markdown: markdown) {
             case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
             case .success(let found): page = found
             }
@@ -80,7 +85,7 @@ struct TextPageActions {
 
     private func search(_ request: TextSearchRequest) async -> ControlResponse {
         let page: HtmlOverlay
-        switch HtmlOverlay.textSearchPage(slot, remote: remote) {
+        switch HtmlOverlay.textSearchPage(slot, remote: remote, markdown: markdown) {
         case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
         case .success(let found): page = found
         }
@@ -91,6 +96,7 @@ struct TextPageActions {
             return ControlResponse(ok: true, result: ControlResult(id: sessionID.uuidString))
         case .close:
             sink.setTextSearch(page.id, query: "")
+            steps(page.id)?.hideSearch()
             return ControlResponse(ok: true, result: ControlResult(id: sessionID.uuidString))
         case .next: forward = true
         case .previous: forward = false

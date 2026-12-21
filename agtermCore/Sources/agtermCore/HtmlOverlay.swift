@@ -295,6 +295,9 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// page report naming another revision is dropped.
     public internal(set) var textSearch: TextSearch?
     public internal(set) var searchRevision = 0
+    /// presenterSearches is false on an origin's record of a markdown page whose presenter neither searches it nor lists
+    /// its headings, as a phone or an older Mac; read-back then leaves both out, while the query stays for a re-offer.
+    public internal(set) var presenterSearches = true
     /// textChanges is a diff page's last report on its changes, nil until it reports and on any other page.
     public internal(set) var textChanges: TextChanges?
     /// textFiles is a diff page's last report on the file in view, nil until it reports and on any other page.
@@ -363,6 +366,7 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// following, the query, the wrap or the expand changed.
     mutating func mirror(_ text: PresentationTextState) -> Bool {
         let before = (logState?.following, textSearch?.query, textWrap, textExpand)
+        presenterSearches = true
         if let following = text.following { logState?.following = following }
         if let log = text.log { logState?.report = log }
         searchRevision = text.revision
@@ -374,6 +378,15 @@ public struct HtmlOverlay: Equatable, Sendable {
         textChanges = text.changes
         textFiles = text.files
         return before != (logState?.following, textSearch?.query, textWrap, textExpand)
+    }
+
+    /// dropMarkdownReports marks a markdown page whose presenter reports no text state, so read-back never keeps what
+    /// the previous presenter found. Never a transition, like counts in `mirror`.
+    mutating func dropMarkdownReports() -> Bool {
+        guard source.kind == .markdown else { return false }
+        presenterSearches = false
+        textFiles = nil
+        return false
     }
 
     /// grantError says why `file` cannot be opened under `grantRoot`, nil when it can. Both must be absolute, and the file

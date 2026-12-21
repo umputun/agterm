@@ -2273,18 +2273,21 @@
             </div>
             <div class="wire">session.overlay.search</div>
             <p>
-              Search the text or log page in the slot, never the terminal under it, which is
+              Search the text, log or markdown page in the slot, never the terminal under it, which is
               <code>session search</code>. Matching is case-insensitive plain text and every match is highlighted; give
               exactly one of a query and a step. A step moves to the next or previous match, wrapping, and pauses a
               following log page; it is refused <code>no search query: set one first</code> without a query and
               <code>page not loaded</code> before the page exists, while a query set then runs when it loads. An empty
               slot answers <code>no overlay</code>, a program <code>the overlay is not an html page</code>, and any
-              other page <code>no text page</code>. A slot shown on a presenting Mac runs it there and answers with that
-              Mac's result, as <code>follow</code>, <code>changes</code> and <code>wrap</code> do; a presenting agterm
-              too old for live text pages answers <code>remote page: search it on the Mac that shows it</code>.
+              other page <code>no text page</code>; an agterm whose viewer cannot search markdown answers
+              <code>this viewer does not search markdown pages</code>. A slot shown on a presenting Mac runs it there
+              and answers with that Mac's result, as <code>follow</code>, <code>changes</code> and <code>wrap</code>
+              do; a presenting agterm too old for live text pages answers
+              <code>remote page: search it on the Mac that shows it</code>.
               <strong>Returns</strong> <code>result.text</code> as <code>N of M</code> for a step; read back
               <code>htmlOverlays[].text.search</code>: <code>query</code>, <code>matches</code> and
-              <code>current</code> (from 1, 0 with no match), omitted with no query.
+              <code>current</code> (from 1, 0 with no match), omitted with no query; a markdown page reports the same
+              under <code>htmlOverlays[].markdownView.search</code>.
             </p>
           </div>
           <div class="cmd">
@@ -2309,13 +2312,17 @@
             </div>
             <div class="wire">session.overlay.files</div>
             <p>
-              Show one file of the <code>.diff</code> or <code>.patch</code> page in the slot, named by its number from
-              1 or by its path as the page's file list shows it, as picking it from that list does: its header goes
-              under the bar and its first change becomes current. It is refused <code>no file X</code> for a number or
-              path the page does not list, and otherwise as <code>changes</code> is. <strong>Returns</strong>
-              <code>result.text</code> as <code>N of M: path</code>; read back <code>htmlOverlays[].text.files</code>:
-              <code>count</code>, <code>current</code> and <code>path</code>, the file in view, omitted on any other
-              page.
+              Show one file of the <code>.diff</code> or <code>.patch</code> page in the slot, or one heading of the
+              markdown page, named by its number from 1 or by its text as the page's list shows it, as picking it from
+              that list does: a file's header goes under the bar and its first change becomes current, a heading goes
+              to the top. A number wins over a name, and of equal names the first. It is refused <code>no file X</code>
+              or <code>no heading X</code> for one the page does not list, <code>no diff or markdown page</code> for
+              any other page, <code>this viewer lists no markdown headings</code> from an agterm whose viewer cannot,
+              and otherwise as <code>changes</code> is. <strong>Returns</strong> <code>result.text</code> as
+              <code>N of M: name</code>; read back <code>htmlOverlays[].text.files</code> on a diff page and
+              <code>htmlOverlays[].markdownView.files</code> on a markdown page: <code>count</code>,
+              <code>current</code> and <code>path</code>, the file or heading in view, omitted on any other page and on
+              a markdown page with no headings.
             </p>
           </div>
           <div class="cmd">

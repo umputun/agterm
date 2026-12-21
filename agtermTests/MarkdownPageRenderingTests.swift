@@ -105,6 +105,32 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         XCTAssertNil(current?.loadError)
     }
 
+    // regression: a heading step stopped above the heading, and a link to a shorter page measured the old headings
+    func testHeadingStepsPutTheHeadingOnTopAndALinkedPageStartsItsOwnHeadings() async throws {
+        let body = (1...6).map { "## Part \($0)\n\n```\n" + String(repeating: "code\n", count: 12) + "```\n" }
+        let first = try writeMarkdown("a.md", "# A\n\n[next](b.md)\n\n" + body.joined(separator: "\n"))
+        _ = try writeMarkdown("b.md", "# B\n\ntext\n")
+        let overlay = try openLinkPage(first)
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
+        let view = try XCTUnwrap(page.view as? NativeTextView)
+        let window = try host(view)
+        try await waitFor("a shows its headings") { self.current?.textFiles?.count == 7 }
+        XCTAssertTrue(window.makeFirstResponder(view.body))
+
+        for key in ["]", "]", "]", "["] {
+            try sendKey(key, keyCode: key == "]" ? 30 : 33, to: window)
+        }
+        XCTAssertEqual(current?.textFiles?.path, "Part 2")
+        let heading = (view.body.string as NSString).range(of: "Part 2")
+        XCTAssertEqual(view.rect(of: heading).minY - view.body.textContainerOrigin.y, view.visibleArea.minY, accuracy: 1)
+
+        page.follow(.document(path: "b.md", fragment: nil))
+        try await waitFor("b shows") { view.body.string.hasPrefix("B") && self.current?.loadState == .loaded }
+        try await waitFor("b reports its one heading") { self.current?.textFiles?.count == 1 }
+        try sendKey("]", keyCode: 30, to: window)
+        XCTAssertEqual(current?.textFiles?.path, "B")
+    }
+
     func testAWebLinkOpensNothingUntilTheUserApprovesIt() async throws {
         let overlay = try openMarkdown("doc.md", "# Doc\n\n[site](https://example.com/x)\n")
         let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)

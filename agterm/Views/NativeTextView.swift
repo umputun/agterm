@@ -1,15 +1,15 @@
 import AppKit
 import agtermCore
 
-/// NativeTextView is a native text page's view: the bar on top, a read-only TextKit 1 text view in a scroll view, a
-/// gutter numbering file lines, and the bands, target line, current change and search matches drawn under the text.
+/// NativeTextView is a native text page's view: a read-only TextKit 1 text view in a scroll view, a gutter numbering
+/// file lines, and the bands, target line, current change and search matches drawn under the text.
 @MainActor
 final class NativeTextView: NSView, OverlayPageView {
     let body: NativeTextBody
     private let scrollView = NSScrollView()
     private let gutter: NativeTextGutter?
-    private var bar: NSView?
     private var list: NSView?
+    private var find: NSView?
 
     /// listHoldsFocus is true while the file list or a view inside it is its window's first responder.
     var listHoldsFocus: Bool {
@@ -60,6 +60,8 @@ final class NativeTextView: NSView, OverlayPageView {
         body = NativeTextBody(frame: .zero, textContainer: container)
         gutter = showsGutter ? NativeTextGutter() : nil
         super.init(frame: .zero)
+        // a gutter row scrolled partly off the top would otherwise paint over the overlay's strip above the page
+        clipsToBounds = true
         body.isEditable = false
         body.isSelectable = true
         body.isRichText = false
@@ -106,13 +108,15 @@ final class NativeTextView: NSView, OverlayPageView {
         super.layout()
         if let laidWidth, laidWidth != bounds.width { onResize?() }
         laidWidth = bounds.width
-        let barHeight: CGFloat = bar == nil ? 0 : Self.barHeight
-        let height = max(0, bounds.height - barHeight)
-        bar?.frame = NSRect(x: 0, y: height, width: bounds.width, height: barHeight)
+        let height = bounds.height
         let width = gutter?.thickness ?? 0
         gutter?.frame = NSRect(x: 0, y: 0, width: width, height: height)
         scrollView.frame = NSRect(x: width, y: 0, width: max(0, bounds.width - width), height: height)
         fitInset()
+        if let find {
+            let size = find.fittingSize
+            find.frame = NSRect(x: bounds.width - size.width - 8, y: height - size.height - 8, width: size.width, height: size.height)
+        }
         if let list {
             list.isHidden = listFrame == nil
             if let place = listFrame {
@@ -123,17 +127,29 @@ final class NativeTextView: NSView, OverlayPageView {
         if atTop, scrollView.contentView.bounds.minY > 0 { scrollToTop() }
     }
 
-    /// barHeight is the bar's height, text.css's 35 px.
-    static let barHeight: CGFloat = 35
-
-    /// install mounts the page's bar on top and its file list over the text, the list above every other view.
-    func install(bar: NSView, list: NSView) {
-        self.bar = bar
+    /// install mounts the page's Find over the text's top right corner and the file list above both.
+    func install(find: NSView, list: NSView) {
+        self.find = find
         self.list = list
-        addSubview(bar)
+        addSubview(find, positioned: .above, relativeTo: nil)
         addSubview(list, positioned: .above, relativeTo: nil)
+        find.isHidden = true
         list.isHidden = true
         needsLayout = true
+    }
+
+    /// findShown shows Find where the terminal shows its search, with room kept above the first line so a match
+    /// there never sits under it; the text keeps its place on screen.
+    var findShown = false {
+        didSet {
+            guard findShown != oldValue else { return }
+            find?.isHidden = !findShown
+            let y = scrollView.contentView.bounds.minY, before = body.textContainerInset.height
+            fitInset()
+            body.sizeToFit()
+            if y > 0 { scroll(toY: y + body.textContainerInset.height - before) }
+            needsLayout = true
+        }
     }
 
     private func scrollToTop() {
@@ -233,8 +249,9 @@ final class NativeTextView: NSView, OverlayPageView {
 
     private func fitInset() {
         let zoom = theme.zoom
-        let inset = readable ? NSSize(width: max(32 * zoom, (scrollView.contentSize.width - 980 * zoom) / 2), height: 20 * zoom)
-            : NSSize(width: 16 * zoom, height: 12 * zoom)
+        let room = findShown ? (find?.fittingSize.height ?? 0) + 8 : 0
+        let inset = readable ? NSSize(width: max(32 * zoom, (scrollView.contentSize.width - 980 * zoom) / 2), height: 20 * zoom + room)
+            : NSSize(width: 16 * zoom, height: 12 * zoom + room)
         if body.textContainerInset != inset { body.textContainerInset = inset }
     }
 
@@ -344,19 +361,25 @@ final class NativeTextView: NSView, OverlayPageView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
-    /// reveal brings `range` into view a third of the way down, only when it is not already fully shown.
+    /// reveal brings `range` into view a third of the way down, only when it is not already fully shown below Find.
     func reveal(_ range: NSRange) {
         layoutSubtreeIfNeeded()
-        var box = rect(of: range), area = visibleArea
+        var box = rect(of: range), area = unhidden
         let far = box.minY < area.minY || box.maxY > area.maxY
         if far {
             settle(range)
             box = rect(of: range)
-            area = visibleArea
+            area = unhidden
         }
         let y = far ? box.minY - area.height / 3 : area.minY
         let x = box.minX < area.minX || box.maxX > area.maxX ? box.minX - area.width / 3 : area.minX
-        if y != area.minY || x != area.minX { scroll(toY: y, x: x) }
+        if y != area.minY || x != area.minX { scroll(toY: y - (area.minY - visibleArea.minY), x: x) }
+    }
+
+    // the shown text minus the band Find covers
+    private var unhidden: NSRect {
+        let area = visibleArea, band = findShown ? (find?.fittingSize.height ?? 0) + 8 : 0
+        return NSRect(x: area.minX, y: area.minY + band, width: area.width, height: max(0, area.height - band))
     }
 
     /// settle scrolls shown line `line` into view, so its row positions are the ones drawing uses.
@@ -426,6 +449,7 @@ final class NativeTextBody: NSTextView {
         super.mouseDown(with: event)
         // the text view tracks the press until it ends, and a drag that selected text was no click on the link
         if let link, selectedRange().length == 0 { onLink?(link) }
+        if selectedRange().length > 0, GhosttyApp.shared.copiesSelection { copy(nil) }
     }
 
     // the glyph under the point, not the nearest one, so a click beside a line's end follows nothing

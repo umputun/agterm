@@ -339,6 +339,11 @@ public enum TextPage {
 public struct DiffSection: Codable, Equatable, Sendable {
     public let path: String
     public let line: Int
+
+    public init(path: String, line: Int) {
+        self.path = path
+        self.line = line
+    }
 }
 
 /// DiffRow is one row of a patch: its kind, the 1-based hunk it belongs to (0 before the first), and for a row in a
