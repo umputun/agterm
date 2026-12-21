@@ -144,10 +144,11 @@ public struct HostIdentity: Sendable {
         let scanned = scan(address: address, port: port)
         let keys = hostKeys(config)
         let all = keys.compactMap { fingerprint($0.file) }
-        guard !keys.isEmpty else { return .unconfirmed(.noKeyFiles, fingerprints: []) }
+        // with Remote Login off there are no key files either, and the missing listener is the cause to name
         guard let scanned else {
             return .unconfirmed(.noListener(address: address, port: port), fingerprints: all)
         }
+        guard !keys.isEmpty else { return .unconfirmed(.noKeyFiles, fingerprints: []) }
         let matched = keys.filter { scanned.contains($0.blob) }.compactMap { fingerprint($0.file) }
         guard !matched.isEmpty else { return .unconfirmed(.noUsableKey(address: address, port: port), fingerprints: all) }
         return .code(PairingCode(host: address, port: port, user: user, fingerprints: matched))
