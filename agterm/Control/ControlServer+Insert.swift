@@ -59,7 +59,7 @@ extension ControlServer {
             }
             return .success(.native(page, editor))
         }
-        guard let page = HtmlOverlayRegistry.shared.existingWeb(id), page.webView.window === key, page.webView.holdsFocus else {
+        guard let page = HtmlOverlayRegistry.shared.existingWeb(id), page.webView.window === key, page.holdsFocus else {
             return .failure(InsertRefused(InsertRefusal.noFocus))
         }
         return .success(.web(page))

@@ -41,8 +41,7 @@ extension HtmlOverlay {
         }
     }
 
-    /// textChangesPage is the diff page `slot` holds, for a change step or a file jump, with the refusals of
-    /// `textSearchPage`.
+    /// textChangesPage is the diff page `slot` holds, for a change step, with the refusals of `textSearchPage`.
     public static func textChangesPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,
                                        remote: Bool) -> Result<HtmlOverlay, TextChangesFailure> {
         switch textSearchPage(slot, remote: remote, markdown: false) {

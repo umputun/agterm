@@ -25,10 +25,11 @@ extension NativeTextPage: LogRenderer {
         layLog(place: shown == nil ? .initial : .keep, read: true)
     }
 
-    private func layLog(place: NativeTextView.Place, read: Bool) {
+    // `start` is the style the text opens in, carried over from a line that left the tail
+    private func layLog(place: NativeTextView.Place, read: Bool, from start: TextStyle = TextStyle()) {
         let text = follower?.text, path = path, load = load
         Task { [weak self] in
-            let document = await Task.detached(priority: .userInitiated) { NativeTextDocument(log: text, path: path) }.value
+            let document = await Task.detached(priority: .userInitiated) { NativeTextDocument(log: text, path: path, from: start) }.value
             guard let self, load == self.load else { return }
             install(document, load: load, place: place, read: read)
         }
@@ -40,16 +41,18 @@ extension NativeTextPage: LogRenderer {
         guard !busy, !painting, !rebuilding, let shown, follower.text != shown.document.log else { return }
         let old = shown.document.log
         keptFrom = nil
+        var start = TextStyle()
         if case .append(let dropped, let raw) = LogTail.edit(from: old?.snapshot, stamp: old?.stamp, to: follower.snapshot,
                                                              stamp: follower.text?.stamp), let log = follower.text {
             if let append = shown.document.appending(raw, dropped: dropped, log: log, path: path) {
                 return show(append, load: shown.load)
             }
             keptFrom = shown.document.cut(dropping: dropped)
+            if let keptFrom { start = shown.document.styled.style(at: keptFrom) }
         }
         rebuilding = true
         load += 1
-        layLog(place: .keep, read: false)
+        layLog(place: .keep, read: false, from: start)
     }
 
     private func show(_ append: NativeTextDocument.Append, load: Int) {

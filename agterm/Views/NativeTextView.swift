@@ -374,13 +374,31 @@ final class NativeTextView: NSView, OverlayPageView {
     /// topLine is the file line at the top of the visible area.
     var topLine: Int { lines.line(at: topCharacter) }
 
+    /// edgeLine is the line at the view's very edge, above the row `topLine` reads under the top inset and Find's room.
+    var edgeLine: Int { lines.line(at: character(at: -body.textContainerOrigin.y)) }
+
+    /// firstIndex is the first of `count` ordered places whose top is below `y`, a position on line `near` at the view's
+    /// top. Lines decide, and only a place on that line or next to it is measured: a position lays its row out, seconds
+    /// for a whole long page.
+    func firstIndex(of count: Int, below y: CGFloat, near: Int, line: (Int) -> Int, top: (Int) -> CGFloat) -> Int? {
+        var low = 0, high = count
+        while low < high {
+            let mid = (low + high) / 2, at = line(mid)
+            if abs(at - near) <= 1 ? top(mid) > y : at > near { high = mid } else { low = mid + 1 }
+        }
+        return low < count ? low : nil
+    }
+
     /// topCharacter is the first character of the row at the top of the visible area, read from text drawing has laid
     /// out, so unlike a row position below the view it is never an estimate.
-    var topCharacter: Int {
+    var topCharacter: Int { character(at: 0) }
+
+    // `offset` is from the row just under the top inset, where restore puts a line
+    private func character(at offset: CGFloat) -> Int {
         guard let layout = body.layoutManager, let container = body.textContainer, body.string.utf16.count > 0 else { return 0 }
-        // the row just under the top inset, where restore puts a line. The first probe after a relayout lays out the
-        // text above, and AppKit scrolls to keep the shown text in place, so the answer comes from a second probe
-        var point: NSPoint { NSPoint(x: 0, y: max(0, scrollView.documentVisibleRect.minY)) }
+        // the first probe after a relayout lays out the text above, and AppKit scrolls to keep the shown text in place,
+        // so the answer comes from a second probe
+        var point: NSPoint { NSPoint(x: 0, y: max(0, scrollView.documentVisibleRect.minY + offset)) }
         _ = layout.glyphIndex(for: point, in: container)
         let glyph = layout.glyphIndex(for: point, in: container)
         return layout.characterIndexForGlyph(at: glyph)

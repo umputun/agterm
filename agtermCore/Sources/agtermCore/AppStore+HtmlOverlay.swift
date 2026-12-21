@@ -278,7 +278,7 @@ extension AppStore {
         updateHtmlOverlay(id) { $0.recordTextLog(report) }
     }
 
-    /// textSearchPage finds the text page in the slot `pane` addresses, for a search request: a local one, or one this Mac
+    /// textSearchPage finds the text or markdown page in the slot `pane` addresses, for a search request: a local one, or one this Mac
     /// shows for another Mac. A slot the placement rule hands to the presenting Mac is refused.
     public func textSearchPage(_ sessionID: UUID, pane: OverlayPane?) -> Result<HtmlOverlay, TextSearchFailure> {
         HtmlOverlay.textSearchPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane), markdown: Self.searchesMarkdown)

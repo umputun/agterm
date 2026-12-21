@@ -29,7 +29,7 @@ struct NativeTextDocument: Sendable {
     }
 
     /// init reads `text` as the page shows it; `expand` lays a JSON Lines file's records out, as the bar's Expand does.
-    init(text: String, path: String, log: Bool, expand: Bool) {
+    init(text: String, path: String, log: Bool, expand: Bool, from start: TextStyle = TextStyle()) {
         markdown = nil
         var raw = text
         if !log, expand, TextPage.language(forFile: path) == "jsonl" {
@@ -40,7 +40,7 @@ struct NativeTextDocument: Sendable {
             records = nil
         }
         isDiff = !log && TextPage.isDiff(file: path)
-        styled = StyledText.parse(raw)
+        styled = StyledText.parse(raw, from: start)
         lines = TextLineIndex(styled.plain as NSString)
         // measured before escapes go and after a layout, as the web page measures it
         let highlight = raw.utf8.count <= TextPage.maxHighlightBytes
@@ -52,12 +52,12 @@ struct NativeTextDocument: Sendable {
             return
         }
         diff = nil
-        language = Self.language(of: raw, path: path)
+        language = start.isPlain ? Self.language(of: raw, path: path) : nil
     }
 
-    /// init reads a log's last read, empty while its file has shown nothing.
-    init(log: LogFollower.Text?, path: String) {
-        self.init(text: log?.snapshot.text ?? "", path: path, log: true, expand: false)
+    /// init reads a log's last read, empty while its file has shown nothing, opening in `start`.
+    init(log: LogFollower.Text?, path: String, from start: TextStyle = TextStyle()) {
+        self.init(text: log?.snapshot.text ?? "", path: path, log: true, expand: false, from: start)
         self.log = log
     }
 

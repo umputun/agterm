@@ -46,10 +46,6 @@ final class HtmlOverlayWebView: WKWebView {
         return unsafeBitCast(method_getImplementation(method), to: Lookup.self)(self, selector, point, types)
     }
 
-    var holdsFocus: Bool {
-        (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
-    }
-
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window == nil else { return }

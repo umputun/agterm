@@ -111,6 +111,13 @@ public struct StyledText: Equatable, Sendable {
                           incomplete: incomplete, hidesBreaks: hidesBreaks)
     }
 
+    /// style(at:) is the style of the UTF-16 unit at `offset`, `endStyle` at the end.
+    public func style(at offset: Int) -> TextStyle {
+        guard offset < plain.utf16.count else { return endStyle }
+        var end = 0
+        return runs.first { end += $0.length; return offset < end }?.style ?? TextStyle()
+    }
+
     /// joined is this text without its first `cut` UTF-16 units and with `tail` after it, `tail` parsed from this text's
     /// `endStyle`. Text whose color started ahead of the cut keeps it.
     public func joined(cut: Int, with tail: StyledText) -> StyledText {

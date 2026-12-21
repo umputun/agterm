@@ -110,9 +110,10 @@ public enum TextPage {
             let row = rows[index]
             defer { index += 1 }
             if old > 0 || added > 0 {
-                if row.hasPrefix("\\") { continue }
-                if !row.hasPrefix("+") { old -= 1 }
-                if !row.hasPrefix("-") { added -= 1 }
+                let mark = row.utf8.first
+                if mark == UInt8(ascii: "\\") { continue }
+                if mark != UInt8(ascii: "+") { old -= 1 }
+                if mark != UInt8(ascii: "-") { added -= 1 }
                 if old <= 0, added <= 0 { old = 0; added = 0 }
                 continue
             }
@@ -161,8 +162,10 @@ public enum TextPage {
         let rows: [DiffRow] = plain.split(separator: "\n", omittingEmptySubsequences: false).map { row in
             if old > 0 || added > 0 {
                 inHunk = true
-                if row.hasPrefix("\\") { return DiffRow(kind: .noNewline, hunk: hunk, language: language) }
-                let kind: DiffRow.Kind = row.hasPrefix("-") ? .removed : row.hasPrefix("+") ? .added : .context
+                // a byte, since a combining mark opening the row's text joins the marker into one Character
+                let mark = row.utf8.first
+                if mark == UInt8(ascii: "\\") { return DiffRow(kind: .noNewline, hunk: hunk, language: language) }
+                let kind: DiffRow.Kind = mark == UInt8(ascii: "-") ? .removed : mark == UInt8(ascii: "+") ? .added : .context
                 if kind != .added { old -= 1 }
                 if kind != .removed { added -= 1 }
                 if old <= 0, added <= 0 { old = 0; added = 0 }

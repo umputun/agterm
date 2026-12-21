@@ -484,7 +484,7 @@ final class NativeTextPage: OverlayPage {
         pin = nil
         followRow = nil
         bar.file = nil
-        closeFiles(refocus: false)
+        closeFiles(refocus: textView.listHoldsFocus)
     }
 
     func applyTheme(_ theme: HtmlOverlayTheme) {
@@ -744,7 +744,7 @@ extension NativeTextPage: TextPageSteps {
         guard let sections, let index, sections.indices.contains(index) else {
             return .failure(markdown ? .noHeading(target) : .noFile(target))
         }
-        closeFiles(refocus: false)
+        closeFiles(refocus: textView.listHoldsFocus)
         go(to: index)
         return .success(TextFiles(count: sections.count, current: index + 1, path: sections[index].path))
     }
@@ -766,9 +766,9 @@ extension NativeTextPage {
         if origin, let change {
             self.change = (change + (forward ? 1 : count - 1)) % count
         } else {
-            let below = blocks.firstIndex { textView.rowTop($0.lowerBound) >= area.minY }
-            let previous = (below ?? count) - 1
-            change = forward ? below ?? 0 : previous < 0 ? count - 1 : previous
+            let below = textView.firstIndex(of: count, below: area.minY.nextDown, near: textView.edgeLine, line: { blocks[$0].lowerBound },
+                                            top: { textView.rowTop(blocks[$0].lowerBound) }) ?? count
+            change = (forward ? below : below + count - 1) % count
         }
         guard let change else { return }
         let rows = blocks[change]
@@ -817,9 +817,9 @@ extension NativeTextPage {
         if let pin, pin == top {
             next = (file + (forward ? 1 : count - 1)) % count
         } else if forward {
-            next = sections.indices.first { headerTop($0) > top + 1 } ?? 0
+            next = firstHeader(below: top + 1) ?? 0
         } else {
-            next = sections.indices.last { headerTop($0) < top - 1 } ?? count - 1
+            next = ((firstHeader(below: (top - 1).nextDown) ?? count) + count - 1) % count
         }
         go(to: next)
     }
@@ -855,18 +855,22 @@ extension NativeTextPage {
         return textView.rect(of: NSRange(location: folds.cover(start), length: 1)).minY - textView.body.textContainerOrigin.y
     }
 
+    private func headerLine(_ index: Int) -> Int {
+        headingStart(index).map { textView.line(at: folds.cover($0)) } ?? sections?[index].line ?? 0
+    }
+
+    private func firstHeader(below y: CGFloat) -> Int? {
+        textView.firstIndex(of: sections?.count ?? 0, below: y, near: markdown ? textView.topLine : textView.edgeLine,
+                            line: headerLine, top: headerTop)
+    }
+
     // the file shown follows the view, unless a pick or step pinned it and the view has not moved since
     func trackFile() {
         guard !folding, let sections, !sections.isEmpty else { return }
         let area = textView.visibleArea
         if let pin, pin == area.minY { return }
         pin = nil
-        let view = area.minY + 1
-        var low = 0, high = sections.count - 1
-        while low < high {
-            let mid = (low + high + 1) / 2
-            if headerTop(mid) <= view { low = mid } else { high = mid - 1 }
-        }
+        var low = max(0, (firstHeader(below: area.minY + 1) ?? sections.count) - 1)
         // a heading in a closed section sits at that section's line, and is never the one in view
         while low > 0, inClosedSection(low) { low -= 1 }
         if inClosedSection(low) { low = sections.indices.first { !inClosedSection($0) } ?? low }
@@ -914,7 +918,7 @@ extension NativeTextPage {
     private func go(to index: Int) {
         guard let sections else { return }
         if let start = headingStart(index) { open(over: start..<(start + 1)) }
-        let start = headingStart(index).map { textView.line(at: folds.cover($0)) } ?? sections[index].line
+        let start = headerLine(index)
         let end = index + 1 < sections.count ? sections[index + 1].line : Int.max
         textView.settle(start)
         textView.scroll(toY: headerTop(index), x: 0)

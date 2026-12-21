@@ -217,7 +217,7 @@ public struct TextFiles: Codable, Equatable, Sendable {
     }
 }
 
-/// TextSearch is a text page's search: the query and the page's last report on it, `current` counted from 1 and 0
+/// TextSearch is a text or markdown page's search: the query and the page's last report on it, `current` counted from 1 and 0
 /// with no match.
 public struct TextSearch: Equatable, Sendable {
     /// maxQuery bounds a query in characters; `setTextSearch` cuts a longer one, so the page searches what is stored.
@@ -292,7 +292,7 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// textLog makes a text page a log page; logState is that page's live state, set exactly when textLog is.
     public let textLog: TextLog?
     public var logState: TextLogState?
-    /// textSearch is a text page's search, nil with none; searchRevision changes with every query set or closed, and a
+    /// textSearch is a text or markdown page's search, nil with none; searchRevision changes with every query set or closed, and a
     /// page report naming another revision is dropped.
     public internal(set) var textSearch: TextSearch?
     public internal(set) var searchRevision = 0

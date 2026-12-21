@@ -486,7 +486,7 @@ private struct Styler {
 
     init(theme: NativeTextTheme) {
         self.theme = theme
-        size = 15 * theme.zoom
+        size = 15 * theme.scale
         body = NSFont.systemFont(ofSize: size)
     }
 

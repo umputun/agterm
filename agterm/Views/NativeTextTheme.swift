@@ -102,7 +102,8 @@ struct NativeTextTheme: Sendable {
     /// mono is the page's monospace font at text.css's `size` points, scaled to the terminal's size and zoomed.
     func mono(_ size: Double) -> NSFont { font(size: size, bold: false) }
 
-    private var scale: Double { fontSize / 13 * zoom }
+    /// scale is the terminal's font size over text.css's 13 points, zoomed.
+    var scale: Double { fontSize / 13 * zoom }
 
     // the terminal's family, then text.css's --mono: JetBrains Mono when installed, the system monospace otherwise
     private func font(size: Double, bold: Bool) -> NSFont {

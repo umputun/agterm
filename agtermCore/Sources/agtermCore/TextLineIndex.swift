@@ -28,8 +28,8 @@ public struct TextLineIndex: Equatable, Sendable {
         return max(0, low)
     }
 
-    /// apply follows one edit of the shown text: its first `cut` units removed and `appended` added at the end, where
-    /// `text` is the text after the edit. A cut inside a line leaves the rest of that line as the first line.
+    /// apply follows one edit of the shown text: its first `cut` units removed and new text added at the end. `text`
+    /// is the text after the edit and `tail` the offset in it where the new text starts. A cut inside a line leaves the rest of that line as the first line.
     public mutating func apply(cut: Int, appendedFrom tail: Int, in text: NSString) {
         var next = [0]
         next.reserveCapacity(starts.count)

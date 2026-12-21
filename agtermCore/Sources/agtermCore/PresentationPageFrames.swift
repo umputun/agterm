@@ -207,7 +207,7 @@ public struct PresentationPageState: Codable, Equatable, Sendable {
     public var canGoForward: Bool
     public var hidden: Bool
     public var appliedSeq: Int
-    /// text is a text page's live state; an origin predating `page.text` ignores the key.
+    /// text is a text or markdown page's live state; an origin predating `page.text` ignores the key.
     public var text: PresentationTextState?
     public var offer: Int?
 
@@ -228,8 +228,8 @@ public struct PresentationPageState: Codable, Equatable, Sendable {
     }
 }
 
-/// PresentationTextState is a text page's live state on the presenter: a log page's following and last read, the
-/// search query under the presenter's revision with its counts, wrap, expand, and a diff page's changes.
+/// PresentationTextState is a text or markdown page's live state on the presenter: a log page's following and last
+/// read, the search query under the presenter's revision with its counts, wrap, expand, a diff page's changes, and `files`.
 public struct PresentationTextState: Codable, Equatable, Sendable {
     public var following: Bool?
     public var log: TextLogReport?
@@ -242,7 +242,7 @@ public struct PresentationTextState: Codable, Equatable, Sendable {
     /// `page.expand` ever sends.
     public var expand: Bool?
     public var changes: TextChanges?
-    /// files is a diff page's file in view; an origin predating `page.files` ignores the key.
+    /// files is a diff page's file or a markdown page's heading in view; an origin predating `page.files` ignores the key.
     public var files: TextFiles?
 
     public init(following: Bool? = nil, log: TextLogReport? = nil, query: String? = nil, revision: Int = 0,

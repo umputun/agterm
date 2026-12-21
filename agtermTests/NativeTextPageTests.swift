@@ -223,7 +223,7 @@ final class NativeTextPageTests: HtmlPageTestCase {
             .init(snapshot: LogTail.Snapshot(text: text, lines: 1, clipped: false),
                   stamp: BoundedFile.FileStamp(device: 1, inode: 1, size: text.utf8.count, modifiedSeconds: 0, modifiedNanoseconds: 0))
         }
-        for shown in ["\u{1B}]0;a\nb\nc\nd\u{7}keep\n", "\u{1B}]0;a\nb\nc\nd\n"] {
+        for shown in ["\u{1B}]0;a\nb\nc\nd\u{7}1\n2\n3\n4\n5\n", "1\n2\n3\n4\n5\n\u{1B}]0;a\nb\nc\nd\n"] {
             let document = NativeTextDocument(log: text(shown), path: "app.log")
             XCTAssertNil(document.cut(dropping: 3))
             XCTAssertNil(document.appending("x\n", dropped: 3, log: text("x\n"), path: "app.log"))
