@@ -350,7 +350,7 @@ public struct HostIdentity: Sendable {
         process.arguments = Array(argv.dropFirst())
         #if os(macOS)
         if executableURL.lastPathComponent.lowercased() == "tailscale", process.arguments == tailscaleStatusArguments {
-            // The macOS bundle can start its GUI when launched without a terminal environment.
+            // the macOS bundle can start its GUI when launched without a terminal environment.
             var environment = ProcessInfo.processInfo.environment
             environment["TAILSCALE_BE_CLI"] = "1"
             process.environment = environment
