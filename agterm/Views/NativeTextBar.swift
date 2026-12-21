@@ -55,7 +55,7 @@ struct NativeTextFind: View {
                           onPrevious: { model.page?.jump(forward: false) },
                           onClose: { model.page?.closeSearch() },
                           chromeText: model.foreground, terminalColor: model.background,
-                          toolTipsShown: model.toolTipsShown, autofocus: false, focusRequest: model.focusRequest,
+                          toolTipsShown: model.toolTipsShown, takesFocus: false, focusRequest: model.focusRequest,
                           closesOnCommandPeriod: true, onFocus: { model.page?.fieldFocused() })
             .disabled(!model.ready)
     }
@@ -206,7 +206,7 @@ struct NativeTextFileList: View {
         .background(model.background, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(model.rule, lineWidth: 1))
         .shadow(radius: 8)
-        .onChange(of: model.listRequest) { focused = true }
+        .onChange(of: model.listRequest) { if !GhosttySurfaceView.paletteOwnsFocus(in: NSApp.keyWindow) { focused = true } }
         .onChange(of: focused) { if focused { model.page?.fieldFocused() } else { model.page?.filterBlurred() } }
     }
 

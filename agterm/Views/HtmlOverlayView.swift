@@ -301,9 +301,10 @@ struct HtmlWebViewHost: NSViewRepresentable {
             if page.holdsFocus { view.window?.makeFirstResponder(nil) }
             return
         }
-        // focus once per activation and never over a text field editor, as `TerminalSurfaceHost.focusIfNeeded` does
+        // focus once per activation, never over a text field editor or an open palette
         guard let window = view.window, !context.coordinator.didFocus, !page.holdsFocus,
-              !(window.firstResponder is NSText), !page.deferFocusToAsk(in: session) else { return }
+              !GhosttySurfaceView.editsText(window.firstResponder), !GhosttySurfaceView.paletteOwnsFocus(in: window),
+              !page.deferFocusToAsk(in: session) else { return }
         context.coordinator.didFocus = true
         window.makeFirstResponder(page.focusView)
     }

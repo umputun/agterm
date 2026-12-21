@@ -239,8 +239,8 @@ final class CustomCommandRunner {
         guard !event.isARepeat || isLiveRepeatTail(event) else { return false }
         let responder = keyWindow.firstResponder
         // a focused text field is the window's NSText field editor and must keep its keystrokes: drop the
-        // half-typed leader or open repeat window, pass through. A native text page's body is read-only text, a page.
-        if responder is NSText, !(responder is NativeTextBody) {
+        // half-typed leader or open repeat window, pass through.
+        if GhosttySurfaceView.editsText(responder) {
             if commandEngine.isArmed || commandEngine.isRepeating { resetMatcher() }
             return false
         }

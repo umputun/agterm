@@ -482,6 +482,7 @@ struct WindowContentView: View {
                 toolTipsShown: !chromeCovered,
                 takesFocus: !(isFrontmost && palette.mode != nil)
             )
+            .background(HudClickCover())
             .padding(.top, 8 + (searchPaneInsets(session)?.top ?? 0))
             .padding(.trailing, 8 + (searchPaneInsets(session)?.trailing ?? 0))
         }

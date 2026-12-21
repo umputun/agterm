@@ -180,11 +180,11 @@ final class NativeTextPage: OverlayPage {
         textView.body.onUserInput = { [weak store] in store?.noteUserActivity() }
         // a cancel steps back one layer: the file list closes first, then Find, then the page; a failed page closes at once
         textView.body.onCancel = { [weak self, weak store] in
-            guard let self else { return }
-            if store?.htmlOverlay(withID: id)?.loadState == .failed { store?.closeViewerOnEscape(id); return }
+            guard let self, !GhosttySurfaceView.paletteOwnsFocus(in: textView.window) else { return }
+            if store?.htmlOverlay(withID: id)?.loadState == .failed { store?.escapeHtmlOverlay(id); return }
             if bar.listOpen { return closeFiles(refocus: true) }
             if textView.findShown { return closeSearch() }
-            store?.closeViewerOnEscape(id)
+            store?.escapeHtmlOverlay(id)
         }
         textView.onResize = { [weak self] in
             guard let self else { return }
@@ -844,7 +844,7 @@ extension NativeTextPage {
             self.sections = sections
             guard !sections.isEmpty else {
                 bar.file = nil
-                return closeFiles(refocus: true)
+                return closeFiles(refocus: textView.listHoldsFocus)
             }
             if let followRow {
                 self.followRow = nil
