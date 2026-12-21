@@ -79,6 +79,8 @@ struct ServerStreamsTests {
             var bytes: [UInt8] = []
             var byte: UInt8 = 0
             var reason = "end of stream"
+            var decoded = 0
+            var sawHello = false
             while true {
                 let count = read(fd, &byte, 1)
                 if count < 0, errno == EINTR { continue }
@@ -90,10 +92,17 @@ struct ServerStreamsTests {
                     bytes.append(byte)
                     continue
                 }
-                guard let frame = try? PresentationCodec.decode(Data(bytes)) else {
-                    reason = "undecodable frame"
+                let frame: PresentationFrame
+                do {
+                    frame = try PresentationCodec.decode(Data(bytes))
+                } catch {
+                    let start = String(decoding: bytes.prefix(160), as: UTF8.self)
+                    reason = "undecodable frame after \(decoded) frames (hello \(sawHello ? "seen" : "not seen")), "
+                        + "\(bytes.count) bytes: \(error); starts \(start.debugDescription)"
                     break
                 }
+                decoded += 1
+                if case .hello = frame.body { sawHello = true }
                 bytes.removeAll()
                 if frame.body == .ping { try? send(.ack) }
                 state.withLock {
@@ -166,7 +175,7 @@ struct ServerStreamsTests {
         let viewer = Viewer(fd: fds[1])
         try viewer.send(.hello(PresentationHello(version: PresentationCodec.version, kinds: kinds, mode: mode)))
         let snapshot = await offPool { viewer.first { if case .snapshot = $0 { true } else { false } } }
-        #expect(snapshot != nil)
+        #expect(snapshot != nil, "\(viewer.missed ?? "")")
         return viewer
     }
 
