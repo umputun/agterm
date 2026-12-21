@@ -55,7 +55,7 @@ report_confirmation() {
   . "$script_dir/agent-owner.sh"
   spawned_by_agent && return 0
   if [ -n "$next" ]; then
-    (umask 077; printf '%s\n' "$next" > "$marker") 2>/dev/null
+    (umask 077; printf '%s\n' "$next" > "$marker") 2>/dev/null || return 0
   else
     rm -f -- "$marker"
   fi
@@ -100,8 +100,8 @@ case "$action" in
   *) exit 0 ;;
 esac
 
-# the main agent moving on supersedes the dialog, so a later idle sample must not replace what it posts
-[ -z "$child" ] && [ "$action" != ask ] && rm -f -- "$(confirm_marker)"
+# the main agent moving on, or any Stop that posts, supersedes the dialog, so a later idle sample must not replace it
+{ [ -z "$child" ] || [ "$action" = stop ]; } && [ "$action" != ask ] && rm -f -- "$(confirm_marker)"
 [ "$1" = active ] && [ -n "$child" ] && set -- "$@" --if-idle
 
 "$status_wrapper" "$@" >/dev/null 2>&1 || true

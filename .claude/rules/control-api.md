@@ -96,7 +96,7 @@ paths:
   completes the turn after an approved prompt. Measured on 1.6.1: agy runs it on each state change, not on a timer,
   with `tool_confirmation_pending: true` while the dialog is open; approval sends `working`, a denial `working` then
   `idle`, and Esc `idle`, with no hook for either. A per-pane marker (`pending`, then `resumed`) lets the adapter post
-  blocked once, active on approval and idle after a denial (an explicit `idle` only, once resumed); a main-agent invocation or Stop retires it so a late idle
+  blocked once, active on approval and idle after a denial (an explicit `idle` only, once resumed); a main-agent invocation or any Stop that posts retires it so a late idle
   cannot replace completed, and a subagent's Stop is dropped while it is `pending`. A user's own command is kept as
   one quoted argument the adapter runs with the same stdin after its status work, passing output and exit status;
   `AgentHooksInstall.Agy.wrappedOriginal` recognizes only the exact generated form; any other command naming the

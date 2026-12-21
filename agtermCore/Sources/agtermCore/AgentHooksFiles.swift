@@ -460,6 +460,11 @@ extension AgentHooksFiles.Outcome {
     }
 
     /// rcText is the one-line report of the shell integration's source line.
+    /// agyText is the agy report line; with no agy installed, the hooks' line alone says so.
+    public var agyText: String {
+        agy == .noAgy ? agy.text : agy.text + " " + agyStatusLine.text
+    }
+
     public var rcText: String {
         if rcSkipped.isEmpty {
             return "The source line is in ~/.zshrc and ~/.bashrc (and ~/.config/fish/config.fish if ~/.config/fish exists)."

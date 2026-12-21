@@ -98,14 +98,15 @@ struct AgyStatusHookTests {
         #expect(try run(["invocation"], payload: #"{"lastUserInput":"x"}"#, dir: dir).calls == expected + ["active --blink"])
     }
 
-    @Test func turnEndOutlivesTheStatusLinesIdle() throws {
+    @Test(arguments: [#"{"lastUserInput":"x","fullyIdle":true}"#, #"{"lastUserInput":"","fullyIdle":true}"#])
+    func turnEndOutlivesTheStatusLinesIdle(_ finalStop: String) throws {
         let dir = try Self.makeDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         _ = try run(["statusline"], payload: Self.dialog, dir: dir)
         _ = try run(["stop"], payload: #"{"lastUserInput":"","fullyIdle":true}"#, dir: dir)
         _ = try run(["statusline"], payload: Self.working, dir: dir)
         _ = try run(["statusline"], payload: #"{"agent_state":"reviewing"}"#, dir: dir)
-        _ = try run(["stop"], payload: #"{"lastUserInput":"x","fullyIdle":true}"#, dir: dir)
+        _ = try run(["stop"], payload: finalStop, dir: dir)
         let result = try run(["statusline"], payload: Self.idle, dir: dir)
         #expect(result.calls == ["blocked", "active --blink", "completed --auto-reset"])
     }
