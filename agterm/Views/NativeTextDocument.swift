@@ -17,6 +17,8 @@ struct NativeTextDocument: Sendable {
     /// records are a laid-out JSON Lines file's first shown line of each source line, then the shown line count; nil
     /// when the text shows as written.
     let records: [Int]?
+    /// markdown is a markdown page's laid-out file, nil on any other page.
+    let markdown: NativeMarkdown?
 
     /// Rendered is attributed text built off the main actor and handed to the view, which copies it into its storage.
     struct Rendered: @unchecked Sendable {
@@ -25,6 +27,7 @@ struct NativeTextDocument: Sendable {
 
     /// init reads `text` as the page shows it; `expand` lays a JSON Lines file's records out, as the bar's Expand does.
     init(text: String, path: String, log: Bool, expand: Bool) {
+        markdown = nil
         var raw = text
         if !log, expand, TextPage.language(forFile: path) == "jsonl" {
             let formatted = JSONLines.format(text, budget: TextPage.maxBytes)
@@ -59,6 +62,7 @@ struct NativeTextDocument: Sendable {
     }
 
     func render(_ theme: NativeTextTheme) -> Rendered {
+        if let markdown { return Rendered(text: markdown.render(theme)) }
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = theme.lineHeight
         paragraph.maximumLineHeight = theme.lineHeight
@@ -95,12 +99,12 @@ struct NativeTextDocument: Sendable {
     private static let highlightNames = ["bash": "shell", "less": "scss", "objectivec": "objective-c"]
 
     /// highlight hands each colored stretch of `code` to `apply`, as ranges in `code`: its color and, for an
-    /// italic or bold scope, its font.
-    private static func highlight(_ code: String, language name: String, theme: NativeTextTheme,
-                                  apply: (NSRange, [NSAttributedString.Key: Any]) -> Void) {
+    /// italic or bold scope, its font, derived from `font` or the theme's.
+    static func highlight(_ code: String, language name: String, theme: NativeTextTheme, font: NSFont? = nil,
+                          apply: (NSRange, [NSAttributedString.Key: Any]) -> Void) {
         let language = Language.named(highlightNames[name] ?? name)
         guard language.id != Language.plainText.id else { return }
-        let highlighted = language.highlight(code).nsAttributedString(theme: theme.syntax, font: theme.font)
+        let highlighted = language.highlight(code).nsAttributedString(theme: theme.syntax, font: font ?? theme.font)
         highlighted.enumerateAttributes(in: NSRange(location: 0, length: highlighted.length)) { attributes, range, _ in
             var kept: [NSAttributedString.Key: Any] = [:]
             if let color = attributes[.foregroundColor] { kept[.foregroundColor] = color }

@@ -49,7 +49,7 @@ final class HtmlOverlayRegistry {
     func page(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
               replica: HtmlReplicaLink? = nil) -> any OverlayPage {
         if let page = pages[overlay.id] { return page }
-        guard NativeTextPage.shows(overlay.source) else {
+        guard NativeTextPage.shows(overlay) else {
             return makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
         }
         let page = NativeTextPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,

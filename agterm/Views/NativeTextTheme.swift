@@ -23,7 +23,7 @@ struct NativeTextTheme: Sendable {
 
     // page.css's fallbacks, used when the theme leaves a slot empty
     private static let fallbacks: [Int: UInt32] = [1: 0xC8463C, 2: 0x5FB36A, 4: 0x3D7FD9, 5: 0xB67AD8, 6: 0x3FB5C0,
-                                                   11: 0xD9B45A, 12: 0x6CA0DC]
+                                                   9: 0xE07A6E, 11: 0xD9B45A, 12: 0x6CA0DC]
     private static let xterm: [UInt32] = [0x000000, 0xCD0000, 0x00CD00, 0xCDCD00, 0x0000EE, 0xCD00CD, 0x00CDCD, 0xE5E5E5,
                                           0x7F7F7F, 0xFF0000, 0x00FF00, 0xFFFF00, 0x5C5CFF, 0xFF00FF, 0x00FFFF, 0xFFFFFF]
 
@@ -60,6 +60,13 @@ struct NativeTextTheme: Sendable {
     var removedBand: NSColor { slot(1).nsColor(alpha: 0.16) }
     var changeBand: NSColor { slot(12).nsColor(alpha: 0.04) }
     var changeRule: NSColor { slot(12).nsColor() }
+    // a markdown page's colors, as page.css takes them
+    var tintColor: NSColor { foreground.nsColor(alpha: 0.05) }
+    var accentColor: NSColor { slot(4).nsColor() }
+    var headingColor: NSColor { slot(12).nsColor() }
+    var linkColor: NSColor { slot(6).nsColor() }
+    var doneColor: NSColor { slot(2).nsColor() }
+    var codeColor: NSColor { slot(9).nsColor().blended(withFraction: 0.25, of: textColor) ?? textColor }
 
     /// color is an SGR color: the first 16 from the theme, xterm's where it gave none, then xterm's cube and gray ramp.
     func color(_ color: TextColor) -> NSColor? {
@@ -84,6 +91,9 @@ struct NativeTextTheme: Sendable {
     var boldFont: NSFont { Self.font(size: 13 * zoom, bold: true) }
     var gutterFont: NSFont { Self.font(size: 12 * zoom, bold: false) }
     var lineHeight: CGFloat { (20 * zoom).rounded() }
+
+    /// mono is the page's monospace font at `size` points before zoom.
+    func mono(_ size: Double) -> NSFont { Self.font(size: size * zoom, bold: false) }
 
     // text.css's --mono: JetBrains Mono when installed, the system monospace otherwise
     private static func font(size: Double, bold: Bool) -> NSFont {

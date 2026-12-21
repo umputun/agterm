@@ -56,10 +56,12 @@ final class NativeTextPage: OverlayPage {
     private var followRow: Int?
     private var listed: [Int] = []
 
-    /// shows is true for the sources this page draws: a text file here or on the Mac that opened it.
-    static func shows(_ source: HtmlSource) -> Bool {
-        switch source {
+    /// shows is true for the pages this page draws: a text file here or on the Mac that opened it, and a markdown file
+    /// here whose links stay text.
+    static func shows(_ overlay: HtmlOverlay) -> Bool {
+        switch overlay.source {
         case .text, .replica(_, .text): true
+        case .markdown: overlay.markdownLinks == nil
         default: false
         }
     }
@@ -82,10 +84,13 @@ final class NativeTextPage: OverlayPage {
         case .replica(let path, _): replica.map { .replica(path, link: $0, revision: revision) }
         default: .local(Self.path(of: overlay.source))
         }
-        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil)
-        textView.setWrap(overlay.textWrap)
+        let markdown = overlay.source.kind == .markdown
+        textView = NativeTextView(theme: self.theme, gutter: overlay.textLog == nil && !markdown)
+        textView.readable = markdown
+        textView.setWrap(markdown || overlay.textWrap)
         bar.page = self
         bar.wrapped = overlay.textWrap
+        bar.wraps = !markdown
         bar.query = query
         paintBar()
         let barHost = NSHostingView(rootView: NativeTextBar(model: bar))
@@ -100,16 +105,18 @@ final class NativeTextPage: OverlayPage {
 
     var view: NSView { textView }
     var focusView: NSView { textView.body }
-    var textSteps: (any TextPageSteps)? { self }
+    var textSteps: (any TextPageSteps)? { markdown ? nil : self }
 
     private static func path(of source: HtmlSource) -> String {
         switch source {
-        case .text(let path, _), .replica(let path, _): path
+        case .text(let path, _), .replica(let path, _), .markdown(let path): path
         default: ""
         }
     }
 
     private var path: String { Self.path(of: overlay.source) }
+    /// markdown is a markdown page, which always wraps and keeps its search to itself.
+    private var markdown: Bool { overlay.source.kind == .markdown }
 
     // a laid-out file opens on its source line's whole record; a line past the end opens as if none was asked for
     private func target(in document: NativeTextDocument) -> ClosedRange<Int>? {
@@ -162,7 +169,7 @@ final class NativeTextPage: OverlayPage {
     // called inside a view update, so the search and the rebuild it starts write the model from a task
     func apply(_ overlay: HtmlOverlay) {
         self.overlay = overlay
-        if overlay.textWrap != textView.wrapped {
+        if !markdown, overlay.textWrap != textView.wrapped {
             textView.setWrap(overlay.textWrap)
             bar.wrapped = overlay.textWrap
         }
@@ -181,12 +188,13 @@ final class NativeTextPage: OverlayPage {
         guard let reads else { return }
         load += 1
         busy = true
-        let load = load, path = path, log = overlay.textLog
+        let load = load, path = path, log = overlay.textLog, markdown = markdown
         let reload = raw != nil
         Task { [weak self] in
             guard let self, load == self.load else { return }
             sink?.setHtmlPage(id, HtmlPageInfo(page: path, title: nil, canGoBack: false, canGoForward: false))
             if reload { sink?.setHtmlLoadState(id, state: .loading, error: nil) }
+            if markdown { return await readMarkdown(path, load: load, reload: reload) }
             // the file may now hold other changes, so the old ones' reports go before the read
             if log == nil {
                 sink?.setTextChangesReport(id, changes: nil)
@@ -217,6 +225,22 @@ final class NativeTextPage: OverlayPage {
         return .success(read.snapshot?.text ?? "")
     }
 
+    // a markdown page reads its file and pictures through the checks the web page uses, before any picture is decoded
+    private func readMarkdown(_ path: String, load: Int, reload: Bool) async {
+        let read = await Task.detached(priority: .userInitiated) {
+            MarkdownProbe.read(path: path).map { NativeTextDocument(markdown: $0, path: path) }
+        }.value
+        guard load == self.load, !closed else { return }
+        switch read {
+        case .failure(let failure):
+            pending = nil
+            sink?.setHtmlLoadState(id, state: .failed, error: failure.description)
+        case .success(let document):
+            raw = document.plain
+            install(document, load: load, place: reload ? .keep : .initial, read: true)
+        }
+    }
+
     private func build(_ text: String, load: Int, place: NativeTextView.Place, read: Bool) async {
         let path = path, log = overlay.textLog != nil, expand = expandable && overlay.textExpand
         let document = await Task.detached(priority: .userInitiated) {
@@ -224,6 +248,10 @@ final class NativeTextPage: OverlayPage {
         }.value
         guard load == self.load, !closed else { return }
         builtExpand = expand
+        install(document, load: load, place: place, read: read)
+    }
+
+    private func install(_ document: NativeTextDocument, load: Int, place: NativeTextView.Place, read: Bool) {
         self.document = document
         documentLoad = load
         self.place = place
@@ -403,7 +431,7 @@ final class NativeTextPage: OverlayPage {
         case "]" where !blocks.isEmpty: moveChange(forward: true)
         case "[" where !blocks.isEmpty: moveChange(forward: false)
         case "f" where document?.isDiff == true && sections?.isEmpty != true: toggleFiles()
-        case "w": toggleWrap()
+        case "w" where !markdown: toggleWrap()
         case "e" where expandable: toggleExpand()
         default: return false
         }
@@ -411,6 +439,7 @@ final class NativeTextPage: OverlayPage {
     }
 
     func toggleWrap() {
+        guard !markdown else { return }
         let wrapped = !textView.wrapped
         textView.setWrap(wrapped)
         bar.wrapped = wrapped
@@ -433,7 +462,7 @@ extension NativeTextPage {
         bar.query = capped
         guard capped != query else { return }
         query = capped
-        if let revision = sink?.setTextSearch(id, query: capped) { searchRevision = revision }
+        if !markdown, let revision = sink?.setTextSearch(id, query: capped) { searchRevision = revision }
         run()
     }
 
@@ -478,11 +507,11 @@ extension NativeTextPage {
         let count = found.matches.count
         guard count > 0 else { return nil }
         if following { return count - 1 }
-        let top = textView.visibleArea.minY
+        let top = textView.topCharacter
         var low = 0, high = count
         while low < high {
             let mid = (low + high) / 2
-            if textView.rect(of: range(of: mid)).minY < top { low = mid + 1 } else { high = mid }
+            if found.matches[mid].lowerBound < top { low = mid + 1 } else { high = mid }
         }
         return low < count ? low : 0
     }
@@ -506,6 +535,7 @@ extension NativeTextPage {
     }
 
     private func reportSearch() {
+        guard !markdown else { return }
         sink?.setTextSearchReport(id, revision: searchRevision, query: query, matches: found.matches.count,
                                   current: currentMatch.map { $0 + 1 } ?? 0)
     }

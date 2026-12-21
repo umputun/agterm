@@ -6,8 +6,8 @@ import agtermCore
 @MainActor
 final class MarkdownPageRenderingTests: HtmlPageTestCase {
     func testAMarkdownPageRendersThemedWithCodeAndTasksAndGetsNoBridge() async throws {
-        let page = try registry.webPage(for: try openMarkdown("doc.md", "# Title\n\n- [x] done\n- [ ] open\n\n```swift\nlet x = 1\n```\n"),
-                                 store: store)
+        let doc = try writeMarkdown("doc.md", "# Title\n\n- [x] done\n- [ ] open\n\n```swift\nlet x = 1\n```\n")
+        let page = try registry.webPage(for: try openLinkPage(doc), store: store)
         try await waitForScript("document.querySelector('h1')?.textContent ?? ''", in: page.webView) { $0 == "Title" }
 
         let rendered = try await page.webView.evaluateJavaScript("""
@@ -36,7 +36,7 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
 
             ![remote](https://example.com/r.png) ![inline](data:image/png;base64,iVBORw0KGgo=) ![local](shot.png)
             """
-        let page = try registry.webPage(for: try openMarkdown("doc.md", source), store: store)
+        let page = try registry.webPage(for: try openLinkPage(try writeMarkdown("doc.md", source)), store: store)
         page.webView.configuration.userContentController.addUserScript(WKUserScript(source: """
             document.addEventListener('securitypolicyviolation', e => {
               document.documentElement.dataset.blocked = (document.documentElement.dataset.blocked || '') + e.blockedURI + ' ';
@@ -54,6 +54,24 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
             """)
         XCTAssertEqual(images as? String, "1|true|remote,inline|true|")
         try await waitForScript("document.images[0]?.naturalWidth ?? 0", in: page.webView) { $0 == "30" }
+    }
+
+    func testANativeMarkdownPageShowsMarkupAsTextAndReadsNoPictureOutsideItsFolder() async throws {
+        _ = try writePNG("shot.png", width: 30)
+        try FileManager.default.moveItem(atPath: try writePNG("out.png", width: 30), toPath: directory.appendingPathComponent("out.png").path)
+        let overlay = try openMarkdown("doc.md", "# Doc\n\n<script>document.title = 'ran'</script>\n\n![in](shot.png) ![away](../out.png)\n")
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
+        let view = try XCTUnwrap(page.view as? NativeTextView)
+        try await waitFor("the page loads") { self.current?.loadState == .loaded }
+
+        let text = try XCTUnwrap(view.body.textStorage)
+        XCTAssertTrue(text.string.contains("<script>document.title = 'ran'</script>"))
+        XCTAssertTrue(text.string.contains("[image: away]"))
+        var pictures = 0
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if value != nil { pictures += 1 }
+        }
+        XCTAssertEqual(pictures, 1)
     }
 
     func testALinkPageKeepsItsDocumentWhenItsOwnFileIsRetargetedOutsideTheFolder() async throws {

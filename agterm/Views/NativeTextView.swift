@@ -29,6 +29,8 @@ final class NativeTextView: NSView, OverlayPageView {
     private(set) var records: [Int]?
     private(set) var theme: NativeTextTheme
     private(set) var wrapped = false
+    /// readable sets the text in a centered column at most page.css's 980 px wide, as a markdown page lays out.
+    var readable = false { didSet { fitInset() } }
     /// bands are row ranges shaded across the full width, in draw order.
     private(set) var bands: [(rows: ClosedRange<Int>, color: NSColor)] = []
     /// target is the 0-based shown lines of the line the page opened on, shaded, and centered on first show.
@@ -103,6 +105,7 @@ final class NativeTextView: NSView, OverlayPageView {
         let width = gutter?.thickness ?? 0
         gutter?.frame = NSRect(x: 0, y: 0, width: width, height: height)
         scrollView.frame = NSRect(x: width, y: 0, width: max(0, bounds.width - width), height: height)
+        fitInset()
         if let list {
             list.isHidden = listFrame == nil
             if let place = listFrame {
@@ -193,8 +196,7 @@ final class NativeTextView: NSView, OverlayPageView {
 
     func applyTheme(_ theme: NativeTextTheme) {
         self.theme = theme
-        let inset = NSSize(width: 16 * theme.zoom, height: 12 * theme.zoom)
-        body.textContainerInset = inset
+        fitInset()
         body.backgroundColor = theme.backgroundColor
         body.selectedTextAttributes = [.backgroundColor: theme.foreground.nsColor(alpha: 0.25)]
         scrollView.backgroundColor = theme.backgroundColor
@@ -219,6 +221,13 @@ final class NativeTextView: NSView, OverlayPageView {
         body.needsDisplay = true
         gutter?.needsDisplay = true
         if let top { restore(top) }
+    }
+
+    private func fitInset() {
+        let zoom = theme.zoom
+        let inset = readable ? NSSize(width: max(32 * zoom, (scrollView.contentSize.width - 980 * zoom) / 2), height: 20 * zoom)
+            : NSSize(width: 16 * zoom, height: 12 * zoom)
+        if body.textContainerInset != inset { body.textContainerInset = inset }
     }
 
     private func fitWidth() {
@@ -249,14 +258,18 @@ final class NativeTextView: NSView, OverlayPageView {
     }
 
     /// topLine is the file line at the top of the visible area.
-    var topLine: Int {
+    var topLine: Int { lines.line(at: topCharacter) }
+
+    /// topCharacter is the first character of the row at the top of the visible area, read from text drawing has laid
+    /// out, so unlike a row position below the view it is never an estimate.
+    var topCharacter: Int {
         guard let layout = body.layoutManager, let container = body.textContainer, body.string.utf16.count > 0 else { return 0 }
         // the row just under the top inset, where restore puts a line. The first probe after a relayout lays out the
         // text above, and AppKit scrolls to keep the shown text in place, so the answer comes from a second probe
         var point: NSPoint { NSPoint(x: 0, y: max(0, scrollView.documentVisibleRect.minY)) }
         _ = layout.glyphIndex(for: point, in: container)
         let glyph = layout.glyphIndex(for: point, in: container)
-        return lines.line(at: layout.characterIndexForGlyph(at: glyph))
+        return layout.characterIndexForGlyph(at: glyph)
     }
 
     // Anchor is the line at the top of the view and how far into its first row the view starts, so a relayout keeps

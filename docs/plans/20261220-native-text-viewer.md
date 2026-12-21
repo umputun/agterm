@@ -200,27 +200,29 @@
 - Modify: `agtermTests/MarkdownPageRenderingTests.swift`, `agtermTests/HtmlOverlayRegistryTests.swift` (retargeted to
   the native page; the symlink-on-reload and replica picture checks kept)
 
-- [ ] parse with `AttributedString(markdown:)` (`.full`, partial on failure), as `HudMarkdown` does, and build fresh
+- [x] parse with `AttributedString(markdown:)` (`.full`, partial on failure), as `HudMarkdown` does, and build fresh
   styled runs from its `PresentationIntent`: headings, paragraphs, emphasis, strikethrough, inline code, ordered,
   bullet and nested lists, block quotes, thematic breaks, tables (`NSTextTable`, column alignment) and fenced code
   colored by SwiftHighlight for known languages on a code background. Never import HTML, never copy the source's
   `.link`/`.imageURL` attributes into the shown text
-- [ ] task-list boxes: `[ ]`, `[x]` or `[X]` plus whitespace at the start of an item's first plain text only (never in
+- [x] task-list boxes: `[ ]`, `[x]` or `[X]` plus whitespace at the start of an item's first plain text only (never in
   code or a link), drawn as disabled boxes (`render.js:77-89`)
-- [ ] inline and block HTML show as literal text, tags included; a file mixing HTML and markdown drops no content
-- [ ] frontmatter: the exact leading YAML block is split off before parsing and before collecting pictures (CRLF and
+- [x] inline and block HTML show as literal text, tags included; a file mixing HTML and markdown drops no content
+- [x] frontmatter: the exact leading YAML block is split off before parsing and before collecting pictures (CRLF and
   trailing spaces on the closing `---` honored, an unclosed opener stays markdown) and shows first as a colored YAML
   code block (`render.js:36-44`)
-- [ ] pictures through `MarkdownProbe`'s checked bytes, before any base64: attachments scaled to the page width, one
+- [x] pictures through `MarkdownProbe`'s checked bytes, before any base64: attachments scaled to the page width, one
   decoded image shared per file, the 256 distinct probes, 256 shown occurrences, 32 MiB and total pixel caps kept;
   any other picture, or one past a cap, shows its alt text, or its source when the alt is empty
-- [ ] the page always wraps, has no gutter, and ignores `w` and model wrap and expand; wide code and tables stay
+- [x] the page always wraps, has no gutter, and ignores `w` and model wrap and expand; wide code and tables stay
   readable; it wears the terminal theme, zooms, rebuilds on a theme change and copies text
-- [ ] Find is new on a markdown page: ⌘F and `/` open it, it searches the rendered text, `n`/`N` and the Esc layering
+- [x] Find is new on a markdown page: ⌘F and `/` open it, it searches the rendered text, `n`/`N` and the Esc layering
   work as on a text page; it stays local, since the model and replicas exclude markdown from text search
   (`HtmlOverlay+Text.swift:21-26`, `AppStore+ReplicaPage.swift:205-211`)
-- [ ] tests (only nameable failures): HTML in a markdown file reaches the page as text; a picture outside the file's
+- [x] tests (only nameable failures): HTML in a markdown file reaches the page as text; a picture outside the file's
   folder is not read
+- ⚠️ a markdown page with a link grant (every clicked `.md` outside `/` and home) and a replica stay on WebKit until
+  Task 5: a native read would skip `MarkdownPageSource.linkSource`'s checks on linked documents
 
 ### Task 5: Markdown links, Back/Forward and the remote path
 

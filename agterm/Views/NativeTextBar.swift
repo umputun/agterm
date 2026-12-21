@@ -8,6 +8,8 @@ import SwiftUI
 final class NativeTextBarModel {
     weak var page: NativeTextPage?
     var wrapped = false
+    /// wraps shows the Wrap toggle; a markdown page always wraps.
+    var wraps = true
     /// expanded is the Expand button's state, nil on a page that cannot lay records out.
     var expanded: Bool?
     /// changes is the change stepper's label, nil while the page has no change to step.
@@ -39,7 +41,9 @@ struct NativeTextBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            toggle(model.wrapped ? "Wrap: on" : "Wrap: off", help: "Wrap long lines (w)") { model.page?.toggleWrap() }
+            if model.wraps {
+                toggle(model.wrapped ? "Wrap: on" : "Wrap: off", help: "Wrap long lines (w)") { model.page?.toggleWrap() }
+            }
             if let expanded = model.expanded {
                 toggle(expanded ? "Expand: on" : "Expand: off", help: "Lay records out (e)") { model.page?.toggleExpand() }
             }
