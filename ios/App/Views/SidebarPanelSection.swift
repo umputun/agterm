@@ -22,7 +22,7 @@ struct SidebarPanelSection: View {
         Section {
             if !folded {
                 content
-                    .frame(height: max(min(CGFloat(panel.height), maxHeight), 44))
+                    .frame(height: maxHeight > 0 ? min(CGFloat(panel.height), maxHeight) : CGFloat(panel.height))
                     .listRowInsets(EdgeInsets())
                     .onAppear { shown(true) }
                     .onChange(of: SystemAppearance.shared.dark) { page?.applyTheme() }

@@ -17,6 +17,8 @@ final class SidebarPanels {
     @ObservationIgnored private var latest: [UUID: CatalogPanel] = [:]
     @ObservationIgnored private var loaded: [UUID: CatalogPanel] = [:]
     @ObservationIgnored private var visible: Set<UUID> = []
+    /// paused holds loads between `pause` and the next `connected`, so a row reported late claims nothing offline.
+    @ObservationIgnored private var paused = false
     @ObservationIgnored private let make: (CatalogPanel, UUID) -> PageSession?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let key: String
@@ -63,13 +65,15 @@ final class SidebarPanels {
 
     /// pause ends every page and keeps which rows are on screen, so the next connection loads them again.
     func pause() {
+        paused = true
         let ended = pages
-        pages = [:]
+        if !ended.isEmpty { pages = [:] }
         loaded = [:]
         for page in ended.values { page.close() }
     }
 
     func connected() {
+        paused = false
         for page in pages.values { page.connected() }
         for window in visible { load(window) }
     }
@@ -93,7 +97,7 @@ final class SidebarPanels {
     }
 
     private func load(_ window: UUID) {
-        guard visible.contains(window), pages[window] == nil else { return }
+        guard !paused, visible.contains(window), pages[window] == nil else { return }
         guard let panel = latest[window] else {
             if waiting.contains(window) { waiting.remove(window) }
             return
@@ -111,7 +115,8 @@ final class SidebarPanels {
 
     private func unload(_ window: UUID) {
         loaded[window] = nil
-        guard let page = pages.removeValue(forKey: window) else { return }
+        // removing an absent key still reports a change, which would lay the list out again
+        guard pages[window] != nil, let page = pages.removeValue(forKey: window) else { return }
         page.close()
         for next in waiting where next != window {
             load(next)
