@@ -13,6 +13,7 @@ action=${1:-}
 [ -n "$action" ] || exit 0
 shift
 
+# shellcheck disable=SC1007 # CDPATH is emptied for this cd alone
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
 status_wrapper=${AGTERM_STATUS_WRAPPER:-"$script_dir/agterm-agent-status.sh"}
 
@@ -52,6 +53,7 @@ assistant_message_contains_question() {
   # a ? that opens quoted text ("? for shortcuts") ends no word, yet its opener would pass as one
   quoted_mark=$'s/(^|[[:space:]])([“‘"\'([*_]+)\\?/\\1\\2/g'
   # a span becomes a word rather than nothing so "run `make test`?" keeps its ? attached
+  # shellcheck disable=SC2016 # the backticks are literal markdown
   prose=$(printf '%s\n' "$message" \
     | /usr/bin/awk '/^[[:space:]]*```/ { fenced = !fenced; next } !fenced' \
     | /usr/bin/sed -E -e 's/`[^`]*`/code/g' -e "$quoted_mark")
@@ -137,6 +139,7 @@ if [ "$action" = "__watch-blocked" ]; then
   exit 0
 fi
 
+# shellcheck source=agterm/Resources/agent-status/agent-owner.sh disable=SC1091 # a per-file run does not follow it
 . "$script_dir/agent-owner.sh"
 spawned_by_agent && exit 0
 

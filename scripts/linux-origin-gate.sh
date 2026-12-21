@@ -168,7 +168,7 @@ stop_app() {
   APP_PID=""
 }
 
-# shellcheck disable=SC2329 # runs from the EXIT trap
+# shellcheck disable=SC2317,SC2329 # runs from the EXIT trap
 cleanup() {
   local pid leftovers
   for pid in $(jobs -p); do kill "$pid" 2>/dev/null || true; done

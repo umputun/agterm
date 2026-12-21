@@ -9,7 +9,9 @@ set -u
 # agtermctl parses the file again before it reads the payload
 grep -Fqs 'agterm-phone:' "${HOME:-}/.ssh/authorized_keys" || exit 0
 
+# shellcheck disable=SC1007 # CDPATH is emptied for this cd alone
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
+# shellcheck source=agterm/Resources/agent-status/agent-owner.sh disable=SC1091 # a per-file run does not follow it
 . "$script_dir/agent-owner.sh"
 spawned_by_agent && exit 0
 

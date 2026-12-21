@@ -6,9 +6,11 @@ set -u
 
 [ -n "${AGTERM_SESSION_ID:-}" ] || exit 0
 
+# shellcheck disable=SC1007 # CDPATH is emptied for this cd alone
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
 status_wrapper=${AGTERM_STATUS_WRAPPER:-"$script_dir/agterm-agent-status.sh"}
 
+# shellcheck source=agterm/Resources/agent-status/agent-owner.sh disable=SC1091 # a per-file run does not follow it
 . "$script_dir/agent-owner.sh"
 spawned_by_agent && exit 0
 
