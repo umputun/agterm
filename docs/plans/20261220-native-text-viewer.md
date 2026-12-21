@@ -300,8 +300,8 @@
 - [x] docs: `site/docs.html` text page section (look, key table, the Resume sentence at 2268, retained log color,
   colored languages), `control-api.md` text page bullets (native page on the Mac, what stays WebKit),
   `ARCHITECTURE.md` page kinds, the markdown page paragraph (Find added)
-- [ ] the diff and markdown screenshots retaken through `ScreenshotUITests.testDiffPage` under a new name, after asking,
-  since it takes the keyboard
+- [ ] the guide's diff and markdown pictures and the home page's viewer gallery retaken through
+  `ScreenshotUITests.testDiffPage` and `testFileViewers` under new names, after asking, since it takes the keyboard
 - [x] ➕ found by the speed check: the first checks for CR and ESC read UTF-8 bytes, and a source file takes the
   highlighter's own text, which brought the 4 MB file from 209 to 87 ms and the 256 KB Swift file from 153 to 57 ms
 - [x] gate: `make test`, `make test-app`, `make lint`, `make test-ios`; revert the Sparkle rewrite in
