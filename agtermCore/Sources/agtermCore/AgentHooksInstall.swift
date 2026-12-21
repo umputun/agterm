@@ -97,8 +97,9 @@ public enum AgentHooksInstall {
         }
     }
 
-    /// Antigravity CLI (`agy`) hooks: one named hook in `~/.gemini/config/hooks.json`, whose events the adapter maps,
-    /// and the `statusLine` command in `~/.gemini/antigravity-cli/settings.json`, which reports approval prompts.
+    /// Agy installs the Antigravity CLI (`agy`) integration: one named hook in `~/.gemini/config/hooks.json`, whose
+    /// events the adapter maps, and the `statusLine` command in `~/.gemini/antigravity-cli/settings.json`, which
+    /// reports approval prompts.
     enum Agy {
         /// The adapter every generated command invokes.
         static let wrapperName = "agterm-agy-status.sh"
@@ -106,7 +107,7 @@ public enum AgentHooksInstall {
         static let hookName = "agterm-status"
         /// The cookbook recipe's adapter, whose block under the same name an install replaces in place.
         static let cookbookAdapterName = "agy-status-hook.sh"
-        /// The hook actions the adapter, or the cookbook's, takes as its one argument; `statusline` is separate.
+        /// actions are the hook actions the adapter, or the cookbook's, takes as its one argument; `statusline` is separate.
         static let actions: Set<String> = ["invocation", "ask", "tool-done", "stop"]
 
         /// The outcome of merging the named hook into an existing `hooks.json`.

@@ -459,12 +459,12 @@ extension AgentHooksFiles.Outcome {
             + "Claude Code 2.1.101 or later on your PATH. Run this again after upgrading Claude Code or putting it on PATH."
     }
 
-    /// rcText is the one-line report of the shell integration's source line.
     /// agyText is the agy report line; with no agy installed, the hooks' line alone says so.
     public var agyText: String {
         agy == .noAgy ? agy.text : agy.text + " " + agyStatusLine.text
     }
 
+    /// rcText is the one-line report of the shell integration's source line.
     public var rcText: String {
         if rcSkipped.isEmpty {
             return "The source line is in ~/.zshrc and ~/.bashrc (and ~/.config/fish/config.fish if ~/.config/fish exists)."
