@@ -98,7 +98,7 @@ struct ServerStreamsTests {
                 } catch {
                     let start = String(decoding: bytes.prefix(160), as: UTF8.self)
                     reason = "undecodable frame after \(decoded) frames (hello \(sawHello ? "seen" : "not seen")), "
-                        + "\(bytes.count) bytes: \(error); starts \(start)"
+                        + "\(bytes.count) bytes: \(error); starts \(start.debugDescription)"
                     break
                 }
                 decoded += 1
