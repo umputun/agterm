@@ -53,7 +53,8 @@ final class HtmlOverlayRegistry {
             return makePage(for: overlay, store: store, backgroundColor: backgroundColor, replica: replica) { $0.wire(to: store) }
         }
         let page = NativeTextPage(overlay: overlay, sink: store, backgroundColor: backgroundColor,
-                                  theme: theme(backgroundColor: backgroundColor), zoom: zoom, replica: replica)
+                                  theme: theme(backgroundColor: backgroundColor), zoom: zoom, replica: replica,
+                                  browser: browser)
         page.wire(to: store)
         pages[overlay.id] = page
         return page
@@ -318,8 +319,8 @@ struct SystemHtmlSharing: HtmlSharing {
 /// SystemBrowser opens with the default web browser whatever the URL's type, so a file shows as a page rather
 /// than going to the app its type maps to.
 struct SystemBrowser: HtmlBrowser {
-    func confirm(_ url: URL, over webView: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
-        guard let window = webView.window, window.attachedSheet == nil else { return nil }
+    func confirm(_ url: URL, over view: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
+        guard let window = view.window, window.attachedSheet == nil else { return nil }
         let alert = NSAlert()
         alert.messageText = "Open \(HtmlSource.origin(of: url) ?? url.absoluteString) in your browser?"
         alert.informativeText = url.absoluteString

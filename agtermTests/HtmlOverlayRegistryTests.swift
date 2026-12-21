@@ -149,7 +149,8 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
             let origin: UUID? = if case .replica = source { UUID() } else { nil }
             let overlay = HtmlOverlay(source: source, replicaOf: origin)
             XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-            XCTAssertEqual(try registry.webPage(for: overlay, store: store).webView.allowsLinkPreview, previews, "\(source)")
+            let page = source.kind == .markdown ? phoneWebPage(overlay) : try registry.webPage(for: overlay, store: store)
+            XCTAssertEqual(page.webView.allowsLinkPreview, previews, "\(source)")
             XCTAssertTrue(store.closeOverlay(session.id))
         }
     }

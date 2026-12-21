@@ -14,7 +14,7 @@ final class TextPageRenderingTests: HtmlPageTestCase {
 
     func testHostileTextStaysTextWhetherPlainOrHighlighted() async throws {
         for name in ["hostile.txt", "hostile.js"] {
-            let page = webTextPage(try openText(name, Self.hostile))
+            let page = phoneWebPage(try openText(name, Self.hostile))
             defer { page.close() }
             page.webView.configuration.userContentController.addUserScript(WKUserScript(source: """
                 document.addEventListener('securitypolicyviolation', e => {
@@ -40,7 +40,7 @@ final class TextPageRenderingTests: HtmlPageTestCase {
     }
 
     func testTheRendererRunsIsolatedWithPageScriptOffNoBridgeAndNoBaseURL() async throws {
-        let page = webTextPage(try openText("main.go", "package main\n"))
+        let page = phoneWebPage(try openText("main.go", "package main\n"))
         defer { page.close() }
         try await waitForScript("document.querySelector('pre code')?.textContent ?? ''", in: page.webView) { $0 == "package main\n" }
 
@@ -54,13 +54,5 @@ final class TextPageRenderingTests: HtmlPageTestCase {
         let bridge = try await page.webView.evaluateJavaScript("typeof window.webkit?.messageHandlers?.agterm", in: nil,
                                                                contentWorld: HtmlOverlayBridge.world)
         XCTAssertEqual(bridge as? String, "undefined")
-    }
-}
-
-@MainActor
-extension TextPageRenderingTests {
-    private func webTextPage(_ overlay: HtmlOverlay) -> HtmlOverlayPage {
-        HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: nil, theme: registry.theme(backgroundColor: nil),
-                        browser: browser, sharing: sharing, storage: .ready(.nonPersistent()))
     }
 }

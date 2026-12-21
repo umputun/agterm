@@ -22,6 +22,8 @@ final class NativeTextView: NSView, OverlayPageView {
     var onScroll: (() -> Void)?
     /// onResize hears a change of the view's width, which leaves the file list placed for the old one.
     var onResize: (() -> Void)?
+    /// onDetach hears the view leave its window, which a split collapse or pane move does with no visibility update.
+    var onDetach: (() -> Void)?
     private var laidWidth: CGFloat?
     private(set) var lines = TextLineIndex("")
     /// records are a laid-out JSON Lines page's first shown line of each source line, then the shown line count, so
@@ -92,6 +94,11 @@ final class NativeTextView: NSView, OverlayPageView {
 
     required init?(coder: NSCoder) { nil }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { onDetach?() }
+    }
+
     // a text view whose width changes keeps its first visible glyph in place, which at the top of the page scrolls
     // the inset above it out of view
     override func layout() {
@@ -153,7 +160,7 @@ final class NativeTextView: NSView, OverlayPageView {
     }
 
     /// Place is where a shown text opens: where the page was, at a shown line, or the first show's target or top.
-    enum Place { case keep, line(Int), initial }
+    enum Place { case keep, line(Int), character(Int), initial }
 
     /// Content is what one paint shows: the text, its line index, a JSON Lines page's records, the bands, and the
     /// target line, shaded and on an initial place centered.
@@ -170,7 +177,7 @@ final class NativeTextView: NSView, OverlayPageView {
         let top: Anchor? = switch place {
         case .keep: anchor
         case .line(let line): Anchor(line: line, offset: 0)
-        case .initial: nil
+        case .character, .initial: nil
         }
         lines = content.lines
         records = content.records
@@ -184,6 +191,7 @@ final class NativeTextView: NSView, OverlayPageView {
         if wrapped { fitWidth() }
         body.needsDisplay = true
         if let top { return restore(top) }
+        if case .character(let character) = place { return scroll(toCharacter: character) }
         if let target { return scroll(toRows: target) }
         scrollToTop()
     }
@@ -292,6 +300,15 @@ final class NativeTextView: NSView, OverlayPageView {
         scroll(toY: rowTop(anchor.line) - body.textContainerOrigin.y + anchor.offset)
     }
 
+    /// scroll(toCharacter:) puts the row holding `character` at the top of the view, a position past the end at the end.
+    func scroll(toCharacter character: Int) {
+        layoutSubtreeIfNeeded()
+        let length = (body.string as NSString).length
+        let at = NSRange(location: min(max(0, character), length), length: character < length ? 1 : 0)
+        settle(at)
+        scroll(toY: rect(of: at).minY - body.textContainerOrigin.y)
+    }
+
     // rows taller than the view keep their first row in view
     private func scroll(toRows rows: ClosedRange<Int>) {
         layoutSubtreeIfNeeded()
@@ -384,6 +401,8 @@ final class NativeTextBody: NSTextView {
     var onKey: ((NSEvent) -> Bool)?
     var onUserInput: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// onLink hears a click on a followable link, with its index into the page's links.
+    var onLink: ((Int) -> Void)?
     /// loadFailed is true while the failure cover hides the page: keys and the Edit items then reach nothing under it.
     var loadFailed: (() -> Bool)?
     private var droppedKeys = Set<UInt16>()
@@ -403,7 +422,20 @@ final class NativeTextBody: NSTextView {
         onUserInput?()
         onFocus?()
         onClick?()
+        let link = event.clickCount == 1 ? link(at: event.locationInWindow) : nil
         super.mouseDown(with: event)
+        // the text view tracks the press until it ends, and a drag that selected text was no click on the link
+        if let link, selectedRange().length == 0 { onLink?(link) }
+    }
+
+    // the glyph under the point, not the nearest one, so a click beside a line's end follows nothing
+    private func link(at point: NSPoint) -> Int? {
+        guard let layout = layoutManager, let container = textContainer, let storage = textStorage, storage.length > 0 else { return nil }
+        let local = convert(point, from: nil)
+        let inContainer = NSPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y)
+        let glyph = layout.glyphIndex(for: inContainer, in: container)
+        guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(inContainer) else { return nil }
+        return storage.attribute(.markdownLink, at: layout.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? Int
     }
 
     // a viewer steps back one layer per press, so a held cancel's repeats close nothing behind it; the failed-state

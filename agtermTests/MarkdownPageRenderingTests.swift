@@ -7,7 +7,7 @@ import agtermCore
 final class MarkdownPageRenderingTests: HtmlPageTestCase {
     func testAMarkdownPageRendersThemedWithCodeAndTasksAndGetsNoBridge() async throws {
         let doc = try writeMarkdown("doc.md", "# Title\n\n- [x] done\n- [ ] open\n\n```swift\nlet x = 1\n```\n")
-        let page = try registry.webPage(for: try openLinkPage(doc), store: store)
+        let page = phoneWebPage(try openLinkPage(doc))
         try await waitForScript("document.querySelector('h1')?.textContent ?? ''", in: page.webView) { $0 == "Title" }
 
         let rendered = try await page.webView.evaluateJavaScript("""
@@ -36,7 +36,7 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
 
             ![remote](https://example.com/r.png) ![inline](data:image/png;base64,iVBORw0KGgo=) ![local](shot.png)
             """
-        let page = try registry.webPage(for: try openLinkPage(try writeMarkdown("doc.md", source)), store: store)
+        let page = phoneWebPage(try openLinkPage(try writeMarkdown("doc.md", source)))
         page.webView.configuration.userContentController.addUserScript(WKUserScript(source: """
             document.addEventListener('securitypolicyviolation', e => {
               document.documentElement.dataset.blocked = (document.documentElement.dataset.blocked || '') + e.blockedURI + ' ';
@@ -74,23 +74,55 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         XCTAssertEqual(pictures, 1)
     }
 
-    func testALinkPageKeepsItsDocumentWhenItsOwnFileIsRetargetedOutsideTheFolder() async throws {
-        let first = try writeMarkdown("a.md", "# A\n")
-        try "# Outside\n".write(to: directory.appendingPathComponent("outside.md"), atomically: true, encoding: .utf8)
+    func testALinkPageReadsNothingOutsideItsFolderThroughALinkAReloadOrHistory() async throws {
+        let first = try writeMarkdown("a.md", "# A\n\n[next](b.md)\n")
+        let second = try writeMarkdown("b.md", "# B\n")
+        let outside = directory.appendingPathComponent("outside.md").path
+        try "# Outside\n".write(toFile: outside, atomically: true, encoding: .utf8)
         let overlay = try openLinkPage(first)
-        let page = try registry.webPage(for: overlay, store: store)
-        try await waitForHeading("A", in: page.webView)
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
+        let view = try XCTUnwrap(page.view as? NativeTextView)
+        try await waitFor("a shows") { view.body.string.hasPrefix("A") && self.current?.loadState == .loaded }
+        try "# A2\n\n[next](b.md)\n".write(toFile: first, atomically: true, encoding: .utf8)
+        XCTAssertNil(registry.reload(overlay.id, target: .original, store: store))
+        try await waitFor("the changed a shows") { view.body.string.hasPrefix("A2") && self.current?.loadState == .loaded }
+        XCTAssertEqual(current?.current?.canGoBack, false)
+        page.follow(.document(path: "b.md", fragment: nil))
+        try await waitFor("b shows") { view.body.string.hasPrefix("B") && self.current?.loadState == .loaded }
         try FileManager.default.removeItem(atPath: first)
-        try FileManager.default.createSymbolicLink(atPath: first, withDestinationPath: directory.appendingPathComponent("outside.md").path)
+        try FileManager.default.createSymbolicLink(atPath: first, withDestinationPath: outside)
 
-        for target in [HtmlReloadTarget.current, .original] {
-            XCTAssertNil(registry.reload(overlay.id, target: target, store: store))
-            try await waitFor("reload settled") { self.current?.loadState == .loaded }
-        }
-        try await Task.sleep(for: .milliseconds(300))
-        let heading = try await page.webView.evaluateJavaScript("document.querySelector('h1').textContent")
-        XCTAssertEqual(heading as? String, "A")
+        XCTAssertNil(registry.reload(overlay.id, target: .original, store: store))
+        try await waitFor("the original reload settles") { self.current?.loadState == .loaded }
+        XCTAssertNil(registry.navigate(overlay.id, .back))
+        try await waitFor("back settles") { self.current?.loadState == .loaded }
+        page.follow(.document(path: "../outside.md", fragment: nil))
+        try await waitFor("the escaping link settles") { self.current?.loadState == .loaded }
+
+        XCTAssertTrue(view.body.string.hasPrefix("B"))
+        XCTAssertEqual(current?.current?.page, second)
+        XCTAssertEqual(current?.current?.canGoBack, true)
         XCTAssertNil(current?.loadError)
+    }
+
+    func testAWebLinkOpensNothingUntilTheUserApprovesIt() async throws {
+        let overlay = try openMarkdown("doc.md", "# Doc\n\n[site](https://example.com/x)\n")
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store) as? NativeTextPage)
+        try await waitFor("the page loads") { self.current?.loadState == .loaded }
+        let url = try XCTUnwrap(URL(string: "https://example.com/x"))
+
+        page.follow(.web(url))
+        page.follow(.web(url))
+        page.setOnScreen(false)
+        browser.answers[0](true)
+        XCTAssertEqual(browser.prompts, [url])
+        XCTAssertEqual(browser.dismissals, 1)
+        XCTAssertEqual(browser.opened, [])
+
+        page.setOnScreen(true)
+        page.follow(.web(url))
+        browser.answers[1](true)
+        XCTAssertEqual(browser.opened, [url])
     }
 
     func testAMarkdownReplicaRendersWithItsFetchedPictureAndNoBridge() async throws {
@@ -98,7 +130,7 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         let doc = pages.appendingPathComponent("doc.md")
         try "# Remote\n\n![s](shot.png) ![x](../outside.png)\n".write(to: doc, atomically: true, encoding: .utf8)
 
-        let page = try registry.webPage(for: openReplica(doc.path, .markdown), store: store, replica: replicaLink())
+        let page = phoneWebPage(openReplica(doc.path, .markdown), replica: replicaLink())
 
         try await waitForScript("document.querySelector('h1')?.textContent ?? ''", in: page.webView) { $0 == "Remote" }
         try await waitForScript("document.querySelectorAll('img[src^=\"data:image/png\"]').length", in: page.webView) { $0 == "1" }
@@ -106,6 +138,27 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
         let bridge = try await page.webView.evaluateJavaScript("typeof window.webkit?.messageHandlers?.agterm", in: nil,
                                                                contentWorld: HtmlOverlayBridge.world)
         XCTAssertEqual(bridge as? String, "undefined")
+    }
+
+    func testANativeMarkdownReplicaFetchesItsPictureAndLinkedFileFromTheOtherMac() async throws {
+        let shot = try writePNG("shot.png", width: 40)
+        let doc = try writeMarkdown("doc.md", "# Remote\n\n![s](shot.png)\n")
+        let next = try writeMarkdown("next.md", "# Next\n")
+        let overlay = HtmlOverlay(source: .replica(path: doc, content: .markdown), navigation: true, replicaOf: UUID(),
+                                  markdownLinks: MarkdownLinkGrant(path: doc, root: pages.path))
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let page = try XCTUnwrap(registry.page(for: overlay, store: store, replica: replicaLink()) as? NativeTextPage)
+        let view = try XCTUnwrap(page.view as? NativeTextView)
+        try await waitFor("the page loads") { view.body.string.hasPrefix("Remote") && self.current?.loadState == .loaded }
+        let picture = (view.body.string as NSString).range(of: "\u{FFFC}")
+        XCTAssertNotEqual(picture.location, NSNotFound)
+        if picture.location != NSNotFound {
+            XCTAssertNotNil(view.body.textStorage?.attribute(.attachment, at: picture.location, effectiveRange: nil))
+        }
+
+        page.follow(.document(path: "next.md", fragment: nil))
+        try await waitFor("the linked file shows") { view.body.string.hasPrefix("Next") }
+        XCTAssertEqual(fetched, [doc, shot, next])
     }
 
     private func writeMarkdown(_ name: String, _ text: String) throws -> String {
@@ -120,10 +173,6 @@ final class MarkdownPageRenderingTests: HtmlPageTestCase {
                                   markdownLinks: try XCTUnwrap(MarkdownPage.linkGrant(for: path)))
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
         return overlay
-    }
-
-    private func waitForHeading(_ text: String, in view: WKWebView) async throws {
-        try await waitForScript("document.querySelector('h1')?.textContent ?? ''", in: view) { $0 == text }
     }
 
     private func openMarkdown(_ name: String, _ text: String) throws -> HtmlOverlay {

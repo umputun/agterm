@@ -11,31 +11,65 @@ struct NativeMarkdown: @unchecked Sendable {
     /// pictures are the shown attachments: where each sits and which decoded image it shows.
     fileprivate let pictures: [(location: Int, image: Int)]
     private let images: [CGImage?]
+    /// links are the targets of the followable links, and linked where each sits, as an index into them.
+    private let links: [MarkdownLink]
+    private let linked: [(range: NSRange, link: Int)]
+    /// anchors maps each heading's slug to where the heading starts.
+    private let anchors: [String: Int]
 
     /// shownPictures bounds the attachments a page draws, as `render.js` bounds its pictures.
     static let shownPictures = MarkdownPage.maxImages
 
-    /// init lays out `markdown`, read from `path`, with the pictures in its folder that pass the probe's checks.
-    init(markdown: String, path: String) {
+    /// Parsed is a file split from its frontmatter and parsed once, with the picture sources its body names, so the
+    /// pictures can be read, here or on another Mac, before the layout that needs them.
+    struct Parsed: Sendable {
+        let yaml: String?
+        let body: String
+        let parsed: AttributedString?
+        let sources: [String]
+    }
+
+    static func parse(_ markdown: String) -> Parsed {
         let split = MarkdownPage.frontmatter(markdown)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full,
                                                               failurePolicy: .returnPartiallyParsedIfPossible)
         let parsed = try? AttributedString(markdown: split.body, options: options)
-        let sources = parsed?.runs.compactMap { $0.imageURL?.relativeString } ?? []
-        let embedding = MarkdownProbe.embed(MarkdownPage.imageReferences(sources: sources, folder: MarkdownProbe.folder(of: path)))
+        return Parsed(yaml: split.yaml, body: split.body, parsed: parsed, sources: parsed?.runs.compactMap { $0.imageURL?.relativeString } ?? [])
+    }
+
+    /// init lays out `parsed` with the pictures `embedding` holds; `links` is whether the page may open neighbouring
+    /// files, without which their links stay text.
+    init(_ parsed: Parsed, embedding: MarkdownEmbedding, links: Bool) {
         let images = embedding.pictures.map(Self.decode)
-        var builder = Builder(references: embedding.references.filter { images[$0.value] != nil })
-        if let yaml = split.yaml { builder.frontmatter(yaml) }
-        if let parsed {
-            builder.walk(parsed)
+        var builder = Builder(references: embedding.references.filter { images[$0.value] != nil }, links: links)
+        if let yaml = parsed.yaml { builder.frontmatter(yaml) }
+        if let tree = parsed.parsed {
+            builder.walk(tree)
         } else {
-            builder.literal(split.body)
+            builder.literal(parsed.body)
         }
         plain = builder.text as String
         blocks = builder.blocks
         spans = builder.spans
         pictures = builder.pictures
         self.images = images
+        self.links = builder.targets
+        linked = builder.linked
+        var anchors: [String: Int] = [:]
+        for (slug, heading) in zip(MarkdownLink.slugs(builder.headings.map(\.text)), builder.headings) where anchors[slug] == nil {
+            anchors[slug] = heading.location
+        }
+        self.anchors = anchors
+    }
+
+    /// link is the target of the followable link numbered `index`, as the shown text's `markdownLink` attribute names it.
+    func link(_ index: Int) -> MarkdownLink? {
+        links.indices.contains(index) ? links[index] : nil
+    }
+
+    /// anchor is where the heading `slug` names starts, nil when no heading has it.
+    func anchor(_ slug: String) -> Int? {
+        anchors[slug]
     }
 
     // a thumbnail with no size cap is the whole picture, and only a thumbnail applies the EXIF orientation
@@ -55,13 +89,22 @@ struct NativeMarkdown: @unchecked Sendable {
             guard let image = images[index] else { continue }
             text.addAttribute(.attachment, value: MarkdownPicture(image, zoom: theme.zoom), range: NSRange(location: location, length: 1))
         }
+        for (range, index) in linked {
+            text.addAttributes([.markdownLink: index, .cursor: NSCursor.pointingHand], range: range)
+        }
         return text
     }
 }
 
+extension NSAttributedString.Key {
+    /// markdownLink marks a followable link's text with its index into the page's links. AppKit knows nothing of it,
+    /// so it opens, previews and drags nothing; the page follows the click.
+    static let markdownLink = NSAttributedString.Key("agtermMarkdownLink")
+}
+
 extension NativeTextDocument {
-    init(markdown: String, path: String) {
-        let laid = NativeMarkdown(markdown: markdown, path: path)
+    init(markdown parsed: NativeMarkdown.Parsed, embedding: MarkdownEmbedding, links: Bool) {
+        let laid = NativeMarkdown(parsed, embedding: embedding, links: links)
         self.markdown = laid
         plain = laid.plain
         lines = TextLineIndex(laid.plain as NSString)
@@ -113,12 +156,19 @@ private struct Piece {
     var text: String
     var inline: Inline = []
     var picture: Int?
+    var link: Int?
+    /// plain is the text the browser shows for the piece when it differs from what is drawn.
+    var plain: String?
 }
 
 private struct Builder {
     /// references maps each picture reference to the decoded image it shows.
     let references: [String: Int]
+    let links: Bool
     let text = NSMutableString()
+    var targets: [MarkdownLink] = []
+    var linked: [(range: NSRange, link: Int)] = []
+    var headings: [(location: Int, text: String)] = []
     var blocks: [(range: NSRange, block: Block)] = []
     var spans: [(range: NSRange, inline: Inline)] = []
     var pictures: [(location: Int, image: Int)] = []
@@ -144,8 +194,9 @@ private struct Builder {
         var cells: [Int: [Int: [Piece]]] = [:]
     }
 
-    init(references: [String: Int]) {
+    init(references: [String: Int], links: Bool) {
         self.references = references
+        self.links = links
     }
 
     mutating func frontmatter(_ yaml: String) {
@@ -167,7 +218,7 @@ private struct Builder {
                 group = nil
             }
             let piece = piece(String(parsed[run.range].characters), inline: run.inlinePresentationIntent ?? [],
-                              link: run.link != nil, image: run.imageURL)
+                              link: run.link, image: run.imageURL)
             if group == nil { group = (key, components, []) }
             group?.pieces.append(piece)
         }
@@ -180,13 +231,19 @@ private struct Builder {
         return nextID
     }
 
-    private mutating func piece(_ text: String, inline: InlinePresentationIntent, link: Bool, image: URL?) -> Piece {
+    private mutating func piece(_ text: String, inline: InlinePresentationIntent, link: URL?, image: URL?) -> Piece {
         var flags: Inline = []
         if inline.contains(.stronglyEmphasized) { flags.insert(.bold) }
         if inline.contains(.emphasized) { flags.insert(.italic) }
         if inline.contains(.code) { flags.insert(.code) }
         if inline.contains(.strikethrough) { flags.insert(.strike) }
-        if link { flags.insert(.link) }
+        // a link render.js would strip stays plain text, as page.css draws an `a` with no `href`
+        var target: Int?
+        if let link, let followed = MarkdownLink(link.relativeString, links: links) {
+            flags.insert(.link)
+            targets.append(followed)
+            target = targets.count - 1
+        }
         if let image {
             let source = image.relativeString
             let reference = source.removingPercentEncoding ?? source
@@ -195,10 +252,11 @@ private struct Builder {
                 return Piece(text: "\u{FFFC}", picture: index)
             }
             let alt = text == "\u{FFFC}" ? "" : text
-            return Piece(text: "[image: \(alt.isEmpty ? reference : alt)]", inline: .alt)
+            let label = alt.isEmpty ? reference : alt
+            return Piece(text: "[image: \(label)]", inline: .alt, plain: label)
         }
-        if inline.contains(.lineBreak) { return Piece(text: "\u{2028}", inline: flags) }
-        return Piece(text: text, inline: flags)
+        if inline.contains(.lineBreak) { return Piece(text: "\u{2028}", inline: flags, link: target) }
+        return Piece(text: text, inline: flags, link: target)
     }
 
     private mutating func place(_ pieces: [Piece], components: [PresentationIntent.IntentType]) {
@@ -308,6 +366,12 @@ private struct Builder {
             let range = NSRange(location: at, length: text.length - at)
             if let picture = piece.picture { pictures.append((at, picture)) }
             if !piece.inline.isEmpty, range.length > 0 { spans.append((range, piece.inline)) }
+            if let link = piece.link, range.length > 0 { linked.append((range, link)) }
+        }
+        // a heading's id comes from its text as the browser has it, which holds no list marker or shown picture
+        if case .heading = block.kind {
+            let shown = pieces.filter { $0.picture == nil && !$0.inline.contains(.marker) }
+            headings.append((start, shown.map { $0.plain ?? $0.text }.joined()))
         }
         // an empty paragraph at the end of the text has no character to carry its style, so its cell or box is lost
         if text.length == start { text.append("\u{200B}") }

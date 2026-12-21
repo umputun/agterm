@@ -13,6 +13,13 @@ final class NativeTextPage: OverlayPage {
     private(set) var overlay: HtmlOverlay
     private weak var sink: (any HtmlPageSink)?
     private let reads: TextPageReads?
+    private let replica: HtmlReplicaLink?
+    private let prompt: BrowserPrompt
+    private var onScreen = true
+    private var history = MarkdownHistory()
+    /// visit is the markdown visit a read is for, entered in history only by the paint of its own load
+    private var visit: (load: Int, entry: MarkdownHistory.Entry, commit: MarkdownHistory.Commit)?
+    private var visitTask: Task<Void, Never>?
     private let revision: HtmlReplicaRevision
     private let textView: NativeTextView
     private let bar = NativeTextBarModel()
@@ -56,18 +63,13 @@ final class NativeTextPage: OverlayPage {
     private var followRow: Int?
     private var listed: [Int] = []
 
-    /// shows is true for the pages this page draws: a text file here or on the Mac that opened it, and a markdown file
-    /// here whose links stay text.
+    /// shows is true for the pages this page draws: a text or markdown file here or on the Mac that opened it.
     static func shows(_ overlay: HtmlOverlay) -> Bool {
-        switch overlay.source {
-        case .text, .replica(_, .text): true
-        case .markdown: overlay.markdownLinks == nil
-        default: false
-        }
+        [.text, .markdown].contains(overlay.source.kind)
     }
 
     init(overlay: HtmlOverlay, sink: any HtmlPageSink, backgroundColor: String?, theme: HtmlOverlayTheme, zoom: Double,
-         replica: HtmlReplicaLink?) {
+         replica: HtmlReplicaLink?, browser: any HtmlBrowser) {
         id = overlay.id
         self.overlay = overlay
         self.sink = sink
@@ -80,6 +82,8 @@ final class NativeTextPage: OverlayPage {
         let revision = HtmlReplicaRevision()
         revision.value = overlay.reloadRevision
         self.revision = revision
+        self.replica = replica
+        prompt = BrowserPrompt(browser: browser)
         reads = switch overlay.source {
         case .replica(let path, _): replica.map { .replica(path, link: $0, revision: revision) }
         default: .local(Self.path(of: overlay.source))
@@ -100,6 +104,8 @@ final class NativeTextPage: OverlayPage {
         textView.install(bar: barHost, list: listHost)
         textView.onScroll = { [weak self] in self?.trackFile() }
         textView.body.onKey = { [weak self] in self?.key($0) ?? false }
+        textView.body.onLink = { [weak self] in self?.clicked($0) }
+        textView.onDetach = { [weak self] in self?.prompt.end() }
         read()
     }
 
@@ -185,16 +191,16 @@ final class NativeTextPage: OverlayPage {
     }
 
     private func read() {
+        if markdown { return readMarkdown() }
         guard let reads else { return }
         load += 1
         busy = true
-        let load = load, path = path, log = overlay.textLog, markdown = markdown
+        let load = load, path = path, log = overlay.textLog
         let reload = raw != nil
         Task { [weak self] in
             guard let self, load == self.load else { return }
             sink?.setHtmlPage(id, HtmlPageInfo(page: path, title: nil, canGoBack: false, canGoForward: false))
             if reload { sink?.setHtmlLoadState(id, state: .loading, error: nil) }
-            if markdown { return await readMarkdown(path, load: load, reload: reload) }
             // the file may now hold other changes, so the old ones' reports go before the read
             if log == nil {
                 sink?.setTextChangesReport(id, changes: nil)
@@ -225,19 +231,117 @@ final class NativeTextPage: OverlayPage {
         return .success(read.snapshot?.text ?? "")
     }
 
-    // a markdown page reads its file and pictures through the checks the web page uses, before any picture is decoded
-    private func readMarkdown(_ path: String, load: Int, reload: Bool) async {
-        let read = await Task.detached(priority: .userInitiated) {
-            MarkdownProbe.read(path: path).map { NativeTextDocument(markdown: $0, path: path) }
-        }.value
-        guard load == self.load, !closed else { return }
-        switch read {
-        case .failure(let failure):
-            pending = nil
-            sink?.setHtmlLoadState(id, state: .failed, error: failure.description)
-        case .success(let document):
-            raw = document.plain
-            install(document, load: load, place: reload ? .keep : .initial, read: true)
+    // a reload reads the shown document again in place; on a link page Reload Original reads the first one, as a new
+    // entry unless it is the one shown
+    private func readMarkdown() {
+        let origin = MarkdownHistory.Entry(path: overlay.markdownLinks?.path ?? path)
+        guard shown != nil, let current = history.current else { return go(origin, .push) }
+        guard overlay.reloadTarget == .original, overlay.markdownLinks != nil else { return go(current, .replace, keep: true) }
+        go(origin, origin.path == current.path ? .replace : .push)
+    }
+
+    // a place in the shown document is scrolled to; anything else is read through the grant
+    private func travel(to entry: MarkdownHistory.Entry, _ commit: MarkdownHistory.Commit) {
+        guard let document = shown?.document, entry.path == history.current?.path, entry.fragment != nil || entry.top != nil else {
+            return go(entry, commit)
+        }
+        let superseded = drop()
+        busy = false
+        if let at = target(of: entry, in: document) { textView.scroll(toCharacter: at) }
+        history.commit(entry, commit)
+        reportMarkdownPage()
+        if superseded { sink?.setHtmlLoadState(id, state: .loaded, error: nil) }
+    }
+
+    // drops a visit and a paint still in flight, so the view, its links and history stay together, and says whether a
+    // visit was running
+    private func drop() -> Bool {
+        let superseded = visit != nil
+        visitTask?.cancel()
+        visitTask = nil
+        visit = nil
+        if documentLoad != shown?.load {
+            paint += 1
+            document = shown?.document
+            documentLoad = shown?.load ?? 0
+            place = nil
+        }
+        if shown != nil { history.remember(top: textView.topCharacter) }
+        load += 1
+        pending = nil
+        return superseded
+    }
+
+    private func go(_ entry: MarkdownHistory.Entry, _ commit: MarkdownHistory.Commit, keep: Bool = false) {
+        _ = drop()
+        busy = true
+        visit = (load, entry, commit)
+        if shown == nil {
+            sink?.setHtmlPage(id, HtmlPageInfo(page: entry.path, title: nil, canGoBack: false, canGoForward: false))
+        } else {
+            sink?.setHtmlLoadState(id, state: .loading, error: nil)
+        }
+        let load = load, grant = overlay.markdownLinks, replica = replica, revision = revision
+        let remote = if case .replica = overlay.source { true } else { false }
+        visitTask = Task { [weak self] in
+            let read = remote && replica == nil ? .failure(MarkdownDocumentRead.Failure(description: OverlayHtmlError.remoteFile))
+                : await MarkdownDocumentRead.document(entry.path, grant: grant, replica: replica, revision: revision)
+            guard let self, load == self.load, !closed else { return }
+            switch read {
+            case .failure(let failure): visitFailed(failure.description)
+            case .success(let document):
+                raw = document.plain
+                let at = keep ? nil : target(of: entry, in: document)
+                install(document, load: load, place: keep ? .keep : at.map { .character($0) } ?? .initial, read: true)
+            }
+        }
+    }
+
+    // where a visit opens: the place a history entry was left at, else its heading, the top for a bare `#`
+    private func target(of entry: MarkdownHistory.Entry, in document: NativeTextDocument) -> Int? {
+        if let top = entry.top { return top }
+        guard let fragment = entry.fragment else { return nil }
+        return fragment.isEmpty ? 0 : document.markdown?.anchor(fragment)
+    }
+
+    // a failed first load fails the page; a later one keeps the document, its history and the loaded state
+    private func visitFailed(_ message: String) {
+        visit = nil
+        pending = nil
+        guard shown != nil else {
+            sink?.setHtmlLoadState(id, state: .failed, error: message)
+            return
+        }
+        reportMarkdownPage()
+        busy = false
+        sink?.setHtmlLoadState(id, state: .loaded, error: nil)
+    }
+
+    private func reportMarkdownPage() {
+        guard let current = history.current else { return }
+        sink?.setHtmlPage(id, HtmlPageInfo(page: current.path, title: nil, canGoBack: history.canGoBack,
+                                            canGoForward: history.canGoForward))
+    }
+
+    private func clicked(_ index: Int) {
+        guard let link = shown?.document.markdown?.link(index) else { return }
+        follow(link)
+    }
+
+    /// follow does what a click on `link` does: asks before a web address goes to the browser, scrolls to a heading,
+    /// or on a link page opens a neighbouring file through its grant.
+    func follow(_ link: MarkdownLink) {
+        guard let current = history.current, let document = shown?.document else { return }
+        switch link {
+        case .web(let url):
+            if onScreen { prompt.ask(url, over: textView) }
+        case .fragment(let slug):
+            let entry = MarkdownHistory.Entry(path: current.path, fragment: slug)
+            guard overlay.markdownLinks == nil else { return travel(to: entry, .push) }
+            if let at = target(of: entry, in: document) { textView.scroll(toCharacter: at) }
+        case .document(let relative, let fragment):
+            guard overlay.markdownLinks != nil else { return }
+            travel(to: MarkdownHistory.Entry(path: MarkdownLink.resolved(relative, from: current.path), fragment: fragment), .push)
         }
     }
 
@@ -299,6 +403,11 @@ final class NativeTextPage: OverlayPage {
             textView.show(.init(text: rendered.text, lines: document.lines, records: document.records,
                                 bands: document.bands(theme), target: target(in: document)), place: place)
             shown = (document, load)
+            if let visit, visit.load == load {
+                history.commit(visit.entry, visit.commit)
+                self.visit = nil
+                reportMarkdownPage()
+            }
             // a fresh read's navigation goes only once its text is on screen: a step taken on the outgoing text while
             // this one painted would otherwise index the new changes
             if let pending, pending.load == load, pending.read { resetNavigation() }
@@ -366,7 +475,10 @@ final class NativeTextPage: OverlayPage {
             ?? "\(blocks.count) \(blocks.count == 1 ? "change" : "changes")"
     }
 
-    func setOnScreen(_: Bool) {}
+    func setOnScreen(_ onScreen: Bool) {
+        self.onScreen = onScreen
+        if !onScreen { prompt.end() }
+    }
 
     func setDropsEnabled(_ enabled: Bool) {
         textView.setDropsEnabled(enabled)
@@ -393,13 +505,24 @@ final class NativeTextPage: OverlayPage {
 
     func navigate(_ navigation: HtmlNavigation) -> String? {
         switch navigation {
-        case .back: OverlayHtmlError.noHistory(.back)
-        case .forward: OverlayHtmlError.noHistory(.forward)
+        case .back:
+            if markdown, history.canGoBack { step(history.index - 1) } else { OverlayHtmlError.noHistory(.back) }
+        case .forward:
+            if markdown, history.canGoForward { step(history.index + 1) } else { OverlayHtmlError.noHistory(.forward) }
         case .browser:
-            if case .replica = overlay.source { OverlayHtmlError.remoteFile } else { OverlayHtmlError.textInOverlay }
+            if case .replica = overlay.source {
+                OverlayHtmlError.remoteFile
+            } else {
+                markdown ? OverlayHtmlError.markdownInOverlay : OverlayHtmlError.textInOverlay
+            }
         case .finder:
             if case .replica = overlay.source { OverlayHtmlError.remoteFile } else { OverlayHtmlError.finderRequiresFile }
         }
+    }
+
+    private func step(_ index: Int) -> String? {
+        travel(to: history.entries[index], .move(index))
+        return nil
     }
 
     func copyLink() {
@@ -411,6 +534,8 @@ final class NativeTextPage: OverlayPage {
     func close() {
         guard !closed else { return }
         closed = true
+        prompt.end()
+        visitTask?.cancel()
         load += 1
         paint += 1
         indexing?.cancel()

@@ -86,7 +86,13 @@ public enum MarkdownPage {
     /// remoteImageReferences lists the same references for a markdown file on another Mac, `folder` being its
     /// folder there, checked lexically only; a markdown-spelled one is left out, since that Mac serves it as text.
     public static func remoteImageReferences(in markdown: String, folder: String) -> [Image] {
-        references(imageSources(in: markdown)) { isMarkdown($0) ? nil : lexicalPath($0, folder: folder) }
+        remoteImageReferences(sources: imageSources(in: markdown), folder: folder)
+    }
+
+    /// remoteImageReferences resolves picture `sources` a caller already took from its own parse, as the markdown
+    /// form does.
+    public static func remoteImageReferences(sources: [String], folder: String) -> [Image] {
+        references(sources) { isMarkdown($0) ? nil : lexicalPath($0, folder: folder) }
     }
 
     /// linkGrant is what a page opened on `path` may follow links within, nil when its links stay text: a relative

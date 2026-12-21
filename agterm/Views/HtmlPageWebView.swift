@@ -743,11 +743,15 @@ protocol HtmlSharing {
     func copy(_ text: String)
 }
 
-/// HtmlBrowser hands a page's URLs to the user's web browser. `confirm` puts a nonblocking prompt over `webView`,
+/// HtmlBrowser hands a page's URLs to the user's web browser. `confirm` puts a nonblocking prompt over the page,
 /// calls `done` once with the answer, and returns what dismisses it, or nil when it could show nothing.
 @MainActor
 protocol HtmlBrowser {
+    #if os(macOS)
+    func confirm(_ url: URL, over view: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)?
+    #else
     func confirm(_ url: URL, over webView: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)?
+    #endif
     func open(_ url: URL) -> Bool
 }
 

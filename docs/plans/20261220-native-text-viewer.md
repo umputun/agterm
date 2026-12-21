@@ -230,26 +230,26 @@
 - Modify: `agterm/Views/NativeTextPage.swift`, `agterm/Views/NativeTextView.swift`,
   `agterm/Views/MarkdownPageSource.swift`, `agterm/Views/HtmlOverlayView.swift`, `agterm/Views/HtmlOverlayRegistry.swift`
 
-- [ ] every link click goes through the page and is consumed, refusals included: links carry internal destinations, and
+- [x] every link click goes through the page and is consumed, refusals included: links carry internal destinations, and
   the text view's default open, preview, context menu and attachment double-click are disabled
-- [ ] a deliberate click on an http(s) link asks before handing it to the browser, through `HtmlBrowser.confirm`
+- [x] a deliberate click on an http(s) link asks before handing it to the browser, through `HtmlBrowser.confirm`
   reworked to take a window rather than a `WKWebView` on the Mac side only (the phone's `PhoneWeb.swift:55` and
   `HtmlPageTestCase.swift:14` callers keep theirs), Cancel the default, cancelled when the page hides or closes; no
   bare-URL linkification and no other scheme
-- [ ] a `#fragment` scrolls to the heading by `render.js`'s slug rule, duplicate and Unicode headings included
-- [ ] on a link page a relative `.md`/`.markdown` link (no leading slash, no backslash anywhere, no scheme) opens in the
+- [x] a `#fragment` scrolls to the heading by `render.js`'s slug rule, duplicate and Unicode headings included
+- [x] on a link page a relative `.md`/`.markdown` link (no leading slash, no backslash anywhere, no scheme) opens in the
   same page, then scrolls to its `#fragment` if it has one, after `MarkdownPage.linkedDocument` checks it, on every read including the first, a reload, history moves and a
   symlink retargeted; pictures stay under the shown document's folder; a page with no grant (a file directly in `/` or
   home, or no `--navigation`) shows only its local neighbor links as text, keeping http(s) links and fragments, as
   `render.js:54-59` does
-- [ ] Back, Forward and reload reuse `HtmlOverlayView.swift:45-55`'s controls: history entries keep path, fragment and
+- [x] Back, Forward and reload reuse `HtmlOverlayView.swift:45-55`'s controls: history entries keep path, fragment and
   scroll, the original and current reload stay distinct, `setHtmlPage` and both history flags are updated; a failed
   link or reload after the first load keeps the old document, history and loaded state; page sessions and companions
   included
-- [ ] a markdown page another Mac presents here renders natively: linked paths resolved lexically here and fetched
+- [x] a markdown page another Mac presents here renders natively: linked paths resolved lexically here and fetched
   through `HtmlReplicaLink`, where only the origin resolves symlinks; pictures fetched the same way
-- [ ] control: the markdown page keeps every command and read-back field it has today
-- [ ] tests (only nameable failures): a link outside the grant does not open; a web link opens nothing without the
+- [x] control: the markdown page keeps every command and read-back field it has today
+- [x] tests (only nameable failures): a link outside the grant does not open; a web link opens nothing without the
   confirmation
 
 ### Task 6: Log follow on the native page

@@ -11,7 +11,7 @@ final class FakeBrowser: HtmlBrowser {
     var opened: [URL] = []
     var available = true
 
-    func confirm(_ url: URL, over _: WKWebView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
+    func confirm(_ url: URL, over _: NSView, _ done: @escaping (Bool) -> Void) -> (() -> Void)? {
         prompts.append(url)
         answers.append(done)
         return { self.dismissals += 1 }
@@ -205,6 +205,14 @@ final class CancelRecordingWindow: NSWindow {
 
     override func cancelOperation(_ sender: Any?) {
         cancels += 1
+    }
+}
+
+@MainActor
+extension HtmlPageTestCase {
+    func phoneWebPage(_ overlay: HtmlOverlay, replica: HtmlReplicaLink? = nil) -> HtmlOverlayPage {
+        HtmlOverlayPage(overlay: overlay, sink: store, backgroundColor: nil, theme: registry.theme(backgroundColor: nil),
+                        browser: browser, sharing: sharing, storage: .ready(.nonPersistent()), replica: replica)
     }
 }
 
