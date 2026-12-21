@@ -5,7 +5,8 @@ import agtermCore
 /// NativeTextTheme is a native text page's colors and font: the colors taken from the terminal theme the way the web
 /// page's stylesheets take them (page.css for syntax colors, text.css for the gutter, bands and matches), the font the
 /// terminal's, with text.css's sizes scaled from its 13 points to the terminal's size.
-struct NativeTextTheme: Sendable {
+struct NativeTextTheme: Sendable, Equatable {
+    private let source: HtmlOverlayTheme
     let background: ThemeColor
     let foreground: ThemeColor
     var zoom: Double
@@ -18,6 +19,7 @@ struct NativeTextTheme: Sendable {
     @MainActor
     init(_ theme: HtmlOverlayTheme, zoom: Double, fontFamily: String? = GhosttyApp.shared.baseFontFamily,
          fontSize: Double = GhosttyApp.shared.baseFontSize) {
+        source = theme
         background = ThemeColor(hex: theme.background) ?? ThemeColor(rgb: 0x1E1E1E)
         foreground = ThemeColor(hex: theme.foreground) ?? ThemeColor(rgb: 0xD4D4D4)
         self.zoom = zoom
@@ -26,6 +28,11 @@ struct NativeTextTheme: Sendable {
         let slots = theme.palette.isEmpty ? Array(repeating: nil, count: 16) : theme.palette.map { ThemeColor(hex: $0) }
         self.slots = slots
         syntax = Self.syntax(background: background, foreground: foreground, dark: theme.dark, slots: slots)
+    }
+
+    /// everything else is worked out from these four.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.source == rhs.source && lhs.zoom == rhs.zoom && lhs.fontFamily == rhs.fontFamily && lhs.fontSize == rhs.fontSize
     }
 
     // page.css's fallbacks, used when the theme leaves a slot empty

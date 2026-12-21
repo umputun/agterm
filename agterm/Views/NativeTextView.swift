@@ -226,11 +226,10 @@ final class NativeTextView: NSView, OverlayPageView {
         setMatches([], current: nil)
         self.lines = lines
         let x = visibleArea.minX
+        // two edits: merged, they replace the whole text and drop the selection
         place {
-            storage.beginEditing()
-            storage.deleteCharacters(in: NSRange(location: 0, length: cut))
+            if cut > 0 { storage.deleteCharacters(in: NSRange(location: 0, length: cut)) }
             storage.append(tail)
-            storage.endEditing()
         }
         if sticksToEnd { scrollToEnd(x: x) }
     }

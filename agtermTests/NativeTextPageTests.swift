@@ -184,6 +184,7 @@ final class NativeTextPageTests: HtmlPageTestCase {
         page.toggleWrap()
         page.typed("needle")
         let storage = try XCTUnwrap(view.body.textStorage)
+        view.body.setSelectedRange((storage.string as NSString).range(of: "half"))
 
         for step in ["dle\n", "41 \(long)\n", "plain \u{1B}[0mend\n"] + (42...80).map({ "\($0) \(long)\n" }) {
             try append(step, to: url)
@@ -192,6 +193,7 @@ final class NativeTextPageTests: HtmlPageTestCase {
             XCTAssertEqual(storage.string, StyledText.parse(shown.text).plain)
             XCTAssertEqual(page.shown?.document.lines, TextLineIndex(storage.string as NSString))
             XCTAssertTrue(view.atEnd)
+            XCTAssertEqual((storage.string as NSString).substring(with: view.body.selectedRange()), "half")
             guard step.hasPrefix("dle") else { continue }
             XCTAssertEqual(current?.textSearch?.current, 1)
         }

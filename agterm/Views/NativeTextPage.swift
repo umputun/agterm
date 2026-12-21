@@ -488,7 +488,10 @@ final class NativeTextPage: OverlayPage {
     }
 
     func applyTheme(_ theme: HtmlOverlayTheme) {
-        self.theme = NativeTextTheme(theme, zoom: self.theme.zoom)
+        let next = NativeTextTheme(theme, zoom: self.theme.zoom)
+        // an unrelated setting sends this too, and a repaint drops the selection
+        guard next != self.theme else { return }
+        self.theme = next
         paintBar()
         render()
     }

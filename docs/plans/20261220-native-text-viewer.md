@@ -54,8 +54,8 @@
   text page never allocates WebKit on this Mac.
 - The page writes the same model state `HtmlOverlayPage` and `TextPageBridge` write today, so control commands,
   read-back, events and replicas see no difference.
-- A followed log applies an update as one text storage edit (drop the front, append the new text) after checking
-  that the kept bytes still match the file; anything else takes the full rebuild, which swaps in a new text storage.
+- A followed log applies an update in place (drop the front, append the new text) after checking
+  that the kept bytes still match the file; anything else takes the full rebuild.
 - Tasks 2 to 4 land together: between them the Mac's text pages are incomplete, so the branch ships as one PR.
 
 ## Technical Details
@@ -269,7 +269,7 @@
 
 - [x] `LogFollower` talks to a renderer seam at its four WebKit touchpoints: the native page on the Mac, the existing
   `agtermTextUpdate` push on the phone
-- [x] the overlap check from Task 1 decides between one storage edit (front cut, append, retained start style, line
+- [x] the overlap check from Task 1 decides between an update in place (front cut, append, retained start style, line
   index and search updated in place) and the full rebuild; rotation, truncation, a mid-line clip and an interrupted
   escape take the full path
 - [x] the log scroll rule from Technical Details, reported through `LogFollower.scrolled(following:top:)`

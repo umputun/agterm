@@ -194,6 +194,7 @@ extension AppStore {
         held.overlay.loadState = .loading
         held.overlay.loadError = nil
         held.overlay.current = nil
+        held.overlay.presenterSearches = true
         // a picture the viewer fitted itself floats here at the base percent its slot records, keeping its point overrides
         guard placeHtmlOverlay(held.overlay, in: session, pane: slot.pane, sizePercent: slot.sizePercent, points: slot.points,
                                backgroundColor: held.request?.backgroundColor) == nil else { return false }

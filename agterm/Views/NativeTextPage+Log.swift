@@ -3,8 +3,7 @@ import agtermCore
 
 // MARK: - followed logs
 
-/// A log page shows its follower's reads: a read that only added text is one edit of the shown text, anything else is
-/// laid out whole. An edit waits while a paint or a layout is on its way, whose end compares again.
+// a read can arrive during a layout or a paint, so their end checks the follower again
 extension NativeTextPage: LogRenderer {
     var following: Bool { follower?.following == true }
 
