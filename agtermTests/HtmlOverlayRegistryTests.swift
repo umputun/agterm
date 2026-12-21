@@ -642,6 +642,17 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertEqual(bridge as? String, "undefined")
     }
 
+    // an unstyled site's black text stayed on the dark theme when the site cancelled the report that it had drawn
+    func testAWebPageCancellingItsFrameCallbacksStillGetsTheBrowserCanvas() async throws {
+        let cancel = "<script>for (let i = requestAnimationFrame(() => {}); i > 0; i--) cancelAnimationFrame(i)</script>"
+        let port = try await serve(.ipv4(.loopback), ["/": .init(body: cancel + "<p>plain</p>")])
+        let (page, window) = try shown(try openURL("http://127.0.0.1:\(port)/", javascript: true))
+        defer { window.close() }
+        window.orderFront(nil)
+        XCTAssertEqual(page.webView.value(forKey: "drawsBackground") as? Bool, false)
+        try await waitFor("browser canvas") { page.webView.value(forKey: "drawsBackground") as? Bool == true }
+    }
+
     func testAClickedDocumentRunsNoTaggedControlAndNoScript() async throws {
         let requests = recordDispatch()
         try write("tags.html", Self.taggedPage(destination: "about:blank"))

@@ -117,8 +117,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // a Force Click preview loads a link without the browser prompt a file from terminal output must go through
         webView.allowsLinkPreview = [.file, .url].contains(overlay.source.kind)
         // WKWebView has no public switch for a transparent canvas; this key lets an unstyled page show the
-        // themed panel behind it while authored backgrounds still paint. A URL page keeps the browser's
-        // opaque canvas, since a web app styled against it would lose its background here.
+        // themed panel behind it while authored backgrounds still paint. A URL page takes the browser's
+        // opaque canvas back once it has drawn, since a web app styled against it would lose its background here.
         if Self.styled(overlay.source, linked: replica != nil) || overlay.source.kind == .image {
             #if os(macOS)
             webView.setValue(false, forKey: "drawsBackground")
@@ -126,6 +126,12 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.isOpaque = false
             #endif
         }
+        #if os(macOS)
+        if overlay.source.kind == .url {
+            webView.setValue(false, forKey: "drawsBackground")
+            configuration.userContentController.add(HtmlDrawnHandler(), contentWorld: Self.themeWorld, name: HtmlDrawnHandler.name)
+        }
+        #endif
         super.init()
         prepare(self)
         installScripts()
@@ -190,6 +196,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         #if os(macOS)
         controller.addUserScript(WKUserScript(source: Self.compositionScript, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true, in: Self.insertWorld))
+        if overlay.source.kind == .url {
+            controller.addUserScript(WKUserScript(source: HtmlDrawnHandler.script, injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: true, in: Self.themeWorld))
+        }
         #endif
         #if os(iOS)
         // the phone takes no files into a page, and before iOS 18.4 WebKit offers no open panel to refuse
@@ -770,5 +780,26 @@ protocol HtmlBrowser {
 /// HtmlOverlayWebView is the phone's page view; the Mac's adds focus, keys and file drops.
 final class HtmlOverlayWebView: WKWebView {
     var pageID: UUID?
+}
+#endif
+
+#if os(macOS)
+/// HtmlDrawnHandler gives a URL page its opaque canvas after two frames. Commit and finish can both come before the
+/// first paint, and a canvas turned opaque there flashes white over a dark theme.
+@MainActor
+private final class HtmlDrawnHandler: NSObject, WKScriptMessageHandler {
+    static let name = "agtermDrawn"
+    // asked again at load, since a page cancelling every pending frame callback as it starts cancels this one too
+    static let script = """
+        (() => {
+          const report = () => requestAnimationFrame(() => requestAnimationFrame(() => webkit.messageHandlers.\(name).postMessage(null)));
+          report();
+          addEventListener('load', report);
+        })();
+        """
+
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        message.webView?.setValue(true, forKey: "drawsBackground")
+    }
 }
 #endif

@@ -1240,7 +1240,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - Every page's rule, a URL page's included, defines `--agterm-background`, `--agterm-foreground` and
   `--agterm-color-0..15` (`GhosttyApp.terminalPalette`, slots kept, an invalid entry omitted). A URL page gets
   only those variables and keeps the browser's opaque canvas, because a web app styled against a white canvas
-  turns unreadable over the theme backing. Inject the rule at document start in a dedicated content world.
+  turns unreadable over the theme backing. On the Mac that canvas is off for a new page's first frames
+  (`HtmlDrawnHandler`): it follows the macOS appearance, not the theme, and would flash white on light macOS.
+  Inject the rule at document start in a dedicated content world.
   Do not evaluate theme scripts in a live document: page callbacks can inherit evaluation's user gesture.
   Reload file pages only when their computed theme changes; URL pages receive new variables on their next
   load. The appearance notification also fires for unrelated settings.
