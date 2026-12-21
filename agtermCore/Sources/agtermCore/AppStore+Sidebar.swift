@@ -129,8 +129,15 @@ extension AppStore {
         case .unreadable(let reason): (title, error) = ("", reason)
         default: return nil
         }
-        let shown = page.current?.title.flatMap { $0.isEmpty ? nil : String($0.prefix(PresentationPageState.maxTitle)) } ?? title
+        let shown = page.current?.title.flatMap { $0.isEmpty ? nil : Self.bounded($0, bytes: PresentationPageState.maxTitle) } ?? title
         return CatalogPanel(page: page.id, title: shown, height: panel.height, reload: page.reloadRevision, error: error)
+    }
+
+    /// bounded cuts `text` to whole characters within `bytes` of UTF-8, since the page writes its title and a catalog delta
+    /// is never split.
+    static func bounded(_ text: String, bytes: Int) -> String {
+        var used = 0
+        return String(text.prefix { used += $0.utf8.count; return used <= bytes })
     }
 
     func sidebarPanelNode() -> ControlSidebarPanelNode? {

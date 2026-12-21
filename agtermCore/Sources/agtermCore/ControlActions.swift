@@ -193,6 +193,10 @@ public protocol ControlActions {
     func openSidebarPanel(_ options: ControlSidebarPanelOpenOptions, window: String?) -> ControlResponse
     func closeSidebarPanel(window: String?) -> ControlResponse
     func reloadSidebarPanel(window: String?) -> ControlResponse
+    /// closeSidebarPanel(window:page:) and reloadSidebarPanel(window:page:) act only while the window's panel is page
+    /// `page` when one is named: a phone's request then never reaches a panel the Mac replaced meanwhile.
+    func closeSidebarPanel(window: String?, page: String?) -> ControlResponse
+    func reloadSidebarPanel(window: String?, page: String?) -> ControlResponse
     func setSidebarPanelCollapsed(_ collapsed: Bool, window: String?) -> ControlResponse
     /// attachSidebarPanel answers `sidebar.panel.attach`: a token for one `page-serve` claim of the window's panel page.
     func attachSidebarPanel(window: String?) -> ControlResponse

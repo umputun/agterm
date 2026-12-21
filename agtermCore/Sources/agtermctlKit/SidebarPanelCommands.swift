@@ -35,16 +35,22 @@ extension Sidebar {
 
         struct Close: RequestCommand {
             static let configuration = CommandConfiguration(abstract: "Remove the window's sidebar panel.")
+            @Option(name: .long, help: .hidden) var page: String?
             @OptionGroup var options: ClientOptions
 
-            func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .sidebarPanelClose, args: options.withWindow()) }
+            func makeRequest() throws -> ControlRequest {
+                ControlRequest(cmd: .sidebarPanelClose, args: options.withWindow(page.map { ControlArgs(page: $0) }))
+            }
         }
 
         struct Reload: RequestCommand {
             static let configuration = CommandConfiguration(abstract: "Load the window's sidebar panel file again.")
+            @Option(name: .long, help: .hidden) var page: String?
             @OptionGroup var options: ClientOptions
 
-            func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .sidebarPanelReload, args: options.withWindow()) }
+            func makeRequest() throws -> ControlRequest {
+                ControlRequest(cmd: .sidebarPanelReload, args: options.withWindow(page.map { ControlArgs(page: $0) }))
+            }
         }
 
         struct Collapse: RequestCommand {

@@ -1,6 +1,7 @@
 import agtermCore
 import Foundation
 import Observation
+import UIKit
 
 /// PageSession is a host's page session shown on the phone: a view of its page with no terminal. Leaving it ends the
 /// phone's view only; the page stays open on the host. A Mac window's sidebar panel shows the same way.
@@ -33,8 +34,11 @@ final class PageSession {
 
     @ObservationIgnored private let env: Environment
     @ObservationIgnored private let claim: [String]
-    /// panel is a window's sidebar panel, whose page keeps no text and whose own commands act on the Mac's panel.
-    @ObservationIgnored private let panel: Bool
+    /// panelPage is a window's sidebar panel page, whose page keeps no text and whose own commands act on the Mac's
+    /// panel while it is still this page; nil for a page session.
+    @ObservationIgnored private let panelPage: UUID?
+    private var panel: Bool { panelPage != nil }
+    @ObservationIgnored private var keyboard: NSObjectProtocol?
     @ObservationIgnored private var asking: Task<Void, Never>?
 
     init(session: CatalogSession, window: UUID?, host: PaneSession.Host, environment: Environment) {
@@ -45,7 +49,7 @@ final class PageSession {
         env = environment
         // the page shows with its file drops refused, as one over a pane does
         claim = ["session", "overlay", "page-attach", "--accept-files", "--target", session.id.uuidString]
-        panel = false
+        panelPage = nil
     }
 
     /// init(panel:) shows `window`'s sidebar panel, which the Mac serves under the window's id.
@@ -56,7 +60,12 @@ final class PageSession {
         self.host = host
         env = environment
         claim = ["sidebar", "panel", "attach", "--window", window.uuidString]
-        self.panel = true
+        panelPage = panel.page
+        // a field the text guard cannot see, as one in a closed shadow root, still never keeps the keyboard
+        keyboard = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pages.pages.forEach { $0.view?.webView.endEditing(true) } }
+        }
     }
 
     func open() {
@@ -95,6 +104,10 @@ final class PageSession {
     }
 
     private func end(_ phase: Phase) {
+        if let keyboard, phase == .closed || phase == .gone {
+            NotificationCenter.default.removeObserver(keyboard)
+            self.keyboard = nil
+        }
         asking?.cancel()
         asking = nil
         pages.takeDown()
@@ -141,11 +154,22 @@ final class PageSession {
         applyTheme()
     }
 
-    /// closeOnMac closes the panel there for its page's own `window.close()`, as the Mac's panel does.
+    /// closeOnMac closes the panel there for its page's own `window.close()`, as the Mac's panel does; the catalog then
+    /// removes it here. A close the Mac did not take loads the page again.
     private func closeOnMac() {
-        guard let argv = try? RemoteSession.controlCommand(host: host.address, arguments: ["sidebar", "panel", "close", "--window",
-                                                                                           sessionID.uuidString]) else { return }
-        Task { [env] in _ = await env.run(argv) }
+        guard let panelPage, let argv = try? RemoteSession.controlCommand(
+            host: host.address, arguments: ["sidebar", "panel", "close", "--window", sessionID.uuidString, "--page", panelPage.uuidString])
+        else { return end(.closed) }
+        pages.takeDown()
+        phase = .opening
+        asking?.cancel()
+        asking = Task {
+            let result = await env.run(argv)
+            guard !Task.isCancelled else { return }
+            let reply = result.stdout.split(separator: "\n").last.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }
+            if reply?.ok == true { return end(.closed) }
+            await ask()
+        }
     }
 
     func theme(background: String?) -> HtmlOverlayTheme { .phone(background: background, dark: dark) }
@@ -170,7 +194,11 @@ final class PageSession {
         let reply = result.stdout.split(separator: "\n").last.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }
         // no reply is agterm restarting there, which says nothing about the page
         guard result.status >= 0, let reply else { return .unreachable }
-        if reply.ok, let page = reply.result?.companionPage { return .page(page) }
+        if reply.ok, let page = reply.result?.companionPage {
+            // the catalog names the panel this view is for; a newer one comes with its own view
+            if let panelPage, page.page != panelPage.uuidString { return .refused("The panel changed on the Mac") }
+            return .page(page)
+        }
         if reply.error == PageAttachmentBook.loopbackRefusal {
             return .refused("\(name) is a page on \(host.name)'s localhost, which opens only there")
         }
@@ -199,7 +227,7 @@ final class PageSession {
     private func answered(_ body: PresentationFrame.Body) {
         guard case .pageClosed(let change) = body else { return }
         guard change.reason == PresentationPageChange.channelLost else {
-            if panel { closeOnMac() }
+            if panel { return closeOnMac() }
             return end(.closed)
         }
         phase = .reconnecting

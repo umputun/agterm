@@ -400,6 +400,10 @@ public extension ControlActions {
         return ControlResponse(ok: false, error: ControlActionsUnsupported.message(command))
     }
 
+    func closeSidebarPanel(window: String?, page _: String?) -> ControlResponse { closeSidebarPanel(window: window) }
+
+    func reloadSidebarPanel(window: String?, page _: String?) -> ControlResponse { reloadSidebarPanel(window: window) }
+
     func attachSidebarPanel(window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.attach"))
     }

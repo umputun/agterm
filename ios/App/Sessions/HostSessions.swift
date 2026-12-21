@@ -466,8 +466,8 @@ final class HostSessions {
     }
 
     /// panelCommand runs the Mac's sidebar panel `verb` (reload or close) on `window`, as its header menu does there.
-    func panelCommand(_ verb: String, window: UUID) async -> Outcome {
-        Self.outcome(await run(["sidebar", "panel", verb, "--window", window.uuidString]))
+    func panelCommand(_ verb: String, window: UUID, page: UUID) async -> Outcome {
+        Self.outcome(await run(["sidebar", "panel", verb, "--window", window.uuidString, "--page", page.uuidString]))
     }
 
     /// unsnooze brings `id` back now, with the parent whose snooze hides it.

@@ -469,7 +469,7 @@ struct SessionsView: View {
                                     command: { verb in
                                         perform(verb == "close" ? "Closing panel…" : "Reloading panel…",
                                                 unanswered: "\(host.name) did not answer. Check the panel on the Mac.") {
-                                            await sessions.panelCommand(verb, window: window)
+                                            await sessions.panelCommand(verb, window: window, page: panel.page)
                                         }
                                     })
             }
