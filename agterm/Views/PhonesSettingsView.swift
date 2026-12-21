@@ -563,15 +563,17 @@ private struct AddPhoneSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             qrSquare
-            HStack(spacing: 6) {
-                Text("Connects to")
-                Picker("Address", selection: $address) {
-                    ForEach(addresses, id: \.self) { Text($0).tag($0) }
+            VStack(spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("Connects to").fixedSize()
+                    Picker("Address", selection: $address) {
+                        ForEach(addresses, id: \.self) { Text($0).tag($0) }
+                    }
+                    .labelsHidden()
+                    .accessibilityIdentifier("settings-phones-address")
                 }
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityIdentifier("settings-phones-address")
                 Text("port \(String(port)) as \(pairing.identity.user)")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             statusLine.font(.callout).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }

@@ -82,6 +82,14 @@ import Testing
             == .code(PairingCode(host: "127.0.0.1", port: 22, user: "me", fingerprints: ["SHA256:k"])))
     }
 
+    @Test func remoteLoginOffNamesTheMissingListenerNotTheMissingKeys() throws {
+        let empty = keys.appendingPathComponent("never-started")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        let identity = HostIdentity(user: "me", home: "/Users/me", keyDirectory: empty.path) { _ in nil }
+        #expect(identity.pairing(address: "127.0.0.1", port: 22, config: nil)
+            == .unconfirmed(.noListener(address: "127.0.0.1", port: 22), fingerprints: []))
+    }
+
     @Test(arguments: ["-oProxyCommand=touch /tmp/x", "a,b", "10.0.0.0/8", "mac local"])
     func anAddressThatIsNotOneHostIsNeverScanned(address: String) {
         _ = identity(scanned: [Self.ed25519]).pairing(address: address, port: 22, config: nil)
