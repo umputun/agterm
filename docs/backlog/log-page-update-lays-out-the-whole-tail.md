@@ -5,6 +5,8 @@ added: 2026-11-20
 ---
 # a followed log page lays out its whole tail on every update
 
+This is the iPhone's page only: the Mac draws a followed log in a native text view, which takes an append in place.
+
 Each `agtermTextUpdate` replaces the code element's children, and the first `scrollHeight` read then lays out the
 whole `<pre>` again. Measured in a Debug hosted probe (22k ANSI lines, 2 MiB tail, 10 lines appended every
 100 ms), medians per update: about 107 ms of layout in a 227 ms update, and 24 ms at a 534 KB default tail. A
