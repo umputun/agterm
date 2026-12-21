@@ -26,6 +26,7 @@ retire_hosts() {
       continue 2
     done
     while read -r pid exe verb ns key label extra; do
+      # shellcheck disable=SC2015 # any test failing skips the line
       [ "$exe" = "$helper" ] && [ "$verb" = host ] && [ "$ns" = "$namespace" ] && [ -z "$extra" ] || continue
       if [ -z "$key" ]; then
         kill -TERM "$pid" || { echo "failed to stop session host $pid" >&2; failed=1; }

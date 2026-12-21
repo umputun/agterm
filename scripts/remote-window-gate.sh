@@ -121,7 +121,7 @@ launch() {
   done
 }
 
-# shellcheck disable=SC2329 # runs from the EXIT trap
+# shellcheck disable=SC2317,SC2329 # runs from the EXIT trap
 cleanup() {
   [[ -z "$PAUSED" ]] || docker unpause "$CONTAINER" >/dev/null 2>&1 || true
   if [[ -n "$APP_PID" ]]; then
@@ -185,7 +185,7 @@ local_port() {
 }
 fetch() { curl -s --max-time 5 "http://localhost:$1/" 2>/dev/null || true; }
 # curl exits 7 only when every address localhost resolves to refused the connection
-# shellcheck disable=SC2329 # runs through within
+# shellcheck disable=SC2317,SC2329 # runs through within
 refused() {
   local status=0
   curl -s -o /dev/null --max-time 5 "http://localhost:$1/" 2>/dev/null || status=$?
@@ -201,7 +201,7 @@ within() {
     sleep 1
   done
 }
-# shellcheck disable=SC2329 # runs through within
+# shellcheck disable=SC2317,SC2329 # runs through within
 both_answer() { [[ "$(fetch "$port_a")" == agterm-forward-gate && "$(fetch "$port_b")" == agterm-forward-gate ]]; }
 port_a="$(local_port "$FWD_A")" port_b="$(local_port "$FWD_B")"
 if within 30 both_answer; then

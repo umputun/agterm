@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # A worker agent spawned from inside a session (headless `claude -p` from a tool call, a second CLI
 # agent) inherits the spawner's AGTERM_* environment, so its own hooks would repaint the SPAWNER's
 # row. Decide from process topology, not terminal state. The hook is a descendant of the agent that
@@ -37,6 +38,7 @@ is_agent() {
 spawned_by_agent() {
   local agents=0 prev_agent='' p=$PPID line ppid cmd base rest hosted _
   for _ in 1 2 3 4 5 6 7 8; do
+    # shellcheck disable=SC2015 # either test failing ends the walk
     [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null || break
     line=$(ps -o ppid=,command= -p "$p" 2>/dev/null) || break
     [ -n "$line" ] || break

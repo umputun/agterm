@@ -81,6 +81,7 @@ if [ "${1:-}" = "--emit" ]; then
     chunk=${data:i:4096}
     i=$((i + 4096))
     if [ "$i" -ge "$n" ]; then m=0; else m=1; fi
+    # shellcheck disable=SC1003 # \033\\ is the escape sequence's terminator
     if [ "$first" = 1 ]; then
       printf '\033_Ga=T,f=100,%sm=%d;%s\033\\' "$box" "$m" "$chunk"; first=0
     else

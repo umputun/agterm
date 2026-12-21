@@ -72,7 +72,7 @@ SPARKLE_BIN="$BUILD_DIR/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
 NOTARY_PROFILE="${AGTERM_NOTARY_PROFILE:-agterm-notary}"
 TAP_REPO="umputun/homebrew-apps"
 
-# shellcheck source=scripts/sign.sh
+# shellcheck source=scripts/sign.sh disable=SC1091 # a per-file run does not follow it
 . "$ROOT/scripts/sign.sh"
 SIGN_ID="$(sign_identity)"
 if [ -n "$SIGN_ID" ]; then

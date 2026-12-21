@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # agterm-agent-status — shell integration for bash and zsh.
 # Sets the agterm session's agent-status indicator to `active` while a coding
 # agent runs as a foreground command, and back to `idle` at the next prompt.
@@ -19,6 +20,7 @@
 # Locate agterm-agent-status.sh relative to this file (layout is preserved on
 # install: shell/integration.sh sits next to agterm-agent-status.sh's dir).
 if [ -n "${ZSH_VERSION:-}" ]; then
+  # shellcheck disable=SC2296 # zsh expansion, in the zsh-only branch
   _ags_self="${(%):-%x}"
   _ags_dir="${_ags_self:a:h:h}"
 else
