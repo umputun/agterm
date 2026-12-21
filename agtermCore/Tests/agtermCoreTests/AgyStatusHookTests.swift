@@ -14,12 +14,17 @@ struct AgyStatusHookTests {
             .path
     }
 
-    private func run(_ action: String, payload: String = "", chain: [String] = ["login", "agy"],
-                     sessionID: String? = "sid", extraEnv: [String: String] = [:]) throws -> (stdout: String, calls: [String]) {
-        let fm = FileManager.default
+    private static func makeDir() throws -> URL {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("agterm-agy-hook-\(UUID().uuidString)")
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func run(_ args: [String], payload: String = "", chain: [String] = ["login", "agy"], sessionID: String? = "sid",
+                     extraEnv: [String: String] = [:], dir shared: URL? = nil) throws -> (stdout: String, calls: [String], status: Int32) {
+        let fm = FileManager.default
+        let dir = try shared ?? Self.makeDir()
+        defer { if shared == nil { try? fm.removeItem(at: dir) } }
 
         let calls = dir.appendingPathComponent("calls")
         let wrapper = dir.appendingPathComponent("status-wrapper")
@@ -40,8 +45,8 @@ struct AgyStatusHookTests {
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
-        proc.arguments = [spawner.path] + chain + ["--", Self.hook, action]
-        var environment = ["AGTERM_STATUS_WRAPPER": wrapper.path, "PATH": "/usr/bin:/bin"]
+        proc.arguments = [spawner.path] + chain + ["--", Self.hook] + args
+        var environment = ["AGTERM_STATUS_WRAPPER": wrapper.path, "PATH": "/usr/bin:/bin", "TMPDIR": dir.path]
         environment["AGTERM_SESSION_ID"] = sessionID
         environment.merge(extraEnv) { _, new in new }
         proc.environment = environment
@@ -57,21 +62,59 @@ struct AgyStatusHookTests {
         proc.waitUntilExit()
 
         let recorded = ((try? String(contentsOf: calls, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-        return (stdout, recorded)
+        return (stdout, recorded, proc.terminationStatus)
     }
 
     @Test(arguments: [#"{"hookEventName":"PreInvocation","lastUserInput":"","invocationNum":0}"#,
                       #"{"hookEventName":"PreInvocation","lastUserInput" : "","invocationNum":1}"#])
     func subagentInvocationPostsActiveOnlyWhileIdle(_ payload: String) throws {
-        let result = try run("invocation", payload: payload)
+        let result = try run(["invocation"], payload: payload)
         #expect(result.stdout == "{}\n")
         #expect(result.calls == ["active --blink --if-idle"])
     }
 
     @Test(arguments: ["ask_question", "ask_permission"])
     func askAllowsTheToolAndPostsBlocked(_ tool: String) throws {
-        let result = try run("ask", payload: #"{"hookEventName":"PreToolUse","toolCall":{"name":"\#(tool)"}}"#)
+        let result = try run(["ask"], payload: #"{"hookEventName":"PreToolUse","toolCall":{"name":"\#(tool)"}}"#)
         #expect(result.stdout == "{\"decision\":\"allow\"}\n")
         #expect(result.calls == ["blocked"])
+    }
+
+    private static let dialog = #"{"agent_state":"tool_use","tool_confirmation_pending":true}"#
+    private static let working = #"{"agent_state":"working"}"#
+    private static let idle = #"{"agent_state":"idle"}"#
+
+    @Test(arguments: [
+        ([dialog, dialog, working, idle], ["blocked", "active --blink", "idle"]),
+        ([dialog, idle, idle], ["blocked", "idle"]),
+        ([working, idle], []),
+    ])
+    func statusLineReportsTheApprovalDialogUntilItCloses(_ samples: [String], _ expected: [String]) throws {
+        let dir = try Self.makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for sample in samples {
+            #expect(try run(["statusline"], payload: sample, dir: dir).stdout.isEmpty)
+        }
+        #expect(try run(["invocation"], payload: #"{"lastUserInput":"x"}"#, dir: dir).calls == expected + ["active --blink"])
+    }
+
+    @Test(arguments: [#"{"lastUserInput":"x","fullyIdle":true}"#, #"{"lastUserInput":"","fullyIdle":true}"#])
+    func turnEndOutlivesTheStatusLinesIdle(_ finalStop: String) throws {
+        let dir = try Self.makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        _ = try run(["statusline"], payload: Self.dialog, dir: dir)
+        _ = try run(["stop"], payload: #"{"lastUserInput":"","fullyIdle":true}"#, dir: dir)
+        _ = try run(["statusline"], payload: Self.working, dir: dir)
+        _ = try run(["statusline"], payload: #"{"agent_state":"reviewing"}"#, dir: dir)
+        _ = try run(["stop"], payload: finalStop, dir: dir)
+        let result = try run(["statusline"], payload: Self.idle, dir: dir)
+        #expect(result.calls == ["blocked", "active --blink", "completed --auto-reset"])
+    }
+
+    @Test func statusLineRunsTheUsersCommandWithItsInput() throws {
+        let result = try run(["statusline", "cat; exit 3"], payload: Self.dialog, sessionID: nil)
+        #expect(result.stdout == Self.dialog)
+        #expect(result.status == 3)
+        #expect(result.calls.isEmpty)
     }
 }

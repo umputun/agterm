@@ -104,7 +104,7 @@ enum AgentHooksInstaller {
         \(outcome.files.claudeText)
         \(outcome.files.codex.text(codexHome: outcome.codexHome))
         \(outcome.files.pi.text)
-        \(outcome.files.agy.text)
+        \(outcome.files.agyText)
         \(outcome.files.copilot.text(copilotHome: outcome.copilotHome))
         \(outcome.opencode.text)
         \(outcome.files.rcText)
