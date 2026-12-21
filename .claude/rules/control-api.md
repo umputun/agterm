@@ -1262,12 +1262,17 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   A session in an undoable close has no slot to find, so the page keeps the request and `apply` finishes
   it at the next mount.
 - An Esc a page leaves unhandled reaches `HtmlOverlayWebView.cancelOperation`, which never passes it up the chain
-  (#753, full screen) and reports it to `AppStore.closeViewerOnEscape`: only an `HtmlPageKind.isViewer` page on top of
-  a terminal session closes, since a web page owns Esc for its forms and a page row is its session. The reply is
-  asynchronous, so the close also requires the web view to still be its window's first responder. AppKit sends ⌘. as
-  the same cancel, so `text.js`'s layers take both chords. A viewer drops a repeated cancel before WebKit (Esc in
+  (#753, full screen) and reports it to `AppStore.escapeHtmlOverlay`: a page on top of a terminal session runs its
+  `HtmlOverlay.escapeAction`, close for an `HtmlPageKind.isViewer` page and `--esc close|hide` for a URL page. Any other
+  page owns Esc for its forms. WebKit also returns an Esc that closed a native dialog or popover, so unless
+  the page cancels the key, one press can dismiss both. A page row is its session, so its open refuses `--esc`. `onCancel` is set only where
+  there is an action, and the repeat gates read that. `PresentationPage.esc` carries it unnegotiated: an older presenter
+  leaves Esc with the page, and the phone ignores it. Read back `htmlOverlays[].esc`. The reply is
+  asynchronous, so either action also requires the web view to still be its window's first responder. AppKit sends ⌘. as
+  the same cancel, so `text.js`'s layers take both chords. A page with `onCancel` drops a repeated cancel before WebKit (Esc in
   `keyDown`, ⌘. in `performKeyEquivalent`), because a flag read at `cancelOperation` would describe a later event.
-  Once the page closes, later repeats reach whatever takes focus. It is a gesture over `overlay.close` with no control twin.
+  Once the page closes or hides, later repeats reach whatever takes focus. It is a gesture over `overlay.close` and
+  `overlay.hide` with no control twin.
   A failed page (`HtmlOverlayWebView.loadFailed`) routes its keys itself: WebKit with no web content process claims
   every key equivalent and drops every key, and a document kept under the error is not what the user sees.
   Key equivalents go to the menu, which finds the stock Edit items disabled, a bare Esc and a focused `⌘.` go

@@ -91,7 +91,7 @@ extension ControlServer: ControlActions {
             ?? acceptFilesRefusal(in: store, sessionID: id, options: options) { return refusal }
         let overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
                                   acceptFiles: options.acceptFiles, chromeless: options.chromeless, persistent: options.persistent, browse: options.browse,
-                                  clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
+                                  esc: options.esc, clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
                                   imagePixels: options.imagePixels)
         switch store.openRemotePage(id, overlay: overlay, options: options) {
         case .opened:

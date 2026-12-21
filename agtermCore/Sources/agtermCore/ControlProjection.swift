@@ -591,6 +591,8 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// browse says whether the page's main frame may leave its first origin. Always present; an absent key
     /// decodes as false, since an older running server omits it.
     public let browse: Bool
+    /// esc is what Esc does to a URL page that leaves it unhandled, `close` or `hide`; omitted when the page keeps Esc.
+    public let esc: String?
     /// zoom is the page zoom factor, 1 at actual size. One app-wide value, so every page reports the same.
     public let zoom: Double?
     /// id is the page's identity, the one `session.overlay.result --page` reads; an older server omits it.
@@ -611,7 +613,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
                 chromeless: Bool = false,
-                zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false,
+                zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil) {
         self.id = id
         self.clicked = clicked
@@ -639,12 +641,13 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
+        self.esc = esc
         self.zoom = zoom
     }
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, chromeless, persistent, browse, zoom, id, hidden, remote, replica, clicked
+        case acceptFiles, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
     }
 
     public init(from decoder: Decoder) throws {
@@ -670,6 +673,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         chromeless = try c.decodeIfPresent(Bool.self, forKey: .chromeless) ?? false
         persistent = try c.decodeIfPresent(Bool.self, forKey: .persistent) ?? false
         browse = try c.decodeIfPresent(Bool.self, forKey: .browse) ?? false
+        esc = try c.decodeIfPresent(String.self, forKey: .esc)
         zoom = try c.decodeIfPresent(Double.self, forKey: .zoom)
         id = try c.decodeIfPresent(String.self, forKey: .id)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)

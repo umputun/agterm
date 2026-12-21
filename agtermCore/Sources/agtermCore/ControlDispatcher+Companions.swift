@@ -67,6 +67,7 @@ extension ControlDispatcher {
         if args?.pane != nil || args?.sizePercent != nil || args?.width != nil || args?.height != nil {
             return .reject("a \(row) is full size: it takes no --pane, --size-percent, --width or --height")
         }
+        if args?.esc != nil { return .reject("a \(row) takes no --esc: its page is the session") }
         if let color = args?.color, !WatermarkConfig.isValidColorHex(color) {
             return .reject("invalid color: \(color) (#rrggbb)")
         }

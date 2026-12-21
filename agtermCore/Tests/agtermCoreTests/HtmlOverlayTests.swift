@@ -490,6 +490,30 @@ struct HtmlOverlayTests {
         #expect(store.htmlOverlaySlot(page.id) == nil ? closes : !closes)
     }
 
+    @Test func escapeClosesOrHidesAWebPageThatAsksForItAndOnlyOnTop() throws {
+        let url = try HtmlSource.url(#require(URL(string: "http://localhost:5001/")))
+        func open(_ esc: PageEscape?, pane: OverlayPane? = nil) -> UUID {
+            let page = HtmlOverlay(source: url, esc: esc)
+            #expect(store.openHtmlOverlay(session.id, pane: pane, overlay: page, sizePercent: nil) == nil)
+            return page.id
+        }
+        #expect(!store.escapeHtmlOverlay(open(nil)))
+        #expect(session.htmlOverlayVisible)
+        store.closeOverlay(session.id)
+
+        #expect(store.escapeHtmlOverlay(open(.close)))
+        #expect(!session.htmlOverlayActive)
+
+        split()
+        session.splitFocused = false
+        let hiding = open(.hide, pane: .right)
+        #expect(!store.escapeHtmlOverlay(hiding))
+        session.splitFocused = true
+        #expect(store.escapeHtmlOverlay(hiding))
+        #expect(session.paneOverlay(.right)?.hidden == true)
+        #expect(!store.escapeHtmlOverlay(hiding))
+    }
+
     @Test func escapeLeavesAViewerThatIsNotOnTop() throws {
         split()
         session.splitFocused = false

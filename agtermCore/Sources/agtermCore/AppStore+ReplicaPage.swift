@@ -19,7 +19,7 @@ extension AppStore {
         }
         let overlay = Self.seeded(HtmlOverlay(source: source, navigation: page.navigation, javascript: page.javascript,
                                               acceptFiles: page.acceptFiles == true, chromeless: page.chromeless, persistent: page.persistent, browse: page.browse,
-                                              replicaOf: origin, textLog: page.textLog, markdownLinks: page.markdownLinks),
+                                              esc: page.esc.flatMap(PageEscape.init), replicaOf: origin, textLog: page.textLog, markdownLinks: page.markdownLinks),
                                   page.textSeed)
         if let failure = openHtmlOverlay(id, pane: pane, overlay: overlay, sizePercent: page.sizePercent, points: page.points,
                                          backgroundColor: page.backgroundColor) {

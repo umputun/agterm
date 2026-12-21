@@ -65,6 +65,8 @@ public enum OverlayHtmlError {
     public static let persistentRequiresURL = "session.overlay.open: --persistent requires --url"
     public static let persistentUnavailable = "persistent browser storage is not available"
     public static let browseRequiresURL = "session.overlay.open: --browse requires --url"
+    public static let escRequiresURL = "session.overlay.open: --esc requires --url"
+    public static let escValue = "session.overlay.open: --esc must be close or hide"
     public static let oneSource = "session.overlay.open takes one of a command, --html, --url, --image, --markdown, --text or --pdf"
     /// imageOptions: a picture page runs no script, navigates nowhere and reads only its own file.
     public static let imageOptions =

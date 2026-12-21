@@ -377,9 +377,24 @@ extension AppStore {
     /// closeViewerOnEscape closes page `id` for an Esc it left unhandled, only while it is the viewer on top of a
     /// terminal session. A web page keeps Esc for its own forms, and a page companion is its session, which Esc never ends.
     @discardableResult public func closeViewerOnEscape(_ id: UUID) -> Bool {
-        guard let slot = htmlOverlaySlot(id), slot.session.content == .terminal,
-              let page = slot.session.topmostHtmlOverlay, page.id == id, page.source.kind.isViewer else { return false }
+        guard pageTakingEscape(id)?.source.kind.isViewer == true else { return false }
         return closeHtmlOverlay(id)
+    }
+
+    /// escapeHtmlOverlay runs page `id`'s `escapeAction` for an Esc it left unhandled, only while it is the page on top
+    /// of a terminal session; hiding has the scope of the strip's hide button.
+    @discardableResult public func escapeHtmlOverlay(_ id: UUID) -> Bool {
+        switch pageTakingEscape(id)?.escapeAction {
+        case .close: closeHtmlOverlay(id)
+        case .hide: hideHtmlOverlay(id)
+        case nil: false
+        }
+    }
+
+    private func pageTakingEscape(_ id: UUID) -> HtmlOverlay? {
+        guard let session = htmlOverlaySlot(id)?.session, session.content == .terminal,
+              let page = session.topmostHtmlOverlay, page.id == id else { return nil }
+        return page
     }
 
     /// htmlOverlayNodes lists the pages in `session`'s slots, session-wide first: a local page as its web view last
@@ -427,7 +442,7 @@ extension AppStore {
                                       canGoBack: page.current?.canGoBack, canGoForward: page.current?.canGoForward,
                                       navigation: page.navigation ? true : nil, javascript: page.javascript, acceptFiles: page.acceptFiles,
                                       chromeless: page.chromeless, zoom: zoom, id: page.id.uuidString,
-                                      persistent: page.persistent, browse: page.browse, hidden: hidden ? true : nil,
+                                      persistent: page.persistent, browse: page.browse, esc: page.esc?.rawValue, hidden: hidden ? true : nil,
                                       remote: remote ? true : nil, replica: page.replicaOf == nil ? nil : true,
                                       clicked: page.clicked ? true : nil)
     }
