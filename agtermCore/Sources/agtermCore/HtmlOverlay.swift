@@ -120,7 +120,7 @@ public enum ReplicaContent: Equatable, Sendable {
 public enum HtmlPageKind: Equatable, Sendable {
     case file, url, image, markdown, text, document, pdf, unreadable
 
-    /// isViewer says whether the page is a file agterm draws itself, the kind Esc closes; a web page owns Esc.
+    /// isViewer says whether the page is a file agterm draws itself.
     public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
 }
 

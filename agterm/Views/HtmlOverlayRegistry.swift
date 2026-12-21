@@ -222,7 +222,8 @@ extension HtmlOverlayPage {
         webView.onDetach = { [weak self] in self?.endPrompt() }
         // an unhandled Esc returns only after the web process replies, so the page must still hold the keyboard then
         webView.onCancel = overlay.escapeAction == nil ? nil : { [weak store, weak webView] in
-            guard let webView, webView.window?.firstResponder === webView else { return }
+            guard let webView, webView.window?.firstResponder === webView,
+                  !GhosttySurfaceView.paletteOwnsFocus(in: webView.window) else { return }
             store?.escapeHtmlOverlay(id)
         }
         webView.onUserInput = { [weak self, weak store] in

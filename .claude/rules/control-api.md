@@ -1268,7 +1268,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the page cancels the key, one press can dismiss both. A page row is its session, so its open refuses `--esc`. `onCancel` is set only where
   there is an action, and the repeat gates read that. `PresentationPage.esc` carries it unnegotiated: an older presenter
   leaves Esc with the page, and the phone ignores it. Read back `htmlOverlays[].esc`. The reply is
-  asynchronous, so either action also requires the web view to still be its window's first responder. AppKit sends ⌘. as
+  asynchronous, so either action also requires the web view to still be its window's first responder, with no palette open there,
+  since a page can take focus back from one. AppKit sends ⌘. as
   the same cancel, so `text.js`'s layers take both chords. A page with `onCancel` drops a repeated cancel before WebKit (Esc in
   `keyDown`, ⌘. in `performKeyEquivalent`), because a flag read at `cancelOperation` would describe a later event.
   Once the page closes or hides, later repeats reach whatever takes focus. It is a gesture over `overlay.close` and

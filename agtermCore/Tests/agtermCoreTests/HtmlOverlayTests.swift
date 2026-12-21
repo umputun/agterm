@@ -482,11 +482,11 @@ struct HtmlOverlayTests {
         (.document(path: "/tmp/a.html"), false), (.replica(path: "/r/a.html", content: .html), false),
         (.pdf(path: "/tmp/a.pdf"), true), (.replica(path: "/r/a.pdf", content: .pdf), true),
     ])
-    func escapeClosesOnlyAViewer(_ source: HtmlSource, _ closes: Bool) throws {
+    func escapeClosesOnlyAViewerByDefault(_ source: HtmlSource, _ closes: Bool) throws {
         let page = HtmlOverlay(source: source)
         #expect(store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil) == nil)
 
-        #expect(store.closeViewerOnEscape(page.id) == closes)
+        #expect(store.escapeHtmlOverlay(page.id) == closes)
         #expect(store.htmlOverlaySlot(page.id) == nil ? closes : !closes)
     }
 
@@ -501,7 +501,9 @@ struct HtmlOverlayTests {
         #expect(session.htmlOverlayVisible)
         store.closeOverlay(session.id)
 
-        #expect(store.escapeHtmlOverlay(open(.close)))
+        let closing = open(.close)
+        #expect(!store.closeViewerOnEscape(closing))
+        #expect(store.escapeHtmlOverlay(closing))
         #expect(!session.htmlOverlayActive)
 
         split()
@@ -519,14 +521,14 @@ struct HtmlOverlayTests {
         session.splitFocused = false
         let pane = HtmlOverlay(source: .text(path: "/tmp/r.log", line: nil))
         #expect(store.openHtmlOverlay(session.id, pane: .right, overlay: pane, sizePercent: nil) == nil)
-        #expect(!store.closeViewerOnEscape(pane.id))
+        #expect(!store.escapeHtmlOverlay(pane.id))
 
         session.splitFocused = true
         session.scratchActive = true
-        #expect(!store.closeViewerOnEscape(pane.id))
+        #expect(!store.escapeHtmlOverlay(pane.id))
 
         session.scratchActive = false
-        #expect(store.closeViewerOnEscape(pane.id))
+        #expect(store.escapeHtmlOverlay(pane.id))
         #expect(session.paneOverlay(.right) == nil)
     }
 }

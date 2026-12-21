@@ -55,6 +55,26 @@ final class HtmlOverlayWebViewTests: HtmlPageTestCase {
         try await waitFor("the viewer closed") { self.store.htmlOverlaySlot(overlay.id) == nil }
     }
 
+    func testEscapeLeavesAPageUnderAnOpenPalette() async throws {
+        let fixture = try SessionAskTestFixture()
+        defer { fixture.close() }
+        let palette = PaletteController()
+        fixture.actions.palette = palette
+        GhosttySurfaceView.actions = fixture.actions
+        defer { GhosttySurfaceView.actions = nil }
+        let (overlay, _, window) = try await failedViewer()
+        defer { window.orderOut(nil) }
+        WindowRegistry.shared.register(try XCTUnwrap(fixture.library.activeWindowID), window: window)
+
+        palette.open(.actions)
+        try sendEscape(to: window)
+        XCTAssertNotNil(store.htmlOverlaySlot(overlay.id))
+
+        palette.close()
+        try sendEscape(to: window)
+        XCTAssertNil(store.htmlOverlaySlot(overlay.id))
+    }
+
     func testAnInsertReplacesTheSelectionAndRefusesWhatTheFieldWouldCutOrCancel() async throws {
         let url = pages.appendingPathComponent("form.html")
         try """
