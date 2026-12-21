@@ -119,6 +119,20 @@ extension AppStore {
 
     var sidebarPanelSnapshot: SidebarPanelSnapshot? { sidebarPanel.flatMap(SidebarPanelSnapshot.init(panel:)) }
 
+    /// catalogPanel is the panel as a phone viewing this window shows it; nil with none.
+    var catalogPanel: CatalogPanel? {
+        guard let panel = sidebarPanel else { return nil }
+        let page = panel.overlay
+        let title: String, error: String?
+        switch page.source {
+        case .file(let path, _): (title, error) = (URL(fileURLWithPath: path).lastPathComponent, nil)
+        case .unreadable(let reason): (title, error) = ("", reason)
+        default: return nil
+        }
+        let shown = page.current?.title.flatMap { $0.isEmpty ? nil : String($0.prefix(PresentationPageState.maxTitle)) } ?? title
+        return CatalogPanel(page: page.id, title: shown, height: panel.height, reload: page.reloadRevision, error: error)
+    }
+
     func sidebarPanelNode() -> ControlSidebarPanelNode? {
         guard let panel = sidebarPanel else { return nil }
         let page = panel.overlay

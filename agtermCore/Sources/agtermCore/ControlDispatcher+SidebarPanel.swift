@@ -41,6 +41,8 @@ extension ControlDispatcher {
             return actions.reloadSidebarPanel(window: window)
         case .sidebarPanelCollapse, .sidebarPanelExpand:
             return actions.setSidebarPanelCollapsed(request.cmd == .sidebarPanelCollapse, window: window)
+        case .sidebarPanelAttach:
+            return actions.attachSidebarPanel(window: window)
         default:
             preconditionFailure("unexpected sidebar panel command: \(request.cmd.rawValue)")
         }

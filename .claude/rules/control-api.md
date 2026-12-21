@@ -1392,8 +1392,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   at request time, refused `no selected session in this window` with none, never another window's; its untargeted
   `session.overlay.close` and `.reload` become `sidebar.panel.close` and `.reload` for its window (that reload loads the
   panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
-  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
-  `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
+  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
+  `session.companion.page.attach` and `sidebar.panel.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
   `insert` is refused as well: a page must not type into another editor.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
@@ -3048,6 +3048,12 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   diffing the filtered catalogs and padding the revisions it skips with `catalog.skip` frames, an unknown kind an older
   viewer steps past. A companion of a filtered page row loses its `parent` there and shows top-level.
   The iPhone app sets it too, and opens a page row as a `PageSession` through the same `page-attach`.
+- A Mac window's sidebar panel reaches only a viewer whose hello sets `CatalogHello.panel`, the iPhone app:
+  `CatalogSnapshot.panel` and `panel.changed`, filtered per `CatalogHub.Shape` like page rows, so a Mac viewer, which
+  shows its own panel, gets `catalog.skip` instead. The phone claims the page with the hidden `sidebar.panel.attach`,
+  which `PageAttachmentBook` offers under the window's id, and its bridge builds through `request(from:panel:)`
+  (`PageServeHost.pageAttachmentPanel`); `CatalogPanel.reload` carries the panel's reload revision, which the phone
+  answers by loading the file again.
   Backgrounding the phone ends its ssh link, so there a lost channel keeps the loaded page and the next claim replaces
   only the channel (`PanePages.rejoin`); a URL page claims no channel, the catalog alone ending it.
 - A remote window builds a page row as `.page` content with no presentation stream (`catalogRowAdded`):

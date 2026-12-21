@@ -461,6 +461,18 @@ struct SessionsView: View {
             SessionTree(list: narrowing.map { built.narrowed(by: $0) } ?? built, window: catalog.window, narrowing: narrowing,
                         heading: heading, live: catalog.fresh && link.state == .connected,
                         sessions: sessions, actions: rowActions, open: open, ask: askWaking)
+            if let window = catalog.window, let panel = snapshot.panel {
+                SidebarPanelSection(panel: panel, page: sessions.panels.pages[window], waiting: sessions.panels.waiting.contains(window),
+                                    folded: sessions.panels.folded.contains(window),
+                                    toggle: { sessions.panels.toggleFold(window) },
+                                    shown: { $0 ? sessions.panels.appear(window) : sessions.panels.disappear(window) },
+                                    command: { verb in
+                                        perform(verb == "close" ? "Closing panel…" : "Reloading panel…",
+                                                unanswered: "\(host.name) did not answer. Check the panel on the Mac.") {
+                                            await sessions.panelCommand(verb, window: window)
+                                        }
+                                    })
+            }
         } else if catalog.refusal == nil, loading {
             Section { ProgressView("Loading \(catalog.name ?? "sessions")…") }
         }
@@ -500,7 +512,7 @@ private struct WindowHeader: View {
 }
 
 /// FoldChevron is a header's fold mark, at the trailing end as iOS draws a collapsible section.
-private struct FoldChevron: View {
+struct FoldChevron: View {
     let folded: Bool
 
     var body: some View {

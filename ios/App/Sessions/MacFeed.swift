@@ -234,7 +234,7 @@ final class MacFeed {
         cursors[window] = CatalogCursor()
         unanswered[window, default: 0] += 1
         catalogs[window, default: Catalog()].fresh = false
-        send(.window(window, .hello(CatalogHello(version: CatalogCodec.version, pageRows: true, activity: true))))
+        send(.window(window, .hello(CatalogHello(version: CatalogCodec.version, pageRows: true, activity: true, panel: true))))
     }
 
     private func askNext() {

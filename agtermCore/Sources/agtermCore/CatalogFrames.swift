@@ -253,15 +253,37 @@ public struct CatalogSnapshot: Codable, Equatable, Sendable {
     public var workspaces: [CatalogWorkspace]
     /// recent is the server's Recent Closed list, newest first; a server predating it sends none.
     public var recent: [ControlRecentItem]?
+    /// panel is a Mac window's sidebar panel, sent only to a viewer whose hello asks for it.
+    public var panel: CatalogPanel?
 
     public init(epoch: String, rev: Int, catalogID: UUID, versions: CatalogVersions, workspaces: [CatalogWorkspace],
-                recent: [ControlRecentItem]? = nil) {
+                recent: [ControlRecentItem]? = nil, panel: CatalogPanel? = nil) {
         self.epoch = epoch
         self.rev = rev
         self.catalogID = catalogID
         self.versions = versions
         self.workspaces = workspaces
         self.recent = recent
+        self.panel = panel
+    }
+}
+
+/// CatalogPanel is a Mac window's sidebar panel as a viewer shows it: the page to claim with `sidebar.panel.attach`,
+/// the header title, the requested height in points, and `reload`, which grows with each reload asked on the Mac.
+/// `error` is why the Mac cannot serve the page at all.
+public struct CatalogPanel: Codable, Equatable, Sendable {
+    public var page: UUID
+    public var title: String
+    public var height: Int
+    public var reload: Int
+    public var error: String?
+
+    public init(page: UUID, title: String, height: Int, reload: Int, error: String? = nil) {
+        self.page = page
+        self.title = title
+        self.height = height
+        self.reload = reload
+        self.error = error
     }
 }
 
@@ -283,6 +305,8 @@ public enum CatalogChange: Equatable, Sendable {
     case paneRemoved(UUID, session: UUID)
     /// recentChanged replaces the Recent Closed list; an older viewer reads it as an unknown kind and steps past it.
     case recentChanged([ControlRecentItem])
+    /// panelChanged replaces the window's sidebar panel, nil when it closed.
+    case panelChanged(CatalogPanel?)
 
     public var kind: String {
         switch self {
@@ -299,6 +323,7 @@ public enum CatalogChange: Equatable, Sendable {
         case .paneChanged: "pane.changed"
         case .paneRemoved: "pane.removed"
         case .recentChanged: "recent.changed"
+        case .panelChanged: "panel.changed"
         }
     }
 }
@@ -316,9 +341,11 @@ public struct CatalogHello: Codable, Equatable, Sendable {
     public var activity: Bool?
     /// windows is set on a viewer's opening hello to be served every window of a Mac, each wrapped in `window`.
     public var windows: Bool?
+    /// panel is set on a viewer's opening hello when it shows a window's sidebar panel; an older viewer is sent none.
+    public var panel: Bool?
 
     public init(version: Int, epoch: String? = nil, versions: CatalogVersions? = nil, pageRows: Bool? = nil,
-                window: String? = nil, activity: Bool? = nil, windows: Bool? = nil) {
+                window: String? = nil, activity: Bool? = nil, windows: Bool? = nil, panel: Bool? = nil) {
         self.version = version
         self.epoch = epoch
         self.versions = versions
@@ -326,6 +353,7 @@ public struct CatalogHello: Codable, Equatable, Sendable {
         self.window = window
         self.activity = activity
         self.windows = windows
+        self.panel = panel
     }
 }
 
@@ -357,7 +385,7 @@ extension CatalogFrame {
 extension CatalogFrame: Codable {
     private enum Keys: String, CodingKey {
         case kind, hello, snapshot, index, data, epoch, rev, chunks, reason, final
-        case workspace, session, id, ids, name, pane, identity, tint, tintOn, recent, windows, window, frame
+        case workspace, session, id, ids, name, pane, identity, tint, tintOn, recent, windows, window, frame, panel
     }
 
     public init(from decoder: Decoder) throws {
@@ -393,6 +421,8 @@ extension CatalogFrame: Codable {
         switch kind {
         case "recent.changed":
             return .recentChanged(try container.decode([ControlRecentItem].self, forKey: .recent))
+        case "panel.changed":
+            return .panelChanged(try container.decodeIfPresent(CatalogPanel.self, forKey: .panel))
         case "workspace.added":
             return .workspaceAdded(try container.decode(CatalogWorkspace.self, forKey: .workspace),
                                    index: try container.decode(Int.self, forKey: .index))
@@ -497,6 +527,7 @@ extension CatalogFrame: Codable {
             try container.encode(identity, forKey: .identity)
             try container.encode(session, forKey: .session)
         case .recentChanged(let items): try container.encode(items, forKey: .recent)
+        case .panelChanged(let panel): try container.encodeIfPresent(panel, forKey: .panel)
         }
     }
 }

@@ -25,6 +25,7 @@ public final class OriginCatalog {
     private let schedule: (@escaping @MainActor () -> Void) -> Void
     private var last: [CatalogWorkspace] = []
     private var lastActivity: [CatalogWorkspace] = []
+    private var lastPanel: CatalogPanel?
 
     /// Options are what every window's catalog on this Mac shares.
     public struct Options {
@@ -84,8 +85,12 @@ public final class OriginCatalog {
     }
 
     private func snapshot() -> CatalogSnapshot {
-        if let store { last = projection.workspaces(of: store, projection: shape) }
-        return CatalogSnapshot(epoch: epoch, rev: 0, catalogID: window, versions: versions, workspaces: last, recent: recent(window))
+        if let store {
+            last = projection.workspaces(of: store, projection: shape)
+            lastPanel = store.catalogPanel
+        }
+        return CatalogSnapshot(epoch: epoch, rev: 0, catalogID: window, versions: versions, workspaces: last, recent: recent(window),
+                               panel: lastPanel)
     }
 
     private func activitySnapshot() -> CatalogSnapshot {
@@ -93,9 +98,10 @@ public final class OriginCatalog {
             var shape = shape
             shape.activity = true
             lastActivity = projection.workspaces(of: store, projection: shape)
+            lastPanel = store.catalogPanel
         }
         return CatalogSnapshot(epoch: epoch, rev: 0, catalogID: window, versions: versions, workspaces: lastActivity,
-                               recent: recent(window))
+                               recent: recent(window), panel: lastPanel)
     }
 }
 

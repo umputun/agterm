@@ -77,6 +77,10 @@ final class HostSessions {
     @ObservationIgnored private var alerted: [UUID?: Set<UUID>] = [:]
     @ObservationIgnored private var arrivals: [UUID?: [(session: UUID, live: Once<Bool>)]] = [:]
     @ObservationIgnored private var wake: Task<Void, Never>?
+    /// panels are the Mac windows' sidebar panels the list shows under each window's sessions.
+    @ObservationIgnored private(set) lazy var panels = SidebarPanels(host: hostID, defaults: defaults) { [weak self] panel, window in
+        self?.makePanel(panel, window: window)
+    }
 
     init(hostID: Host.ID, link: HostLink, store: HostStore, defaults: UserDefaults = .standard,
          sleep: @escaping RemoteCatalogClient.Sleep = { try? await Task.sleep(for: .seconds($0)) },
@@ -191,6 +195,7 @@ final class HostSessions {
         load()
         pane?.connected()
         page?.connected()
+        panels.connected()
     }
 
     enum Opened {
@@ -223,6 +228,12 @@ final class HostSessions {
     func closePage(_ shown: PageSession) {
         shown.close()
         if page === shown { page = nil }
+    }
+
+    private func makePanel(_ panel: CatalogPanel, window: UUID) -> PageSession? {
+        guard let host = store.hosts.first(where: { $0.id == hostID }) else { return nil }
+        return PageSession(panel: panel, window: window, host: .init(name: host.name, address: host.address),
+                           environment: .init(run: { [link] in await link.run($0) }, pageHost: pageHost, sleep: sleep))
     }
 
     private var pageHost: PageHost {
@@ -454,6 +465,11 @@ final class HostSessions {
         return Self.outcome(await run(SessionAction.snoozeArguments(owner ?? id, window: window, preset: preset, wake: wake)))
     }
 
+    /// panelCommand runs the Mac's sidebar panel `verb` (reload or close) on `window`, as its header menu does there.
+    func panelCommand(_ verb: String, window: UUID) async -> Outcome {
+        Self.outcome(await run(["sidebar", "panel", verb, "--window", window.uuidString]))
+    }
+
     /// unsnooze brings `id` back now, with the parent whose snooze hides it.
     func unsnooze(_ id: UUID, window: UUID?) async -> Outcome {
         Self.outcome(await run(SessionAction.unsnoozeArguments(id, window: window)))
@@ -596,6 +612,7 @@ final class HostSessions {
         probing = false
         server?.close()
         mac?.close()
+        panels.pause()
     }
 
     func toggleFold(_ workspace: UUID, window: UUID?) {
@@ -613,6 +630,7 @@ final class HostSessions {
     /// forget drops what the phone keeps for a removed host.
     func forget() {
         pause()
+        panels.forget()
         let prefix = Self.foldPrefix(hostID)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) { defaults.removeObject(forKey: key) }
     }
@@ -691,6 +709,7 @@ final class HostSessions {
     private func updated(_ window: UUID?, _ snapshot: CatalogSnapshot, whole: Bool) {
         if let pane, pane.window == window, let session = Self.session(pane.sessionID, in: snapshot) { pane.catalog(session) }
         if let page, page.window == window { page.catalog(Self.session(page.sessionID, in: snapshot)) }
+        if let window { panels.follow(window, snapshot.panel) }
         settle(window, snapshot, whole: whole)
         arrivals[window]?.removeAll { arrival in
             guard Self.isLive(arrival.session, in: snapshot) else { return false }
@@ -719,6 +738,7 @@ final class HostSessions {
             for arrival in arrivals.removeValue(forKey: window) ?? [] { arrival.live.fire(false) }
             alerted[window] = nil
             if page?.window == window { page?.catalog(nil) }
+            panels.removed(window)
         }
     }
 
@@ -726,6 +746,7 @@ final class HostSessions {
     /// running included: their sessions are gone with them.
     private func listed(_ windows: Set<UUID>) {
         alerts.unlisted(hostID, windows)
+        panels.keepFolds(windows)
     }
 
     /// prune drops fold entries for workspaces a whole snapshot of that same catalog no longer has.

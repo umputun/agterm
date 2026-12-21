@@ -1356,7 +1356,7 @@ error keeps those names for compatibility.
   defaults to `--current`. `sidebar` acts on the frontmost window, as does `sidebar.mode` unless the page names a
   window; `sidebar.projection.*` act on the page's window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
-  `session.companion.page.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
+  `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
   page shown on another Mac), `insert` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
@@ -2332,7 +2332,8 @@ context menu has Reload and Close. The panel is saved with its window, folded st
 a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
 
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
-the windows viewing its sessions. Where macOS lacks the WebKit switch that keeps the panel from taking focus, open
+the windows viewing its sessions. The iPhone app shows a window's panel under that window's sessions and reloads it
+when the panel reloads. Where macOS lacks the WebKit switch that keeps the panel from taking focus, open
 and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
 powers at every launch, so point it only at files you trust.
 

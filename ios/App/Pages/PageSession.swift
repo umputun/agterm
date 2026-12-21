@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// PageSession is a host's page session shown on the phone: a view of its page with no terminal. Leaving it ends the
-/// phone's view only; the page stays open on the host.
+/// phone's view only; the page stays open on the host. A Mac window's sidebar panel shows the same way.
 @MainActor
 @Observable
 final class PageSession {
@@ -32,6 +32,9 @@ final class PageSession {
     @ObservationIgnored private(set) lazy var pages = PanePages(session: sessionID, environment: pageEnvironment())
 
     @ObservationIgnored private let env: Environment
+    @ObservationIgnored private let claim: [String]
+    /// panel is a window's sidebar panel, whose page keeps no text and whose own commands act on the Mac's panel.
+    @ObservationIgnored private let panel: Bool
     @ObservationIgnored private var asking: Task<Void, Never>?
 
     init(session: CatalogSession, window: UUID?, host: PaneSession.Host, environment: Environment) {
@@ -40,6 +43,20 @@ final class PageSession {
         self.window = window
         self.host = host
         env = environment
+        // the page shows with its file drops refused, as one over a pane does
+        claim = ["session", "overlay", "page-attach", "--accept-files", "--target", session.id.uuidString]
+        panel = false
+    }
+
+    /// init(panel:) shows `window`'s sidebar panel, which the Mac serves under the window's id.
+    init(panel: CatalogPanel, window: UUID, host: PaneSession.Host, environment: Environment) {
+        sessionID = window
+        name = panel.title
+        self.window = window
+        self.host = host
+        env = environment
+        claim = ["sidebar", "panel", "attach", "--window", window.uuidString]
+        self.panel = true
     }
 
     func open() {
@@ -70,6 +87,11 @@ final class PageSession {
 
     func close() {
         end(.closed)
+    }
+
+    /// reloadPanel loads a sidebar panel's file again after a reload asked on the Mac.
+    func reloadPanel() {
+        if phase == .live { pages.reloadOriginal() }
     }
 
     private func end(_ phase: Phase) {
@@ -104,8 +126,10 @@ final class PageSession {
         }
     }
 
+    // a panel loads afresh each time: the Mac may have replaced it with another page of the same file meanwhile, or
+    // reloaded it while the channel was down
     private func show(_ page: PresentationPage) {
-        if !pages.rejoin(page) {
+        if panel || !pages.rejoin(page) {
             pages.takeDown()
             if let refusal = pages.request(page, shownPane: sessionID) {
                 phase = .failed(refusal)
@@ -115,6 +139,13 @@ final class PageSession {
         phase = .live
         pages.interactiveChanged(true)
         applyTheme()
+    }
+
+    /// closeOnMac closes the panel there for its page's own `window.close()`, as the Mac's panel does.
+    private func closeOnMac() {
+        guard let argv = try? RemoteSession.controlCommand(host: host.address, arguments: ["sidebar", "panel", "close", "--window",
+                                                                                           sessionID.uuidString]) else { return }
+        Task { [env] in _ = await env.run(argv) }
     }
 
     func theme(background: String?) -> HtmlOverlayTheme { .phone(background: background, dark: dark) }
@@ -132,9 +163,7 @@ final class PageSession {
     }
 
     private func attach() async -> Answer {
-        // the page shows with its file drops refused, as one over a pane does
-        let arguments = ["session", "overlay", "page-attach", "--accept-files", "--target", sessionID.uuidString]
-        guard let argv = try? RemoteSession.controlCommand(host: host.address, arguments: arguments) else {
+        guard let argv = try? RemoteSession.controlCommand(host: host.address, arguments: claim) else {
             return .refused("\(host.name) cannot be addressed")
         }
         let result = await env.run(argv)
@@ -153,13 +182,15 @@ final class PageSession {
             address: host.address, link: env.pageHost,
             answer: { [weak self] in self?.answered($0) },
             ownSession: true,
+            ownCommandsLocal: !panel,
             interactive: { [weak self] in self?.phase == .live || self?.phase == .reconnecting },
             covered: {},
-            build: { [weak self] overlay, sink, background, replica in
+            build: { [weak self, panel] overlay, sink, background, replica in
                 let theme = HtmlOverlayTheme.phone(background: background, dark: self?.dark ?? true)
                 let view = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: background, theme: theme,
                                            browser: PhoneBrowser(), sharing: PhoneSharing(),
-                                           storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica)
+                                           storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica,
+                                           prepare: { $0.refusesText = panel })
                 view.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
                 return view
             })
@@ -167,7 +198,10 @@ final class PageSession {
 
     private func answered(_ body: PresentationFrame.Body) {
         guard case .pageClosed(let change) = body else { return }
-        guard change.reason == PresentationPageChange.channelLost else { return end(.closed) }
+        guard change.reason == PresentationPageChange.channelLost else {
+            if panel { closeOnMac() }
+            return end(.closed)
+        }
         phase = .reconnecting
         // a host that hands the page over and ends its channel each time is not asked in a tight loop
         ask(after: RemoteRetryBackoff.delay(afterFailures: 1))

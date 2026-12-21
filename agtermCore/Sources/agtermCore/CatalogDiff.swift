@@ -48,6 +48,8 @@ extension CatalogSnapshot {
             updateSession(session) { $0.panes.removeAll { $0.identity == identity } }
         case .recentChanged(let items):
             recent = items
+        case .panelChanged(let next):
+            panel = next
         }
     }
 
@@ -106,6 +108,7 @@ extension CatalogSnapshot {
         }
         if state.workspaces.map(\.id) != next.workspaces.map(\.id) { emit(.workspaceOrder(next.workspaces.map(\.id))) }
         if let recent = next.recent, recent != state.recent { emit(.recentChanged(recent)) }
+        if next.panel != state.panel { emit(.panelChanged(next.panel)) }
         return list
     }
 

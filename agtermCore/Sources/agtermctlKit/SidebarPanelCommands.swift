@@ -6,7 +6,7 @@ extension Sidebar {
     struct Panel: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "An HTML page docked at the bottom of a window's sidebar.",
-            subcommands: [Open.self, Close.self, Reload.self, Collapse.self, Expand.self]
+            subcommands: [Open.self, Close.self, Reload.self, Collapse.self, Expand.self, Attach.self]
         )
 
         struct Open: RequestCommand {
@@ -59,6 +59,16 @@ extension Sidebar {
             @OptionGroup var options: ClientOptions
 
             func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .sidebarPanelExpand, args: options.withWindow()) }
+        }
+
+        struct Attach: RequestCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "Hand out one view of the window's sidebar panel to a paired iPhone.",
+                discussion: "Run by the iPhone app over ssh; the reply carries the page and a single-use token its `page-serve` claims.",
+                shouldDisplay: false)
+            @OptionGroup var options: ClientOptions
+
+            func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .sidebarPanelAttach, args: options.withWindow()) }
         }
     }
 }

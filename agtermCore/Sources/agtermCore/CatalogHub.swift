@@ -26,16 +26,23 @@ public final class CatalogHub {
         let value: Int
     }
 
+    /// Shape is what a viewer's hello asked for; an older viewer is sent the catalog without what it did not ask for.
+    struct Shape: Hashable {
+        var pageRows: Bool
+        var panel: Bool
+
+        static let full = Shape(pageRows: true, panel: true)
+    }
+
     private final class Subscriber {
         let sink: CatalogSink
-        /// pageRows is whether the viewer shows page rows; an older one is sent the catalog without them.
-        let pageRows: Bool
+        let shape: Shape
         // the first ping still unanswered; a late heartbeat sends a ping before it can call the subscriber stale
         var pingedAt: Date?
 
-        init(sink: CatalogSink, pageRows: Bool) {
+        init(sink: CatalogSink, shape: Shape) {
             self.sink = sink
-            self.pageRows = pageRows
+            self.shape = shape
         }
     }
 
@@ -64,15 +71,15 @@ public final class CatalogHub {
     }
 
     /// refresh projects the store again and publishes what changed, one revision per change. Nothing changed
-    /// publishes nothing, so callers run it after anything that may have changed the catalog. A viewer without page
-    /// rows gets the same revisions: the changes of its filtered catalog first, then a skip for each one left.
+    /// publishes nothing, so callers run it after anything that may have changed the catalog. A viewer of a narrower
+    /// shape gets the same revisions: the changes of its filtered catalog first, then a skip for each one left.
     public func refresh() {
         let next = stamped(source())
         guard let previous = current else {
             current = next
             return
         }
-        guard previous.workspaces != next.workspaces || previous.recent != next.recent else { return }
+        guard previous.workspaces != next.workspaces || previous.recent != next.recent || previous.panel != next.panel else { return }
         let first = rev + 1
         var state = previous
         var frames: [CatalogFrame] = []
@@ -83,23 +90,33 @@ public final class CatalogHub {
         }
         state.rev = rev
         current = state
-        let older = subscribers.values.contains { !$0.pageRows } ? withoutPageRowFrames(from: previous, to: state, first: first) : []
+        var shaped: [Shape: [CatalogFrame]] = [.full: frames]
+        // a panel change is the only difference a viewer of page rows alone could see
+        if previous.panel == state.panel { shaped[Shape(pageRows: true, panel: false)] = frames }
         for (id, subscriber) in subscribers {
-            for frame in subscriber.pageRows ? frames : older {
+            let shape = subscriber.shape
+            if shaped[shape] == nil { shaped[shape] = narrowFrames(shape, from: previous, to: state, first: first) }
+            for frame in shaped[shape] ?? [] {
                 guard send(frame, to: id) else { break }
             }
         }
     }
 
-    /// withoutPageRowFrames are revisions `first...rev` for a viewer without page rows. A filtered diff longer than
-    /// the full one cannot fit those revisions, so that viewer takes the filtered snapshot at `rev` instead.
-    private func withoutPageRowFrames(from previous: CatalogSnapshot, to next: CatalogSnapshot, first: Int) -> [CatalogFrame] {
-        let filtered = Self.withoutPageRows(next)
-        let changes = Self.withoutPageRows(previous).changes(to: filtered)
+    /// narrowFrames are revisions `first...rev` for a viewer of `shape`. A filtered diff longer than the full one
+    /// cannot fit those revisions, so that viewer takes the filtered snapshot at `rev` instead.
+    private func narrowFrames(_ shape: Shape, from previous: CatalogSnapshot, to next: CatalogSnapshot, first: Int) -> [CatalogFrame] {
+        let filtered = Self.shaped(next, shape)
+        let changes = Self.shaped(previous, shape).changes(to: filtered)
         guard changes.count <= rev - first + 1 else { return (try? CatalogCodec.snapshotFrames(filtered)) ?? [] }
         let deltas = changes.enumerated().map { CatalogFrame.delta(epoch: epoch, rev: first + $0.offset, change: $0.element) }
         let skips = (first + changes.count..<rev + 1).map { CatalogFrame.unknown(kind: CatalogFrame.skipKind, epoch: epoch, rev: $0) }
         return deltas + skips
+    }
+
+    static func shaped(_ snapshot: CatalogSnapshot, _ shape: Shape) -> CatalogSnapshot {
+        var shaped = shape.pageRows ? snapshot : withoutPageRows(snapshot)
+        if !shape.panel { shaped.panel = nil }
+        return shaped
     }
 
     /// withoutPageRows is `snapshot` as a viewer without page rows sees it: a companion of a page row shows top-level.
@@ -123,11 +140,11 @@ public final class CatalogHub {
     @discardableResult
     public func subscribe(hello: CatalogHello, sink: CatalogSink, versions: CatalogVersions) throws -> SubscriberID {
         guard hello.version >= 1 else { throw SubscribeError.unsupportedVersion(hello.version) }
-        let pageRows = hello.pageRows == true
-        let state = pageRows ? snapshot() : Self.withoutPageRows(snapshot())
+        let shape = Shape(pageRows: hello.pageRows == true, panel: hello.panel == true)
+        let state = Self.shaped(snapshot(), shape)
         lastID += 1
         let id = SubscriberID(value: lastID)
-        subscribers[id] = Subscriber(sink: sink, pageRows: pageRows)
+        subscribers[id] = Subscriber(sink: sink, shape: shape)
         let answer = CatalogHello(version: min(hello.version, CatalogCodec.version), epoch: epoch, versions: versions)
         let frames: [CatalogFrame]
         do {

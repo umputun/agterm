@@ -32,11 +32,29 @@ extension ControlServer {
         return (attachment.session, nil, library.store(holdingSession: attachment.session).flatMap(library.windowID(for:)))
     }
 
-    /// servedPage is the page a page row holds now, pending close included.
+    /// servedPage is the page a page row holds now, pending close included, or the sidebar panel of the window `session`
+    /// names.
     func servedPage(session: UUID, page: UUID) -> HtmlOverlay? {
+        if let panel = library.store(for: session)?.sidebarPanel?.overlay { return panel.id == page ? panel : nil }
         guard let row = heldSession(session), row.content == .page, let overlay = row.htmlOverlay, overlay.id == page else {
             return nil
         }
         return overlay
+    }
+
+    /// attachSidebarPanel answers `sidebar.panel.attach` for a phone showing the window's panel.
+    func attachSidebarPanel(window: String?) -> ControlResponse {
+        resolver.resolveOpenPlacementStore(window) { store in
+            guard let panel = store.sidebarPanel, let id = library.windowID(for: store) else {
+                return ControlResponse(ok: false, error: AppStore.noSidebarPanel)
+            }
+            return pageAttachments.offer(panel: panel, window: id)
+        }
+    }
+
+    /// pageAttachmentPanel is the panel's window and its selection now, so a phone's request acts as the Mac panel's would.
+    func pageAttachmentPanel(_ attachment: PageServeStream.Attachment, page: UUID) -> HtmlBridgePanel? {
+        guard let store = library.store(for: attachment.session), store.sidebarPanel?.overlay.id == page else { return nil }
+        return HtmlBridgePanel(window: attachment.session.uuidString, session: store.selectedSessionID)
     }
 }

@@ -22,9 +22,8 @@ in one piece of work.
   implement them in `ServerActions`. A server catalog has one logical window, addressed by the catalog id; never
   send a viewer's `WindowInfo` id as the server selector. One durable panel descriptor per catalog, restored with
   the server's other state, accepted even with zero viewers.
-- Discovery: a `CatalogHello` opt-in flag like `pageRows`, then a small panel frame (page id, height, reload
-  counter, or removed) to opted-in subscribers after the snapshot and on change. `CatalogHub` returns early when
-  workspaces and recent are unchanged, so the panel needs its own comparison. Older Macs and the iPhone get nothing.
+- Discovery: the iPhone already gets a Mac window's panel this way (`CatalogHello.panel`, `CatalogSnapshot.panel`,
+  `panel.changed`); a Mac viewer would opt in with the same flag once it shows a host's panel. Older Macs get nothing.
 - Transfer: model it on page-row attach (`PageAttachmentBook`, `ServerActions+Sessions` `attachCompanionPage`),
   not `openRemotePage`, which reserves one presenter. A hidden `sidebar.panel.attach` naming the catalog and the
   expected page id is a control request answered with the `PresentationPage` and a single-use 30 s token for that
