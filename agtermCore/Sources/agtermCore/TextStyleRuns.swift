@@ -57,8 +57,8 @@ public struct StyledText: Equatable, Sendable {
     /// `TerminalText.escapeEnd`, so the plain text is what `strippingEscapes` returns; only a CSI ending in `m`
     /// without a private marker (`ESC[>4;1m` is modifyOtherKeys) changes the style.
     public static func parse(_ raw: String, from start: TextStyle = TextStyle()) -> StyledText {
-        let normalized = raw.contains("\r") ? raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") : raw
-        guard normalized.unicodeScalars.contains(where: { $0.value == 0x1B }) else {
+        let normalized = raw.utf8.contains(0x0D) ? raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") : raw
+        guard normalized.utf8.contains(0x1B) else {
             let length = normalized.utf16.count
             let runs = start.isPlain || length == 0 ? [] : [TextStyleRun(length: length, style: start)]
             return StyledText(plain: normalized, runs: runs, endStyle: start, incomplete: false)

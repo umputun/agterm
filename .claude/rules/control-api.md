@@ -1110,6 +1110,17 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   With no size given the panel is sized once from `ImagePage.points` against the session's
   `hudPaneFrames.detail` at its window's backing scale; a later window resize does not refit. SVG is excluded
   because it is a document that can carry script.
+- On the Mac `NativeTextPage` draws every text and markdown page, a replica's included, without WebKit. What the
+  bullets below say of `text.js`, `render.js`, `TextPage.html`, `HtmlPageSchemeHandler` and `TextPageBridge` is the
+  iPhone's side; the model fields, refusals and reports are shared, except that only the Mac searches a markdown page
+  and lists its headings (`markdown` in `textSearchPage` and `textFilesPage`).
+  - A markdown page reports those as `htmlOverlays[].markdownView.search` and `.files`; `session.overlay.changes` stays
+    diff-only.
+  - `MarkdownDocumentRead` is the one read of every markdown load: it checks the link grant again each time, with
+    symlinks resolved only on the origin host.
+  - `LogFollower` drives a `LogRenderer`. The Mac adds appended lines in place and lays the whole tail out again when it
+    cannot (syntax colors, a rewritten file, an unfinished escape). A pause withdraws a tick's update not yet shown.
+  - Only user scrolling changes following automatically.
 - A markdown page (`HtmlSource.markdown`, `--markdown`, wire `markdownFile` since `markdown` is the HUD's flag) is
   built from text like an image page: no file grant, no bridge, but it is themed. `MarkdownProbe`
   reads the file through `BoundedFile` (the descriptor check `ImageProbe` shares) and embeds pictures that
@@ -1172,12 +1183,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   show it static; a clicked log there opens as the plain page.
   `session.overlay.follow` sets following and answers `following` or `paused`; it is not `--follow`, which selects.
 - A text page searches itself (`session.overlay.search TEXT | --to next|prev|close`), separate from `session.search`,
-  which searches a terminal. The query lives on the model (`HtmlOverlay.textSearch`) with a `searchRevision` every set
-  or close bumps; the page reports matches and current under that revision and `setTextSearchReport` drops any other,
+  which searches a terminal. The query lives on the model (`HtmlOverlay.textSearch`) with a `searchRevision` every
+  change of the query bumps; the page reports matches and current under that revision and `setTextSearchReport` drops any other,
   emitting nothing. A query set before the view exists runs when it loads and survives rebuilds; a step is a one-shot
   push to the loaded page, refused `page not loaded` before it, and answers `N of M`. The page's own field writes the
   same model, and the bridge marks the revisions that field produced, so their pushes never overwrite its typing.
-  An empty slot and a program keep the slot lookup's own refusals, and any other page is refused `no text page`.
+  An empty slot and a program keep the slot lookup's own refusals, and any other page is refused `no text page`,
+  a markdown page on the iPhone as unsupported.
   A slot `pageBelongsRemote` hands to the presenter runs the action there (Remote sessions); a store asked directly
   refuses it `remote page`. Read back `htmlOverlays[].text.search`, omitted with no query.
 - A plain `.diff`/`.patch` page (`TextPage.isDiff`) steps between its changes (`session.overlay.changes --to next|prev`).
@@ -1261,13 +1273,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   The close is deferred one task because releasing the page clears the delegate WebKit is calling through.
   A session in an undoable close has no slot to find, so the page keeps the request and `apply` finishes
   it at the next mount.
-- An Esc a page leaves unhandled reaches `HtmlOverlayWebView.cancelOperation`, which never passes it up the chain
-  (#753, full screen) and reports it to `AppStore.escapeHtmlOverlay`: a page on top of a terminal session runs its
+- An Esc a page leaves unhandled reaches its view's `cancelOperation` (`HtmlOverlayWebView`, `NativeTextBody`), which
+  never passes it up the chain (#753, full screen) and reports it to `AppStore.escapeHtmlOverlay`: a page on top of a terminal session runs its
   `HtmlOverlay.escapeAction`, close for an `HtmlPageKind.isViewer` page and `--esc close|hide` for a URL page. Any other
   page owns Esc for its forms. WebKit also returns an Esc that closed a native dialog or popover, so unless
   the page cancels the key, one press can dismiss both. A page row is its session, so its open refuses `--esc`. `onCancel` is set only where
   there is an action, and the repeat gates read that. `PresentationPage.esc` carries it unnegotiated: an older presenter
-  leaves Esc with the page, and the phone ignores it. Read back `htmlOverlays[].esc`. The reply is
+  leaves Esc with the page, and the phone ignores it. Read back `htmlOverlays[].esc`. WebKit's reply is
   asynchronous, so either action also requires the web view to still be its window's first responder, with no palette open there,
   since a page can take focus back from one. AppKit sends ⌘. as
   the same cancel, so `text.js`'s layers take both chords. A page with `onCancel` drops a repeated cancel before WebKit (Esc in

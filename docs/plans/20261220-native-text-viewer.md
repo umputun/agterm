@@ -287,22 +287,25 @@
 **Files:**
 - Modify: `site/docs.html`, `.claude/rules/control-api.md`, `ARCHITECTURE.md`
 
-- [ ] a text page another Mac presents here renders natively, runs page commands and sends `pageResult` and stamped
+- [x] a text page another Mac presents here renders natively, runs page commands and sends `pageResult` and stamped
   `pageState` as today; reoffer restores following, query and revision, wrap and expand. Checked with two isolated
   Debug instances and a test-only SSH environment that routes the far side's `agtermctl` (`present`, `page-serve`;
   `RemoteSession.swift:52-57,89-95,169-173`) to the Debug CLI with the origin's isolated state, the origin's identity
   confirmed before any command. The presenting side is the same code for a Mac or an agterm-server origin, whose
   serving side is unchanged and keeps its existing server tests
-- [ ] speed check in an optimized build with the spike's fixtures and harness from branch `spike-native-text-viewer`
-  (`agtermTests/NativeTextSpikeTests.swift`, fixtures under `/tmp/agterm-spike-fixtures`), not committed; medians
-  compared like for like with the spike, and a material regression fixed before the gate
-- [ ] wrapped-text check: a wrapped page in a Debug instance shows no character clipped at the right edge
-- [ ] docs: `site/docs.html` text page section (look, key table, the Resume sentence at 2268, retained log color,
+- [x] speed check in an optimized build with the spike's fixtures and target line in an adapted harness, not
+  committed, which also times the page's setup; a material regression fixed before the gate
+- [x] wrapped-text check: a wrapped page in a Debug instance shows no character clipped at the right edge
+- [x] docs: `site/docs.html` text page section (look, key table, the Resume sentence at 2268, retained log color,
   colored languages), `control-api.md` text page bullets (native page on the Mac, what stays WebKit),
-  `ARCHITECTURE.md` page kinds, the markdown page paragraph (Find added); the diff and markdown screenshots retaken through
-  `ScreenshotUITests.testDiffPage` under a new name, after asking, since it takes the keyboard
-- [ ] gate: `make test`, `make test-app`, `make lint`, `make test-ios`; revert the Sparkle rewrite in
-  `agtermCore/Package.resolved` before committing; move this plan to `docs/plans/completed/`
+  `ARCHITECTURE.md` page kinds, the markdown page paragraph (Find added)
+- [ ] the diff and markdown screenshots retaken through `ScreenshotUITests.testDiffPage` under a new name, after asking,
+  since it takes the keyboard
+- [x] ➕ found by the speed check: the first checks for CR and ESC read UTF-8 bytes, and a source file takes the
+  highlighter's own text, which brought the 4 MB file from 209 to 87 ms and the 256 KB Swift file from 153 to 57 ms
+- [x] gate: `make test`, `make test-app`, `make lint`, `make test-ios`; revert the Sparkle rewrite in
+  `agtermCore/Package.resolved` before committing
+- [ ] move this plan to `docs/plans/completed/`
 
 ## Post-Completion
 **Manual verification**

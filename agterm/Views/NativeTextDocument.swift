@@ -99,26 +99,31 @@ struct NativeTextDocument: Sendable {
 
     func render(_ theme: NativeTextTheme) -> Rendered {
         if let markdown { return Rendered(text: markdown.render(theme)) }
-        let text = Self.draw(diff == nil ? styled : StyledText(plain: plain), theme)
-        text.beginEditing()
-        if let diff {
-            paint(diff, into: text, theme: theme)
-        } else if let language {
-            Self.highlight(plain, language: language, theme: theme) { range, attributes in
-                text.addAttributes(attributes, range: range)
-            }
+        if let grammar = language.flatMap(Self.grammar) {
+            let text = NSMutableAttributedString(attributedString: grammar.highlight(plain).nsAttributedString(theme: theme.syntax, font: theme.font))
+            text.addAttribute(.paragraphStyle, value: Self.paragraph(theme), range: NSRange(location: 0, length: text.length))
+            return Rendered(text: text)
         }
-        text.endEditing()
+        let text = Self.draw(diff == nil ? styled : StyledText(plain: plain), theme)
+        if let diff {
+            text.beginEditing()
+            paint(diff, into: text, theme: theme)
+            text.endEditing()
+        }
         return Rendered(text: text)
+    }
+
+    private static func paragraph(_ theme: NativeTextTheme) -> NSParagraphStyle {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = theme.lineHeight
+        paragraph.maximumLineHeight = theme.lineHeight
+        return paragraph
     }
 
     /// draw is `styled` in the page's font with its SGR colors.
     static func draw(_ styled: StyledText, _ theme: NativeTextTheme) -> NSMutableAttributedString {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = theme.lineHeight
-        paragraph.maximumLineHeight = theme.lineHeight
         let text = NSMutableAttributedString(string: styled.plain, attributes: [.font: theme.font, .foregroundColor: theme.textColor,
-                                                                                .paragraphStyle: paragraph])
+                                                                                .paragraphStyle: paragraph(theme)])
         text.beginEditing()
         var at = 0
         for run in styled.runs {
@@ -137,13 +142,17 @@ struct NativeTextDocument: Sendable {
     // the names SwiftHighlight spells otherwise; a language it lacks shows plain
     private static let highlightNames = ["bash": "shell", "less": "scss", "objectivec": "objective-c"]
 
+    private static func grammar(_ name: String) -> Language? {
+        let language = NativeTextGrammars.language(named: highlightNames[name] ?? name)
+        return language.id == Language.plainText.id ? nil : language
+    }
+
     /// highlight hands each colored stretch of `code` to `apply`, as ranges in `code`: its color and, for an
     /// italic or bold scope, its font, derived from `font` or the theme's.
     static func highlight(_ code: String, language name: String, theme: NativeTextTheme, font: NSFont? = nil,
                           apply: (NSRange, [NSAttributedString.Key: Any]) -> Void) {
-        let language = NativeTextGrammars.language(named: highlightNames[name] ?? name)
-        guard language.id != Language.plainText.id else { return }
-        let highlighted = language.highlight(code).nsAttributedString(theme: theme.syntax, font: font ?? theme.font)
+        guard let grammar = grammar(name) else { return }
+        let highlighted = grammar.highlight(code).nsAttributedString(theme: theme.syntax, font: font ?? theme.font)
         highlighted.enumerateAttributes(in: NSRange(location: 0, length: highlighted.length)) { attributes, range, _ in
             var kept: [NSAttributedString.Key: Any] = [:]
             if let color = attributes[.foregroundColor] { kept[.foregroundColor] = color }
