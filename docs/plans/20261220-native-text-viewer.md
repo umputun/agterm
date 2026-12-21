@@ -75,9 +75,8 @@
   start of the old last line, so a hit split across the append is found; a multiline query rescans the whole text;
   the current match stays on its occurrence as lines slide and is drawn apart from the rest. Reports
   `{query, matches, current}` under the model's revision.
-- Bar (approved mockup, variant A): `Wrap: off`/`on` and `Expand: off`/`on` text buttons, the change stepper with
-  `N of M changes`, the file pop-up with a filter field and numbered list, `Follow: on`/`Follow: paused - Resume`
-  with the `first line clipped`, `waiting for file` and `unreadable data` notes for logs, and `TerminalSearchBar`.
+- Bar, flat like the titlebar: `Wrap`, `Expand` and `Follow` (`Paused` when it is) as an icon and a word, the icon
+  filled when on; the change stepper with `N of M changes`, the file pop-up with a filter field and numbered list; the `first line clipped`, `waiting for file` and `unreadable data` notes for logs, and `TerminalSearchBar`.
 - Keys, as `text.js:1159-1190` handles them: `/` and ⌘F focus Find; `n`/`N` and Return/Shift-Return step matches;
   `]`/`[` step changes; `f` files; `w` wrap; `e` expand; and on a log `F` follow, `G`/End bottom and follow, `g`/Home
   top and pause. Esc or ⌘. closes an open file menu, keeping the query; otherwise it clears the query and leaves Find in
@@ -85,8 +84,8 @@
 - Diff navigation, as `text.js:817-944`: a step starts from the current change while it is in view, else from the
   view's top; a file pick makes its first change current and keeps it as the origin; the files report follows
   scroll; a rebuild keeps the entered change and pinned file only while the view has not moved.
-- Log scroll: only a scroll the user started (wheel, key or pointer within 600 ms, or a held scroll bar) changes
-  following; scrolling up pauses, back to the bottom resumes, and the paused offset survives a rebuild. Pausing stops
+- Log scroll: only a scroll the user started (a live scroll by wheel, trackpad or scroll bar, a key, or a selection
+  drag) changes following; scrolling up pauses, back to the bottom resumes, and the paused offset survives a rebuild. Pausing stops
   reads, as today.
 - Focus: the page body takes focus on open so the keys work; Find takes it only when asked. The body is a marked
   NSTextView subclass: the keymap, zoom and undo-close checks treat it as a page (chords fire, the page's
@@ -252,7 +251,7 @@
 - [x] tests (only nameable failures): a link outside the grant does not open; a web link opens nothing without the
   confirmation
 - [x] ➕ picked in review: markdown is one more native format (its headings are the file list, `]`/`[` step
-  headings, frontmatter rendered); every page's controls sit in the top bar, on a second row when the centered title
+  headings, frontmatter rendered); every page's controls sit in the top bar, on a second row only when the title
   would get under 80 points; page text uses the terminal font and size; copy-on-select follows the terminal; Find
   opens and closes like the terminal search (⌘F, `/`, Esc) at the top right; the terminal search bar sits on the pane
   it searches and hides under a page covering that pane
@@ -267,18 +266,21 @@
 - Modify: `agterm/Views/NativeTextPage.swift`, `agterm/Views/NativeTextView.swift`
 - Modify: `agtermTests/LogFollowerTests.swift`
 
-- [ ] `LogFollower` talks to a renderer seam at its four WebKit touchpoints: the native page on the Mac, the existing
+- [x] `LogFollower` talks to a renderer seam at its four WebKit touchpoints: the native page on the Mac, the existing
   `agtermTextUpdate` push on the phone
-- [ ] the overlap check from Task 1 decides between one storage edit (front cut, append, retained start style, line
+- [x] the overlap check from Task 1 decides between one storage edit (front cut, append, retained start style, line
   index and search updated in place) and the full rebuild; rotation, truncation, a mid-line clip and an interrupted
   escape take the full path
-- [ ] the log scroll rule from Technical Details, reported through `LogFollower.scrolled(following:top:)`
-- [ ] a small non-ANSI `--tail` source file keeps its syntax colors under the cap and drops them over it, as
-  `LogFollower.swift:195-205` does
-- [ ] the bar shows `Follow: on` or `Follow: paused - Resume` and the three notes; the log report keeps the last good
+- [x] the log scroll rule from Technical Details, reported through `LogFollower.scrolled(following:top:)`
+- [x] a small non-ANSI `--tail` source file keeps its syntax colors under the cap and drops them over it, as
+  `NativeTextDocument.language(of:path:)` and `TextPageBridge` do
+- [x] the bar shows `Follow` or `Paused` and the three notes; the log report keeps the last good
   snapshot on a read failure
-- [ ] `LogFollowerTests` move to the seam; one added case applies consecutive edits at a forced wrap width and checks
+- [x] `LogFollowerTests` move to the seam; one added case applies consecutive edits at a forced wrap width and checks
   the shown text equals the parsed snapshot; run the class with `-only-testing`
+- [x] ➕ picked in review: a long unwrapped line keeps a margin and fades out at a side that hides more of it; the
+  overlay strip, on web pages too, is flat like the titlebar, with dividers beside the file button; the title moves
+  aside before the controls take a second row
 
 ### Task 7: Remote check, speed, docs and gate
 

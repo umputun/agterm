@@ -59,7 +59,7 @@ struct HtmlOverlayView: View {
 
     private func strip(_ native: NativeTextPage?) -> some View {
         let registry = HtmlOverlayRegistry.shared
-        return StripLayout(centered: native != nil) {
+        return StripLayout {
             HStack(spacing: 10) {
                 if overlay.navigation {
                     button("chevron.left", "Back", "htmlOverlay.back", enabled: overlay.current?.canGoBack == true) {
@@ -113,7 +113,6 @@ struct HtmlOverlayView: View {
         .padding(.horizontal, 10)
         .frame(height: HtmlOverlay.stripHeight)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { stripWidth = $0 - 20; fitControls() }
-        .background(foreground.opacity(0.06))
         .background(background)
         .coordinateSpace(.named(NativeTextControls.space))
     }
@@ -127,18 +126,17 @@ struct HtmlOverlayView: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { rowWidth = $0 }
         .padding(.horizontal, 10)
         .frame(height: HtmlOverlay.stripHeight)
-        .background(foreground.opacity(0.06))
         .background(background)
         .coordinateSpace(.named(NativeTextControls.space))
     }
 
-    // the controls leave the strip for a row of their own when the title, centered on the strip, would get less
-    // than 80 points between the wider side and its mirror. Their width is measured where nothing squeezes them and
-    // counted back in while they sit below, so both layouts give the same answer and the choice never flips.
+    // the controls leave the strip for a row of their own only when they would leave the title less than 80 points.
+    // Their width is measured where nothing squeezes them and counted back in while they sit below, so both layouts
+    // give the same answer and the choice never flips.
     private func fitControls() {
         guard NativeTextPage.shows(overlay) else { return }
         let left = controlsBelow ? leftWidth + controlsWidth + (leftWidth > 0 ? 10 : 0) : leftWidth
-        let below = stripWidth - 2 * (max(left, rightWidth) + StripLayout.spacing) < 80
+        let below = stripWidth - left - rightWidth - 2 * StripLayout.spacing < 80
         if below != controlsBelow { controlsBelow = below }
     }
 
@@ -248,24 +246,28 @@ struct HtmlOverlayView: View {
 /// HtmlToolbarButtonStyle draws the page panel's buttons in the theme's text color, which a plain borderless
 /// style would keep at full strength whether disabled or pressed: it dims a disabled button, darkens a pressed
 /// one and marks the hovered one.
-private struct HtmlToolbarButtonStyle: ButtonStyle {
+struct HtmlToolbarButtonStyle: ButtonStyle {
     let tint: Color
+    /// width is the button's own, nil to fit its label.
+    var width: CGFloat? = 22
 
     func makeBody(configuration: Configuration) -> some View {
-        HtmlToolbarButton(configuration: configuration, tint: tint)
+        HtmlToolbarButton(configuration: configuration, tint: tint, width: width)
     }
 }
 
 private struct HtmlToolbarButton: View {
     let configuration: ButtonStyleConfiguration
     let tint: Color
+    let width: CGFloat?
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovered = false
 
     var body: some View {
         configuration.label
             .foregroundStyle(tint.opacity(isEnabled ? (configuration.isPressed ? 0.55 : 1) : 0.3))
-            .frame(width: 22, height: 20)
+            .padding(.horizontal, width == nil ? 6 : 0)
+            .frame(width: width, height: 20)
             .background(RoundedRectangle(cornerRadius: 5)
                 .fill(tint.opacity(configuration.isPressed ? 0.22 : hovered && isEnabled ? 0.1 : 0)))
             .contentShape(Rectangle())
@@ -314,12 +316,10 @@ struct HtmlWebViewHost: NSViewRepresentable {
 }
 
 /// StripLayout lays out an overlay strip's left buttons, title and right buttons: the title centered on the strip
-/// like a window title. A web page's title slides toward the wider side when a button group would reach it and is cut
-/// short only when the gap between the groups is narrower than it; a native page's stays centered, cut to the room
-/// the wider group leaves on both sides, since its controls move to a row of their own before that room gets small.
+/// like a window title, sliding toward the wider side when a button group would reach it, and cut short only when the
+/// gap between the groups is narrower than it.
 private struct StripLayout: Layout {
     static let spacing: CGFloat = 10
-    let centered: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
@@ -333,13 +333,6 @@ private struct StripLayout: Layout {
         let rightWidth = right.sizeThatFits(.unspecified).width
         left.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         right.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        if centered {
-            let room = max(0, bounds.width - 2 * (max(leftWidth, rightWidth) + Self.spacing))
-            let width = min(title.sizeThatFits(ProposedViewSize(width: room, height: bounds.height)).width, room)
-            title.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
-                        proposal: ProposedViewSize(width: width, height: bounds.height))
-            return
-        }
         let low = bounds.minX + leftWidth + (leftWidth > 0 ? Self.spacing : 0)
         let high = bounds.maxX - rightWidth - (rightWidth > 0 ? Self.spacing : 0)
         let gap = max(0, high - low)

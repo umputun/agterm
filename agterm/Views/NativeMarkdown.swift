@@ -135,9 +135,8 @@ extension NativeTextDocument {
     init(markdown parsed: NativeMarkdown.Parsed, embedding: MarkdownEmbedding, links: Bool) {
         let laid = NativeMarkdown(parsed, embedding: embedding, links: links)
         self.markdown = laid
-        plain = laid.plain
+        styled = StyledText(plain: laid.plain)
         lines = TextLineIndex(laid.plain as NSString)
-        runs = []
         language = nil
         diff = nil
         isDiff = false

@@ -30,12 +30,27 @@ public struct TextStyleRun: Equatable, Sendable {
 }
 
 /// StyledText is text with its escapes removed, every line break a LF, and the styles its SGR codes set.
-/// `incomplete` says the text ended inside an escape, which a later read may finish.
+/// `incomplete` says the text ended inside an escape, which a later read may finish; `hidesBreaks` that an escape held
+/// a line break, so the raw text has more lines than the shown one.
 public struct StyledText: Equatable, Sendable {
     public let plain: String
     public let runs: [TextStyleRun]
     public let endStyle: TextStyle
     public let incomplete: Bool
+    public let hidesBreaks: Bool
+
+    init(plain: String, runs: [TextStyleRun], endStyle: TextStyle, incomplete: Bool, hidesBreaks: Bool = false) {
+        self.plain = plain
+        self.runs = runs
+        self.endStyle = endStyle
+        self.incomplete = incomplete
+        self.hidesBreaks = hidesBreaks
+    }
+
+    /// init is `plain` in no style, for text that carries no escapes.
+    public init(plain: String) {
+        self.init(plain: plain, runs: [], endStyle: TextStyle(), incomplete: false)
+    }
 
     /// parse reads `raw` from `start`, the style an earlier part of the same stream ended in. CRLF and a lone CR are
     /// one break each, as `LogFollower.shift` and `TextPage.diffSections` count them. Escapes are dropped by
@@ -64,6 +79,7 @@ public struct StyledText: Equatable, Sendable {
         }
         var index = 0
         var incomplete = false
+        var hidesBreaks = false
         while index < scalars.count {
             let scalar = scalars[index]
             guard scalar.value == 0x1B else {
@@ -73,6 +89,7 @@ public struct StyledText: Equatable, Sendable {
                 continue
             }
             let end = TerminalText.escapeEnd(scalars, at: index)
+            if scalars[index..<min(end, scalars.count)].contains("\n") { hidesBreaks = true }
             if end > scalars.count {
                 incomplete = true
                 break
@@ -91,7 +108,33 @@ public struct StyledText: Equatable, Sendable {
         }
         flush()
         return StyledText(plain: String(plain), runs: runs.allSatisfy(\.style.isPlain) ? [] : runs, endStyle: style,
-                          incomplete: incomplete)
+                          incomplete: incomplete, hidesBreaks: hidesBreaks)
+    }
+
+    /// joined is this text without its first `cut` UTF-16 units and with `tail` after it, `tail` parsed from this text's
+    /// `endStyle`. Text whose color started ahead of the cut keeps it.
+    public func joined(cut: Int, with tail: StyledText) -> StyledText {
+        let kept = String(plain[String.Index(utf16Offset: cut, in: plain)...])
+        var next: [TextStyleRun] = []
+        func add(_ length: Int, _ style: TextStyle) {
+            guard length > 0 else { return }
+            if let last = next.last, last.style == style {
+                next[next.count - 1] = TextStyleRun(length: last.length + length, style: style)
+            } else {
+                next.append(TextStyleRun(length: length, style: style))
+            }
+        }
+        var skip = cut
+        for run in runs.isEmpty ? [TextStyleRun(length: plain.utf16.count, style: TextStyle())] : runs {
+            let gone = min(skip, run.length)
+            skip -= gone
+            add(run.length - gone, run.style)
+        }
+        for run in tail.runs.isEmpty ? [TextStyleRun(length: tail.plain.utf16.count, style: TextStyle())] : tail.runs {
+            add(run.length, run.style)
+        }
+        return StyledText(plain: kept + tail.plain, runs: next.allSatisfy(\.style.isPlain) ? [] : next, endStyle: tail.endStyle,
+                          incomplete: tail.incomplete, hidesBreaks: hidesBreaks || tail.hidesBreaks)
     }
 
     // the SGR codes text.js's `sgr` reads; colon subparameters belong to one attribute, so their zeros are never resets

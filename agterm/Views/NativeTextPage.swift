@@ -11,8 +11,8 @@ final class NativeTextPage: OverlayPage {
     let backgroundColor: String?
     let usesSavedStore = false
     private(set) var overlay: HtmlOverlay
-    private weak var sink: (any HtmlPageSink)?
-    private let reads: TextPageReads?
+    private(set) weak var sink: (any HtmlPageSink)?
+    let reads: TextPageReads?
     private let replica: HtmlReplicaLink?
     private let prompt: BrowserPrompt
     private var onScreen = true
@@ -28,20 +28,27 @@ final class NativeTextPage: OverlayPage {
     /// raw is the text the last read returned, kept so Expand lays it out again without a read.
     private var raw: String?
     private var selectPane: (() -> Void)?
-    private var document: NativeTextDocument?
+    /// follower reads a log page's file, nil on any other page.
+    var follower: LogFollower?
+    var document: NativeTextDocument?
     /// documentLoad is the load that built `document`, which a theme repaint during a newer read keeps
-    private var documentLoad = 0
+    var documentLoad = 0
     /// shown is the document the view holds and the load that built it: what Find and the change steps act on, since
     /// `document` runs ahead of the view while a build paints
-    private(set) var shown: (document: NativeTextDocument, load: Int)?
+    var shown: (document: NativeTextDocument, load: Int)?
     /// load counts reads and rebuilds, so one a later one or a close overtook is dropped.
-    private var load = 0
+    var load = 0
     /// paint counts renders, so only the newest document in the current theme reaches the view.
     private var paint = 0
+    private(set) var painting = false
+    /// rebuilding is true while a log's newer text is laid out whole; keptFrom is where the text it keeps starts in the
+    /// shown one, nil when it replaces all of it.
+    var rebuilding = false
+    var keptFrom: Int?
     /// pending is the build waiting for its first paint; a read's reports the page loaded there.
-    private var pending: (load: Int, read: Bool)?
+    var pending: (load: Int, read: Bool)?
     /// busy refuses control steps from a read or rebuild until its document is shown, and after a failed read.
-    private var busy = true
+    private(set) var busy = true
     /// place is where the next paint opens the text; a paint with none keeps the view where it is.
     private var place: NativeTextView.Place?
     // sections: the shown document's open ones, its whole text as painted, and those a visit opens, nil for the ones
@@ -55,7 +62,7 @@ final class NativeTextPage: OverlayPage {
     private var appliedRevision: Int
     private var closed = false
     // search: the query the field shows, the newest model revision taken, and the matches in the shown text
-    private var query: String
+    private(set) var query: String
     private var searchRevision: Int
     /// found holds offsets in the document's full text, as headings, links and history do; `folds` maps them to the view.
     var found = TextMatches(query: "", in: "")
@@ -119,6 +126,7 @@ final class NativeTextPage: OverlayPage {
         textView.body.onLink = { [weak self] in self?.clicked($0) }
         textView.onDetach = { [weak self] in self?.prompt.end() }
         read()
+        startFollower()
     }
 
     var view: NSView { textView }
@@ -132,7 +140,7 @@ final class NativeTextPage: OverlayPage {
         }
     }
 
-    private var path: String { Self.path(of: overlay.source) }
+    var path: String { Self.path(of: overlay.source) }
     /// markdown is a markdown page, which always wraps and keeps its search to itself.
     var markdown: Bool { overlay.source.kind == .markdown }
 
@@ -197,6 +205,7 @@ final class NativeTextPage: OverlayPage {
             let query = overlay.textSearch?.query ?? "", revision = overlay.searchRevision
             Task { [weak self] in self?.takeQuery(query, revision: revision) }
         }
+        takeFollowing()
         if expandable, overlay.textExpand != builtExpand, !busy { Task { [weak self] in self?.rebuild() } }
         guard overlay.reloadRevision != appliedRevision else { return }
         appliedRevision = overlay.reloadRevision
@@ -209,23 +218,17 @@ final class NativeTextPage: OverlayPage {
         guard let reads else { return }
         load += 1
         busy = true
-        let load = load, path = path, log = overlay.textLog
-        let reload = raw != nil
+        let load = load, path = path
+        let reload = shown != nil
         Task { [weak self] in
             guard let self, load == self.load else { return }
             sink?.setHtmlPage(id, HtmlPageInfo(page: path, title: nil, canGoBack: false, canGoForward: false))
             if reload { sink?.setHtmlLoadState(id, state: .loading, error: nil) }
             // the file may now hold other changes, so the old ones' reports go before the read
-            if log == nil {
-                sink?.setTextChangesReport(id, changes: nil)
-                sink?.setTextFilesReport(id, files: nil)
-            }
-            let text: Result<String, HtmlReplicaLink.ReadFailure>
-            if let log {
-                text = await Self.readLog(path, tail: log.tail, reads: reads)
-            } else {
-                text = await reads.text()
-            }
+            if let follower { return follower.loadDocument(fresh: true) }
+            sink?.setTextChangesReport(id, changes: nil)
+            sink?.setTextFilesReport(id, files: nil)
+            let text = await reads.text()
             guard load == self.load else { return }
             switch text {
             case .failure(let failure):
@@ -236,13 +239,6 @@ final class NativeTextPage: OverlayPage {
                 await build(text, load: load, place: reload ? .keep : .initial, read: true)
             }
         }
-    }
-
-    // a log page shows its tail once, and a file it cannot read yet as empty, as a log page waiting for its file does;
-    // following it is `LogFollower`'s
-    private static func readLog(_ path: String, tail: Int, reads: TextPageReads) async -> Result<String, HtmlReplicaLink.ReadFailure> {
-        guard case .success(let read?) = await reads.log(path, tail, nil) else { return .success("") }
-        return .success(read.snapshot?.text ?? "")
     }
 
     // a reload reads the shown document again in place; on a link page Reload Original reads the first one, as a new
@@ -368,16 +364,16 @@ final class NativeTextPage: OverlayPage {
     }
 
     private func build(_ text: String, load: Int, place: NativeTextView.Place, read: Bool) async {
-        let path = path, log = overlay.textLog != nil, expand = expandable && overlay.textExpand
+        let path = path, expand = expandable && overlay.textExpand
         let document = await Task.detached(priority: .userInitiated) {
-            NativeTextDocument(text: text, path: path, log: log, expand: expand)
+            NativeTextDocument(text: text, path: path, log: false, expand: expand)
         }.value
         guard load == self.load, !closed else { return }
         builtExpand = expand
         install(document, load: load, place: place, read: read)
     }
 
-    private func install(_ document: NativeTextDocument, load: Int, place: NativeTextView.Place, read: Bool) {
+    func install(_ document: NativeTextDocument, load: Int, place: NativeTextView.Place, read: Bool) {
         self.document = document
         documentLoad = load
         self.place = place
@@ -402,23 +398,21 @@ final class NativeTextPage: OverlayPage {
             }.value
             guard load == self.load, !closed else { return }
             builtExpand = expand
-            self.document = laid
-            documentLoad = load
-            place = .line(laid.records.map { $0[min(record, $0.count - 1)] } ?? record)
-            pending = (load, false)
-            render()
+            install(laid, load: load, place: .line(laid.records.map { $0[min(record, $0.count - 1)] } ?? record), read: false)
         }
     }
 
     // renders the newest document in the current theme off the main actor: a newer build or a theme or zoom change
     // starts another and drops this one
-    private func render() {
+    func render() {
         guard let document else { return textView.applyTheme(theme) }
         paint += 1
+        painting = true
         let paint = paint, theme = theme, load = documentLoad
         Task { [weak self] in
             let rendered = await Task.detached(priority: .userInitiated) { document.render(theme) }.value
             guard let self, paint == self.paint, !closed else { return }
+            painting = false
             let place = self.place ?? .keep
             self.place = nil
             let arriving = visit.flatMap { $0.load == load ? $0 : nil }
@@ -432,8 +426,8 @@ final class NativeTextPage: OverlayPage {
             // a reload of the shown file keeps the open sections, a visit opens its own
             let open = arriving?.commit == .replace ? folds.open : opening
             if shown?.load != load { folds = MarkdownFolds(sections: document.markdown?.sections ?? [], open: open) }
-            // a match's number means nothing in another file
-            let visiting = arriving.map { $0.commit != .replace } ?? false
+            // a match's number means nothing in another file or in a log's replaced text
+            let visiting = arriving.map { $0.commit != .replace } ?? (rebuilding && documentLoad != shown?.load && keptFrom == nil)
             if visiting, shown != nil { currentMatch = nil }
             show(document, rendered: rendered.text, place: place)
             shown = (document, load)
@@ -445,12 +439,16 @@ final class NativeTextPage: OverlayPage {
             if fresh { installHeadings(document) }
             if overlay.textLog != nil, case .initial = place { textView.scrollToEnd() }
             restoreNavigation(document, load: load, visiting: visiting)
-            guard let pending, pending.load == self.load else { return }
+            guard let pending, pending.load == self.load else { return updateLog() }
             self.pending = nil
             busy = false
+            rebuilding = false
             if pending.read {
                 sink?.setHtmlLoadState(id, state: .loaded, error: nil)
                 startIndexing(document)
+                follower?.rendererReady()
+            } else {
+                updateLog()
             }
             if expandable, overlay.textExpand != builtExpand { rebuild() }
         }
@@ -461,7 +459,9 @@ final class NativeTextPage: OverlayPage {
     private func restoreNavigation(_ document: NativeTextDocument, load: Int, visiting: Bool) {
         if foundIn != load {
             foundIn = load
+            let start = keptFrom.flatMap { from in rebuilding ? currentMatch.map { found.matches[$0].lowerBound - from } : nil }
             found = TextMatches(query: query, in: document.plain as NSString)
+            if let start { currentMatch = found.index(startingAt: start) }
             let kept = currentMatch.map { $0 < found.matches.count } ?? false
             if !kept { currentMatch = pick() }
             if visiting || !kept, let currentMatch { open(over: found.matches[currentMatch]) }
@@ -499,7 +499,7 @@ final class NativeTextPage: OverlayPage {
         render()
     }
 
-    private func paintBar() {
+    func paintBar() {
         bar.foreground = Color(nsColor: theme.textColor)
         bar.background = Color(nsColor: theme.backgroundColor)
         bar.rule = Color(nsColor: theme.ruleColor)
@@ -511,6 +511,7 @@ final class NativeTextPage: OverlayPage {
 
     func setOnScreen(_ onScreen: Bool) {
         self.onScreen = onScreen
+        follower?.onScreen = onScreen
         if !onScreen { prompt.end() }
     }
 
@@ -592,8 +593,10 @@ final class NativeTextPage: OverlayPage {
         visitTask?.cancel()
         load += 1
         paint += 1
+        follower?.stop()
         indexing?.cancel()
         textView.onScroll = nil
+        textView.onUserScroll = nil
         textView.body.onKey = nil
         textView.body.onFocus = nil
         textView.body.onUserInput = nil
@@ -614,7 +617,7 @@ final class NativeTextPage: OverlayPage {
         case "f" where listsParts && sections?.isEmpty != true: toggleFiles()
         case "w" where !markdown: toggleWrap()
         case "e" where expandable: toggleExpand()
-        default: return false
+        default: return follower != nil && logKey(key)
         }
         return true
     }
@@ -689,10 +692,8 @@ extension NativeTextPage {
         reportSearch()
     }
 
-    private var following: Bool { overlay.textLog != nil && overlay.logState?.following == true }
-
     // a fresh query starts at the first match at or below the view's top, or at the last one on a following page
-    private func pick() -> Int? {
+    func pick() -> Int? {
         let count = found.matches.count
         guard count > 0 else { return nil }
         if following { return count - 1 }
@@ -709,7 +710,7 @@ extension NativeTextPage {
     func jump(forward: Bool) {
         let count = found.matches.count
         guard count > 0 else { return }
-        if following { sink?.setTextLogFollowing(id, following: false) }
+        if following { setFollowing(false) }
         let next = currentMatch.map { ($0 + (forward ? 1 : count - 1)) % count } ?? 0
         currentMatch = next
         paintMatches()
@@ -718,7 +719,7 @@ extension NativeTextPage {
         reportSearch()
     }
 
-    private func reportSearch() {
+    func reportSearch() {
         sink?.setTextSearchReport(id, revision: searchRevision, query: query, matches: found.matches.count,
                                   current: currentMatch.map { $0 + 1 } ?? 0)
     }

@@ -160,6 +160,76 @@ final class NativeTextPageTests: HtmlPageTestCase {
         try await waitFor("the new text is searched") { self.current?.textSearch?.matches == 1 }
     }
 
+    private func shownLog(_ name: String, _ text: String, tail: Int) async throws -> (NativeTextPage, NativeTextView, URL) {
+        let url = pages.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        let overlay = HtmlOverlay(source: .text(path: url.path, line: nil), textLog: TextLog(tail: tail, follow: true))
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let (page, view, _) = try await shownNative(overlay)
+        return (page, view, url)
+    }
+
+    private func append(_ text: String, to url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+        try handle.close()
+    }
+
+    func testAFollowedLogEditsItsTextInPlace() async throws {
+        let long = String(repeating: "word ", count: 60)
+        let first = (1...40).map { "\($0) \(long)\n" }.joined() + "\u{1B}[31mred\nhalf nee"
+        let (page, view, url) = try await shownLog("app.log", first, tail: 42)
+        let follower = try XCTUnwrap(page.follower)
+        page.toggleWrap()
+        page.typed("needle")
+        let storage = try XCTUnwrap(view.body.textStorage)
+
+        for step in ["dle\n", "41 \(long)\n", "plain \u{1B}[0mend\n"] + (42...80).map({ "\($0) \(long)\n" }) {
+            try append(step, to: url)
+            await follower.tick()
+            let shown = try XCTUnwrap(follower.snapshot)
+            XCTAssertEqual(storage.string, StyledText.parse(shown.text).plain)
+            XCTAssertEqual(page.shown?.document.lines, TextLineIndex(storage.string as NSString))
+            XCTAssertTrue(view.atEnd)
+            guard step.hasPrefix("dle") else { continue }
+            XCTAssertEqual(current?.textSearch?.current, 1)
+        }
+
+        let kept = (storage.string as NSString).range(of: "plain ")
+        guard kept.location != NSNotFound else { return XCTFail("the kept line is gone") }
+        XCTAssertNotEqual(storage.attribute(.foregroundColor, at: kept.location, effectiveRange: nil) as? NSColor, page.theme.textColor)
+    }
+
+    func testAPauseKeepsWhatIsOnScreenUntilTheResume() async throws {
+        let (page, view, url) = try await shownLog("tail.json", "[1]\n", tail: 50)
+        page.typed("1")
+        try append("[1]\n", to: url)
+        await page.follower?.tick()
+        XCTAssertTrue(page.rebuilding)
+        page.setFollowing(false)
+        XCTAssertEqual(current?.logState?.report.lines, 1)
+        XCTAssertEqual(page.follower?.text, page.shown?.document.log)
+
+        page.setFollowing(true)
+        try await waitFor("the resume catches up") { view.body.string == "[1]\n[1]\n" }
+        XCTAssertEqual(current?.logState?.report.lines, 2)
+        XCTAssertEqual(current?.textSearch, TextSearch(query: "1", matches: 2, current: 1))
+    }
+
+    // regression: line breaks inside an escape made a front cut run past the shown text and crash
+    func testALogWhoseEscapeHidesLinesIsRebuilt() throws {
+        func text(_ text: String) -> LogFollower.Text {
+            .init(snapshot: LogTail.Snapshot(text: text, lines: 1, clipped: false),
+                  stamp: BoundedFile.FileStamp(device: 1, inode: 1, size: text.utf8.count, modifiedSeconds: 0, modifiedNanoseconds: 0))
+        }
+        for shown in ["\u{1B}]0;a\nb\nc\nd\u{7}keep\n", "\u{1B}]0;a\nb\nc\nd\n"] {
+            let document = NativeTextDocument(log: text(shown), path: "app.log")
+            XCTAssertNil(document.cut(dropping: 3))
+            XCTAssertNil(document.appending("x\n", dropped: 3, log: text("x\n"), path: "app.log"))
+        }
+    }
+
     func testInsertTypesIntoTheFieldThatHoldsTheKeys() async throws {
         let (page, view, window) = try await shownNative(try openText("change.patch", Self.patch))
         try await waitFor("the file index builds") { self.current?.textFiles != nil }

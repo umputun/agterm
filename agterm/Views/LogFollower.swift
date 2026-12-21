@@ -1,6 +1,15 @@
 import Foundation
-import WebKit
 import agtermCore
+
+/// LogRenderer draws a log page from its follower's last read: the web document on the phone, the native page on the Mac.
+@MainActor
+protocol LogRenderer: AnyObject {
+    /// loadLog builds the page whole, and calls the follower's `rendererReady` once it can take updates.
+    func loadLog()
+    /// updateLog shows a newer read, or only its notes.
+    func updateLog()
+    func setLogFollowing(_ following: Bool)
+}
 
 /// LogFollower keeps a log page's view of its file. While the page follows and is shown it checks the file by path once
 /// a second and reads its end only when it changed, so a rotated, truncated or recreated log is picked up by the next
@@ -19,9 +28,17 @@ final class LogFollower {
         var replaced = false
     }
 
+    /// Text is a log's end as one read returned it, with the stamp the file had then.
+    struct Text: Equatable, Sendable {
+        let snapshot: LogTail.Snapshot
+        let stamp: BoundedFile.FileStamp
+    }
+
     let path: String
     let tail: Int
-    private(set) var snapshot: LogTail.Snapshot?
+    /// text is the last read that returned text; a missing file or a binary end keeps it.
+    private(set) var text: Text?
+    var snapshot: LogTail.Snapshot? { text?.snapshot }
     private(set) var report = TextLogReport()
     private(set) var following: Bool
     /// anchor is the scroll offset the page last reported while paused.
@@ -31,14 +48,11 @@ final class LogFollower {
 
     private let pageID: UUID
     private weak var sink: (any HtmlPageSink)?
-    private weak var webView: WKWebView?
-    private let world: WKContentWorld
+    private weak var renderer: (any LogRenderer)?
     private let read: Reader
     private let interval: Duration
-    private var stamp: BoundedFile.FileStamp?
-    // what the page was last given, which the next push's shift is measured against
-    private var pageSnapshot: LogTail.Snapshot?
-    private var pageStamp: BoundedFile.FileStamp?
+    /// stamp is the file's at the last read that found it, text or not, nil while it is missing.
+    private(set) var stamp: BoundedFile.FileStamp?
     // bumped by every read, so only the newest read lands
     private var readSequence = 0
     // bumped by a pause, so no tick lands on the view a user scrolled into; a document build is never dropped by it
@@ -50,16 +64,14 @@ final class LogFollower {
     private var documentPending = false
     private var loop: Task<Void, Never>?
 
-    init(path: String, log: TextLog, following: Bool, pageID: UUID, sink: (any HtmlPageSink)?, webView: WKWebView?,
-         world: WKContentWorld, interval: Duration = .seconds(1),
-         read: @escaping Reader = LogFollower.fileReader) {
+    init(path: String, log: TextLog, following: Bool, pageID: UUID, sink: (any HtmlPageSink)?,
+         renderer: any LogRenderer, interval: Duration = .seconds(1), read: @escaping Reader = LogFollower.fileReader) {
         self.path = path
         tail = log.tail
         self.following = following
         self.pageID = pageID
         self.sink = sink
-        self.webView = webView
-        self.world = world
+        self.renderer = renderer
         self.interval = interval
         self.read = read
     }
@@ -68,8 +80,7 @@ final class LogFollower {
     /// an explicit reload reads the file again, a theme change redraws what is shown. A read that failed after the
     /// open was accepted shows an empty page marked waiting or unreadable, which the next good read fills. `prepare`
     /// runs first, with ticks already held, so a caller can read the old page before anything replaces it.
-    func loadDocument(fresh: Bool, search: TextPage.SearchState? = nil, wrap: Bool = false,
-                      prepare: (@MainActor () async -> Void)? = nil) {
+    func loadDocument(fresh: Bool, prepare: (@MainActor () async -> Void)? = nil) {
         documentLoad += 1
         documentPending = true
         let load = documentLoad
@@ -78,13 +89,7 @@ final class LogFollower {
             guard let self, load == documentLoad else { return }
             if fresh || snapshot == nil { await refresh() }
             guard load == documentLoad else { return }
-            let shown = snapshot ?? LogTail.Snapshot(text: "", lines: 0, clipped: false)
-            pageSnapshot = snapshot
-            pageStamp = stamp
-            let html = TextPage.html(text: shown.text, language: TextPage.language(forFile: path), line: nil,
-                                     style: MarkdownAssets.shared.textStyle, log: TextLogState(following: following, report: report),
-                                     anchor: following ? nil : anchor, search: search, wrap: wrap)
-            webView?.loadHTMLString(html, baseURL: nil)
+            renderer?.loadLog()
         }
     }
 
@@ -95,9 +100,7 @@ final class LogFollower {
         // a pause from control or the model freezes the view where it is, not where an earlier scroll left it
         if !value { anchor = nil }
         applyFollowing(value)
-        if !documentPending {
-            webView?.callAsyncJavaScript("agtermTextSetFollowing(following)", arguments: ["following": value], in: nil, in: world)
-        }
+        if !documentPending { renderer?.setLogFollowing(value) }
     }
 
     /// scrolled takes the page's report of a user scroll: its offset, and whether it now sits at the bottom. The
@@ -114,8 +117,18 @@ final class LogFollower {
     func rendererReady() {
         guard documentPending else { return }
         documentPending = false
-        push()
-        webView?.callAsyncJavaScript("agtermTextSetFollowing(following)", arguments: ["following": following], in: nil, in: world)
+        renderer?.updateLog()
+        renderer?.setLogFollowing(following)
+    }
+
+    /// withdraw goes back to `shown`, the read the page shows, when a pause keeps a newer one off it, so the report
+    /// describes what is on screen and the next tick reads the file again.
+    func withdraw(to shown: Text?) {
+        text = shown
+        stamp = shown?.stamp
+        report.lines = shown?.snapshot.lines ?? 0
+        report.clipped = shown?.snapshot.clipped ?? false
+        sink?.setTextLogReport(pageID, report)
     }
 
     /// tick checks the file once and shows a change unless a newer read or a pause overtook it. A page that left its
@@ -175,7 +188,7 @@ final class LogFollower {
                 next.waiting = false
                 return publish(next, push: next != report)
             }
-            snapshot = shown
+            text = Text(snapshot: shown, stamp: read.stamp)
             publish(TextLogReport(lines: shown.lines, clipped: shown.clipped), push: true)
         case .failure:
             stamp = nil
@@ -189,21 +202,7 @@ final class LogFollower {
     private func publish(_ next: TextLogReport, push shouldPush: Bool) {
         report = next
         sink?.setTextLogReport(pageID, next)
-        if shouldPush, !documentPending { push() }
-    }
-
-    // highlighting is dropped past `TextPage.maxHighlightBytes`, as the first document drops it
-    private func push() {
-        let text = snapshot?.text ?? ""
-        let language = text.utf8.count <= TextPage.maxHighlightBytes ? TextPage.grammar(forFile: path) : nil
-        let shift = Self.shift(from: pageSnapshot, stamp: pageStamp, to: snapshot, stamp: stamp)
-        pageSnapshot = snapshot
-        pageStamp = stamp
-        let arguments: [String: Any] = ["text": text, "clipped": report.clipped, "waiting": report.waiting,
-                                        "unreadable": report.unreadable, "language": language ?? NSNull(),
-                                        "shift": ["dropped": shift.dropped, "cut": shift.cut, "replaced": shift.replaced]]
-        webView?.callAsyncJavaScript("agtermTextUpdate(text, clipped, waiting, unreadable, language, shift)", arguments: arguments,
-                                     in: nil, in: world)
+        if shouldPush, !documentPending { renderer?.updateLog() }
     }
 
     /// shift compares two snapshots of one file by their start offsets, counting the line feeds in the bytes the

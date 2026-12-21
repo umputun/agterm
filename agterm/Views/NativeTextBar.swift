@@ -8,6 +8,10 @@ import SwiftUI
 final class NativeTextBarModel {
     weak var page: NativeTextPage?
     var wrapped = false
+    /// following is a log page's Follow state, nil on any other page.
+    var following: Bool?
+    /// notes say what a log page's text lacks: a clipped first line, a missing file, unreadable data.
+    var notes = ""
     /// wraps shows the Wrap toggle; a markdown page always wraps.
     var wraps = true
     /// parts names what the file button lists: a patch's files or a markdown page's headings.
@@ -76,79 +80,79 @@ struct NativeTextControls: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
+            if let following = model.following {
+                toggle(following ? "Follow" : "Paused", symbol: "arrow.down.square", isOn: following,
+                       help: following ? "Pause following (F)" : "Resume following (F)") { model.page?.setFollowing(!following) }
+            }
             if model.wraps {
-                toggle(model.wrapped ? "Wrap: on" : "Wrap: off", help: "Wrap long lines (w)") { model.page?.toggleWrap() }
+                toggle("Wrap", symbol: "arrow.uturn.down.square", isOn: model.wrapped,
+                       help: model.wrapped ? "Unwrap long lines (w)" : "Wrap long lines (w)") { model.page?.toggleWrap() }
             }
             if let expanded = model.expanded {
-                toggle(expanded ? "Expand: on" : "Expand: off", help: "Lay records out (e)") { model.page?.toggleExpand() }
+                toggle("Expand", symbol: "curlybraces.square", isOn: expanded,
+                       help: expanded ? "Show records as written (e)" : "Lay records out (e)") { model.page?.toggleExpand() }
             }
             if let changes = model.changes { stepper(changes) }
-            if let file = model.file { fileButton(file) }
+            if let file = model.file {
+                if model.wraps || model.expanded != nil || model.changes != nil { separator }
+                fileButton(file)
+                separator
+            }
+            if !model.notes.isEmpty { Text(model.notes).lineLimit(1).padding(.leading, 6) }
         }
         .font(.system(size: 12))
         .foregroundStyle(model.foreground.opacity(0.7))
         .disabled(!model.ready)
     }
 
-    private func toggle(_ title: String, help: String, action: @escaping () -> Void) -> some View {
+    private var separator: some View {
+        Rectangle().fill(model.foreground.opacity(0.25)).frame(width: 1, height: 16)
+    }
+
+    // filled is on and an outline is off, as the titlebar's buttons draw it
+    private func toggle(_ title: String, symbol: String, isOn: Bool, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .foregroundStyle(model.foreground)
-                .padding(.horizontal, 8)
-                .frame(height: 20)
-                .background(model.foreground.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(model.rule, lineWidth: 1))
+            HStack(spacing: 5) {
+                Image(systemName: isOn ? "\(symbol).fill" : symbol).font(.system(size: 13))
+                Text(title)
+            }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HtmlToolbarButtonStyle(tint: model.foreground, width: nil))
         .focusable(false)
         .toolTip(help, isShown: toolTipsShown)
+        .accessibilityValue(isOn ? "on" : "off")
         .fixedSize()
     }
 
     private func stepper(_ label: String) -> some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 0) {
-                glyph("chevron.up", help: "Previous change ([)") { model.page?.moveChange(forward: false) }
-                Rectangle().fill(model.rule).frame(width: 1, height: 20)
-                glyph("chevron.down", help: "Next change (])") { model.page?.moveChange(forward: true) }
-            }
-            .background(model.foreground.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(model.rule, lineWidth: 1))
-            Text(label).lineLimit(1)
+        HStack(spacing: 0) {
+            glyph("chevron.up", help: "Previous change ([)") { model.page?.moveChange(forward: false) }
+            glyph("chevron.down", help: "Next change (])") { model.page?.moveChange(forward: true) }
+            Text(label).lineLimit(1).padding(.horizontal, 4)
         }
         .fixedSize()
     }
 
     private func glyph(_ name: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(model.foreground)
-                .frame(width: 22, height: 20)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .toolTip(help, isShown: toolTipsShown)
-        .accessibilityLabel(help)
+        Button(action: action) { Image(systemName: name) }
+            .buttonStyle(HtmlToolbarButtonStyle(tint: model.foreground))
+            .focusable(false)
+            .toolTip(help, isShown: toolTipsShown)
+            .accessibilityLabel(help)
     }
 
     private func fileButton(_ file: (path: String, place: String)) -> some View {
         Button { model.page?.toggleFiles() } label: {
-            HStack(spacing: 8) {
-                Text(file.path).foregroundStyle(model.foreground).lineLimit(1)
-                    .truncationMode(model.parts == "Headings" ? .tail : .head)
-                    .frame(maxWidth: 240, alignment: .leading)
-                Text(file.place)
+            HStack(spacing: 6) {
+                CappedTextLayout {
+                    Text(file.path).lineLimit(1).truncationMode(model.parts == "Headings" ? .tail : .head)
+                }
+                Text(file.place).opacity(0.7)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
-            .padding(.horizontal, 8)
-            .frame(height: 20)
-            .background(model.foreground.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(model.rule, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HtmlToolbarButtonStyle(tint: model.foreground, width: nil))
         .focusable(false)
         .toolTip("\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)

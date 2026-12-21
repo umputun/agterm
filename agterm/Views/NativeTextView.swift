@@ -8,6 +8,8 @@ final class NativeTextView: NSView, OverlayPageView {
     let body: NativeTextBody
     private let scrollView = NSScrollView()
     private let gutter: NativeTextGutter?
+    private let leftEdge = NativeTextEdge(fadesLeft: true)
+    private let rightEdge = NativeTextEdge(fadesLeft: false)
     private var list: NSView?
     private var find: NSView?
 
@@ -20,6 +22,14 @@ final class NativeTextView: NSView, OverlayPageView {
     var listFrame: NSRect? { didSet { needsLayout = true } }
     /// onScroll hears every move of the visible area.
     var onScroll: (() -> Void)?
+    /// onUserScroll hears the view move up or down by the user's wheel, scroll bar, key or drag, never by the page.
+    var onUserScroll: (() -> Void)?
+    /// sticksToEnd keeps the end in view over any change of the text, size or layout, as a following log does.
+    var sticksToEnd = false { didSet { if sticksToEnd { scrollToEnd() } } }
+    // set while the page itself moves the view, whose moves never count as the user's
+    private var placing = false
+    private var moved = false
+    private var lastTop: CGFloat = 0
     /// onResize hears a change of the view's width, which leaves the file list placed for the old one.
     var onResize: (() -> Void)?
     /// onDetach hears the view leave its window, which a split collapse or pane move does with no visibility update.
@@ -80,6 +90,11 @@ final class NativeTextView: NSView, OverlayPageView {
         scrollView.drawsBackground = true
         scrollView.documentView = body
         addSubview(scrollView)
+        // above the text and below the scroll bars
+        for edge in [leftEdge, rightEdge] {
+            edge.page = self
+            scrollView.addSubview(edge, positioned: .above, relativeTo: scrollView.contentView)
+        }
         // a sibling, not the scroll view's ruler: a ruler floats over the text and shifts it by insets AppKit
         // recomputes on its own schedule
         if let gutter {
@@ -87,8 +102,13 @@ final class NativeTextView: NSView, OverlayPageView {
             addSubview(gutter)
         }
         scrollView.contentView.postsBoundsChangedNotifications = true
+        body.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(fitEdges), name: NSView.frameDidChangeNotification, object: body)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
                                                object: scrollView.contentView)
+        // posted for the wheel, the trackpad and the scroll bar; a scroll by key or by a drag selection posts none
+        NotificationCenter.default.addObserver(self, selector: #selector(userScrolled), name: NSScrollView.didLiveScrollNotification,
+                                               object: scrollView)
         registerForDraggedTypes(Self.dropTypes)
         applyTheme(theme)
         setWrap(false)
@@ -124,7 +144,8 @@ final class NativeTextView: NSView, OverlayPageView {
             }
         }
         if wrapped { fitWidth() }
-        if atTop, scrollView.contentView.bounds.minY > 0 { scrollToTop() }
+        fitEdges()
+        if sticksToEnd { showEnd(x: visibleArea.minX) } else if atTop, scrollView.contentView.bounds.minY > 0 { scrollToTop() }
     }
 
     /// install mounts the page's Find over the text's top right corner and the file list above both.
@@ -152,7 +173,7 @@ final class NativeTextView: NSView, OverlayPageView {
         }
     }
 
-    private func scrollToTop() {
+    func scrollToTop() {
         scrollView.contentView.scroll(to: NSPoint(x: scrollView.contentView.bounds.minX, y: 0))
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
@@ -164,8 +185,69 @@ final class NativeTextView: NSView, OverlayPageView {
 
     @objc private func scrolled() {
         gutter?.needsDisplay = true
+        let top = scrollView.contentView.bounds.minY
+        moved = top != lastTop && !placing
+        lastTop = top
+        fitEdges()
         onScroll?()
+        if body.dragging { userScrolled() }
     }
+
+    @objc private func userScrolled() {
+        guard moved else { return }
+        moved = false
+        onUserScroll?()
+    }
+
+    /// watchScroll runs a key press or a drag of the user's and reports the scroll it made.
+    func watchScroll(_ input: () -> Void) {
+        moved = false
+        input()
+        userScrolled()
+    }
+
+    private func place(_ move: () -> Void) {
+        let outer = placing
+        placing = true
+        move()
+        placing = outer
+    }
+
+    /// atEnd is true with the last line in view, always for text shorter than the view.
+    var atEnd: Bool {
+        let clip = scrollView.contentView.bounds
+        return max(0, clip.minY) >= max(0, body.frame.height - clip.height) - 4
+    }
+
+    /// append follows a log's own edit: `cut` UTF-16 units leave the front and `tail` goes after the rest, with `lines`
+    /// the index of the result. The matches are dropped, as `show` drops them.
+    func append(_ tail: NSAttributedString, cut: Int, lines: TextLineIndex) {
+        guard let storage = body.textStorage else { return }
+        setMatches([], current: nil)
+        self.lines = lines
+        let x = visibleArea.minX
+        place {
+            storage.beginEditing()
+            storage.deleteCharacters(in: NSRange(location: 0, length: cut))
+            storage.append(tail)
+            storage.endEditing()
+        }
+        if sticksToEnd { scrollToEnd(x: x) }
+    }
+
+    // an edge comes in as the text's own margin on that side scrolls out, so the text never touches the border
+    @objc private func fitEdges() {
+        let clip = scrollView.contentView.frame, shown = scrollView.contentView.bounds, margin = body.textContainerInset.width
+        guard margin > 0 else { return }
+        let width = edgeWidth
+        leftEdge.frame = NSRect(x: clip.minX, y: clip.minY, width: width, height: clip.height)
+        rightEdge.frame = NSRect(x: clip.maxX - width, y: clip.minY, width: width, height: clip.height)
+        leftEdge.alphaValue = min(1, max(0, shown.minX / margin))
+        rightEdge.alphaValue = min(1, max(0, (body.frame.width - shown.maxX) / margin))
+        for edge in [leftEdge, rightEdge] where edge.alphaValue > 0 { edge.needsDisplay = true }
+    }
+
+    private var edgeWidth: CGFloat { 44 * theme.zoom }
 
     private func fitGutter() {
         guard let gutter else { return }
@@ -192,7 +274,7 @@ final class NativeTextView: NSView, OverlayPageView {
     func show(_ content: Content, place: Place) {
         let top: Anchor? = switch place {
         case .keep: anchor
-        case .line(let line): Anchor(line: line, offset: 0)
+        case .line(let line): Anchor(line: line, offset: 0, x: 0)
         case .character, .initial: nil
         }
         lines = content.lines
@@ -206,6 +288,8 @@ final class NativeTextView: NSView, OverlayPageView {
         fitGutter()
         if wrapped { fitWidth() }
         body.needsDisplay = true
+        fitEdges()
+        if sticksToEnd { return scrollToEnd(x: top?.x ?? 0) }
         if let top { return restore(top) }
         if case .character(let character) = place { return scroll(toCharacter: character) }
         if let target { return scroll(toRows: target) }
@@ -216,6 +300,7 @@ final class NativeTextView: NSView, OverlayPageView {
     func setChange(_ rows: ClosedRange<Int>?) {
         change = rows
         body.needsDisplay = true
+        fitEdges()
     }
 
     func applyTheme(_ theme: NativeTextTheme) {
@@ -224,6 +309,7 @@ final class NativeTextView: NSView, OverlayPageView {
         body.backgroundColor = theme.backgroundColor
         body.selectedTextAttributes = [.backgroundColor: theme.foreground.nsColor(alpha: 0.25)]
         scrollView.backgroundColor = theme.backgroundColor
+        fitEdges()
         scrollView.scrollerKnobStyle = theme.syntax.isDark ? .light : .dark
         fitGutter()
         markCurrent()
@@ -244,7 +330,7 @@ final class NativeTextView: NSView, OverlayPageView {
         }
         body.needsDisplay = true
         gutter?.needsDisplay = true
-        if let top { restore(top) }
+        if sticksToEnd { scrollToEnd(x: top?.x ?? 0) } else if let top { restore(top) }
     }
 
     private func fitInset() {
@@ -300,24 +386,26 @@ final class NativeTextView: NSView, OverlayPageView {
         return layout.characterIndexForGlyph(at: glyph)
     }
 
-    // Anchor is the line at the top of the view and how far into its first row the view starts, so a relayout keeps
-    // the view where the user left it instead of snapping to a line
+    // Anchor is the line at the top of the view, how far into its first row the view starts and the view's left side, so
+    // a relayout keeps the view where the user left it instead of snapping to a line. New text narrows the view until it
+    // is laid out, so x has to be read before the change
     private struct Anchor {
         let line: Int
         let offset: CGFloat
+        let x: CGFloat
     }
 
     private var anchor: Anchor {
         let line = topLine
         let start = body.lineRect(line, last: false)
         let offset = scrollView.documentVisibleRect.minY - (start.minY - body.textContainerOrigin.y)
-        return Anchor(line: line, offset: min(max(0, offset), start.height))
+        return Anchor(line: line, offset: min(max(0, offset), start.height), x: visibleArea.minX)
     }
 
     private func restore(_ anchor: Anchor) {
         layoutSubtreeIfNeeded()
         settle(anchor.line)
-        scroll(toY: rowTop(anchor.line) - body.textContainerOrigin.y + anchor.offset)
+        scroll(toY: rowTop(anchor.line) - body.textContainerOrigin.y + anchor.offset, x: anchor.x)
     }
 
     /// scroll(toCharacter:) puts the row holding `character` at the top of the view, a position past the end at the end.
@@ -360,8 +448,10 @@ final class NativeTextView: NSView, OverlayPageView {
         let size = scrollView.contentSize
         let maxY = max(0, body.frame.height - size.height), maxX = max(0, body.frame.width - size.width)
         let left = min(max(0, x ?? scrollView.contentView.bounds.minX), maxX)
-        scrollView.contentView.scroll(to: NSPoint(x: left, y: min(max(0, y), maxY)))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
+        place {
+            scrollView.contentView.scroll(to: NSPoint(x: left, y: min(max(0, y), maxY)))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
     }
 
     /// reveal brings `range` into view a third of the way down, only when it is not already fully shown below Find.
@@ -375,14 +465,16 @@ final class NativeTextView: NSView, OverlayPageView {
             area = unhidden
         }
         let y = far ? box.minY - area.height / 3 : area.minY
-        let x = box.minX < area.minX || box.maxX > area.maxX ? box.minX - area.width / 3 : area.minX
-        if y != area.minY || x != area.minX { scroll(toY: y - (area.minY - visibleArea.minY), x: x) }
+        let left = visibleArea.minX
+        let x = box.minX < area.minX || box.maxX > area.maxX ? box.minX - area.width / 3 : left
+        if y != area.minY || x != left { scroll(toY: y - (area.minY - visibleArea.minY), x: x) }
     }
 
-    // the shown text minus the band Find covers
+    // the shown text minus the band Find covers and the sides that fade
     private var unhidden: NSRect {
         let area = visibleArea, band = findShown ? (find?.fittingSize.height ?? 0) + 8 : 0
-        return NSRect(x: area.minX, y: area.minY + band, width: area.width, height: max(0, area.height - band))
+        let edge = wrapped ? 0 : min(edgeWidth, area.width / 4)
+        return NSRect(x: area.minX + edge, y: area.minY + band, width: area.width - 2 * edge, height: max(0, area.height - band))
     }
 
     /// settle scrolls shown line `line` into view, so its row positions are the ones drawing uses.
@@ -394,12 +486,20 @@ final class NativeTextView: NSView, OverlayPageView {
     // non-contiguous layout places text it has not laid out at an estimated height, which drawing then corrects, so a
     // jump computed from it lands off screen; the text view's own scroll lays the target out where it will be drawn
     private func settle(_ range: NSRange) {
-        body.scrollRangeToVisible(range)
+        place { body.scrollRangeToVisible(range) }
     }
 
-    func scrollToEnd() {
+    func scrollToEnd(x: CGFloat? = nil) {
+        let x = x ?? visibleArea.minX
         layoutSubtreeIfNeeded()
-        body.scrollRangeToVisible(NSRange(location: (body.string as NSString).length, length: 0))
+        showEnd(x: x)
+    }
+
+    // the text view's own scroll lays the end out, which gives the height the scroll to the bottom inset needs, but it
+    // also goes back to the first column
+    private func showEnd(x: CGFloat) {
+        place { body.scrollRangeToVisible(NSRange(location: (body.string as NSString).length, length: 0)) }
+        scroll(toY: body.frame.height, x: x)
     }
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, as the web page does.
@@ -434,6 +534,8 @@ final class NativeTextBody: NSTextView {
     /// loadFailed is true while the failure cover hides the page: keys and the Edit items then reach nothing under it.
     var loadFailed: (() -> Bool)?
     private var droppedKeys = Set<UInt16>()
+    /// dragging is true while the text view tracks a press, whose selection can scroll the view.
+    private(set) var dragging = false
 
     // the page view claims drops for the whole page, gutter and margins included
     override func updateDragTypeRegistration() {
@@ -452,7 +554,9 @@ final class NativeTextBody: NSTextView {
         onClick?()
         let link = event.clickCount == 1 ? index(.markdownLink, at: event.locationInWindow) : nil
         let section = index(.markdownSection, at: event.locationInWindow)
+        dragging = true
         super.mouseDown(with: event)
+        dragging = false
         // the text view tracks the press until it ends, and a drag that selected text was no click on the link
         if let link, selectedRange().length == 0 { onLink?(link) }
         // a second quick click selects the word under it, and closes again what the first one opened
@@ -481,7 +585,8 @@ final class NativeTextBody: NSTextView {
         guard loadFailed?() == true else {
             droppedKeys.remove(event.keyCode)
             if onKey?(event) == true { return }
-            return super.keyDown(with: event)
+            guard let page else { return super.keyDown(with: event) }
+            return page.watchScroll { super.keyDown(with: event) }
         }
         droppedKeys.insert(event.keyCode)
         if HtmlOverlayWebView.cancels(event, failed: true) { onCancel?() }
@@ -514,7 +619,20 @@ final class NativeTextBody: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let page, let layout = layoutManager, let container = textContainer, !string.isEmpty else { return }
-        let glyphs = layout.glyphRange(forBoundingRect: rect, in: container)
+        paintBands(in: rect)
+        if let change = page.change {
+            let top = lineRect(change.lowerBound, last: false).minY
+            page.theme.changeRule.setFill()
+            NSRect(x: 0, y: top, width: 4 * page.theme.zoom, height: lineRect(change.upperBound, last: true).maxY - top).fill()
+        }
+        let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)
+        paintMatches(in: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), layout: layout, container: container)
+    }
+
+    /// paintBands shades the rows of `rect` that a band, the target or the current change covers.
+    func paintBands(in rect: NSRect) {
+        guard let page, let layout = layoutManager, let container = textContainer, !string.isEmpty else { return }
+        let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)
         let chars = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         let first = page.lines.line(at: chars.location), last = page.lines.line(at: NSMaxRange(chars))
         var paints = page.bands
@@ -526,12 +644,6 @@ final class NativeTextBody: NSTextView {
             color.setFill()
             NSRect(x: rect.minX, y: top, width: rect.width, height: bottom - top).fill()
         }
-        if let change = page.change, change.upperBound >= first, change.lowerBound <= last {
-            let top = lineRect(change.lowerBound, last: false).minY
-            page.theme.changeRule.setFill()
-            NSRect(x: 0, y: top, width: 4 * page.theme.zoom, height: lineRect(change.upperBound, last: true).maxY - top).fill()
-        }
-        paintMatches(in: chars, layout: layout, container: container)
     }
 
     // matches are sorted, so only the visible slice is walked, each drawn per line fragment when wrapped
@@ -565,6 +677,40 @@ final class NativeTextBody: NSTextView {
         let end = last ? max(start, starts[min(line + 1, starts.count - 1)] - 1) : start
         let glyph = layout.glyphIndexForCharacter(at: min(end, length - 1))
         return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 0, dy: textContainerOrigin.y)
+    }
+}
+
+/// NativeTextEdge fades the text out at one side of the view while more of it lies past that side; the rows' own shading
+/// stays, painted again over the text.
+final class NativeTextEdge: NSView {
+    weak var page: NativeTextView?
+    private let fadesLeft: Bool
+
+    override var isFlipped: Bool { true }
+
+    init(fadesLeft: Bool) {
+        self.fadesLeft = fadesLeft
+        super.init(frame: .zero)
+        alphaValue = 0
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+
+    override func draw(_: NSRect) {
+        guard let page, let context = NSGraphicsContext.current else { return }
+        let shown = convert(bounds, to: page.body)
+        context.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
+        page.theme.backgroundColor.setFill()
+        bounds.fill()
+        context.saveGraphicsState()
+        context.cgContext.translateBy(x: -shown.minX, y: -shown.minY)
+        page.body.paintBands(in: shown)
+        context.restoreGraphicsState()
+        context.compositingOperation = .destinationIn
+        NSGradient(colorsAndLocations: (.black, 0), (.black, 0.3), (.clear, 1))?.draw(in: bounds, angle: fadesLeft ? 0 : 180)
+        context.cgContext.endTransparencyLayer()
     }
 }
 

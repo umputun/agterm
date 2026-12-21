@@ -6,10 +6,10 @@ import agtermCore
 /// document, takes the page's reports through one message handler, and hands the page the model's search. A log page's
 /// reading stays in `LogFollower`, which the bridge owns.
 @MainActor
-final class TextPageBridge: TextPageSteps {
+final class TextPageBridge: TextPageSteps, LogRenderer {
     static let handlerName = "agtermTextPage"
 
-    let follower: LogFollower?
+    private(set) var follower: LogFollower?
     var onScreen = true { didSet { follower?.onScreen = onScreen } }
 
     private let path: String
@@ -27,6 +27,8 @@ final class TextPageBridge: TextPageSteps {
     private var text: String?
     // bumped by every document build and by stop, so a slow build cannot replace a newer one
     private var documentLoad = 0
+    // what a log page was last given, which the next update's shift is measured against
+    private var given: (snapshot: LogTail.Snapshot?, stamp: BoundedFile.FileStamp?)
     // set from a document build until its renderer reports ready; the ready report delivers the latest search
     private var documentPending = false
     // a diff page's current change, handed to a rebuild from the same text so a theme change keeps it
@@ -51,10 +53,6 @@ final class TextPageBridge: TextPageSteps {
         path = file
         line = at
         readText = reads.text
-        follower = overlay.textLog.map {
-            LogFollower(path: file, log: $0, following: overlay.logState?.following ?? $0.follow, pageID: overlay.id,
-                        sink: sink, webView: webView, world: world, read: reads.log)
-        }
         pageID = overlay.id
         self.sink = sink
         self.webView = webView
@@ -66,6 +64,10 @@ final class TextPageBridge: TextPageSteps {
         let handler = PageHandler()
         handler.bridge = self
         webView.configuration.userContentController.add(handler, contentWorld: world, name: Self.handlerName)
+        follower = overlay.textLog.map {
+            LogFollower(path: file, log: $0, following: overlay.logState?.following ?? $0.follow, pageID: overlay.id,
+                        sink: sink, renderer: self, read: reads.log)
+        }
         follower?.updateLoop()
     }
 
@@ -77,7 +79,7 @@ final class TextPageBridge: TextPageSteps {
         documentPending = true
         let load = documentLoad, path = path, readText = readText
         if let follower {
-            return follower.loadDocument(fresh: fresh, search: search, wrap: wrap) { [weak self] in
+            return follower.loadDocument(fresh: fresh) { [weak self] in
                 let search = await self?.navigation()?.search
                 guard let self, load == documentLoad else { return }
                 restoreSearch = search
@@ -113,6 +115,34 @@ final class TextPageBridge: TextPageSteps {
                                      entered: kept?.entered ?? false, file: kept?.file, wrap: wrap, expand: expand, top: top)
             webView?.loadHTMLString(html, baseURL: nil)
         }
+    }
+
+    func loadLog() {
+        guard let follower else { return }
+        given = (follower.snapshot, follower.stamp)
+        let html = TextPage.html(text: follower.snapshot?.text ?? "", language: TextPage.language(forFile: path), line: nil,
+                                 style: MarkdownAssets.shared.textStyle,
+                                 log: TextLogState(following: follower.following, report: follower.report),
+                                 anchor: follower.following ? nil : follower.anchor, search: search, wrap: wrap)
+        webView?.loadHTMLString(html, baseURL: nil)
+    }
+
+    // highlighting is dropped past `TextPage.maxHighlightBytes`, as the first document drops it
+    func updateLog() {
+        guard let follower else { return }
+        let text = follower.snapshot?.text ?? "", report = follower.report
+        let language = text.utf8.count <= TextPage.maxHighlightBytes ? TextPage.grammar(forFile: path) : nil
+        let shift = LogFollower.shift(from: given.snapshot, stamp: given.stamp, to: follower.snapshot, stamp: follower.stamp)
+        given = (follower.snapshot, follower.stamp)
+        let arguments: [String: Any] = ["text": text, "clipped": report.clipped, "waiting": report.waiting,
+                                        "unreadable": report.unreadable, "language": language ?? NSNull(),
+                                        "shift": ["dropped": shift.dropped, "cut": shift.cut, "replaced": shift.replaced]]
+        webView?.callAsyncJavaScript("agtermTextUpdate(text, clipped, waiting, unreadable, language, shift)", arguments: arguments,
+                                     in: nil, in: world)
+    }
+
+    func setLogFollowing(_ following: Bool) {
+        webView?.callAsyncJavaScript("agtermTextSetFollowing(following)", arguments: ["following": following], in: nil, in: world)
     }
 
     /// navigation reads the page's scroll top with whether a picked change is still the step's origin there, the

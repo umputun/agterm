@@ -37,9 +37,13 @@ public struct TextMatches: Equatable, Sendable {
     }
 
     private mutating func restore(_ start: Int?) {
-        guard let start, start >= 0 else { return }
-        let index = firstMatch(atOrAfter: start)
-        if index < matches.count, matches[index].lowerBound == start { current = index }
+        current = start.flatMap(index(startingAt:))
+    }
+
+    /// index is the match starting at `offset`, nil when none does.
+    public func index(startingAt offset: Int) -> Int? {
+        let index = firstMatch(atOrAfter: offset)
+        return index < matches.count && matches[index].lowerBound == offset ? index : nil
     }
 
     /// firstMatch is the index of the first match starting at or after `offset`, `matches.count` when none does.

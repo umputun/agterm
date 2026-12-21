@@ -5,10 +5,11 @@ import agtermCore
 /// NativeTextDocument is a text page's content as the native page draws it, kept so a theme or zoom change redraws
 /// without reading the file again.
 struct NativeTextDocument: Sendable {
-    let plain: String
-    let lines: TextLineIndex
-    /// runs are the SGR styles of text that carried escapes; empty when it carried none or showed as a patch.
-    let runs: [TextStyleRun]
+    /// styled is the shown text and its SGR styles, which a patch does not draw.
+    var styled: StyledText
+    var lines: TextLineIndex
+    /// log is the read a log page's text came from, nil on any other page and while its file has shown nothing.
+    private(set) var log: LogFollower.Text?
     /// language is the grammar the text is highlighted in, nil when it shows plain or in its writer's colors.
     let language: String?
     let diff: DiffLayout?
@@ -19,6 +20,8 @@ struct NativeTextDocument: Sendable {
     let records: [Int]?
     /// markdown is a markdown page's laid-out file, nil on any other page.
     let markdown: NativeMarkdown?
+
+    var plain: String { styled.plain }
 
     /// Rendered is attributed text built off the main actor and handed to the view, which copies it into its storage.
     struct Rendered: @unchecked Sendable {
@@ -37,24 +40,57 @@ struct NativeTextDocument: Sendable {
             records = nil
         }
         isDiff = !log && TextPage.isDiff(file: path)
-        let styled = StyledText.parse(raw)
-        plain = styled.plain
-        lines = TextLineIndex(plain as NSString)
+        styled = StyledText.parse(raw)
+        lines = TextLineIndex(styled.plain as NSString)
         // measured before escapes go and after a layout, as the web page measures it
         let highlight = raw.utf8.count <= TextPage.maxHighlightBytes
         // a unified patch shows its bands and per-file syntax whatever its escapes said, as the web page does
         if isDiff,
-           let layout = TextPage.diffLayout(plain, languages: highlight ? TextPage.diffLanguages(in: plain) : [:]) {
-            runs = []
+           let layout = TextPage.diffLayout(styled.plain, languages: highlight ? TextPage.diffLanguages(in: styled.plain) : [:]) {
             language = nil
             diff = layout
             return
         }
         diff = nil
-        runs = styled.runs
-        // text with escapes shows its writer's colors, never the language's, even when every run is plain
-        let escaped = raw.unicodeScalars.contains { $0.value == 0x1B }
-        language = highlight && !escaped ? TextPage.grammar(forFile: path) : nil
+        language = Self.language(of: raw, path: path)
+    }
+
+    /// init reads a log's last read, empty while its file has shown nothing.
+    init(log: LogFollower.Text?, path: String) {
+        self.init(text: log?.snapshot.text ?? "", path: path, log: true, expand: false)
+        self.log = log
+    }
+
+    // text with escapes shows its writer's colors, never the language's, even when every run is plain
+    private static func language(of raw: String, path: String) -> String? {
+        guard raw.utf8.count <= TextPage.maxHighlightBytes, !raw.utf8.contains(0x1B) else { return nil }
+        return TextPage.grammar(forFile: path)
+    }
+
+    /// cut is where the shown text starts once the raw text's first `dropped` lines are gone, nil when an escape hides
+    /// line breaks and the two do not count alike.
+    func cut(dropping dropped: Int) -> Int? {
+        dropped == 0 ? 0 : styled.hidesBreaks ? nil : lines.starts[dropped]
+    }
+
+    /// Append is a log document after a read that only added to it: `cut` UTF-16 units left the front, `tail` came after.
+    struct Append {
+        let document: NativeTextDocument
+        let cut: Int
+        let tail: StyledText
+    }
+
+    /// appending is this log after its first `dropped` lines left and `raw` followed, as `log` holds it; nil when the
+    /// text has to be laid out whole, as an escape the old end left open or syntax colors on either side need.
+    func appending(_ raw: String, dropped: Int, log: LogFollower.Text, path: String) -> Append? {
+        guard !styled.incomplete, language == nil, Self.language(of: log.snapshot.text, path: path) == nil,
+              let cut = cut(dropping: dropped) else { return nil }
+        let tail = StyledText.parse(raw, from: styled.endStyle)
+        var next = self
+        next.styled = styled.joined(cut: cut, with: tail)
+        next.lines.apply(cut: cut, appendedFrom: styled.plain.utf16.count - cut, in: next.plain as NSString)
+        next.log = log
+        return Append(document: next, cut: cut, tail: tail)
     }
 
     func bands(_ theme: NativeTextTheme) -> [(rows: ClosedRange<Int>, color: NSColor)] {
@@ -63,16 +99,10 @@ struct NativeTextDocument: Sendable {
 
     func render(_ theme: NativeTextTheme) -> Rendered {
         if let markdown { return Rendered(text: markdown.render(theme)) }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = theme.lineHeight
-        paragraph.maximumLineHeight = theme.lineHeight
-        let text = NSMutableAttributedString(string: plain, attributes: [.font: theme.font, .foregroundColor: theme.textColor,
-                                                                         .paragraphStyle: paragraph])
+        let text = Self.draw(diff == nil ? styled : StyledText(plain: plain), theme)
         text.beginEditing()
         if let diff {
             paint(diff, into: text, theme: theme)
-        } else if !runs.isEmpty {
-            paintRuns(into: text, theme: theme)
         } else if let language {
             Self.highlight(plain, language: language, theme: theme) { range, attributes in
                 text.addAttributes(attributes, range: range)
@@ -82,9 +112,16 @@ struct NativeTextDocument: Sendable {
         return Rendered(text: text)
     }
 
-    private func paintRuns(into text: NSMutableAttributedString, theme: NativeTextTheme) {
+    /// draw is `styled` in the page's font with its SGR colors.
+    static func draw(_ styled: StyledText, _ theme: NativeTextTheme) -> NSMutableAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = theme.lineHeight
+        paragraph.maximumLineHeight = theme.lineHeight
+        let text = NSMutableAttributedString(string: styled.plain, attributes: [.font: theme.font, .foregroundColor: theme.textColor,
+                                                                                .paragraphStyle: paragraph])
+        text.beginEditing()
         var at = 0
-        for run in runs {
+        for run in styled.runs {
             defer { at += run.length }
             guard !run.style.isPlain else { continue }
             var attributes: [NSAttributedString.Key: Any] = [:]
@@ -93,6 +130,8 @@ struct NativeTextDocument: Sendable {
             if run.style.bold { attributes[.font] = theme.boldFont }
             text.addAttributes(attributes, range: NSRange(location: at, length: run.length))
         }
+        text.endEditing()
+        return text
     }
 
     // the names SwiftHighlight spells otherwise; a language it lacks shows plain
