@@ -1222,7 +1222,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Read back `htmlOverlays[].text.wrap`, omitted while unwrapped.
 - A static `.jsonl`/`.ndjson` page lays its records out (`session.overlay.expand on|off|toggle`, the bar's Expand
   button, `e`). Language `jsonl` maps to the `json` grammar through `TextPage.grammar(forFile:)`, which a log page,
-  a diff's `data-files` and `LogFollower.push` share. `HtmlOverlay.textExpand` is per page and never persisted.
+  a diff's `data-files`, `TextPageBridge.updateLog` and the Mac's `NativeTextDocument` share. `HtmlOverlay.textExpand` is per page and never persisted.
   Unlike Wrap it replaces the text: `JSONLines.format` reindents each record from its own tokens within the 4 MB
   page budget, and `data-records` maps file lines to shown rows for the gutter and the `:N` band. The page only asks;
   `TextPageBridge.apply` rebuilds on a model change, reopening at the file line under the bar (`data-top`, never

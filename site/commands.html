@@ -2243,7 +2243,7 @@
               2 MB, so a file of any size opens and none is refused for size. <code>--follow-file</code> follows the end
               as the file grows, with the last 5,000 lines unless <code>--tail</code> says otherwise; it is not
               <code>--follow</code>, which selects the session. A bar on the page shows the follow state and the lines
-              shown; a scroll up pauses, and scrolling back to the bottom or Resume follows again. A rotated, truncated
+              shown; a scroll up pauses, and scrolling back to the bottom or pressing Paused follows again. A rotated, truncated
               or recreated file is picked up by the next check, and a missing one shows waiting until it returns.
               Neither takes <code>--line</code>; on a session a presenting Mac shows, a log page opens there when its
               agterm shows live text pages and is refused otherwise (see <a href="#zmx">remote sessions</a>). The wire
@@ -2323,7 +2323,8 @@
               <code>N of M: name</code>; read back <code>htmlOverlays[].text.files</code> on a diff page and
               <code>htmlOverlays[].markdownView.files</code> on a markdown page: <code>count</code>,
               <code>current</code> and <code>path</code>, the file or heading in view, omitted on any other page and on
-              a markdown page with no headings.
+              a markdown page with no headings, or whose headings are all inside closed <code>&lt;details&gt;</code>
+              sections, where <code>--go</code> still works.
             </p>
           </div>
           <div class="cmd">

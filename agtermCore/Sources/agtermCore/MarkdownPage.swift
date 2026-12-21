@@ -153,9 +153,10 @@ public enum MarkdownPage {
     }
 
     /// lexicalPath joins one decoded reference to `folder` and normalizes it without reading the filesystem,
-    /// nil unless the result lies strictly inside the folder: no `~`, no scheme, no `..` escape.
+    /// nil unless the result lies strictly inside the folder: no `~`, no scheme, no `..` escape. A NUL is refused
+    /// because `open` ends the path there and would read another file than the one judged.
     public static func lexicalPath(_ reference: String, folder: String) -> String? {
-        guard folder.hasPrefix("/"), !reference.isEmpty else { return nil }
+        guard folder.hasPrefix("/"), !reference.isEmpty, !reference.utf8.contains(0) else { return nil }
         let candidate: String
         if reference.hasPrefix("/") {
             candidate = reference

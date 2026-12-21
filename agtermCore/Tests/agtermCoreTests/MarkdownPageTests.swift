@@ -95,7 +95,7 @@ struct MarkdownPageTests {
         _ = try touch("notes.txt")
 
         for requested in [folder + "/../x.md", outside, "/etc/x.md", folder + "/out.md", folder + "/guide.md",
-                          folder + "/notes.txt", folder, folder + "/", "sub/b.md", ""] {
+                          folder + "/notes.txt", folder, folder + "/", "sub/b.md", "", folder + "/.env\0.md"] {
             #expect(MarkdownPage.linkedDocument(requested, grant: grant) == nil, "\(requested)")
         }
     }

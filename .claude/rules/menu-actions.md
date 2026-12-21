@@ -164,8 +164,8 @@ paths:
   state and `searchDisplayText` back `session.search`.
 - What is on top owns Command-F. `AppActions.coverTakesSearch` runs before the close branch: the quick terminal
   holding the keys, or `Session.visibleCover` (a shown page or program overlay over the focused pane, full or
-  floating), takes the key, so the terminal behind never opens or closes its bar. A text page focuses its own
-  field; every other cover does nothing with it. A HUD is passive and a pane overlay on the other pane of a split
+  floating), takes the key, so the terminal behind never opens or closes its bar. A text or markdown page
+  opens or closes its own Find; every other cover does nothing with it. A HUD is passive and a pane overlay on the other pane of a split
   covers nothing the user types into, so neither takes it.
 - Scratch is searchable. With no cover on top, `searchTarget` checks the scratch FIRST, then the focused surface,
   so the scratch above a pane overlay keeps Command-F.

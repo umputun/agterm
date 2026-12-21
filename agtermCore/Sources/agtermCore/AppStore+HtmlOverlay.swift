@@ -284,9 +284,9 @@ extension AppStore {
         HtmlOverlay.textSearchPage(htmlOverlay(sessionID, pane: pane), remote: pageBelongsRemote(sessionID, pane: pane), markdown: Self.searchesMarkdown)
     }
 
-    /// setTextSearch sets text page `id`'s query, cut to `TextSearch.maxQuery`, an empty one closing the search, from
+    /// setTextSearch sets text or markdown page `id`'s query, cut to `TextSearch.maxQuery`, an empty one closing the search, from
     /// control or the page's own field. A change bumps `searchRevision`, clears the report, emits `tree.changed` and
-    /// returns the new revision; nil for no change or a page that is not a text page.
+    /// returns the new revision; nil for no change or any other page.
     @discardableResult public func setTextSearch(_ id: UUID, query: String) -> Int? {
         var revision: Int?
         updateHtmlOverlay(id) { revision = $0.setTextSearch(query) }
@@ -319,8 +319,8 @@ extension AppStore {
         updateHtmlOverlay(id) { $0.recordTextChanges(changes) }
     }
 
-    /// setTextFilesReport records a diff page's file count and the file in view, nil clearing it while a fresh read
-    /// is under way. Never emitted, since scrolling moves it.
+    /// setTextFilesReport records a diff page's file count and the file in view, or a markdown page's headings, nil
+    /// clearing it while a fresh read is under way. Never emitted, since scrolling moves it.
     public func setTextFilesReport(_ id: UUID, files: TextFiles?) {
         updateHtmlOverlay(id) { $0.recordTextFiles(files) }
     }

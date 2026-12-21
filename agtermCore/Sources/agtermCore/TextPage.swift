@@ -89,12 +89,18 @@ public enum TextPage {
         return found
     }
 
+    /// normalizingBreaks turns each CRLF and lone CR into one LF. Foundation's default search skips a break followed by
+    /// a combining mark, so the shown line count could disagree with a count of the bytes.
+    static func normalizingBreaks(_ text: String) -> String {
+        guard text.utf8.contains(0x0D) else { return text }
+        return text.replacingOccurrences(of: "\r\n", with: "\n", options: .literal).replacingOccurrences(of: "\r", with: "\n", options: .literal)
+    }
+
     /// diffSections lists a patch's files in patch order, each at the line its header starts on. A section opens at a
     /// `diff ` row, or at a `--- ` row directly followed by `+++ ` outside a `diff ` header, so rename, mode and binary
     /// sections count. Rows inside a hunk are never headers. A CR ends a line too, as the HTML parser makes it one.
     public static func diffSections(in text: String) -> [DiffSection] {
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        let rows = lines.components(separatedBy: "\n").map(TerminalText.strippingEscapes)
+        let rows = normalizingBreaks(text).split(separator: "\n", omittingEmptySubsequences: false).map { TerminalText.strippingEscapes(String($0)) }
         var sections: [DiffSection] = []
         // the `diff --git` section still waiting for its `---` row, and whether its paths carry `a/` and `b/`
         var open: (index: Int, prefixed: Bool)?

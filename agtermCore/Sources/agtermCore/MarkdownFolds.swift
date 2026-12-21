@@ -66,7 +66,7 @@ public enum MarkdownDisclosure {
     /// withoutComments drops the comments from `html`. One that never closes stays, or it would hide the rest.
     public static func withoutComments(_ html: String) -> String {
         var kept = "", rest = html[...]
-        while let start = rest.range(of: "<!--"), let end = rest[start.upperBound...].range(of: "-->") {
+        while let start = rest.range(of: "<!--", options: .literal), let end = rest[start.upperBound...].range(of: "-->", options: .literal) {
             kept += rest[..<start.lowerBound]
             rest = rest[end.upperBound...]
         }

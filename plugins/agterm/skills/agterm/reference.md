@@ -1461,8 +1461,8 @@ error keeps those names for compatibility.
   the pane's directory, and ⌘⌥-click (⌘⌥⇧ under mouse capture) reveals any local path in Finder.
   `--tail N` (1 to 100,000) makes it a log page: the file's last N lines, read from its end within 2 MB, so no file is
   refused for size. `--follow-file` follows the end as it grows, with 5,000 lines unless `--tail` says otherwise; it is
-  not `--follow`, which selects the session. The page has a bar with follow and search and no line numbers; a user scroll up pauses,
-  the bottom or Resume follows again. A rotated, truncated or recreated file is picked up by the next check, a missing
+  not `--follow`, which selects the session. The page has a bar with the follow state and no line numbers; a user scroll up pauses,
+  the bottom or the bar's Paused button follows again. A rotated, truncated or recreated file is picked up by the next check, a missing
   one shows waiting, and binary data keeps the last text marked unreadable. Both refuse `--line` and need `--text`.
   On a session another Mac presents, a log page opens there when that Mac's agterm shows live text pages, and is
   refused otherwise (`session.overlay.open: the Mac presenting this session cannot show a log page`). Wire fields
@@ -1505,7 +1505,7 @@ error keeps those names for compatibility.
   refusals; a presenting agterm without file jumps answers `remote page: step it on the Mac that shows it`.
   Wire `to`. Read back `htmlOverlays[].text.files`: `{count, current, path}`, the file in view, which follows
   scrolling and change steps; a markdown page reports its heading in view as `htmlOverlays[].markdownView.files`,
-  omitted when it has no headings; omitted on any other page and until the page reports. The bar's file button and `f`
+  omitted when it has no headings or a closed `<details>` hides them all, where `files --go` still works; omitted on any other page and until the page reports. The bar's file button and `f`
   open the same list.
 - `session overlay wrap on|off|toggle [--pane left|right] [--target] [--window W]`
   - wrap the long lines of the text, log or diff page in the addressed slot, unwrap them, or toggle; returns

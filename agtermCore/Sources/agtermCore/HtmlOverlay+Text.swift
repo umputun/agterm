@@ -119,9 +119,9 @@ extension HtmlOverlay {
         if state == .loaded { contentShown = true }
     }
 
-    /// setTextSearch sets a text page's query, cut to `TextSearch.maxQuery`, an empty one closing the search. A change
-    /// bumps `searchRevision`, clears the report and returns the new revision; nil for no change or a page that is not a
-    /// text page.
+    /// setTextSearch sets a text or markdown page's query, cut to `TextSearch.maxQuery`, an empty one closing the search. A change
+    /// bumps `searchRevision`, clears the report and returns the new revision; nil for no change or any other
+    /// page.
     public mutating func setTextSearch(_ query: String) -> Int? {
         let query = String(query.prefix(TextSearch.maxQuery))
         guard [.text, .markdown].contains(source.kind), (textSearch?.query ?? "") != query else { return nil }

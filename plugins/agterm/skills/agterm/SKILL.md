@@ -983,7 +983,7 @@ agtermctl session overlay follow off --target "$AGTERM_SESSION_ID"   # pause; on
 `--follow-file` shows the last 5,000 lines, read from the end so a log of any size opens; `--tail N` sets the count
 (1 to 100,000) and alone shows them once without following. It is not `--follow`, which selects the session. A
 ⌘-click on a `.log` or `.out` path opens the same following page; `app.log:120` still opens the plain page at that
-line. The user pauses by scrolling up and resumes at the bottom or with Resume. Read back `text.tail`, `following`,
+line. The user pauses by scrolling up and resumes at the bottom or with the bar's Paused button. Read back `text.tail`, `following`,
 `lines`, `clipped`, `waiting` (file missing) and `unreadable`. On a session another Mac presents, the log page and
 `follow`, `search`, `wrap`, `changes` and `files` work on that Mac when its agterm shows live text pages, `files` only when
 it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines page
@@ -999,8 +999,9 @@ agtermctl session overlay search --next --target "$AGTERM_SESSION_ID"  # prints 
 Matching is case-insensitive plain text. A step pauses a following log page, so the match stays in view; setting the
 query does not. Read back `text.search` (`{query, matches, current}`), `markdownView.search` on a markdown page.
 `agtermctl session overlay files --go N|HEADING` jumps a markdown page to a heading, as `f` and `]`/`[` do for the
-user; read back `markdownView.files`. The user has the same search in the page's
-bar: `/` or ⌘F focuses it, `n`/`N` step, Esc clears the search or leaves the box, otherwise closes the page; on a log page `F` toggles follow, `G`/End goes to the bottom and
+user; read back `markdownView.files`. The user has the same search at the
+page's top right: `/` or ⌘F opens it, `n`/`N` step, ⌘F again or Esc closes it. Esc closes an open file or heading
+list first, then Find, then the page; on a log page `F` toggles follow, `G`/End goes to the bottom and
 follows, `g`/Home to the top. A step before the page loads is refused `page not loaded`.
 
 Long lines of a text, log or diff page run off its right edge until wrapped:

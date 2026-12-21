@@ -20,7 +20,7 @@
   `HtmlPageWebView.swift` (text readers at 505-534, `textPage` wiring, load state), `HtmlOverlayRegistry.swift`
   (pages, `pageZoom`), `HtmlOverlayView.swift` (overlay chrome), `HtmlPageWebView+Insert.swift` (insert --page),
   `agterm/Resources/markdown/text.js` and `text.css` (the renderer being replaced on the Mac).
-- Model and wire, unchanged: `agtermCore` `HtmlOverlay+Text.swift`, `AppStore+RemoteTextPage.swift`,
+- Model and wire, unchanged until the review picks under Task 5: `agtermCore` `HtmlOverlay+Text.swift`, `AppStore+RemoteTextPage.swift`,
   `AppStore+ReplicaPage.swift`, `ControlProjection+Text.swift`, `TextPage.swift` (`diffSections`, `diffLanguages`,
   `hunkCounts`, `grammar(forFile:)`), `JSONLines.format`, `TextProbe`, `LogTail`.
 - Remote: a presenting Mac builds a `.replica(path, .text(line))` page eagerly
@@ -216,8 +216,7 @@
 - [x] the page always wraps, has no gutter, and ignores `w` and model wrap and expand; wide code and tables stay
   readable; it wears the terminal theme, zooms, rebuilds on a theme change and copies text
 - [x] Find is new on a markdown page: ⌘F and `/` open it, it searches the rendered text, `n`/`N` and the Esc layering
-  work as on a text page; it stays local, since the model and replicas exclude markdown from text search
-  (`HtmlOverlay+Text.swift:21-26`, `AppStore+ReplicaPage.swift:205-211`)
+  work as on a text page; local at first, on the model since the review pick under Task 5
 - [x] tests (only nameable failures): HTML in a markdown file reaches the page as text; a picture outside the file's
   folder is not read
 - ⚠️ a markdown page with a link grant (every clicked `.md` outside `/` and home) and a replica stay on WebKit until
@@ -253,7 +252,9 @@
 - [x] ➕ picked in review: markdown is one more native format (its headings are the file list, `]`/`[` step
   headings, frontmatter rendered); every page's controls sit in the top bar, on a second row only when the title
   would get under 80 points; page text uses the terminal font and size; copy-on-select follows the terminal; Find
-  opens and closes like the terminal search (⌘F, `/`, Esc) at the top right; the terminal search bar sits on the pane
+  opens and closes like the terminal search (⌘F, `/`, Esc) at the top right; a markdown page's search and headings
+  go through the model as a diff's do, so `session.overlay.search` and `files` drive them, `markdownView` reads them
+  back and they pass between Macs; the terminal search bar sits on the pane
   it searches and hides under a page covering that pane
 - [x] ➕ picked in review: a `<details>` section starts closed and opens with a click; a search step, a heading pick or a
   link to something inside a closed section opens it; HTML comments are hidden; other HTML stays text;

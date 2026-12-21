@@ -27,12 +27,12 @@ extension ControlServer {
         return .success(key)
     }
 
-    // checked again after the preflight, which gives the user time to switch away
     private enum InsertablePage {
         case web(HtmlOverlayPage)
         case native(NativeTextPage, NSTextView)
     }
 
+    // checked again after the preflight, which gives the user time to switch away
     private func insertablePage(_ id: UUID, store: AppStore, windowID: UUID) -> Result<InsertablePage, InsertRefused> {
         let key: NSWindow
         switch keyWindow(windowID) {

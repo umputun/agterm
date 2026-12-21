@@ -44,7 +44,7 @@ final class HtmlOverlayRegistry {
     }
 
     /// page returns the live page for `overlay`, creating and loading it on first use: a native page for a text
-    /// file, a web page otherwise. `backgroundColor` is the overlay's `--background-color`, which replaces the theme
+    /// or markdown file, a web page otherwise. `backgroundColor` is the overlay's `--background-color`, which replaces the theme
     /// background. `replica` is the way back to the Mac that opened a page shown here for it.
     func page(for overlay: HtmlOverlay, store: AppStore, backgroundColor: String? = nil,
               replica: HtmlReplicaLink? = nil) -> any OverlayPage {

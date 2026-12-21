@@ -21,4 +21,9 @@ struct TextStyleRunsTests {
         #expect(first.endStyle == TextStyle(foreground: .indexed(196), bold: true))
         #expect(second.runs == [TextStyleRun(length: 5, style: first.endStyle)])
     }
+
+    // a CR ahead of a combining mark stayed in the text, so a followed log cut its dropped lines at the wrong place
+    @Test func aLineBreakBeforeACombiningMarkCounts() {
+        #expect(StyledText.parse("a\r\u{301}b\r\n\u{301}c").plain.unicodeScalars.elementsEqual("a\n\u{301}b\n\u{301}c".unicodeScalars))
+    }
 }

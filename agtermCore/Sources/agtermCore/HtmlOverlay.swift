@@ -201,7 +201,8 @@ public struct TextChanges: Codable, Equatable, Sendable {
     }
 }
 
-/// TextFiles is a diff page's count of files and the one in view, from 1, with the path the page shows for it.
+/// TextFiles is a diff page's count of files and the one in view, from 1, with the path the page shows for it; on a
+/// markdown page, its headings.
 public struct TextFiles: Codable, Equatable, Sendable {
     /// maxPath bounds a path sent between Macs, which a hostile patch could make as long as the file.
     public static let maxPath = 4096
@@ -300,7 +301,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public internal(set) var presenterSearches = true
     /// textChanges is a diff page's last report on its changes, nil until it reports and on any other page.
     public internal(set) var textChanges: TextChanges?
-    /// textFiles is a diff page's last report on the file in view, nil until it reports and on any other page.
+    /// textFiles is a diff page's last report on the file in view or a markdown page's on its heading, nil until it
+    /// reports and on any other page.
     public internal(set) var textFiles: TextFiles?
     /// textWrap is whether a text page wraps long lines.
     public internal(set) var textWrap = false

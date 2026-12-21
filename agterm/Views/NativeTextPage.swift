@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import agtermCore
 
-/// NativeTextPage shows a text file without WebKit: a source file, a patch or a log tail, on this Mac or read from the
-/// Mac that opened it. The file is read and its attributed text built off the main actor; a load a later reload or a
+/// NativeTextPage shows a text file without WebKit: a source file, a patch, a log tail or a markdown file, on this Mac
+/// or read from the Mac that opened it. The file is read and its attributed text built off the main actor; a load a later reload or a
 /// close overtook is dropped.
 @MainActor
 final class NativeTextPage: OverlayPage {
@@ -141,7 +141,7 @@ final class NativeTextPage: OverlayPage {
     }
 
     var path: String { Self.path(of: overlay.source) }
-    /// markdown is a markdown page, which always wraps and keeps its search to itself.
+    /// markdown is a markdown page, which always wraps.
     var markdown: Bool { overlay.source.kind == .markdown }
 
     // a laid-out file opens on its source line's whole record; a line past the end opens as if none was asked for
@@ -540,10 +540,6 @@ final class NativeTextPage: OverlayPage {
         editor.isFieldEditor && (editor.delegate as? NSView).map(owns) == true
     }
 
-    var holdsFocus: Bool {
-        (textView.window?.firstResponder as? NSView).map(owns) == true
-    }
-
     private func owns(_ view: NSView) -> Bool {
         view.isDescendant(of: textView)
     }
@@ -697,13 +693,8 @@ extension NativeTextPage {
         let count = found.matches.count
         guard count > 0 else { return nil }
         if following { return count - 1 }
-        let top = folds.full(textView.topCharacter)
-        var low = 0, high = count
-        while low < high {
-            let mid = (low + high) / 2
-            if found.matches[mid].lowerBound < top { low = mid + 1 } else { high = mid }
-        }
-        return low < count ? low : 0
+        let first = found.firstMatch(atOrAfter: folds.full(textView.topCharacter))
+        return first < count ? first : 0
     }
 
     /// jump moves to the next or previous match, pausing a following log first.

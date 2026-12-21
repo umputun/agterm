@@ -274,7 +274,7 @@ final class NativeTextView: NSView, OverlayPageView {
     func show(_ content: Content, place: Place) {
         let top: Anchor? = switch place {
         case .keep: anchor
-        case .line(let line): Anchor(line: line, offset: 0, x: 0)
+        case .line(let line): Anchor(line: line)
         case .character, .initial: nil
         }
         lines = content.lines
@@ -386,26 +386,30 @@ final class NativeTextView: NSView, OverlayPageView {
         return layout.characterIndexForGlyph(at: glyph)
     }
 
-    // Anchor is the line at the top of the view, how far into its first row the view starts and the view's left side, so
-    // a relayout keeps the view where the user left it instead of snapping to a line. New text narrows the view until it
-    // is laid out, so x has to be read before the change
+    // Anchor is the row at the top of the view, as a line and the offset of the row's first character in it, how far
+    // into that row the view starts and the view's left side, so a relayout keeps the view where the user left it
+    // inside a long wrapped line too. New text narrows the view until it is laid out, so x has to be read before the
+    // change
     private struct Anchor {
         let line: Int
-        let offset: CGFloat
-        let x: CGFloat
+        var column = 0
+        var offset: CGFloat = 0
+        var x: CGFloat = 0
     }
 
     private var anchor: Anchor {
-        let line = topLine
-        let start = body.lineRect(line, last: false)
-        let offset = scrollView.documentVisibleRect.minY - (start.minY - body.textContainerOrigin.y)
-        return Anchor(line: line, offset: min(max(0, offset), start.height), x: visibleArea.minX)
+        let top = topCharacter, line = lines.line(at: top)
+        let row = body.rowRect(at: top)
+        let offset = visibleArea.minY - (row.minY - body.textContainerOrigin.y)
+        return Anchor(line: line, column: top - lines.starts[line], offset: min(max(0, offset), row.height), x: visibleArea.minX)
     }
 
     private func restore(_ anchor: Anchor) {
         layoutSubtreeIfNeeded()
-        settle(anchor.line)
-        scroll(toY: rowTop(anchor.line) - body.textContainerOrigin.y + anchor.offset, x: anchor.x)
+        let line = min(anchor.line, lines.starts.count - 2)
+        let top = min(lines.starts[line] + anchor.column, max(lines.starts[line], lines.starts[line + 1] - 1))
+        settle(NSRange(location: top, length: 0))
+        scroll(toY: body.rowRect(at: top).minY - body.textContainerOrigin.y + anchor.offset, x: anchor.x)
     }
 
     /// scroll(toCharacter:) puts the row holding `character` at the top of the view, a position past the end at the end.
@@ -669,13 +673,18 @@ final class NativeTextBody: NSTextView {
     /// lineRect is the line fragment of file line `line` in view coordinates: its first, or with `last` its final
     /// fragment, so a band covers every row of a wrapped line.
     func lineRect(_ line: Int, last: Bool) -> NSRect {
-        guard let page, let layout = layoutManager else { return .zero }
+        guard let page else { return .zero }
         let starts = page.lines.starts
+        let start = starts[min(line, starts.count - 1)]
+        return rowRect(at: last ? max(start, starts[min(line + 1, starts.count - 1)] - 1) : start)
+    }
+
+    /// rowRect is the line fragment holding `character` in view coordinates, the last one for a position at the end.
+    func rowRect(at character: Int) -> NSRect {
+        guard let page, let layout = layoutManager else { return .zero }
         let length = (string as NSString).length
         guard length > 0 else { return NSRect(x: 0, y: textContainerOrigin.y, width: 0, height: page.theme.lineHeight) }
-        let start = starts[min(line, starts.count - 1)]
-        let end = last ? max(start, starts[min(line + 1, starts.count - 1)] - 1) : start
-        let glyph = layout.glyphIndexForCharacter(at: min(end, length - 1))
+        let glyph = layout.glyphIndexForCharacter(at: min(character, length - 1))
         return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 0, dy: textContainerOrigin.y)
     }
 }

@@ -14,7 +14,7 @@ public enum JSONLines {
     /// or would overrun the budget stays as written; the budget reserves room for the raw lines still to come.
     /// CR and CRLF end a line, as they do on any text page.
     public static func format(_ text: String, budget: Int) -> Formatted {
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let normalized = TextPage.normalizingBreaks(text)
         var lines = Array(normalized.utf8).split(separator: 0x0A, omittingEmptySubsequences: false)
         let trailing = lines.count > 1 && lines.last?.isEmpty == true
         if trailing { lines.removeLast() }

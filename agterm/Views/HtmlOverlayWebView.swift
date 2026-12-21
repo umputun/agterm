@@ -46,15 +46,6 @@ final class HtmlOverlayWebView: WKWebView {
         return unsafeBitCast(method_getImplementation(method), to: Lookup.self)(self, selector, point, types)
     }
 
-    /// deferFocusToAsk hands the keyboard to a pending ask or picker that owns this page's slot, as a pane
-    /// terminal does, and returns true when it did.
-    func deferFocusToAsk(in session: Session) -> Bool {
-        let pane = OverlayPane.allCases.first { session.paneOverlay($0)?.html?.id == pageID }
-        guard GhosttySurfaceView.pickOwnsFocus(in: window, session: session, pane: pane) else { return false }
-        AskKeyCatcher.KeyCatcherView.sessionCatchers.object(forKey: session.id as NSUUID)?.grabFocus()
-        return true
-    }
-
     var holdsFocus: Bool {
         (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
     }

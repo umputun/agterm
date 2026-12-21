@@ -68,9 +68,10 @@ struct NativeTextDocument: Sendable {
     }
 
     /// cut is where the shown text starts once the raw text's first `dropped` lines are gone, nil when an escape hides
-    /// line breaks and the two do not count alike.
+    /// line breaks and the two do not count alike, or when no such line is shown.
     func cut(dropping dropped: Int) -> Int? {
-        dropped == 0 ? 0 : styled.hidesBreaks ? nil : lines.starts[dropped]
+        guard dropped > 0 else { return 0 }
+        return styled.hidesBreaks || dropped >= lines.starts.count - 1 ? nil : lines.starts[dropped]
     }
 
     /// Append is a log document after a read that only added to it: `cut` UTF-16 units left the front, `tail` came after.
