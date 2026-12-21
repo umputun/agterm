@@ -128,6 +128,11 @@ extension Session.Overlay.Open {
         address, and the strip names the site shown. Without it the page stays on the site it opened.
         """
 
+    static let escHelp: ArgumentHelp = """
+        With --url, close or hide the page on an Esc the page leaves unused (close|hide). A page keeps the key by \
+        calling preventDefault(). Without --esc, Esc stays with the page.
+        """
+
     /// The `--block` poll request. Extracted from `run()` so the `--pane` forwarding is assertable
     /// without a live socket: polling a pane overlay with no pane reads the session-wide slot and
     /// blocks forever. No window scope — the returned id is globally unique and resolves cross-window,

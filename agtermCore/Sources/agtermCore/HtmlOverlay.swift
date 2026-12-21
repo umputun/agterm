@@ -120,8 +120,13 @@ public enum ReplicaContent: Equatable, Sendable {
 public enum HtmlPageKind: Equatable, Sendable {
     case file, url, image, markdown, text, document, pdf, unreadable
 
-    /// isViewer says whether the page is a file agterm draws itself, the kind Esc closes; a web page owns Esc.
+    /// isViewer says whether the page is a file agterm draws itself.
     public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
+}
+
+/// PageEscape is what an Esc a URL page leaves unhandled does to it (`--esc`).
+public enum PageEscape: String, CaseIterable, Sendable {
+    case close, hide
 }
 
 /// HtmlOrigin is a web page's origin: lowercase scheme and host plus the effective port, so an omitted
@@ -274,6 +279,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let persistent: Bool
     /// browse lets a URL page's main frame leave its original origin for any HTTP(S) site.
     public let browse: Bool
+    /// esc is what a URL page's unhandled Esc does, nil leaving Esc to the page.
+    public let esc: PageEscape?
     /// clicked marks a page a terminal click opened, which `AppStore.releaseHiddenClickedPage` lets a later click
     /// replace. Local: presentation frames do not carry it.
     public let clicked: Bool
@@ -325,7 +332,7 @@ public struct HtmlOverlay: Equatable, Sendable {
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and
     /// Forward its links cannot use.
     public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, chromeless: Bool = false,
-                persistent: Bool = false, browse: Bool = false, clicked: Bool = false, id: UUID = UUID(),
+                persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, clicked: Bool = false, id: UUID = UUID(),
                 replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
                 imagePixels: ImagePixels? = nil) {
         self.id = id
@@ -343,6 +350,13 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
+        self.esc = esc
+    }
+
+    /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.
+    public var escapeAction: PageEscape? {
+        if source.kind.isViewer { return .close }
+        return source.kind == .url ? esc : nil
     }
 
     /// mirror takes the text state the presenting Mac reported for this origin record of a page it shows; true when

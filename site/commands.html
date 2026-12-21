@@ -297,7 +297,7 @@
               <code>htmlOverlays</code> (the pages in the overlay slots as
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, state, error?, page?, title?,
-                canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, chromeless, persistent, browse, zoom?,
+                canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, chromeless, persistent, browse, esc?, zoom?,
                 id, hidden?, remote?, replica?, clicked?}</code
               >, one of file, url, image, markdown, document, text and pdf set, <code>document</code> being a ⌘-clicked
               HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
@@ -2106,7 +2106,7 @@
           <div class="cmd">
             <div class="sig">
               agtermctl session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse]
-              [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
+              [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
               [--target T] [--window W]
             </div>
             <div class="wire">session.overlay.open</div>
@@ -2122,6 +2122,15 @@
               With no bridge it closes with ⌘W, <code>session overlay close</code>, or, with <code>--js</code>, its own
               <code>window.close()</code> where the web view accepts it. A loopback port can forward another machine's
               content, so open only a server you trust.
+            </p>
+            <p>
+              With <code>--esc close</code> or <code>--esc hide</code>, Esc or ⌘. closes or hides the page. A pane page hides
+              alone; a session-wide page hides all the session's program and page overlays. The site gets the key first
+              and keeps it by calling <code>preventDefault()</code>; closing a dialog without cancelling the key can
+              dismiss the overlay too. A page that failed to load closes or hides at once. Without the flag Esc stays with the page.
+              Refused with <code>--companion</code> and <code>--page</code>. Read it back as <code>esc</code>, omitted
+              when unset. The iPhone ignores it, and so does a running agterm that predates the flag, whether it opens the
+              page or shows it for another Mac.
             </p>
             <p class="note">
               The server must be reachable from the agterm the command reaches, where <code>localhost</code> points:

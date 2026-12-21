@@ -68,12 +68,15 @@ public struct PresentationPage: Codable, Equatable, Sendable {
     /// acceptFiles is true for a page that takes dropped and pasted files as paths, and left out otherwise; only a
     /// presenter listing `page.accept` is handed one.
     public var acceptFiles: Bool?
+    /// esc is the page's `PageEscape`, left out for a page that keeps Esc; an older presenter ignores it.
+    public var esc: String?
 
     public init(page: String, token: String, source: PresentationPageSource, identity: String, chromeless: Bool,
                 javascript: Bool, navigation: Bool, browse: Bool, persistent: Bool, backgroundColor: String?,
                 pane: PresentationPane?, sizePercent: Int?, points: OverlayPointSize = OverlayPointSize(),
                 follow: Bool, markdownLinks: MarkdownLinkGrant? = nil, textLog: TextLog? = nil,
-                textSeed: PresentationTextState? = nil, acceptFiles: Bool = false) {
+                textSeed: PresentationTextState? = nil, acceptFiles: Bool = false, esc: PageEscape? = nil) {
+        self.esc = esc?.rawValue
         self.acceptFiles = acceptFiles ? true : nil
         self.markdownLinks = markdownLinks
         self.textLog = textLog

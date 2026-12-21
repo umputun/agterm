@@ -12,6 +12,11 @@ extension ControlDispatcher {
             case .program: page = nil
             case .page(let source): page = source
             }
+            let esc = request.args?.esc.flatMap(PageEscape.init)
+            if request.args?.esc != nil {
+                guard page?.kind == .url else { return ControlResponse(ok: false, error: OverlayHtmlError.escRequiresURL) }
+                guard esc != nil else { return ControlResponse(ok: false, error: OverlayHtmlError.escValue) }
+            }
             if let color = request.args?.color, !WatermarkConfig.isValidColorHex(color) {
                 return ControlResponse(ok: false, error: "invalid color: \(color) (#rrggbb)")
             }
@@ -51,6 +56,7 @@ extension ControlDispatcher {
                                                 chromeless: request.args?.chromeless ?? false,
                                                 persistent: request.args?.persistent ?? false,
                                                 browse: request.args?.browse ?? false,
+                                                esc: esc,
                                                 points: points,
                                                 textLog: textLog
                                               ))
