@@ -186,7 +186,7 @@ enum HudLinkClick {
         }
     }
 
-    /// covers is the chrome drawn above a panel whose clicks are its own: the search bar and the window modals.
+    /// covers is the chrome drawn above a panel, a pane or a page whose clicks and drops are its own.
     /// Weak, so a view that unmounts stops covering.
     private static let covers = NSHashTable<NSView>.weakObjects()
 
@@ -199,9 +199,13 @@ enum HudLinkClick {
         covers.allObjects.contains { $0.window === window && $0.bounds.contains($0.convert(point, from: nil)) }
     }
 
+    /// covered says whether an ask or a `HudClickCover` is drawn over a point of the window.
+    static func covered(_ point: NSPoint, in window: NSWindow) -> Bool {
+        askCovers(point, in: window) || chromeCovers(point, in: window)
+    }
+
     private static func panel(in window: NSWindow?, at point: NSPoint) -> HudLinkMarker.Marker? {
-        guard let window, window.attachedSheet == nil, !askCovers(point, in: window),
-              !chromeCovers(point, in: window) else { return nil }
+        guard let window, window.attachedSheet == nil, !covered(point, in: window) else { return nil }
         var background: HudLinkMarker.Marker?
         for marker in panels.allObjects where marker.window === window && !marker.isHiddenOrHasHiddenAncestor {
             // SwiftUI hosts can leave clipsToBounds off. AppKit's visibleRect can then include
@@ -215,8 +219,17 @@ enum HudLinkClick {
     }
 }
 
-/// Marks the bounds of chrome a HUD panel may lie under, so `HudLinkClick` leaves a command-click there to
-/// that chrome. A background of the view it marks; it takes no hits itself.
+@MainActor
+extension NSDraggingInfo {
+    /// isCovered says SwiftUI chrome is drawn where the drag is, which AppKit's drag lookup does not see. A view
+    /// refuses such a drag itself: unregistering would hand it to the view behind.
+    var isCovered: Bool {
+        draggingDestinationWindow.map { HudLinkClick.covered(draggingLocation, in: $0) } ?? false
+    }
+}
+
+/// HudClickCover marks chrome that blocks drops and HUD link clicks without taking hits itself. It goes in the
+/// background of the view it marks.
 struct HudClickCover: NSViewRepresentable {
     final class MarkerView: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }

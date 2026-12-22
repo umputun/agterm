@@ -15,6 +15,8 @@ final class HtmlOverlayWebView: WKWebView {
     var refusesFocus = false
     /// loadFailed reads the model live: a failed page's keys are agterm's, see `control-api.md`
     var loadFailed: (() -> Bool)?
+    /// awaitsFirstContent reads `HtmlOverlay.awaitsFirstContent` live: the loading screen hides the page until then.
+    var awaitsFirstContent: (() -> Bool)?
     /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
     var fileDrop: HtmlOverlayFileDrop?
     /// leavesFileDrops hands file drags to WebKit on a page opened with `--file-drops`; file promises stay refused.
@@ -22,6 +24,7 @@ final class HtmlOverlayWebView: WKWebView {
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
     private var menuPaste: HtmlOverlayMenuPaste?
     private var dropsEnabled = true
+    private var dragInWebKit = false
     private var droppedKeys = Set<UInt16>()
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, which SwiftUI
@@ -80,30 +83,56 @@ final class HtmlOverlayWebView: WKWebView {
         return became
     }
 
-    // WebKit hands the page's script a dropped or pasted file's contents, where a terminal gets only a path, so
-    // files reach it only on a page opened for them; text and links need no option. a refused drop is refused here,
-    // not in the lookup, which would hand it to the terminal behind
+    // refusing in the lookup instead would hand the drop to the terminal behind the page
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        if loadFailed?() == true { return [] }
+        if isHidden(from: sender) { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
-        return refusesDrag(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
+        return refusesDrag(sender.draggingPasteboard) ? [] : enterWebKit(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        if loadFailed?() == true { return [] }
+        if isHidden(from: sender) {
+            leaveWebKit(sender)
+            return []
+        }
         if accepts(sender.draggingPasteboard) { return .copy }
-        return refusesDrag(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
+        if refusesDrag(sender.draggingPasteboard) { return [] }
+        return dragInWebKit ? super.draggingUpdated(sender) : enterWebKit(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { leaveWebKit(sender) }
+
+    private func enterWebKit(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        dragInWebKit = true
+        return super.draggingEntered(sender)
+    }
+
+    // the page would keep its drop highlight under a cover; WebKit restores the drag's item count from its own
+    // enter, so an exit without one zeroes it
+    private func leaveWebKit(_ sender: (any NSDraggingInfo)?) {
+        guard dragInWebKit else { return }
+        dragInWebKit = false
+        super.draggingExited(sender)
     }
 
     // the drag pasteboard is gone once this returns, so the offer and the point are read here
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        if loadFailed?() == true { return false }
+        if isHidden(from: sender) {
+            leaveWebKit(sender)
+            return false
+        }
+        dragInWebKit = false
         if let fileDrop, accepts(sender.draggingPasteboard) {
             return fileDrop.take(GhosttyCallbacks.pasteOffer(sender.draggingPasteboard), kind: .drop, point: pagePoint(sender))
         }
         return refusesDrag(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
     }
 
+    private func isHidden(from drag: any NSDraggingInfo) -> Bool {
+        loadFailed?() == true || awaitsFirstContent?() == true || drag.isCovered
+    }
+
+    // the page's script reads a dropped file's contents, where a terminal gets only its path
     private func refusesDrag(_ pasteboard: NSPasteboard) -> Bool {
         leavesFileDrops ? Self.carriesPromises(pasteboard) : Self.carriesFiles(pasteboard)
     }

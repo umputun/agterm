@@ -179,6 +179,11 @@ paths:
   while `setDropsEnabled(false)` holds.
   `HtmlOverlayRegistryTests.testAnOffScreenPageLeavesTheDropToTheViewBeneathIt` pins it through the
   container's own lookup.
+- Chrome drawn over a deck view (an ask, a window modal, the search bar, a floating page's strip, a connection notice)
+  is SwiftUI, so the lookup still finds the terminal or page under it. Both refuse the drag themselves through
+  `NSDraggingInfo.isCovered`, by point, since a pane ask leaves the other half of a split or of a session-wide page
+  open. Do not unregister for it: a floating page would hand the drop to the pane behind.
+  A HUD is left out: it passes clicks to the pane, so it passes drops too.
 - File drop uses `insertPasted`/`ghostty_surface_text`, preserving bracketed-paste behavior. It may still
   submit a trailing newline when the program disables mode 2004. Do not reuse `inject`, which intentionally
   translates newline/return into Return for `session.type`. `PasteOffer.urlText` is shared with the clipboard
