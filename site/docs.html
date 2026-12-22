@@ -2205,6 +2205,10 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <td>a JSON Lines page: one record per line as written, laid out on request</td>
 </tr>
 <tr>
+<td><code>.csv</code>, <code>.tsv</code></td>
+<td>a table page: columns lined up under the first row, or as written on request</td>
+</tr>
+<tr>
 <td><code>.html</code>, <code>.htm</code></td>
 <td>a page with its scripts off, no access to other files, and nothing loaded from the network; a web link goes to the browser only after asking</td>
 </tr>
@@ -2261,6 +2265,10 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <td>JSON Lines: lay records out, or back as written</td>
 </tr>
 <tr>
+<td><code>e</code> or the Columns button</td>
+<td>CSV and TSV: show the file as written, or back in columns</td>
+</tr>
+<tr>
 <td><code>F</code></td>
 <td>log: follow on or off</td>
 </tr>
@@ -2279,6 +2287,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 </tbody>
 </table>
 <p><strong>JSON Lines pages</strong> show the file as written, one record per line, colored as JSON. Expand lays every record out over indented rows, numbered by its line in the file, and keeps the record you were reading under the bar; the page keeps the choice until it closes. A line that is not a JSON object or array, or does not parse, stays as written, and so does a record that does not fit the page's 4 MB layout budget. A file over 4 MB does not open: the click reveals it in Finder. A <code>.jsonl</code> opened as a log (<code>--tail</code>, <code>--follow-file</code>) stays as written and has no Expand.</p>
+<p><strong>CSV and TSV pages</strong> open with their columns lined up and the first row in bold, which stays in view as you scroll. Quotes around a value are dropped, a line break inside one shows as <code>↵</code>, and rows are numbered by their line in the file. A <code>.csv</code> splits at commas or at semicolons, whichever its first row has more of. A value over 80 characters shows whole and pushes the rest of its row to the right. Find and copy work on the text as shown; Columns switches to the file as written, keeping your place. Opened as a log, such a file stays as written and has no Columns.</p>
 <p><strong>Log pages</strong> read from the file's end, so a log of any size opens. A clicked one shows the last 5,000 lines and follows the file as it grows; as new lines arrive, a line keeps its terminal colors after the line that set them scrolls out; reloading or reopening the page, or a read that replaces the text, shows such a line plain. The bar's button reads Follow while it does and Paused while it does not. Scroll up or press it to pause; scroll back to the bottom or press it again to follow. A rotated or truncated log is picked up. While the file is missing or unreadable, the page says so and keeps the last text it read. <code>app.log:120</code> opens the plain page at that line instead.</p>
 <figure>
 <a href="/assets/docs-page-diff.webp" title="Enlarge"><img src="/assets/docs-page-diff.webp" alt="A patch shown as a diff page with change and file navigation, green and red bands for added and removed lines" width="760" height="535" loading="lazy"></a>

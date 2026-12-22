@@ -238,7 +238,7 @@ public struct PresentationTextState: Codable, Equatable, Sendable {
     public var matches: Int?
     public var current: Int?
     public var wrap: Bool
-    /// expand is true while a JSON Lines page is laid out; nil means off, and is all a presenter predating
+    /// expand is true while a JSON Lines, CSV or TSV page is laid out; nil means off, and is all a presenter predating
     /// `page.expand` ever sends.
     public var expand: Bool?
     public var changes: TextChanges?

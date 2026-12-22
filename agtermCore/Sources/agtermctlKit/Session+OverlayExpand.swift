@@ -4,8 +4,8 @@ import agtermCore
 extension Session.Overlay {
     struct Expand: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Lay a JSON Lines page's records out over indented rows, show them as written, or toggle.",
-            discussion: "Acts on a .jsonl or .ndjson text page, not a log page. Prints the state left behind, expanded or "
+            abstract: "Lay a JSON Lines page's records out, or line up a CSV or TSV page's columns; off shows the file as written.",
+            discussion: "Acts on a .jsonl, .ndjson, .csv or .tsv text page, not a log page. Prints the state left behind, expanded or "
                 + "collapsed; tree reads it as htmlOverlays[].text.expand.")
         @Argument(help: "on, off or toggle.") var mode: String
         @Option(name: .long, help: "The pane overlay holding the page (primary/left/top or split/right/bottom).")

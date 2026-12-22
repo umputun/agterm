@@ -18,6 +18,8 @@ final class NativeTextBarModel {
     var parts = "Files"
     /// expanded is the Expand button's state, nil on a page that cannot lay records out.
     var expanded: Bool?
+    /// columns makes that button Columns, for a CSV or TSV file.
+    var columns = false
     /// changes is the change stepper's label, nil while the page has no change to step.
     var changes: String?
     /// file is the file button's path and place, nil on a page with no files.
@@ -90,8 +92,10 @@ struct NativeTextControls: View {
                        help: model.wrapped ? "Unwrap long lines (w)" : "Wrap long lines (w)") { model.page?.toggleWrap() }
             }
             if let expanded = model.expanded {
-                toggle("Expand", symbol: "curlybraces.square", isOn: expanded,
-                       help: expanded ? "Show records as written (e)" : "Lay records out (e)") { model.page?.toggleExpand() }
+                toggle(model.columns ? "Columns" : "Expand", symbol: model.columns ? "tablecells" : "curlybraces.square", isOn: expanded,
+                       help: expanded ? "Show records as written (e)" : model.columns ? "Line up columns (e)" : "Lay records out (e)") {
+                    model.page?.toggleExpand()
+                }
             }
             if let changes = model.changes { stepper(changes) }
             if let file = model.file {

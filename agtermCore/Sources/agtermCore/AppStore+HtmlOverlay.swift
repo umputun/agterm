@@ -142,7 +142,7 @@ public enum TextExpandFailure: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .page(let failure): return failure.message
-        case .notJSONLines: return "no JSON Lines page"
+        case .notJSONLines: return "no JSON Lines, CSV or TSV page"
         case .log: return "log page: expand works on a static page"
         case .remote: return "remote page: expand it on the Mac that shows it"
         }
@@ -346,7 +346,7 @@ extension AppStore {
         if changed { scheduleTreeChanged() }
     }
 
-    /// setTextExpand applies `mode` to the JSON Lines page in the slot `pane` addresses, with the slot refusals of
+    /// setTextExpand applies `mode` to the JSON Lines, CSV or TSV page in the slot `pane` addresses, with the slot refusals of
     /// `textSearchPage`, and returns whether it now lays its records out.
     public func setTextExpand(_ sessionID: UUID, pane: OverlayPane?, mode: ControlToggleMode) -> Result<Bool, TextExpandFailure> {
         let page: HtmlOverlay

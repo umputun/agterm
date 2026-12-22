@@ -7,8 +7,10 @@
   const language = source.dataset.language;
   const target = Number(source.dataset.line);
   const log = source.dataset.log !== undefined;
-  const jsonl = source.dataset.jsonl !== undefined;
-  // a laid-out JSON Lines page: each file line's first shown line, then the shown line count
+  const table = source.dataset.table !== undefined;
+  const expandable = table || source.dataset.jsonl !== undefined;
+  // a laid-out page: each file line's first shown line, then the shown line count; the lines of a table record
+  // broken over several all start on its one row
   const records = source.dataset.records ? source.dataset.records.split(',').map(Number) : null;
   source.remove();
 
@@ -72,8 +74,12 @@
     const style = getComputedStyle(pre);
     return page.offsetTop + pre.offsetTop + parseFloat(style.paddingTop) + row * parseFloat(style.lineHeight);
   };
+  // a laid-out table keeps its first row under the bar once it scrolls off
+  const header = table && records && records[records.length - 1] > 1 ? startHeader() : null;
+  const cover = () => bar.offsetHeight + (header ? header.offsetHeight : 0);
+  const covered = () => (header && scroller.scrollTop > 6 ? cover() : bar.offsetHeight);
   const topSlot = () => {
-    const view = scroller.scrollTop + bar.offsetHeight;
+    const view = scroller.scrollTop + covered();
     let low = 0, high = slotCount() - 1;
     while (low < high) {
       const mid = (low + high + 1) >> 1;
@@ -91,10 +97,21 @@
     gutter.className = 'agterm-gutter';
     gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
     page.append(gutter, pre);
+    if (header) {
+      header.firstChild.style.width = `${gutter.offsetWidth}px`;
+      const track = document.createElement('div');
+      track.className = 'agterm-header-track';
+      track.append(header);
+      page.append(track);
+    }
     // a wrapped line's number heads its first row, and blank rows fill the rest
     const drawGutter = () => {
-      gutter.textContent = Array.from({ length: count }, (_, i) => `${i + 1}${'\n'.repeat(slotStart(i + 1) - slotStart(i) - 1)}`)
-        .join('\n');
+      const numbers = [];
+      for (let i = 0, next; i < count; i = next) {
+        for (next = i + 1; next < count && slotStart(next) === slotStart(i); next += 1);
+        numbers.push(`${i + 1}${'\n'.repeat(slotStart(next) - slotStart(i) - 1)}`);
+      }
+      gutter.textContent = numbers.join('\n');
     };
     if (wrapped || records) drawGutter();
     placers.push(drawGutter);
@@ -106,7 +123,7 @@
       const placeBand = () => {
         const height = parseFloat(style.lineHeight);
         band.style.top = `${parseFloat(style.paddingTop) + slotStart(target - 1) * height}px`;
-        band.style.height = `${(slotStart(target) - slotStart(target - 1)) * height}px`;
+        band.style.height = `${Math.max(1, slotStart(target) - slotStart(target - 1)) * height}px`;
       };
       placeBand();
       placers.push(placeBand);
@@ -117,12 +134,12 @@
     const anchor = Number(source.dataset.anchor);
     if (Number.isFinite(anchor)) scrollTo(anchor);
     const top = Number(source.dataset.top);
-    if (Number.isInteger(top) && top >= 0 && top < count) scrollTo(top ? rowTop(slotStart(top)) - bar.offsetHeight : 0);
+    if (Number.isInteger(top) && top >= 0 && top < count) scrollTo(top ? rowTop(slotStart(top)) - cover() : 0);
   }
   const changes = rows ? startChanges(rows) : null;
   const files = rows ? startFiles() : null;
   const wrapper = startWrap();
-  const expander = !log && jsonl ? startExpand() : null;
+  const expander = !log && expandable ? startExpand() : null;
   finder.start();
   window.addEventListener('keydown', keys);
   window.addEventListener('resize', () => {
@@ -325,13 +342,29 @@
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'agterm-expand';
-    toggle.title = 'Lay records out (e)';
-    toggle.textContent = expanded ? 'Expand: on' : 'Expand: off';
+    toggle.title = table ? 'Line up columns (e)' : 'Lay records out (e)';
+    toggle.textContent = `${table ? 'Columns' : 'Expand'}: ${expanded ? 'on' : 'off'}`;
     toggle.setAttribute('aria-pressed', String(expanded));
     bar.querySelector('.agterm-wrap').after(toggle);
     const ask = () => send({ expand: !expanded });
     toggle.addEventListener('click', ask);
     return { toggle: ask };
+  }
+
+  // shown only while stuck: at rest the row itself is there to select and to show its matches
+  function startHeader() {
+    const strip = document.createElement('div');
+    strip.className = 'agterm-header';
+    const number = document.createElement('div');
+    number.className = 'agterm-gutter';
+    number.textContent = '1';
+    const row = document.createElement('pre');
+    row.textContent = text.slice(0, text.indexOf('\n'));
+    strip.append(number, row);
+    const show = () => { strip.style.visibility = scroller.scrollTop > 6 ? 'visible' : 'hidden'; };
+    show();
+    window.addEventListener('scroll', show, { passive: true });
+    return strip;
   }
 
   function glyph(path) {
@@ -483,7 +516,7 @@
     const reveal = () => {
       if (current < 0) return;
       const rect = rangeOf(current).getBoundingClientRect();
-      const top = bar.offsetHeight, bottom = scroller.clientHeight;
+      const top = cover(), bottom = scroller.clientHeight;
       if (rect.top < top || rect.bottom > bottom) scrollTo(scroller.scrollTop + rect.top - top - (bottom - top) / 3);
       if (rect.left < 0 || rect.right > scroller.clientWidth) scroller.scrollLeft += rect.left - scroller.clientWidth / 3;
     };
@@ -493,7 +526,7 @@
       if (!offsets.length) { current = -1; return; }
       if (log && following) { current = offsets.length - 1; return; }
       // a match's top grows with its offset, wrapped or not, so the first one in view is a binary search
-      const top = bar.offsetHeight;
+      const top = covered();
       let low = 0, high = offsets.length;
       while (low < high) {
         const mid = (low + high) >> 1;

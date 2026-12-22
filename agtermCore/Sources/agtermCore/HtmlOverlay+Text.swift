@@ -70,7 +70,7 @@ extension HtmlOverlay {
         }
     }
 
-    /// textExpandPage is the static JSON Lines page `slot` holds, for an expand request, with the refusals of
+    /// textExpandPage is the static JSON Lines, CSV or TSV page `slot` holds, for an expand request, with the refusals of
     /// `textSearchPage`.
     public static func textExpandPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,
                                       remote: Bool) -> Result<HtmlOverlay, TextExpandFailure> {
@@ -83,7 +83,7 @@ extension HtmlOverlay {
         }
         switch page.source {
         case .text(let path, _), .replica(let path, .text):
-            guard TextPage.language(forFile: path) == "jsonl" else { return .failure(.notJSONLines) }
+            guard TextPage.isExpandable(file: path) else { return .failure(.notJSONLines) }
             guard page.textLog == nil else { return .failure(.log) }
             return .success(page)
         default:

@@ -1240,6 +1240,14 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   waits for its ready. A log page is refused (`.log`): its follow shift and search restore count file lines.
   The remote action needs `page.expand`; `PresentationTextState.expand` is sent only when true and read as off
   when absent. Read back `htmlOverlays[].text.expand`, omitted while collapsed.
+- A static `.csv`/`.tsv` page uses the same expand state for its columns (`DelimitedText.format`), and opens with it on:
+  `HtmlOverlay.init` sets it for a local page, and a replica takes the origin's seed, so one from an older origin opens raw.
+  The layout pads with spaces and marks the first row bold with an SGR code, so both renderers draw it unchanged.
+  Several file lines can share one shown row there (a quoted line break), unlike JSON Lines, so code reading
+  `records` must accept repeated starts.
+  The first row stays in view: `NativeTextHeader` on the Mac, `startHeader` in `text.js`. Whatever reads or sets the
+  view's top there counts the rows it covers (`firstUncovered`, `headerHeight`; `covered`, `cover`).
+  `NativeTextDocument.fitCells` widens characters drawn from a fallback font to whole columns; the web page does not.
 - `browser.clear` removes all website data from the saved store and keeps its id. App-global: a target or
   `--window` is refused. It answers ok without creating anything when no profile exists, and replies only
   after WebKit reports the removal done. It is refused with `N persistent page(s) still open` while any
