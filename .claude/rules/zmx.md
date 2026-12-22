@@ -17,6 +17,11 @@ paths:
   refuse `run`, `tail` and `write`; against a later one it must use them. A release predating `0008` keeps the reconnect
   a follower, so the reclaim check fails and the screen check reads the old leader's grid with the expected
   output; every other check is the upgrade verdict.
+- A change to the attach replay is compared with the previous serializer on thousands of random screens, before review:
+  include erases, autowrap toggles, wide characters and emoji, and clients that cluster graphemes (mode 2027) or
+  have another width.
+  Run a known-bad version through it as a control.
+  The upstream tests passed while 308 of 4,000 such screens came back wrong.
 - Zig 0.17 can print zmx test warnings alongside `failed command:` and still exit 0.
   When the same `setup.sh` run prints `testing the zmx patches...` and then `setup complete`, the test command
   succeeded.
