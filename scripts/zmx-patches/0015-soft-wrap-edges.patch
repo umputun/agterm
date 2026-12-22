@@ -1,0 +1,359 @@
+diff --git a/src/loop.zig b/src/loop.zig
+index 736a542..5a1425d 100644
+--- a/src/loop.zig
++++ b/src/loop.zig
+@@ -1431,7 +1431,7 @@ pub const Daemon = struct {
+                 "cursor before serialize: x={d} y={d} pending_wrap={}",
+                 .{ cursor.x, cursor.y, cursor.pending_wrap },
+             );
+-            if (terminal.serializeTerminalState(gpa, term)) |term_output| {
++            if (terminal.serializeTerminalState(gpa, term, resize.cols)) |term_output| {
+                 std.log.debug("serialize terminal state", .{});
+                 // Rewrite OSC 133;A to include redraw=0 so the outer terminal
+                 // does not clear prompt lines on resize (issue #111).
+diff --git a/src/terminal.zig b/src/terminal.zig
+index e28e27c..bea0bdc 100644
+--- a/src/terminal.zig
++++ b/src/terminal.zig
+@@ -129,7 +129,81 @@ fn writeCursorStyle(writer: *std.Io.Writer, term: *ghostty_vt.Terminal) !void {
+     try writer.print("\x1b[{d} q", .{style});
+ }
+ 
+-pub fn serializeTerminalState(alloc: std.mem.Allocator, term: *ghostty_vt.Terminal) ?[]const u8 {
++const CutWraps = struct {
++    const Cut = struct { above: ghostty_vt.Pin, below: ghostty_vt.Pin, wrap: bool, continuation: bool };
++
++    cuts: std.ArrayList(Cut) = .empty,
++
++    fn restore(self: *CutWraps, alloc: std.mem.Allocator) void {
++        for (self.cuts.items) |cut| {
++            cut.above.rowAndCell().row.wrap = cut.wrap;
++            cut.below.rowAndCell().row.wrap_continuation = cut.continuation;
++        }
++        self.cuts.deinit(alloc);
++    }
++};
++
++// erasing part of a wrapped line leaves wrap flags behind, sometimes on one of
++// the two rows only, and a client cannot wrap at the same place by itself there.
++fn cutBrokenWraps(alloc: std.mem.Allocator, pages: *ghostty_vt.PageList, cut: *CutWraps) !void {
++    var rows = pages.rowIterator(.right_down, .{ .screen = .{} }, null);
++    var above = rows.next() orelse return;
++    while (rows.next()) |below| : (above = below) {
++        const row = above.rowAndCell().row;
++        const next = below.rowAndCell().row;
++        if (!row.wrap and !next.wrap_continuation) continue;
++        if (rewraps(above, below)) continue;
++
++        try cut.cuts.append(alloc, .{
++            .above = above,
++            .below = below,
++            .wrap = row.wrap,
++            .continuation = next.wrap_continuation,
++        });
++        row.wrap = false;
++        next.wrap_continuation = false;
++    }
++}
++
++fn rewraps(row: ghostty_vt.Pin, next: ghostty_vt.Pin) bool {
++    const cells = row.cells(.all);
++    const last = cells[cells.len - 1];
++    const first = next.cells(.all)[0];
++    if (!row.rowAndCell().row.wrap or !next.rowAndCell().row.wrap_continuation) return false;
++    if (last.wide == .spacer_head) {
++        if (first.wide != .wide or !filled(cells[cells.len - 2])) return false;
++    } else if (!filled(last) or !first.hasText()) return false;
++    return clustersAsStored(row, first.codepoint());
++}
++
++// the daemon and a client that clusters graphemes, as the Mac and the phone do,
++// can disagree on the width of a flag or a skin tone.
++fn clustersAsStored(row: ghostty_vt.Pin, after_row: u21) bool {
++    const cells = row.cells(.all);
++    for (cells, 0..) |*cell, x| {
++        if (!cell.hasText()) continue;
++        const width: usize = if (cell.wide == .wide) 2 else 1;
++        const at_end = x + width == cells.len or cells[x + width].wide == .spacer_head;
++
++        var cps: [16]u21 = undefined;
++        const extra = row.grapheme(cell) orelse &.{};
++        const len = 1 + extra.len;
++        if (len >= cps.len) return false;
++        cps[0] = cell.codepoint();
++        @memcpy(cps[1..len], extra);
++        cps[len] = if (at_end) after_row else cells[x + width].codepoint();
++
++        const cluster = ghostty_vt.unicode.graphemeWidth(u21, cps[0 .. len + 1]);
++        if (cluster.len != len or cluster.width != width) return false;
++    }
++    return true;
++}
++
++fn filled(cell: ghostty_vt.Cell) bool {
++    return cell.hasText() or cell.wide == .spacer_tail;
++}
++
++pub fn serializeTerminalState(alloc: std.mem.Allocator, term: *ghostty_vt.Terminal, client_cols: u16) ?[]const u8 {
+     var builder: std.Io.Writer.Allocating = .init(alloc);
+     defer builder.deinit();
+ 
+@@ -144,10 +218,24 @@ pub fn serializeTerminalState(alloc: std.mem.Allocator, term: *ghostty_vt.Termin
+     }
+     defer if (had_synchronized_output) term.modes.set(.synchronized_output, true);
+ 
++    // joined rows need a client that wraps where the daemon did: a follower can
++    // have another width, and with autowrap off nothing wraps.
++    const unwrap = client_cols == term.cols and term.modes.get(.wraparound);
++    if (unwrap) builder.writer.writeAll("\x1b[?7h") catch |err| {
++        std.log.warn("failed to turn on autowrap err={s}", .{@errorName(err)});
++        return null;
++    };
++
+     // If state contains color override, restore it.
+     writeColorOverrides(&builder.writer, term);
+ 
+     const pages = &term.screens.active.pages;
++    var cut: CutWraps = .{};
++    defer cut.restore(alloc);
++    if (unwrap) cutBrokenWraps(alloc, pages, &cut) catch |err| {
++        std.log.warn("failed to check soft wraps err={s}", .{@errorName(err)});
++        return null;
++    };
+     const screen_top = pages.getTopLeft(.screen);
+     const active_top = pages.getTopLeft(.active);
+     const has_scrollback = !screen_top.eql(active_top);
+@@ -169,10 +257,13 @@ pub fn serializeTerminalState(alloc: std.mem.Allocator, term: *ghostty_vt.Termin
+         if (active_top.up(1)) |sb_bottom_row| {
+             var sb_bottom = sb_bottom_row;
+             sb_bottom.x = @intCast(pages.cols - 1);
++            // unwrapping extends a selection that ends on a spacer head onto the
++            // wide character below it, which phase 2 emits again.
++            if (unwrap and sb_bottom.rowAndCell().cell.wide == .spacer_head) sb_bottom.x -= 1;
+ 
+             // unwrap: a soft-wrapped row is sent as one long line, so the
+             // client wraps it itself and can still reflow it when it resizes.
+-            var scroll_fmt = ghostty_vt.formatter.TerminalFormatter.init(term, .{ .emit = .vt, .unwrap = true });
++            var scroll_fmt = ghostty_vt.formatter.TerminalFormatter.init(term, .{ .emit = .vt, .unwrap = unwrap });
+             scroll_fmt.content = .{
+                 .selection = ghostty_vt.Selection.init(
+                     screen_top,
+@@ -203,7 +294,7 @@ pub fn serializeTerminalState(alloc: std.mem.Allocator, term: *ghostty_vt.Termin
+     // Phase 2: visible screen with full extras (modes, cursor, keyboard, etc.)
+     // unwrap: see phase 1. The client has this terminal's size, so the
+     // rows wrap exactly where they were.
+-    var vis_fmt = ghostty_vt.formatter.TerminalFormatter.init(term, .{ .emit = .vt, .unwrap = true });
++    var vis_fmt = ghostty_vt.formatter.TerminalFormatter.init(term, .{ .emit = .vt, .unwrap = unwrap });
+ 
+     // Restrict content to the active viewport only
+     const active_tl = pages.pin(.{ .active = .{ .x = 0, .y = 0 } });
+@@ -401,7 +492,7 @@ test "serializeTerminalState excludes synchronized output replay" {
+     try testing.expect(term.modes.get(.bracketed_paste));
+     try testing.expect(term.modes.get(.synchronized_output));
+ 
+-    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
++    const output = serializeTerminalState(alloc, &term, term.cols) orelse return error.TestUnexpectedNull;
+     defer alloc.free(output);
+ 
+     // The serialized output should contain bracketed paste (DECSET 2004)
+@@ -426,7 +517,7 @@ test "serializeTerminalState replays the title" {
+     stream.nextSlice("\x1b]2;my title\x07");
+     stream.nextSlice("hello");
+ 
+-    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
++    const output = serializeTerminalState(alloc, &term, term.cols) orelse return error.TestUnexpectedNull;
+     defer alloc.free(output);
+ 
+     try testing.expect(std.mem.indexOf(u8, output, "\x1b]2;my title\x07") != null);
+@@ -447,7 +538,7 @@ test "serializeTerminalState omits the title when none is set" {
+ 
+     stream.nextSlice("hello");
+ 
+-    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
++    const output = serializeTerminalState(alloc, &term, term.cols) orelse return error.TestUnexpectedNull;
+     defer alloc.free(output);
+ 
+     try testing.expect(std.mem.indexOf(u8, output, "\x1b]2;") == null);
+@@ -469,7 +560,7 @@ test "serializeTerminalState replays the pwd without a NUL sentinel" {
+     stream.nextSlice("\x1b]7;file://myhost/private/tmp\x1b\\");
+     stream.nextSlice("hello");
+ 
+-    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
++    const output = serializeTerminalState(alloc, &term, term.cols) orelse return error.TestUnexpectedNull;
+     defer alloc.free(output);
+ 
+     try testing.expect(std.mem.indexOf(u8, output, "\x1b]7;file://myhost/private/tmp\x1b\\") != null);
+@@ -491,7 +582,7 @@ test "serializeTerminalState omits the pwd when none is set" {
+ 
+     stream.nextSlice("hello");
+ 
+-    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
++    const output = serializeTerminalState(alloc, &term, term.cols) orelse return error.TestUnexpectedNull;
+     defer alloc.free(output);
+ 
+     try testing.expect(std.mem.indexOf(u8, output, "\x1b]7;") == null);
+@@ -585,17 +676,22 @@ fn expectCursorAt(term: *ghostty_vt.Terminal, row: usize, col: usize) !void {
+ }
+ 
+ fn serializeRoundtrip(alloc: std.mem.Allocator, io: std.Io, source: *ghostty_vt.Terminal) !ghostty_vt.Terminal {
+-    const serialized = serializeTerminalState(alloc, source) orelse
++    return replayTo(alloc, io, source, source.cols, "");
++}
++
++fn replayTo(alloc: std.mem.Allocator, io: std.Io, source: *ghostty_vt.Terminal, cols: u16, setup: []const u8) !ghostty_vt.Terminal {
++    const serialized = serializeTerminalState(alloc, source, cols) orelse
+         return error.SerializationFailed;
+     defer alloc.free(serialized);
+ 
+     var dest = try ghostty_vt.Terminal.init(io, alloc, .{
+-        .cols = source.screens.active.pages.cols,
++        .cols = cols,
+         .rows = source.screens.active.pages.rows,
+         .max_scrollback_lines = 2_000,
+     });
+     var stream = dest.vtStream();
+     defer stream.deinit();
++    stream.nextSlice(setup);
+     stream.nextSlice(serialized);
+     return dest;
+ }
+@@ -690,7 +786,7 @@ test "serializeTerminalState allocation failure preserves synchronized output mo
+     defer term.deinit(alloc);
+     term.modes.set(.synchronized_output, true);
+     var failing = testing.FailingAllocator.init(alloc, .{ .fail_index = 0 });
+-    try testing.expect(serializeTerminalState(failing.allocator(), &term) == null);
++    try testing.expect(serializeTerminalState(failing.allocator(), &term, term.cols) == null);
+     try testing.expect(term.modes.get(.synchronized_output));
+ }
+ 
+@@ -764,7 +860,7 @@ test "serializeTerminalState nested roundtrip preserves content" {
+     const inner_cursor_y = inner.screens.active.cursor.y;
+ 
+     // Serialize inner (simulates inner daemon re-attach to inner client)
+-    const inner_serialized = serializeTerminalState(alloc, &inner) orelse
++    const inner_serialized = serializeTerminalState(alloc, &inner, inner.cols) orelse
+         return error.SerializationFailed;
+     defer alloc.free(inner_serialized);
+ 
+@@ -854,6 +950,112 @@ test "serializeTerminalState keeps soft wraps in scrollback" {
+     try testing.expect(std.mem.indexOf(u8, actual, "abcdefghijklmnopqrstuvwxyz0123") != null);
+ }
+ 
++test "serializeTerminalState replays a wide character wrapped out of scrollback once" {
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    var term = try testCreateTerminal(alloc, io, 20, 3, "abcdefghijklmnopqrs\u{754c}xyz\r\n1\r\n2");
++    defer term.deinit(alloc);
++
++    var client = try serializeRoundtrip(alloc, io, &term);
++    defer client.deinit(alloc);
++    const expected = try term.screens.active.dumpStringAlloc(alloc, .{ .screen = .{ .x = 0, .y = 0 } });
++    defer alloc.free(expected);
++    const actual = try client.screens.active.dumpStringAlloc(alloc, .{ .screen = .{ .x = 0, .y = 0 } });
++    defer alloc.free(actual);
++    try testing.expectEqualStrings(expected, actual);
++}
++
++test "serializeTerminalState keeps rows in place when a wrapped line was partly erased" {
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    for ([_][]const u8{
++        "abcdefghijklmnopqrstxyz\r\x1b[2K\x1b[2Cok\r\nend",
++        "abcdefghijklmnopqrstxyz\r\x1b[K\r\nend",
++        "abcdefghijklmnopqrstxyz\x1b[A\x1b[15G\x1b[K\x1b[3;1Hend",
++        "abcdefghijklmnopqrs\u{754c}xyz\r\x1b[2Kok\r\nend",
++        "abcdefghijklmnopqrstxyz\r\x1b[1J\x1b[Hhi",
++    }) |input| {
++        var term = try testCreateTerminal(alloc, io, 20, 5, input);
++        defer term.deinit(alloc);
++        const before = try term.plainStringUnwrapped(alloc);
++        defer alloc.free(before);
++
++        var client = try serializeRoundtrip(alloc, io, &term);
++        defer client.deinit(alloc);
++        try expectScreensMatch(alloc, &term, &client);
++
++        const after = try term.plainStringUnwrapped(alloc);
++        defer alloc.free(after);
++        try testing.expectEqualStrings(before, after);
++    }
++}
++
++test "serializeTerminalState keeps rows in place for a follower of another width" {
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    var term = try testCreateTerminal(alloc, io, 20, 5, "abcdefghijklmnopqrstuvwxyz0123\r\n$ ");
++    defer term.deinit(alloc);
++
++    var client = try replayTo(alloc, io, &term, 40, "");
++    defer client.deinit(alloc);
++    try expectMarkerAtRow(alloc, &client, "$", 2);
++    try expectCursorAt(&client, 2, 2);
++}
++
++test "serializeTerminalState leaves autowrap off when the daemon has it off" {
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    var term = try testCreateTerminal(alloc, io, 20, 5, "abcdefghijklmnopqrs\u{2764}\u{fe0f}\r\n$ \x1b[?7l");
++    defer term.deinit(alloc);
++
++    var client = try replayTo(alloc, io, &term, 20, "\x1b[?2027h");
++    defer client.deinit(alloc);
++    try expectMarkerAtRow(alloc, &client, "$", 1);
++    try testing.expect(!client.modes.get(.wraparound));
++}
++
++test "serializeTerminalState turns autowrap on in a client that arrives with it off" {
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    var term = try testCreateTerminal(alloc, io, 20, 5, "abcdefghijklmnopqrstuvwxyz0123\r\nend");
++    defer term.deinit(alloc);
++
++    var client = try replayTo(alloc, io, &term, 20, "\x1b[?7l");
++    defer client.deinit(alloc);
++    try expectScreensMatch(alloc, &term, &client);
++}
++
++test "serializeTerminalState joins a wrapped line only when a client that clusters graphemes fills the row" {
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    for ([_]struct { line: []const u8, joined: bool }{
++        .{ .line = "aaaa\u{1f44d}\u{1f3fd}abcdefghijklmn", .joined = false },
++        .{ .line = "abcdefghijklmnopqr\u{1f1fa}\u{1f1f8}abcdefghijklmnopqZ", .joined = false },
++        .{ .line = "aaaa\u{1f468}\u{200d}\u{1f469}abcdefghijklmn", .joined = false },
++        .{ .line = "aaaae\u{301}abcdefghijklmnopqrstu", .joined = true },
++        .{ .line = "\u{4e2d}\u{6587}abcdefghijklmnopqrstu", .joined = true },
++    }) |case| {
++        var term = try testCreateTerminal(alloc, io, 20, 5, case.line);
++        defer term.deinit(alloc);
++        var stream = term.vtStream();
++        defer stream.deinit();
++        stream.nextSlice("\r\n$ ");
++
++        var client = try replayTo(alloc, io, &term, 20, "\x1b[?2027h");
++        defer client.deinit(alloc);
++        try expectMarkerAtRow(alloc, &client, "$", 2);
++        try expectCursorAt(&client, 2, 2);
++        const top = client.screens.active.pages.pin(.{ .active = .{} }).?;
++        try testing.expectEqual(case.joined, top.rowAndCell().row.wrap);
++    }
++}
++
+ test "serializeTerminalState size mismatch roundtrip" {
+     const alloc = testing.allocator;
+     const io = testing.io;
+@@ -903,7 +1105,7 @@ test "serializeTerminalState scrollback + size mismatch nested roundtrip" {
+     const inner_cursor_y = inner.screens.active.cursor.y;
+ 
+     // Inner serialize → outer processes → outer serialize → client
+-    const inner_ser = serializeTerminalState(alloc, &inner) orelse
++    const inner_ser = serializeTerminalState(alloc, &inner, inner.cols) orelse
+         return error.SerializationFailed;
+     defer alloc.free(inner_ser);
+ 
