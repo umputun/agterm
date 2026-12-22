@@ -710,6 +710,7 @@ final class PaneSession {
         phase = .live
         reachedLive = true
         retheme()
+        pages.reopenLink(pane: pane.identity)
         syncPageInput()
         awaitingOutput = true
         Task { [weak self, env] in

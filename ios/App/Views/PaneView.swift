@@ -17,6 +17,7 @@ struct PaneView: View {
     @State private var copiedPane: UUID?
     @State private var stoppedPane: UUID?
     @State private var commands = false
+    @State private var link: URL?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -31,9 +32,9 @@ struct PaneView: View {
                     VStack(spacing: 0) {
                         ZStack {
                             TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose == nil && !commands,
-                                         covered: covered || compose != nil || commands, hidesCursor: compose != nil,
+                                         covered: covered || compose != nil || commands || link != nil, hidesCursor: compose != nil,
                                          bottomCover: compose != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
-                                         showKeyboard: { if pane.inputOpen { keyboard = true } }, switchPane: switchPane,
+                                         showKeyboard: { if pane.inputOpen { keyboard = true } }, openLink: { link = $0 }, switchPane: switchPane,
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                             .allowsHitTesting(compose == nil)
@@ -129,6 +130,7 @@ struct PaneView: View {
             compose = nil
             commands = false
         }
+        .modifier(LinkAlert(link: $link, pages: pane.pages, pane: pane.pane.identity))
         .modifier(DraftAlerts(sessions: sessions, stranded: stranded, stopped: $stoppedPane))
         .onChange(of: commandsUsable) { _, usable in if !usable { commands = false } }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
@@ -367,6 +369,24 @@ private struct DraftAlerts: ViewModifier {
             } message: { _ in
                 Text("The draft you wrote there is kept for when it runs again.")
             }
+    }
+}
+
+/// LinkAlert shows a link's whole address before it opens, since a program can put any address behind its text. One on the
+/// host's own loopback opens as a page over the pane: the phone's browser would look for it on the phone.
+private struct LinkAlert: ViewModifier {
+    @Binding var link: URL?
+    let pages: PanePages
+    let pane: UUID
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.alert("Open link?", isPresented: Binding(get: { link != nil }, set: { if !$0 { link = nil } }), presenting: link) { link in
+            Button("Open") {
+                if let page = ForwardedPage(link.absoluteString) { pages.open(page, at: link, pane: pane) } else { openURL(link) }
+            }
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+        } message: { Text(verbatim: $0.absoluteString) }
     }
 }
 

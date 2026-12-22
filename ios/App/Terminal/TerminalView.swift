@@ -12,6 +12,8 @@ struct TerminalView: View {
     /// bottomCover is how far up from its bottom an editor over the terminal hides it; the cursor row stays above it.
     var bottomCover: CGFloat = 0
     var showKeyboard: () -> Void = {}
+    /// openLink gets the link picked with Open Link in a selection's menu.
+    var openLink: (URL) -> Void = { _ in }
     /// switchPane moves to the split pane `step` segments away after a sideways swipe; nil when there is no split.
     var switchPane: ((_ step: Int) -> Void)?
     /// zoomable answers, at each pinch step, whether the pane may take a new size now.
@@ -22,7 +24,7 @@ struct TerminalView: View {
 
     var body: some View {
         TerminalHostView(screen: screen, open: screen.open, keyboard: keyboard, covered: covered, hidesCursor: hidesCursor, bottomCover: bottomCover,
-                         showKeyboard: showKeyboard, switchPane: switchPane, zoomable: zoomable, fixed: fixed, grid: grid)
+                         showKeyboard: showKeyboard, openLink: openLink, switchPane: switchPane, zoomable: zoomable, fixed: fixed, grid: grid)
             .ignoresSafeArea(.keyboard)
     }
 }
@@ -35,6 +37,7 @@ private struct TerminalHostView: UIViewRepresentable {
     let hidesCursor: Bool
     let bottomCover: CGFloat
     let showKeyboard: () -> Void
+    let openLink: (URL) -> Void
     let switchPane: ((Int) -> Void)?
     let zoomable: () -> Bool
     let fixed: KeptGrid?
@@ -48,6 +51,7 @@ private struct TerminalHostView: UIViewRepresentable {
         host.attach(screen)
         host.grid = grid
         host.tapped = showKeyboard
+        host.openLink = openLink
         host.switchPane = switchPane
         host.zoomable = zoomable
         if host.canvas.terminal !== screen.terminal { host.stopGlide() }
@@ -65,7 +69,7 @@ private struct TerminalHostView: UIViewRepresentable {
     }
 }
 
-/// TerminalHost lays out the canvas, scrolls it by drag, selects by long press with Copy, asks for the keyboard on a tap,
+/// TerminalHost lays out the canvas, scrolls it by drag, selects by long press with Copy and a link's actions, asks for the keyboard on a tap,
 /// changes the font size by pinch, and tracks the keyboard so the canvas knows how much of it stays visible.
 @MainActor
 final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
@@ -77,6 +81,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     var grid: (Int, Int) -> Void = { _, _ in }
     /// tapped runs on a tap that has no selection to clear.
     var tapped: () -> Void = {}
+    var openLink: (URL) -> Void = { _ in }
     var switchPane: ((Int) -> Void)?
     var zoomable: () -> Bool = { false }
     private let defaults: UserDefaults
@@ -533,7 +538,19 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let selection = canvas.selection, let terminal = canvas.terminal else { return nil }
         copied = selection.text(in: terminal.frame())
-        return UIMenu(children: [UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }])
+        let copy = UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }
+        guard let link = TerminalLink.url(in: selection, of: terminal) else { return UIMenu(children: [copy]) }
+        return UIMenu(children: [
+            copy,
+            UIAction(title: "Open Link") { [weak self] _ in
+                self?.canvas.selection = nil
+                self?.openLink(link)
+            },
+            UIAction(title: "Copy Link") { [weak self] _ in
+                self?.pasteboard.string = link.absoluteString
+                self?.canvas.selection = nil
+            },
+        ])
     }
 
     func copySelection() {

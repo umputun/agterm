@@ -82,7 +82,7 @@ struct TerminalSelection: Equatable {
         for span in spans {
             let row = frame.cells[span.y]
             if span.to < row.count {
-                line += row[span.from...span.to].map { $0.spacer ? "" : ($0.text.isEmpty ? " " : $0.text) }.joined()
+                line += row[span.from...span.to].map { $0.spacer || $0.filler ? "" : ($0.text.isEmpty ? " " : $0.text) }.joined()
             }
             if span != spans.last, span.y < frame.wraps.count, frame.wraps[span.y] { continue }
             lines.append(Self.trimmed(line))

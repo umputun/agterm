@@ -769,6 +769,51 @@ struct PaneSessionTests {
         #expect(await eventually { page.overlay.loadFailurePinned })
         #expect(upgrades == 1)
     }
+
+    @Test func aLinkToTheHostsLoopbackOpensThroughAForwardUnseenByTheHostAndOutlivesALostConnection() async throws {
+        var asked: [Int] = []
+        let host = PageHost(channel: { _ in fatalError("no channel expected") }, forward: { page, _ in asked.append(page.port); return nil },
+                            upgradeKey: { .current })
+        let harness = Harness(pageHost: host)
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+        let pages = harness.pane.pages, pane = harness.pane.pane.identity
+        let link = try #require(URL(string: "http://localhost:3000/x"))
+        func reports() -> Int {
+            harness.transport.links.flatMap(\.sent).filter {
+                switch $0 {
+                case .pageState, .pageClosed: true
+                default: false
+                }
+            }.count
+        }
+
+        pages.open(try #require(ForwardedPage(link.absoluteString)), at: link, pane: pane)
+        await settle()
+        #expect(asked == [3000])
+        #expect(pages.covering?.overlay.loadFailurePinned == true)
+        #expect(!harness.pane.inputOpen)
+        #expect(reports() == 0)
+
+        harness.page(.url("https://a.io"))
+        #expect(pages.pages.count == 2)
+        pages.takeDown()
+        await settle()
+        let reported = reports()
+
+        pages.reopenLink(pane: UUID())
+        #expect(pages.pages.isEmpty)
+        pages.reopenLink(pane: pane)
+        pages.reopenLink(pane: pane)
+        #expect(asked == [3000, 3000])
+        #expect(pages.pages.count == 1)
+
+        pages.close(try #require(pages.covering))
+        pages.reopenLink(pane: pane)
+        await settle()
+        #expect(pages.pages.isEmpty)
+        #expect(reports() == reported)
+    }
 }
 
 @MainActor

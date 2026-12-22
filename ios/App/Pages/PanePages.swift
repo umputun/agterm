@@ -3,8 +3,8 @@ import Foundation
 import Observation
 import os
 
-/// PhonePage is one page an origin handed the phone: the model value its web view reports into, the replica record
-/// the origin is answered from, and the channel it fetches through.
+/// PhonePage is one page an origin handed the phone, or a link opened here: the model value its web view reports into, the
+/// replica record the origin is answered from, and the channel it fetches through.
 @MainActor
 @Observable
 final class PhonePage: Identifiable {
@@ -15,7 +15,8 @@ final class PhonePage: Identifiable {
     let order: Int
     fileprivate(set) var overlay: HtmlOverlay
     fileprivate(set) var hidden = false
-    @ObservationIgnored fileprivate var record: ReplicaPage
+    /// record is nil for a link opened on the phone, which the origin does not know of.
+    @ObservationIgnored fileprivate var record: ReplicaPage?
     fileprivate(set) var view: HtmlOverlayPage?
     @ObservationIgnored fileprivate var channel: PageServeClient?
     /// cutShort is a channel lost while the page loaded: WebKit still reports it loaded, without the files it missed.
@@ -25,7 +26,7 @@ final class PhonePage: Identifiable {
     @ObservationIgnored fileprivate var upgrading = false
     @ObservationIgnored fileprivate(set) var backgroundColor: String?
 
-    fileprivate init(overlay: HtmlOverlay, pane: Bool, order: Int, record: ReplicaPage) {
+    fileprivate init(overlay: HtmlOverlay, pane: Bool, order: Int, record: ReplicaPage?) {
         id = overlay.id
         self.overlay = overlay
         self.pane = pane
@@ -70,6 +71,13 @@ struct PageEnvironment {
 final class PanePages {
     private static let logger = Logger(subsystem: "com.umputun.agterm.ios", category: "pages")
 
+    private struct Link {
+        let page: ForwardedPage
+        let address: URL
+        let pane: UUID
+        var hidden = false
+    }
+
     private(set) var pages: [PhonePage] = []
     @ObservationIgnored private let env: PageEnvironment
     @ObservationIgnored private let session: UUID
@@ -78,6 +86,8 @@ final class PanePages {
     @ObservationIgnored private var flushScheduled = false
     @ObservationIgnored private var pendingApply: Set<UUID> = []
     @ObservationIgnored private var applyScheduled = false
+    /// link is the link open over `pane`, kept through a lost connection until its page is closed.
+    @ObservationIgnored private var link: Link?
 
     init(session: UUID, environment: PageEnvironment) {
         self.session = session
@@ -101,15 +111,14 @@ final class PanePages {
         }
         guard let origin = UUID(uuidString: page.page) else { return "invalid page id" }
         if case .url(let address) = page.source, HtmlSource.isLocalhostName(address) { return "a localhost name needs a forward" }
-        guard !pages.contains(where: { $0.pane == pane }) else {
+        guard !pages.contains(where: { $0.pane == pane && $0.record != nil }) else {
             return HtmlOverlayOpenFailure.alreadyOpen.message(pane: pane ? .left : nil)
         }
         var forward: PhoneForward?
         let id = UUID()
         if case .forwarded(let address) = page.source {
             guard let forwarded = ForwardedPage(address) else { return "invalid url" }
-            let refused: @Sendable () -> Void = { [weak self] in Task { @MainActor [weak self] in self?.refused(id) } }
-            guard let made = env.link?.forward(forwarded, refused) else { return "no free local port for the page's forward" }
+            guard let made = self.forward(forwarded, for: id) else { return Self.noPort }
             forward = made
         }
         guard let source = forward.flatMap({ $0.url }).map(HtmlSource.url) ?? AppStore.replicaSource(page.source) else {
@@ -142,6 +151,44 @@ final class PanePages {
         changed(shown.id)
         layerChanged()
         return nil
+    }
+
+    private static let noPort = "no free local port for the page's forward"
+
+    private func forward(_ page: ForwardedPage, for id: UUID) -> PhoneForward? {
+        env.link?.forward(page) { [weak self] in Task { @MainActor [weak self] in self?.refused(id) } }
+    }
+
+    /// open shows a link to the host's loopback over `pane` as the Mac shows a clicked one, replacing the last.
+    func open(_ target: ForwardedPage, at address: URL, pane: UUID) {
+        if let last = pages.first(where: { $0.record == nil }) { remove(last) }
+        link = Link(page: target, address: address, pane: pane)
+        showLink()
+    }
+
+    /// reopenLink brings the link back once `pane` is live again, as the origin does its own pages.
+    func reopenLink(pane: UUID) {
+        guard link?.pane == pane, !pages.contains(where: { $0.record == nil }) else { return }
+        showLink()
+    }
+
+    private func showLink() {
+        guard let link else { return }
+        let id = UUID()
+        let forward = forward(link.page, for: id)
+        opened += 1
+        let shown = PhonePage(overlay: HtmlOverlay(source: .url(forward?.url ?? link.address), navigation: true, javascript: true,
+                                                   persistent: true, browse: true, clicked: true, id: id),
+                              pane: true, order: opened, record: nil)
+        shown.hidden = link.hidden
+        pages.append(shown)
+        if let forward {
+            shown.forward = forward
+            Task { await open(forward, for: shown) }
+        } else {
+            update(id) { $0.pinFailure(Self.noPort) }
+        }
+        layerChanged()
     }
 
     private func start(_ page: PhonePage, argv: [String]?) {
@@ -246,7 +293,7 @@ final class PanePages {
     /// after a lost channel.
     func closeFromOrigin(_ change: PresentationPageChange) {
         guard let page = page(origin: change.page) else { return }
-        if change.reason == PresentationPageChange.channelLost { page.record.channelLost = true }
+        if change.reason == PresentationPageChange.channelLost { page.record?.channelLost = true }
         remove(page)
     }
 
@@ -287,6 +334,7 @@ final class PanePages {
     /// takeDown removes every page and tells the origin nothing: the stream is gone or going, and the origin's owner
     /// loss places them again.
     func takeDown() {
+        if let page = pages.first(where: { $0.record == nil }) { link?.hidden = page.hidden }
         let all = pages
         pages = []
         for page in all { release(page) }
@@ -317,7 +365,7 @@ final class PanePages {
         case .resize, .follow, .search, .wrap, .expand, .changes, .files: break
         }
         if let refusal { Self.logger.notice("origin request \(command.action.rawValue, privacy: .public) not applied: \(refusal, privacy: .public)") }
-        page.record.noteApplied(command.seq)
+        page.record?.noteApplied(command.seq)
         changed(page.id)
     }
 
@@ -344,7 +392,7 @@ final class PanePages {
 
     private func queueText(_ command: PresentationPageCommand, on page: PhonePage) {
         let id = page.id, session = session
-        page.record.queueText(command, perform: { [weak self] action in
+        page.record?.queueText(command, perform: { [weak self] action in
             guard let self, let current = pages.first(where: { $0.id == id }) else { return nil }
             let actions = TextPageActions(slot: .success(current.overlay), remote: false, markdown: false, sessionID: session,
                                           sink: self) { pageID in self.pages.first { $0.id == pageID }?.view?.textPage }
@@ -374,18 +422,18 @@ final class PanePages {
         if env.ownSession {
             if page.overlay.loadState != .loaded { page.cutShort = true }
             // the page stays, so its own close later must not read as this loss
-            var lost = page.record
+            guard var lost = page.record else { return }
             lost.channelLost = true
             return env.answer(.pageClosed(lost.closed))
         }
-        page.record.channelLost = true
+        page.record?.channelLost = true
         remove(page)
     }
 
     private func remove(_ page: PhonePage) {
         pages.removeAll { $0 === page }
         release(page)
-        env.answer(.pageClosed(page.record.closed))
+        if let record = page.record { env.answer(.pageClosed(record.closed)) } else { link = nil }
         layerChanged()
     }
 
@@ -401,7 +449,7 @@ final class PanePages {
 
     private func page(origin: String) -> PhonePage? {
         guard let origin = UUID(uuidString: origin) else { return nil }
-        return pages.first { $0.record.origin == origin }
+        return pages.first { $0.record?.origin == origin }
     }
 
     /// changed queues a state report for page `id`; reports go once per main-queue turn, the latest state only.
@@ -418,14 +466,14 @@ final class PanePages {
         pendingStates.removeAll()
         for page in pages where ids.contains(page.id) {
             let overlay = page.overlay
-            guard let origin = overlay.replicaOf else { continue }
+            guard let origin = overlay.replicaOf, let record = page.record else { continue }
             let state = PresentationPageState(page: origin.uuidString, title: overlay.current?.title, address: overlay.current?.page,
                                               load: overlay.loadState, error: overlay.loadError,
                                               canGoBack: overlay.current?.canGoBack ?? false,
                                               canGoForward: overlay.current?.canGoForward ?? false,
-                                              hidden: page.hidden, appliedSeq: page.record.appliedSeq,
+                                              hidden: page.hidden, appliedSeq: record.appliedSeq,
                                               text: AppStore.textState(overlay))
-            env.answer(.pageState(page.record.stamped(state)))
+            env.answer(.pageState(record.stamped(state)))
         }
     }
 
