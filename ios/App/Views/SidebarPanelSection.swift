@@ -30,24 +30,28 @@ struct SidebarPanelSection: View {
                     .accessibilityIdentifier("sessions-panel-page")
             }
         } header: {
-            // a tap target rather than a Button, whose own press would take the long press the menu needs
+            // a section header takes no context menu, so the Mac header's Reload and Close sit behind its own button
             HStack(spacing: 6) {
-                Text(panel.title).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-                FoldChevron(folded: folded)
+                Button(action: toggle) {
+                    HStack(spacing: 6) {
+                        Text(panel.title).lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(folded ? "collapsed" : "expanded")
+                .accessibilityIdentifier("sessions-panel")
+                Menu {
+                    Button("Reload", systemImage: "arrow.clockwise") { command("reload") }
+                    Button("Close", systemImage: "xmark", role: .destructive) { command("close") }
+                } label: {
+                    Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Panel actions")
+                .accessibilityIdentifier("sessions-panel-menu")
+                FoldChevron(folded: folded).onTapGesture(perform: toggle)
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: toggle)
-            .contextMenu {
-                Button("Reload", systemImage: "arrow.clockwise") { command("reload") }
-                Button("Close", systemImage: "xmark", role: .destructive) { command("close") }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Reload") { command("reload") }
-            .accessibilityAction(named: "Close") { command("close") }
-            .accessibilityValue(folded ? "collapsed" : "expanded")
-            .accessibilityIdentifier("sessions-panel")
         }
     }
 
