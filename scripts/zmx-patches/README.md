@@ -94,12 +94,13 @@ Ghostty version preserves skipped cells during VT replay by moving the cursor ac
   does not release; a zero or non-numeric value fails the create, and the variable is unset before exec.
 - `0014-keep-soft-wraps.patch` backports upstream `b16e14cd`: an attach replays a soft-wrapped line as one
   line, so the client wraps it again itself, can reflow it, and finds a long URL in it whole.
-- `0015-soft-wrap-edges.patch` limits `0014` to lines a client wraps at the same place by itself. A program
-  that erases text at the wrap leaves the wrap flag behind, and `0014` alone then moved or overwrote
-  the text after it, so a broken wrap keeps its line break. With autowrap off the client overwrote its last
-  column, so the replay runs with autowrap on and turns it off at the end. A wide character that wrapped
-  from the last history row onto the screen was replayed twice. A line that crosses from history onto the
-  screen is still replayed as two.
+- `0015-soft-wrap-edges.patch` limits `0014` to lines a client wraps at the same place by itself; `0014`
+  alone moved, overwrote or duplicated text elsewhere. Every row is sent as a line of its own when the
+  client has another width, as a follower can, or the daemon has autowrap off. A single wrap keeps its line
+  break when erased text left it broken, or when clustering the row's text (a flag, a skin tone) would
+  change its cell layout. A wide character that wrapped from the last
+  history row onto the screen is sent once. A line that crosses from history onto the screen is still
+  replayed as two.
 
 `check.py <zmx>` drives managed clients on PTYs of different sizes against one daemon in a throwaway
 `ZMX_DIR` and exits nonzero when a check fails. Pass a second argument pointing to the previous
