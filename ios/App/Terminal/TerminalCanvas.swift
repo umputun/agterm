@@ -142,11 +142,11 @@ final class TerminalCanvas: UIView {
         context.translateBy(x: -origin.x, y: cell.height - shift - origin.y)
         context.textMatrix = .identity
         let rows = prepare(frame)
-        draw(frame.images, .belowBackground, in: context)
+        drawImages(of: frame, .belowBackground, in: context)
         for (y, row) in rows { drawBackgrounds(row, at: CGFloat(y) * cell.height, in: context) }
-        draw(frame.images, .belowText, in: context)
+        drawImages(of: frame, .belowText, in: context)
         for (y, row) in rows { drawText(row, at: CGFloat(y) * cell.height, in: context) }
-        draw(frame.images, .aboveText, in: context)
+        drawImages(of: frame, .aboveText, in: context)
         drawSelection(frame, in: context)
         drawCursor(frame)
         framed(Self.color(frame.background), CGFloat(frame.cells.count) * cell.height - shift - origin.y)
@@ -317,8 +317,8 @@ final class TerminalCanvas: UIView {
         return end
     }
 
-    private func draw(_ images: [VTImage], _ layer: VTImage.Layer, in context: CGContext) {
-        for piece in images where piece.layer == layer {
+    private func drawImages(of frame: VTFrame, _ layer: VTImage.Layer, in context: CGContext) {
+        for piece in frame.images where piece.layer == layer {
             let box = CGRect(x: piece.rect.minX * cell.width, y: piece.rect.minY * cell.height,
                              width: piece.rect.width * cell.width, height: piece.rect.height * cell.height)
             let (x, y) = (box.width / piece.source.width, box.height / piece.source.height)
@@ -328,6 +328,8 @@ final class TerminalCanvas: UIView {
             context.saveGState()
             // the whole image clipped, since a cell that covers part of it leaves pieces, and crops would show their edges
             context.clip(to: box)
+            // a placement can run past the last column, where a kept-size pane leaves empty space
+            context.clip(to: CGRect(x: 0, y: box.minY, width: CGFloat(frame.cols) * cell.width, height: box.height))
             context.translateBy(x: pixels(box.minX - piece.source.minX * x), y: pixels(box.minY - piece.source.minY * y) + size.height)
             context.scaleBy(x: 1, y: -1)
             context.draw(sized(piece, to: size, scale: scale), in: CGRect(origin: .zero, size: size))
