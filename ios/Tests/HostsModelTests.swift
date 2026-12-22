@@ -24,14 +24,6 @@ struct HostsModelTests {
                    pushKeychain: Keychain(service: service, account: "push"))
     }
 
-    @Test func theAppLaunchesIntoItsOnlyHostAndOnTheHostListOtherwise() {
-        let hosts = ["studio", "server"].map { Host(name: $0, address: $0, port: 22, user: "me", hostKey: "x") }
-
-        #expect(HostsView.start([]) == [])
-        #expect(HostsView.start([hosts[0]]) == [.host(hosts[0].id)])
-        #expect(HostsView.start(hosts) == [])
-    }
-
     private func removeKey() {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
     }

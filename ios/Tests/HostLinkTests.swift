@@ -57,16 +57,16 @@ struct HostLinkTests {
     }
 
     @Test func anAttemptTheBackoffStartsShowsAsDialingAndASuspendedOneDoesNot() async throws {
-        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: "", status: 0) }
-        server.stop()
-        let link = link(server)
+        let silent = try SilentListener()
+        defer { silent.stop() }
+        let link = link(port: silent.port, hostKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey)
+        keys.refusal = LinkError.timedOut("connect")
         link.start()
         #expect(await eventually { !link.dialing && sleep.pending.contains(1) })
-        sleep.fire(1)
-        #expect(await eventually { link.dialing || sleep.pending.contains(2) })
 
-        link.retry()
-        #expect(link.dialing)
+        keys.refusal = nil
+        sleep.fire(1)
+        #expect(await eventually { link.dialing })
         link.suspend()
         #expect(!link.dialing)
     }

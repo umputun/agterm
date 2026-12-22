@@ -5,7 +5,7 @@ struct HostsView: View {
     let model: HostsModel
     @State private var adding = false
     @State private var settings = false
-    @State private var path: [Route] = []
+    @State private var path: [Route]
     @State private var failure: String?
     @AppStorage(PhoneLook.key) private var look = PhoneLook.system
 
@@ -19,12 +19,9 @@ struct HostsView: View {
 
     init(model: HostsModel) {
         self.model = model
-        _path = State(initialValue: Self.start(model.store.hosts))
-    }
-
-    /// start is the screen the app launches on: the only host's sessions, else the host list.
-    static func start(_ hosts: [Host]) -> [Route] {
-        hosts.count == 1 ? [.host(hosts[0].id)] : []
+        // an only host opens at launch; an empty path is the host list
+        let hosts = model.store.hosts
+        _path = State(initialValue: hosts.count == 1 ? [.host(hosts[0].id)] : [])
     }
 
     var body: some View {

@@ -390,9 +390,10 @@ struct SessionsView: View {
         return true
     }
 
-    private var stopped: Bool {
-        if case .stopped = link.state { return true }
-        return false
+    /// loading is false once the link stopped or a dial failed, which the list already says.
+    private var loading: Bool {
+        if case .stopped = link.state { return false }
+        return link.failure == nil
     }
 
     /// content is every catalog's tree; `snoozed` says the Snoozed section below has rows, so the list is not empty.
@@ -407,7 +408,7 @@ struct SessionsView: View {
                                    description: Text("Open a window on \(host.name) to see its sessions here."))
         case .waiting, .serving:
             let catalogs = sessions.catalogs
-            if catalogs.isEmpty, !stopped, link.failure == nil {
+            if catalogs.isEmpty, loading {
                 Section { ProgressView("Loading sessions…") }
             }
             let shown = narrowing.map { narrowing in catalogs.filter { shows($0, narrowing, now: now) } } ?? catalogs
@@ -460,7 +461,7 @@ struct SessionsView: View {
             SessionTree(list: narrowing.map { built.narrowed(by: $0) } ?? built, window: catalog.window, narrowing: narrowing,
                         heading: heading, live: catalog.fresh && link.state == .connected,
                         sessions: sessions, actions: rowActions, open: open, ask: askWaking)
-        } else if catalog.refusal == nil, !stopped {
+        } else if catalog.refusal == nil, loading {
             Section { ProgressView("Loading \(catalog.name ?? "sessions")…") }
         }
     }
