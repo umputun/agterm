@@ -152,6 +152,18 @@ final class ControlServerRemotePageTests: XCTestCase {
                        [Self.origin.uuidString])
     }
 
+    func testAPageSentWithoutAForwardNeverTakesFileDrops() throws {
+        let fix = try fixture()
+        var request = page(.url("http://127.0.0.1:3000/"))
+        request.javascript = true
+        request.chromeless = true
+        request.fileDrops = true
+
+        try fix.transport.feed(.pageRequest(request))
+
+        XCTAssertEqual(try XCTUnwrap(fix.session.htmlOverlay).fileDrops, false)
+    }
+
     func testEachTeardownTriggerEndsThePageOnce() throws {
         let fix = try fixture(files: ["/docs/index.html": html("<p>x</p>")])
         let file = PresentationPageSource.file(path: "/docs/index.html", grantRoot: nil)
