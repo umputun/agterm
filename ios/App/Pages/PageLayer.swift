@@ -10,13 +10,15 @@ struct PageLayer: View {
     let interactive: Bool
     /// loads is whether a failed page can be loaded again now.
     var loads = true
+    /// switchPane is the terminal's: a sideways swipe on a page moves to the split pane beside it. Nil without a split.
+    var switchPane: ((_ step: Int) -> Void)?
     let theme: (String?) -> HtmlOverlayTheme
 
     var body: some View {
         let top = pages.covering
         ZStack {
             ForEach(pages.shown) { page in
-                PageContent(page: page, pages: pages, interactive: interactive && page === top, loads: loads,
+                PageContent(page: page, pages: pages, interactive: interactive && page === top, loads: loads, switchPane: switchPane,
                             theme: theme(page.backgroundColor))
                     .opacity(page.hidden ? 0 : 1)
                     .allowsHitTesting(page === top)
@@ -118,6 +120,7 @@ private struct PageContent: View {
     let pages: PanePages
     let interactive: Bool
     let loads: Bool
+    let switchPane: ((Int) -> Void)?
     let theme: HtmlOverlayTheme
 
     private var overlay: HtmlOverlay { page.overlay }
@@ -128,7 +131,7 @@ private struct PageContent: View {
         ZStack {
             background
             if let view = page.view {
-                PageWebView(page: view, interactive: interactive)
+                PageWebView(page: view, interactive: interactive, switchPane: switchPane)
             }
             if overlay.loadState == .failed {
                 failure
@@ -169,22 +172,28 @@ private struct PageContent: View {
 }
 
 /// PageWebView mounts a page's web view; a touch on it lets a page that a declined prompt silenced ask again, as a native
-/// click does on the Mac.
-private struct PageWebView: UIViewRepresentable {
+/// click does on the Mac. In a split a sideways swipe switches panes, unless what is under it scrolls that way.
+struct PageWebView: UIViewRepresentable {
     let page: HtmlOverlayPage
     let interactive: Bool
+    let switchPane: ((Int) -> Void)?
 
     func makeUIView(context: Context) -> WKWebView {
         let touch = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.touched))
         touch.cancelsTouchesInView = false
         touch.delegate = context.coordinator
         page.webView.addGestureRecognizer(touch)
+        let swipe = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swiped(_:)))
+        swipe.maximumNumberOfTouches = 1
+        swipe.delegate = context.coordinator
+        page.webView.addGestureRecognizer(swipe)
         page.webView.accessibilityIdentifier = "page-web"
         return page.webView
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.page = page
+        context.coordinator.switchPane = switchPane
         view.isUserInteractionEnabled = interactive
     }
 
@@ -196,6 +205,7 @@ private struct PageWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var page: HtmlOverlayPage
+        var switchPane: ((Int) -> Void)?
 
         init(page: HtmlOverlayPage) {
             self.page = page
@@ -205,6 +215,53 @@ private struct PageWebView: UIViewRepresentable {
             MainActor.assumeIsolated { page.promptsSilenced = false }
         }
 
-        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+        @objc func swiped(_ pan: UIPanGestureRecognizer) {
+            guard let view = pan.view else { return }
+            let pulled = pan.translation(in: view).x
+            switch pan.state {
+            case .changed:
+                view.layer.sublayerTransform = CATransform3DMakeTranslation(pulled / 2, 0, 0)
+            case .ended, .cancelled, .failed:
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                    view.layer.sublayerTransform = CATransform3DIdentity
+                }
+                guard pan.state == .ended,
+                      let step = PaneSwipe.step(pulled: pulled, flick: pan.velocity(in: view).x, width: view.bounds.width) else { return }
+                switchPane?(step)
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
+            let velocity = pan.velocity(in: view)
+            return switchPane != nil && PaneSwipe.starts(velocity) && !Self.scrolls(view, at: pan.location(in: view), by: velocity.x)
+        }
+
+        /// scrolls is whether the page, or a wide table or code block in it, has more to show for a drag going `dx`.
+        static func scrolls(_ page: UIView, at point: CGPoint, by dx: CGFloat) -> Bool {
+            var next = page.hitTest(point, with: nil)
+            while let view = next {
+                if let scroll = view as? UIScrollView, scroll.isScrollEnabled {
+                    let left = scroll.contentOffset.x + scroll.adjustedContentInset.left
+                    let right = scroll.contentSize.width + scroll.adjustedContentInset.right - scroll.bounds.width - scroll.contentOffset.x
+                    if (dx > 0 ? left : right) > 1 { return true }
+                }
+                if view === page { return false }
+                next = view.superview
+            }
+            return false
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
+            recognizer is UITapGestureRecognizer
+        }
+
+        // iOS takes a drag to the right anywhere on a screen as Back, and the page's own pan would take any other. The
+        // screen edge's pan is left alone, as it is over the terminal
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            recognizer is UIPanGestureRecognizer && other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
+        }
     }
 }

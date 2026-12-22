@@ -135,6 +135,19 @@ struct TerminalViewTests {
         #expect(host.canvas.origin.x == (past < 0 ? edge : 0))
     }
 
+    // a swipe over a page went to iOS's Back, and one that takes every drag would leave a wide table unscrollable
+    @Test(arguments: [(0.0, -1.0, true), (0.0, 1.0, false), (150.0, 1.0, true), (300.0, -1.0, false)])
+    func aWideTableInAPageKeepsADragOnlyWhileItHasMoreToShow(offset: Double, dx: Double, scrolls: Bool) {
+        let page = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+        let table = UIScrollView(frame: CGRect(x: 10, y: 10, width: 300, height: 80))
+        table.contentSize = CGSize(width: 600, height: 80)
+        table.contentOffset.x = offset
+        page.addSubview(table)
+
+        #expect(PageWebView.Coordinator.scrolls(page, at: CGPoint(x: 50, y: 50), by: dx) == scrolls)
+        #expect(!PageWebView.Coordinator.scrolls(page, at: CGPoint(x: 50, y: 300), by: dx))
+    }
+
     // a glide that ran out short of half a row eased back against its own direction
     @Test(arguments: [(52.0, -16.0), (52.0, 16.0), (-300.0, 9.0), (2500.0, -0.5), (-2500.0, 0.0)])
     func aLandingGlideOnlyMovesAheadAndRestsOnAWholeRow(velocity: Double, carry: Double) throws {
