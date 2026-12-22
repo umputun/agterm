@@ -31,7 +31,7 @@ struct PaneView: View {
                     // the terminal keeps its size under a page, so hiding or showing one never resizes the pty
                     VStack(spacing: 0) {
                         ZStack {
-                            TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose == nil && !commands,
+                            TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose == nil && !commands && link == nil,
                                          covered: covered || compose != nil || commands || link != nil, hidesCursor: compose != nil,
                                          bottomCover: compose != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
                                          showKeyboard: { if pane.inputOpen { keyboard = true } }, openLink: { link = $0 }, switchPane: switchPane,
@@ -381,12 +381,49 @@ private struct LinkAlert: ViewModifier {
     @Environment(\.openURL) private var openURL
 
     func body(content: Content) -> some View {
-        content.alert("Open link?", isPresented: Binding(get: { link != nil }, set: { if !$0 { link = nil } }), presenting: link) { link in
-            Button("Open") {
+        content
+            .background(LinkPrompt(link: $link) { link in
                 if let page = ForwardedPage(link.absoluteString) { pages.open(page, at: link, pane: pane) } else { openURL(link) }
-            }
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: { Text(verbatim: $0.absoluteString) }
+            })
+            .onChange(of: pane) { link = nil }
+    }
+}
+
+/// LinkPrompt asks about `link` until it is answered or cleared.
+private struct LinkPrompt: UIViewRepresentable {
+    @Binding var link: URL?
+    let open: (URL) -> Void
+
+    final class Coordinator {
+        var asked: URL?
+        var dismiss: (() -> Void)?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let coordinator = context.coordinator
+        guard coordinator.asked != link else { return }
+        coordinator.asked = link
+        coordinator.dismiss?()
+        coordinator.dismiss = nil
+        guard let asked = link else { return }
+        coordinator.dismiss = view.confirm("Open link?", asked) { opens in
+            guard coordinator.asked == asked else { return }
+            link = nil
+            if opens { open(asked) }
+        }
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.asked = nil
+        coordinator.dismiss?()
     }
 }
 

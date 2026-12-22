@@ -20,12 +20,19 @@ enum TerminalLink {
             }
         }
         guard addresses.count == 1, let raw = addresses.first.flatMap({ $0 }) ?? printed(around: points, in: terminal),
-              let url = URL(string: raw), let scheme = url.scheme?.lowercased(), schemes.contains(scheme) else { return nil }
+              let url = URL(string: raw), let scheme = url.scheme?.lowercased(), schemes.contains(scheme), portFits(raw) else { return nil }
         return url
     }
 
+    // read from the text: a URL has no port at all for a number too long for an Int
+    private static func portFits(_ address: String) -> Bool {
+        guard let port = address.firstMatch(of: /^https?:\/\/[^\/?#]*:(\d+)(?:[\/?#]|$)/.ignoresCase())?.1 else { return true }
+        return UInt16(port) != nil
+    }
+
     /// printed reads the address through soft wraps, without the punctuation of the sentence around it. One that goes on
-    /// past what the terminal holds is not offered, since the part left can name another site.
+    /// past what the terminal holds, or that the program shortened with an ellipsis, is not offered, since the part left can
+    /// name another site.
     private static func printed(around points: [TerminalSelection.Point], in terminal: VTerminal) -> String? {
         guard let first = points.first else { return nil }
         let line = terminal.wrappedLine(through: first.y)
@@ -36,11 +43,15 @@ enum TerminalLink {
             text += cell.text
         }
         guard !picked.isEmpty, points.allSatisfy({ point in line.cells.contains { $0.point.y == point.y } }) else { return nil }
-        for match in text.matches(of: /https?:\/\/[^\s<>"`\u{2500}-\u{257F}]+/.ignoresCase()) {
-            let address = trimmed(text[match.range])
-            let range = address.startIndex.utf16Offset(in: text)..<address.endIndex.utf16Offset(in: text)
+        // an address ends at what programs print right after one: a quote, a backslash, a table's bar or box line, CJK
+        // punctuation, an ellipsis, or a comma with the next address
+        let address = /https?:\/\/(?:(?!,https?:\/\/)[^\s<>"`\\|…─-╿、-〃〈-】〔-〟！-／：-＠［-｀｛-､])+/
+        for match in text.matches(of: address.ignoresCase()) {
+            let found = trimmed(text[match.range])
+            let range = found.startIndex.utf16Offset(in: text)..<found.endIndex.utf16Offset(in: text)
             guard picked.allSatisfy(range.contains) else { continue }
-            return line.cut && match.range.upperBound == text.endIndex ? nil : String(address)
+            let rest = text[match.range.upperBound...]
+            return rest.isEmpty && line.cut || rest.first == "…" ? nil : String(found)
         }
         return nil
     }
@@ -57,7 +68,7 @@ enum TerminalLink {
             if let opening {
                 // a bracket the address opened itself belongs to it, as in a Wikipedia title
                 guard address.count(where: { $0 == last }) > address.count(where: { $0 == opening }) else { break }
-            } else if !".,;:!?'*»”’…".contains(last) {
+            } else if !".,;:!?'*»”’".contains(last) {
                 break
             }
             address.removeLast()

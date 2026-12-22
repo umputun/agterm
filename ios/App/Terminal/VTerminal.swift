@@ -198,8 +198,8 @@ final class VTerminal {
         }
 
         var cells: [Cell] = []
-        /// cut is a line that may go on past its last row here: scrolling its next row away also clears the wrap, so a full
-        /// last row of the screen counts.
+        /// cut is a line that may go on past its last row here: a program that moves rows, or scrolls the next one away,
+        /// clears their wrap, so any last row full to its end counts.
         var cut = false
     }
 
@@ -216,7 +216,7 @@ final class VTerminal {
         while true {
             append(row, at: row - top, to: &line)
             guard wraps(row) else {
-                line.cut = row == total - 1 && line.cells.last?.text != " "
+                line.cut = line.cells.last?.text != " "
                 return line
             }
             row += 1

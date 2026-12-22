@@ -43,6 +43,19 @@ struct VTerminalTests {
         ("https://a.io, https://b.io", 1, 1, "https://b.io"),
         ("файл https://a.io/я", 18, 0, "https://a.io/%D1%8F"),
         ("`https://a.io/path`", 3, 0, "https://a.io/path"),
+        ("{\\\"u\\\":\\\"https://a.io/x\\\"}", 12, 0, "https://a.io/x"),
+        ("|https://a.io/x|2|", 3, 0, "https://a.io/x"),
+        ("https://a.io/x。次", 3, 0, "https://a.io/x"),
+        ("（https://a.io/々）", 3, 0, "https://a.io/%E3%80%85"),
+        ("https://a.io/x,https://b.io/y", 17, 0, "https://b.io/y"),
+        ("https://a.io/x,https://b.io/y", 3, 0, "https://a.io/x"),
+        ("https://a.io/x,y", 3, 0, "https://a.io/x,y"),
+        ("https://a.io/x...", 3, 0, "https://a.io/x"),
+        ("https://a.io/x…", 3, 0, nil),
+        ("https://a.io/…/x", 3, 0, nil),
+        ("http://[::1]:65535/", 3, 0, "http://[::1]:65535/"),
+        ("http://localhost:65536", 3, 0, nil),
+        ("http://a:99999999999999999999/", 3, 0, nil),
         ("(https://a.io/x): then", 0, 0, nil),
         ("(https://a.io/x): then", 15, 0, nil),
         ("a.io/x and more", 2, 0, nil),
@@ -82,6 +95,10 @@ struct VTerminalTests {
 
         let pushedOff = terminal("\u{1b}[4;1Hhttps://example.com.au/path\u{1b}[T")
         #expect(link((3, 4), in: pushedOff) == nil)
+
+        // less and git log scroll back by inserting a line at the top, which unwraps every row it moves
+        let moved = terminal("https://example.com.au/path\u{1b}[H\u{1b}M")
+        #expect(link((3, 1), in: moved) == nil)
     }
 
     @Test func aWideGlyphThatWrapsLeavesNoBlankInTheAddressOrInCopiedText() {

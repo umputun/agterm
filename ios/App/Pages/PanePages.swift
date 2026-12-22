@@ -15,6 +15,8 @@ final class PhonePage: Identifiable {
     let order: Int
     fileprivate(set) var overlay: HtmlOverlay
     fileprivate(set) var hidden = false
+    /// slot names what the page belongs to where two could share a name.
+    var slot: String { record == nil ? "Link" : pane ? "Pane" : "Session" }
     /// record is nil for a link opened on the phone, which the origin does not know of.
     @ObservationIgnored fileprivate var record: ReplicaPage?
     fileprivate(set) var view: HtmlOverlayPage?
@@ -41,6 +43,7 @@ struct PageHost {
     var channel: @MainActor (_ argv: [String]) -> PageServeTransport
     var forward: @MainActor (_ page: ForwardedPage, _ onRefused: @escaping @Sendable () -> Void) -> PhoneForward?
     var upgradeKey: @MainActor () async -> HostLink.KeyUpgrade
+    var connected: @MainActor () -> Bool = { true }
 }
 
 /// PageEnvironment is what the page model needs from the pane and its host link.
@@ -63,8 +66,8 @@ struct PageEnvironment {
                            _ replica: HtmlReplicaLink?) -> HtmlOverlayPage
 }
 
-/// PanePages holds the pages an origin handed the phone for the shown pane and for the whole session, and answers the
-/// origin for them as the Mac's viewer does: every page state stamped with its offer and the last request applied, one
+/// PanePages holds the pages an origin handed the phone for the shown pane and for the whole session, plus one a link
+/// opened here, which the origin never hears of. It answers the origin for its own as the Mac's viewer does: every page state stamped with its offer and the last request applied, one
 /// result per text action, and a close told apart from a lost channel. Taking the pages down for a leave tells nothing.
 @MainActor
 @Observable
@@ -118,7 +121,7 @@ final class PanePages {
         let id = UUID()
         if case .forwarded(let address) = page.source {
             guard let forwarded = ForwardedPage(address) else { return "invalid url" }
-            guard let made = self.forward(forwarded, for: id) else { return Self.noPort }
+            guard let made = self.forward(forwarded, for: id) else { return noForward }
             forward = made
         }
         guard let source = forward.flatMap({ $0.url }).map(HtmlSource.url) ?? AppStore.replicaSource(page.source) else {
@@ -153,7 +156,9 @@ final class PanePages {
         return nil
     }
 
-    private static let noPort = "no free local port for the page's forward"
+    private var noForward: String {
+        env.link?.connected() == false ? "the connection to the host is lost" : "no free local port for the page's forward"
+    }
 
     private func forward(_ page: ForwardedPage, for id: UUID) -> PhoneForward? {
         env.link?.forward(page) { [weak self] in Task { @MainActor [weak self] in self?.refused(id) } }
@@ -172,6 +177,13 @@ final class PanePages {
         showLink()
     }
 
+    /// dropLink forgets the link of `pane`, which ended, and takes its page down.
+    func dropLink(pane: UUID) {
+        guard link?.pane == pane else { return }
+        link = nil
+        if let page = pages.first(where: { $0.record == nil }) { remove(page) }
+    }
+
     private func showLink() {
         guard let link else { return }
         let id = UUID()
@@ -186,7 +198,8 @@ final class PanePages {
             shown.forward = forward
             Task { await open(forward, for: shown) }
         } else {
-            update(id) { $0.pinFailure(Self.noPort) }
+            let reason = noForward
+            update(id) { $0.pinFailure(reason) }
         }
         layerChanged()
     }
@@ -332,7 +345,7 @@ final class PanePages {
     }
 
     /// takeDown removes every page and tells the origin nothing: the stream is gone or going, and the origin's owner
-    /// loss places them again.
+    /// loss places its pages again. `reopenLink` brings back a link's page.
     func takeDown() {
         if let page = pages.first(where: { $0.record == nil }) { link?.hidden = page.hidden }
         let all = pages

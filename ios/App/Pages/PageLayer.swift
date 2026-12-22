@@ -2,7 +2,8 @@ import agtermCore
 import SwiftUI
 import WebKit
 
-/// PageLayer draws the pages an origin handed the phone over the terminal, the newest on top. A hidden page stays mounted
+/// PageLayer draws the pages an origin handed the phone, and the one a link opened here, over the terminal, the newest on
+/// top. A hidden page stays mounted
 /// at zero opacity; the pane screen's own bars carry each page's name and controls, `PageBar` builds them.
 struct PageLayer: View {
     let pages: PanePages
@@ -55,7 +56,7 @@ struct PageBar {
     }
 
     // the toggle shows where a tap goes: the terminal while a page covers it, the page while it is hidden. a page under a
-    // hidden newer one would stay out of reach of a single button, so two hidden pages get a menu
+    // hidden newer one would stay out of reach of a single button, so several hidden pages get a menu
     @ViewBuilder var pageButton: some View {
         let hidden = pages.shown.filter(\.hidden)
         if covering != nil {
@@ -66,8 +67,7 @@ struct PageBar {
         } else if hidden.count > 1 {
             Menu {
                 ForEach(hidden.reversed()) { page in
-                    // two pages can share a name, so each says which slot it fills
-                    Button("\(page.pane ? "Pane" : "Session"): \(page.overlay.identity)") { pages.setHidden(page, false) }
+                    Button("\(page.slot): \(page.overlay.identity)") { pages.setHidden(page, false) }
                 }
             } label: {
                 Image(systemName: "doc.on.doc")
