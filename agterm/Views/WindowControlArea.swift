@@ -36,6 +36,9 @@ struct WindowControlArea: View {
 
         override var mouseDownCanMoveWindow: Bool { false }
 
+        // otherwise AppKit can use the first press just to raise an inactive window
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event?.type == .leftMouseDown }
+
         override func mouseDown(with event: NSEvent) {
             press = nil
             if event.clickCount == 2 {
@@ -62,9 +65,10 @@ struct WindowControlArea: View {
             press = nil
         }
 
-        override func mouseDragged(with _: NSEvent) {
+        override func mouseDragged(with event: NSEvent) {
             guard let window, let press, !window.styleMask.contains(.fullScreen) else { return }
-            let pointer = NSEvent.mouseLocation
+            // the event's own position: the live one can already be past the release when the main thread is behind
+            let pointer = event.cgEvent?.unflippedLocation ?? NSEvent.mouseLocation
             let dx = pointer.x - press.pointer.x, dy = pointer.y - press.pointer.y
             guard press.following || hypot(dx, dy) > Self.dragSlop else { return }
             self.press?.following = true

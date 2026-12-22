@@ -181,6 +181,7 @@ session drag are out of scope.
   FB25207761); 12 of 16 real drags were refused on 27.3, and a retry in the same press never helped.
   The view then moves the window itself, unless `NSWindow.willMoveNotification` shows AppKit took the drag.
   A drag moved this way has no edge tiling or Spaces. Check changes here with a real mouse, not synthetic events.
+  Keep its `acceptsFirstMouse`: without it an inactive window can need a click before it can be dragged.
   Double-click reads live `AppleActionOnDoubleClick`: Zoom/Fill zooms, Minimize miniaturizes,
   Do Nothing does nothing, and an absent key defaults to Zoom.
   Decorative titlebar regions disable hit testing; buttons remain above them.
