@@ -15,6 +15,7 @@ struct PaneView: View {
     @State private var keyRowHeight: CGFloat = 0
     @State private var composeHeight: CGFloat = 0
     @State private var copiedPane: UUID?
+    @State private var stoppedPane: UUID?
     @State private var commands = false
     @Environment(\.dismiss) private var dismiss
 
@@ -137,11 +138,20 @@ struct PaneView: View {
         } message: { _ in
             Text("The text you wrote there was not sent.")
         }
+        .alert("This side of the split is stopped", isPresented: Binding(get: { stoppedPane != nil }, set: { if !$0 { stoppedPane = nil } }),
+               presenting: stoppedPane) { id in
+            Button("Copy draft") { UIPasteboard.general.string = sessions.drafts.text(for: id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The draft you wrote there is kept for when it runs again.")
+        }
         .onChange(of: commandsUsable) { _, usable in if !usable { commands = false } }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
                                  pane: commandPane, host: pane.host.name))
         .onChange(of: pane.phase) { _, phase in
             guard !pane.reachedLive, let reason = Self.openFailure(phase, pane: pane) else { return }
+            // the list cannot open an ended session again, so its card has to offer the draft
+            guard phase != .gone || draftCopy == nil else { return }
             sessions.notice = reason
             dismiss()
         }
@@ -174,8 +184,8 @@ struct PaneView: View {
     /// stranded is an ended side of this split that still holds text. It waits for the remaining side to settle and for
     /// whatever the user has open over it; a take-back card stays under it, since copying needs no lead.
     private var stranded: UUID? {
-        guard pane.phase == .live || pane.phase == .takenBack, catalogFresh, compose == nil, !commands, pane.ask == nil,
-              pane.pages.covering == nil else { return nil }
+        guard pane.phase == .live || pane.phase == .takenBack, catalogFresh, compose == nil, !commands, stoppedPane == nil,
+              pane.ask == nil, pane.pages.covering == nil else { return nil }
         return sessions.drafts.stranded(session: pane.sessionID, shown: pane.pane.identity, panes: pane.panes)
     }
 
@@ -251,7 +261,7 @@ struct PaneView: View {
     }
 
     private var switcher: some View {
-        Picker("Pane", selection: Binding(get: { pane.pane.identity }, set: { id in Task { await pane.switchPane(to: id) } })) {
+        Picker("Pane", selection: Binding(get: { pane.pane.identity }, set: { show($0) })) {
             ForEach(Array(pane.panes.enumerated()), id: \.element.identity) { index, item in
                 Text(label(index, item)).tag(item.identity)
             }
@@ -267,15 +277,23 @@ struct PaneView: View {
         return { [pane] step in
             guard !pane.isLeaving, let index = pane.panes.firstIndex(where: { $0.identity == pane.pane.identity }),
                   pane.panes.indices.contains(index + step) else { return }
-            let id = pane.panes[index + step].identity
+            show(pane.panes[index + step].identity)
+        }
+    }
+
+    /// show switches to a split side. A stopped side cannot be opened, so one with a draft offers its text instead.
+    private func show(_ id: UUID) {
+        if pane.panes.contains(where: { $0.identity == id && $0.held == true }), sessions.drafts.text(for: id) != nil {
+            stoppedPane = id
+        } else {
             Task { await pane.switchPane(to: id) }
         }
     }
 
     private func label(_ index: Int, _ item: CatalogPane) -> String {
-        let side = side(index)
-        if item.held == true { return "\(side) · stopped" }
-        return side + (pane.asking == item.identity ? " ◆" : "") + (sessions.drafts.text(for: item.identity) == nil ? "" : " ✎")
+        let draft = sessions.drafts.text(for: item.identity) == nil ? "" : " ✎"
+        if item.held == true { return "\(side(index)) · stopped\(draft)" }
+        return side(index) + (pane.asking == item.identity ? " ◆" : "") + draft
     }
 
     private func side(_ index: Int) -> String {
@@ -321,8 +339,6 @@ struct PaneView: View {
         guard let text = sessions.drafts.text(for: id) else { return }
         UIPasteboard.general.string = text
         copiedPane = id
-        // the other side of a split would offer the same text again
-        if pane.phase == .gone { sessions.drafts.drop(pane: id) }
     }
 
     private func close() {

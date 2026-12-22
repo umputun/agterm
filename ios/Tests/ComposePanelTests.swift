@@ -24,7 +24,7 @@ struct ComposePanelTests {
         #expect(drafts.text(for: draft.pane) == nil)
     }
 
-    @Test func onlyTextOfAnEndedSideOfThisSessionIsStranded() {
+    @Test func onlyTextOfASideGoneFromThisSessionIsStranded() {
         let session = UUID(), left = UUID(), right = UUID()
         func pane(_ id: UUID, held: Bool? = nil) -> CatalogPane {
             CatalogPane(identity: id, daemon: "d", endpoint: ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx"), held: held)
@@ -34,8 +34,8 @@ struct ComposePanelTests {
 
         #expect(drafts.stranded(session: session, shown: left, panes: [pane(left), pane(right)]) == nil)
         #expect(drafts.stranded(session: session, shown: left, panes: [pane(left)]) == right)
-        #expect(drafts.stranded(session: session, shown: left, panes: [pane(left), pane(right, held: true)]) == right)
-        #expect(drafts.stranded(session: session, shown: right, panes: [pane(right, held: true)]) == nil)
+        #expect(drafts.stranded(session: session, shown: left, panes: [pane(left), pane(right, held: true)]) == nil)
+        #expect(drafts.stranded(session: session, shown: right, panes: []) == nil)
         #expect(drafts.stranded(session: UUID(), shown: left, panes: [pane(left)]) == nil)
     }
 }

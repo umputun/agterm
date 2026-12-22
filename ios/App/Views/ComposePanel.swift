@@ -42,11 +42,12 @@ struct ComposeDrafts {
 
     func text(for pane: UUID) -> String? { kept[pane]?.text }
 
-    /// stranded is an ended pane of `session` that holds text, while `shown` still runs beside it.
+    /// stranded is a pane of `session` that holds text and is gone while `shown` is still there. A held pane is not gone:
+    /// it can run again under the same identity.
     func stranded(session: UUID, shown: UUID, panes: [CatalogPane]) -> UUID? {
-        let running = Set(panes.filter { $0.held != true }.map(\.identity))
-        guard running.contains(shown) else { return nil }
-        return kept.first { $1.session == session && !running.contains($0) }?.key
+        let listed = Set(panes.map(\.identity))
+        guard listed.contains(shown) else { return nil }
+        return kept.first { $1.session == session && !listed.contains($0) }?.key
     }
 }
 
