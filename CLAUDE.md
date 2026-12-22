@@ -181,6 +181,11 @@ C-boundary concurrency before changing the bridge.
 - The app build's Bundle helper executables phase runs `swift build` on `agtermCore/.build`, so any SwiftPM
   process holding that directory (a hung `swift test` included) stalls `xcodebuild` there with no output;
   check `ps` for one before reading a quiet build as compiling.
+- CI builds with an older Xcode than this Mac, and a SwiftUI `body` that compiles here can fail there as too complex to
+  type-check, first on master.
+  After adding modifiers to a large `body`, build with `-Xfrontend -warn-long-function-bodies=500` on the app target;
+  one that took 10.5 s here failed on CI, and 0.3 s passed.
+  Move alerts and sheets into a `ViewModifier`.
 - After an Xcode update, `make test-ios` can stall with no output at its `simctl list` step: Xcode's `simctl` is a
   wrapper that runs `xcodebuild -runFirstLaunch` while the installed CoreSimulator is older than it expects, which sat
   idle for 10 minutes in one run; ask Eugene to run it. The unsigned device build in `scripts/test-ios.sh` needs no
