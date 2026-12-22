@@ -1,3 +1,4 @@
+import agtermCore
 import SwiftUI
 import UIKit
 
@@ -27,25 +28,26 @@ struct ComposeDraft: Identifiable {
     }
 }
 
-/// ComposeSlot is the panel's draft and, per pane, the drafts a card set aside until compose opens on that pane again.
-struct ComposeSlot {
-    var open: ComposeDraft?
-    private(set) var setAside: [UUID: ComposeDraft] = [:]
+/// ComposeDrafts is a host's unsent compose text by the pane it was written for. It stays in memory: typed text can hold
+/// a secret.
+struct ComposeDrafts {
+    private var kept: [UUID: (session: UUID, text: String)] = [:]
 
-    mutating func start(pane: UUID) {
-        open = setAside.removeValue(forKey: pane) ?? ComposeDraft(pane: pane)
+    // a sent draft goes, so no later Send pastes it again
+    mutating func keep(_ draft: ComposeDraft, session: UUID) {
+        kept[draft.pane] = draft.sent || draft.text.isEmpty ? nil : (session, draft.text)
     }
 
-    /// yield sets the open draft aside, except one Send already pasted, which a later Send must not paste again.
-    mutating func yield() {
-        guard let open else { return }
-        if !open.sent { setAside[open.pane] = open }
-        self.open = nil
-    }
+    mutating func drop(pane: UUID) { kept[pane] = nil }
 
-    func saved(for pane: UUID) -> ComposeDraft? {
-        guard let draft = setAside[pane], !draft.text.isEmpty else { return nil }
-        return draft
+    func text(for pane: UUID) -> String? { kept[pane]?.text }
+
+    /// stranded is a pane of `session` that holds text and is gone while `shown` is still there. A held pane is not gone:
+    /// it can run again under the same identity.
+    func stranded(session: UUID, shown: UUID, panes: [CatalogPane]) -> UUID? {
+        let listed = Set(panes.map(\.identity))
+        guard listed.contains(shown) else { return nil }
+        return kept.first { $1.session == session && !listed.contains($0) }?.key
     }
 }
 
@@ -67,12 +69,14 @@ struct ComposePanel: View {
     let background: Color
     let foreground: Color
     let submit: () -> Void
-    let cancel: () -> Void
+    let close: () -> Void
+    let delete: () -> Void
     let atBottom: Bool
     let travel: CGFloat
     let flip: () -> Void
     @GestureState(resetTransaction: Transaction(animation: .snappy)) private var dragged: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var editorHeight = 112
+    @State private var asking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -86,10 +90,14 @@ struct ComposePanel: View {
             }
             Rectangle().fill(foreground.opacity(0.3)).frame(height: 1)
             HStack {
-                Button("Cancel", action: cancel)
+                Button("Cancel") { if draft.text.isEmpty { close() } else { asking = true } }
                     .foregroundStyle(foreground.opacity(0.7))
                     .disabled(draft.sent)
                     .accessibilityIdentifier("compose-cancel")
+                    .confirmationDialog("Keep this draft?", isPresented: $asking) {
+                        Button("Delete Draft", role: .destructive, action: delete)
+                        Button("Keep Draft", action: close)
+                    }
                 grip
                 Button(action, action: submit)
                     .bold()

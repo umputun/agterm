@@ -58,6 +58,7 @@ final class HostSessions {
     private var blocked: Availability?
     /// probing is true while a connection's `version` call runs; a stream's reason from before it does not apply yet.
     private var probing = false
+    var drafts = ComposeDrafts()
     private var server: CatalogFeed?
     private var mac: MacFeed?
     private var folds: [UUID?: Set<UUID>] = [:]

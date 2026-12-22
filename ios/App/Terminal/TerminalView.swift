@@ -780,6 +780,8 @@ struct KeyRow: View {
     let screen: TerminalScreen
     @Binding var keyboard: Bool
     let compose: () -> Void
+    let composable: Bool
+    let draftWaiting: Bool
     /// covered is compose open over the pane, which takes every key until it closes.
     var covered = false
     @State private var repeater: KeyRepeat?
@@ -788,22 +790,28 @@ struct KeyRow: View {
     var body: some View {
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
             GridRow {
-                button("esc") { screen.input.key(.escape) }
-                button("tab") { screen.input.key(.tab) }
-                button("^C") { screen.input.key(.ctrl("c")) }
-                Button { screen.input.ctrlLatched.toggle() } label: {
-                    KeyFace(pressed: screen.input.ctrlLatched) { Text("ctrl").font(.system(.callout, design: .monospaced)) }
+                Group {
+                    button("esc") { screen.input.key(.escape) }
+                    button("tab") { screen.input.key(.tab) }
+                    button("^C") { screen.input.key(.ctrl("c")) }
+                    Button { screen.input.ctrlLatched.toggle() } label: {
+                        KeyFace(pressed: screen.input.ctrlLatched) { Text("ctrl").font(.system(.callout, design: .monospaced)) }
+                    }
+                    .buttonStyle(KeyPress())
+                    .accessibilityLabel("ctrl")
+                    .accessibilityAddTraits(screen.input.ctrlLatched ? .isSelected : [])
+                    .accessibilityIdentifier("key-ctrl")
+                    button("⇧tab") { screen.input.key(.shiftTab) }
+                    button("paste", system: "doc.on.clipboard") {
+                        screen.onInput()
+                        if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
+                    }
                 }
-                .buttonStyle(KeyPress())
-                .accessibilityLabel("ctrl")
-                .accessibilityAddTraits(screen.input.ctrlLatched ? .isSelected : [])
-                .accessibilityIdentifier("key-ctrl")
-                button("⇧tab") { screen.input.key(.shiftTab) }
-                button("paste", system: "doc.on.clipboard") {
-                    screen.onInput()
-                    if let text = UIPasteboard.general.string, screen.input.paste(text) == .refused { pasteRefused = true }
-                }
+                .disabled(!typable)
                 button("compose", system: "square.and.pencil", action: compose)
+                    .overlay(alignment: .topTrailing) { if draftWaiting { DraftDot() } }
+                    .accessibilityValue(draftWaiting ? "Draft waiting" : "")
+                    .disabled(!composable)
             }
             GridRow {
                 button("keyboard", system: keyboard ? "keyboard.chevron.compact.down" : "keyboard") { keyboard.toggle() }
@@ -814,10 +822,10 @@ struct KeyRow: View {
                 button("return", system: "return") { screen.input.key(.enter) }
                     .gridCellColumns(2)
             }
+            .disabled(!typable)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .disabled(!screen.open || covered)
         .onAppear { repeater = repeater ?? KeyRepeat(send: { [screen] in screen.input.key($0) }, isOpen: { [screen] in screen.open }) }
         .onDisappear { repeater?.stop() }
         .onChange(of: screen.open) { if !screen.open { repeater?.stop() } }
@@ -828,6 +836,8 @@ struct KeyRow: View {
             Text(PasteOutcome.refusal)
         }
     }
+
+    private var typable: Bool { screen.open && !covered }
 
     private func button(_ title: String, system: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -880,6 +890,7 @@ private struct ArrowKey: View {
 private struct KeyFace<Content: View>: View {
     let pressed: Bool
     @ViewBuilder let content: Content
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         content
@@ -889,6 +900,7 @@ private struct KeyFace<Content: View>: View {
             .foregroundStyle(.tint)
             .background(pressed ? AnyShapeStyle(Color.accentColor.opacity(0.4)) : AnyShapeStyle(.fill.tertiary),
                         in: RoundedRectangle(cornerRadius: 8))
+            .opacity(enabled ? 1 : 0.35)
             .contentShape(Rectangle())
     }
 }

@@ -1,3 +1,4 @@
+import agtermCore
 import Foundation
 import Testing
 @testable import agterm
@@ -12,18 +13,29 @@ struct ComposePanelTests {
         #expect(draft.blocker(shown: UUID(), open: true) == "Written for another pane.")
     }
 
-    @Test func aCardSetsAsideAnUnsentDraftButNeverOneAlreadySent() {
-        let pane = UUID()
-        var slot = ComposeSlot()
-        slot.start(pane: pane)
-        slot.open?.text = "ls"
-        slot.yield()
-        slot.start(pane: pane)
-        #expect(slot.open?.text == "ls")
+    @Test func aSentDraftIsNeverKeptForASecondSend() {
+        var drafts = ComposeDrafts()
+        var draft = ComposeDraft(pane: UUID(), text: "ls")
+        drafts.keep(draft, session: UUID())
+        #expect(drafts.text(for: draft.pane) == "ls")
 
-        slot.open?.sent = true
-        slot.yield()
-        slot.start(pane: pane)
-        #expect(slot.open?.text == "")
+        draft.sent = true
+        drafts.keep(draft, session: UUID())
+        #expect(drafts.text(for: draft.pane) == nil)
+    }
+
+    @Test func onlyTextOfASideGoneFromThisSessionIsStranded() {
+        let session = UUID(), left = UUID(), right = UUID()
+        func pane(_ id: UUID, held: Bool? = nil) -> CatalogPane {
+            CatalogPane(identity: id, daemon: "d", endpoint: ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/tmp/zmx"), held: held)
+        }
+        var drafts = ComposeDrafts()
+        drafts.keep(ComposeDraft(pane: right, text: "make"), session: session)
+
+        #expect(drafts.stranded(session: session, shown: left, panes: [pane(left), pane(right)]) == nil)
+        #expect(drafts.stranded(session: session, shown: left, panes: [pane(left)]) == right)
+        #expect(drafts.stranded(session: session, shown: left, panes: [pane(left), pane(right, held: true)]) == nil)
+        #expect(drafts.stranded(session: session, shown: right, panes: []) == nil)
+        #expect(drafts.stranded(session: UUID(), shown: left, panes: [pane(left)]) == nil)
     }
 }
