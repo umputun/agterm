@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 import XCTest
 @testable import agterm
 import agtermCore
@@ -21,6 +22,28 @@ final class AskDialogViewTests: XCTestCase {
         catcher.updateFocus(revision: 1)
         XCTAssertTrue(fixture.window.firstResponder === responder)
         XCTAssertEqual(AskRegistry.shared.result(for: ask.id)?.result.result, .answered)
+    }
+
+    func testADropOnAPaneAskNeverReachesThePaneOrPageBehindIt() throws {
+        let fix = try SessionAskTestFixture()
+        defer { fix.close() }
+        try fix.open(pane: .left)
+        fix.mount()
+        let content = try XCTUnwrap(fix.window.contentView)
+        let page = HtmlOverlayWebView(frame: content.bounds, configuration: WKWebViewConfiguration())
+        content.addSubview(page)
+        let terminal = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory())
+        let text = testPasteboard { $0.setString("words", forType: .string) }
+        let onAsk = FakeDrag(text, over: content, at: NSPoint(x: 100, y: 150))
+        let beside = FakeDrag(text, over: content, at: NSPoint(x: 450, y: 150))
+
+        for view in [page, terminal] as [NSView] {
+            XCTAssertNotEqual(view.draggingEntered(beside), [], "\(type(of: view))")
+            XCTAssertEqual(view.draggingUpdated(onAsk), [], "\(type(of: view))")
+            XCTAssertFalse(view.performDragOperation(onAsk), "\(type(of: view))")
+            XCTAssertEqual(view.draggingEntered(onAsk), [], "\(type(of: view))")
+            XCTAssertNotEqual(view.draggingUpdated(beside), [], "\(type(of: view))")
+        }
     }
 
     func testLettersInTheOtherFieldNeverFireButtonHotkeys() throws {

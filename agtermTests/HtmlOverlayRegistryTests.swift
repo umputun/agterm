@@ -201,6 +201,26 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertNotEqual(view.draggingEntered(FakeDrag(text, over: view)), [])
     }
 
+    func testAPageFromAnotherMacRefusesDropsUntilItIsShown() async throws {
+        let port = try await serve(.ipv4(.loopback), ["/": .init(body: """
+            <!doctype html><title>R</title><body style="height:300px"><script>
+            addEventListener('dragover', e => e.preventDefault());
+            </script></body>
+            """)])
+        let overlay = HtmlOverlay(source: .url(try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/"))), javascript: true,
+                                  replicaOf: UUID())
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let view = try registry.webPage(for: overlay, store: store).webView
+        let window = try host(view)
+        defer { window.orderOut(nil) }
+        let drag = FakeDrag(testPasteboard { $0.setString("words", forType: .string) }, over: view)
+        XCTAssertEqual(view.draggingEntered(drag), [])
+        XCTAssertFalse(view.performDragOperation(drag))
+
+        try await waitFor("loaded") { self.current?.loadState == .loaded }
+        try await waitFor("the page allowed the drop") { view.draggingUpdated(drag) != [] }
+    }
+
     func testAThemeChangeHandsThePageNoUserActivation() async throws {
         try write("hostile.html", """
             <title>H</title><script>

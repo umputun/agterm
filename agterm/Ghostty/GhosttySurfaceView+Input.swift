@@ -17,12 +17,16 @@ extension GhosttySurfaceView {
     /// Accept the drag with a copy cursor when it carries something we can insert (a file/web URL, text or an
     /// image), reject it otherwise — so a session-row drag from the sidebar (a private pasteboard type) is ignored.
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        GhosttyCallbacks.hasPasteOffer(sender.draggingPasteboard) ? .copy : []
+        !sender.isCovered && GhosttyCallbacks.hasPasteOffer(sender.draggingPasteboard) ? .copy : []
     }
+
+    // a drag can cross the edge of an ask over the other split pane
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
 
     /// Paste the drop through the paste seam, so a multi-line drop is literal text, not executed lines. The drag
     /// pasteboard is read now, as it is gone once the drop returns; the paste waits a tick so the drag session unwinds.
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if sender.isCovered { return false }
         if let refusal = pasteRefusal {
             PasteTransfer.shared.refuse(self, refusal)
             return false
