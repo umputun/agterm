@@ -61,7 +61,7 @@ public struct PresentationPage: Codable, Equatable, Sendable {
     public var markdownLinks: MarkdownLinkGrant?
     /// textLog makes a text page a log page; sent only to a presenter listing `page.text`, which an older one ignores.
     public var textLog: TextLog?
-    /// textSeed is the text state a re-offered page resumes with, applied before its first render and report.
+    /// textSeed is the text state a page opens or, offered again, resumes with, applied before its first render and report.
     public var textSeed: PresentationTextState?
     /// offer numbers this hand-over under `offer.id`; every reply about it echoes it.
     public var offer: Int?

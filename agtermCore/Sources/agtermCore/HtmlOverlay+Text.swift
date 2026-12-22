@@ -70,6 +70,12 @@ extension HtmlOverlay {
         }
     }
 
+    /// isTable marks a static CSV or TSV page opened here, which opens in columns; a replica takes its origin's seed.
+    var isTable: Bool {
+        guard textLog == nil, case .text(let path, _) = source else { return false }
+        return TextPage.isTable(file: path)
+    }
+
     /// textExpandPage is the static JSON Lines, CSV or TSV page `slot` holds, for an expand request, with the refusals of
     /// `textSearchPage`.
     public static func textExpandPage(_ slot: Result<HtmlOverlay, HtmlOverlayCommandFailure>,

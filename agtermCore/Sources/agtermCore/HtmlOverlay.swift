@@ -357,7 +357,7 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
-        if textLog == nil, case .text(let path, _) = source { textExpand = TextPage.isTable(file: path) }
+        textExpand = isTable
     }
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.

@@ -272,6 +272,8 @@ final class NativeTextView: NSView, OverlayPageView {
 
     private func fitHeader() {
         let height = headerHeight, clip = scrollView.contentView.frame
+        // a click in the scroll bar's track; the page keys are `turnPage`
+        scrollView.verticalPageScroll = 10 + height
         header.isHidden = height == 0 || visibleArea.minY <= rowTop(0) - headerInset
         guard !header.isHidden else { return }
         header.frame = NSRect(x: clip.minX, y: clip.minY, width: clip.width, height: height)
@@ -289,8 +291,8 @@ final class NativeTextView: NSView, OverlayPageView {
     /// Place is where a shown text opens: where the page was, at a shown line, or the first show's target or top.
     enum Place { case keep, line(Int), character(Int), initial }
 
-    /// Content is what one paint shows: the text, its line index, a JSON Lines page's records, the bands, and the
-    /// target line, shaded and on an initial place centered.
+    /// Content is what one paint shows: the text, its line index, a laid-out page's records, the bands, the target
+    /// line, shaded and on an initial place centered, and whether the first row stays in view.
     struct Content {
         let text: NSAttributedString
         let lines: TextLineIndex
@@ -304,7 +306,7 @@ final class NativeTextView: NSView, OverlayPageView {
     func show(_ content: Content, place: Place) {
         let top: Anchor? = switch place {
         case .keep: anchor
-        case .line(let line): Anchor(line: line)
+        case .line(let line): Anchor(line: line, underHeader: content.isTable)
         case .character, .initial: nil
         }
         lines = content.lines
@@ -321,13 +323,8 @@ final class NativeTextView: NSView, OverlayPageView {
         body.needsDisplay = true
         fitHeader()
         fitEdges()
-        // a click in the scroll bar's track; the page keys are `turnPage`
-        scrollView.verticalPageScroll = 10 + headerHeight
         if sticksToEnd { return scrollToEnd(x: top?.x ?? 0) }
-        if var top {
-            if case .line = place, isTable { top.offset = body.textContainerInset.height - headerHeight }
-            return restore(top)
-        }
+        if let top { return restore(top) }
         if case .character(let character) = place { return scroll(toCharacter: character) }
         if let target { return scroll(toRows: target) }
         scrollToTop()
@@ -392,6 +389,7 @@ final class NativeTextView: NSView, OverlayPageView {
         self.current = current.flatMap { matches.indices.contains($0) ? $0 : nil }
         markCurrent()
         body.needsDisplay = true
+        header.needsDisplay = true
     }
 
     // the current hit's text takes the page background over its solid band; a temporary attribute leaves the
@@ -454,13 +452,17 @@ final class NativeTextView: NSView, OverlayPageView {
         var column = 0
         var offset: CGFloat = 0
         var x: CGFloat = 0
+        /// underHeader measures from the bottom of a table's header, which hides the rows above.
+        var underHeader = false
     }
 
     private var anchor: Anchor {
-        let top = topCharacter, line = lines.line(at: top)
+        let top = firstUncovered, line = lines.line(at: top)
+        let covered = header.isHidden ? 0 : headerBand - body.textContainerInset.height
         let row = body.rowRect(at: top)
-        let offset = visibleArea.minY - (row.minY - body.textContainerOrigin.y)
-        return Anchor(line: line, column: top - lines.starts[line], offset: min(max(0, offset), row.height), x: visibleArea.minX)
+        let offset = visibleArea.minY + covered - (row.minY - body.textContainerOrigin.y)
+        return Anchor(line: line, column: top - lines.starts[line], offset: min(max(0, offset), row.height), x: visibleArea.minX,
+                      underHeader: !header.isHidden)
     }
 
     private func restore(_ anchor: Anchor) {
@@ -468,7 +470,8 @@ final class NativeTextView: NSView, OverlayPageView {
         let line = min(anchor.line, lines.starts.count - 2)
         let top = min(lines.starts[line] + anchor.column, max(lines.starts[line], lines.starts[line + 1] - 1))
         settle(NSRange(location: top, length: 0))
-        scroll(toY: body.rowRect(at: top).minY - body.textContainerOrigin.y + anchor.offset, x: anchor.x)
+        let covered = anchor.underHeader ? headerHeight - body.textContainerInset.height : 0
+        scroll(toY: body.rowRect(at: top).minY - body.textContainerOrigin.y + anchor.offset - covered, x: anchor.x)
     }
 
     /// scroll(toCharacter:) puts the row holding `character` at the top of the view, a position past the end at the end.
@@ -486,7 +489,7 @@ final class NativeTextView: NSView, OverlayPageView {
         settle(rows.lowerBound)
         let top = rowTop(rows.lowerBound), bottom = rowBottom(rows.upperBound)
         let height = scrollView.contentSize.height
-        scroll(toY: bottom - top > height ? top : (top + bottom) / 2 - height / 2)
+        scroll(toY: bottom - top > height ? top - headerHeight : (top + bottom) / 2 - height / 2)
     }
 
     /// visibleArea is the shown part of the text view, in its coordinates.
@@ -749,10 +752,12 @@ final class NativeTextBody: NSTextView {
         }
     }
 
-    /// drawFirstLine draws the first line where it lies in the text view.
+    /// drawFirstLine draws the first line and its matches where they lie in the text view.
     func drawFirstLine() {
         guard let page, let layout = layoutManager, page.lines.starts.count > 1 else { return }
-        let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: 0, length: page.lines.starts[1]), actualCharacterRange: nil)
+        let line = NSRange(location: 0, length: page.lines.starts[1])
+        if let textContainer { paintMatches(in: line, layout: layout, container: textContainer) }
+        let glyphs = layout.glyphRange(forCharacterRange: line, actualCharacterRange: nil)
         layout.drawGlyphs(forGlyphRange: glyphs, at: textContainerOrigin)
     }
 
@@ -800,6 +805,8 @@ final class NativeTextEdge: NSView {
         page.theme.backgroundColor.setFill()
         bounds.fill()
         context.saveGraphicsState()
+        // a row's band hidden under a table's header stays hidden here too
+        NSRect(x: 0, y: page.headerBand, width: bounds.width, height: max(0, bounds.height - page.headerBand)).clip()
         context.cgContext.translateBy(x: -shown.minX, y: -shown.minY)
         page.body.paintBands(in: shown)
         context.restoreGraphicsState()

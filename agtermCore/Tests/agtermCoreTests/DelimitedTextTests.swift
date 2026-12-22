@@ -8,8 +8,9 @@ struct DelimitedTextTests {
         ("id,name,note\r\n1,\"Smith, J\",\"said \"\"hi\"\"\"\r\n22,\"two\nlines\",x\n",
          ["id  name       note", "1   Smith, J   said \"hi\"", "22  two↵lines  x", ""], [0, 1, 2, 2, 3]),
         ("\u{FEFF}\"a\",b\n# a comment, alone\n\n1,,3", ["a            b", "# a comment   alone", "", "1              3"], [0, 1, 2, 3, 4]),
-        ("a,b\n1,\"open\n2,\"\"\n3,4", ["a  b", "1  \"open", "2  \"\"", "3  4"], [0, 1, 2, 3, 4]),
+        ("a,b\n1,\"open\n2,\"Smith, J\"\n3,4", ["a  b", "1  \"open", "2  Smith, J", "3  4"], [0, 1, 2, 3, 4]),
         ("a;b\n\"1;5\";2,50", ["a    b", "1;5  2,50"], [0, 1, 2]),
+        ("\"a;b\"\"\n1,5;2,50", ["\"a   b\"\"", "1,5  2,50"], [0, 1, 2]),
     ]) func cellsLandInTheirColumns(text: String, rows: [String], starts: [Int]) {
         let laid = DelimitedText.format(text, tabs: false, budget: .max)
 

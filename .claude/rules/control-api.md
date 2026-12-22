@@ -1242,6 +1242,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   when absent. Read back `htmlOverlays[].text.expand`, omitted while collapsed.
 - A static `.csv`/`.tsv` page uses the same expand state for its columns (`DelimitedText.format`), and opens with it on:
   `HtmlOverlay.init` sets it for a local page, and a replica takes the origin's seed, so one from an older origin opens raw.
+  A presenter needs `page.table` for it: without that kind the seed carries no expand and the remote action is refused.
   The layout pads with spaces and marks the first row bold with an SGR code, so both renderers draw it unchanged.
   Several file lines can share one shown row there (a quoted line break), unlike JSON Lines, so code reading
   `records` must accept repeated starts.

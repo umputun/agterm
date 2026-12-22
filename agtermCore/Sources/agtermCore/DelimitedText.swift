@@ -44,14 +44,36 @@ public enum DelimitedText {
 
     // Excel writes semicolons where the comma is the decimal mark; the first record's more frequent one wins
     private static func separator(of source: [UInt8]) -> UInt8 {
-        var commas = 0, semicolons = 0, quoted = false
-        for byte in source {
-            if byte == quote { quoted.toggle() }
-            guard !quoted else { continue }
-            if byte == lineFeed { break }
-            if byte == comma { commas += 1 } else if byte == semicolon { semicolons += 1 }
+        func cells(_ separator: UInt8) -> Int {
+            var at = contentStart(source), count = 1
+            while true {
+                at = quotedEnd(source, from: at, separator: separator) ?? at
+                while at < source.count, source[at] != separator, source[at] != lineFeed { at += 1 }
+                guard at < source.count, source[at] == separator else { return count }
+                count += 1
+                at += 1
+            }
         }
-        return semicolons > commas ? semicolon : comma
+        return cells(semicolon) > cells(comma) ? semicolon : comma
+    }
+
+    // the byte order mark Excel writes would hide a quote opening the first cell
+    private static func contentStart(_ source: [UInt8]) -> Int { source.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0 }
+
+    // where the quoted cell opening at `open` ends, past its closing quote; nil when no quote opens there or the next
+    // lone quote does not end a cell, so an unclosed quote is text and never takes in the records after it
+    private static func quotedEnd(_ source: [UInt8], from open: Int, separator: UInt8) -> Int? {
+        guard open < source.count, source[open] == quote else { return nil }
+        var at = open + 1
+        while at < source.count {
+            guard source[at] == quote else { at += 1; continue }
+            at += 1
+            guard at < source.count, source[at] == quote else {
+                return at == source.count || source[at] == separator || source[at] == lineFeed ? at : nil
+            }
+            at += 1
+        }
+        return nil
     }
 
     private struct Record {
@@ -71,21 +93,14 @@ public enum DelimitedText {
 
         init(_ source: [UInt8], separator: UInt8) {
             text.reserveCapacity(source.count)
-            // the byte order mark Excel writes would hide a quote opening the first cell
-            var at = source.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
-            var quotes = true
+            var at = contentStart(source)
             while at < source.count {
                 let start = at, firstCell = ends.count
                 var lines = 1
                 while true {
-                    if quotes, at < source.count, source[at] == quote {
-                        if let closed = readQuoted(source, from: at) {
-                            at = closed.end
-                            lines += closed.breaks
-                        } else {
-                            // a quote that never closes is text, and so is every one after it
-                            quotes = false
-                        }
+                    if let end = quotedEnd(source, from: at, separator: separator) {
+                        lines += appendQuoted(source[(at + 1)..<(end - 1)])
+                        at = end
                     }
                     while at < source.count, source[at] != separator, source[at] != lineFeed {
                         text.append(source[at] == tab ? space : source[at])
@@ -107,26 +122,23 @@ public enum DelimitedText {
             }
         }
 
-        private mutating func readQuoted(_ source: [UInt8], from open: Int) -> (end: Int, breaks: Int)? {
-            let kept = text.count
-            var at = open + 1, breaks = 0
-            while at < source.count {
-                let byte = source[at]
-                at += 1
-                switch byte {
+        // returns the line breaks in the cell, which is given without its outer quotes
+        private mutating func appendQuoted(_ cell: ArraySlice<UInt8>) -> Int {
+            var breaks = 0, at = cell.startIndex
+            while at < cell.endIndex {
+                switch cell[at] {
                 case quote:
-                    guard at < source.count, source[at] == quote else { return (at, breaks) }
                     text.append(quote)
                     at += 1
                 case lineFeed:
                     text += breakMark
                     breaks += 1
                 case tab: text.append(space)
-                default: text.append(byte)
+                default: text.append(cell[at])
                 }
+                at += 1
             }
-            text.removeSubrange(kept...)
-            return nil
+            return breaks
         }
 
         private mutating func endCell() {
@@ -159,7 +171,8 @@ public enum DelimitedText {
 
     /// width is the monospace columns the layout gives `character`: two for East Asian wide characters and emoji.
     public static func width(of character: Character) -> Int {
-        character.unicodeScalars.contains(where: isWide) ? 2 : 1
+        // U+FE0F asks for a character's emoji form
+        character.unicodeScalars.contains { isWide($0) || $0.value == 0xFE0F } ? 2 : 1
     }
 
     private static func isWide(_ scalar: Unicode.Scalar) -> Bool {

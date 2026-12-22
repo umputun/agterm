@@ -85,6 +85,7 @@
       const mid = (low + high + 1) >> 1;
       if (rowTop(slotStart(mid)) <= view) low = mid; else high = mid - 1;
     }
+    while (low > 0 && slotStart(low - 1) === slotStart(low)) low -= 1;
     return low;
   };
   const placers = [];
@@ -98,7 +99,11 @@
     gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
     page.append(gutter, pre);
     if (header) {
-      header.firstChild.style.width = `${gutter.offsetWidth}px`;
+      // the lines of a broken record go unnumbered, which could narrow the gutter under a header sized before that
+      const width = `${gutter.offsetWidth}px`;
+      gutter.style.boxSizing = 'border-box';
+      gutter.style.width = width;
+      header.firstChild.style.width = width;
       const track = document.createElement('div');
       track.className = 'agterm-header-track';
       track.append(header);
@@ -120,10 +125,12 @@
       const style = getComputedStyle(pre);
       const band = document.createElement('div');
       band.className = 'agterm-band';
+      let end = target;
+      while (end < count && slotStart(end) === slotStart(target - 1)) end += 1;
       const placeBand = () => {
         const height = parseFloat(style.lineHeight);
         band.style.top = `${parseFloat(style.paddingTop) + slotStart(target - 1) * height}px`;
-        band.style.height = `${Math.max(1, slotStart(target) - slotStart(target - 1)) * height}px`;
+        band.style.height = `${(slotStart(end) - slotStart(target - 1)) * height}px`;
       };
       placeBand();
       placers.push(placeBand);
@@ -305,7 +312,7 @@
     };
     const lineTop = (line) => rowTop(rowStart(line));
     const topLine = () => {
-      const view = scroller.scrollTop + bar.offsetHeight;
+      const view = scroller.scrollTop + covered();
       let low = 0, high = lineCount() - 1;
       while (low < high) {
         const mid = (low + high + 1) >> 1;
@@ -317,12 +324,12 @@
       if (value === wrapped) return;
       const line = topLine();
       // above the first line, as at the page's top, the gap is kept; inside a line its top goes under the bar
-      const gap = Math.min(0, scroller.scrollTop + bar.offsetHeight - lineTop(line));
+      const gap = Math.min(0, scroller.scrollTop + covered() - lineTop(line));
       wrapped = value;
       lineRows = null;
       document.body.classList.toggle('agterm-wrapped', wrapped);
       placers.forEach((place) => place());
-      scrollTo(log && following ? scroller.scrollHeight : lineTop(line) - bar.offsetHeight + gap);
+      scrollTo(log && following ? scroller.scrollHeight : lineTop(line) - cover() + gap);
       draw();
       if (own) send({ wrap: wrapped });
       // the app reopens a paused log at the offset it was last told
@@ -359,7 +366,8 @@
     number.className = 'agterm-gutter';
     number.textContent = '1';
     const row = document.createElement('pre');
-    row.textContent = text.slice(0, text.indexOf('\n'));
+    row.append(document.createElement('code'));
+    row.firstChild.textContent = text.slice(0, text.indexOf('\n'));
     strip.append(number, row);
     const show = () => { strip.style.visibility = scroller.scrollTop > 6 ? 'visible' : 'hidden'; };
     show();
