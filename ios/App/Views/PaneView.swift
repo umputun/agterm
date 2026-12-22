@@ -129,22 +129,7 @@ struct PaneView: View {
             compose = nil
             commands = false
         }
-        .alert("The other side of this split ended", isPresented: Binding(get: { stranded != nil }, set: { _ in }), presenting: stranded) { id in
-            Button("Copy draft") {
-                UIPasteboard.general.string = sessions.drafts.text(for: id)
-                sessions.drafts.drop(pane: id)
-            }
-            Button("Discard") { sessions.drafts.drop(pane: id) }
-        } message: { _ in
-            Text("The text you wrote there was not sent.")
-        }
-        .alert("This side of the split is stopped", isPresented: Binding(get: { stoppedPane != nil }, set: { if !$0 { stoppedPane = nil } }),
-               presenting: stoppedPane) { id in
-            Button("Copy draft") { UIPasteboard.general.string = sessions.drafts.text(for: id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("The draft you wrote there is kept for when it runs again.")
-        }
+        .modifier(DraftAlerts(sessions: sessions, stranded: stranded, stopped: $stoppedPane))
         .onChange(of: commandsUsable) { _, usable in if !usable { commands = false } }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
                                  pane: commandPane, host: pane.host.name))
@@ -354,6 +339,34 @@ struct PaneView: View {
         case .unknown: "Could not tell whether \(pane.name) is still running."
         default: nil
         }
+    }
+}
+
+/// DraftAlerts offers the text written for a split side that cannot be opened. PaneView's body with
+/// these alerts inside it is more than Xcode 26.6 can type-check.
+private struct DraftAlerts: ViewModifier {
+    let sessions: HostSessions
+    let stranded: UUID?
+    @Binding var stopped: UUID?
+
+    func body(content: Content) -> some View {
+        content
+            .alert("The other side of this split ended", isPresented: Binding(get: { stranded != nil }, set: { _ in }), presenting: stranded) { id in
+                Button("Copy draft") {
+                    UIPasteboard.general.string = sessions.drafts.text(for: id)
+                    sessions.drafts.drop(pane: id)
+                }
+                Button("Discard") { sessions.drafts.drop(pane: id) }
+            } message: { _ in
+                Text("The text you wrote there was not sent.")
+            }
+            .alert("This side of the split is stopped", isPresented: Binding(get: { stopped != nil }, set: { if !$0 { stopped = nil } }),
+                   presenting: stopped) { id in
+                Button("Copy draft") { UIPasteboard.general.string = sessions.drafts.text(for: id) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The draft you wrote there is kept for when it runs again.")
+            }
     }
 }
 
