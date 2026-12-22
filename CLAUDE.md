@@ -27,6 +27,9 @@ C-boundary concurrency before changing the bridge.
   booted simulator, aimed at a throwaway hosted harness with temporary logging.
   A real `UIPanGestureRecognizer` reports zero translation at `.began` (iOS 26.5), so a direction decided there
   must read `velocity(in:)`.
+- A web page's text selection handles are pan gestures on views inside the `WKWebView`.
+  A gesture added over a page must not make those wait for it, or a slow handle drag triggers it instead of
+  extending the selection; test a slow drag, since a fast one passes.
 - Judge any change that can leave a long-standing visual artifact by what the user is left looking at,
   never by whether the mechanism is sound. A panel, badge, marker or overlay that outlives the thing it
   describes is a defect however correct the code that posted it. Give it a way to clear itself, and put
