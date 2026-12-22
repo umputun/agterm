@@ -49,6 +49,7 @@ struct VTFrame: Equatable, Sendable {
     var below: [VTCell]?
     /// ids name every row from `above` to `below` in order; a row keeps its id while it moves.
     var ids: [VTRowID] = []
+    var images: [VTImage] = []
 }
 
 struct VTRowID: Hashable, Sendable {
@@ -87,6 +88,7 @@ final class VTerminal {
     private var rowCells: GhosttyRenderStateRowCells?
     private var encoder: GhosttyKeyEncoder?
     private var mouse: GhosttyMouseEncoder?
+    private let images: TerminalImages
     // the cursor defaults `apply` last set, nil being libghostty-vt's built-in one
     private var cursorDefaults: (style: GhosttyTerminalCursorStyle?, blink: Bool?) = (nil, nil)
     // the one cell size a program learns, from resize and size reports; wheel positions use it so a pixel report (1016) is the
@@ -97,6 +99,9 @@ final class VTerminal {
         self.cols = cols
         self.rows = rows
         ghostty_terminal_new(nil, &terminal, UInt16(cols), UInt16(rows))
+        images = TerminalImages(terminal)
+        // a new terminal has no cell size, and without one no image has a place
+        ghostty_terminal_resize(terminal, UInt16(cols), UInt16(rows), UInt32(Self.cellPixels.width), UInt32(Self.cellPixels.height))
         ghostty_render_state_new(nil, &renderState)
         // a drag moves the drawing by part of a row, which shows a slice of the row beyond either edge
         var overscan = GhosttyRenderStateOverscan(above: 1, below: 1)
@@ -419,13 +424,14 @@ final class VTerminal {
             ghostty_row_get(row, GHOSTTY_ROW_DATA_WRAP, &wrap)
             wraps.append(wrap)
         }
+        let images = images.placed(in: renderState, of: terminal, cell: Self.cellPixels)
         ghostty_render_state_clean(renderState)
         let shown = cursor.visible && cursor.viewport_has_value
         return VTFrame(cols: cols, rows: rows, cells: cells, wraps: wraps, foreground: Self.pack(colors.foreground),
                        background: Self.pack(colors.background), readable: readable,
                        cursor: shown ? VTFrame.Cursor(x: Int(cursor.viewport_x), y: Int(cursor.viewport_y), shape: Self.shape(cursor.visual_style),
                                                       color: colors.cursor_has_value ? Self.pack(colors.cursor) : nil,
-                                                      blinking: cursor.blinking) : nil, above: above, below: below, ids: ids)
+                                                      blinking: cursor.blinking) : nil, above: above, below: below, ids: ids, images: images)
     }
 
     private static func shape(_ style: GhosttyRenderStateCursorVisualStyle) -> VTFrame.Cursor.Shape {
@@ -453,7 +459,9 @@ final class VTerminal {
                 codepoints.withUnsafeMutableBufferPointer { buffer in
                     _ = ghostty_render_state_row_cells_get(rowCells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF, buffer.baseAddress)
                 }
-                text = String(String.UnicodeScalarView(codepoints[0..<Int(count)].compactMap(Unicode.Scalar.init)))
+                if codepoints[0] != TerminalImages.placeholder {
+                    text = String(String.UnicodeScalarView(codepoints[0..<Int(count)].compactMap(Unicode.Scalar.init)))
+                }
             }
             var style = GhosttyStyle()
             style.size = MemoryLayout<GhosttyStyle>.size

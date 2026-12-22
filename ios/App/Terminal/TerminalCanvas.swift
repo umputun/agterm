@@ -138,9 +138,12 @@ final class TerminalCanvas: UIView {
         }
         context.translateBy(x: -origin.x, y: cell.height - shift - origin.y)
         context.textMatrix = .identity
-        for (y, row) in prepare(frame) {
-            draw(row, at: CGFloat(y) * cell.height, in: context)
-        }
+        let rows = prepare(frame)
+        draw(frame.images, .belowBackground, in: context)
+        for (y, row) in rows { drawBackgrounds(row, at: CGFloat(y) * cell.height, in: context) }
+        draw(frame.images, .belowText, in: context)
+        for (y, row) in rows { drawText(row, at: CGFloat(y) * cell.height, in: context) }
+        draw(frame.images, .aboveText, in: context)
         drawSelection(frame, in: context)
         drawCursor(frame)
         framed(Self.color(frame.background), CGFloat(frame.cells.count) * cell.height - shift - origin.y)
@@ -209,7 +212,7 @@ final class TerminalCanvas: UIView {
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             context.cgContext.textMatrix = .identity
-            draw(row, at: 0, in: context.cgContext)
+            drawText(row, at: 0, in: context.cgContext)
         }.cgImage
     }
 
@@ -311,7 +314,23 @@ final class TerminalCanvas: UIView {
         return end
     }
 
-    private func draw(_ row: Row, at top: CGFloat, in context: CGContext) {
+    private func draw(_ images: [VTImage], _ layer: VTImage.Layer, in context: CGContext) {
+        for piece in images where piece.layer == layer {
+            let box = CGRect(x: piece.rect.minX * cell.width, y: piece.rect.minY * cell.height,
+                             width: piece.rect.width * cell.width, height: piece.rect.height * cell.height)
+            let (x, y) = (box.width / piece.source.width, box.height / piece.source.height)
+            context.saveGState()
+            // the whole image clipped, not a crop scaled alone: placeholder rows are pieces, and crops would show their edges
+            context.clip(to: box)
+            context.interpolationQuality = .high
+            context.translateBy(x: box.minX - piece.source.minX * x, y: box.minY - piece.source.minY * y + CGFloat(piece.image.height) * y)
+            context.scaleBy(x: 1, y: -1)
+            context.draw(piece.image, in: CGRect(x: 0, y: 0, width: CGFloat(piece.image.width) * x, height: CGFloat(piece.image.height) * y))
+            context.restoreGState()
+        }
+    }
+
+    private func drawBackgrounds(_ row: Row, at top: CGFloat, in context: CGContext) {
         let scale = window?.screen.scale ?? 3
         for background in row.backgrounds {
             // both edges on device pixels, so neighboring cells share an edge and no seam shows between them
@@ -320,6 +339,10 @@ final class TerminalCanvas: UIView {
             context.setFillColor(background.color)
             context.fill(CGRect(x: left, y: top, width: right - left, height: cell.height))
         }
+    }
+
+    private func drawText(_ row: Row, at top: CGFloat, in context: CGContext) {
+        let scale = window?.screen.scale ?? 3
         let ascent = CTFontGetAscent(face.regular)
         for run in row.runs {
             context.saveGState()
