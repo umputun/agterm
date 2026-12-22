@@ -17,6 +17,16 @@ struct HostsView: View {
         case page(Host.ID, PageSession)
     }
 
+    init(model: HostsModel) {
+        self.model = model
+        _path = State(initialValue: Self.start(model.store.hosts))
+    }
+
+    /// start is the screen the app launches on: the only host's sessions, else the host list.
+    static func start(_ hosts: [Host]) -> [Route] {
+        hosts.count == 1 ? [.host(hosts[0].id)] : []
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             List {

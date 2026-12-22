@@ -276,6 +276,7 @@ struct SessionsView: View {
                         .foregroundStyle(.black)
                         .listRowBackground(Color.orange)
                         .accessibilityIdentifier("sessions-reconnecting")
+                    if link.failure != nil { retry }
                 }
             }
             if sessions.availability == .serving, !sessions.waiting.isEmpty {
@@ -324,6 +325,19 @@ struct SessionsView: View {
             }
         }
         .listSectionSpacing(.compact)
+    }
+
+    /// retry sits under the last failure, which stays up while the next attempt runs.
+    @ViewBuilder private var retry: some View {
+        if link.dialing {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Trying to reach \(host.name)…").foregroundStyle(.secondary)
+            }
+            .accessibilityIdentifier("sessions-dialing")
+        } else {
+            Button("Try again") { link.retry() }
+        }
     }
 
     private func open(_ row: SessionList.Row) {
@@ -393,7 +407,7 @@ struct SessionsView: View {
                                    description: Text("Open a window on \(host.name) to see its sessions here."))
         case .waiting, .serving:
             let catalogs = sessions.catalogs
-            if catalogs.isEmpty, !stopped {
+            if catalogs.isEmpty, !stopped, link.failure == nil {
                 Section { ProgressView("Loading sessions…") }
             }
             let shown = narrowing.map { narrowing in catalogs.filter { shows($0, narrowing, now: now) } } ?? catalogs
