@@ -37,6 +37,15 @@ public struct SidebarPanel: Equatable, Sendable {
     }
 }
 
+extension SidebarPanel {
+    /// title is the panel header's text on the Mac and the phone: the page's title, or its file name without one.
+    public var title: String {
+        if let title = overlay.current?.title, !title.isEmpty { return title }
+        guard case .file(let path, _) = overlay.source else { return "" }
+        return URL(fileURLWithPath: path).lastPathComponent
+    }
+}
+
 /// SidebarPanelSnapshot is a window's saved sidebar panel.
 public struct SidebarPanelSnapshot: Codable, Equatable, Sendable {
     public var page: PageSnapshot
@@ -123,14 +132,14 @@ extension AppStore {
     var catalogPanel: CatalogPanel? {
         guard let panel = sidebarPanel else { return nil }
         let page = panel.overlay
-        let title: String, error: String?
+        let error: String?
         switch page.source {
-        case .file(let path, _): (title, error) = (URL(fileURLWithPath: path).lastPathComponent, nil)
-        case .unreadable(let reason): (title, error) = ("", reason)
+        case .file: error = nil
+        case .unreadable(let reason): error = reason
         default: return nil
         }
-        let shown = page.current?.title.flatMap { $0.isEmpty ? nil : Self.bounded($0, bytes: PresentationPageState.maxTitle) } ?? title
-        return CatalogPanel(page: page.id, title: shown, height: panel.height, reload: page.reloadRevision, error: error)
+        return CatalogPanel(page: page.id, title: Self.bounded(panel.title, bytes: PresentationPageState.maxTitle), height: panel.height,
+                            reload: page.reloadRevision, error: error)
     }
 
     /// bounded cuts `text` to whole characters within `bytes` of UTF-8, since the page writes its title and a catalog delta

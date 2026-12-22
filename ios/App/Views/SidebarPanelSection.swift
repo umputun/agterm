@@ -46,8 +46,10 @@ struct SidebarPanelSection: View {
                     Button("Reload", systemImage: "arrow.clockwise") { command("reload") }
                     Button("Close", systemImage: "xmark", role: .destructive) { command("close") }
                 } label: {
-                    Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                    Image(systemName: "ellipsis.circle")
                 }
+                // Menu takes the accent tint over its label's style; the header's marks are secondary gray
+                .tint(.secondary)
                 .accessibilityLabel("Panel actions")
                 .accessibilityIdentifier("sessions-panel-menu")
                 FoldChevron(folded: folded).onTapGesture(perform: toggle)
