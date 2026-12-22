@@ -12,6 +12,7 @@ struct PaneView: View {
     @State private var composeRefusal: String?
     @AppStorage(ComposeSends.key) private var composeSends = true
     @AppStorage(ComposeAtBottom.key) private var composeAtBottom = false
+    @AppStorage(HideSplitSwitch.key) private var hideSwitch = false
     @State private var keyRowHeight: CGFloat = 0
     @State private var composeHeight: CGFloat = 0
     @State private var copiedPane: UUID?
@@ -22,7 +23,7 @@ struct PaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if pane.panes.count > 1 { switcher.disabled(compose != nil) }
+            if pane.panes.count > 1, !hideSwitch { switcher.disabled(compose != nil) }
             if pane.phase == .reconnecting {
                 ReconnectingBanner(text: "Reconnecting… input paused.").accessibilityIdentifier("pane-reconnecting")
             }
@@ -82,13 +83,10 @@ struct PaneView: View {
                         }
                     }
                 }
-                if let card { card.padding() }
-                if let ask = pane.ask {
-                    AskCard(card: ask, side: askSide) { pane.answer(ask, buttonAt: $0) }.padding()
-                }
             }
+            .overlay { cards }
         }
-        .background(Color(uiColor: UIColor(agtermHex: pane.screen.look.background ?? "") ?? .systemBackground))
+        .background(background)
         .onChange(of: SystemAppearance.shared.dark, initial: true) { pane.screen.systemDark = $1 }
         // while the host's look sets the scheme no flip of the iPhone's own reaches SystemAppearanceSync
         .onChange(of: pane.screen.hostDark) { SystemAppearance.shared.refresh() }
@@ -241,7 +239,32 @@ struct PaneView: View {
         sessions.drafts.drop(pane: id)
     }
 
+    private var background: Color { Color(uiColor: UIColor(agtermHex: pane.screen.look.background ?? "") ?? .systemBackground) }
+
+    /// cards is what waits for an answer over the dimmed terminal. No swipe switches a split under one, so a hidden switch
+    /// comes back above it, in an overlay: space in the layout would resize the pane.
+    @ViewBuilder private var cards: some View {
+        if card != nil || pane.ask != nil {
+            VStack(spacing: 0) {
+                if pane.panes.count > 1, hideSwitch { switcher.background(background) }
+                ZStack {
+                    if let card { card.padding() }
+                    if let ask = pane.ask {
+                        AskCard(card: ask, side: shownSide.map { "\($0) pane" }) { pane.answer(ask, buttonAt: $0) }.padding()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    /// subtitle starts with the shown side while the switch that names it is hidden.
     private var subtitle: String {
+        guard hideSwitch, let shownSide else { return state }
+        return "\(shownSide)\(pane.asking == pane.pane.identity ? " ◆" : "") · \(state)"
+    }
+
+    private var state: String {
         guard let status = pane.status, status.status != .idle else { return "\(pane.host.name) · idle" }
         if status.pane == .scratch { return "\(pane.host.name) · in scratch, open on the host" }
         return "\(pane.host.name) · \(status.status.rawValue)"
@@ -287,10 +310,10 @@ struct PaneView: View {
         pane.axis == "horizontal" ? (index == 0 ? "Top" : "Bottom") : (index == 0 ? "Left" : "Right")
     }
 
-    /// askSide names the shown pane on an ask's card in a split session.
-    private var askSide: String? {
+    /// shownSide names the shown pane in a split session.
+    private var shownSide: String? {
         guard pane.panes.count > 1, let index = pane.panes.firstIndex(where: { $0.identity == pane.pane.identity }) else { return nil }
-        return "\(side(index)) pane"
+        return side(index)
     }
 
     private var card: PaneCard? {
