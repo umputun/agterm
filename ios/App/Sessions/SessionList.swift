@@ -9,7 +9,8 @@ struct SessionList: Equatable {
         let context: String?
         let status: CatalogStatus?
         let tint: SidebarTint?
-        let flagged: Bool
+        /// flagged is nil from a host whose catalog carries no flags.
+        let flagged: Bool?
         let page: Bool
         /// split is the divider direction of a session that has a split, hidden or shown.
         let split: SplitAxis?
@@ -72,7 +73,7 @@ struct SessionList: Equatable {
         let query: String
 
         func keeps(_ row: Row) -> Bool {
-            if flagged, !row.flagged { return false }
+            if flagged, row.flagged != true { return false }
             if let cutoff, !row.isBusyOrChanged(since: cutoff) { return false }
             return query.isEmpty || row.matches(query)
         }
@@ -194,7 +195,7 @@ struct SessionList: Equatable {
                             wakesParent: snoozes.wakesParent(fields.id))
         }
         return Row(id: fields.id, name: fields.name, context: nonEmpty(fields.context), status: fields.status,
-                   tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged == true, page: fields.page != nil,
+                   tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged, page: fields.page != nil,
                    split: fields.axis.flatMap(SplitAxis.init(rawValue:)), depth: depth,
                    ended: fields.lifecycle == .ended,
                    question: fields.lifecycle == .live ? fields.question : nil, window: window,

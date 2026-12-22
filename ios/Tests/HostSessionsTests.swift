@@ -190,6 +190,28 @@ struct HostSessionsTests {
         link.suspend()
     }
 
+    @Test(.timeLimit(.minutes(1))) func flaggingNamesTheStateTheMenuOfferedAndTheSessionsWindow() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { command in
+            if command.contains("version") { return .exit(stdout: Self.macVersion, status: 0) }
+            if command.contains("flag") { return .exit(stdout: #"{"ok":true}"#, status: 0) }
+            return .stream
+        }
+        defer { server.stop() }
+        let (sessions, link) = try served(server, kind: .mac)
+        link.start()
+        #expect(await eventually { link.state == .connected })
+        let session = UUID(), window = UUID()
+
+        #expect(await sessions.flag(session, on: true, window: window) == .done)
+        #expect(await sessions.flag(session, on: false, window: window) == .done)
+
+        let flags = server.seen.commands.filter { $0.contains("flag") }.map { $0.filter { !"'\\\"".contains($0) } }
+        #expect(flags.count == 2)
+        #expect(flags.first?.contains("session flag on --target \(session.uuidString) --window \(window.uuidString)") == true)
+        #expect(flags.last?.contains("session flag off --target \(session.uuidString) --window \(window.uuidString)") == true)
+        link.suspend()
+    }
+
     @Test(.timeLimit(.minutes(1))) func aCloseSendsExactlyTheCompanionsTheUserConfirmedEvenWhenThereAreNone() async throws {
         let server = try TestSSHServer(accept: [keys.publicKey]) { command in
             if command.contains("version") { return .exit(stdout: Self.macVersion, status: 0) }

@@ -126,12 +126,13 @@ struct SessionsView: View {
     }
 
     /// offered are the long-press actions for a row: a snoozed one's snooze actions, then a live one's host actions;
-    /// Close needs a host serving the checked close.
+    /// Flag needs a host reporting flags, and Close one serving the checked close.
     private func offered(_ row: SessionList.Row) -> [RowAction] {
         guard acting, !row.stale else { return [] }
         var actions: [RowAction] = row.snooze == nil ? [] : [.snoozed]
         guard !row.ended else { return actions }
         actions += [.rename, .duplicate, .companion]
+        if row.flagged != nil { actions.append(.flag) }
         if row.snooze == nil { actions.append(.snooze) }
         if sessions.servesClose(row.window) { actions.append(.close) }
         return actions
@@ -149,6 +150,8 @@ struct SessionsView: View {
         case .rename:
             newName = row.name
             renaming = row
+        case .flag:
+            flag(row, on: row.flagged != true)
         case .snoozed, .snooze:
             break
         }
@@ -180,6 +183,13 @@ struct SessionsView: View {
     private func rename(_ row: SessionList.Row, to name: String) {
         perform("Renaming \(row.name)…", unanswered: "\(host.name) did not answer. \(row.name) may have been renamed: check the list.") {
             await sessions.rename(row.id, to: name, window: row.window)
+        }
+    }
+
+    private func flag(_ row: SessionList.Row, on: Bool) {
+        perform("\(on ? "Flagging" : "Unflagging") \(row.name)…",
+                unanswered: "\(host.name) did not answer. The flag may have changed: check the list.") {
+            await sessions.flag(row.id, on: on, window: row.window)
         }
     }
 
@@ -624,7 +634,7 @@ private struct WorkspaceHeader: View {
 
 private enum RowAction {
     /// snoozed is a snoozed row's Unsnooze, Snooze for and Wake Mode; snooze is an unsnoozed row's Snooze presets.
-    case snoozed, rename, duplicate, companion, snooze, close
+    case snoozed, rename, duplicate, companion, flag, snooze, close
 }
 
 private struct RowActions {
@@ -724,6 +734,8 @@ private struct SessionRow: View {
             case .rename: Button("Rename…", systemImage: "pencil") { actions.act(.rename, row) }
             case .duplicate: Button("Duplicate Session", systemImage: "plus.square.on.square") { actions.act(.duplicate, row) }
             case .companion: Button("New Companion", systemImage: "rectangle.badge.plus") { actions.act(.companion, row) }
+            case .flag:
+                Button(row.flagged == true ? "Unflag" : "Flag", systemImage: row.flagged == true ? "flag.slash" : "flag") { actions.act(.flag, row) }
             case .close:
                 Button("Close Session…", systemImage: "xmark.square", role: .destructive) {
                     guard let group = actions.group(row) else { return actions.act(.close, row) }
@@ -763,7 +775,7 @@ private struct SessionRow: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            TintedIcon(symbol: row.flagged && !plainIcon ? "\(symbol).fill" : symbol, tint: row.tint)
+            TintedIcon(symbol: row.flagged == true && !plainIcon ? "\(symbol).fill" : symbol, tint: row.tint)
             VStack(alignment: .leading, spacing: 2) {
                 title
                 if let now, let snooze = row.snooze {

@@ -405,6 +405,10 @@ final class HostSessions {
         }
     }
 
+    func flag(_ id: UUID, on: Bool, window: UUID?) async -> Outcome {
+        Self.outcome(await run(SessionAction.flagArguments(id, on: on, window: window)))
+    }
+
     /// holds says a snooze holds `id` in `window`'s catalog, so opening it first ends that snooze, as a Mac click does.
     func holds(_ id: UUID, window: UUID?) -> Bool {
         guard let snapshot = catalogs.first(where: { $0.window == window })?.snapshot else { return false }
