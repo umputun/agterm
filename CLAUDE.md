@@ -169,6 +169,9 @@ C-boundary concurrency before changing the bridge.
   Run `make test-ios` on its own: beside `make test` it failed once with `Could not resolve package dependencies`.
 - XCUITests take the user's keyboard and focus, so they are not in the gate.
   Run only the ones covering what the change touches (`-only-testing:<Target>/<Class>/<test>`), and only after asking.
+- A direct `xcodebuild test` of the iPhone app runs under the simulator lock `scripts/test-ios.sh` takes, or on a
+  simulator of its own: an install from a second run kills the first one's test host, which shows as
+  `Test crashed with signal kill` on whatever test was running.
 - An `-only-testing` filter naming a Swift Testing function needs its parentheses (`.../PaneSessionTests/name()`).
   Without them that test is silently not run and the run passes on whatever else matched, so a mutation check misleads.
 - An intermittent CI failure is looked up in `docs/ci-flakes.md` by test name or log text before it is
