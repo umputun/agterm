@@ -153,6 +153,8 @@ C-boundary concurrency before changing the bridge.
   `AGTERM_STATE_DIR` does not isolate: a throwaway hosted test in `ios/Tests` serves fake windows and workspaces to the
   real `HostSessions` through `TestSSHServer` and `CatalogFixture`, hosts the view in the test app's window and saves a
   `drawHierarchy` PNG. Run it with `-only-testing` on a simulator of its own and delete it after.
+  Run `xcodegen generate` in `ios/` after adding or deleting the file: without it the run executes 0 tests and still
+  ends with `TEST SUCCEEDED`.
   A worktree needs `ios/ghostty-vt.xcframework` and its stamp first; copy both from a checkout whose stamp matches.
 - Device Hub's shared clipboard copies the Mac's clipboard into the simulator and overrides `xcrun simctl pbcopy`,
   an empty Mac clipboard included. Put a value on the Mac with `pbcopy`, then push it with Edit ▸ Send Clipboard.
