@@ -31,6 +31,10 @@ enum SessionAction: Equatable {
         ["session", "rename", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
     }
 
+    static func flagArguments(_ id: UUID, on: Bool, window: UUID?) -> [String] {
+        ["session", "flag", on ? "on" : "off", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
+    }
+
     static func runArguments(_ id: UUID, window: UUID, pane: UUID?) -> [String] {
         ["keymap", "run", "--target", id.uuidString, "--window", window.uuidString] + (pane.map { ["--pane-id", $0.uuidString] } ?? [])
     }
