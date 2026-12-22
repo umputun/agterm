@@ -13,6 +13,7 @@ struct DelimitedTextTests {
         ("\"a;b\"\"\n1,5;2,50", ["\"a   b\"\"", "1,5  2,50"], [0, 1, 2]),
         ("\"Last, First\";\"Qty, pcs\"\nx;1,5", ["Last, First  Qty, pcs", "x            1,5"], [0, 1, 2]),
         ("id,\"size (S; M; L)\"\n1,S", ["id  size (S; M; L)", "1   S"], [0, 1, 2]),
+        ("a,b,c\nחיפה,נצרת,1", ["a     b     c", "חיפה\u{200E}  נצרת\u{200E}  1"], [0, 1, 2]),
     ]) func cellsLandInTheirColumns(text: String, rows: [String], starts: [Int]) {
         let laid = DelimitedText.format(text, tabs: false, budget: .max)
 

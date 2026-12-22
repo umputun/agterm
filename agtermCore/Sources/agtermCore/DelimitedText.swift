@@ -9,7 +9,7 @@ public enum DelimitedText {
     private static let gap = 2
     private static let comma: UInt8 = 0x2C, semicolon: UInt8 = 0x3B, tab: UInt8 = 0x09
     private static let quote: UInt8 = 0x22, lineFeed: UInt8 = 0x0A, space: UInt8 = 0x20
-    private static let breakMark = Array("↵".utf8)
+    private static let breakMark = Array("↵".utf8), leftToRightMark = Array("\u{200E}".utf8)
     private static let bold = Array("\u{1B}[1m".utf8), plain = Array("\u{1B}[0m".utf8)
 
     /// format lays out `text` within `budget` UTF-8 bytes; a record that would overrun it stays as written. Cells split
@@ -141,7 +141,10 @@ public enum DelimitedText {
         }
 
         private mutating func endCell() {
-            widths.append(DelimitedText.width(text[(ends.last ?? 0)...]))
+            let start = ends.last ?? 0
+            widths.append(DelimitedText.width(text[start...]))
+            // spaces between two right-to-left cells join them into one run, drawn with the cells swapped
+            if DelimitedText.isRightToLeft(text[start...]) { text += leftToRightMark }
             ends.append(text.count)
         }
 
@@ -168,10 +171,22 @@ public enum DelimitedText {
         return String(decoding: cell, as: UTF8.self).reduce(0) { $0 + width(of: $1) }
     }
 
-    /// width is the monospace columns the layout gives `character`: two for East Asian wide characters and emoji.
+    private static func isRightToLeft(_ cell: ArraySlice<UInt8>) -> Bool {
+        guard cell.contains(where: { $0 >= 0x80 }) else { return false }
+        return String(decoding: cell, as: UTF8.self).unicodeScalars.contains {
+            switch $0.value {
+            case 0x0590...0x08FF, 0x200F, 0xFB1D...0xFDFF, 0xFE70...0xFEFC, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
+            default: false
+            }
+        }
+    }
+
+    /// width is the monospace columns the layout gives `character`: two for East Asian wide characters and emoji, none
+    /// for a direction mark.
     public static func width(of character: Character) -> Int {
+        if character == "\u{200E}" || character == "\u{200F}" { return 0 }
         // U+FE0F asks for a character's emoji form
-        character.unicodeScalars.contains { isWide($0) || $0.value == 0xFE0F } ? 2 : 1
+        return character.unicodeScalars.contains { isWide($0) || $0.value == 0xFE0F } ? 2 : 1
     }
 
     private static func isWide(_ scalar: Unicode.Scalar) -> Bool {

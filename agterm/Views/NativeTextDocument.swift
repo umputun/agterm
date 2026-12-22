@@ -113,7 +113,11 @@ struct NativeTextDocument: Sendable {
             paint(diff, into: text, theme: theme)
             text.endEditing()
         }
-        if isTable { Self.fitCells(text, theme) }
+        if isTable {
+            // a right-to-left first cell would otherwise turn its whole row around
+            text.addAttribute(.paragraphStyle, value: Self.paragraph(theme, direction: .leftToRight), range: NSRange(location: 0, length: text.length))
+            Self.fitCells(text, theme)
+        }
         return Rendered(text: text)
     }
 
@@ -135,8 +139,9 @@ struct NativeTextDocument: Sendable {
         text.endEditing()
     }
 
-    private static func paragraph(_ theme: NativeTextTheme) -> NSParagraphStyle {
+    private static func paragraph(_ theme: NativeTextTheme, direction: NSWritingDirection = .natural) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
+        paragraph.baseWritingDirection = direction
         paragraph.minimumLineHeight = theme.lineHeight
         paragraph.maximumLineHeight = theme.lineHeight
         return paragraph
