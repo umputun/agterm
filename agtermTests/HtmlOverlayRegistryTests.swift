@@ -436,6 +436,36 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertFalse(probe.messages.contains { $0.hasPrefix("file:") || $0.hasPrefix("paste:1") }, "\(probe.messages)")
     }
 
+    func testAFileDropsPageTakesAFileDragAndRefusesAPromiseAndAPaste() async throws {
+        let file = pages.appendingPathComponent("b.html") as NSURL
+        let port = try await serve(.ipv4(.loopback), ["/": .init(body: """
+            <!doctype html><title>D</title><body style="height:300px"><script>
+            addEventListener('dragover', e => e.preventDefault());
+            </script></body>
+            """)])
+        let overlay = HtmlOverlay(source: .url(try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/"))), javascript: true,
+                                  fileDrops: true, chromeless: true)
+        XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
+        let view = try registry.webPage(for: overlay, store: store).webView
+        let window = try host(view)
+        defer { window.orderOut(nil) }
+        window.makeKeyAndOrderFront(nil)
+        try await waitFor("loaded") { self.current?.loadState == .loaded }
+
+        let promise = testPasteboard {
+            $0.writeObjects([file])
+            $0.addTypes([NSPasteboard.PasteboardType(NSFilePromiseReceiver.readableDraggedTypes[0])], owner: nil)
+        }
+        XCTAssertEqual(view.draggingEntered(FakeDrag(promise, over: view)), [])
+        XCTAssertFalse(view.performDragOperation(FakeDrag(promise, over: view)))
+        let files = testPasteboard { $0.writeObjects([file]) }
+        XCTAssertFalse(view.readSelection(from: files))
+
+        let drag = FakeDrag(files, over: view)
+        _ = view.draggingEntered(drag)
+        try await waitFor("the page allowed the drop") { view.draggingUpdated(drag) != [] }
+    }
+
     // #753: an Esc the page leaves unhandled reached the window's cancelOperation:, which exits full screen
     func testEscapeOnAPageWithNoKeyHandlerNeverReachesTheWindow() async throws {
         try write("plain.html", "<title>P</title><p>no handlers</p>")

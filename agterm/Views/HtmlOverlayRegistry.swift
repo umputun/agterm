@@ -219,6 +219,7 @@ extension HtmlOverlayPage {
             webView.fileDrop = HtmlOverlayFileDrop(pageID: id, store: store, viaOrigin: replica != nil)
             if overlay.javascript { webView.fileDrop?.install(on: webView.configuration.userContentController) }
         }
+        webView.leavesFileDrops = overlay.fileDrops
         webView.onFocus = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
             slot.session.splitFocused = pane == .right

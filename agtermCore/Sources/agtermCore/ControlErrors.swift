@@ -56,6 +56,7 @@ public enum OverlayHtmlError {
     public static let javascriptWithoutPage = "session.overlay.open: --js requires --html or --url"
     public static let acceptFilesRequiresHtml = "session.overlay.open: --accept-files requires --html"
     public static let acceptFilesRequiresJS = "session.overlay.open: --accept-files requires --js"
+    public static let fileDropsRequires = "session.overlay.open: --file-drops requires --url, --js and --chromeless"
     public static let chromelessRequiresFile = "session.overlay.open: --chromeless requires --html or a loopback --url"
     /// chromelessRequiresLoopback: the strip is what names a URL page's origin, so only this Mac's may drop it.
     public static let chromelessRequiresLoopback =

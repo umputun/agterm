@@ -566,6 +566,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 <li>A web page over plain http loads only from a local address: <code>localhost</code>, a name under it such as <code>app.localhost</code>, another name without a dot, a <code>.local</code> name, or a loopback, private or link-local IP address. Names like <code>app.localhost</code> work by themselves on macOS 26 and later; on macOS 14 and 15 your DNS or <code>/etc/hosts</code> must know them.</li>
 <li>A page runs none of its own JavaScript unless opened with <code>--js</code>; one that does can close its overlay with <code>window.close()</code>.</li>
 <li>A file page opened with <code>--js --accept-files</code> gets the paths of files dropped or pasted on it, never their contents (<a href="#page-bridge-files">files on a page</a>).</li>
+<li>A web page opened with <code>--js --chromeless --file-drops</code> takes dropped files as it would in a browser, <a href="#page-bridge-file-drops">contents included</a>.</li>
 <li>A web page keeps cookies and logins only while it is open, unless opened with <code>--persistent</code>, which uses one saved store shared by those pages; <code>agtermctl browser clear</code> empties it. A login that goes through another site still fails.</li>
 <li>A link the page opens in your browser asks you first.</li>
 <li><code>agtermctl session overlay page</code> prints what an HTML or web page shows: its HTML, or with <code>--text</code> its rendered text, and with <code>--json</code> its address and title too. It reads the page as it is now, after its scripts and your login, so a script can build its own view of a site you signed in to once. It reads only on the Mac showing the page, refuses a page still loading, and refuses one over 4 MB instead of cutting it short.</li>
@@ -1100,7 +1101,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>The terminal button hides every page and shows the pane; the pages stay loaded. While the pane shows, a hidden page has a button in the bar, a globe for a web page and a page icon for any other, or a menu naming each when two are hidden. Tap it to show the page again.</li>
 <li>A page opened with <code>--navigation</code> has Back, Forward and Reload in a bar at the bottom.</li>
 <li>A web page on the host's <code>localhost</code> loads through the phone's ssh connection on a local port of the phone, so the bar names that port. A phone paired with an older agterm has a key that forwards nothing: on the first such page it updates its key line on the host and reconnects.</li>
-<li>A page opened with <code>--accept-files</code> takes no files on the phone: drops, pasted files and the file picker are refused. Before iOS 18.4, a page that opens the picker itself with <code>showPicker()</code>, or through a file input in a closed shadow root, can still show it.</li>
+<li>A page opened with <code>--accept-files</code> or <code>--file-drops</code> takes no files on the phone: drops, pasted files and the file picker are refused. Before iOS 18.4, a page that opens the picker itself with <code>showPicker()</code>, or through a file input in a closed shadow root, can still show it.</li>
 <li>With <code>--persistent</code>, a web page keeps cookies and logins in a store on the phone. <code>agtermctl browser clear</code> on a Mac empties only that Mac's store.</li>
 <li><code>agtermctl session overlay page</code> on the host refuses a page shown on the phone.</li>
 <li>Pages need a current agterm on the host. With an older one a page stays on the Mac as before, and agterm-server holds it until an attached Mac can show it. Update every host the phone pairs with: once the phone updates its key line for forwarding, an older agterm there no longer lists that phone and cannot remove it.</li>
@@ -1643,6 +1644,17 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <li>Delivering the event grants the page no user activation, so a drop alone does not let it open a popup or read the clipboard.</li>
 <li>A session shown on a Mac whose agterm is too old for this refuses the page, rather than showing a plain one: <code>the Mac showing this session cannot take dropped files on a page (update agterm there)</code>.</li>
 <li>A path to a macOS screenshot thumbnail, under <code>TemporaryItems</code>, can fail with <code>Operation not permitted</code> when a program in a Live-sessions pane opens it; in the reported case Full Disk Access for agterm fixed it (<a href="https://github.com/umputun/agterm/blob/master/docs/troubleshooting.md#a-dropped-screenshot-reaches-a-live-pane-but-cannot-be-read">troubleshooting</a>).</li>
+</ul>
+<h3 id="page-bridge-file-drops">Files dropped on a local web app</h3>
+<p>A web app served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code> can take dropped files the way it does in a browser. Open it with <code>--file-drops</code>:</p>
+<pre><code>agtermctl session overlay open --url http://127.0.0.1:8080/ --js --chromeless --file-drops</code></pre>
+<ul>
+<li>The page gets an ordinary <code>drop</code> event and reads the files from <code>dataTransfer.files</code>. It can read the contents of every file and folder you drop, and send them to its server. A local port can forward to another machine, so use it only with a server you trust.</li>
+<li>Only drops change. A pasted file is still refused, and a pasted screenshot reaches the page as before.</li>
+<li>A drag that carries a file promise, which some apps offer in place of a file on disk, is refused.</li>
+<li>When another Mac shows the session, a page can take files dropped there and send them to its server on the host it came from. An agterm there that predates the option shows the page and refuses the drop, as the iPhone does.</li>
+<li>It works for overlays only, not page sessions or page companions.</li>
+<li><code>htmlOverlays[].fileDrops</code> in <code>agtermctl tree --json</code> says whether the page was opened with it. An app still running from before an upgrade ignores the option and leaves the field out.</li>
 </ul>
 <h3 id="page-bridge-submit">Answer the script that opened it</h3>
 <p>Like <code>agtermctl pick</code>, a page can return a value. Open it with <code>--block</code>: the command waits, prints the outcome as JSON, and exits 0 with the submitted value, or 2 when the page closes unanswered.</p>
