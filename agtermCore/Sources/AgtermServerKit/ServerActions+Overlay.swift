@@ -106,7 +106,7 @@ extension ServerActions {
 
     static func pageOverlay(_ page: HtmlSource, options: ControlSessionOverlayOpenOptions) -> HtmlOverlay {
         HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                    chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, esc: options.esc,
+                    fileDrops: options.fileDrops, chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, esc: options.esc,
                     clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks, imagePixels: options.imagePixels)
     }
 

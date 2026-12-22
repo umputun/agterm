@@ -122,7 +122,8 @@ extension AppStore {
                          chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
                          browse: overlay.browse, persistent: overlay.persistent, backgroundColor: backgroundColor,
                          pane: pane.map { .identity($0) }, sizePercent: sizePercent, points: points, follow: follow,
-                         markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles, esc: overlay.esc)
+                         markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles, fileDrops: overlay.fileDrops,
+                         esc: overlay.esc)
     }
 
     /// sendPageRequest offers `request` to viewer `owner` as that viewer can show it: one that predates links gets the

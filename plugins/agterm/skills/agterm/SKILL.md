@@ -564,7 +564,7 @@ omitted when expanded).
   and `clear --pane` returns the pane to the default. `--opacity` 0.0–1.0. (An image/text watermark
   renders the pane opaque, overriding window translucency, so it shows; a `color` takes no opacity and
   honors the Settings window translucency instead.)
-- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] | --url URL [--navigation | --chromeless] [--js] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
+- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
   `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `session overlay close [--pane left|right]` ·
   `session overlay hide|show|toggle [--pane left|right]` ·
@@ -1215,6 +1215,9 @@ A button outside a form needs `type="button"`.
   like a pane paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`
   carrying paths only; register the listener while the page loads. Check `htmlOverlays[].acceptFiles` before
   relying on it. Details in reference.md.
+- A local web app (`--url` on 127.0.0.1, ::1 or localhost) that should take dropped files opens with
+  `--js --chromeless --file-drops` and handles an ordinary `drop` event. It gets the files' contents, so only for a
+  server the user trusts. Check `htmlOverlays[].fileDrops` before relying on it.
 - A `--js` page opened with `--size-percent` can fit its panel to its content, keeping the width:
   `agterm.request('session.overlay.resize', {args: {height: Math.ceil(content.offsetHeight * zoom)}})` after
   layout and `document.fonts.ready`, with `zoom` from the page's `htmlOverlays` entry in `tree`. Measure a

@@ -50,6 +50,17 @@ struct AppStoreReplicaPageTests {
         return seen.pairs
     }
 
+    @Test(arguments: [("http://127.0.0.1:8792/", true), ("https://example.com/", false)])
+    func anOriginTurnsFileDropsOnOnlyForALoopbackPage(_ url: String, _ taken: Bool) throws {
+        let (store, session) = try attached()
+        var request = page(.url(url))
+        (request.chromeless, request.navigation, request.fileDrops) = (true, false, true)
+
+        #expect(store.presentReplicaPage(request, forSession: session.id) == nil)
+
+        #expect(session.htmlOverlay?.fileDrops == taken)
+    }
+
     @Test func closingAUrlReplicaHereTellsItsOriginOnce() throws {
         let (store, session) = try attached()
         #expect(store.presentReplicaPage(page(.url("https://example.com/")), forSession: session.id) == nil)

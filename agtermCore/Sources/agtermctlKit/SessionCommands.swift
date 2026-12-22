@@ -632,6 +632,11 @@ struct Session: ParsableCommand {
                 (an `agterm:files` event), never their contents.
                 """)
             var acceptFiles = false
+            @Flag(name: .customLong("file-drops"), help: """
+                With --url, --js and --chromeless, let files dropped on the page reach it as in a browser: the page, and the \
+                server it came from, can read the contents of every file and folder dropped. Pasted files stay refused.
+                """)
+            var fileDrops = false
             @Flag(name: .long, help: """
                 With --html, or --url on 127.0.0.1, ::1 or localhost, show the page without agterm's strip naming it; \
                 ⌘W or session overlay close closes it.
@@ -691,6 +696,12 @@ struct Session: ParsableCommand {
                 if !javascript { throw ValidationError("--accept-files requires --js") }
             }
 
+            private func validateFileDrops() throws {
+                guard fileDrops else { return }
+                if url == nil || !javascript || !chromeless { throw ValidationError("--file-drops requires --url, --js and --chromeless") }
+                if let rowFlag { throw ValidationError("--file-drops cannot be combined with \(rowFlag)") }
+            }
+
             private var rowFlag: String? { companion ? "--companion" : page ? "--page" : nil }
 
             // the app opens a page path in its own process, where a `<(...)` path names its own descriptor;
@@ -726,6 +737,7 @@ struct Session: ParsableCommand {
                 if navigation, command != nil { throw ValidationError("--navigation requires --html, --url or --markdown") }
                 if javascript, command != nil { throw ValidationError("--js requires --html or --url") }
                 try validateAcceptFiles()
+                try validateFileDrops()
                 if chromeless, command != nil { throw ValidationError("--chromeless requires --html or a loopback --url") }
                 if chromeless, navigation { throw ValidationError("--chromeless cannot be combined with --navigation") }
                 if chromeless, browse { throw ValidationError("--chromeless cannot be combined with --browse") }
@@ -763,6 +775,7 @@ struct Session: ParsableCommand {
                                                                      html: html.map(Overlay.absolutePath),
                                                                      navigation: navigation ? true : nil, url: url,
                                                                      javascript: javascript ? true : nil, acceptFiles: acceptFiles ? true : nil,
+                                                                     fileDrops: fileDrops ? true : nil,
                                                                      chromeless: chromeless ? true : nil, persistent: persistent ? true : nil,
                                                                      browse: browse ? true : nil, esc: esc,
                                                                      image: image.map(Overlay.absolutePath),

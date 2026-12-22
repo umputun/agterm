@@ -17,6 +17,8 @@ final class HtmlOverlayWebView: WKWebView {
     var loadFailed: (() -> Bool)?
     /// fileDrop takes the files and images dropped or pasted on a page opened with `--accept-files`; nil on any other.
     var fileDrop: HtmlOverlayFileDrop?
+    /// leavesFileDrops hands file drags to WebKit on a page opened with `--file-drops`; file promises stay refused.
+    var leavesFileDrops = false
     private var parkedDragTypes: [NSPasteboard.PasteboardType] = []
     private var menuPaste: HtmlOverlayMenuPaste?
     private var dropsEnabled = true
@@ -85,13 +87,13 @@ final class HtmlOverlayWebView: WKWebView {
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
-        return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
+        return refusesDrag(sender.draggingPasteboard) ? [] : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
         if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
-        return Self.carriesFiles(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
+        return refusesDrag(sender.draggingPasteboard) ? [] : super.draggingUpdated(sender)
     }
 
     // the drag pasteboard is gone once this returns, so the offer and the point are read here
@@ -100,7 +102,11 @@ final class HtmlOverlayWebView: WKWebView {
         if let fileDrop, accepts(sender.draggingPasteboard) {
             return fileDrop.take(GhosttyCallbacks.pasteOffer(sender.draggingPasteboard), kind: .drop, point: pagePoint(sender))
         }
-        return Self.carriesFiles(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
+        return refusesDrag(sender.draggingPasteboard) ? false : super.performDragOperation(sender)
+    }
+
+    private func refusesDrag(_ pasteboard: NSPasteboard) -> Bool {
+        leavesFileDrops ? Self.carriesPromises(pasteboard) : Self.carriesFiles(pasteboard)
     }
 
     private func accepts(_ pasteboard: NSPasteboard) -> Bool {
@@ -164,9 +170,12 @@ final class HtmlOverlayWebView: WKWebView {
     private static let webKitPaste = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierPaste")
 
     private static func carriesFiles(_ pasteboard: NSPasteboard) -> Bool {
+        pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) || carriesPromises(pasteboard)
+    }
+
+    private static func carriesPromises(_ pasteboard: NSPasteboard) -> Bool {
         let promises = Set(NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
-        return pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            || pasteboard.types?.contains(where: promises.contains) == true
+        return pasteboard.types?.contains(where: promises.contains) == true
     }
 
     override func keyDown(with event: NSEvent) {

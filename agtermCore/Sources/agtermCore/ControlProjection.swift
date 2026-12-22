@@ -584,6 +584,9 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
     /// acceptFiles says whether the page receives the paths of files dropped or pasted on it. Always present; an
     /// absent key decodes as false, since an older running server omits it.
     public let acceptFiles: Bool
+    /// fileDrops says whether the page was opened with `--file-drops`; an older Mac or a phone showing it still refuses
+    /// the drop. Always present; an absent key decodes as false, since an older running server omits it.
+    public let fileDrops: Bool
     /// chromeless says whether the page shows without its identity strip. Always present; an absent key
     /// decodes as false, since an older running server omits it.
     public let chromeless: Bool
@@ -615,7 +618,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
                 markdownView: ControlMarkdownViewNode? = nil, state: String,
                 error: String?, page: String? = nil, title: String? = nil, canGoBack: Bool? = nil,
                 canGoForward: Bool? = nil, navigation: Bool? = nil, javascript: Bool = false, acceptFiles: Bool = false,
-                chromeless: Bool = false,
+                fileDrops: Bool = false, chromeless: Bool = false,
                 zoom: Double? = nil, id: String? = nil, persistent: Bool = false, browse: Bool = false, esc: String? = nil,
                 hidden: Bool? = nil, remote: Bool? = nil, replica: Bool? = nil, clicked: Bool? = nil) {
         self.id = id
@@ -642,6 +645,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         self.navigation = navigation
         self.javascript = javascript
         self.acceptFiles = acceptFiles
+        self.fileDrops = fileDrops
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
@@ -651,7 +655,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pane, file, cwd, url, image, markdown, document, pdf, text, markdownView, state, error, page, title, canGoBack, canGoForward, navigation, javascript
-        case acceptFiles, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
+        case acceptFiles, fileDrops, chromeless, persistent, browse, esc, zoom, id, hidden, remote, replica, clicked
     }
 
     public init(from decoder: Decoder) throws {
@@ -675,6 +679,7 @@ public struct ControlHtmlOverlayNode: Codable, Sendable, Equatable {
         navigation = try c.decodeIfPresent(Bool.self, forKey: .navigation)
         javascript = try c.decode(Bool.self, forKey: .javascript)
         acceptFiles = try c.decodeIfPresent(Bool.self, forKey: .acceptFiles) ?? false
+        fileDrops = try c.decodeIfPresent(Bool.self, forKey: .fileDrops) ?? false
         chromeless = try c.decodeIfPresent(Bool.self, forKey: .chromeless) ?? false
         persistent = try c.decodeIfPresent(Bool.self, forKey: .persistent) ?? false
         browse = try c.decodeIfPresent(Bool.self, forKey: .browse) ?? false
