@@ -44,13 +44,31 @@ struct HostLinkTests {
         let link = link(server)
         keys.refusal = LinkError.timedOut("connect")
         link.start()
+        #expect(link.dialing)
         #expect(await eventually { link.state == .unreachable && link.failure != nil })
+        #expect(!link.dialing)
 
         keys.refusal = nil
         link.retry()
+        #expect(link.dialing && link.failure != nil)
         #expect(await eventually { link.state == .connected })
-        #expect(link.failure == nil)
+        #expect(link.failure == nil && !link.dialing)
         link.suspend()
+    }
+
+    @Test func anAttemptTheBackoffStartsShowsAsDialingAndASuspendedOneDoesNot() async throws {
+        let server = try TestSSHServer(accept: [keys.publicKey]) { _ in .exit(stdout: "", status: 0) }
+        server.stop()
+        let link = link(server)
+        link.start()
+        #expect(await eventually { !link.dialing && sleep.pending.contains(1) })
+        sleep.fire(1)
+        #expect(await eventually { link.dialing || sleep.pending.contains(2) })
+
+        link.retry()
+        #expect(link.dialing)
+        link.suspend()
+        #expect(!link.dialing)
     }
 
     @Test func anOpenThatNeverAnswersDropsTheConnectionAndDialsAgain() async throws {
