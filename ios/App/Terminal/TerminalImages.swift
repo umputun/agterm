@@ -16,6 +16,7 @@ struct VTImage: Equatable, Sendable {
     var rect: CGRect
     let layer: Layer
     let z: Int
+    let id: UInt32
 
     /// absorb takes in `below` when it is the next strip of the same picture; the library cuts one into cell rows.
     mutating func absorb(_ below: VTImage) -> Bool {
@@ -27,13 +28,19 @@ struct VTImage: Equatable, Sendable {
         rect.size.height = below.rect.maxY - rect.minY
         return true
     }
+
+    /// fillSource gives a source that rounded to no pixels, as a tiny image's strip can, the nearest one.
+    mutating func fillSource() {
+        if source.width < 1 { (source.origin.x, source.size.width) = (min(source.minX, CGFloat(image.width - 1)), 1) }
+        if source.height < 1 { (source.origin.y, source.size.height) = (min(source.minY, CGFloat(image.height - 1)), 1) }
+    }
 }
 
 /// TerminalImages reads the images a render state places and keeps their decoded pixels while they are on screen.
 final class TerminalImages {
     /// placeholder is the character a program prints where its image goes; the cell draws nothing itself.
     static let placeholder: UInt32 = 0x10EEEE
-    private static let storageLimit: UInt64 = 64 << 20
+    fileprivate static let storageLimit: UInt64 = 64 << 20
 
     private var iterator: GhosttyRenderStateImageIterator?
     private var decoded: [UInt64: CGImage] = [:]
@@ -64,14 +71,13 @@ final class TerminalImages {
             ghostty_render_state_image_get(iterator, GHOSTTY_RENDER_STATE_IMAGE_DATA_PROTOCOL, &kind)
             ghostty_render_state_image_get(iterator, GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_GENERATION, &generation)
             ghostty_render_state_image_get(iterator, GHOSTTY_RENDER_STATE_IMAGE_DATA_LAYER, &layer)
+            let id = size(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_ID)
             guard kind == GHOSTTY_IMAGE_PROTOCOL_KITTY,
-                  let image = shown[generation] ?? decoded[generation]
-                      ?? Self.read(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_ID), from: terminal) else { continue }
+                  let image = shown[generation] ?? decoded[generation] ?? Self.read(id, from: terminal) else { continue }
             shown[generation] = image
             let source = CGRect(x: Int(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_X)), y: Int(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_Y)),
                                 width: Int(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_WIDTH)),
                                 height: Int(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_HEIGHT)))
-            guard !source.isEmpty else { continue }
             let (wide, tall) = (CGFloat(cell.width), CGFloat(cell.height))
             let rect = CGRect(x: CGFloat(position(GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_COL))
                                   + CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_X)) / wide,
@@ -79,12 +85,15 @@ final class TerminalImages {
                                   + CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_Y)) / tall,
                               width: CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_WIDTH)) / wide,
                               height: CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_HEIGHT)) / tall)
+            guard !rect.isEmpty else { continue }
             let piece = VTImage(generation: generation, image: image, source: source, rect: rect, layer: Self.layer(layer),
-                                z: Int(position(GHOSTTY_RENDER_STATE_IMAGE_DATA_Z)))
+                                z: Int(position(GHOSTTY_RENDER_STATE_IMAGE_DATA_Z)), id: id)
             Self.add(piece, to: &images)
         }
         decoded = shown
-        return images.sorted { ($0.layer.rawValue, $0.z) < ($1.layer.rawValue, $1.z) }
+        // only once strips are joined, since a pixel added to each would shift the joined picture
+        for index in images.indices { images[index].fillSource() }
+        return images.sorted { ($0.layer.rawValue, $0.z, $0.id) < ($1.layer.rawValue, $1.z, $1.id) }
     }
 
     private static func add(_ piece: VTImage, to images: inout [VTImage]) {
@@ -163,7 +172,11 @@ enum PngDecoder {
 
     private static func image(_ data: Data) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceTypeIdentifierHint: "public.png"] as CFDictionary),
-              CGImageSourceGetType(source) as String? == "public.png" else { return nil }
+              CGImageSourceGetType(source) as String? == "public.png",
+              let header = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = header[kCGImagePropertyPixelWidth] as? Int, let height = header[kCGImagePropertyPixelHeight] as? Int,
+              // the library checks its limit only after the decode, which can take several hundred MB
+              width > 0, height > 0, width <= Int(TerminalImages.storageLimit) / 4 / height else { return nil }
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 

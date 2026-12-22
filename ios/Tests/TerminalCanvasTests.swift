@@ -59,8 +59,7 @@ struct TerminalCanvasTests {
         #expect(canvas.point(at: CGPoint(x: 0, y: canvas.cell.height)) == .init(x: 150, y: 40))
     }
 
-    // a 4x2 image over the two middle columns of rows 1 and 2, as Claude Code places one: with placeholder cells
-    private static let cells = "\u{1b}[38;2;0;0;42m\r\n \u{10EEEE}\u{305}\u{305}\u{10EEEE}\u{305}\u{30D}\r\n \u{10EEEE}\u{30D}\u{305}\u{10EEEE}\u{30D}\u{30D}\u{1b}[39m"
+    private static let placeholderCells = "\u{1b}[38;2;0;0;42m\r\n \u{10EEEE}\u{305}\u{305}\u{10EEEE}\u{305}\u{30D}\r\n \u{10EEEE}\u{30D}\u{305}\u{10EEEE}\u{30D}\u{30D}\u{1b}[39m"
 
     private func place(_ png: Data) -> String { "\u{1b}_Ga=T,U=1,q=2,f=100,i=42,c=2,r=2;\(png.base64EncodedString())\u{1b}\\" }
 
@@ -88,7 +87,7 @@ struct TerminalCanvasTests {
             }
         }
         let screen = TerminalScreen(cols: 4, rows: 4)
-        screen.feed(Data("\u{1b}[?25l\(place(quarters))\(Self.cells)".utf8))
+        screen.feed(Data("\u{1b}[?25l\(place(quarters))\(Self.placeholderCells)".utf8))
 
         #expect(try color(screen, x: 1.5, row: 1.5) == [255, 0, 0])
         #expect(try color(screen, x: 2.5, row: 1.5) == [0, 255, 0])
@@ -108,7 +107,7 @@ struct TerminalCanvasTests {
             context.fill(CGRect(x: 0, y: 0, width: 16, height: 32))
         }
         let screen = TerminalScreen(cols: 4, rows: 4)
-        screen.feed(Data("\u{1b}[?25l\(place(red))\(Self.cells)\u{1b}[3;3H ".utf8))
+        screen.feed(Data("\u{1b}[?25l\(place(red))\(Self.placeholderCells)\u{1b}[3;3H ".utf8))
 
         #expect(screen.terminal.frame().images.map(\.rect) == [CGRect(x: 1, y: 1, width: 2, height: 1), CGRect(x: 1, y: 2, width: 1, height: 1)])
         #expect(try color(screen, x: 2.5, row: 1.5) == [255, 0, 0])
@@ -118,7 +117,7 @@ struct TerminalCanvasTests {
 
     @Test func placeholderCellsWithoutTheirImageDrawNothing() throws {
         let screen = TerminalScreen(cols: 4, rows: 4)
-        screen.feed(Data("\u{1b}[?25l\(place(Data("not a png".utf8)))\(Self.cells)".utf8))
+        screen.feed(Data("\u{1b}[?25l\(place(Data("not a png".utf8)))\(Self.placeholderCells)".utf8))
 
         #expect(try brightest(screen, rows: 4) == 0)
         #expect(screen.terminal.frame().images.isEmpty)
