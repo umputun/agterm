@@ -95,6 +95,25 @@ struct TerminalCanvasTests {
         #expect(try color(screen, x: 1.5, row: 2.5) == [0, 0, 255])
         #expect(try color(screen, x: 2.5, row: 2.5) == [255, 255, 255])
         #expect(try color(screen, x: 0.5, row: 1.5) == [0, 0, 0])
+        // one draw, not one for each cell row
+        #expect(screen.terminal.frame().images.map(\.rect) == [CGRect(x: 1, y: 1, width: 2, height: 2)])
+    }
+
+    // Claude Code's Jump to bottom covers part of one row of an image while it scrolls
+    @Test func textOverPartOfAnImagesRowLeavesTheRestOfTheImage() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let red = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 32), format: format).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 16, height: 32))
+        }
+        let screen = TerminalScreen(cols: 4, rows: 4)
+        screen.feed(Data("\u{1b}[?25l\(place(red))\(Self.cells)\u{1b}[3;3H ".utf8))
+
+        #expect(screen.terminal.frame().images.map(\.rect) == [CGRect(x: 1, y: 1, width: 2, height: 1), CGRect(x: 1, y: 2, width: 1, height: 1)])
+        #expect(try color(screen, x: 2.5, row: 1.5) == [255, 0, 0])
+        #expect(try color(screen, x: 1.5, row: 2.5) == [255, 0, 0])
+        #expect(try color(screen, x: 2.5, row: 2.5) == [0, 0, 0])
     }
 
     @Test func placeholderCellsWithoutTheirImageDrawNothing() throws {

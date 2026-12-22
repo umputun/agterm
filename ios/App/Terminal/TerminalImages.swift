@@ -9,11 +9,24 @@ import ImageIO
 struct VTImage: Equatable, Sendable {
     enum Layer: Int, Sendable { case belowBackground, belowText, aboveText }
 
+    /// generation names the image's pixels: new pixels get a new one, and none is used twice.
+    let generation: UInt64
     let image: CGImage
-    let source: CGRect
-    let rect: CGRect
+    var source: CGRect
+    var rect: CGRect
     let layer: Layer
     let z: Int
+
+    /// absorb takes in `below` when it is the next strip of the same picture; the library cuts one into cell rows.
+    mutating func absorb(_ below: VTImage) -> Bool {
+        guard generation == below.generation, layer == below.layer, z == below.z, rect.minX == below.rect.minX, rect.width == below.rect.width,
+              source.minX == below.source.minX, source.width == below.source.width, abs(rect.maxY - below.rect.minY) < 0.01,
+              // a strip's source is cut to whole pixels, so two strips can be one apart
+              abs(source.maxY - below.source.minY) <= 1 else { return false }
+        source.size.height = below.source.maxY - source.minY
+        rect.size.height = below.rect.maxY - rect.minY
+        return true
+    }
 }
 
 /// TerminalImages reads the images a render state places and keeps their decoded pixels while they are on screen.
@@ -66,11 +79,17 @@ final class TerminalImages {
                                   + CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_Y)) / tall,
                               width: CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_WIDTH)) / wide,
                               height: CGFloat(size(GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_HEIGHT)) / tall)
-            images.append(VTImage(image: image, source: source, rect: rect, layer: Self.layer(layer),
-                                  z: Int(position(GHOSTTY_RENDER_STATE_IMAGE_DATA_Z))))
+            let piece = VTImage(generation: generation, image: image, source: source, rect: rect, layer: Self.layer(layer),
+                                z: Int(position(GHOSTTY_RENDER_STATE_IMAGE_DATA_Z)))
+            Self.add(piece, to: &images)
         }
         decoded = shown
         return images.sorted { ($0.layer.rawValue, $0.z) < ($1.layer.rawValue, $1.z) }
+    }
+
+    private static func add(_ piece: VTImage, to images: inout [VTImage]) {
+        for index in images.indices where images[index].absorb(piece) { return }
+        images.append(piece)
     }
 
     private func size(_ data: GhosttyRenderStateImageData) -> UInt32 {

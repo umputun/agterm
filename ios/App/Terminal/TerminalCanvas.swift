@@ -56,6 +56,8 @@ final class TerminalCanvas: UIView {
     }
     private var drawn: [VTRowID: (cells: [VTCell], row: Row)] = [:]
     private var drawnColors: Colors?
+    // images at the size they are drawn, since scaling one again for every frame of a scroll drops frames
+    private let scaled = NSCache<NSString, CGImage>()
     private var face: Face
     // the cursor has a layer of its own so a blink toggles it without redrawing the rows
     private let cursorLayer = CALayer()
@@ -89,6 +91,7 @@ final class TerminalCanvas: UIView {
         isOpaque = true
         contentMode = .redraw
         layer.addSublayer(cursorLayer)
+        scaled.totalCostLimit = 32 << 20
     }
 
     /// Face is the three fonts of one size and the cell they share.
@@ -319,15 +322,35 @@ final class TerminalCanvas: UIView {
             let box = CGRect(x: piece.rect.minX * cell.width, y: piece.rect.minY * cell.height,
                              width: piece.rect.width * cell.width, height: piece.rect.height * cell.height)
             let (x, y) = (box.width / piece.source.width, box.height / piece.source.height)
+            let scale = window?.screen.scale ?? 3
+            func pixels(_ length: CGFloat) -> CGFloat { (length * scale).rounded() / scale }
+            let size = CGSize(width: pixels(CGFloat(piece.image.width) * x), height: pixels(CGFloat(piece.image.height) * y))
             context.saveGState()
-            // the whole image clipped, not a crop scaled alone: placeholder rows are pieces, and crops would show their edges
+            // the whole image clipped, since a cell that covers part of it leaves pieces, and crops would show their edges
             context.clip(to: box)
-            context.interpolationQuality = .high
-            context.translateBy(x: box.minX - piece.source.minX * x, y: box.minY - piece.source.minY * y + CGFloat(piece.image.height) * y)
+            context.translateBy(x: pixels(box.minX - piece.source.minX * x), y: pixels(box.minY - piece.source.minY * y) + size.height)
             context.scaleBy(x: 1, y: -1)
-            context.draw(piece.image, in: CGRect(x: 0, y: 0, width: CGFloat(piece.image.width) * x, height: CGFloat(piece.image.height) * y))
+            context.draw(sized(piece, to: size, scale: scale), in: CGRect(origin: .zero, size: size))
             context.restoreGState()
         }
+    }
+
+    /// sized is the piece's image in the canvas's own pixels, or as it came when that would take more than two screens.
+    private func sized(_ piece: VTImage, to size: CGSize, scale: CGFloat) -> CGImage {
+        let (width, height) = (Int((size.width * scale).rounded()), Int((size.height * scale).rounded()))
+        guard width > 0, height > 0, size.width * size.height <= 2 * bounds.width * bounds.height else { return piece.image }
+        let key = "\(piece.generation) \(width) \(height)" as NSString
+        if let image = scaled.object(forKey: key) { return image }
+        guard let space = PngDecoder.space,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
+            return piece.image
+        }
+        context.interpolationQuality = .high
+        context.draw(piece.image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return piece.image }
+        scaled.setObject(image, forKey: key, cost: width * height * 4)
+        return image
     }
 
     private func drawBackgrounds(_ row: Row, at top: CGFloat, in context: CGContext) {
