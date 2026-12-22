@@ -287,7 +287,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             let start = pan.velocity(in: self)
             let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > bounds.width
             let free = canvas.selection == nil && !covered
-            turns = free && switchPane != nil && abs(start.x) > 2 * abs(start.y)
+            turns = free && switchPane != nil && PaneSwipe.starts(start)
             sideways = turns || free && canvas.pans && wide && abs(start.x) > abs(start.y)
         }
         guard canvas.selection == nil, canvas.terminal != nil else { return }
@@ -346,8 +346,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     private func turn(flick: CGFloat) {
         let pulled = letGo()
-        guard let switchPane, abs(pulled) * 2 >= bounds.width || abs(pulled) >= 60 && flick * pulled > 0 && abs(flick) >= 800 else { return }
-        switchPane(pulled < 0 ? 1 : -1)
+        guard let step = PaneSwipe.step(pulled: pulled, flick: flick, width: bounds.width) else { return }
+        switchPane?(step)
     }
 
     @discardableResult
@@ -541,6 +541,17 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         pasteboard.string = copied
         self.copied = nil
         canvas.selection = nil
+    }
+}
+
+/// PaneSwipe judges a one-finger sideways drag between the panes of a split, the same over the terminal and over a page.
+enum PaneSwipe {
+    static func starts(_ velocity: CGPoint) -> Bool { abs(velocity.x) > 2 * abs(velocity.y) }
+
+    /// step is the pane a drag let go at `pulled` turns to: 1 for the next, -1 for the one before, nil for neither.
+    static func step(pulled: CGFloat, flick: CGFloat, width: CGFloat) -> Int? {
+        guard abs(pulled) * 2 >= width || abs(pulled) >= 60 && flick * pulled > 0 && abs(flick) >= 800 else { return nil }
+        return pulled < 0 ? 1 : -1
     }
 }
 
