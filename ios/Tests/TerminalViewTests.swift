@@ -144,8 +144,28 @@ struct TerminalViewTests {
         table.contentOffset.x = offset
         page.addSubview(table)
 
-        #expect(PageWebView.Coordinator.scrolls(page, at: CGPoint(x: 50, y: 50), by: dx) == scrolls)
-        #expect(!PageWebView.Coordinator.scrolls(page, at: CGPoint(x: 50, y: 300), by: dx))
+        #expect(PageSwipe.scrolls(page, at: CGPoint(x: 50, y: 50), by: dx) == scrolls)
+        #expect(!PageSwipe.scrolls(page, at: CGPoint(x: 50, y: 300), by: dx))
+    }
+
+    // a slow drag of a selection handle that waited for the swipe switched panes instead
+    @Test func aPagesScrollingAndBackWaitForTheSwipeButItsSelectionHandlesDoNot() {
+        let screen = UIView(), page = UIView(), scroll = UIScrollView(), handle = UIView()
+        screen.addSubview(page)
+        page.addSubview(scroll)
+        scroll.addSubview(handle)
+        let swipe = PageSwipe { _, _ in }
+        swipe.attach(to: page)
+        let pan = page.gestureRecognizers![0]
+        func waits(_ view: UIView, _ other: UIGestureRecognizer = UIPanGestureRecognizer()) -> Bool {
+            view.addGestureRecognizer(other)
+            return swipe.gestureRecognizer(pan, shouldBeRequiredToFailBy: other)
+        }
+
+        #expect(waits(screen))
+        #expect(waits(scroll))
+        #expect(!waits(handle))
+        #expect(!waits(screen, UIScreenEdgePanGestureRecognizer()))
     }
 
     // a glide that ran out short of half a row eased back against its own direction
