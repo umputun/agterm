@@ -161,6 +161,12 @@ C-boundary concurrency before changing the bridge.
 - Computer use on Device Hub stalled in `app_*` calls; one sequence got clicks through, for reasons not established:
   full-screen control, a `screenshot` call before each click (the call fails, the next click lands), clicks through
   `computer_batch` at 2x screen coordinates, and the window read with `screencapture -l <window id>`.
+- A drag test on a Debug instance can run in the background: `app_drag` on a link in an overlay page starts a real
+  AppKit drag.
+  The window must be visible on the current Space, or the drag starts and no view receives it, which looks like a
+  refusal.
+  Send one drag per call and always include a drop that should be accepted.
+  It cannot leave the window, so a Finder drag needs full-screen control.
 - A firewall such as Little Snitch rules on each simulator install path. After a reinstall, if sshd logs a connection and
   sends its version string but receives nothing back, ask Eugene to check for a firewall prompt for the new app path.
 - `make lint` runs strict SwiftLint from the root. Root limits are 200-column lines, 1000-line source
