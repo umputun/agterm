@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(TerminalFontSize.key) private var textSize = Double(TerminalFontSize.standard)
     @AppStorage(KeepHostSize.key) private var keepHostSize = false
     @AppStorage(SmoothScroll.key) private var smoothScroll = true
+    @AppStorage(HideSplitSwitch.key) private var hideSplitSwitch = false
     @AppStorage(ComposeSends.key) private var composeSends = true
 
     var body: some View {
@@ -42,12 +43,15 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings-keep-host-size")
                     Toggle("Smooth scrolling", isOn: $smoothScroll)
                         .accessibilityIdentifier("settings-smooth-scroll")
+                    Toggle("Hide split switch", isOn: $hideSplitSwitch)
+                        .accessibilityIdentifier("settings-hide-split-switch")
                 } header: {
                     Text("Terminal")
                 } footer: {
                     Text("Pinch in a session changes the text size too. With Keep current size, a pane you open keeps the size "
                          + "it has on the host instead of fitting the phone: pinch zooms, a sideways drag or two fingers move around it. "
-                         + "Without Smooth scrolling, history scrolls a whole line at a time.")
+                         + "Without Smooth scrolling, history scrolls a whole line at a time. "
+                         + "With Hide split switch, a split's Left / Right row leaves its space to the terminal: swipe sideways to switch.")
                 }
                 Section {
                     Toggle("Send presses Return", isOn: $composeSends)
@@ -83,6 +87,10 @@ enum KeepAwake {
 
 enum KeepHostSize {
     static let key = "keepHostSize"
+}
+
+enum HideSplitSwitch {
+    static let key = "hideSplitSwitch"
 }
 
 enum SmoothScroll {
