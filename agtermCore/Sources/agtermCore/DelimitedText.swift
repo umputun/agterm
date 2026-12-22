@@ -16,7 +16,7 @@ public enum DelimitedText {
     /// at tabs with `tabs`, at commas or semicolons otherwise. A record over several lines, a quoted cell holding
     /// breaks, starts them all on its one row.
     public static func format(_ text: String, tabs: Bool, budget: Int) -> JSONLines.Formatted {
-        let source = Array(TerminalText.strippingEscapes(TextPage.normalizingBreaks(text)).utf8)
+        let source = droppingDirectionControls(Array(TerminalText.strippingEscapes(TextPage.normalizingBreaks(text)).utf8))
         let table = Table(source, separator: tabs ? tab : separator(of: source))
         var out: [UInt8] = []
         out.reserveCapacity(min(budget, source.count * 2))
@@ -40,6 +40,25 @@ public enum DelimitedText {
         }
         starts.append(row)
         return JSONLines.Formatted(text: String(decoding: out, as: UTF8.self), starts: starts)
+    }
+
+    // U+202A...U+202E and U+2066...U+2069 reach past their own cell and would draw the columns after it in another order
+    private static func droppingDirectionControls(_ source: [UInt8]) -> [UInt8] {
+        var kept: [UInt8] = []
+        kept.reserveCapacity(source.count)
+        var at = 0
+        while at < source.count {
+            if source[at] == 0xE2, at + 2 < source.count {
+                let last = source[at + 2]
+                if source[at + 1] == 0x80 && (0xAA...0xAE).contains(last) || source[at + 1] == 0x81 && (0xA6...0xA9).contains(last) {
+                    at += 3
+                    continue
+                }
+            }
+            kept.append(source[at])
+            at += 1
+        }
+        return kept
     }
 
     // Excel writes semicolons where the comma is the decimal mark; the first record's more frequent one wins
