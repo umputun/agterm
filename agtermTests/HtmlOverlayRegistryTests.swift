@@ -439,7 +439,7 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
     func testAFileDropsPageTakesAFileDragAndRefusesAPromiseAndAPaste() async throws {
         let file = pages.appendingPathComponent("b.html") as NSURL
         let port = try await serve(.ipv4(.loopback), ["/": .init(body: """
-            <!doctype html><title>D</title><body style="height:300px"><script>
+            <!doctype html><title>D</title><body style="height:300px"><textarea id="t"></textarea><script>
             addEventListener('dragover', e => e.preventDefault());
             </script></body>
             """)])
@@ -459,6 +459,9 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
         XCTAssertEqual(view.draggingEntered(FakeDrag(promise, over: view)), [])
         XCTAssertFalse(view.performDragOperation(FakeDrag(promise, over: view)))
         let files = testPasteboard { $0.writeObjects([file]) }
+        window.makeFirstResponder(view)
+        _ = try await view.evaluateJavaScript("document.getElementById('t').focus(); true")
+        XCTAssertTrue(view.readSelection(from: testPasteboard { $0.setString("plain words", forType: .string) }))
         XCTAssertFalse(view.readSelection(from: files))
 
         let drag = FakeDrag(files, over: view)

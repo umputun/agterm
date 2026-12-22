@@ -1217,7 +1217,9 @@ A button outside a form needs `type="button"`.
   relying on it. Details in reference.md.
 - A local web app (`--url` on 127.0.0.1, ::1 or localhost) that should take dropped files opens with
   `--js --chromeless --file-drops` and handles an ordinary `drop` event. It gets the files' contents, so only for a
-  server the user trusts. Check `htmlOverlays[].fileDrops` before relying on it.
+  server the user trusts. No `htmlOverlays[].fileDrops` after the open means the running agterm predates the flag;
+  true says only how the page was opened, and an older agterm or an iPhone showing the session refuses the drop.
+  Details in reference.md.
 - A `--js` page opened with `--size-percent` can fit its panel to its content, keeping the width:
   `agterm.request('session.overlay.resize', {args: {height: Math.ceil(content.offsetHeight * zoom)}})` after
   layout and `document.fonts.ready`, with `zoom` from the page's `htmlOverlays` entry in `tree`. Measure a

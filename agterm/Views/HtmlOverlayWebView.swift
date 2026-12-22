@@ -80,10 +80,9 @@ final class HtmlOverlayWebView: WKWebView {
         return became
     }
 
-    // a dropped or pasted file reaches the page's script with its contents, so a drag or paste carrying files
-    // is refused while text and links still go through; in a terminal the same paste gives only a path. An
-    // accepting page takes what a pane would take as files or an image, and hands its script only their paths.
-    // A failed page refuses every drop rather than declining the lookup, which would hand it to the terminal behind
+    // WebKit hands the page's script a dropped or pasted file's contents, where a terminal gets only a path, so
+    // files reach it only on a page opened for them; text and links need no option. a refused drop is refused here,
+    // not in the lookup, which would hand it to the terminal behind
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         if loadFailed?() == true { return [] }
         if accepts(sender.draggingPasteboard) { return .copy }
