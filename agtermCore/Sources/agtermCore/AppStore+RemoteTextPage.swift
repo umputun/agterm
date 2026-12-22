@@ -81,6 +81,7 @@ extension AppStore {
     /// remoteTextAction runs `action` on the page the presenting Mac shows in `pane`'s slot and waits for its result,
     /// at most `remoteTextDeadline`. A presenter that does not list `page.text`, or `page.files` for a file jump or
     /// `page.expand` for an expand, is never sent one: it cannot decode the action and would end the whole presentation.
+    /// An expand of a CSV or TSV page needs `page.table` too, since an older presenter has no columns to show.
     public func remoteTextAction(_ sessionID: UUID, pane: OverlayPane?, _ action: TextPageAction) async -> RemoteTextOutcome {
         guard let session = session(withID: sessionID), let slot = session.remoteOverlays.slot(pane), slot.page != nil
         else { return .local }
@@ -91,6 +92,9 @@ extension AppStore {
         guard hub.supports(PresentationHub.pageTextKind, owner: owner) else { return .local }
         if case .files = action, !hub.supports(PresentationHub.pageFilesKind, owner: owner) { return .local }
         if case .expand = action, !hub.supports(PresentationHub.pageExpandKind, owner: owner) { return .local }
+        if case .expand = action, slot.page?.overlay.isTable == true, !hub.supports(PresentationHub.pageTableKind, owner: owner) {
+            return .local
+        }
         var seq = 0
         session.remoteOverlays.updatePage(slot.job) { seq = $0.nextSeq() }
         let wait = RemoteTextWait(job: slot.job, seq: seq)

@@ -156,7 +156,7 @@ extension ServerActions {
         await textPageAction(target, window: window, pane: pane, .wrap(mode))
     }
 
-    /// setSessionOverlayExpand sets the layout of the JSON Lines page the presenting Mac shows in the addressed slot.
+    /// setSessionOverlayExpand sets the layout of the JSON Lines, CSV or TSV page the presenting Mac shows in the addressed slot.
     public func setSessionOverlayExpand(_ target: String?, window: String?, pane: OverlayPane?,
                                         mode: ControlToggleMode) async -> ControlResponse {
         await textPageAction(target, window: window, pane: pane, .expand(mode))

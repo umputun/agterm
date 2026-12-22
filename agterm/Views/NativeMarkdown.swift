@@ -141,6 +141,7 @@ extension NativeTextDocument {
         diff = nil
         isDiff = false
         records = nil
+        isTable = false
     }
 }
 

@@ -2348,9 +2348,10 @@
             <div class="wire">session.overlay.expand</div>
             <p>
               Lay the records of the <code>.jsonl</code> or <code>.ndjson</code> page in the slot out over indented
-              rows, show them as written, or toggle between the two, as its bar's Expand button and <code>e</code> do. A
-              page opens as written and keeps its choice until it closes. It is refused
-              <code>no JSON Lines page</code> for any other page,
+              rows, or line up the columns of a <code>.csv</code> or <code>.tsv</code> page; <code>off</code> shows the
+              file as written, and <code>toggle</code> switches, as the bar's Expand or Columns button and
+              <code>e</code> do. A JSON Lines page opens as written and a CSV or TSV page in columns; each keeps its
+              choice until it closes. It is refused <code>no JSON Lines, CSV or TSV page</code> for any other page,
               <code>log page: expand works on a static page</code> for one opened with <code>--tail</code> or
               <code>--follow-file</code>, and <code>remote page: expand it on the Mac that shows it</code> from a
               presenting agterm too old for it. <strong>Returns</strong> <code>result.text</code>,
@@ -4445,8 +4446,9 @@
               with <code>session.overlay.open: the Mac presenting this session cannot show a log page</code>, opens a
               clicked <code>.log</code> as the plain text page, and <code>search</code>, <code>changes</code> and
               <code>wrap</code> answer <code>remote page: … on the Mac that shows it</code>, as <code>files</code> does
-              from any Mac without <code>page.files</code>. On a static JSON Lines page there,
-              <code>session overlay expand</code> runs on a Mac whose hello also lists <code>page.expand</code> and
+              from any Mac without <code>page.files</code>. On a static JSON Lines, CSV or TSV page there,
+              <code>session overlay expand</code> runs on a Mac whose hello also lists <code>page.expand</code>, and
+              <code>page.table</code> for CSV and TSV, and
               reads back in the origin's <code>htmlOverlays[].text.expand</code>; any other Mac answers
               <code>remote page: expand it on the Mac that shows it</code>.
             </p>

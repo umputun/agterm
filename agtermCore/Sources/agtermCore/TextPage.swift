@@ -5,6 +5,8 @@ import Foundation
 public enum TextPage {
     /// maxBytes bounds the file a page reads.
     public static let maxBytes = 4 << 20
+    /// maxTableBytes bounds a laid-out CSV or TSV file, whose padding can take a file within `maxBytes` well past it.
+    static let maxTableBytes = 4 * maxBytes
     /// maxHighlightBytes bounds the text the page highlights; a larger file renders plain. Highlighting
     /// measured about 0.23 s over plain at 256 KB in WebKit, and 1.2 s at 1 MB.
     public static let maxHighlightBytes = 256 << 10
@@ -16,6 +18,7 @@ public enum TextPage {
     private static let logExtensions: Set<String> = ["log", "out"]
     private static let diffLanguage = "diff"
     private static let recordsLanguage = "jsonl"
+    private static let tableLanguages: Set<String> = ["csv", "tsv"]
 
     private static let languages: [String: String] = [
         "swift": "swift", "go": "go", "py": "python", "rb": "ruby", "rs": "rust",
@@ -26,13 +29,13 @@ public enum TextPage {
         "sh": "bash", "bash": "bash", "zsh": "bash", "json": "json", "jsonl": recordsLanguage, "ndjson": recordsLanguage,
         "yaml": "yaml", "yml": "yaml",
         "toml": "ini", "ini": "ini", "cfg": "ini", "conf": "ini", "xml": "xml", "plist": "xml",
-        "diff": diffLanguage, "patch": diffLanguage, "mk": "makefile", "vb": "vbnet",
+        "csv": "csv", "tsv": "tsv", "diff": diffLanguage, "patch": diffLanguage, "mk": "makefile", "vb": "vbnet",
         "jsx": "javascript", "tsx": "typescript", "mts": "typescript", "cts": "typescript",
         "hh": "cpp", "hxx": "cpp", "c++": "cpp", "h++": "cpp", "gql": "graphql", "jsonc": "json", "mak": "makefile",
         "gemspec": "ruby", "podspec": "ruby", "pyi": "python", "pyw": "python", "wat": "wasm",
     ]
     private static let plainExtensions: Set<String> = [
-        "txt", "text", "log", "out", "csv", "tsv", "env", "lock",
+        "txt", "text", "log", "out", "env", "lock",
         // the bundled highlighter has no matching grammar for these formats
         "dart", "scala", "sc", "groovy", "gradle", "ex", "exs", "erl", "hrl", "hs", "clj", "cljs", "edn", "zig", "nim",
         "jl", "ml", "mli", "fs", "fsx", "elm", "vue", "svelte", "astro", "sass", "fish", "ps1", "psm1", "bat", "cmd",
@@ -46,8 +49,8 @@ public enum TextPage {
     private static let plainBasenames: Set<String> = ["Dockerfile", "LICENSE", "README", "CHANGELOG", "Procfile", ".gitignore", ".env"]
 
     /// language is the page language for `path`, by lowercased extension and then by exact file name: a bundled
-    /// highlight.js language, or `jsonl`, which `grammar(forFile:)` highlights as JSON. nil means the file shows as
-    /// plain text, or is not a text page at all.
+    /// highlight.js language, `jsonl`, which `grammar(forFile:)` highlights as JSON, or `csv` and `tsv`, which have no
+    /// grammar. nil means the file shows as plain text, or is not a text page at all.
     public static func language(forFile path: String) -> String? {
         let name = (path as NSString).lastPathComponent
         return languages[(name as NSString).pathExtension.lowercased()] ?? basenameLanguages[name]
@@ -59,7 +62,25 @@ public enum TextPage {
     }
 
     private static func grammar(_ language: String?) -> String? {
-        language == recordsLanguage ? "json" : language
+        guard let language, !tableLanguages.contains(language) else { return nil }
+        return language == recordsLanguage ? "json" : language
+    }
+
+    /// isTable says whether `path` names a CSV or TSV file, whose Expand lines its columns up.
+    public static func isTable(file path: String) -> Bool {
+        language(forFile: path).map(tableLanguages.contains) ?? false
+    }
+
+    /// isExpandable says whether a static page of `path` can lay its records out.
+    public static func isExpandable(file path: String) -> Bool {
+        language(forFile: path) == recordsLanguage || isTable(file: path)
+    }
+
+    /// expanded lays out the records of a file in `language`, nil for one with no layout.
+    public static func expanded(_ text: String, language: String?) -> JSONLines.Formatted? {
+        guard let language else { return nil }
+        if tableLanguages.contains(language) { return DelimitedText.format(text, tabs: language == "tsv", budget: maxTableBytes) }
+        return language == recordsLanguage ? JSONLines.format(text, budget: maxBytes) : nil
     }
 
     /// isEligible says whether a clicked `path` opens as a text page. Markdown, HTML and SVG are not text
@@ -277,24 +298,25 @@ public enum TextPage {
     /// `change` is the change a rebuilt page reopens on, from 1, still the step's origin when `entered`, and `file` the
     /// file it keeps shown, from 1. Under the limit a diff also carries `diffLanguages` as JSON, so each file's lines
     /// are highlighted in that file's language. `wrap` opens the page with long lines wrapped.
-    /// A plain page of JSON Lines is marked `data-jsonl` whatever its size, so it can offer Expand; with `expand` it
-    /// shows its records laid out, `data-records` mapping each file line to its first shown line for the gutter. A
+    /// A plain page of JSON Lines is marked `data-jsonl`, one of CSV or TSV `data-table`, whatever its size, so it can
+    /// offer Expand; with `expand` it shows its records laid out, `data-records` mapping each file line to its first shown line for the gutter. A
     /// log page stays raw, since its follow shift and search restore count file lines. `top`, the file line a rebuilt
-    /// JSON Lines page reopens under its bar, replaces `anchor`, a pixel offset that belongs to the other layout.
+    /// page of either reopens under its bar, replaces `anchor`, a pixel offset that belongs to the other layout.
     public static func html(text: String, language: String?, line: Int?, style: String, log: TextLogState? = nil,
                             anchor: Double? = nil, search: SearchState? = nil, change: Int? = nil,
                             entered: Bool = false, file: Int? = nil, wrap: Bool = false, expand: Bool = false,
                             top: Int? = nil) -> String {
         var text = text
-        let records = log == nil && language == recordsLanguage
+        let table = language.map(tableLanguages.contains) ?? false
+        let records = log == nil && (table || language == recordsLanguage)
+        let layout = records && expand ? expanded(text, language: language) : nil
         let language = grammar(language)
         var attributes = ""
         if records {
-            attributes += " data-jsonl"
-            if expand {
-                let formatted = JSONLines.format(text, budget: maxBytes)
-                text = formatted.text
-                attributes += " data-expand data-records=\"\(formatted.starts.map(String.init).joined(separator: ","))\""
+            attributes += table ? " data-table" : " data-jsonl"
+            if let layout {
+                text = layout.text
+                attributes += " data-expand data-records=\"\(layout.starts.map(String.init).joined(separator: ","))\""
             }
             if let top, top >= 0 { attributes += " data-top=\"\(top)\"" }
         }

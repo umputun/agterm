@@ -306,7 +306,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public internal(set) var textFiles: TextFiles?
     /// textWrap is whether a text page wraps long lines.
     public internal(set) var textWrap = false
-    /// textExpand is whether a JSON Lines page lays each record out over indented rows.
+    /// textExpand is whether a JSON Lines page lays each record out over indented rows, or a CSV or TSV page lines its
+    /// columns up, as it opens.
     public internal(set) var textExpand = false
     /// imagePixels is an image page's probed size, which it needs to be handed to another Mac.
     public let imagePixels: ImagePixels?
@@ -356,6 +357,7 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
+        textExpand = isTable
     }
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.

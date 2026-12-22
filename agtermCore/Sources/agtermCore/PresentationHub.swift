@@ -95,7 +95,7 @@ public final class PresentationHub {
     public static let supportedKinds = ["status", "hud", "notify", "message", "mail", "context", "info", "layout", "sound", askFormKind, askOtherKind,
                                         overlayPointsKind, pageContentKind, pageDocumentKind, pagePdfKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
-                                        pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
+                                        pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
                                         leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
                                         jobProgressKind, leadDeviceKind, viewReportKind, heldQuestionKind, nameKind, pickSearchKind,
                                         statusRestoredKind]
@@ -112,7 +112,7 @@ public final class PresentationHub {
     /// phoneKinds are what a phone lists in its hello.
     public static let phoneKinds = ["status", statusClearKind, "context", "layout", askFormKind, askOtherKind, pendingSnapshotKind,
                                     leadReportKind, offerIdentityKind, endedKind, asksOnlyKind, pageContentKind, pageDocumentKind,
-                                    pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageForwardKind,
+                                    pagePdfKind, pageLinksKind, pageTextKind, pageFilesKind, pageExpandKind, pageTableKind, pageForwardKind,
                                     pageAcceptKind, appearanceKind, statusRestoredKind] + pageKinds
     /// appearanceKind is a phone's capability of drawing the origin's terminal look; a Mac viewer keeps its own.
     public static let appearanceKind = "appearance"
@@ -185,6 +185,9 @@ public final class PresentationHub {
     public static let pageFilesKind = "page.files"
     /// pageExpandKind advertises the JSON Lines expand toggle, a page action an older `page.text` presenter cannot decode.
     public static let pageExpandKind = "page.expand"
+    /// pageTableKind advertises CSV and TSV columns under the expand toggle; an older `page.expand` presenter shows such
+    /// a file raw while reporting a seeded expand back.
+    public static let pageTableKind = "page.table"
     /// pageAcceptKind advertises a page that takes dropped and pasted files as paths; a presenter without it would hand
     /// an image pasted or dropped there to WebKit, so it is never handed such a page.
     public static let pageAcceptKind = "page.accept"

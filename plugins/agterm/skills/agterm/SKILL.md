@@ -986,8 +986,8 @@ agtermctl session overlay follow off --target "$AGTERM_SESSION_ID"   # pause; on
 line. The user pauses by scrolling up and resumes at the bottom or with the bar's Paused button. Read back `text.tail`, `following`,
 `lines`, `clipped`, `waiting` (file missing) and `unreadable`. On a session another Mac presents, the log page and
 `follow`, `search`, `wrap`, `changes` and `files` work on that Mac when its agterm shows live text pages, `files` only when
-it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines page
-when that Mac also lists `page.expand`.
+it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines, CSV or TSV page
+when that Mac also lists `page.expand`, and `page.table` for CSV and TSV.
 
 Search a text, log or markdown page, not the terminal under it:
 
@@ -1022,6 +1022,9 @@ agtermctl session overlay expand on --target "$AGTERM_SESSION_ID"   # off shows 
 
 The user toggles it with the bar's Expand button or `e`. Read back `text.expand`, true while expanded and omitted
 otherwise. A log page (`--tail`, `--follow-file`) stays as written and is refused.
+
+A `.csv` or `.tsv` file opens with its columns lined up and its first row kept in view, `text.expand` true. The same
+command switches it: `expand off` shows the file as written, as the bar's Columns button or `e` does.
 
 To show the user changes, write each changed file's diff to its own `.diff` file and list them as links; a ⌘-click
 opens it as a read-only text page:

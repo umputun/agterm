@@ -113,6 +113,7 @@ final class NativeTextPage: OverlayPage {
         bar.ready = overlay.loadState != .failed && !overlay.awaitsFirstContent
         bar.wrapped = overlay.textWrap
         bar.wraps = !markdown
+        bar.columns = TextPage.isTable(file: path)
         bar.parts = markdown ? "Headings" : "Files"
         bar.query = query
         paintBar()
@@ -160,7 +161,7 @@ final class NativeTextPage: OverlayPage {
         return (line - 1)...(line - 1)
     }
 
-    private var expandable: Bool { overlay.textLog == nil && TextPage.language(forFile: path) == "jsonl" }
+    private var expandable: Bool { overlay.textLog == nil && TextPage.isExpandable(file: path) }
 
     /// wire gives the body what only the Mac's store provides: split focus, activity and Esc.
     func wire(to store: AppStore) {
@@ -385,7 +386,7 @@ final class NativeTextPage: OverlayPage {
     private func rebuild() {
         guard let raw, let document, !busy, expandable, overlay.textExpand != builtExpand else { return }
         let top = textView.topLine
-        let record = document.records.map { records in records.lastIndex { $0 <= top } ?? 0 } ?? top
+        let record = document.records.map { records in records.last { $0 <= top }.flatMap(records.firstIndex(of:)) ?? 0 } ?? top
         load += 1
         busy = true
         let load = load
@@ -696,7 +697,7 @@ extension NativeTextPage {
         let count = found.matches.count
         guard count > 0 else { return nil }
         if following { return count - 1 }
-        let first = found.firstMatch(atOrAfter: folds.full(textView.topCharacter))
+        let first = found.firstMatch(atOrAfter: folds.full(textView.firstUncovered))
         return first < count ? first : 0
     }
 
