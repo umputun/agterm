@@ -44,17 +44,16 @@ public enum DelimitedText {
 
     // Excel writes semicolons where the comma is the decimal mark; the first record's more frequent one wins
     private static func separator(of source: [UInt8]) -> UInt8 {
-        func cells(_ separator: UInt8) -> Int {
-            var at = contentStart(source), count = 1
-            while true {
-                at = quotedEnd(source, from: at, separator: separator) ?? at
-                while at < source.count, source[at] != separator, source[at] != lineFeed { at += 1 }
-                guard at < source.count, source[at] == separator else { return count }
-                count += 1
-                at += 1
-            }
+        // one scan for both, so a quoted cell hides the separators inside it whichever one the file uses
+        let either = [comma, semicolon]
+        var at = contentStart(source), commas = 0, semicolons = 0
+        while true {
+            at = quotedEnd(source, from: at, separators: either) ?? at
+            while at < source.count, !either.contains(source[at]), source[at] != lineFeed { at += 1 }
+            guard at < source.count, source[at] != lineFeed else { return semicolons > commas ? semicolon : comma }
+            if source[at] == comma { commas += 1 } else { semicolons += 1 }
+            at += 1
         }
-        return cells(semicolon) > cells(comma) ? semicolon : comma
     }
 
     // the byte order mark Excel writes would hide a quote opening the first cell
@@ -62,14 +61,14 @@ public enum DelimitedText {
 
     // where the quoted cell opening at `open` ends, past its closing quote; nil when no quote opens there or the next
     // lone quote does not end a cell, so an unclosed quote is text and never takes in the records after it
-    private static func quotedEnd(_ source: [UInt8], from open: Int, separator: UInt8) -> Int? {
+    private static func quotedEnd(_ source: [UInt8], from open: Int, separators: [UInt8]) -> Int? {
         guard open < source.count, source[open] == quote else { return nil }
         var at = open + 1
         while at < source.count {
             guard source[at] == quote else { at += 1; continue }
             at += 1
             guard at < source.count, source[at] == quote else {
-                return at == source.count || source[at] == separator || source[at] == lineFeed ? at : nil
+                return at == source.count || separators.contains(source[at]) || source[at] == lineFeed ? at : nil
             }
             at += 1
         }
@@ -98,7 +97,7 @@ public enum DelimitedText {
                 let start = at, firstCell = ends.count
                 var lines = 1
                 while true {
-                    if let end = quotedEnd(source, from: at, separator: separator) {
+                    if let end = quotedEnd(source, from: at, separators: [separator]) {
                         lines += appendQuoted(source[(at + 1)..<(end - 1)])
                         at = end
                     }
