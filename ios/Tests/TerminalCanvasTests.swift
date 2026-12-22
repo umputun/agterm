@@ -59,10 +59,75 @@ struct TerminalCanvasTests {
         #expect(canvas.point(at: CGPoint(x: 0, y: canvas.cell.height)) == .init(x: 150, y: 40))
     }
 
-    private func brightest(_ screen: TerminalScreen) throws -> UInt8 {
+    // a 4x2 image over the two middle columns of rows 1 and 2, as Claude Code places one: with placeholder cells
+    private static let cells = "\u{1b}[38;2;0;0;42m\r\n \u{10EEEE}\u{305}\u{305}\u{10EEEE}\u{305}\u{30D}\r\n \u{10EEEE}\u{30D}\u{305}\u{10EEEE}\u{30D}\u{30D}\u{1b}[39m"
+
+    private func place(_ png: Data) -> String { "\u{1b}_Ga=T,U=1,q=2,f=100,i=42,c=2,r=2;\(png.base64EncodedString())\u{1b}\\" }
+
+    private func color(_ screen: TerminalScreen, x: CGFloat, row: CGFloat) throws -> [UInt8] {
         let canvas = TerminalCanvas()
         canvas.terminal = screen.terminal
-        canvas.place(in: CGSize(width: canvas.cell.width * 4, height: canvas.cell.height))
+        canvas.place(in: CGSize(width: canvas.cell.width * 4, height: canvas.cell.height * 4))
+        let image = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        // the canvas starts one row above the grid
+        context.draw(try #require(image.cgImage), in: CGRect(x: -x * canvas.cell.width, y: (row + 1) * canvas.cell.height - canvas.bounds.height,
+                                                             width: canvas.bounds.width, height: canvas.bounds.height))
+        return Array(pixel[0..<3])
+    }
+
+    @Test func anInlineImageFillsItsPlaceholderCellsUpright() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let quarters = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 32), format: format).pngData { context in
+            for (color, x, y) in [(UIColor.red, 0, 0), (.green, 8, 0), (.blue, 0, 16), (.white, 8, 16)] {
+                color.setFill()
+                context.fill(CGRect(x: x, y: y, width: 8, height: 16))
+            }
+        }
+        let screen = TerminalScreen(cols: 4, rows: 4)
+        screen.feed(Data("\u{1b}[?25l\(place(quarters))\(Self.cells)".utf8))
+
+        #expect(try color(screen, x: 1.5, row: 1.5) == [255, 0, 0])
+        #expect(try color(screen, x: 2.5, row: 1.5) == [0, 255, 0])
+        #expect(try color(screen, x: 1.5, row: 2.5) == [0, 0, 255])
+        #expect(try color(screen, x: 2.5, row: 2.5) == [255, 255, 255])
+        #expect(try color(screen, x: 0.5, row: 1.5) == [0, 0, 0])
+        // one draw, not one for each cell row
+        #expect(screen.terminal.frame().images.map(\.rect) == [CGRect(x: 1, y: 1, width: 2, height: 2)])
+    }
+
+    // Claude Code's Jump to bottom covers part of one row of an image while it scrolls
+    @Test func textOverPartOfAnImagesRowLeavesTheRestOfTheImage() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let red = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 32), format: format).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 16, height: 32))
+        }
+        let screen = TerminalScreen(cols: 4, rows: 4)
+        screen.feed(Data("\u{1b}[?25l\(place(red))\(Self.cells)\u{1b}[3;3H ".utf8))
+
+        #expect(screen.terminal.frame().images.map(\.rect) == [CGRect(x: 1, y: 1, width: 2, height: 1), CGRect(x: 1, y: 2, width: 1, height: 1)])
+        #expect(try color(screen, x: 2.5, row: 1.5) == [255, 0, 0])
+        #expect(try color(screen, x: 1.5, row: 2.5) == [255, 0, 0])
+        #expect(try color(screen, x: 2.5, row: 2.5) == [0, 0, 0])
+    }
+
+    @Test func placeholderCellsWithoutTheirImageDrawNothing() throws {
+        let screen = TerminalScreen(cols: 4, rows: 4)
+        screen.feed(Data("\u{1b}[?25l\(place(Data("not a png".utf8)))\(Self.cells)".utf8))
+
+        #expect(try brightest(screen, rows: 4) == 0)
+        #expect(screen.terminal.frame().images.isEmpty)
+    }
+
+    private func brightest(_ screen: TerminalScreen, rows: CGFloat = 1) throws -> UInt8 {
+        let canvas = TerminalCanvas()
+        canvas.terminal = screen.terminal
+        canvas.place(in: CGSize(width: canvas.cell.width * 4, height: canvas.cell.height * rows))
         let (width, height) = (Int(canvas.bounds.width), Int(canvas.bounds.height))
         let image = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
         var pixels = [UInt8](repeating: 0, count: width * height)
