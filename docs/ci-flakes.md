@@ -505,6 +505,17 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   request, and the request can reach the held dispatcher before WebKit publishes the page title.
 - **Fix.** The test waits for `W` before releasing the reply; it then passed 80 of 80 alone.
 
+### `HtmlOverlayFileDropTests.testAPageShownForAnotherMacCopiesThroughItsOrigin`
+
+- **Symptom.** `XCTAssertTrue failed` on `performDragOperation`, then `delivered not reached within 10.0s` and
+  `XCTAssertEqual failed: ("[]") is not equal to ("[true]")`.
+- **Runs.** CI run 51331512061 (PR #1343) on 2026-12-23; its author also reproduced it locally on master.
+- **Cause, demonstrated.** A page from another host refuses drops until its first load finishes (9da17127), but the
+  test waited only for the page's file listener, which arms at `DOMContentLoaded`, before the load finishes.
+  A page whose image arrived 1 s late failed the old wait and passed the new one.
+- **Fix.** The test waits for the listener and for `awaitsFirstContent` to clear (#1357); it then passed 100 of 100
+  alone.
+
 ### `PickFocusGuardTests.testSearchClosePreservesLiveSidebarRenameAfterPendingTimeout`
 
 - **Symptom.** `XCTAssertFalse failed` on `renamePending` right after the rename starts.
