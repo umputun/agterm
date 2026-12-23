@@ -84,7 +84,7 @@ final class ControlServerRestartTests: XCTestCase {
         let other = try XCTUnwrap(store.addSession(toWorkspace: workspace.id, cwd: "/tmp"))
         XCTAssertTrue(store.softCloseSession(other.id, grace: 60))
         var sweeper = ProcessSweeper()
-        sweeper.table = {
+        sweeper.table = { _ in
             [ProcessRecord(pid: 4242, started: 1, group: 4242, foreground: 4300),
              ProcessRecord(pid: 4300, started: 2, group: 4300, foreground: 4300)]
         }
@@ -110,7 +110,7 @@ final class ControlServerRestartTests: XCTestCase {
     func testAnUnreadableProcessTableRefusesTheRestartBeforeAnythingIsKilled() async throws {
         let (session, view) = try livePane()
         var sweeper = ProcessSweeper()
-        sweeper.table = { nil }
+        sweeper.table = { _ in nil }
         var killed: [String] = []
         let server = makeServer(daemon: ZmxSupport.daemonName(for: session.paneIdentity), sweeper: sweeper) { killed.append($0) }
 
@@ -204,7 +204,7 @@ final class ControlServerRestartTests: XCTestCase {
         var hungUp = false, sentDuringWait = false
         var sweeper = ProcessSweeper()
         sweeper.signal = { signal, _ in if signal == SIGHUP { hungUp = true } }
-        sweeper.table = {
+        sweeper.table = { _ in
             guard hungUp else { return [shell, program] }
             if !sentDuringWait {
                 sentDuringWait = (try? MessageBus.shared.send("sent while the old program ends", from: nil,
