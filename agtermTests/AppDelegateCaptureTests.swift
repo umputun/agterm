@@ -206,23 +206,29 @@ final class AppDelegateCaptureTests: XCTestCase {
     }
 
     // #1352: a launch takes the saved commands out of the file, and quitting it before its window mounted lost them
-    func testQuitBeforeTheSceneMountsKeepsTheWaitingCommand() throws {
+    func testQuitBeforeTheSceneMountsKeepsWaitingCommandsAndAnUnreadableWindowFile() throws {
         let state = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-unmounted-quit-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: state) }
-        let library = WindowLibrary(directory: state)
-        let windowID = try XCTUnwrap(library.activeWindowID)
-        let session = try XCTUnwrap(library.activeStore?.activeSession)
-        session.pendingForegroundCommand = ["worker", "--waiting"]
+        let previous = WindowLibrary(directory: state)
+        let windowID = try XCTUnwrap(previous.activeWindowID)
+        try XCTUnwrap(previous.activeStore?.activeSession).foregroundCommand = ["worker", "--waiting"]
+        let unreadable = state.appendingPathComponent("windows/\(previous.newWindow().id.uuidString).json")
+        XCTAssertTrue(previous.saveAllChecked())
+        try Data("{".utf8).write(to: unreadable)
+        let saved = {
+            PersistenceStore(directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json")
+                .load().workspaces.flatMap(\.sessions).first?.foregroundCommand
+        }
         let delegate = AppDelegate()
-        delegate.launchLibrary = library
+        delegate.launchLibrary = WindowLibrary(directory: state)
         delegate.captureOnExit = { AppDelegate.captureForegroundCommands(sessions: $0, preserveUnconsumedPending: true) }
+        XCTAssertNil(saved())
 
         delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
 
-        let persisted = PersistenceStore(
-            directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
-        XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand, ["worker", "--waiting"])
+        XCTAssertEqual(saved(), ["worker", "--waiting"])
+        XCTAssertEqual(try Data(contentsOf: unreadable), Data("{".utf8))
     }
 
     func testConfiguredNoneClearsCapturedAndPendingSlotsOnLastWindowClose() throws {

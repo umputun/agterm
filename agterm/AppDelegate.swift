@@ -15,9 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// App-global window library, set on scene appear; terminate flushes every window's state.
     var library: WindowLibrary?
 
-    /// The same library, set in `agtermApp.init` for the exit flush alone: the launch already took the captured
-    /// commands out of the files, and a quit before the scene mounts must put them back. Everything else reads
-    /// `library`, whose nil means no scene yet.
+    /// launchLibrary is for `flushUnmountedLaunch` alone: `library` stays nil until the scene mounts, so quit
+    /// handling can tell whether a scene exists.
     var launchLibrary: WindowLibrary?
 
     /// Control channel, set on scene appear; terminate stops the listener and unlinks the socket.
@@ -32,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Action hub, set on scene appear so `application(_:open:)` can open a session at an `open -a` path.
     var actions: AppActions?
 
-    /// Injected exit policy, set in `agtermApp.init` beside `launchLibrary`; the configured mode is evaluated when the exit happens.
+    /// Injected exit policy; the configured mode is evaluated when the exit happens.
     var captureOnExit: ExitCapture?
 
     /// The one-shot marker store for a confirmed Live sessions reset, in the state directory; set on scene
@@ -512,7 +511,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DockBadgeController.shared.clear()
         // mark terminating so per-window willClose can't zero the open-set during quit — it must survive
         // for the next launch's reopen-all.
-        let library = library ?? launchLibrary
         library?.isTerminating = true
         if let library {
             // flush the stores + index: cwd changes since the last structural mutation aren't auto-persisted.
@@ -527,11 +525,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                     stateDirectory: ProcessInfo.processInfo.environment["AGTERM_STATE_DIR"])
                     }
                 }))
+        } else if let launchLibrary {
+            flushUnmountedLaunch(launchLibrary)
         }
         // flush pending debounced settings writes (a keyboard-driven opacity/blur change holds a ~0.3s save
         // no drag-end commit fires) so they survive ⌘Q.
         settingsModel?.flushPendingSaves()
         SurfaceRetirement.shared.drainForQuitOnceWindowless()
+    }
+
+    /// flushUnmountedLaunch puts back the commands the launch took out of the window files. an unreadable window
+    /// file loads as an empty tree and must survive the save.
+    private func flushUnmountedLaunch(_ library: WindowLibrary) {
+        library.isTerminating = true
+        _ = captureOnExit?(library.allOpenSessions())
+        for store in library.openIDs().compactMap(library.store(for:)) where store.workspaces.contains(where: { !$0.sessions.isEmpty }) {
+            store.save()
+        }
     }
 
     struct ExitFlushSteps {

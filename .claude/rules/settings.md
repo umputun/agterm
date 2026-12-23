@@ -211,8 +211,9 @@ paths:
   captured while its backing surface exists; an ordinary or rerun hidden split remains nil.
   At exit a live pane with no surface yet is read through its daemon too, under the autosave's directory rule, and what
   the daemon answers outranks the pending argv, an idle shell included: that argv is from the previous run.
-  The exit capture also runs for a launch that quits before its scene mounts, through `AppDelegate.launchLibrary` (#1352).
   A lookup miss leaves that pane unread and no other; once the deadline passes, no further pane read starts.
+  A launch that quits before its scene mounts runs the capture too (`AppDelegate.flushUnmountedLaunch`, #1352) and saves
+  only windows holding sessions, since one whose file could not be read is an empty tree over an intact file.
   Strip login `-` before shell recognition; a known shell with only flags is idle and omitted, while
   scripts/payload args remain, including `/bin/sh <script>`.
   System shutdown, restart, and logout skip quit confirmation so `applicationWillTerminate` can capture
