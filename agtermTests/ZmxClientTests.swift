@@ -197,7 +197,7 @@ final class ZmxClientTests: XCTestCase {
         func add(_ batch: [Hangup]) { lock.withLock { stored.append(batch) } }
     }
 
-    func testSessionLeaderPIDsAnswersEveryAppDaemonWhileSeveralAreStopped() throws {
+    func testSessionLeaderPIDsAnswersEveryAppDaemonWhileSeveralAreStoppedAndAnotherSpawnIsStuck() throws {
         let state = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-leaders-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
@@ -221,7 +221,37 @@ final class ZmxClientTests: XCTestCase {
         let expected = running.filter { !foreign.contains($0.key) }
         for pane in panes.dropFirst() { try daemons.suspend(leader: XCTUnwrap(running[ZmxSupport.daemonName(for: pane)])) }
         let client = ZmxClient(executablePath: daemons.zmx.path, socketDirectory: daemons.socketDirectory)
+        let release = try stickSpawn(fifo: state.appendingPathComponent("fifo").path, releasedAfter: 3)
+        defer { release() }
 
+        let started = ContinuousClock.now
         XCTAssertEqual(client.sessionLeaderPIDs(), expected)
+        XCTAssertLessThan(started.duration(to: .now), .seconds(2))
+    }
+
+    private func stickSpawn(fifo: String, releasedAfter seconds: TimeInterval) throws -> () -> Void {
+        guard mkfifo(fifo, 0o600) == 0 else { throw POSIXError(.EIO) }
+        let before = Set(ownChildren())
+        let spawned = DispatchGroup()
+        DispatchQueue.global().async(group: spawned) {
+            _ = try? ForegroundSpawn.run(["/usr/bin/true"], input: .file(fifo), environment: [:])
+        }
+        let release: @Sendable () -> Void = {
+            let writer = open(fifo, O_RDWR | O_NONBLOCK)
+            guard writer >= 0 else { return }
+            _ = spawned.wait(timeout: .now() + 5)
+            close(writer)
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: release)
+        let deadline = Date().addingTimeInterval(2)
+        while Set(ownChildren()).subtracting(before).isEmpty, Date() < deadline { usleep(5000) }
+        XCTAssertFalse(Set(ownChildren()).subtracting(before).isEmpty)
+        return release
+    }
+
+    private func ownChildren() -> [pid_t] {
+        var pids = [pid_t](repeating: 0, count: 256)
+        let count = proc_listchildpids(getpid(), &pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        return Array(pids.prefix(max(Int(count), 0)))
     }
 }

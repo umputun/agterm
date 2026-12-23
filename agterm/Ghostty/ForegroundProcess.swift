@@ -69,11 +69,11 @@ enum ForegroundProcess {
         observed(for: view, shellBasename: shellBasename, zmxResolver: zmxResolver)?.foreground
     }
 
-    /// `running`, with the pid whose argv it read, the group leader or the child the descent settled on, and that
-    /// process's PATH from the same read.
+    /// observed is `running` with the pid it settled on and the blob it read, so a replay takes PATH from the same read
+    /// as argv.
     @MainActor
     static func observed(for view: GhosttySurfaceView, shellBasename: String?, zmxResolver: ZmxForegroundResolver? = nil)
-        -> (pid: pid_t, foreground: CommandRestore.PaneForeground, searchPath: String?)? {
+        -> (pid: pid_t, foreground: CommandRestore.PaneForeground, blob: Data)? {
         let pgid: pid_t?
         if view.backedByZmx, let sessionName = view.zmxSessionName {
             pgid = zmxResolver?.foregroundPID(sessionName: sessionName)
@@ -88,13 +88,12 @@ enum ForegroundProcess {
         return nil
     }
 
-    /// foreground reads `pid`'s argv and PATH from one `KERN_PROCARGS2` blob: nil when the argv is unreadable,
-    /// otherwise its classification, itself nil when `paneForeground` does not classify it.
+    /// foreground reads `pid`'s argv: nil when it is unreadable, otherwise its classification, itself nil when
+    /// `paneForeground` does not classify it.
     private static func foreground(of pid: pid_t, shellBasename: String?)
-        -> (pid: pid_t, foreground: CommandRestore.PaneForeground, searchPath: String?)?? {
+        -> (pid: pid_t, foreground: CommandRestore.PaneForeground, blob: Data)?? {
         guard let blob = procArgsBlob(pid: pid), let argv = CommandRestore.parseProcArgs(blob) else { return nil }
-        let path = CommandRestore.parseProcEnvironment(blob)?["PATH"]
-        return .some(CommandRestore.paneForeground(argv: argv, extra: shellBasename).map { (pid, $0, path) })
+        return .some(CommandRestore.paneForeground(argv: argv, extra: shellBasename).map { (pid, $0, blob) })
     }
 
     /// replayObservation reads a pane's foreground program and the directory it runs in, for a replay of it.
@@ -109,7 +108,7 @@ enum ForegroundProcess {
         return RestartReplay.Observation(foreground: observed?.foreground,
                                          isDaemonLeader: leader != nil && observed?.pid == leader, workingDirectory: directory,
                                          executablePath: observed.flatMap { executablePath(of: $0.pid) },
-                                         searchPath: observed?.searchPath)
+                                         searchPath: observed.flatMap { CommandRestore.parseProcEnvironment($0.blob)?["PATH"] })
     }
 
     static func executablePath(of pid: pid_t) -> String? {

@@ -298,7 +298,8 @@ public enum CommandRestore {
     public static func parseProcEnvironment(_ data: Data) -> [String: String]? {
         guard let fields = procArgsFields(data) else { return nil }
         var environment: [String: String] = [:]
-        for entry in fields.rest.prefix(while: { !$0.isEmpty }) {
+        for bytes in fields.rest.split(separator: 0, omittingEmptySubsequences: false).prefix(while: { !$0.isEmpty }) {
+            let entry = String(decoding: bytes, as: UTF8.self)
             guard let equals = entry.firstIndex(of: "="), equals != entry.startIndex else { continue }
             let key = String(entry[..<equals])
             if environment[key] == nil { environment[key] = String(entry[entry.index(after: equals)...]) }
@@ -306,7 +307,8 @@ public enum CommandRestore {
         return environment
     }
 
-    private static func procArgsFields(_ data: Data) -> (argv: [String], rest: [String])? {
+    /// procArgsFields leaves the bytes after argv undecoded: the tree reads argv for every pane and never the environment.
+    private static func procArgsFields(_ data: Data) -> (argv: [String], rest: ArraySlice<UInt8>)? {
         let bytes = [UInt8](data)
         guard bytes.count > 4 else { return nil }
         let argc = bytes.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
@@ -319,13 +321,13 @@ public enum CommandRestore {
         while i < bytes.count, bytes[i] == 0 { i += 1 }
 
         var strings: [String] = []
-        while i < bytes.count {
+        while i < bytes.count, strings.count < Int(argc) {
             let start = i
             while i < bytes.count, bytes[i] != 0 { i += 1 }
             strings.append(String(decoding: bytes[start..<i], as: UTF8.self))
             if i < bytes.count { i += 1 } // step over the terminating NUL
         }
-        guard strings.count >= Int(argc) else { return nil }
-        return (Array(strings.prefix(Int(argc))), Array(strings.dropFirst(Int(argc))))
+        guard strings.count == Int(argc) else { return nil }
+        return (strings, bytes[i...])
     }
 }
