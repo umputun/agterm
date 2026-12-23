@@ -521,9 +521,12 @@ class TestReview(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             doc = Path(d) / "a.md"
             doc.write_text("x\n", encoding="utf-8")
+            linked = Path(d) / "linked"
+            linked.write_text("kept", encoding="utf-8")
             for outcome, want in cases:
                 out = Path(d) / "result"
                 out.unlink(missing_ok=True)
+                out.symlink_to(linked)
                 seen = []
 
                 def wait(*_: str, out: Path = out, seen: list = seen, outcome: tuple = outcome) -> tuple[str, str]:
@@ -535,11 +538,11 @@ class TestReview(unittest.TestCase):
                         mock.patch.object(webrev, "wait_outcome", side_effect=wait), mock.patch("sys.stdout"), mock.patch("sys.stderr"):
                     webrev.review(doc, ReviewOptions(output=out))
                 self.assertEqual(seen, ["pending P\n"], outcome)
-                self.assertEqual(out.read_text(), want, outcome)
+                self.assertEqual((out.read_text(), linked.read_text()), (want, "kept"), outcome)
 
     def test_main_usage_errors_exit_1(self) -> None:
         for argv in (["review", "a.md", "--size", "0"], ["review", "a.md", "--size", "abc"], ["review", "a.md", "--bogus"],
-                     ["review", "a.md", "--pane", "top"], ["review"], []):
+                     ["review", "a.md", "--pane", "top"], ["review", "a.md", "--output", ""], ["review"], []):
             with mock.patch.object(sys, "argv", ["webrev.py", *argv]), mock.patch("sys.stderr"), \
                     mock.patch.object(webrev, "review") as m, self.assertRaises(SystemExit) as e:
                 webrev.main()
@@ -565,7 +568,7 @@ class TestRecovery(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        env = mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S", "CLAUDE_CODE_SESSION_ID": "C"})
+        env = mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S", "CLAUDE_CODE_SESSION_ID": "C", "CLAUDE_CODE_ENTRYPOINT": "cli"})
         env.start()
         self.addCleanup(env.stop)
 
@@ -583,8 +586,8 @@ class TestRecovery(unittest.TestCase):
         out = self.dir / "result"
         opened = done(0, json.dumps({"result": {"pageID": "P"}}))
         with mock.patch.object(webrev, "agtermctl", return_value=opened), mock.patch("sys.stderr"), \
-                mock.patch.object(webrev, "wait_outcome", side_effect=SystemExit(143)), self.assertRaises(SystemExit):
-            webrev.review(doc, ReviewOptions(output=out))
+                mock.patch.object(webrev, "zoom_fit", side_effect=SystemExit(143)), self.assertRaises(SystemExit):
+            webrev.review(doc, ReviewOptions(output=out, fit=True))
         page_file = Path(webrev.load_record(webrev.record_path("P")).page_file)
         self.assertEqual((out.read_text(), page_file.exists()), ("pending P\n", True))
         text = "## a.md:1 ( )\nx\n"
@@ -615,13 +618,15 @@ class TestRecovery(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "## x")
 
     def test_answer_is_printed_when_the_backup_cannot_be_written(self) -> None:
-        reply = page_reply("submitted", value="## x")
-        webrev.remember_page("P", PageRecord("/docs/plan.md", "", str(self.dir / "gone" / "result"), "C"))
-        with mock.patch.object(webrev, "control", return_value=reply), mock.patch("sys.stdout", io.StringIO()) as stdout, \
-                mock.patch("sys.stderr", io.StringIO()) as err:
-            self.assertEqual(webrev.result("P"), 0)
+        doc = self.dir / "a.md"
+        doc.write_text("x\n", encoding="utf-8")
+        opened = done(0, json.dumps({"result": {"pageID": "P"}}))
+        with mock.patch.object(webrev, "agtermctl", return_value=opened), \
+                mock.patch.object(webrev, "wait_outcome", return_value=("submitted", "## x")), \
+                mock.patch("sys.stdout", io.StringIO()) as stdout, mock.patch("sys.stderr", io.StringIO()) as err:
+            self.assertEqual(webrev.review(doc, ReviewOptions(output=self.dir / "gone" / "result")), 0)
         self.assertEqual(stdout.getvalue(), "## x")
-        self.assertIn("could not write", err.getvalue())
+        self.assertEqual(err.getvalue().count("could not write"), 2)
 
     def test_result_closes_only_a_finished_page(self) -> None:
         for reply, kept, backup in ((page_reply("pending"), True, None), ({"ok": False, "error": "boom"}, True, None),
@@ -660,11 +665,11 @@ class TestRecovery(unittest.TestCase):
 
     def test_hook_reports_each_outcome(self) -> None:
         resumed = json.dumps({"source": "resume", "session_id": "C"})
-        cases = (("answered", page_reply("submitted", value="## secret"), True, True),
+        cases = (("answered", page_reply("submitted", value="## secret: no such page"), True, True),
                  ("still open", page_reply("pending"), True, True),
                  ("dismissed", page_reply("dismissed"), False, False),
                  ("gone", {"ok": False, "error": "no such page"}, False, False),
-                 ("unreadable", {"ok": False, "error": "no socket"}, False, True))
+                 ("unreadable", {"ok": False, "error": "no socket"}, True, True))
         for name, reply, waits, kept in cases:
             with self.subTest(name):
                 self.remember("P")
@@ -684,8 +689,9 @@ class TestRecovery(unittest.TestCase):
                       {"source": "resume", "session_id": "E"}, {"source": "resume"}):
             self.assertEqual(self.hook(json.dumps(event), pending), (0, ""), event)
         resumed = json.dumps({"source": "resume", "session_id": "C"})
-        with mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": ""}):
-            self.assertEqual(self.hook(resumed, pending), (0, ""))
+        for name, value in (("AGTERM_SESSION_ID", ""), ("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")):
+            with mock.patch.dict(os.environ, {name: value}):
+                self.assertEqual(self.hook(resumed, pending), (0, ""), name)
         self.assertEqual(self.hook("not json", pending)[0], 1)
         self.assertNotIn("page other", self.hook(resumed, pending)[1])
 
