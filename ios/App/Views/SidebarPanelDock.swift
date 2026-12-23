@@ -24,8 +24,14 @@ struct SidebarPanelDock: View {
     let toggle: () -> Void
     /// command runs the shown Mac panel's own `reload` or `close`.
     let command: (String) -> Void
+    /// searching gives the list the whole screen while it is searched; the page keeps running, as a folded one does.
+    @Environment(\.isSearching) private var searching
 
     var body: some View {
+        if !searching { dock }
+    }
+
+    private var dock: some View {
         VStack(spacing: 0) {
             Divider()
             if tabs.count > 1 {
