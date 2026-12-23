@@ -237,6 +237,55 @@ final class ZmxClientTests: XCTestCase {
         XCTAssertLessThan(started.duration(to: .now), .seconds(2))
     }
 
+    func testAStoppedDaemonStaysReachableHoweverOftenItIsLookedUp() throws {
+        let daemons = try makeDaemons()
+        let pane = UUID()
+        let name = ZmxSupport.daemonName(for: pane)
+        try daemons.start(paneID: pane, command: ["/bin/sleep", "631"])
+        let shell = try daemons.leaderPID(paneID: pane)
+        addTeardownBlock { Darwin.kill(shell, SIGKILL) }
+        try daemons.suspend(leader: shell)
+
+        // a full accept queue made zmx list delete a living daemon's socket
+        for _ in 0..<129 { _ = ZmxDaemonForeground.leaders(directory: daemons.socketDirectory) }
+        XCTAssertEqual(ZmxDaemonForeground.leaders(directory: daemons.socketDirectory), [name: shell])
+        XCTAssertEqual(ZmxDaemonForeground.leaderPID(directory: daemons.socketDirectory, name: name), shell)
+        XCTAssertEqual(ZmxDaemonForeground.socket(directory: daemons.socketDirectory).foregroundPID(name), shell)
+        let connection = try XCTUnwrap(UnixSocket.connected(path: daemons.socketDirectory + "/" + name))
+        close(connection)
+    }
+
+    func testANewDaemonUnderAnOldNameIsFoundWhileTheOldOneStillRuns() throws {
+        let daemons = try makeDaemons()
+        let pane = UUID()
+        let name = ZmxSupport.daemonName(for: pane)
+        try daemons.start(paneID: pane, command: ["/bin/sleep", "632"])
+        let old = try daemons.leaderPID(paneID: pane)
+        addTeardownBlock { Darwin.kill(old, SIGKILL) }
+        XCTAssertEqual(ZmxDaemonForeground.leaders(directory: daemons.socketDirectory), [name: old])
+
+        try FileManager.default.removeItem(atPath: daemons.socketDirectory + "/" + name)
+        try daemons.start(paneID: pane, command: ["/bin/sleep", "633"])
+        let new = try daemons.leaderPID(paneID: pane)
+        addTeardownBlock { Darwin.kill(new, SIGKILL) }
+        XCTAssertNotEqual(new, old)
+        XCTAssertEqual(Darwin.kill(old, 0), 0)
+        XCTAssertEqual(ZmxDaemonForeground.leaders(directory: daemons.socketDirectory), [name: new])
+        XCTAssertEqual(ZmxDaemonForeground.leaderPID(directory: daemons.socketDirectory, name: name), new)
+    }
+
+    private func makeDaemons() throws -> LiveDaemons {
+        let state = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agterm-leaders-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        let daemons = LiveDaemons(stateDirectory: state)
+        addTeardownBlock { @MainActor in
+            daemons.stop()
+            try? FileManager.default.removeItem(at: state)
+        }
+        return daemons
+    }
+
     private func stickSpawn(fifo: String, releasedAfter seconds: TimeInterval) throws -> () -> Void {
         guard mkfifo(fifo, 0o600) == 0 else { throw POSIXError(.EIO) }
         let before = Set(ownChildren())

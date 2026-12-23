@@ -1,6 +1,7 @@
 import agtermCore
 import Darwin
 import Foundation
+import os
 
 /// ZmxDaemonForeground finds a wrapped pane's foreground process group from the kernel alone: the daemon's
 /// pid from its socket, then its single pty child. No daemon has to answer, so a stalled one costs only its
@@ -15,7 +16,7 @@ struct ZmxDaemonForeground {
     /// leaderPID is the pid of the pty shell of the daemon listening at `directory`/`name`, so a restart sees its new
     /// shell run without `zmx list`, which waits on every other daemon.
     static func leaderPID(directory: String, name: String) -> pid_t? {
-        withDaemon(socketPath: directory + "/" + name) { ZmxDaemonLeader.leader(ofDaemon: $0, children: children(of: $0), row: row(of:)) }
+        matched(socketPath: directory + "/" + name) { ZmxDaemonLeader.leader(ofDaemon: $0, children: children(of: $0), row: row(of:)) }
     }
 
     /// leaders maps every agterm daemon socket in `directory` to its shell pid; a socket with no leader found is left
@@ -29,14 +30,18 @@ struct ZmxDaemonForeground {
         } catch {
             return nil
         }
-        // each connection closes before the processes are read: one held per daemon could reach the open file limit
+        let present = Set(entries.map { directory + "/" + $0 })
+        owners.withLock { known in known = known.filter { !$0.key.hasPrefix(directory + "/") || present.contains($0.key) } }
         let daemons = entries.filter(ZmxSupport.isDaemonName).compactMap { name in
-            withDaemon(socketPath: directory + "/" + name) { $0 }.map { (name: name, pid: $0) }
+            owner(ofSocket: directory + "/" + name).map { (name: name, owner: $0) }
         }
         guard !daemons.isEmpty else { return [:] }
-        guard let children = children(ofAny: Set(daemons.map(\.pid))) else { return nil }
-        return Dictionary(uniqueKeysWithValues: daemons.compactMap { daemon in
-            ZmxDaemonLeader.leader(ofDaemon: daemon.pid, children: children[daemon.pid] ?? [], row: row(of:)).map { (daemon.name, $0) }
+        guard let children = children(ofAny: Set(daemons.map(\.owner.pid))) else { return nil }
+        return Dictionary(uniqueKeysWithValues: daemons.compactMap { name, owner in
+            guard let leader = ZmxDaemonLeader.leader(ofDaemon: owner.pid, children: children[owner.pid] ?? [], row: row(of:))
+            else { return nil }
+            owners.withLock { $0[directory + "/" + name] = owner }
+            return (name, leader)
         })
     }
 
@@ -51,15 +56,48 @@ struct ZmxDaemonForeground {
     }
 
     private static func lookup(socketPath: String) -> pid_t? {
-        withDaemon(socketPath: socketPath) { ZmxDaemonLeader.foreground(ofDaemon: $0, children: children(of: $0), row: row(of:)) }
+        matched(socketPath: socketPath) { ZmxDaemonLeader.foreground(ofDaemon: $0, children: children(of: $0), row: row(of:)) }
     }
 
-    // the kernel answers the peer pid from the listener before the daemon accepts, so a stopped daemon still resolves
-    private static func withDaemon(socketPath: String, _ body: (pid_t) -> pid_t?) -> pid_t? {
-        guard let fd = UnixSocket.connected(path: socketPath) else { return nil }
+    /// Owner is the daemon listening at a socket, with the socket file it was found through.
+    private struct Owner {
+        let device: dev_t
+        let inode: ino_t
+        let pid: pid_t
+        let started: Int64
+    }
+
+    /// owners remembers the daemon behind each socket path. A stopped daemon accepts no connection, so one per lookup
+    /// fills its queue, and `zmx list` then deletes the socket of a daemon that still runs.
+    private static let owners = OSAllocatedUnfairLock<[String: Owner]>(initialState: [:])
+
+    /// matched runs `body` on the daemon behind `socketPath` and remembers that daemon once `body` finds its pty child:
+    /// a creator binds the socket before it forks the daemon.
+    private static func matched(socketPath: String, _ body: (pid_t) -> pid_t?) -> pid_t? {
+        guard let owner = owner(ofSocket: socketPath), let found = body(owner.pid) else { return nil }
+        owners.withLock { $0[socketPath] = owner }
+        return found
+    }
+
+    /// owner is the remembered daemon while the socket file and the process are both the same ones, else a fresh lookup.
+    private static func owner(ofSocket path: String) -> Owner? {
+        guard let file = identity(ofFile: path) else {
+            owners.withLock { $0[path] = nil }
+            return nil
+        }
+        if let known = owners.withLock({ $0[path] }), known.device == file.device, known.inode == file.inode,
+           ProcessTable.record(of: known.pid)?.started == known.started { return known }
+        // the kernel answers the peer pid from the listener before the daemon accepts, so a stopped daemon still resolves
+        guard let fd = UnixSocket.connected(path: path) else { return nil }
         defer { close(fd) }
-        guard let daemon = peerPID(fd: fd) else { return nil }
-        return body(daemon)
+        guard let pid = peerPID(fd: fd), let process = ProcessTable.record(of: pid), let after = identity(ofFile: path), after == file
+        else { return nil }
+        return Owner(device: file.device, inode: file.inode, pid: pid, started: process.started)
+    }
+
+    private static func identity(ofFile path: String) -> (device: dev_t, inode: ino_t)? {
+        var info = stat()
+        return stat(path, &info) == 0 ? (info.st_dev, info.st_ino) : nil
     }
 
     private static func peerPID(fd: Int32) -> pid_t? {
