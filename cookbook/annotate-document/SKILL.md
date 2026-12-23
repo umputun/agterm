@@ -14,7 +14,7 @@ Create a backup directory first, then run it as a background Bash call (`run_in_
 task's output once: the `webrev: page <id>` line means the page is open, and an error there is handled before the
 turn ends. Tell the user the page is open and end the turn. Do not poll, relaunch or stop the task: its completion
 brings the result. While a page waits, the script keeps the session blocked: it replaces this pane's completed
-status within 10 seconds, and its active one once that has not moved for 30 seconds. If the task was killed
+status within seconds, and its active one once that has not moved for 30 seconds. If the task was killed
 instead, the page stays open: pick it up again with `wait` (see below).
 
 ```bash
