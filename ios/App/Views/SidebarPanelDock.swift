@@ -64,7 +64,8 @@ struct SidebarPanelDock: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.regularMaterial)
-                .allowsHitTesting(false)
+                .contentShape(Rectangle())
+                .onTapGesture { page?.clearRefusal() }
                 .accessibilityIdentifier("sessions-panel-refusal")
         }
     }

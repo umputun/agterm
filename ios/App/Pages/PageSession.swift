@@ -125,9 +125,13 @@ final class PageSession {
         }
     }
 
-    private func end(_ phase: Phase) {
+    func clearRefusal() {
         clearing?.cancel()
         refusal = nil
+    }
+
+    private func end(_ phase: Phase) {
+        clearRefusal()
         if let keyboard, phase == .closed || phase == .gone {
             NotificationCenter.default.removeObserver(keyboard)
             self.keyboard = nil

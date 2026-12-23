@@ -337,11 +337,12 @@ struct SessionsView: View {
         }
     }
 
-    /// panelTabs are the Mac windows' sidebar panels, in the Mac's window order, while the Mac serves the list.
+    /// panelTabs are the Mac windows' sidebar panels, in the Mac's window order, while the Mac serves the list;
+    /// a window whose catalog it refuses has none, since no panel of it would load.
     private var panelTabs: [SidebarPanelDock.Tab] {
         guard sessions.availability == .waiting || sessions.availability == .serving else { return [] }
         return sessions.catalogs.compactMap { catalog in
-            guard let window = catalog.window, let panel = catalog.snapshot?.panel else { return nil }
+            guard catalog.refusal == nil, let window = catalog.window, let panel = catalog.snapshot?.panel else { return nil }
             return .init(window: window, name: catalog.name ?? panel.title, panel: panel)
         }
     }
