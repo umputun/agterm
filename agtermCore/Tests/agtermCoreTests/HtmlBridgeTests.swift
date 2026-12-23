@@ -97,11 +97,14 @@ struct HtmlBridgeTests {
                      #"{"cmd":"session.close","target":"active"}"#, #"{"cmd":"session.close","args":{"targets":["9C41","active"]}}"#,
                      #"{"cmd":"session.type","args":{"text":"x","targets":["9C41"]}}"#,
                      #"{"cmd":"session.overlay.close","args":{"window":"W1"}}"#, #"{"cmd":"surface.zoom"}"#,
+                     #"{"cmd":"pick.open","target":"active"}"#, #"{"cmd":"session.new","args":{"after":"active"}}"#,
+                     #"{"cmd":"msg.send","args":{"body":"x","recipients":["active:left"]}}"#,
                      #"{"cmd":"session.companion.move","target":"9C41","args":{"parent":"active"}}"#] {
             guard case .failure(.unnamedSession) = phone(json) else { Issue.record("must be refused: \(json)"); continue }
         }
         for json in [#"{"cmd":"session.type","target":"9C41","args":{"text":"x"}}"#, #"{"cmd":"session.close","args":{"targets":["9C41"]}}"#,
-                     #"{"cmd":"window.select"}"#, #"{"cmd":"session.overlay.close"}"#] {
+                     #"{"cmd":"window.select","target":"active"}"#, #"{"cmd":"session.overlay.close"}"#, #"{"cmd":"pick.open"}"#,
+                     #"{"cmd":"session.overlay.result","args":{"page":"9C41"}}"#] {
             #expect(throws: Never.self) { try phone(json).get() }
         }
     }

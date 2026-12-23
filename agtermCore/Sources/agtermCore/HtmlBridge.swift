@@ -107,7 +107,7 @@ public enum HtmlBridge {
     public static func request(from data: Data, panel: HtmlBridgePanel) -> Result<ControlRequest, HtmlBridgeError> {
         decode(data).flatMap { request in
             guard ownOverlay.contains(request.cmd), !addressed(request) else {
-                guard panel.showsSelection || !readsSelection(request) || namesSessions(request) else { return .failure(.unnamedSession) }
+                guard panel.showsSelection || namesSessions(request) else { return .failure(.unnamedSession) }
                 return withDefaults(request, window: panel.window, session: panel.session, pane: nil)
             }
             let args = ControlArgs(window: panel.window)
@@ -130,21 +130,20 @@ public enum HtmlBridge {
         return .success(decoded)
     }
 
-    // a surface command names no session either and lands on the selected one's pane
-    private static func readsSelection(_ request: ControlRequest) -> Bool {
-        if clearsFlags(request) { return false }
-        return isSessionTargeted(request.cmd, args: request.args ?? ControlArgs()) || [.surfaceZoom, .surfaceCursor].contains(request.cmd)
-    }
-
     /// namesSessions is whether nothing in `request` falls to the selected session: `active` is refused wherever a
     /// session goes, and `targets` stands in for `target` only for a command that reads it.
     private static func namesSessions(_ request: ControlRequest) -> Bool {
-        let args = request.args, targets = args?.targets ?? []
-        guard request.target != nil || (batched.contains(request.cmd) && !targets.isEmpty) else { return false }
-        return (targets + [request.target, args?.parent, args?.after, args?.before].compactMap { $0 }).allSatisfy {
-            let name = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-            return !name.isEmpty && name.lowercased() != "active"
+        // `active` is a window or a workspace here
+        if ["window.", "workspace."].contains(where: request.cmd.rawValue.hasPrefix) || clearsFlags(request) { return true }
+        let args = request.args ?? ControlArgs(), targets = args.targets ?? []
+        // a surface command names no session either and lands on the selected one's pane
+        if isSessionTargeted(request.cmd, args: args) || [.surfaceZoom, .surfaceCursor].contains(request.cmd) {
+            guard request.target != nil || (batched.contains(request.cmd) && !targets.isEmpty) else { return false }
         }
+        let named = targets + (args.recipients ?? []) + (args.sessions ?? [])
+            + [request.target, args.parent, args.after, args.before, args.identity].compactMap { $0 }
+        // a message or dashboard address carries its pane after a colon
+        return !named.contains { ($0.split(separator: ":").first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "active" }
     }
 
     private static func addressed(_ request: ControlRequest) -> Bool {
@@ -185,6 +184,8 @@ public enum HtmlBridge {
 
     private static func isSessionTargeted(_ cmd: Command, args: ControlArgs) -> Bool {
         if cmd == .askOpen || cmd == .askAgent { return args.style != "gui" }
+        // a page's own result is read by the page's id, its session closed or not
+        if cmd == .sessionOverlayResult, args.page != nil { return false }
         return (cmd.rawValue.hasPrefix("session.") && !notSessionTargeted.contains(cmd)) || sessionTargeted.contains(cmd)
     }
 }
