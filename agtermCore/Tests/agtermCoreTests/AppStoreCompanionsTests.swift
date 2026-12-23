@@ -239,6 +239,43 @@ struct AppStoreCompanionsTests {
         #expect(parent.primaryRespawns == 1)
     }
 
+    // a new split ran the command, in the folder, of the never-shown split the respawn had discarded
+    @Test func aRespawnForgetsAHiddenSplit() throws {
+        let store = makeStore()
+        let workspace = store.addWorkspace(name: "work")
+        let parent = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/start"))
+        _ = try store.addCompanion(to: parent.id).get()
+        parent.surface = SpySurface()
+        parent.hasSplit = true
+        parent.splitPaneIdentity = UUID()
+        parent.splitInitialCommand = "lazygit"
+        parent.splitCommandWait = true
+        parent.splitForegroundCommand = ["htop"]
+        parent.initialSplitCwd = "/old"
+        parent.splitAxis = .topBottom
+        parent.splitRatio = 0.8
+        parent.paneBackgrounds[.right] = BackgroundWatermark(kind: .color, colorHex: "#112233")
+        store.setRestoreCommand("claude --resume abc", pane: .right, forSession: parent.id)
+        store.openHud(parent.id, spec: HudSpec(message: "split"),
+                      size: HudPanelSize(widthPercent: 30, heightPercent: 8), paneIdentity: parent.splitPaneIdentity)
+        #expect(parent.openAsk(PendingAsk(id: UUID().uuidString, title: "Continue?", buttons: [ControlAskButton(id: "yes", label: "Yes")]),
+                               paneIdentity: parent.splitPaneIdentity))
+
+        #expect(store.closePrimaryPane(parent.id) == .respawned)
+        #expect(!parent.hudActive)
+        #expect(parent.askPending == nil)
+        store.toggleSplit(parent.id)
+
+        #expect(parent.splitRestoreCommand == nil)
+        #expect(parent.splitInitialCommand == nil)
+        #expect(!parent.splitCommandWait)
+        #expect(parent.splitForegroundCommand == nil)
+        #expect(parent.cwd(for: .right) == "/start")
+        #expect(parent.splitAxis == .leftRight)
+        #expect(parent.splitRatio == nil)
+        #expect(parent.paneBackgrounds[.right] == nil)
+    }
+
     // a shell exiting as soon as it started respawned forever, saving the store on every turn
     @Test func aParentWhoseRespawnedShellExitsAtOnceClosesWithItsGroup() throws {
         let store = makeStore()

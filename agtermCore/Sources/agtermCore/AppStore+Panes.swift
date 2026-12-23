@@ -284,29 +284,11 @@ extension AppStore {
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false
-        session.splitAxis = .leftRight
         if let token = session.progressToken(of: .split) { clearProgress(token: token, reason: .closed) }
         session.splitSurface?.teardown()
         session.splitSurface = nil
-        session.splitCwd = nil
-        session.splitTitle = nil
-        session.initialSplitCwd = nil
-        dropPaneBackground(.right, of: session)
-        session.splitPaneIdentity = nil
-        // the right pane is gone: drop its persisted pin, captured/creation commands, and armed payloads so a
-        // fresh split is a plain shell. `restore.capture` can fill the capture slot mid-run, so it matters too.
-        session.splitRestoreCommand = nil
-        session.pendingSplitRestoreCommand = nil
-        session.splitForegroundCommand = nil
-        session.pendingSplitForegroundCommand = nil
-        session.splitInitialCommand = nil
-        session.splitCommandWait = false
-        session.splitRatio = nil // tearing down the split clears its geometry too, so a fresh split opens even
-        // the right pane is gone, so its overlay has nothing left to cover and nobody left to read its status.
         if session.paneOverlay(.right) != nil { scheduleTreeChanged() }
-        clearProgress(of: session.rightOverlaySurface, reason: .closed)
-        session.teardownPaneOverlay(.right)
-        dropRemoteOverlay(.right, of: session)
+        forgetSplit(of: session)
         // a search bar pinned to the torn-down split surface would stay stuck (the weak `searchSurface`
         // zeroes but `searchActive` stays true), so reset search on the surviving session.
         session.clearSearch()
@@ -476,6 +458,26 @@ extension AppStore {
         session.ended = false
         scheduleTreeChanged()
         save()
+    }
+
+    // `restore.capture` can fill the capture slot mid-run, so the captured command goes too
+    func forgetSplit(of session: Session) {
+        dropPaneBackground(.right, of: session)
+        session.splitPaneIdentity = nil
+        session.splitCwd = nil
+        session.initialSplitCwd = nil
+        session.splitTitle = nil
+        session.splitAxis = .leftRight
+        session.splitRatio = nil
+        session.splitRestoreCommand = nil
+        session.pendingSplitRestoreCommand = nil
+        session.splitForegroundCommand = nil
+        session.pendingSplitForegroundCommand = nil
+        session.splitInitialCommand = nil
+        session.splitCommandWait = false
+        clearProgress(of: session.rightOverlaySurface, reason: .closed)
+        session.teardownPaneOverlay(.right)
+        dropRemoteOverlay(.right, of: session)
     }
 
     /// The split pane's shell exited: collapses to the primary (`closeSplit`) ONLY when a genuine two-pane

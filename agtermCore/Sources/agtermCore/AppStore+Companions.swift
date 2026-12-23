@@ -294,19 +294,21 @@ extension AppStore {
     // count is what makes the deck mount a host for the new shell
     func respawnPrimaryPane(_ session: Session, now: Date) {
         session.lastRespawnAt = now
-        if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
-        if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
-        for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) { heldQuestions?.handBack(pane: pane) }
+        let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
+        if let hud = session.hudPaneIdentity, panes.contains(hud) { closeHud(session.id) }
+        if let ask = session.askPaneIdentity, panes.contains(ask) { session.cancelPendingAsk() }
+        for pane in panes { heldQuestions?.handBack(pane: pane) }
         let exited = [session.surface, session.splitSurface].compactMap { $0 }
         clearPaneProgress(of: session, reason: .exited)
         exited.forEach { $0.teardown() }
         session.surface = nil
         session.splitSurface = nil
         if session.searchSurface == nil || exited.contains(where: { $0 === session.searchSurface }) { session.clearSearch() }
-        disposeMailboxes([session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 })
+        disposeMailboxes(panes)
         // the exited daemons are gone; a headless origin re-adds the respawned one once it runs
         session.daemonBackedPanes.removeAll()
-        session.splitPaneIdentity = nil
+        forgetSplit(of: session)
+        let wasShown = session.isSplit
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false
@@ -325,8 +327,9 @@ extension AppStore {
             showRemainingActivity(of: session)
         }
         session.primaryRespawns &+= 1
+        if wasShown { emitPaneVisibility(.paneSplit, session: session, shown: false) }
         scheduleTreeChanged()
-        save()
+        savePaneLayout(session)
     }
 
     static func groupEnd(from index: Int, in sessions: [Session]) -> Int {
