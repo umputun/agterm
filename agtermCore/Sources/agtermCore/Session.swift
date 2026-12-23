@@ -302,8 +302,8 @@ public final class Session: Identifiable {
     /// The main pane's TRANSIENT override for its next spawn, copied from `restoreCommand` by an app-bootstrap
     /// restore or a Recent Closed reopen, consumed by `takePendingRestoreOverride(pane:)`, never persisted. Any other
     /// session (fresh, duplicated, rebuilt after a mid-process window reload) starts nil, so nothing fires. The
-    /// ONLY restore-override state a surface factory may read: it freezes what was eligible when the session was
-    /// rebuilt, so a command written over the socket never executes in the session it was written to.
+    /// ONLY restore-override state a surface factory may read: no command written over the socket enters it,
+    /// so none executes in the session it was written to; a write only cancels a line already armed.
     @ObservationIgnored public var pendingRestoreCommand: String?
     /// The split analogue of `pendingRestoreCommand`, seeded for a shown or hidden restored split; a hidden
     /// split keeps it until its pane is shown.

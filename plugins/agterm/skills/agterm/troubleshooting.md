@@ -206,7 +206,7 @@ Check, in order:
   active mode. Select Re-run commands or Live sessions in General settings and restart agterm.
 - **The pane's live shell survived.** In live mode the pin runs only when the pane's live shell is gone, as
   after a Mac restart. A surviving shell reconnects instead, even when the program it ran has exited, and the
-  pin waits for a launch that finds it gone.
+  pin waits for a launch or a Recent Closed reopen that finds it gone.
 - **The pane resolved to the scratch, or you pinned `--pane right` on a session with no split.** Both are
   rejected at set time (`the scratch terminal is never restored` / `session has no split`), so nothing was
   pinned — re-read the command's output.
@@ -218,6 +218,8 @@ Check, in order:
   is still pinned — `tree` reports `restoreCommand` — and the next launch or reopen arms it again.
 - **The split is still hidden.** Its identity and pin survive restart, but the surface is created only when
   the split is shown; the saved policy applies then.
+- **The pin was changed before the pane's shell started.** After a launch or a reopen the old line is
+  cancelled and the new one waits for the next launch or reopen, so the pane opens a plain shell this time.
 - **You reopened a closed window, not relaunched the app.** The override fires on an app-launch restore and on
   a Recent Closed reopen (Reopen Last Closed Item, Open Recent, `recent open`); reopening a closed window deliberately does NOT arm it. Quit and relaunch agterm to arm
   it; in live mode it then runs only if the pane's live shell is gone.

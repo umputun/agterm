@@ -813,7 +813,8 @@ at the moment it is created.
 
 **recent** - `recent list` - the File ▸ Open Recent entries, newest first, each with its full id, kind,
 title and the session ids it restores; the last 20 only · `recent open [ID] [--window W]` - reopen an
-entry by id or prefix, the newest with no id; the session keeps its id, runs its `session restore` pins in `rerun` and `live` modes, goes to the window that already
+entry by id or prefix, the newest with no id; the session keeps its id, and a new shell runs its
+pane's `session restore` pin in `rerun` and `live` modes; the session goes to the window that already
 holds its session or workspace when one does, and the window is not raised; `complete` false means the
 entry stayed in the list · `recent clear` - empty the list. `list` and `clear` refuse a target. A row attached
 from another host and closed here is a `remote` entry naming its `host`; opening it attaches the session again or

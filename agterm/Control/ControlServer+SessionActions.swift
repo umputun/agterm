@@ -563,9 +563,9 @@ extension ControlServer: ControlActions {
     }
 
     /// Pin (or unpin) the target pane's restore-command override — the per-pane shell line that wins over
-    /// the captured foreground on the NEXT launch. Only the PERSISTED field is touched, so nothing runs in
-    /// the current session. `update.pin` is tri-state (`pin(cmd)` → the line, `pinNone` → `""` = a plain
-    /// shell, `unpin` → nil = back to auto-capture), saved immediately so a hook's write survives a
+    /// the captured foreground on the NEXT launch or Recent Closed reopen. Nothing runs in the current session;
+    /// a pin still armed for a pane with no surface yet is cancelled. `update.pin` is tri-state (`pin(cmd)` →
+    /// the line, `pinNone` → `""` = a plain shell, `unpin` → nil = back to auto-capture), saved immediately so a hook's write survives a
     /// force-quit. That save is the ONE store write whose failure is reported rather than swallowed —
     /// acking a `clear` that never reached disk would leave the old command firing on every launch — so the
     /// arm answers `ok: false`, the rolled-back value still in effect.
