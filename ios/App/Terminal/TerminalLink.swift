@@ -45,7 +45,7 @@ enum TerminalLink {
         guard !picked.isEmpty, points.allSatisfy({ point in line.cells.contains { $0.point.y == point.y } }) else { return nil }
         // an address ends at what programs print right after one: a quote, a backslash, a table's bar or box line, CJK
         // punctuation, an ellipsis, or a comma with the next address
-        let address = /https?:\/\/(?:(?!,https?:\/\/)[^\s<>"`\\|…─-╿、-〃〈-】〔-〟！-／：-＠［-｀｛-､])+/
+        let address = /https?:\/\/(?:(?!,'?https?:\/\/)[^\s<>"`\\|…─-╿、-〃〈-】〔-〟！-／：-＠［-｀｛-､])+/
         for match in text.matches(of: address.ignoresCase()) {
             let found = trimmed(text[match.range])
             let range = found.startIndex.utf16Offset(in: text)..<found.endIndex.utf16Offset(in: text)
