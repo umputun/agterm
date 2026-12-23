@@ -3058,7 +3058,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   answers by loading the file again.
   Its user cannot see the Mac's selection, so `HtmlBridgePanel.showsSelection` is false there and a request that would reach
   the selected session is refused with `HtmlBridgeError.unnamedSession` (`HtmlBridge.namesSessions`: a session or
-  `surface.*` command with no target, a window alone or `targets` it ignores, and `active` in any session address); the phone shows that refusal over the page.
+  `surface.*` command with no target, a window alone or `targets` it ignores, and `active` or a blank in any session address); the phone shows that refusal over the page.
 - A remote window builds a page row as `.page` content with no presentation stream (`catalogRowAdded`):
   `ControlServer+CatalogPage` claims a view through the server's `page-attach` and shows it with the shared replica
   builder. Waiting for the catalog connection, an unreachable server and a channel end retry, and each shows the

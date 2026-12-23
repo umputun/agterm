@@ -97,6 +97,8 @@ struct HtmlBridgeTests {
                      #"{"cmd":"session.close","target":"active"}"#, #"{"cmd":"session.close","args":{"targets":["9C41","active"]}}"#,
                      #"{"cmd":"session.type","args":{"text":"x","targets":["9C41"]}}"#,
                      #"{"cmd":"session.overlay.close","args":{"window":"W1"}}"#, #"{"cmd":"surface.zoom"}"#,
+                     #"{"cmd":"surface.zoom","target":""}"#, #"{"cmd":"surface.cursor","target":" "}"#,
+                     #"{"cmd":"session.close","args":{"targets":["9C41",""]}}"#,
                      #"{"cmd":"pick.open","target":"active"}"#, #"{"cmd":"session.new","args":{"after":"active"}}"#,
                      #"{"cmd":"msg.send","args":{"body":"x","recipients":["active:left"]}}"#,
                      #"{"cmd":"session.companion.move","target":"9C41","args":{"parent":"active"}}"#] {

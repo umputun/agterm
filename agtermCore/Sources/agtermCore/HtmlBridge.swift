@@ -130,8 +130,8 @@ public enum HtmlBridge {
         return .success(decoded)
     }
 
-    /// namesSessions is whether nothing in `request` falls to the selected session: `active` is refused wherever a
-    /// session goes, and `targets` stands in for `target` only for a command that reads it.
+    /// namesSessions is whether nothing in `request` falls to the selected session: `active` and a blank, which some
+    /// commands read as `active`, are refused wherever a session goes, and `targets` stands in for `target` only for a command that reads it.
     private static func namesSessions(_ request: ControlRequest) -> Bool {
         // `active` is a window or a workspace here
         if ["window.", "workspace."].contains(where: request.cmd.rawValue.hasPrefix) || clearsFlags(request) { return true }
@@ -143,7 +143,10 @@ public enum HtmlBridge {
         let named = targets + (args.recipients ?? []) + (args.sessions ?? [])
             + [request.target, args.parent, args.after, args.before, args.identity].compactMap { $0 }
         // a message or dashboard address carries its pane after a colon
-        return !named.contains { ($0.split(separator: ":").first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "active" }
+        return named.allSatisfy {
+            let head = $0.prefix { $0 != ":" }.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !head.isEmpty && head.lowercased() != "active"
+        }
     }
 
     private static func addressed(_ request: ControlRequest) -> Bool {
