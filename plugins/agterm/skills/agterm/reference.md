@@ -2337,8 +2337,11 @@ a missing file shows its error in the panel. Read back from `tree`'s top-level `
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
 the windows viewing its sessions. The iPhone app pins the panels under its session list, a tab per window, folded
 until opened there; a page loads, and a `--js` one runs its scripts, on the phone only while unfolded, and reloads when
-the panel does. A session command from the phone must carry a session id as its target: with none, only a window, or
-`active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`.
+the panel does. A command from the phone must name what it acts on by id: a session or `surface.*` command its session, a
+`workspace.*` command (bar `new` and `filter`) its workspace, `recent.open` its entry. With no id, only a window, or
+`active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`. `active` is refused
+as the `workspace` of `session.move`, `session.companion.promote` and `msg.send` too; `root` as the target of a
+`workspace.*` command or the `workspace` of `msg.send` needs a `window`; `session.go` and `workspace.go` are always refused.
 Where macOS lacks the WebKit switch that keeps the panel from taking focus, open and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
 powers at every launch, so point it only at files you trust.
 

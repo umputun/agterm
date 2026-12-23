@@ -28,7 +28,7 @@ final class PageSession {
     let host: PaneSession.Host
     private(set) var name: String
     private(set) var phase = Phase.opening
-    /// refusal is why the Mac refused the panel page's last session command, shown over the page for `refusalTime`: a
+    /// refusal is why the Mac refused the panel page's last command, shown over the page for `refusalTime`: a
     /// `data-agterm` button says nothing itself.
     private(set) var refusal: String?
     static let refusalTime: TimeInterval = 6
@@ -116,7 +116,7 @@ final class PageSession {
     }
 
     private func refused(_ reason: String) {
-        guard panel, reason == HtmlBridgeError.unnamedSession.message else { return }
+        guard panel, HtmlBridgeError.phoneMessages.contains(reason) else { return }
         refusal = reason
         clearing?.cancel()
         clearing = Task {
@@ -167,8 +167,7 @@ final class PageSession {
         }
     }
 
-    // a panel loads afresh each time: the Mac may have replaced it with another page of the same file meanwhile, or
-    // reloaded it while the channel was down
+    // a panel loads afresh each time: the Mac may have reloaded it while the channel was down
     private func show(_ page: PresentationPage) {
         if panel || !pages.rejoin(page) {
             pages.takeDown()
