@@ -14,18 +14,23 @@ Usage:
                                                                 about the pages it was waiting on
 
 Exit codes: 0 submitted (stdout holds annotations, empty when none; with --notes a JSON object whose lists are
-empty when none), 2 dismissed, 1 error or pending. claude-hook exits 2 when it has pages to report.
+empty when none), 2 dismissed, 1 error or pending. claude-hook exits 2 when it has pages to report. In a Codex
+session review and wait exit 3 once the page is open: Codex starts no turn when a background command ends, so a
+detached process waits and queues a message for the thread.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import html
 import json
 import math
 import os
 import re
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -71,6 +76,11 @@ STATE_DIR = Path.home() / "Library" / "Application Support" / "agterm-webrev"
 RECORD_MAX_AGE_SECONDS = 14 * 86400
 # agterm's error for a page it has no outcome for, as after its restart
 UNKNOWN_PAGE = "no such page"
+WAITING_ELSEWHERE = 3
+# pauses before each try at queueing a message for a Codex thread
+CODEX_QUEUE_DELAYS = (0, 5, 30)
+# Codex's shared server as ps shows it; ps drops the quotes, so a private session's prompt can end in the same words
+CODEX_SERVER = re.compile(r"(?:\S*/)?codex(?!.* --no-daemon)(?: -\S+(?: [^-\s]\S*)?)* app-server(?: --|$)")
 # short-draft geometry in points (--fit), measured at agterm's default HTML zoom of 1.0 and rounded up to fit both
 # looks: the width follows the longest line, since nothing enforces a wrap column on a draft;
 # the base height carries one spare row, since the page can wrap a line the column estimate says fits
@@ -831,6 +841,8 @@ def review(file: Path, opts: ReviewOptions) -> int:
     if not session:
         print("webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in", file=sys.stderr)
         return 1
+    if refuse_shared_codex():
+        return 1
     workdir = Path(tempfile.gettempdir()) / "webrev"
     workdir.mkdir(exist_ok=True)
     page_file = workdir / f"{uuid.uuid4().hex}.html"
@@ -868,6 +880,8 @@ def review(file: Path, opts: ReviewOptions) -> int:
         write_backup(opts.output, "pending", page_id)
     if points:
         zoom_fit(page_id, session, width, height)
+    if thread := codex_thread():
+        return detach_codex_wait(page_id, thread, record)
     return finish(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""), record)
 
 
@@ -880,7 +894,7 @@ def remember_page(page_id: str, record: PageRecord) -> None:
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         record_path(page_id).write_text(json.dumps(asdict(record)), encoding="utf-8")
-        for old in STATE_DIR.glob("*.json"):
+        for old in (*STATE_DIR.glob("*.json"), *STATE_DIR.glob("*.lock")):
             # a review of the same file opened again replaces one whose waiter gave up
             replaced = old != record_path(page_id) and same_review(load_record(old), record)
             if replaced or time.time() - old.stat().st_mtime > RECORD_MAX_AGE_SECONDS:
@@ -931,10 +945,119 @@ def wait_again(page_id: str) -> int:
     # an answered page is read without marking the session, which could take over another pane's block
     if read_outcome(page_id)[0] != "pending":
         return result(page_id)
+    if refuse_shared_codex():
+        return 1
     # without a record the wait still works, it only has no --output file to write
     record = load_record(record_path(page_id)) or PageRecord("", "", "", "")
     print(f"webrev: page {page_id}", file=sys.stderr, flush=True)
+    if thread := codex_thread():
+        return detach_codex_wait(page_id, thread, record)
     return finish(page_id, session, os.environ.get("AGTERM_PANE", ""), record)
+
+
+def codex_thread() -> str:
+    """Return the Codex thread this command runs in, empty elsewhere and in a Claude Code session."""
+    return "" if os.environ.get("CLAUDE_CODE_SESSION_ID") else os.environ.get("CODEX_THREAD_ID", "")
+
+
+def on_shared_codex() -> bool:
+    """Report whether Codex's shared server runs this command; its AGTERM_* variables name the pane that started it."""
+    res = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, errors="replace", check=False)
+    rows = (line.split(None, 2) for line in res.stdout.splitlines())
+    parents = {row[0]: row[1:] for row in rows if len(row) == 3}
+    pid = str(os.getppid())
+    while row := parents.pop(pid, None):
+        pid, command = row
+        if CODEX_SERVER.match(command):
+            return True
+    return False
+
+
+def refuse_shared_codex() -> bool:
+    if not codex_thread() or not on_shared_codex():
+        return False
+    print("webrev: this Codex runs on its shared background server, where the page could open over another pane's session; "
+          "start it with `codex --no-daemon`", file=sys.stderr)
+    return True
+
+
+def detach_codex_wait(page_id: str, thread: str, record: PageRecord) -> int:
+    """Leave the wait to a process of its own session, which outlives this command and Codex itself."""
+    with contextlib.ExitStack() as stack:
+        log = subprocess.DEVNULL
+        # the page is already open, so a missing log must not leave it without a waiter
+        with contextlib.suppress(OSError):
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            log = stack.enter_context((STATE_DIR / "codex.log").open("a", encoding="utf-8"))
+        subprocess.Popen([sys.executable, str(Path(__file__).absolute()), "codex-wait", page_id, thread, json.dumps(asdict(record))],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log, start_new_session=True)
+    print("webrev: waiting in the background; end the turn, a [webrev] message brings the outcome", file=sys.stderr)
+    return WAITING_ELSEWHERE
+
+
+def codex_wait(page_id: str, thread: str, record: PageRecord) -> int:
+    lock = STATE_DIR / f"{page_id}.{thread}.lock"
+    with contextlib.ExitStack() as stack:
+        # the lock only prevents a second message to the same thread, so the wait goes on without one
+        with contextlib.suppress(OSError):
+            held = stack.enter_context(lock.open("a", encoding="utf-8"))
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                # an earlier waiter outlived the command that started it and will queue the message
+                return 0
+        try:
+            return wait_and_wake(page_id, thread, record)
+        finally:
+            with contextlib.suppress(OSError):
+                lock.unlink()
+
+
+def wait_and_wake(page_id: str, thread: str, record: PageRecord) -> int:
+    code = 1
+    try:
+        code = finish(page_id, os.environ.get("AGTERM_SESSION_ID", ""), os.environ.get("AGTERM_PANE", ""), record)
+    finally:
+        # nobody else watches the page, so a failed wait has to reach the thread too
+        wake_codex(page_id, thread, codex_message(page_id, record, code))
+    return code
+
+
+def codex_message(page_id: str, record: PageRecord, code: int) -> str:
+    """Say what happened to the page and where the answer is; the notes stay out of the message."""
+    script = shlex.quote(str(Path(__file__).absolute()))
+    page = f"page {page_id} ({record.file})" if record.file else f"page {page_id}"
+    if code == 0:
+        where = f"Read the answer in {record.output}; if that is missing or still pending, run" if record.output else "Get the answer with"
+        what = f"the user submitted {page}. {where} `{script} result {page_id}`. Handle it as the webrev skill says."
+    elif code == 2:
+        what = f"{page} was dismissed. Stop and change nothing."
+    else:
+        what = (f"the wait on {page} failed. Run `{script} result {page_id}`: if the page is still pending, run "
+                f"`{script} wait {page_id}`; otherwise act on what it returns.")
+    return f"[webrev] Automated notice, not typed by the user: {what}"
+
+
+def wake_codex(page_id: str, thread: str, message: str) -> None:
+    """Queue message for the thread: an idle one starts a turn, a busy or closed one takes it later."""
+    cmd = [shutil.which("codex") or "codex", "queue", "--thread", thread, "--message", message]
+    for delay in CODEX_QUEUE_DELAYS:
+        time.sleep(delay)
+        try:
+            res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=60)
+            if res.returncode == 0:
+                return
+            failure = (res.stderr or res.stdout).strip()
+        except (OSError, subprocess.TimeoutExpired) as e:
+            failure = str(e)
+        # a full disk can fail the log together with the queue
+        with contextlib.suppress(OSError):
+            print(f"webrev: page {page_id}: codex queue failed: {failure}", file=sys.stderr, flush=True)
+    body = f"Codex could not be told about page {page_id}. Ask it to run webrev.py result {page_id}."
+    # the session can be gone with its page; a notification without a target still shows
+    for target in (["--target", os.environ.get("AGTERM_SESSION_ID", "")], []):
+        if agtermctl("notify", body, "--title", "webrev", *target).returncode == 0:
+            return
 
 
 def resume_note(page_id: str, record: PageRecord) -> str:
@@ -1022,6 +1145,10 @@ def main() -> int:
     p_result.add_argument("page_id")
     p_wait = sub.add_parser("wait", help="wait again on a page whose waiter was killed")
     p_wait.add_argument("page_id")
+    p_codex = sub.add_parser("codex-wait", help="internal: wait on a page, then queue a message for a Codex thread")
+    p_codex.add_argument("page_id")
+    p_codex.add_argument("thread")
+    p_codex.add_argument("record", help="the page's record as JSON")
     sub.add_parser("claude-hook", help="Claude Code SessionStart hook: tell a resumed session about its pages")
     p_render = sub.add_parser("render", help="write the page without opening it")
     p_render.add_argument("file", type=Path)
@@ -1044,6 +1171,8 @@ def main() -> int:
             return result(args.page_id)
         if args.cmd == "wait":
             return wait_again(args.page_id)
+        if args.cmd == "codex-wait":
+            return codex_wait(args.page_id, args.thread, PageRecord(**json.loads(args.record)))
         if args.cmd == "claude-hook":
             return claude_hook()
         if args.render:
