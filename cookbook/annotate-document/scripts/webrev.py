@@ -59,7 +59,8 @@ NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
 NOTE_LINES = re.compile(r"(\d+)(?:-(\d+))?")
 PANES = ("left", "right", "scratch")
 POLL_SECONDS = 1.0
-# how often a pending page looks at its session, and how long an active mark must stand still before it is replaced
+# how often a pending page looks at its session, and how long an active mark must stand still before it is replaced;
+# a completed one is replaced at the next look
 MARK_POLL_SECONDS = 10.0
 MARK_STILL_SECONDS = 30.0
 AGTERM_STATE_DEFAULT = Path.home() / "Library" / "Application Support" / "agterm"
@@ -712,22 +713,22 @@ def session_node(value: object, session: str) -> dict[str, object] | None:
     return None
 
 
-def active_since(session: str, pane: str) -> object:
-    """Return when this pane's active mark was last written, or None when the session shows anything else."""
+def agent_mark(session: str, pane: str) -> tuple[str, object] | None:
+    """Return this pane's active or completed mark with its last write time, or None when the session shows anything else."""
     window = os.environ.get("AGTERM_WINDOW_ID")
     try:
         tree = json.loads(agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout)
     except json.JSONDecodeError:
         return None
     node = session_node(tree, session)
-    if not node or node["status"] != "active":
+    if not node or node["status"] not in ("active", "completed") or node.get("statusChangedAt") is None:
         return None
     role = pane if pane in PANES else "left"
     if token := os.environ.get("AGTERM_PANE_ID"):
         # the status write resolves the token to the pane's present role, which a swap changes
         surfaces = node.get("surfaces") or []
         role = next((s.get("kind") for s in surfaces if isinstance(s, dict) and s.get("paneID") == token), None)
-    return node.get("statusChangedAt") if role == (node.get("statusPane") or "left") else None
+    return (node["status"], node["statusChangedAt"]) if role == (node.get("statusPane") or "left") else None
 
 
 def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
@@ -746,14 +747,14 @@ def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
         while state == "pending":
             time.sleep(POLL_SECONDS)
             state, text = read_outcome(page_id)
-            # the agent's hooks set active once the call is in the background, and a stopped turn never unsets it;
-            # a working one rewrites the mark, which moves its time
+            # the call runs in the background, so the agent's hooks write over the mark: a stopped turn leaves active
+            # or completed for good, while a working one rewrites active, which moves its time
             if state == "pending" and (now := time.monotonic()) >= look_at:
                 look_at = now + MARK_POLL_SECONDS
-                mark = active_since(session, pane)
+                mark = agent_mark(session, pane)
                 if mark != seen:
                     seen, seen_at = mark, now
-                if mark is not None and now - seen_at >= MARK_STILL_SECONDS:
+                if mark is not None and (mark[0] == "completed" or now - seen_at >= MARK_STILL_SECONDS):
                     agtermctl("session", "status", "blocked", "--blink", *target)
         return state, text
     finally:

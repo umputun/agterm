@@ -186,6 +186,8 @@ class TestOutcome(unittest.TestCase):
             ("no pane in the row means left", "", "", [unnamed], True),
             ("already blocked", "left", "", [{**row, "status": "blocked"}], False),
             ("cleared by a visit", "left", "", [{**row, "status": "idle"}], False),
+            ("completed by the ended turn", "left", "", [{**row, "status": "completed"}, {**row, "status": "blocked"}], True),
+            ("another pane's completed", "left", "", [{**right, "status": "completed"}], False),
             ("refreshed by a working turn", "left", "", [{**row, "statusChangedAt": float(i)} for i in range(50)], False),
             ("no change time", "left", "", [{**row, "statusChangedAt": None}], False),
             ("unreadable tree", "left", "", [None], False),

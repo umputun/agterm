@@ -104,9 +104,9 @@ Every `agtermctl` call passes `--socket "$AGTERM_SOCKET"` when that variable is 
 
 The page takes its colors from the `--agterm-*` variables agterm gives every page, so it follows the terminal theme. It also reads `sidebarBackgroundShift` from agterm's `settings.json`, under `AGTERM_STATE_DIR` or `~/Library/Application Support/agterm`, to match the sidebar's tint.
 
-The skill runs the script as a foreground call with Claude Code's 600-second tool timeout. Past the timeout Claude Code (observed in 2.1.332) moves the call to the background, and its completion brings the result back to the session. Its status hooks then set the session active, so every 10 seconds the script reads the session from `tree`, and it sets the blocked status again once this pane's active mark has not been rewritten for 30 seconds. A tool call longer than that in the same pane can show blocked until it ends. It leaves the status alone when the tree has no change time or no surface for this pane's id.
+The skill runs the script as a background task, so the agent's turn ends once the page is open. The session can take other work, such as a finished background task, a message from another agent or a prompt typed beside a `--pane` review, and Claude Code starts a turn with the result when the script exits.
 
-Only an active status is replaced. Claude status hooks installed from agterm 0.43.0 or later count background shells at Stop and post active. Hooks from 0.45.0 or later skip shells when `AGTERM_CLAUDE_IGNORE_SHELLS=1` is set. Older hooks stay installed after an agterm upgrade until they are reinstalled. Where Stop does not count the waiting call, the session normally shows completed until the review is answered.
+Claude Code's status hooks keep writing to the session meanwhile, so every 10 seconds the script reads it from `tree` and sets the blocked status again when it finds this pane's completed status, or an active one that has not been rewritten for 30 seconds. A tool call longer than that in the same pane can show blocked until it ends. It leaves the status alone when the tree has no change time or no surface for this pane's id. A keystroke that clears the status leaves it cleared until the next turn ends.
 
 A review whose call was killed is recovered from the `--output` file and `webrev.py result`, which the skill describes step by step.
 

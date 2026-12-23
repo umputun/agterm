@@ -10,11 +10,12 @@ Requires agterm (`AGTERM_SESSION_ID` set).
 
 ## Launch
 
-Create a backup directory first, then run it as a foreground Bash call with `timeout: 600000`, so the session
-shows blocked from the start. Past the cap Claude Code (observed in 2.1.332) moves the call to the background
-and says so: do not relaunch or stop it, end the turn, and its completion brings the result. While a page waits,
-the script sets the blocked status again when this pane's active one has not moved for 30 seconds. If the call
-was killed instead, the page stays open: recover it from the backup file and `result`:
+Create a backup directory first, then run it as a background Bash call (`run_in_background: true`). Read the
+task's output once: the `webrev: page <id>` line means the page is open, and an error there is handled before the
+turn ends. Tell the user the page is open and end the turn. Do not poll, relaunch or stop the task: its completion
+brings the result. While a page waits, the script keeps the session blocked: it replaces this pane's completed
+status within 10 seconds, and its active one once that has not moved for 30 seconds. If the task was killed
+instead, the page stays open: recover it from the backup file and `result`:
 
 ```bash
 mktemp -d /tmp/webrev-XXXXXX
@@ -43,10 +44,11 @@ When the file is a temp file holding generated content, pass `--title "<what it 
 `--title "PR description: add retries"`: the header shows it in place of the temp file name. Annotation
 records keep the real file path.
 
-The call's exit status and stdout carry the result:
+The finished task's exit status and the backup file carry the result. Read the annotations from the backup, since
+the task's output mixes the `webrev: page` line and any warning into them:
 
-- exit 0: stdout is the annotations, or the JSON object described in Agent notes when the page opened with
-  `--notes`. Empty stdout means the user submitted with no notes: the review is done. With `--notes` a submit
+- exit 0: the backup is the annotations, or the JSON object described in Agent notes when the page opened with
+  `--notes`. An empty backup means the user submitted with no notes: the review is done. With `--notes` a submit
   with no notes and no replies is a JSON object whose lists are both empty.
 - exit 2: the user cancelled. Stop, change nothing.
 - exit 1: report the stderr text verbatim.
@@ -118,7 +120,7 @@ user's opinion would help with ("not sure about this, did it because ..."), and 
 review (see Process). A question he can answer from the question alone stays in the chat or in Claude Code's own
 question dialog. Questions about code elsewhere go in a context document the agent writes under a `mktemp -d`
 directory (the excerpts, each labelled with its path and line range), with the notes pinned to it. When reviewing a
-draft before posting, omit `--notes` so empty stdout still means a clean draft.
+draft before posting, omit `--notes` so an empty backup still means a clean draft.
 
 A context document is laid out per question: a heading, then a short context of two to four lines that is enough
 to understand what is being asked, then the question, then the detailed context. The details say in prose what
@@ -209,7 +211,7 @@ notes, or a commit message.
    review it again. A question never authorizes an edit.
 4. On exit 2, stop: the draft is not approved, and nothing is posted or committed. Ask the user what to do
    with it. On exit 1 or a lost result, follow Launch; a review that cannot be read is not a clean one.
-5. On exit 0 with empty stdout, the review is clean:
+5. On exit 0 with an empty backup, the review is clean:
    - A commit message is approved by the clean review, since the user already asked for the commit. Commit
      with that file (`git commit -F <draft.txt>`). The review approves the message only, never changes
      staged beyond what the user asked to commit.
