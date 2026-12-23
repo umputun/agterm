@@ -211,17 +211,16 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a held cancel must not dismiss the page after its first press closed a layer inside it
         if onCancel != nil, event.isARepeat, Self.cancels(event) { return }
-        // a key held while the page appears stays dropped until its next fresh press
-        guard pageHidden || (event.isARepeat && droppedKeys.contains(event.keyCode)) else {
-            droppedKeys.remove(event.keyCode)
-            return super.keyDown(with: event)
-        }
-        droppedKeys.insert(event.keyCode)
+        guard Self.drops(event, hidden: pageHidden, keys: &droppedKeys) else { return super.keyDown(with: event) }
         if Self.cancels(event, hidden: true) { onCancel?() }
     }
 
     override func keyUp(with event: NSEvent) {
         if droppedKeys.remove(event.keyCode) == nil, !pageHidden { super.keyUp(with: event) }
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        if !pageHidden { super.flagsChanged(with: event) }
     }
 
     // the stock Edit items (cut, copy, paste, select all, spelling) act on the first responder, so a hidden page disables
@@ -235,13 +234,25 @@ final class HtmlOverlayWebView: WKWebView {
     // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if refusesFocus { return false }
-        let hidden = pageHidden
-        guard Self.cancels(event, hidden: hidden), window?.firstResponder === self else {
+        let hidden = pageHidden, focused = window?.firstResponder === self
+        // claimed, or the menu would run a dropped chord's repeats
+        if focused, Self.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
+        guard Self.cancels(event, hidden: hidden), focused else {
             return hidden ? false : super.performKeyEquivalent(with: event)
         }
         if onCancel != nil, event.isARepeat { return true }
         guard hidden else { return super.performKeyEquivalent(with: event) }
         onCancel?()
+        return true
+    }
+
+    // a key held while the page appears stays dropped until its next fresh press
+    static func drops(_ event: NSEvent, hidden: Bool, keys: inout Set<UInt16>) -> Bool {
+        guard hidden || (event.isARepeat && keys.contains(event.keyCode)) else {
+            keys.remove(event.keyCode)
+            return false
+        }
+        keys.insert(event.keyCode)
         return true
     }
 

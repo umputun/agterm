@@ -660,13 +660,11 @@ final class NativeTextBody: NSTextView {
     override func keyDown(with event: NSEvent) {
         onUserInput?()
         if event.isARepeat, HtmlOverlayWebView.cancels(event) { return }
-        guard pageHidden?() == true || (event.isARepeat && droppedKeys.contains(event.keyCode)) else {
-            droppedKeys.remove(event.keyCode)
+        guard HtmlOverlayWebView.drops(event, hidden: pageHidden?() == true, keys: &droppedKeys) else {
             if onKey?(event) == true { return }
             guard let page else { return super.keyDown(with: event) }
             return page.watchScroll { super.keyDown(with: event) }
         }
-        droppedKeys.insert(event.keyCode)
         if HtmlOverlayWebView.cancels(event, hidden: true) { onCancel?() }
     }
 
@@ -687,8 +685,9 @@ final class NativeTextBody: NSTextView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let hidden = pageHidden?() == true
-        guard HtmlOverlayWebView.cancels(event, hidden: hidden), window?.firstResponder === self else {
+        let hidden = pageHidden?() == true, focused = window?.firstResponder === self
+        if focused, HtmlOverlayWebView.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
+        guard HtmlOverlayWebView.cancels(event, hidden: hidden), focused else {
             return hidden ? false : super.performKeyEquivalent(with: event)
         }
         if event.isARepeat { return true }

@@ -185,19 +185,23 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         window.makeKeyAndOrderFront(nil)
         XCTAssertTrue(window.makeFirstResponder(page.webView))
         try await waitForScript("(document.getElementById('t').focus(), document.activeElement.id)", in: page.webView) { $0 == "t" }
+        _ = try await page.webView.evaluateJavaScript("window.keys = []; addEventListener('keydown', e => keys.push(e.key)); 0")
         XCTAssertFalse(page.webView.readSelection(from: testPasteboard { $0.setString("pasted", forType: .string) }))
         window.sendEvent(try keyEvent("a", keyCode: 0, in: window))
+        window.sendEvent(try keyEvent("", keyCode: 55, modifiers: .command, in: window, type: .flagsChanged))
+        XCTAssertFalse(window.performKeyEquivalent(with: try keyEvent("v", keyCode: 9, modifiers: .command, in: window)))
         image.release()
 
         try await waitFor("replica ready to receive files") {
             page.webView.fileDrop?.ready == true && page.webView.awaitsFirstContent?() == false
         }
+        XCTAssertTrue(window.performKeyEquivalent(with: try keyEvent("v", keyCode: 9, modifiers: .command, in: window, repeating: true)))
         window.sendEvent(try keyEvent("a", keyCode: 0, in: window, repeating: true))
         window.sendEvent(try keyEvent("a", keyCode: 0, in: window, type: .keyUp))
         try sendKey("b", keyCode: 11, to: window)
         try await waitForScript("document.getElementById('t').value", in: page.webView) { $0.hasSuffix("b") }
-        let typed = try await page.webView.evaluateJavaScript("document.getElementById('t').value") as? String
-        XCTAssertEqual(typed, "b")
+        let typed = try await page.webView.evaluateJavaScript("document.getElementById('t').value + ' ' + keys") as? String
+        XCTAssertEqual(typed, "b b")
         XCTAssertTrue(page.webView.performDragOperation(FakeDrag(testPasteboard { $0.setData(Self.png, forType: .png) }, over: page.webView)))
 
         try await waitFor("delivered") { self.events.count == 1 }
