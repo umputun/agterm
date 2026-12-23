@@ -232,7 +232,7 @@ final class SessionHostFishSeamTests: XCTestCase {
                     at: repository.appendingPathComponent("agterm/Resources/ghostty/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish"),
                     to: integration.appendingPathComponent("ghostty-shell-integration.fish")
                 )
-                let info = ["CFBundleIdentifier": "com.umputun.fishseam.\(UUID().uuidString)",
+                let info = ["CFBundleIdentifier": "com.umputun.fishseam",
                             "CFBundleExecutable": "agterm-session-host"]
                 try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
                     .write(to: bundle.appendingPathComponent("Contents/Info.plist"))

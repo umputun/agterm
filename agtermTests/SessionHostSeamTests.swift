@@ -8,15 +8,11 @@ import agtermCore
 @MainActor
 final class SessionHostSeamTests: XCTestCase {
     func testClientAndBareAttachMatchForCreationPayloadWithCustomZdotdir() throws {
-        try assertMatchingPanes(creationPayload: true)
-    }
-
-    private func assertMatchingPanes(creationPayload: Bool) throws {
         try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
         let fixture = try Fixture()
         defer { fixture.cleanup() }
-        let bare = try fixture.capture(supervised: false, creationPayload: creationPayload)
-        let mediated = try fixture.capture(supervised: true, creationPayload: creationPayload)
+        let bare = try fixture.capture(supervised: false)
+        let mediated = try fixture.capture(supervised: true)
         XCTAssertEqual(bare.metadata, mediated.metadata)
         XCTAssertEqual(bare.metadata["login"], "on")
         XCTAssertEqual(bare.metadata["interactive"], "on")
@@ -28,8 +24,7 @@ final class SessionHostSeamTests: XCTestCase {
         let size = try XCTUnwrap(bare.metadata["size"]).split(separator: " ").compactMap { Int($0) }
         XCTAssertEqual(size.count, 2)
         XCTAssertTrue(size.allSatisfy { $0 > 0 })
-        // Loading Foundation in the Swift client can refresh the entire __CF_USER_TEXT_ENCODING
-        // cache, including the encoding and region fields.
+        // loading Foundation in the client can rewrite every field of __CF_USER_TEXT_ENCODING
         let runtimeValues = Set(["GHOSTTY_SURFACE_ID", "TERM_SESSION_ID", "__CF_USER_TEXT_ENCODING"])
         let keys = Set(bare.environment.keys).union(mediated.environment.keys).subtracting(runtimeValues)
         let differences = keys.filter { bare.environment[$0] != mediated.environment[$0] }.sorted()
@@ -74,7 +69,7 @@ final class SessionHostSeamTests: XCTestCase {
             try FileManager.default.copyItem(at: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/agterm-session-host"), to: executable)
             try FileManager.default.copyItem(at: repo.appendingPathComponent("agterm/Resources/zmx/zmx"), to: zmx)
             try FileManager.default.copyItem(at: repo.appendingPathComponent("agterm/Resources/ghostty/shell-integration"), to: resources.appendingPathComponent("shell-integration"))
-            let info = ["CFBundleIdentifier": "com.umputun.seamtest.\(UUID().uuidString)", "CFBundleExecutable": "agterm-session-host"]
+            let info = ["CFBundleIdentifier": "com.umputun.seamtest", "CFBundleExecutable": "agterm-session-host"]
             try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: bundle.appendingPathComponent("Contents/Info.plist"))
             try "export SEAM_ZSHENV=\"${SEAM_ZSHENV}e\"\n".write(to: zdotdir.appendingPathComponent(".zshenv"), atomically: true, encoding: .utf8)
             try "export SEAM_PROFILE=\"${SEAM_PROFILE}p\"\n".write(to: zdotdir.appendingPathComponent(".zprofile"), atomically: true, encoding: .utf8)
@@ -82,13 +77,12 @@ final class SessionHostSeamTests: XCTestCase {
             export SEAM_RC="${SEAM_RC}r"
             HISTFILE=/dev/null
             SAVEHIST=0
-            if [[ $SEAM_CAPTURE_ON_START == 1 ]]; then source -- "$SEAM_PROBE"; fi
 
             """
             try rc.write(to: zdotdir.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
         }
 
-        func capture(supervised: Bool, creationPayload: Bool) throws -> Snapshot {
+        func capture(supervised: Bool) throws -> Snapshot {
             if supervised { try startHost() }
             let marker = directory.appendingPathComponent("snapshot")
             let envFile = directory.appendingPathComponent("environment")
@@ -101,8 +95,6 @@ final class SessionHostSeamTests: XCTestCase {
                        "SEAM_EXPECT": expect.path]
             env["SEAM_AFTER_HOST_START"] = "new pane environment"
             let probe = directory.appendingPathComponent("probe.zsh")
-            env["SEAM_PROBE"] = probe.path
-            env["SEAM_CAPTURE_ON_START"] = creationPayload ? "0" : "1"
             let inputs = ZmxSupport.Inputs(zmxExecutablePath: zmx.path, passwordDatabaseShell: "/bin/zsh", resourcesDirectory: resources.path,
                                           stateDirectory: directory.path, paneIdentity: paneID, baseEnvironment: env, inheritedZdotdir: zdotdir.path,
                                           sessionHostExecutablePath: supervised ? executable.path : nil)
@@ -123,7 +115,7 @@ final class SessionHostSeamTests: XCTestCase {
             try script.write(to: probe, atomically: true, encoding: .utf8)
             let session = Session(initialCwd: physicalDirectory)
             // a creation command ends its pane, so the probe's pane stays up until the leader is read and killed below
-            session.initialCommand = creationPayload ? "source -- " + CommandRestore.shellQuotedLine([probe.path]) + "; sleep 60" : nil
+            session.initialCommand = "source -- " + CommandRestore.shellQuotedLine([probe.path]) + "; sleep 60"
             let seed = try XCTUnwrap(ZmxLaunch.surfaceSeed(disposition: .wrapped(configuration), session: session, pane: .left, denylist: []))
             if supervised { XCTAssertTrue(seed.command.contains("'client'")) }
             let surface = GhosttySurfaceView(workingDirectory: physicalDirectory, fontSize: 14, command: seed.command,
