@@ -114,12 +114,7 @@ struct ZmxDaemonForeground {
                                        foreground: pid_t(bitPattern: direct.e_tpgid))
         }
         // another user's process, such as a `sudo` shell, is refused there; the sysctl answers but walks every process
-        guard errno == EPERM else { return nil }
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.size
-        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid
-        else { return nil }
+        guard errno == EPERM, let info = try? ProcessTable.kinfo(of: pid) else { return nil }
         let ownsTerminal = info.kp_proc.p_flag & P_CONTROLT != 0 && info.kp_eproc.e_flag & EPROC_SLEADER != 0
         return ZmxDaemonLeader.Row(parent: info.kp_eproc.e_ppid, ownsTerminal: ownsTerminal,
                                    foreground: info.kp_eproc.e_tpgid)

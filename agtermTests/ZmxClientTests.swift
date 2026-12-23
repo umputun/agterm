@@ -106,7 +106,7 @@ final class ZmxClientTests: XCTestCase {
                                 signals: @escaping (Int32, pid_t) -> Void) -> ZmxClient {
         var sweeper = ProcessSweeper()
         sweeper.resume = { resumed.add($0) }
-        sweeper.table = {
+        sweeper.table = { _ in
             [ProcessRecord(pid: 100, started: 1, group: 100, foreground: 300),
              ProcessRecord(pid: 300, started: 2, group: 300, foreground: 300),
              ProcessRecord(pid: 301, started: 3, group: 300, foreground: 300),
@@ -173,7 +173,7 @@ final class ZmxClientTests: XCTestCase {
         XCTAssertEqual(String(decoding: ready.fileHandleForReading.availableData, as: UTF8.self), "ready\n")
         let pid = catcher.processIdentifier
         XCTAssertEqual(Darwin.kill(pid, SIGSTOP), 0)
-        let row = { ProcessTable.read()?.first { $0.pid == pid } }
+        let row = { ProcessTable.record(of: pid) }
         let stoppedBy = Date().addingTimeInterval(60)
         while row()?.stopped != true, Date() < stoppedBy { Thread.sleep(forTimeInterval: 0.02) }
         let job = try XCTUnwrap(row())
@@ -197,7 +197,7 @@ final class ZmxClientTests: XCTestCase {
         func add(_ batch: [Hangup]) { lock.withLock { stored.append(batch) } }
     }
 
-    func testSessionLeaderPIDsAnswersEveryAppDaemonWhileSeveralAreStoppedAndAnotherSpawnIsStuck() throws {
+    func testLeadersAndForegroundJobsAreReadWhileDaemonsAreStoppedAndAnotherSpawnIsStuck() throws {
         let state = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-leaders-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
@@ -207,7 +207,8 @@ final class ZmxClientTests: XCTestCase {
             try? FileManager.default.removeItem(at: state)
         }
         let panes = (0..<5).map { _ in UUID() }
-        for (index, pane) in panes.enumerated() { try daemons.start(paneID: pane, command: ["/bin/sleep", "\(611 + index)"]) }
+        try daemons.start(paneID: panes[0], command: ["/bin/bash", "--norc", "-ic", "/bin/sleep 611; :"])
+        for (index, pane) in panes.enumerated().dropFirst() { try daemons.start(paneID: pane, command: ["/bin/sleep", "\(611 + index)"]) }
         let foreign = ["other", "agterm-notes"]
         for name in foreign { try daemons.start(name: name, command: ["/bin/sleep", "620"]) }
         let names = panes.map(ZmxSupport.daemonName(for:)) + foreign
@@ -221,11 +222,18 @@ final class ZmxClientTests: XCTestCase {
         let expected = running.filter { !foreign.contains($0.key) }
         for pane in panes.dropFirst() { try daemons.suspend(leader: XCTUnwrap(running[ZmxSupport.daemonName(for: pane)])) }
         let client = ZmxClient(executablePath: daemons.zmx.path, socketDirectory: daemons.socketDirectory)
+        let shell = try XCTUnwrap(running[ZmxSupport.daemonName(for: panes[0])])
+        let sweeper = ProcessSweeper()
+        while sweeper.foregroundJob(of: shell)?.isEmpty != false, Date() < deadline { usleep(20_000) }
         let release = try stickSpawn(fifo: state.appendingPathComponent("fifo").path, releasedAfter: 3)
         defer { release() }
 
         let started = ContinuousClock.now
         XCTAssertEqual(client.sessionLeaderPIDs(), expected)
+        let job = try XCTUnwrap(sweeper.foregroundJob(of: shell))
+        XCTAssertEqual(job.count, 1)
+        XCTAssertNotEqual(job.first?.pid, shell)
+        XCTAssertTrue(sweeper.isRunning(job))
         XCTAssertLessThan(started.duration(to: .now), .seconds(2))
     }
 
