@@ -73,8 +73,6 @@ assistant_message_contains_question() {
   [[ "$prose" =~ $question ]]
 }
 
-# read_footer prints the last lines of the pane, lowercased. It reads the visible screen, or what the
-# arguments select, and fails when the read does.
 read_footer() {
   local screen
   screen=$("${AGTERMCTL:-agtermctl}" session text "$@" \
@@ -91,8 +89,8 @@ shows_prompt() {
   return 1
 }
 
-# The watch file is missing when no main turn runs and empty when one runs without a watcher. Otherwise it holds
-# the running watcher's token: completed-* clears an answered prompt to completed, any other token to active.
+# the watch file is missing when no main turn is recorded, empty when one has no watcher, and otherwise holds the
+# watcher's token: completed-* clears an answered prompt to completed, any other token to active.
 watch_file_path() {
   if [ -n "${AGTERM_CODEX_WATCH_FILE:-}" ]; then
     printf '%s' "$AGTERM_CODEX_WATCH_FILE"
@@ -133,9 +131,7 @@ watch_for_blocker() {
     current_token=$(cat "$token_file" 2>/dev/null) || break
     [ "$current_token" = "$token" ] || break
     footer=$(read_footer) || break
-    # Re-check the token after every screen read: a superseding lifecycle event (stop /
-    # session-start / a newer watcher) may have fired during it, and its status must not be
-    # clobbered from this now-stale pane read.
+    # a newer event may have replaced the token during the read, and its status must not be overwritten
     current_token=$(cat "$token_file" 2>/dev/null) || break
     [ "$current_token" = "$token" ] || break
 
@@ -143,18 +139,16 @@ watch_for_blocker() {
       if [ "$prompt_was_visible" -eq 0 ]; then
         report_status blocked
         prompt_was_visible=1
-        # a prompt that opens near the end of the watch still gets a full one, or it would stay blocked once answered
+        # a prompt that opens near the end of the watch gets a full one, or it would stay blocked
+        # once answered
         checks=0
       fi
-    elif [ "$prompt_was_visible" -eq 1 ]; then
-      # A scrolled pane hides an open prompt, so confirm on the end of the buffer. Not on every check: that read
-      # copies the whole scrollback.
-      footer=$(read_footer --lines 12) || break
+    # a scrolled pane hides an open prompt, so confirm on the end of the buffer. only then, since that read copies
+    # the whole scrollback, and a failed one is tried again on the next check.
+    elif [ "$prompt_was_visible" -eq 1 ] && footer=$(read_footer --lines 12); then
       current_token=$(cat "$token_file" 2>/dev/null) || break
       [ "$current_token" = "$token" ] || break
       if ! shows_prompt "$footer"; then
-        # restore active for a main turn, or completed for a post-Stop subagent approval, so a resolved
-        # dialog doesn't linger blocked
         if [ "$clear_mode" = "completed" ]; then
           report_status completed --auto-reset
         else

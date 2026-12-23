@@ -177,10 +177,9 @@ struct CodexStatusHookTests {
     @Test func watcherKeepsBlockedWhileThePaneIsScrolledAwayFromTheOpenPrompt() throws {
         let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
         let scrolled = "earlier output\n"
-        let cleared = "Working (12s · esc to interrupt)\n"
-        let result = try run("", screens: [prompt, scrolled, prompt, cleared, cleared], worker: true)
-        #expect(result.statusCalls == ["blocked", "active --blink"])
-        #expect(result.controlCalls.filter { $0.contains("--lines 12") }.count >= 2)
+        let result = try run("", screens: [prompt, scrolled, prompt], worker: true, watchMaxChecks: 2)
+        #expect(result.statusCalls == ["blocked"])
+        #expect(result.controlCalls.map { $0.contains("--lines 12") } == [false, false, true])
     }
 
     @Test func promptOpeningNearTheEndOfTheWatchIsStillFollowedUntilAnswered() throws {
