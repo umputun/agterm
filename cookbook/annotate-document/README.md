@@ -57,7 +57,7 @@ cp -R SKILL.md scripts assets ~/.codex/skills/webrev/
 codex --no-daemon
 ```
 
-Without `--no-daemon`, Codex can run its commands in a shared background process that carries another pane's `AGTERM_*` variables, and the page would open over that pane's session. Codex's sandbox refuses agterm's socket, so the skill asks to run the script outside it, and Codex asks you to approve that.
+Without `--no-daemon`, Codex can run its commands in a shared background process that carries another pane's `AGTERM_*` variables, and the page would open over that pane's session, so the script refuses to run there and exits 1. Codex's sandbox refuses agterm's socket, so the skill asks to run the script outside it, and Codex asks you to approve that.
 
 The script finds `assets/` relative to its own directory, so the three must stay together. `scripts/webrev.py` is committed executable and `cp -R` keeps the bit.
 

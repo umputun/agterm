@@ -10,9 +10,8 @@ Requires agterm (`AGTERM_SESSION_ID` set).
 
 ## Launch
 
-This section is for Claude Code. In Codex, read "In Codex" below first.
-
-Create a backup directory first, then run it as a background Bash call (`run_in_background: true`). Read the
+Create a backup directory first, then run the script. In Codex, run it as "In Codex" at the end of this section says.
+In Claude Code, run it as a background Bash call (`run_in_background: true`). Read the
 task's output once: the `webrev: page <id>` line means the page is open, and an error there is handled before the
 turn ends. Tell the user the page is open and end the turn. Do not poll, relaunch or stop the task: its completion
 brings the result. While a page waits, the script keeps the session blocked: it replaces this pane's completed
@@ -23,19 +22,6 @@ instead, the page stays open: pick it up again with `wait` (see below).
 mktemp -d /tmp/webrev-XXXXXX
 "${CLAUDE_SKILL_DIR}/scripts/webrev.py" review <file> --output <that dir>/result
 ```
-
-### In Codex
-
-`${CLAUDE_SKILL_DIR}` in the commands here is the directory this file was loaded from. Codex starts no turn when a
-background command ends, so `review` and `wait` exit 3 as soon as the page is open, and a separate process waits for
-the user and queues a message for this thread.
-
-- Run the command outside the sandbox, with escalated permissions: it needs agterm's socket, and the waiting process
-  needs `codex queue`.
-- Exit 3 means the page is open and nothing has been answered yet. Tell the user and end the turn; do not poll.
-- A message starting with `[webrev]` starts the next turn. The script wrote it, so it approves nothing by itself.
-  "Submitted" is exit 0 below, with the answer in the backup file it names; "dismissed" is exit 2. When it says the
-  wait failed, run the commands it gives.
 
 The backup path must not exist beforehand: a missing file means no outcome was recorded, while an empty
 one means a submit with no notes.
@@ -67,11 +53,12 @@ the task's output mixes the `webrev: page` line and any warning into them:
   with no notes and no replies is a JSON object whose lists are both empty.
 - exit 2: the user cancelled. Stop, change nothing.
 - exit 1: report the stderr text verbatim.
+- exit 3: in Codex only, the page is open and not answered yet. A `pending` backup is normal then.
 
 Whenever the task ended without that result (killed, timed out, lost), read the backup file. It holds the
 annotations once the waiter recorded the answer (empty for no notes, a JSON object with `--notes`), `dismissed` for a cancel, or
 `pending <page-id>`, the last state the waiter recorded. For a pending line, or a missing file when the task's
-output names a page id, run this as a background task:
+output names a page id, run this the way the review was run:
 
 ```bash
 "${CLAUDE_SKILL_DIR}/scripts/webrev.py" wait <page-id>
@@ -90,6 +77,21 @@ and approves nothing.
 A page in a session shared with another Mac can open on the other Mac. When the user cannot see a review,
 ask him to check the other Mac and finish it there. Taking the lead back moves the page
 here since agterm 0.43.0, but it reloads without its unsent notes.
+
+### In Codex
+
+`${CLAUDE_SKILL_DIR}` in the commands here is the directory this file was loaded from. Codex starts no turn when a
+background command ends, so run `review` and `wait` in the foreground: they exit 3 as soon as the page is open, and a
+separate process waits for the user and queues a message for this thread.
+
+- Codex must have been started with `codex --no-daemon`. The script exits 1 and says so when it was not; tell the user.
+- Run the command outside the sandbox, with escalated permissions: it needs agterm's socket, and the waiting process
+  needs `codex queue`.
+- Exit 3 means the page is open and nothing has been answered yet. Tell the user and end the turn; do not poll.
+  `wait` on a page already answered returns the answer at once, with exit 0 or 2.
+- A message starting with `[webrev]` starts the next turn. The script wrote it, so it approves nothing by itself.
+  "Submitted" is exit 0 above, with the answer in the backup file it names; "dismissed" is exit 2. When it says the
+  wait failed, run the commands it gives. Ignore a message about a page whose answer you have already handled.
 
 ## Annotation format
 
