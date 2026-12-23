@@ -219,15 +219,16 @@ final class CustomCommandRunner {
 
     /// Feed one key event to the matcher; returns whether it was consumed (so the caller drops it). Esc while
     /// armed resets, `.fired` runs a command, `.firedBuiltin` runs a built-in action, `.armed` arms the leader
-    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed;
-    /// `.unmatched` passes through.
+    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed.
+    /// While a terminal has focus, the runner also handles navigation and font steps directly.
+    /// Other unmatched chords pass through to the menu or responder.
     ///
     /// Acts when the key window's first responder is a terminal surface (context from that surface), or when
     /// the key window is an agterm terminal window whose focus is NOT on a text field — including one emptied
     /// to zero sessions. Passes through for a focused text field (Settings editor, inline rename, palette
     /// search) so a bound chord never eats those keystrokes, and for an auxiliary window focused off a text
     /// field. Repeats and releases of consumed presses stay consumed without firing again, except autorepeat
-    /// of a live `--repeat` tail or a navigation or font step.
+    /// of a live `--repeat` tail or a navigation or font step on a non-function key.
     func handleKeyEvent(_ event: NSEvent, in keyWindow: NSWindow?) -> Bool {
         // ownership lasts through release, even if the action changes focus or a leader times out.
         if event.type == .keyUp {
@@ -339,7 +340,7 @@ final class CustomCommandRunner {
     private func runStep(_ chord: Chord, event: NSEvent, in window: NSWindow) -> Bool {
         var step = directSteps[chord]
         // The menu's ⌘+ accepts both a keypad plus and a shifted plus. Respect explicit shifted mappings.
-        if step == nil, chord.mods == [.command, .shift], event.charactersIgnoringModifiers == "+",
+        if step == nil, chord == Chord(mods: [.command, .shift], key: "="),
            !settings.keymap.builtinOverrides.values.contains(chord) {
             step = directSteps[Chord(mods: .command, key: "+")]
         }
@@ -350,7 +351,8 @@ final class CustomCommandRunner {
                   WindowRegistry.shared.contains(window) else { return false }
         }
         guard actions.runPaletteCommand(step) else { return false }
-        heldSteps[event.keyCode] = chord
+        // Bound function keys fire once. Keep consuming repeats through key-up even if the step becomes disabled.
+        if !bindableFunctionKeys.contains(chord.key) { heldSteps[event.keyCode] = chord }
         return true
     }
 

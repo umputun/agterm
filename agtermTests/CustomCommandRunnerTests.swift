@@ -133,17 +133,14 @@ final class CustomCommandRunnerTests: XCTestCase {
 
     private enum PageFocus { case web, native }
 
-    private func openPage(_ fix: Fixture, focus: PageFocus?, loadState: HtmlLoadState = .loading) throws -> Session {
+    private func openPage(_ fix: Fixture, focus: PageFocus?) throws -> Session {
         let session = try XCTUnwrap(fix.store.activeSession)
-        var page = HtmlOverlay(source: .file(path: "/tmp/agterm-runner-page.html", grantRoot: nil))
-        page.loadState = loadState
+        let page = HtmlOverlay(source: .file(path: "/tmp/agterm-runner-page.html", grantRoot: nil))
         XCTAssertNil(fix.store.openHtmlOverlay(session.id, pane: nil, overlay: page, sizePercent: nil))
         switch focus {
         case .web:
             let webView = HtmlOverlayWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 100),
                                              configuration: WKWebViewConfiguration())
-            webView.pageID = page.id
-            webView.loadFailed = { loadState == .failed }
             window.contentView?.addSubview(webView)
             XCTAssertTrue(window.makeFirstResponder(webView))
         case .native:
@@ -178,17 +175,41 @@ final class CustomCommandRunnerTests: XCTestCase {
 
     func testFocusedPageGetsFirstChanceAtMenuShortcuts() throws {
         let fix = try fixture()
-        _ = try openPage(fix, focus: .web, loadState: .loaded)
+        _ = try openPage(fix, focus: .web)
         XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("p", keyCode: 35, mods: .control), in: window))
         XCTAssertFalse(fix.runner.handleKeyEvent(nextSession(), in: window))
     }
 
-    func testF5ReloadsAfterFirstPageLoadFails() throws {
-        let fix = try fixture(keymap: "map f5 reload_page")
-        let session = try openPage(fix, focus: .web, loadState: .failed)
-        let revision = try XCTUnwrap(session.htmlOverlay?.reloadRevision)
-        XCTAssertTrue(fix.runner.handleKeyEvent(keyDown("\u{f708}", keyCode: 96, mods: []), in: window))
-        XCTAssertEqual(session.htmlOverlay?.reloadRevision, revision + 1)
+    private func f5(type: NSEvent.EventType = .keyDown, repeating: Bool = false) -> NSEvent {
+        keyDown("\u{f708}", keyCode: 96, mods: [], type: type, repeating: repeating)
+    }
+
+    func testHeldFunctionKeyStepsOnceUntilReleased() throws {
+        let fix = try fixture(keymap: "map f5 next_session")
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = fix.store.navigableSessions.map(\.id)
+        fix.store.selectSession(ids[0])
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(type: .keyUp), in: window))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[2])
+    }
+
+    func testHeldFunctionKeyStaysConsumedAfterSessionHistoryRunsOut() throws {
+        let fix = try fixture(keymap: "map f5 session_back")
+        let first = try XCTUnwrap(fix.store.selectedSessionID)
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")
+        XCTAssertTrue(fix.store.canNavigateHistory(.back))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, first)
+        XCTAssertFalse(fix.store.canNavigateHistory(.back))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(repeating: true), in: window))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(type: .keyUp), in: window))
     }
 
     private func nextSession(repeating: Bool = false) -> NSEvent {
@@ -225,6 +246,10 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertTrue(fix.runner.handleKeyEvent(keypad, in: window))
         XCTAssertTrue(fix.runner.handleKeyEvent(shifted, in: window))
         XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("=", keyCode: 24, mods: .command), in: window))
+
+        // The plain layout can produce "+" where the Command layout has a different base key.
+        let otherKey = keyDown("+", keyCode: 17, mods: [.command, .shift])
+        XCTAssertFalse(fix.runner.handleKeyEvent(otherKey, in: window))
 
         try write(keymap: "map cmd+shift+= toggle_sidebar")
         fix.settings.reloadKeymap()

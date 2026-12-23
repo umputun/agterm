@@ -502,8 +502,8 @@ extension agtermApp {
                 Divider()
                 // step between sessions in the sidebar's flattened order. prev/next ride ⌥⌘↑/↓, NOT bare
                 // ⌘+arrows (which shadow text-field caret nav in rename/palette/settings fields), and
-                // complement the ⌥⌘←/→ pane focus below. first/last get no key. real menu items, so AppKit
-                // menu dispatch swallows the shortcut before libghostty and nothing leaks to the shell.
+                // complement the ⌥⌘←/→ pane focus below. first/last get no key. CustomCommandRunner
+                // handles these shortcuts directly while a terminal has focus.
                 Button { actions.selectPreviousSession() } label: { Label("Previous Session", systemImage: "chevron.up") }
                     .keyboardShortcut(shortcut(for: .previousSession))
                     .disabled(!PaletteCommand.previousSession.isEnabled(in: context))
