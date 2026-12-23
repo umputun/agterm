@@ -174,6 +174,21 @@ struct CodexStatusHookTests {
         #expect(result.token == "")
     }
 
+    @Test func watcherKeepsBlockedWhileThePaneIsScrolledAwayFromTheOpenPrompt() throws {
+        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
+        let scrolled = "earlier output\n"
+        let result = try run("", screens: [prompt, scrolled, prompt], worker: true, watchMaxChecks: 2)
+        #expect(result.statusCalls == ["blocked"])
+        #expect(result.controlCalls.map { $0.contains("--lines 12") } == [false, false, true])
+    }
+
+    @Test func promptOpeningNearTheEndOfTheWatchIsStillFollowedUntilAnswered() throws {
+        let working = "Working (12s · esc to interrupt)\n"
+        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
+        let result = try run("", screens: [working, prompt, prompt, working], worker: true, watchMaxChecks: 3)
+        #expect(result.statusCalls == ["blocked", "active --blink"])
+    }
+
     @Test(arguments: ["session-start", "user-prompt-submit", "pre-tool-use", "post-tool-use", "stop"])
     func subagentEventLeavesStatusAndWatcherAlone(action: String) throws {
         let input = #"{"hook_event_name":"PostToolUse","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl","last_assistant_message":"Done."}"#
@@ -221,36 +236,35 @@ struct CodexStatusHookTests {
         #expect(result.exit == 0)
     }
 
-    @Test func mainToolEventCreatesEmptyTokenFileWhenMissingAndPreservesLiveToken() throws {
+    @Test(arguments: [nil, "", "completed-1-2\n"])
+    func mainToolEventStartsWatcherWhenNoMainTurnWatcherRuns(watchToken: String?) throws {
         let input = #"{"hook_event_name":"PreToolUse","transcript_path":"/tmp/main.jsonl"}"#
-        let afterMissing = try run("pre-tool-use", watchToken: nil, input: input)
-        #expect(afterMissing.statusCalls == ["active --blink"])
-        #expect(afterMissing.token == "")
-        #expect(afterMissing.exit == 0)
-
-        let withLive = try run("post-tool-use", watchToken: "token\n", input: input)
-        #expect(withLive.statusCalls == ["active --blink"])
-        #expect(withLive.token == "token\n")
-        #expect(withLive.exit == 0)
-
-        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
+        let prompt = "Red or blue?\ntab to add notes | enter to submit answer | esc to interrupt\n"
         let cleared = "Working (12s · esc to interrupt)\n"
-        let promoted = try run("pre-tool-use", screens: [prompt, cleared],
-                               watchToken: "completed-1-2\n", watchMaxChecks: 2, input: input)
-        #expect(promoted.statusCalls.count == 3)
-        #expect(promoted.statusCalls.contains("blocked"))
-        #expect(promoted.statusCalls.last == "active --blink")
-        #expect(!promoted.statusCalls.contains("completed --auto-reset"))
-        #expect(promoted.token == "")
-        #expect(promoted.exit == 0)
+        let result = try run("pre-tool-use", screens: [prompt, cleared],
+                             watchToken: watchToken, watchMaxChecks: 2, input: input)
+        #expect(result.statusCalls.sorted() == ["active --blink", "active --blink", "blocked"])
+        #expect(result.statusCalls.last == "active --blink")
+        #expect(result.token == "")
+        #expect(result.exit == 0)
     }
 
-    @Test func watcherReChecksTokenAfterScreenReadForBothBranches() throws {
+    @Test func mainToolEventLeavesMainTurnWatcherAlone() throws {
+        let input = #"{"hook_event_name":"PostToolUse","transcript_path":"/tmp/main.jsonl"}"#
+        let result = try run("post-tool-use", watchToken: "token\n", input: input)
+        #expect(result.statusCalls == ["active --blink"])
+        #expect(result.token == "token\n")
+        #expect(result.exit == 0)
+    }
+
+    @Test func watcherReChecksTokenAfterEveryScreenRead() throws {
         let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
         let cleared = "Working (12s · esc to interrupt)\n"
         let blocked = try run("", screens: [prompt], worker: true, supersedeTokenOnRead: 0)
         #expect(blocked.statusCalls.isEmpty)
-        let afterClear = try run("", screens: [prompt, cleared], worker: true, supersedeTokenOnRead: 1)
-        #expect(afterClear.statusCalls == ["blocked"])
+        for read in [1, 2] {
+            let afterClear = try run("", screens: [prompt, cleared], worker: true, supersedeTokenOnRead: read)
+            #expect(afterClear.statusCalls == ["blocked"], "superseded during read \(read)")
+        }
     }
 }
