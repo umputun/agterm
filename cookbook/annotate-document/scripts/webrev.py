@@ -693,14 +693,15 @@ def control_socket() -> str:
 
 def control(cmd: str, **args: object) -> dict[str, Any]:
     """Return agterm's reply, a failed exchange in the shape of its own errors; starting agtermctl costs far more."""
+    path = control_socket()
     try:
         with socket.socket(socket.AF_UNIX) as conn:
-            conn.connect(control_socket())
+            conn.connect(path)
             conn.sendall(json.dumps({"cmd": cmd, "args": args}).encode() + b"\n")
             with conn.makefile("rb") as reply:
                 return json.loads(reply.readline())
     except (OSError, ValueError) as e:
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": f"no answer from agterm at {path}: {e}"}
 
 
 def read_outcome(page_id: str) -> tuple[str, str]:
