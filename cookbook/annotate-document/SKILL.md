@@ -15,7 +15,7 @@ task's output once: the `webrev: page <id>` line means the page is open, and an 
 turn ends. Tell the user the page is open and end the turn. Do not poll, relaunch or stop the task: its completion
 brings the result. While a page waits, the script keeps the session blocked: it replaces this pane's completed
 status within 10 seconds, and its active one once that has not moved for 30 seconds. If the task was killed
-instead, the page stays open: recover it from the backup file and `result`:
+instead, the page stays open: pick it up again with `wait` (see below).
 
 ```bash
 mktemp -d /tmp/webrev-XXXXXX
@@ -55,12 +55,22 @@ the task's output mixes the `webrev: page` line and any warning into them:
 
 Whenever the task ended without that result (killed, timed out, lost), read the backup file. It holds the
 annotations once the waiter recorded the answer (empty for no notes, a JSON object with `--notes`), `dismissed` for a cancel, or
-`pending <page-id>`, the last state the waiter recorded. A pending line does not prove the page is still
-open: run `"${CLAUDE_SKILL_DIR}/scripts/webrev.py" result <page-id>`, which may already return the final
-answer, since agterm keeps the outcome after the page closes (same exit codes, 1 while still pending).
-Still pending means the user has not answered: do not relaunch, since agterm refuses a second overlay in
-the slot, and do not treat the review as finished. A missing file means no recovery record was written.
-Report the task stderr; if it contains a page id, use result to recover that page.
+`pending <page-id>`, the last state the waiter recorded. For a pending line, or a missing file when the task's
+output names a page id, run this as a background task:
+
+```bash
+"${CLAUDE_SKILL_DIR}/scripts/webrev.py" wait <page-id>
+```
+
+It waits on the same page, writes the same backup file and has the same exit codes; a page answered meanwhile
+returns at once. If the backup is missing or still pending after exit 0, take the answer from the task's output. Do not relaunch `review` for a page that is still open, since agterm refuses a second overlay in
+the slot. `result <page-id>` reads the outcome without waiting, and exits 1 while the page is open. When `wait` or
+`result` says there is no such page, agterm has restarted or dropped the outcome: open the review again if the file
+still needs it.
+
+A message starting with `[webrev]` comes from the script's SessionStart hook after this session was resumed. It
+names each page the session was waiting on and what to do about it; do that. It is not from the user and approves
+nothing.
 
 A page in a session shared with another Mac can open on the other Mac. When the user cannot see a review,
 ask him to check the other Mac and finish it there. Taking the lead back moves the page

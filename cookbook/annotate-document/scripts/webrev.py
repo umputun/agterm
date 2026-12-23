@@ -8,7 +8,10 @@ Usage:
                                                                 document and the result is a JSON object;
                                                                 --render shows an .html or .htm file as it looks
     webrev.py result PAGE_ID                                    read the outcome of an earlier page
+    webrev.py wait PAGE_ID                                      wait again on a page whose waiter was killed
     webrev.py render FILE OUT [--notes NOTES] [--render]        write the page without opening it
+    webrev.py claude-hook                                       Claude Code SessionStart hook: tell a resumed session
+                                                                about the pages it was waiting on
 
 Exit codes: 0 submitted (stdout holds annotations, empty when none; with --notes a JSON object whose lists are
 empty when none), 2 dismissed, 1 error or pending.
@@ -22,6 +25,7 @@ import json
 import math
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -64,6 +68,11 @@ POLL_SECONDS = 1.0
 MARK_POLL_SECONDS = 10.0
 MARK_STILL_SECONDS = 30.0
 AGTERM_STATE_DEFAULT = Path.home() / "Library" / "Application Support" / "agterm"
+# one record per page being waited on, so `wait` and the resume hook can pick up a page whose waiter was killed
+STATE_DIR = Path.home() / "Library" / "Application Support" / "agterm-webrev"
+RECORD_MAX_AGE_SECONDS = 14 * 86400
+# agterm's error for a page it has no outcome for, as after its restart
+UNKNOWN_PAGE = "no such page"
 # short-draft geometry in points (--fit), measured at agterm's default HTML zoom of 1.0 and rounded up to fit both
 # looks: the width follows the longest line, since nothing enforces a wrap column on a draft;
 # the base height carries one spare row, since the page can wrap a line the column estimate says fits
@@ -137,6 +146,14 @@ class ReviewOptions:
     fit: bool = False
     notes: Path | None = None
     render: bool = False
+
+
+@dataclass(frozen=True)
+class PageRecord:
+    file: str
+    page_file: str
+    output: str
+    claude_session: str
 
 
 def display_path(path: Path) -> str:
@@ -803,17 +820,122 @@ def review(file: Path, opts: ReviewOptions) -> int:
         zoom_fit(page_id, session, width, height)
     if opts.output:
         write_backup(opts.output, "pending", page_id)
-    state, text = wait_outcome(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""))
+    record = PageRecord(str(file.resolve()), str(page_file), str(opts.output.resolve()) if opts.output else "",
+                        os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    remember_page(page_id, record)
+    return finish(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""), record)
+
+
+def record_path(page_id: str) -> Path:
+    return STATE_DIR / f"{page_id}.json"
+
+
+def remember_page(page_id: str, record: PageRecord) -> None:
+    """Record a page being waited on; a failure loses only its recovery, so the review goes on."""
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        record_path(page_id).write_text(json.dumps(asdict(record)), encoding="utf-8")
+        for old in STATE_DIR.glob("*.json"):
+            # a review of the same file opened again replaces one whose waiter gave up
+            replaced = old != record_path(page_id) and same_review(load_record(old), record)
+            if replaced or time.time() - old.stat().st_mtime > RECORD_MAX_AGE_SECONDS:
+                old.unlink(missing_ok=True)
+    except OSError as e:
+        print(f"webrev: could not record the page: {e}", file=sys.stderr)
+
+
+def same_review(old: PageRecord | None, new: PageRecord) -> bool:
+    return bool(old and new.claude_session) and (old.file, old.claude_session) == (new.file, new.claude_session)
+
+
+def load_record(path: Path) -> PageRecord | None:
+    try:
+        return PageRecord(**json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def close_page(page_id: str, record: PageRecord, state: str, text: str) -> None:
+    """Save a final outcome and drop what the page needed; a failure here must not keep the caller from printing it."""
+    final = state in ("submitted", "dismissed")
     # the file backs theme reloads while the page is up, so a killed waiter or a failed read leaves it
-    if state in ("submitted", "dismissed"):
-        page_file.unlink(missing_ok=True)
-        if opts.output:
-            write_backup(opts.output, state, "" if state == "dismissed" else text)
+    if not final and UNKNOWN_PAGE not in text:
+        return
+    try:
+        if final and record.output:
+            write_backup(Path(record.output), state, "" if state == "dismissed" else text)
+    except OSError as e:
+        print(f"webrev: could not write {record.output}: {e}", file=sys.stderr)
+    try:
+        if record.page_file:
+            Path(record.page_file).unlink(missing_ok=True)
+        record_path(page_id).unlink(missing_ok=True)
+    except OSError as e:
+        print(f"webrev: could not clean up after page {page_id}: {e}", file=sys.stderr)
+
+
+def finish(page_id: str, session: str, pane: str, record: PageRecord) -> int:
+    """Wait for the page's outcome, save it and print it."""
+    state, text = wait_outcome(page_id, session, pane)
+    close_page(page_id, record, state, text)
     return exit_for(state, text)
 
 
+def wait_again(page_id: str) -> int:
+    session = os.environ.get("AGTERM_SESSION_ID")
+    if not session:
+        print("webrev: AGTERM_SESSION_ID is not set; it names the agterm session to mark as waiting", file=sys.stderr)
+        return 1
+    # an answered page is read without marking the session, which could take over another pane's block
+    if read_outcome(page_id)[0] != "pending":
+        return result(page_id)
+    # without a record the wait still works, it only has no --output file to write
+    record = load_record(record_path(page_id)) or PageRecord("", "", "", "")
+    print(f"webrev: page {page_id}", file=sys.stderr, flush=True)
+    return finish(page_id, session, os.environ.get("AGTERM_PANE", ""), record)
+
+
+def resume_note(page_id: str, record: PageRecord) -> str:
+    """Say what became of a page and what to do about it, closing it when `wait` has nothing left to do."""
+    state, text = read_outcome(page_id)
+    if state != "submitted":
+        close_page(page_id, record, state, text)
+    if state in ("submitted", "pending"):
+        what = "the user answered it" if state == "submitted" else "it is still open"
+        # /resume inside a running Claude Code fires the hook too, and there the waiter can be alive
+        script = shlex.quote(str(Path(__file__).absolute()))
+        return (f"{what}. Unless a background task of this session still waits on it, run `{script} wait {page_id}` "
+                "as a background task, as in Launch, and handle its result as the webrev skill says.")
+    if state == "dismissed":
+        return ("it was dismissed, by the user or together with its agterm session. Change nothing, and ask the user "
+                "before opening it again.")
+    if UNKNOWN_PAGE in text:
+        return "it is gone, as after an agterm restart. Open it again as before if the file still needs the review."
+    return f"its state could not be read: {text}"
+
+
+def claude_hook() -> int:
+    """Run as an asyncRewake SessionStart hook: exit 2 starts a turn with stderr as its message."""
+    event = json.load(sys.stdin)
+    # /clear and a compaction keep the waiters running
+    if event.get("source") != "resume" or not os.environ.get("AGTERM_SESSION_ID"):
+        return 0
+    notes = []
+    for path in sorted(STATE_DIR.glob("*.json")):
+        record = load_record(path)
+        if record and record.claude_session and record.claude_session == event.get("session_id"):
+            notes.append(f"- {record.file} (page {path.stem}): {resume_note(path.stem, record)}")
+    if not notes:
+        return 0
+    print("[webrev] This session was waiting on review pages when it stopped:", *notes, sep="\n", file=sys.stderr)
+    return 2
+
+
 def result(page_id: str) -> int:
-    return exit_for(*read_outcome(page_id))
+    state, text = read_outcome(page_id)
+    if record := load_record(record_path(page_id)):
+        close_page(page_id, record, state, text)
+    return exit_for(state, text)
 
 
 def size_percent(value: str) -> int:
@@ -847,6 +969,9 @@ def main() -> int:
     p_review.add_argument("--render", action="store_true", help="review an .html file as the rendered page instead of its source")
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
     p_result.add_argument("page_id")
+    p_wait = sub.add_parser("wait", help="wait again on a page whose waiter was killed")
+    p_wait.add_argument("page_id")
+    sub.add_parser("claude-hook", help="Claude Code SessionStart hook: tell a resumed session about its pages")
     p_render = sub.add_parser("render", help="write the page without opening it")
     p_render.add_argument("file", type=Path)
     p_render.add_argument("out", type=Path)
@@ -866,6 +991,10 @@ def main() -> int:
             return review(args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit, args.notes, args.render))
         if args.cmd == "result":
             return result(args.page_id)
+        if args.cmd == "wait":
+            return wait_again(args.page_id)
+        if args.cmd == "claude-hook":
+            return claude_hook()
         if args.render:
             render_html(args.file, args.out, args.title, args.notes)
             return 0
