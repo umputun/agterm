@@ -2,13 +2,23 @@ import agtermCore
 import AppKit
 import SwiftUI
 
-extension agtermApp {
-    /// shortcut returns the resolved menu binding for a built-in action; `AppDelegate.applyStockMenuChords`
-    /// reconciles stock collisions.
-    private func shortcut(for action: Action) -> KeyboardShortcut? {
-        settingsModel.keymap.equivalent(for: action).map(Self.toShortcut)
-    }
+private struct MenuContext {
+    let context: ActionContext
+    let keymap: Keymap
 
+    @MainActor func shortcut(for action: Action) -> KeyboardShortcut? {
+        keymap.equivalent(for: action).map(agtermApp.toShortcut)
+    }
+}
+
+private extension View {
+    func menuAction(_ action: Action, in menu: MenuContext) -> some View {
+        keyboardShortcut(menu.shortcut(for: action))
+            .disabled(!action.isEnabled(in: menu.context))
+    }
+}
+
+extension agtermApp {
     /// Map a host-free `Chord` to a SwiftUI `KeyboardShortcut` — the menu-side mirror of the runner's
     /// `NSEvent`→`Chord` mapping. The base key is a printable `Character` or a named key; modifiers map 1:1.
     static func toShortcut(_ chord: Chord) -> KeyboardShortcut {
@@ -162,12 +172,12 @@ extension agtermApp {
                 // zoom, the dashboard grid or a topmost native picker covers the deck, and neither a click
                 // nor a key equivalent may mutate what it hides.
                 let context = actions.actionContext
+                let menu = MenuContext(context: context, keymap: settingsModel.keymap)
                 let modalActive = context.modalActive
                 // Window: Open Window lists the library with a checkmark on already-open ones (picking a
                 // closed one opens it, an open one raises it). Delete is disabled with one window left.
                 Button("New Window") { actions.newWindow() }
-                    .keyboardShortcut(shortcut(for: .newWindow))
-                    .disabled(modalActive)
+                    .menuAction(.newWindow, in: menu)
                 Menu("Open Window") {
                     ForEach(library.windows) { window in
                         Button {
@@ -183,52 +193,39 @@ extension agtermApp {
                 }
                 .disabled(modalActive)
                 Button("Rename Window…") { actions.renameActiveWindow() }
-                    .keyboardShortcut(shortcut(for: .renameWindow))
-                    .disabled(modalActive)
+                    .menuAction(.renameWindow, in: menu)
                 Button("Delete Window") { actions.deleteActiveWindow() }
-                    .keyboardShortcut(shortcut(for: .deleteWindow))
-                    .disabled(!library.canRemoveWindow || modalActive)
+                    .menuAction(.deleteWindow, in: menu)
 
                 Divider()
                 // Workspace.
                 Button("New Workspace") { actions.newWorkspace() }
-                    .keyboardShortcut(shortcut(for: .newWorkspace))
-                    .disabled(!Action.newWorkspace.isEnabled(in: context))
+                    .menuAction(.newWorkspace, in: menu)
                 Button("Rename Workspace") { actions.renameActiveWorkspace() }
-                    .keyboardShortcut(shortcut(for: .renameWorkspace))
-                    .disabled(!Action.renameWorkspace.isEnabled(in: context))
+                    .menuAction(.renameWorkspace, in: menu)
                 Button("Delete Workspace") { actions.deleteActiveWorkspace() }
-                    .keyboardShortcut(shortcut(for: .deleteWorkspace))
-                    .disabled(!Action.deleteWorkspace.isEnabled(in: context))
+                    .menuAction(.deleteWorkspace, in: menu)
 
                 Divider()
                 // Session.
                 Button("New Session") { actions.newSession() }
-                    .keyboardShortcut(shortcut(for: .newSession))
-                    .disabled(!Action.newSession.isEnabled(in: context))
+                    .menuAction(.newSession, in: menu)
                 Button("New Top-Level Session") { actions.newRootSession() }
-                    .keyboardShortcut(shortcut(for: .newRootSession))
-                    .disabled(!Action.newRootSession.isEnabled(in: context))
+                    .menuAction(.newRootSession, in: menu)
                 Button("Open Directory…") { actions.openDirectory() }
-                    .keyboardShortcut(shortcut(for: .openDirectory))
-                    .disabled(!Action.openDirectory.isEnabled(in: context))
+                    .menuAction(.openDirectory, in: menu)
                 Divider()
                 Button("Attach Remote…") { actions.attachRemote() }
-                    .keyboardShortcut(shortcut(for: .attachRemote))
-                    .disabled(!Action.attachRemote.isEnabled(in: context))
+                    .menuAction(.attachRemote, in: menu)
                 Button("Attach Remote Attention…") { actions.attachRemote(scope: .attention) }
-                    .keyboardShortcut(shortcut(for: .attachRemoteAttention))
-                    .disabled(!Action.attachRemoteAttention.isEnabled(in: context))
+                    .menuAction(.attachRemoteAttention, in: menu)
                 Button("New Remote Session…") { actions.newRemoteSession() }
-                    .keyboardShortcut(shortcut(for: .newRemoteSession))
-                    .disabled(!Action.newRemoteSession.isEnabled(in: context))
+                    .menuAction(.newRemoteSession, in: menu)
                 Button("Open Remote Window…") { actions.openRemoteWindow() }
-                    .keyboardShortcut(shortcut(for: .openRemoteWindow))
-                    .disabled(!Action.openRemoteWindow.isEnabled(in: context))
+                    .menuAction(.openRemoteWindow, in: menu)
                 Divider()
                 Button("Detached Sessions…") { actions.openDetachedSessions() }
-                    .keyboardShortcut(shortcut(for: .detachedSessions))
-                    .disabled(!Action.detachedSessions.isEnabled(in: context))
+                    .menuAction(.detachedSessions, in: menu)
                 Menu("Open Recent") {
                     if let server = actions.serverRecentItems {
                         serverRecentMenu(server)
@@ -238,24 +235,18 @@ extension agtermApp {
                 }
                 .disabled(!context.hasRecentClosed || modalActive)
                 Button("Reopen Last Closed Item") { actions.openLatestRecentClosed() }
-                    .keyboardShortcut(shortcut(for: .reopenRecent))
-                    .disabled(!Action.reopenRecent.isEnabled(in: context))
+                    .menuAction(.reopenRecent, in: menu)
                 Button("Rename Session") { actions.renameActiveSession() }
-                    .keyboardShortcut(shortcut(for: .renameSession))
-                    .disabled(!Action.renameSession.isEnabled(in: context))
+                    .menuAction(.renameSession, in: menu)
                 Button("Duplicate Session") { actions.duplicateActiveSession() }
-                    .keyboardShortcut(shortcut(for: .duplicateSession))
-                    .disabled(!Action.duplicateSession.isEnabled(in: context))
+                    .menuAction(.duplicateSession, in: menu)
                 Divider()
                 Button("New Companion") { actions.newCompanionOfActiveSession() }
-                    .keyboardShortcut(shortcut(for: .newCompanion))
-                    .disabled(!Action.newCompanion.isEnabled(in: context))
+                    .menuAction(.newCompanion, in: menu)
                 Button("Duplicate as Companion") { actions.duplicateActiveSessionAsCompanion() }
-                    .keyboardShortcut(shortcut(for: .duplicateCompanion))
-                    .disabled(!Action.duplicateCompanion.isEnabled(in: context))
+                    .menuAction(.duplicateCompanion, in: menu)
                 Button("Convert to Companion") { actions.convertActiveSessionToCompanion() }
-                    .keyboardShortcut(shortcut(for: .convertCompanion))
-                    .disabled(!Action.convertCompanion.isEnabled(in: context))
+                    .menuAction(.convertCompanion, in: menu)
                 Divider()
                 Button("Reveal in Finder") { actions.revealActiveSessionInFinder() }
                     .disabled(!actions.canRevealActiveSessionInFinder)
@@ -280,20 +271,17 @@ extension agtermApp {
                     // when it handled nothing (no cover, no session) fall back to the window.
                     actions.closeActiveSessionOrWindow(NSApp.keyWindow)
                 }
-                .keyboardShortcut(shortcut(for: .closeSession))
-                .disabled(!Action.closeSession.isEnabled(in: context))
+                .menuAction(.closeSession, in: menu)
                 Button("Reopen Closed Item") { actions.undoClose() }
                     .disabled(!Action.undoClose.isEnabled(in: context))
                 Button("Clear Status") { actions.clearActiveSessionStatus() }
-                    .keyboardShortcut(shortcut(for: .clearStatus))
-                    .disabled(!Action.clearStatus.isEnabled(in: context))
+                    .menuAction(.clearStatus, in: menu)
                 Menu("Snooze") {
                     ForEach(Action.allCases.filter { $0.snoozePreset != nil }, id: \.self) { command in
                         Button(SessionSnooze.presetTitle(command.snoozePreset ?? "")) {
                             actions.snoozeActiveSession(preset: command.snoozePreset ?? "")
                         }
-                        .keyboardShortcut(shortcut(for: command))
-                        .disabled(!command.isEnabled(in: context))
+                        .menuAction(command, in: menu)
                     }
                 }
                 .disabled(!Action.snooze1h.isEnabled(in: context))
@@ -326,27 +314,23 @@ extension agtermApp {
                 // the File group's predicate, mirrored. Every item here has a palette row, so none needs the
                 // bare modal term.
                 let context = actions.actionContext
+                let menu = MenuContext(context: context, keymap: settingsModel.keymap)
                 Button { actions.increaseFontSize() } label: { Label("Increase Font Size", systemImage: "textformat.size.larger") }
-                    .keyboardShortcut(shortcut(for: .increaseFontSize))
-                    .disabled(!Action.increaseFontSize.isEnabled(in: context))
+                    .menuAction(.increaseFontSize, in: menu)
                 Button { actions.decreaseFontSize() } label: { Label("Decrease Font Size", systemImage: "textformat.size.smaller") }
-                    .keyboardShortcut(shortcut(for: .decreaseFontSize))
-                    .disabled(!Action.decreaseFontSize.isEnabled(in: context))
+                    .menuAction(.decreaseFontSize, in: menu)
                 Button { actions.resetFontSize() } label: { Label("Actual Size", systemImage: "textformat.size") }
-                    .keyboardShortcut(shortcut(for: .resetFontSize))
-                    .disabled(!Action.resetFontSize.isEnabled(in: context))
+                    .menuAction(.resetFontSize, in: menu)
                 // open the live-preview theme picker (the .themes palette). keyless by default, rebindable
                 // via select_theme; the control half is theme.set / theme.list.
                 Button { actions.openThemePalette() } label: { Label("Select Theme…", systemImage: "paintpalette") }
-                    .keyboardShortcut(shortcut(for: .selectTheme))
-                    .disabled(!Action.selectTheme.isEnabled(in: context))
+                    .menuAction(.selectTheme, in: menu)
                 Divider()
                 let sidebarShown = library.activeStore?.sidebarVisible ?? true
                 Button { actions.toggleSidebar() } label: {
                     Label(sidebarShown ? "Hide Sidebar" : "Show Sidebar", systemImage: "sidebar.left")
                 }
-                .keyboardShortcut(shortcut(for: .toggleSidebar))
-                .disabled(!Action.toggleSidebar.isEnabled(in: context))
+                .menuAction(.toggleSidebar, in: menu)
                 // expand every workspace / collapse all but the active one. plain keyless items, disabled
                 // under the flat flagged list, where there are no workspace rows; control sidebar.expand/collapse.
                 Button { actions.expandAllWorkspaces() } label: { Label("Expand Workspaces", systemImage: "chevron.down") }
@@ -360,8 +344,7 @@ extension agtermApp {
                     Label(Action.toggleWorkspaceCollapse.title(in: context),
                           systemImage: context.activeWorkspaceCollapsed ? "chevron.down.square" : "chevron.right.square")
                 }
-                .keyboardShortcut(shortcut(for: .toggleWorkspaceCollapse))
-                .disabled(!Action.toggleWorkspaceCollapse.isEnabled(in: context))
+                .menuAction(.toggleWorkspaceCollapse, in: menu)
                 // flip the sidebar between the workspace tree and the flagged working-set view. one
                 // 2-state item, keyless by default (rebindable via toggle_flagged_view); control sidebar.mode.
                 // disabled with nothing to show (tree mode + no flags), live in flagged mode and a projection so it can
@@ -370,21 +353,18 @@ extension agtermApp {
                 Button { actions.toggleFlaggedView() } label: {
                     Label(flaggedMode ? "Show All Sessions" : "Show Flagged Sessions", systemImage: "flag")
                 }
-                .keyboardShortcut(shortcut(for: .toggleFlaggedView))
-                .disabled(!Action.toggleFlaggedView.isEnabled(in: context))
+                .menuAction(.toggleFlaggedView, in: menu)
                 let sessionFlagged = library.activeStore?.activeSession?.flagged == true
                 Button { actions.toggleFlagActiveSession() } label: {
                     Label(sessionFlagged ? "Unflag Session" : "Flag Session", systemImage: "flag.badge.ellipsis")
                 }
-                .keyboardShortcut(shortcut(for: .toggleFlag))
-                .disabled(!Action.toggleFlag.isEnabled(in: context))
+                .menuAction(.toggleFlag, in: menu)
                 Button { actions.clearFlags() } label: { Label("Clear Flagged", systemImage: "flag.slash") }
                     .disabled(!Action.clearFlagged.isEnabled(in: context))
                 Button { actions.openFlaggedEditor() } label: {
                     Label("Edit Flagged Sessions…", systemImage: "flag")
                 }
-                .keyboardShortcut(shortcut(for: .editFlaggedSessions))
-                .disabled(!Action.editFlaggedSessions.isEnabled(in: context))
+                .menuAction(.editFlaggedSessions, in: menu)
                 // collapse the tree to the current workspace's subtree (or unfocus when already focused).
                 // keyless, rebindable via focus_workspace; control workspace.focus. the label tracks the toggle.
                 let focusStore = library.activeStore
@@ -392,8 +372,7 @@ extension agtermApp {
                     Label("\(focusStore?.isCurrentWorkspaceSoleFocus == true ? "Unfocus" : "Focus") \(context.focusNoun)",
                           systemImage: "scope")
                 }
-                .keyboardShortcut(shortcut(for: .focusWorkspace))
-                .disabled(!Action.focusWorkspace.isEnabled(in: context))
+                .menuAction(.focusWorkspace, in: menu)
                 // the ADDITIVE sibling of Focus Workspace: mark the current workspace without dropping the
                 // other members, so a working set can be built from the menu. plain keyless item; control
                 // workspace.focus add. disabled once the workspace is marked, where it would be a silent
@@ -408,26 +387,22 @@ extension agtermApp {
                 Button { actions.toggleFocusFilter() } label: {
                     Label("Toggle Workspace Filter", systemImage: "square.grid.2x2")
                 }
-                .keyboardShortcut(shortcut(for: .toggleWorkspaceFilter))
-                .disabled(!Action.toggleWorkspaceFilter.isEnabled(in: context))
+                .menuAction(.toggleWorkspaceFilter, in: menu)
                 // unbound clear, like Clear Flagged; the bottom-bar toggle is primary.
                 Button { actions.clearFocus() } label: { Label("Clear Focus", systemImage: "scope") }
                     .disabled(!Action.clearFocus.isEnabled(in: context))
                 Button { actions.openFocusEditor() } label: {
                     Label("Edit Focused Workspaces…", systemImage: "square.grid.2x2")
                 }
-                .keyboardShortcut(shortcut(for: .editFocusedWorkspaces))
-                .disabled(!Action.editFocusedWorkspaces.isEnabled(in: context))
+                .menuAction(.editFocusedWorkspaces, in: menu)
                 Button { actions.toggleSplit() } label: {
                     Label("Toggle Vertical Split", systemImage: "rectangle.split.2x1")
                 }
-                .keyboardShortcut(shortcut(for: .toggleSplit))
-                .disabled(!Action.toggleSplit.isEnabled(in: context))
+                .menuAction(.toggleSplit, in: menu)
                 Button { actions.toggleHorizontalSplit() } label: {
                     Label("Toggle Horizontal Split", systemImage: "rectangle.split.1x2")
                 }
-                .keyboardShortcut(shortcut(for: .toggleHorizontalSplit))
-                .disabled(!Action.toggleHorizontalSplit.isEnabled(in: context))
+                .menuAction(.toggleHorizontalSplit, in: menu)
                 Button { actions.swapActiveSessionPanes() } label: {
                     Label("Swap Panes", systemImage: "arrow.left.arrow.right")
                 }
@@ -437,31 +412,26 @@ extension agtermApp {
                     // static neutral icon like the Split menu item above; state is shown by the label text.
                     Label(scratchShown ? "Hide Scratch" : "Show Scratch", systemImage: "rectangle")
                 }
-                .keyboardShortcut(shortcut(for: .toggleScratch))
-                .disabled(!Action.toggleScratch.isEnabled(in: context))
+                .menuAction(.toggleScratch, in: menu)
                 let overlaySession = library.activeStore?.activeSession
                 let overlaysShown = overlaySession?.anyOverlayShown(nil) ?? true
                 Button { actions.toggleOverlays() } label: {
                     Label(overlaysShown ? "Hide Overlays" : "Show Overlays", systemImage: "rectangle.on.rectangle")
                 }
-                .keyboardShortcut(shortcut(for: .toggleOverlay))
-                .disabled(!Action.toggleOverlay.isEnabled(in: context))
+                .menuAction(.toggleOverlay, in: menu)
                 // a disabled item keeps no chord, or DisabledMenuChord would take ⌘R from the terminal
                 let pageReloadable = Action.reloadPage.isEnabled(in: context)
                 Button { actions.reloadPage() } label: { Label("Reload Page", systemImage: "arrow.clockwise") }
-                    .keyboardShortcut(pageReloadable && actions.pageReloadChordAllowed ? shortcut(for: .reloadPage) : nil)
+                    .keyboardShortcut(pageReloadable && actions.pageReloadChordAllowed ? menu.shortcut(for: .reloadPage) : nil)
                     .disabled(!pageReloadable)
                 // search the focused terminal's scrollback. data-driven shortcut (⌘F default), no hardcoded
                 // literal; the bar's open/close toggle lives in onSearchStart.
                 Button { actions.toggleSearch() } label: { Label("Find…", systemImage: "magnifyingglass") }
-                    .keyboardShortcut(shortcut(for: .toggleSearch))
-                    .disabled(!Action.toggleSearch.isEnabled(in: context))
+                    .menuAction(.toggleSearch, in: menu)
                 Button { actions.toggleQuickTerminal() } label: { Label("Quick Terminal", systemImage: "terminal") }
-                    .keyboardShortcut(shortcut(for: .quickTerminal))
-                    .disabled(!Action.quickTerminal.isEnabled(in: context))
+                    .menuAction(.quickTerminal, in: menu)
                 Button { actions.toggleTerminalZoom() } label: { Label("Toggle Terminal Zoom", systemImage: "arrow.up.left.and.arrow.down.right") }
-                    .keyboardShortcut(shortcut(for: .toggleTerminalZoom))
-                    .disabled(!Action.toggleTerminalZoom.isEnabled(in: context))
+                    .menuAction(.toggleTerminalZoom, in: menu)
                 Divider()
                 // NO full screen item: AppKit appends its own "Enter Full Screen" (`toggleFullScreen:`,
                 // Globe+F) below this menu whenever it is displayed, and nothing suppresses it — removal
@@ -477,72 +447,57 @@ extension agtermApp {
             CommandMenu("Navigate") {
                 // the File/View predicate and modal gate, mirrored.
                 let context = actions.actionContext
+                let menu = MenuContext(context: context, keymap: settingsModel.keymap)
                 let modalActive = context.modalActive
                 Button { actions.toggleSessionPalette() } label: { Label("Go to Session", systemImage: "rectangle.stack") }
-                    .keyboardShortcut(shortcut(for: .sessionPalette))
-                    .disabled(modalActive)
+                    .menuAction(.sessionPalette, in: menu)
                 Button { actions.toggleActionPalette() } label: { Label("Command Palette", systemImage: "command") }
-                    .keyboardShortcut(shortcut(for: .commandPalette))
-                    .disabled(modalActive)
+                    .menuAction(.commandPalette, in: menu)
                 Button { actions.toggleCustomCommandPalette() } label: { Label("Custom Commands", systemImage: "terminal") }
-                    .keyboardShortcut(shortcut(for: .customCommandPalette))
-                    .disabled(modalActive)
+                    .menuAction(.customCommandPalette, in: menu)
                 Button { actions.toggleAttentionPalette() } label: { Label("Go to Attention…", systemImage: "bell") }
-                    .keyboardShortcut(shortcut(for: .showAttention))
-                    .disabled(!Action.showAttention.isEnabled(in: context))
+                    .menuAction(.showAttention, in: menu)
                 Button { actions.toggleSnoozedPalette() } label: { Label("Go to Snoozed…", systemImage: "moon.zzz") }
-                    .keyboardShortcut(shortcut(for: .goToSnoozed))
-                    .disabled(!Action.goToSnoozed.isEnabled(in: context))
+                    .menuAction(.goToSnoozed, in: menu)
                 snoozedMenu(modalActive: modalActive)
                 Button { actions.toggleDashboard() } label: { Label("Dashboard", systemImage: "rectangle.split.2x2") }
-                    .keyboardShortcut(shortcut(for: .dashboard))
                     // the predicate spares this one the dashboard's own term: its shortcut stays the open grid's
                     // close escape hatch, while zoom and a topmost native picker still block the toggle.
-                    .disabled(!Action.dashboard.isEnabled(in: context))
+                    .menuAction(.dashboard, in: menu)
                 Divider()
                 // step between sessions in the sidebar's flattened order. prev/next ride ⌥⌘↑/↓, NOT bare
                 // ⌘+arrows (which shadow text-field caret nav in rename/palette/settings fields), and
                 // complement the ⌥⌘←/→ pane focus below. first/last get no key. CustomCommandRunner
                 // handles these shortcuts directly while a terminal has focus.
                 Button { actions.selectPreviousSession() } label: { Label("Previous Session", systemImage: "chevron.up") }
-                    .keyboardShortcut(shortcut(for: .previousSession))
-                    .disabled(!Action.previousSession.isEnabled(in: context))
+                    .menuAction(.previousSession, in: menu)
                 Button { actions.selectNextSession() } label: { Label("Next Session", systemImage: "chevron.down") }
-                    .keyboardShortcut(shortcut(for: .nextSession))
-                    .disabled(!Action.nextSession.isEnabled(in: context))
+                    .menuAction(.nextSession, in: menu)
                 // step only through sessions needing attention (blocked/completed glyphs, plus active when the
                 // Navigation setting includes it), wrapping.
                 Button { actions.selectPreviousAttentionSession() } label: { Label("Previous Attention Session", systemImage: "chevron.up.circle") }
-                    .keyboardShortcut(shortcut(for: .previousAttentionSession))
-                    .disabled(!Action.previousAttentionSession.isEnabled(in: context))
+                    .menuAction(.previousAttentionSession, in: menu)
                 Button { actions.selectNextAttentionSession() } label: { Label("Next Attention Session", systemImage: "chevron.down.circle") }
-                    .keyboardShortcut(shortcut(for: .nextAttentionSession))
-                    .disabled(!Action.nextAttentionSession.isEnabled(in: context))
+                    .menuAction(.nextAttentionSession, in: menu)
                 Button { actions.selectFirstSession() } label: { Label("First Session", systemImage: "arrow.up.to.line") }
-                    .keyboardShortcut(shortcut(for: .firstSession))
-                    .disabled(!Action.firstSession.isEnabled(in: context))
+                    .menuAction(.firstSession, in: menu)
                 Button { actions.selectLastSession() } label: { Label("Last Session", systemImage: "arrow.down.to.line") }
-                    .keyboardShortcut(shortcut(for: .lastSession))
-                    .disabled(!Action.lastSession.isEnabled(in: context))
+                    .menuAction(.lastSession, in: menu)
                 Button { actions.selectSessionBack() } label: { Label("Back", systemImage: "chevron.left") }
-                    .keyboardShortcut(shortcut(for: .sessionBack))
-                    .disabled(!Action.sessionBack.isEnabled(in: context))
+                    .menuAction(.sessionBack, in: menu)
                 Button { actions.selectSessionForward() } label: { Label("Forward", systemImage: "chevron.right") }
-                    .keyboardShortcut(shortcut(for: .sessionForward))
-                    .disabled(!Action.sessionForward.isEnabled(in: context))
+                    .menuAction(.sessionForward, in: menu)
                 // step between WORKSPACES, landing on each one's first session. keyless, rebindable via
                 // previous_workspace/next_workspace; control workspace.go. ordinary tree only, narrower than
                 // the expansion items in View: `AppStore.canStepWorkspaces` owns why.
                 Button { actions.selectPreviousWorkspace() } label: {
                     Label("Previous Workspace", systemImage: "chevron.up.2")
                 }
-                .keyboardShortcut(shortcut(for: .previousWorkspace))
-                .disabled(!Action.previousWorkspace.isEnabled(in: context))
+                .menuAction(.previousWorkspace, in: menu)
                 Button { actions.selectNextWorkspace() } label: {
                     Label("Next Workspace", systemImage: "chevron.down.2")
                 }
-                .keyboardShortcut(shortcut(for: .nextWorkspace))
-                .disabled(!Action.nextWorkspace.isEnabled(in: context))
+                .menuAction(.nextWorkspace, in: menu)
                 // step between OPEN windows, wrapping and raising each in turn — a CLOSED entry is not a
                 // candidate, File > Open Window being the surface that opens one. keyless, rebindable via
                 // previous_window/next_window; control window.go. horizontal chevrons, since the vertical
@@ -550,27 +505,23 @@ extension agtermApp {
                 Button { actions.selectPreviousWindow() } label: {
                     Label("Previous Window", systemImage: "chevron.left.2")
                 }
-                .keyboardShortcut(shortcut(for: .previousWindow))
-                .disabled(!Action.previousWindow.isEnabled(in: context))
+                .menuAction(.previousWindow, in: menu)
                 Button { actions.selectNextWindow() } label: {
                     Label("Next Window", systemImage: "chevron.right.2")
                 }
-                .keyboardShortcut(shortcut(for: .nextWindow))
-                .disabled(!Action.nextWindow.isEnabled(in: context))
+                .menuAction(.nextWindow, in: menu)
                 Divider()
                 let topBottom = library.activeStore?.activeSession?.splitAxis == .topBottom
                 Button { actions.focusPane(.main) } label: {
                     Label(topBottom ? "Focus Top Pane" : "Focus Left Pane",
                           systemImage: topBottom ? "rectangle.tophalf.filled" : "rectangle.lefthalf.filled")
                 }
-                .keyboardShortcut(shortcut(for: .focusLeftPane))
-                .disabled(!Action.focusLeftPane.isEnabled(in: context))
+                .menuAction(.focusLeftPane, in: menu)
                 Button { actions.focusPane(.split) } label: {
                     Label(topBottom ? "Focus Bottom Pane" : "Focus Right Pane",
                           systemImage: topBottom ? "rectangle.bottomhalf.filled" : "rectangle.righthalf.filled")
                 }
-                .keyboardShortcut(shortcut(for: .focusRightPane))
-                .disabled(!Action.focusRightPane.isEnabled(in: context))
+                .menuAction(.focusRightPane, in: menu)
             }
             CommandGroup(replacing: .help) {
                 Button("Developer Documentation…") {
