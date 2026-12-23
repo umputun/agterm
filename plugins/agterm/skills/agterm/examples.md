@@ -174,6 +174,17 @@ Because the hook rewrites the override on every start, it always tracks the live
 restart reattaches instead of forking. Ownership flips to whoever sets it: write it once by hand and forget,
 and it stays pinned to a STALE id — that is why this is a hook-driven override, not a set-once setting.
 
+The pin outlives the agent, so the next launch in rerun mode also resumes a conversation the user exited. To
+keep the id without starting anything, pin an alias instead; each pane then restores to a shell where `cr`
+resumes its conversation:
+
+```bash
+agtermctl session restore "alias cr='claude --resume $sid'" \
+    --target "$AGTERM_SESSION_ID" --pane-id "$AGTERM_PANE_ID"
+```
+
+This is for rerun mode: a live pane runs its pin before the interactive prompt, so the alias does not carry over.
+
 Read the id from the hook's stdin (`$CLAUDE_CODE_SESSION_ID` is exported in the session's environment as
 well, but the stdin `session_id` is what the hook is handed). GUARD against an empty value before pinning:
 a pin is sticky and persisted, so `claude --resume ` with an empty argument would be re-typed on every
