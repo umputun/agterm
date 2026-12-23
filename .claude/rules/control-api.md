@@ -136,6 +136,9 @@ paths:
   A subagent's `PermissionRequest` is the exception: with no main turn running it starts a watcher that clears to
   completed, otherwise the main turn's watcher covers it and clears to active.
   The remaining gaps are listed in `site/docs.html#status-codex`.
+  Measured on Codex 0.180.0: while an approval is open, a parallel tool's PostToolUse waits until it is answered.
+  The default alternate screen keeps the prompt visible while the transcript scrolls; only `--no-alt-screen`
+  scrolls it out of view.
   To log payloads, run `codex --no-daemon --dangerously-bypass-hook-trust` with a logger in
   `-c hooks.<Event>=...` and every `AGTERM_*` unset.
 - TOML merging refreshes managed markers while preserving trust tables. Leave foreign markers, existing
