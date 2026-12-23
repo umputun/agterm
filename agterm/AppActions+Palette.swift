@@ -54,6 +54,7 @@ extension AppActions {
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
             activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
+            activeSessionPageHasFind: activeStore?.activeSession?.searchablePage != nil,
             activeSessionIsCompanion: activeStore?.activeSession?.parentID != nil,
             activeSessionIsRemote: activeStore?.activeSession?.remoteHost != nil,
             remoteWindow: activeStore?.catalogState != nil,

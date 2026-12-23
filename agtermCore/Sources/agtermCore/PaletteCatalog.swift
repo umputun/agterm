@@ -62,6 +62,8 @@ public struct ActionContext: Sendable, Equatable {
     public let activeSessionShowsPage: Bool
     /// activeSessionIsPage says the active session is a page session, which has no terminal.
     public let activeSessionIsPage: Bool
+    /// activeSessionPageHasFind says the active session shows a page with its own Find (`Session.searchablePage`).
+    public let activeSessionPageHasFind: Bool
     /// activeSessionIsCompanion says the active session already sits under a parent.
     public let activeSessionIsCompanion: Bool
     /// activeSessionIsRemote says the active session is attached from another Mac.
@@ -118,6 +120,7 @@ public struct ActionContext: Sendable, Equatable {
                 activeSessionHasOverlay: Bool = false,
                 activeSessionShowsPage: Bool = false,
                 activeSessionIsPage: Bool = false,
+                activeSessionPageHasFind: Bool = false,
                 activeSessionIsCompanion: Bool = false,
                 activeSessionIsRemote: Bool = false,
                 remoteWindow: Bool = false,
@@ -131,6 +134,7 @@ public struct ActionContext: Sendable, Equatable {
         self.hasSnoozed = hasSnoozed
         self.hasNavigableSessions = hasNavigableSessions
         self.activeSessionIsPage = activeSessionIsPage
+        self.activeSessionPageHasFind = activeSessionPageHasFind
         self.activeSessionIsCompanion = activeSessionIsCompanion
         self.activeSessionIsRemote = activeSessionIsRemote
         self.remoteWindow = remoteWindow
@@ -193,8 +197,10 @@ extension Action {
         switch self {
         case .renameSession, .duplicateSession, .clearStatus, .toggleFlag, .toggleSplit,
              .toggleHorizontalSplit, .toggleScratch,
-             .toggleSearch, .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+             .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
             return context.hasActiveSession
+        case .toggleSearch:
+            return context.hasActiveSession && (!context.activeSessionIsPage || context.activeSessionPageHasFind)
         case .previousSession, .nextSession, .firstSession, .lastSession:
             return context.hasActiveSession || context.hasNavigableSessions
         case .goToSnoozed:
@@ -259,7 +265,7 @@ extension Action {
 
     // terminal zoom stays: it exits a zoom of another session's terminal, and entering one over a page finds none
     private static let terminalOnly: Set<Action> = [
-        .toggleSplit, .toggleHorizontalSplit, .closeSplit, .swapPanes, .toggleScratch, .toggleSearch,
+        .toggleSplit, .toggleHorizontalSplit, .closeSplit, .swapPanes, .toggleScratch,
         .focusLeftPane, .focusRightPane, .duplicateCompanion,
         .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes,
     ]
