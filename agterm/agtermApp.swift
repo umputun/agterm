@@ -215,6 +215,8 @@ struct agtermApp: App {
         // the library restored the model and ran the reap inside its init, and no window has mounted yet;
         // arm records expectations only, so nothing here waits on a view.
         if !Self.isHostedUnitTest {
+            appDelegate.launchLibrary = library
+            appDelegate.captureOnExit = captureOnExit
             ForegroundAutosave(library: library, zmxForeground: restored.daemonForeground,
                                restoreMode: { settingsModel.settings.effectiveRestoreMode }).start()
             let plan = library.launchSpawnPlan()
@@ -267,7 +269,6 @@ struct agtermApp: App {
                     .task {
                         LaunchTrace.shared.mark(.sceneTask)
                         appDelegate.library = library
-                        appDelegate.captureOnExit = captureOnExit
                         // `openWindow` lives only in the scene: hand it to the action hub for cross-window
                         // reveal and `window.new`/`window.select` (raise if on-screen, else claim + spawn).
                         // MUST precede `controlServer.start()`, or an early command finds it nil: ok, no window.
