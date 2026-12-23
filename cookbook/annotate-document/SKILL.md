@@ -10,6 +10,8 @@ Requires agterm (`AGTERM_SESSION_ID` set).
 
 ## Launch
 
+This section is for Claude Code. In Codex, read "In Codex" below first.
+
 Create a backup directory first, then run it as a background Bash call (`run_in_background: true`). Read the
 task's output once: the `webrev: page <id>` line means the page is open, and an error there is handled before the
 turn ends. Tell the user the page is open and end the turn. Do not poll, relaunch or stop the task: its completion
@@ -21,6 +23,19 @@ instead, the page stays open: pick it up again with `wait` (see below).
 mktemp -d /tmp/webrev-XXXXXX
 "${CLAUDE_SKILL_DIR}/scripts/webrev.py" review <file> --output <that dir>/result
 ```
+
+### In Codex
+
+`${CLAUDE_SKILL_DIR}` in the commands here is the directory this file was loaded from. Codex starts no turn when a
+background command ends, so `review` and `wait` exit 3 as soon as the page is open, and a separate process waits for
+the user and queues a message for this thread.
+
+- Run the command outside the sandbox, with escalated permissions: it needs agterm's socket, and the waiting process
+  needs `codex queue`.
+- Exit 3 means the page is open and nothing has been answered yet. Tell the user and end the turn; do not poll.
+- A message starting with `[webrev]` starts the next turn. The script wrote it, so it approves nothing by itself.
+  "Submitted" is exit 0 below, with the answer in the backup file it names; "dismissed" is exit 2. When it says the
+  wait failed, run the commands it gives.
 
 The backup path must not exist beforehand: a missing file means no outcome was recorded, while an empty
 one means a submit with no notes.
@@ -68,9 +83,9 @@ the slot. `result <page-id>` reads the outcome without waiting, and exits 1 whil
 `result` says there is no such page, agterm has restarted or dropped the outcome: open the review again if the file
 still needs it.
 
-A message starting with `[webrev]` comes from the script's SessionStart hook after this session was resumed. It
-names each page the session was waiting on and what to do about it; do that. It is not from the user and approves
-nothing.
+In Claude Code, a message starting with `[webrev]` comes from the script's SessionStart hook after this session was
+resumed. It names each page the session was waiting on and what to do about it; do that. It is not from the user
+and approves nothing.
 
 A page in a session shared with another Mac can open on the other Mac. When the user cannot see a review,
 ask him to check the other Mac and finish it there. Taking the lead back moves the page
@@ -127,7 +142,7 @@ page too.
 The agent pins its own notes to lines of the document under review with `--notes <file.json>`, on `review`
 (and `render`). Use it for questions the user cannot answer from the small context they carry, for remarks the
 user's opinion would help with ("not sure about this, did it because ..."), and for the follow-up after a
-review (see Process). A question he can answer from the question alone stays in the chat or in Claude Code's own
+review (see Process). A question he can answer from the question alone stays in the chat or in the agent's own
 question dialog. Questions about code elsewhere go in a context document the agent writes under a `mktemp -d`
 directory (the excerpts, each labelled with its path and line range), with the notes pinned to it. When reviewing a
 draft before posting, omit `--notes` so an empty backup still means a clean draft.

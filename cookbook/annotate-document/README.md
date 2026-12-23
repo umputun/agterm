@@ -1,6 +1,6 @@
 # Annotate document
 
-Review a plan, a document or a draft as a rendered page over the session, and hand your notes back to Claude Code.
+Review a plan, a document or a draft as a rendered page over the session, and hand your notes back to Claude Code or Codex.
 
 Author: [@umputun](https://github.com/umputun)
 
@@ -38,7 +38,7 @@ It is the record format [revdiff](https://github.com/umputun/revdiff) prints, so
 
 - agterm 0.38.1 or later. `--fit` sizes the panel with `session overlay open --width/--height` and `session overlay resize`, which shipped in 0.38.1. The rest needs 0.35.0, which added `--chromeless` file pages, and 0.34.0, which added the page bridge with `session.overlay.submit` and `session overlay result --page`.
 - Python 3.9 or later, standard library only. The recipe works with Apple's `/usr/bin/python3` from Xcode or the Command Line Tools.
-- Claude Code for the skill. It uses Claude Code's `allowed-tools` and `CLAUDE_SKILL_DIR`, so it does not load in other agents as written. The script itself works from any agent or shell inside agterm; see Usage. The optional resume hook in Setup also needs `asyncRewake` hooks and the `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_ENTRYPOINT` variables; it was tested with Claude Code 2.1.357.
+- Claude Code or Codex for the skill. Codex needs `codex queue`; tested with 0.180.0. The script itself works from any shell or agent inside agterm; see Usage. The optional resume hook in Setup is for Claude Code and needs `asyncRewake` hooks and the `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_ENTRYPOINT` variables; it was tested with Claude Code 2.1.357.
 
 ## Setup
 
@@ -49,9 +49,19 @@ mkdir -p ~/.claude/skills/webrev
 cp -R SKILL.md scripts assets ~/.claude/skills/webrev/
 ```
 
+For Codex, copy the same files to `~/.codex/skills/webrev/` and start Codex with `--no-daemon`:
+
+```sh
+mkdir -p ~/.codex/skills/webrev
+cp -R SKILL.md scripts assets ~/.codex/skills/webrev/
+codex --no-daemon
+```
+
+Without `--no-daemon`, Codex can run its commands in a shared background process that carries another pane's `AGTERM_*` variables, and the page would open over that pane's session. Codex's sandbox refuses agterm's socket, so the skill asks to run the script outside it, and Codex asks you to approve that.
+
 The script finds `assets/` relative to its own directory, so the three must stay together. `scripts/webrev.py` is committed executable and `cp -R` keeps the bit.
 
-Set `AGTERMCTL` in the environment Claude Code starts from if your `agtermctl` is not on its `PATH`.
+Set `AGTERMCTL` in the environment the agent starts from if your `agtermctl` is not on its `PATH`.
 
 To review every draft before it goes out, not only when you ask, add a line like this to your `~/.claude/CLAUDE.md`:
 
@@ -69,7 +79,7 @@ Optional: set `WEBREV_STYLE=terminal` in the same environment to make the termin
 
 ## Usage
 
-Inside an agterm session, ask Claude Code:
+Inside an agterm session, ask the agent (in Codex, name the skill as `$webrev`):
 
 ```
 /webrev docs/plan.md
@@ -94,7 +104,7 @@ WEBREV_STYLE=terminal ~/.claude/skills/webrev/scripts/webrev.py review notes.md
 
 `questions.json` is an array of cards; the skill file lists the keys. A bad file exits 1 before anything opens, and an error in one card names its ID.
 
-It blocks until you answer. A submitted review exits 0 with the records on stdout, empty when you sent no notes, or the JSON object with `--notes`; a cancelled one exits 2; a failure exits 1 with the reason on stderr. A malformed command line exits 1 too, so 2 from `review`, `wait` or `result` always means the user cancelled; Ctrl-C exits 130. `--output PATH` writes the outcome to a file as well, for a caller that can lose the process: the same submitted text as stdout, JSON with `--notes` included, or `dismissed`, or `pending <page-id>`. `webrev.py result <page-id>` reads the outcome of a page later, with the same exit codes and 1 while it is still open. `webrev.py wait <page-id>` takes over a page whose script was killed: it blocks until you answer, or returns at once if you already have, and writes to the same `--output` file.
+It blocks until you answer. A submitted review exits 0 with the records on stdout, empty when you sent no notes, or the JSON object with `--notes`; a cancelled one exits 2; a failure exits 1 with the reason on stderr. Inside Codex it does not block: it exits 3 once the page is open, see *How it works*. A malformed command line exits 1 too, so 2 from `review`, `wait` or `result` always means the user cancelled; Ctrl-C exits 130. `--output PATH` writes the outcome to a file as well, for a caller that can lose the process: the same submitted text as stdout, JSON with `--notes` included, or `dismissed`, or `pending <page-id>`. `webrev.py result <page-id>` reads the outcome of a page later, with the same exit codes and 1 while it is still open. `webrev.py wait <page-id>` takes over a page whose script was killed: it blocks until you answer, or returns at once if you already have, and writes to the same `--output` file.
 
 ## How it works
 
@@ -116,6 +126,8 @@ The skill runs the script as a background task, so the agent's turn ends once th
 
 Claude Code's status hooks keep writing to the session meanwhile, so the script follows its status events and sets the blocked status again over this pane's completed status, or over an active one that has not been rewritten for 30 seconds. It reads `tree` first, to tell whose status it is and when it was last written, since writing the same status again sends no event. A tool call longer than that in the same pane can show blocked until it ends. It leaves the status alone when the tree has no change time or no surface for this pane's id. When a keystroke clears the status, or switching sessions clears a completed one before the next check a second later, it stays cleared until the next turn.
 
+Codex starts no turn when a background command ends. When `CODEX_THREAD_ID` is set and `CLAUDE_CODE_SESSION_ID` is not, `review` and `wait` therefore start a detached process and exit 3 once the page is open. That process waits as usual, writes the `--output` file and runs `codex queue --thread` with a message that names the page and the file, never the notes. An idle Codex starts a turn on it, a busy one takes it after the current turn, and a closed one when the conversation is resumed. If `codex queue` fails three times, an agterm notification says so; the attempts are logged in `codex.log` beside the page records.
+
 While a page is open, the script keeps a small record of it in `~/Library/Application Support/agterm-webrev`: the paths of the document, the page file and the `--output` file, and the Claude Code session id. `wait` reads it to carry on, and reading a final outcome deletes it. Records older than 14 days are deleted when another review opens. The `claude-hook` command from *Setup* looks for a session's records only when an interactive Claude Code resumes it (`CLAUDE_CODE_ENTRYPOINT` is `cli`), so a `claude -p` started in the pane leaves them alone. If there are any, it exits with status 2, which starts a turn with one instruction per page: collect the answer, wait again on a page that is still open or could not be read, or open the review again when agterm no longer has the page. The instruction never contains your notes.
 
 ## Limits
@@ -125,6 +137,8 @@ Opening a review replaces a HUD panel shown in the session's overlay slot. It re
 Closing the panel with ⌘W or `agtermctl session overlay close` reads as a cancel and drops any note still open in an editor, since it bypasses the page's own Cancel handling. Saved notes and answers are dropped with it.
 
 A waiter that is killed leaves its page file in `$TMPDIR/webrev`, because the open page still reads it on a theme change. `webrev.py wait` or `webrev.py result` deletes it once the page has an outcome; otherwise it stays. Both work only while the same agterm instance runs, and agterm keeps only the last 32 finished page outcomes; a completed `--output` file survives either, while one still reading `pending` needs `webrev.py wait`.
+
+In Codex, a reboot ends the waiting process together with the page, and no message follows; ask for the review again. After a turn you interrupted, Codex holds the queued message until another turn completes.
 
 Quitting agterm closes the page and drops unsent notes. With the hook from Setup, a Claude Code session resumed afterwards is told to open the review again. In Live sessions mode Claude Code keeps running, so the hook does not run: the script exits 1 with a connection error, and you ask for the review again.
 
