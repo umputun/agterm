@@ -45,9 +45,7 @@ final class ControlServerAttachedRecentTests: XCTestCase {
     }
 
     func testAReopenAsksTheOriginToStartEveryPane() async throws {
-        let open = ControlRecentOpen(item: ControlRecentItem(id: "r1", kind: "session", title: "c", subtitle: nil, closedAt: 0,
-                                                             workspaceID: "ws1", sessionIDs: ["origin-1"]),
-                                     window: "w1", complete: true)
+        let open = ControlRecentOpen(item: recent("r1", sessions: ["origin-1"]), window: "w1", complete: true)
         let listed = tree(sessions: session("origin-1"))
         let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""),
                                      ok(ControlResult(recentOpen: open)), listed, listed])
@@ -59,6 +57,43 @@ final class ControlServerAttachedRecentTests: XCTestCase {
 
         XCTAssertTrue(reply.ok, reply.error ?? "")
         XCTAssertTrue(line(runner, 2).contains("recent open --attach-pending"), line(runner, 2))
+    }
+
+    // an origin that reopened and closed the session again has a new entry for it, and the saved one failed every reopen
+    func testAReopenFindsTheEntryOfALaterCloseOnTheOrigin() async throws {
+        let group = recent("r2", sessions: ["origin-2", "origin-1"])
+        let listed = tree(sessions: session("origin-2") + "," + session("origin-1"))
+        let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""), refused(),
+                                     ok(ControlResult(recent: [group])),
+                                     ok(ControlResult(recentOpen: ControlRecentOpen(item: group, window: "w1", complete: true))),
+                                     listed, listed, listed])
+        let (server, store) = try makeServer(runner)
+        try await terminate(try attachedRow(in: store), server)
+
+        let reply = await server.reopenAttached(try XCTUnwrap(library.remoteRecentClosedItems.first).id, window: nil)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertTrue(line(runner, 2).contains("r1"), line(runner, 2))
+        XCTAssertTrue(line(runner, 4).contains("recent open --attach-pending"), line(runner, 4))
+        XCTAssertTrue(line(runner, 4).contains("r2"), line(runner, 4))
+        XCTAssertNotNil(shownRow("origin-1", in: store))
+        XCTAssertNotNil(shownRow("origin-2", in: store))
+    }
+
+    func testAReopenOpensNoOtherEntryAfterALostReplyOrWhileTheSavedOneIsListed() async throws {
+        let other = recent("r2", sessions: ["origin-2", "origin-1"]), saved = recent("r1", sessions: ["origin-1"])
+        let lost = RemoteCommandResult(status: 255, stdout: "", stderr: "connection closed")
+        for (first, entries, sent) in [(lost, [other], 3), (refused(), [other, saved], 4)] {
+            let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""), first,
+                                         ok(ControlResult(recent: entries)), refused()])
+            let (server, store) = try makeServer(runner)
+            try await terminate(try attachedRow(in: store), server)
+
+            let reply = await server.reopenAttached(try XCTUnwrap(library.remoteRecentClosedItems.first).id, window: nil)
+
+            XCTAssertFalse(reply.ok)
+            XCTAssertEqual(runner.invocations.count, sent)
+        }
     }
 
     func testAnUndoableTerminateIsUndoneOnItsOriginAndItsRowAttachedAgainInItsWindow() async throws {
@@ -115,6 +150,14 @@ final class ControlServerAttachedRecentTests: XCTestCase {
     private func line(_ runner: ScriptedRunner, _ index: Int) -> String {
         guard runner.invocations.indices.contains(index) else { return "" }
         return (runner.invocations[index].last ?? "").replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "\\", with: "")
+    }
+
+    private func recent(_ id: String, sessions: [String]) -> ControlRecentItem {
+        ControlRecentItem(id: id, kind: "session", title: "c", subtitle: nil, closedAt: 0, workspaceID: "ws1", sessionIDs: sessions)
+    }
+
+    private func refused() -> RemoteCommandResult {
+        RemoteCommandResult(status: 1, stdout: #"{"ok":false,"error":"no such recent item: r1"}"#, stderr: "")
     }
 
     private func ok(_ result: ControlResult = ControlResult()) -> RemoteCommandResult {

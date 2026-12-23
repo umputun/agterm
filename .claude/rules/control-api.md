@@ -2652,6 +2652,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   local one. Its id is the close's `recentID`, and a workspace close ties its rows' entries to its own entry
   through `closeID`, so `RecentClosedStore.remove` drops them on undo; a single-target `session.terminate`
   records the origin's own `recentID` on it.
+  A reopen tries that id first. Only a decoded refusal, with the id gone from the origin's list, moves on to the
+  first local entry there containing the session; a lost reply may mean the reopen succeeded.
 - `Session.locallyManagedPaneIdentities` is the single local-ownership predicate, empty for a remote
   session, read by `finalizePaneIdentities`, the direct `closeSplit` finalizer path, `liveClaims` and live
   `finalizeWindowPanes`. Without it `liveClaims` invents an `agterm-<uuid>` claim for a pane whose daemon
