@@ -710,39 +710,63 @@ class TestCodexWake(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True):
                 self.assertEqual(webrev.codex_thread(), want, env)
 
+    def test_shared_server_is_refused(self) -> None:
+        """Commands of Codex's shared server carry another pane's AGTERM_SESSION_ID, so the page opened over that session."""
+        for command, shared in (("codex -c features.code_mode_host=true app-server --listen unix://", True),
+                                ("/opt/codex/bin/codex app-server --listen unix:// --managed-daemon", True),
+                                ("codex --no-daemon", False), ("codex --no-daemon app-server is slow, find out why", False)):
+            table = f"{os.getppid()} 50 /bin/zsh -lc webrev.py\n   50     1 {command}\n    1     0 /sbin/launchd\n"
+            with self.subTest(command), mock.patch.object(webrev.subprocess, "run", return_value=done(0, table)):
+                self.assertEqual(webrev.on_shared_codex(), shared)
+        env = {"AGTERM_SESSION_ID": "S", "CODEX_THREAD_ID": "T"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(webrev, "on_shared_codex", return_value=True), \
+                mock.patch.object(webrev, "read_outcome", return_value=("pending", "")), mock.patch("sys.stderr"), \
+                mock.patch.object(webrev, "agtermctl") as ctl, mock.patch.object(webrev, "detach_codex_wait") as detach:
+            os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
+            self.assertEqual(webrev.review(Path("a.md"), ReviewOptions()), 1)
+            self.assertEqual(webrev.wait_again("P"), 1)
+        ctl.assert_not_called()
+        detach.assert_not_called()
+
     def test_a_failed_wait_reaches_the_thread(self) -> None:
         for outcome in ({"return_value": 1}, {"side_effect": OSError("agtermctl is gone")}):
             with mock.patch.object(webrev, "finish", **outcome), mock.patch.object(webrev, "wake_codex") as wake, \
                     contextlib.suppress(OSError):
-                webrev.codex_wait("P", "T")
-            self.assertIn("result P`: if the page is still pending", wake.call_args.args[2], outcome)
+                webrev.codex_wait("P", "T", self.RECORD)
+            for command in ("result P`", "wait P`"):
+                self.assertIn(command, wake.call_args.args[2], outcome)
 
     def test_a_second_waiter_leaves_the_message_to_the_first(self) -> None:
         with tempfile.TemporaryDirectory() as d, mock.patch.object(webrev, "STATE_DIR", Path(d)), \
                 mock.patch.object(webrev, "finish", return_value=0), mock.patch.object(webrev, "wake_codex") as wake:
             with (Path(d) / "P.T.lock").open("a") as first:
                 fcntl.flock(first, fcntl.LOCK_EX)
-                webrev.codex_wait("P", "T")
+                webrev.codex_wait("P", "T", self.RECORD)
                 wake.assert_not_called()
-                webrev.codex_wait("P", "another thread")
+                webrev.codex_wait("P", "another thread", self.RECORD)
                 self.assertEqual(wake.call_count, 1)
-            webrev.codex_wait("P", "T")
+            webrev.codex_wait("P", "T", self.RECORD)
             self.assertEqual(wake.call_count, 2)
             self.assertEqual(list(Path(d).iterdir()), [])
 
-    def test_wait_works_without_a_state_directory(self) -> None:
+    def test_answer_is_saved_without_a_state_directory(self) -> None:
         with tempfile.TemporaryDirectory() as d, mock.patch.object(webrev.subprocess, "Popen") as popen, mock.patch("sys.stderr"), \
-                mock.patch.object(webrev, "finish", return_value=0), mock.patch.object(webrev, "wake_codex") as wake:
-            (Path(d) / "file").touch()
-            with mock.patch.object(webrev, "STATE_DIR", Path(d) / "file" / "state"):
-                self.assertEqual(webrev.detach_codex_wait("P", "T"), 3)
-                webrev.codex_wait("P", "T")
-        popen.assert_called_once()
+                mock.patch("sys.stdout"), mock.patch.object(webrev, "wait_outcome", return_value=("submitted", "## note")), \
+                mock.patch.object(webrev, "wake_codex") as wake:
+            page, backup = Path(d) / "p.html", Path(d) / "result"
+            page.touch()
+            with mock.patch.object(webrev, "STATE_DIR", page / "state"):
+                self.assertEqual(webrev.detach_codex_wait("P", "T", PageRecord("/docs/plan.md", str(page), str(backup), "")), 3)
+                with mock.patch.object(sys, "argv", popen.call_args.args[0][1:]):
+                    self.assertEqual(webrev.main(), 0)
+            self.assertEqual(backup.read_text(), "## note")
+            self.assertFalse(page.exists())
         wake.assert_called_once()
 
-    def test_message_names_the_backup_or_the_command(self) -> None:
-        for record, said in ((self.RECORD, "Read the answer in /tmp/dir/result"), (PageRecord("", "", "", ""), "Get the answer with `")):
-            self.assertIn(said, webrev.codex_message("P", record, 0))
+    def test_message_names_the_backup_and_the_command(self) -> None:
+        self.assertIn(self.RECORD.output, webrev.codex_message("P", self.RECORD, 0))
+        for record in (self.RECORD, PageRecord("", "", "", "")):
+            self.assertIn("result P`", webrev.codex_message("P", record, 0))
 
     def test_failed_queue_is_retried_then_notified(self) -> None:
         for codes, notified in (([0], 0), ([1, 0], 0), ([1, 1, 1], 2)):
@@ -756,7 +780,7 @@ class TestCodexWake(unittest.TestCase):
 
     def test_review_returns_and_the_answer_is_queued(self) -> None:
         """The script against stub CLIs and socket: it exits 3 while the page is open and queues once it is answered."""
-        for answer, backup, said in (("submitted", "## note", "user submitted page P"), ("dismissed", "dismissed\n", "was dismissed")):
+        for answer, backup in (("submitted", "## note"), ("dismissed", "dismissed\n")):
             answered = threading.Event()
 
             class Agterm(socketserver.StreamRequestHandler):
@@ -780,7 +804,9 @@ esac
                 (tmp / "codex").write_text(f"""#!/bin/sh
 printf '%s\\n' "$@" > "{tmp}/queued.tmp" && mv "{tmp}/queued.tmp" "{tmp}/queued"
 """, encoding="utf-8")
-                for stub in ("agtermctl", "codex"):
+                # the real one shows a shared server when the tests themselves run under it
+                (tmp / "ps").write_text("#!/bin/sh\n", encoding="utf-8")
+                for stub in ("agtermctl", "codex", "ps"):
                     (tmp / stub).chmod(0o755)
                 (tmp / "a.md").write_text("x\n", encoding="utf-8")
                 env = {k: v for k, v in os.environ.items() if not k.startswith(("AGTERM", "CLAUDE"))}
@@ -800,7 +826,8 @@ printf '%s\\n' "$@" > "{tmp}/queued.tmp" && mv "{tmp}/queued.tmp" "{tmp}/queued"
                     time.sleep(0.05)
                 queued = (tmp / "queued").read_text()
                 self.assertTrue(queued.startswith("queue\n--thread\nT\n--message\n[webrev] "), queued)
-                self.assertIn(said, queued)
+                self.assertIn(f"page P ({(tmp / 'a.md').resolve()})", queued)
+                self.assertEqual("result P`" in queued, answer == "submitted")
                 self.assertNotIn("## note", queued)
                 self.assertEqual((tmp / "result").read_text(), backup)
 

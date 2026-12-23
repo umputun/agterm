@@ -79,6 +79,8 @@ UNKNOWN_PAGE = "no such page"
 WAITING_ELSEWHERE = 3
 # pauses before each try at queueing a message for a Codex thread
 CODEX_QUEUE_DELAYS = (0, 5, 30)
+# Codex's shared server as ps shows it; the option after the subcommand tells it from a prompt that names it
+CODEX_SERVER = re.compile(r"(?:\S*/)?codex(?: -\S+(?: [^-\s]\S*)?)* app-server(?: --|$)")
 # short-draft geometry in points (--fit), measured at agterm's default HTML zoom of 1.0 and rounded up to fit both
 # looks: the width follows the longest line, since nothing enforces a wrap column on a draft;
 # the base height carries one spare row, since the page can wrap a line the column estimate says fits
@@ -839,6 +841,8 @@ def review(file: Path, opts: ReviewOptions) -> int:
     if not session:
         print("webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in", file=sys.stderr)
         return 1
+    if refuse_shared_codex():
+        return 1
     workdir = Path(tempfile.gettempdir()) / "webrev"
     workdir.mkdir(exist_ok=True)
     page_file = workdir / f"{uuid.uuid4().hex}.html"
@@ -877,7 +881,7 @@ def review(file: Path, opts: ReviewOptions) -> int:
     if points:
         zoom_fit(page_id, session, width, height)
     if thread := codex_thread():
-        return detach_codex_wait(page_id, thread)
+        return detach_codex_wait(page_id, thread, record)
     return finish(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""), record)
 
 
@@ -941,11 +945,13 @@ def wait_again(page_id: str) -> int:
     # an answered page is read without marking the session, which could take over another pane's block
     if read_outcome(page_id)[0] != "pending":
         return result(page_id)
+    if refuse_shared_codex():
+        return 1
     # without a record the wait still works, it only has no --output file to write
     record = load_record(record_path(page_id)) or PageRecord("", "", "", "")
     print(f"webrev: page {page_id}", file=sys.stderr, flush=True)
     if thread := codex_thread():
-        return detach_codex_wait(page_id, thread)
+        return detach_codex_wait(page_id, thread, record)
     return finish(page_id, session, os.environ.get("AGTERM_PANE", ""), record)
 
 
@@ -954,7 +960,28 @@ def codex_thread() -> str:
     return "" if os.environ.get("CLAUDE_CODE_SESSION_ID") else os.environ.get("CODEX_THREAD_ID", "")
 
 
-def detach_codex_wait(page_id: str, thread: str) -> int:
+def on_shared_codex() -> bool:
+    """Report whether Codex's shared server runs this command; its AGTERM_* variables name the pane that started it."""
+    res = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, errors="replace", check=False)
+    rows = (line.split(None, 2) for line in res.stdout.splitlines())
+    parents = {row[0]: row[1:] for row in rows if len(row) == 3}
+    pid = str(os.getppid())
+    while row := parents.pop(pid, None):
+        pid, command = row
+        if CODEX_SERVER.match(command):
+            return True
+    return False
+
+
+def refuse_shared_codex() -> bool:
+    if not codex_thread() or not on_shared_codex():
+        return False
+    print("webrev: this Codex runs on its shared background server, where the page could open over another pane's session; "
+          "start it with `codex --no-daemon`", file=sys.stderr)
+    return True
+
+
+def detach_codex_wait(page_id: str, thread: str, record: PageRecord) -> int:
     """Leave the wait to a process of its own session, which outlives this command and Codex itself."""
     with contextlib.ExitStack() as stack:
         log = subprocess.DEVNULL
@@ -962,13 +989,13 @@ def detach_codex_wait(page_id: str, thread: str) -> int:
         with contextlib.suppress(OSError):
             STATE_DIR.mkdir(parents=True, exist_ok=True)
             log = stack.enter_context((STATE_DIR / "codex.log").open("a", encoding="utf-8"))
-        subprocess.Popen([sys.executable, str(Path(__file__).absolute()), "codex-wait", page_id, thread],
+        subprocess.Popen([sys.executable, str(Path(__file__).absolute()), "codex-wait", page_id, thread, json.dumps(asdict(record))],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log, start_new_session=True)
     print("webrev: waiting in the background; end the turn, a [webrev] message brings the outcome", file=sys.stderr)
     return WAITING_ELSEWHERE
 
 
-def codex_wait(page_id: str, thread: str) -> int:
+def codex_wait(page_id: str, thread: str, record: PageRecord) -> int:
     lock = STATE_DIR / f"{page_id}.{thread}.lock"
     with contextlib.ExitStack() as stack:
         # the lock only prevents a second message to the same thread, so the wait goes on without one
@@ -980,14 +1007,13 @@ def codex_wait(page_id: str, thread: str) -> int:
                 # an earlier waiter outlived the command that started it and will queue the message
                 return 0
         try:
-            return wait_and_wake(page_id, thread)
+            return wait_and_wake(page_id, thread, record)
         finally:
             with contextlib.suppress(OSError):
                 lock.unlink()
 
 
-def wait_and_wake(page_id: str, thread: str) -> int:
-    record = load_record(record_path(page_id)) or PageRecord("", "", "", "")
+def wait_and_wake(page_id: str, thread: str, record: PageRecord) -> int:
     code = 1
     try:
         code = finish(page_id, os.environ.get("AGTERM_SESSION_ID", ""), os.environ.get("AGTERM_PANE", ""), record)
@@ -1122,6 +1148,7 @@ def main() -> int:
     p_codex = sub.add_parser("codex-wait", help="internal: wait on a page, then queue a message for a Codex thread")
     p_codex.add_argument("page_id")
     p_codex.add_argument("thread")
+    p_codex.add_argument("record", help="the page's record as JSON")
     sub.add_parser("claude-hook", help="Claude Code SessionStart hook: tell a resumed session about its pages")
     p_render = sub.add_parser("render", help="write the page without opening it")
     p_render.add_argument("file", type=Path)
@@ -1145,7 +1172,7 @@ def main() -> int:
         if args.cmd == "wait":
             return wait_again(args.page_id)
         if args.cmd == "codex-wait":
-            return codex_wait(args.page_id, args.thread)
+            return codex_wait(args.page_id, args.thread, PageRecord(**json.loads(args.record)))
         if args.cmd == "claude-hook":
             return claude_hook()
         if args.render:
