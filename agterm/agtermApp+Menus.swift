@@ -159,11 +159,8 @@ extension agtermApp {
                     Button { liveReset.runFromMenu() } label: { Label("Reset Live Sessions…", systemImage: "arrow.counterclockwise") }
                 }
             }
-            // drop SwiftUI's stock Undo/Redo: agterm registers no NSUndoManager, and the ⌘Z they advertise
-            // is owned by File ▸ Reopen Closed Item (`Action.undoClose`), whose menu precedes Edit
-            // and wins the key-equivalent search — so Undo could only ever be CLICKED, and AppKit enabled it
-            // only in the sidebar's inline rename field (whose field editor supplies an undo manager). The
-            // rest stays stock: replacing the shared `.pasteboard` group takes ⌘C/⌘V/⌘A from text fields.
+            // drop SwiftUI's stock Undo/Redo: the ⌘Z they advertise belongs to `UndoCloseShortcut`. The rest stays
+            // stock: replacing the shared `.pasteboard` group takes ⌘C/⌘V/⌘A from text fields.
             CommandGroup(replacing: .undoRedo) {}
             // File: replace the default "New" group with agterm's creation/management actions, grouped by
             // entity into Window, Workspace, Session. System Close / Close All stay below in their own group.

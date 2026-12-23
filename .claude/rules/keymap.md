@@ -146,11 +146,14 @@ paths:
   its `.disabled(…)`; [[menu-actions]] owns it, so never restate a menu term here or in `perform`.
   `reload_page` is the one chord term: `pageReloadChordAllowed` (no palette open), which its menu item applies
   to the chord rather than to `.disabled`, so the palette's own Reload Page row still works.
-  `close_session` is the one row whose menu BODY differs from
-  its palette row: the menu falls back to closing the key window when there was no cover and no session, so
+  Three rows have a menu BODY that differs from the palette row.
+  `close_session`: the menu falls back to closing the key window when there was no cover and no session, so
   `perform` takes `closeActiveSessionOrWindow(_:)` with the window the chord fired in, not the palette's
-  ungated `closeActiveSession()`. Window commands and the three palette launchers retain their own
-  `uiActionsEnabled` guards, including the dashboard check. The key is
+  ungated `closeActiveSession()`.
+  `show_attention` and `go_to_snoozed`: the menu item toggles its palette at once, while the row and an
+  alternative open it one main-queue turn later through `openDeferred`.
+  Window commands and the three palette launchers retain their own `uiActionsEnabled` guards, including the
+  dashboard check. The key is
   consumed either way: the gate lives inside each action, so the runner cannot see the outcome, and passing
   a leader's last chord through after swallowing its prefix would type a stray character into the terminal.
 - AppKit runs no action for a disabled menu item's key equivalent, but the press still reaches the focused pane's
