@@ -988,6 +988,15 @@ def size_percent(value: str) -> int:
     return n
 
 
+def output_file(value: str) -> Path:
+    """an empty --output names the current directory, which has no file name for the backup."""
+    path = Path(value)
+    # Path.is_dir raises under an unreadable parent on Python 3.9 and 3.12, and that must not stop the review
+    if os.path.isdir(path):
+        raise argparse.ArgumentTypeError(f"{value!r} is a directory")
+    return path
+
+
 class Parser(argparse.ArgumentParser):
     """Exit 1 on a usage error; callers read 2 as a review the user cancelled."""
 
@@ -1003,7 +1012,7 @@ def main() -> int:
     p_review = sub.add_parser("review", help="open the page and wait for annotations")
     p_review.add_argument("file", type=Path)
     p_review.add_argument("--pane", choices=["left", "right"])
-    p_review.add_argument("--output", type=Path, help="file to save the outcome to, besides printing it")
+    p_review.add_argument("--output", type=output_file, help="file to save the outcome to, besides printing it")
     p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
     p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
     p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text and agent cards")

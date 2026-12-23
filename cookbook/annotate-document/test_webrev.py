@@ -542,7 +542,7 @@ class TestReview(unittest.TestCase):
 
     def test_main_usage_errors_exit_1(self) -> None:
         for argv in (["review", "a.md", "--size", "0"], ["review", "a.md", "--size", "abc"], ["review", "a.md", "--bogus"],
-                     ["review", "a.md", "--pane", "top"], ["review"], []):
+                     ["review", "a.md", "--pane", "top"], ["review", "a.md", "--output", ""], ["review"], []):
             with mock.patch.object(sys, "argv", ["webrev.py", *argv]), mock.patch("sys.stderr"), \
                     mock.patch.object(webrev, "review") as m, self.assertRaises(SystemExit) as e:
                 webrev.main()
