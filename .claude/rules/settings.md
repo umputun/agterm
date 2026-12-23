@@ -207,7 +207,9 @@ paths:
   host-free parsing. Wrapped argv capture never runs `zmx list`, which probes daemons one at a time with up
   to 1 s each (#1042): `ZmxDaemonForeground` reads each daemon's pid from its socket (`LOCAL_PEERPID`,
   answered by the kernel while the daemon is stopped), takes its one terminal-owning child
-  (`ZmxDaemonLeader`) and parses that terminal's foreground group the same way. A live hidden split is
+  (`ZmxDaemonLeader`) and parses that terminal's foreground group the same way.
+  It connects only to a daemon it has not matched yet: a connection to a stopped daemon stays in its queue of 128, and
+  once that is full `zmx list`, `attach` and `kill` read the refusal as a dead daemon and delete the socket. A live hidden split is
   captured while its backing surface exists; an ordinary or rerun hidden split remains nil.
   At exit a live pane with no surface yet is read through its daemon too, under the autosave's directory rule, and what
   the daemon answers outranks the pending argv, an idle shell included: that argv is from the previous run.
