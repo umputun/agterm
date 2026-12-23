@@ -19,6 +19,24 @@ public struct SessionInfoSpan: Equatable, Sendable {
         self.color = color
     }
 
+    /// emojiRuns splits the text into consecutive runs of color-emoji and other characters. A text-default emoji
+    /// (⚠, ✔, ⬆) counts only when followed by VS16, and VS15 keeps any character in its text form.
+    public var emojiRuns: [(text: String, emoji: Bool)] {
+        var runs: [(text: String, emoji: Bool)] = []
+        for character in text {
+            let scalars = character.unicodeScalars
+            let emoji = !scalars.contains("\u{FE0E}") && (scalars.first.map {
+                $0.properties.isEmoji && ($0.properties.isEmojiPresentation || scalars.contains("\u{FE0F}"))
+            } ?? false)
+            if let last = runs.last, last.emoji == emoji {
+                runs[runs.count - 1].text.append(character)
+                continue
+            }
+            runs.append((String(character), emoji))
+        }
+        return runs
+    }
+
     func sameStyle(as other: SessionInfoSpan) -> Bool {
         bold == other.bold && italic == other.italic && code == other.code && dim == other.dim && color == other.color
     }

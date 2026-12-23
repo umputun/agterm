@@ -1084,7 +1084,7 @@ error keeps those names for compatibility.
   - The line is never saved: it is gone after a relaunch, a duplicate starts without it, and closing the
     session drops it. Undoing a close brings back a line without `--hide-after`, never a timed one.
   - Settings ▸ Interface ▸ Session info shows it Always (the default), in the flagged view only, or Off.
-    Hiding never clears the line.
+    Hiding never clears the line. A paired iPhone's session list shows the line whatever this setting says.
   - The tree reads back `info` (the source as sent), `infoMarkdown` and `infoHideAfter` (the configured
     seconds, not the time left), all omitted when there is no line. A set or clear that changes the line
     shown emits `tree.changed`.

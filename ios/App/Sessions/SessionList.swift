@@ -7,6 +7,8 @@ struct SessionList: Equatable {
         let id: UUID
         let name: String
         let context: String?
+        /// info is the host's info line for the session, parsed where it is drawn since rows are rebuilt on every change.
+        let info: PresentationInfo?
         let status: CatalogStatus?
         let tint: SidebarTint?
         /// flagged is nil from a host whose catalog carries no flags.
@@ -194,7 +196,7 @@ struct SessionList: Equatable {
             snooze = Snooze(returns: returns, mode: mode, held: snoozes.holdsDelivery(fields.id), owner: owner,
                             wakesParent: snoozes.wakesParent(fields.id))
         }
-        return Row(id: fields.id, name: fields.name, context: nonEmpty(fields.context), status: fields.status,
+        return Row(id: fields.id, name: fields.name, context: nonEmpty(fields.context), info: fields.info, status: fields.status,
                    tint: CatalogTint.sidebarTint(fields.tint, on: fields.tintOn), flagged: fields.flagged, page: fields.page != nil,
                    split: fields.axis.flatMap(SplitAxis.init(rawValue:)), depth: depth,
                    ended: fields.lifecycle == .ended,

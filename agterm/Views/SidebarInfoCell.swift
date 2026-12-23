@@ -57,7 +57,7 @@ final class SidebarInfoCellView: SidebarCellView {
         for span in spans {
             let font = font(for: span)
             let color = color(for: span, foreground: foreground)
-            for (piece, emoji) in Self.emojiRuns(span.text) {
+            for (piece, emoji) in span.emojiRuns {
                 var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
                 if emoji {
                     let size = font.pointSize * Self.emojiScale
@@ -75,24 +75,6 @@ final class SidebarInfoCellView: SidebarCellView {
 
     // a color emoji glyph spans about -0.25em to 1em, so at the text's point size it reads oversized and low
     private static let emojiScale: CGFloat = 0.7
-
-    /// emojiRuns splits text into consecutive runs of color-emoji and other characters. A text-default emoji
-    /// (⚠, ✔, ⬆) counts only when followed by VS16, and VS15 keeps any character in its text form.
-    private static func emojiRuns(_ text: String) -> [(String, Bool)] {
-        var runs: [(String, Bool)] = []
-        for character in text {
-            let scalars = character.unicodeScalars
-            let emoji = !scalars.contains("\u{FE0E}") && (scalars.first.map {
-                $0.properties.isEmoji && ($0.properties.isEmojiPresentation || scalars.contains("\u{FE0F}"))
-            } ?? false)
-            if let last = runs.last, last.1 == emoji {
-                runs[runs.count - 1].0.append(character)
-                continue
-            }
-            runs.append((String(character), emoji))
-        }
-        return runs
-    }
 
     private func font(for span: SessionInfoSpan) -> NSFont {
         let size = SidebarInfoMetrics.font(base: base).pointSize
