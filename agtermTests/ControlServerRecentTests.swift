@@ -64,4 +64,38 @@ final class ControlServerRecentTests: XCTestCase {
         XCTAssertTrue(store.session(withID: second.id) === second)
         XCTAssertEqual(server.listRecentClosed().result?.recent, [])
     }
+
+    // another Mac's reopen waited 20 s for a session it could not attach while its hidden split had no shell
+    func testAReopenForAnotherMacStartsTheHiddenSplitsItBringsBack() throws {
+        server = ControlServer(library: library, actions: AppActions(library: library),
+                               settingsModel: SettingsModel(library: library, settingsStore: SettingsStore(directory: stateDir)),
+                               identity: AppIdentity(version: "9.9.9", commit: "testsha"), launchRestoreMode: .live,
+                               socketPath: stateDir.appendingPathComponent("control-\(UUID().uuidString).sock").path)
+        let store = try XCTUnwrap(library.activeStore)
+        let parent = try XCTUnwrap(store.addSession(toWorkspace: store.addWorkspace(name: "project").id, cwd: "/tmp"))
+        store.setSplitVisibility(parent.id, shown: true)
+        store.setSplitVisibility(parent.id, shown: false)
+        let companion = try store.addCompanion(to: parent.id).get()
+        store.closeSession(companion.id)
+        let entry = try XCTUnwrap(library.recentClosedItems.first).id.uuidString
+        store.closeSession(parent.id)
+
+        XCTAssertTrue(server.openRecentClosed(entry, window: nil, attachPending: true).ok)
+
+        let reopened = try XCTUnwrap(store.session(withID: parent.id))
+        XCTAssertFalse(reopened.isSplit)
+        XCTAssertNotNil(reopened.splitPaneIdentity)
+        XCTAssertEqual(reopened.hiddenSplitToStart, reopened.splitPaneIdentity)
+
+        reopened.hiddenSplitToStart = nil
+        store.closeSession(companion.id)
+        XCTAssertTrue(server.openRecentClosed(nil, window: nil, attachPending: true).ok)
+        XCTAssertNil(reopened.hiddenSplitToStart)
+
+        let url = try XCTUnwrap(URL(string: "https://example.com/"))
+        let page = try store.addPageCompanion(to: parent.id, overlay: HtmlOverlay(source: .url(url))).get()
+        store.closeSession(page.id)
+        XCTAssertTrue(server.openRecentClosed(nil, window: nil, attachPending: true).ok)
+        XCTAssertEqual(reopened.hiddenSplitToStart, reopened.splitPaneIdentity)
+    }
 }

@@ -160,6 +160,8 @@ public protocol ControlActions {
     /// `recent.open` restores the entry `target` names, the newest when nil, into `window`'s store or the
     /// frontmost one. The host owns resolution and reports the window the entry actually went to.
     func openRecentClosed(_ target: String?, window: String?) -> ControlResponse
+    /// openRecentClosed with `attachPending` also starts every pane of what it reopens, for a caller attaching it next.
+    func openRecentClosed(_ target: String?, window: String?, attachPending: Bool) -> ControlResponse
     /// `browser.clear` empties the saved browser store; the reply waits for the removal to finish.
     func clearBrowser() async -> ControlResponse
     /// `browser.links` sets where a clicked web link opens, or with nil only reads it; the reply's text is

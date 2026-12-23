@@ -79,8 +79,8 @@ extension ControlServer {
     /// A new origin session is attachable once every pane's daemon runs, which takes a moment after creation.
     static let remoteCompanionReadyBudget: TimeInterval = 20
 
-    /// runRemoteControl runs `arguments` on `host`'s `agtermctl`; with `attaching` it asks the host to hold the command of the
-    /// pane this Mac attaches next. A far CLI too old for the intent refuses it before sending anything, so the command
+    /// runRemoteControl runs `arguments` on `host`'s `agtermctl`; with `attaching` it sends `--attach-pending`
+    /// (`ControlArgs.attachPending`), since this Mac attaches the result next. A far CLI too old for the intent refuses it before sending anything, so the command
     /// then runs once without. Nil when `host` cannot be addressed.
     func runRemoteControl(host: String, arguments: [String], operands: [String] = [], attaching: Bool) async -> RemoteCommandResult? {
         guard let plain = try? RemoteSession.controlCommand(host: host, arguments: arguments, operands: operands) else { return nil }

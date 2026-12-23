@@ -1907,8 +1907,9 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   other Macs show, omitted at none.
 - `--attach-pending` on `session new`, `duplicate`, `scratch` and `restart`: agterm-server holds the program a new
   terminal pane starts (not a
-  plain shell) until a terminal attaches, at most 30 s, so its startup terminal queries can get answers. A Mac accepts and ignores it. agterm sends it when it
-  creates or restarts a server pane it will attach; a command created on the server without it starts at once (user guide,
+  plain shell) until a terminal attaches, at most 30 s, so its startup terminal queries can get answers. A Mac ignores it, except
+  on `recent open`, where it starts hidden splits. agterm sends it when it
+  creates, restarts or reopens a pane it will attach; a command created on the server without it starts at once (user guide,
   Open a remote window).
 - On agterm-server: one window (the catalog, `--window` takes its id or `active`); `NAME is not available on
   agterm-server` for every command it does not serve (window mutations, sidebar, font, theme, keymap, quick,
@@ -3162,12 +3163,14 @@ row per entry with the full id. This is the read-back for `open` and `clear`. A 
 A row attached from another host and closed here is a `remote` entry: `host` names that host and `sessionIDs`
 holds its session id there. A list with no remote entries carries no `host` field.
 
-`agtermctl recent open [ID] [--window W]` — reopen the entry with that id or unique prefix, or the newest
+`agtermctl recent open [ID] [--window W] [--attach-pending]` — reopen the entry with that id or unique prefix, or the newest
 with no id. The session returns under its original id. It goes to `--window` or the frontmost window,
 unless another window already holds its session or workspace; the window is not raised. Returns
 `result.recentOpen`: `item` (the entry, as `list` shows it), `window` (where it went) and `complete`,
 false when the entry is still in the list afterwards; a Mac answering a remote window adds `restored`, every row
-the open brought back. An unknown or closed `--window` fails before
+the open brought back. In Live sessions mode `--attach-pending` also starts the shell of a split that comes back
+hidden, without showing it, so `zmx tree` lists the session for another Mac; without it that shell starts when the
+split is first shown. An unknown or closed `--window` fails before
 anything is restored. Without `--window`, a server window frontmost refuses it with
 `recent.open is not available in a remote window`. Errors: `no recently closed items`, `no such recent item: ID`, ambiguous prefix.
 A lone companion comes back under its parent, reopening the parent's entry (or the removed workspace

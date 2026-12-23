@@ -245,7 +245,9 @@ extension ControlServer {
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         case .recentOpen:
-            return await store.preservingSelection { reopenOriginRecent(request.target, window: catalog.window) }
+            return await store.preservingSelection {
+                reopenOriginRecent(request.target, window: catalog.window, attachPending: request.args?.attachPending == true)
+            }
         case .workspaceNew:
             return await store.preservingSelection { await dispatch(request) }
         case .sessionCompanionConvert:
@@ -279,23 +281,24 @@ extension ControlServer {
         return response
     }
 
-    private func reopenOriginRecent(_ target: String?, window: UUID) -> ControlResponse {
+    private func reopenOriginRecent(_ target: String?, window: UUID, attachPending: Bool) -> ControlResponse {
         let items = library.recentClosedItems(inWindow: window)
         let id: UUID
         switch RecentClosedTarget.resolve(target, in: items) {
         case .failure(let error): return ControlResponse(ok: false, error: error.message)
         case .success(let resolved): id = resolved
         }
-        let rows = { (self.library.store(for: window)?.workspaces ?? []).flatMap(\.sessions).map(\.id) }
-        let before = Set(rows())
+        let rows = { (self.library.store(for: window)?.workspaces ?? []).flatMap(\.sessions) }
+        let before = Set(rows().map(\.id))
         switch library.reopenRecentClosed(id, inWindow: window) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let outcome):
             guard let item = items.first(where: { $0.id == id }) else { return ControlResponse(ok: false, error: "could not reopen \(id)") }
             // a lone companion's closed parent reopens first, and the viewer claims the lead of every row it brought back
-            let restored = rows().filter { !before.contains($0) }.map(\.uuidString)
+            let restored = rows().filter { !before.contains($0.id) }
+            if attachPending { startHiddenSplits(of: restored) }
             let open = ControlRecentOpen(item: ControlRecentItem(item), window: outcome.window.uuidString, complete: outcome.complete,
-                                         restored: restored)
+                                         restored: restored.map(\.id.uuidString))
             return ControlResponse(ok: true, result: ControlResult(recentOpen: open))
         }
     }

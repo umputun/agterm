@@ -44,6 +44,23 @@ final class ControlServerAttachedRecentTests: XCTestCase {
         XCTAssertEqual(store.workspaces.flatMap(\.sessions).count, rows)
     }
 
+    func testAReopenAsksTheOriginToStartEveryPane() async throws {
+        let open = ControlRecentOpen(item: ControlRecentItem(id: "r1", kind: "session", title: "c", subtitle: nil, closedAt: 0,
+                                                             workspaceID: "ws1", sessionIDs: ["origin-1"]),
+                                     window: "w1", complete: true)
+        let listed = tree(sessions: session("origin-1"))
+        let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"], recentID: "r1")), tree(sessions: ""),
+                                     ok(ControlResult(recentOpen: open)), listed, listed])
+        let (server, store) = try makeServer(runner)
+        try await terminate(try attachedRow(in: store), server)
+        let entry = try XCTUnwrap(library.remoteRecentClosedItems.first)
+
+        let reply = await server.reopenAttached(entry.id, window: nil)
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertTrue(line(runner, 2).contains("recent open --attach-pending"), line(runner, 2))
+    }
+
     func testAnUndoableTerminateIsUndoneOnItsOriginAndItsRowAttachedAgainInItsWindow() async throws {
         let listed = tree(sessions: session("origin-1"))
         let runner = ScriptedRunner([ok(ControlResult(undoable: true, closed: ["origin-1"], undoID: "u1")),

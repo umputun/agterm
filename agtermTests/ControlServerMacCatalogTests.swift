@@ -74,7 +74,7 @@ final class ControlServerMacCatalogTests: XCTestCase {
         library = WindowLibrary(directory: stateDir)
         server = ControlServer(library: library, actions: AppActions(library: library),
                                settingsModel: SettingsModel(library: library, settingsStore: SettingsStore(directory: stateDir)),
-                               identity: AppIdentity(version: "9.9.9"), socketPath: socketPath)
+                               identity: AppIdentity(version: "9.9.9"), launchRestoreMode: .live, socketPath: socketPath)
         server.originLiveActive = { true }
         server.start()
         XCTAssertNotNil(server.boundSocketPath)
@@ -191,6 +191,8 @@ final class ControlServerMacCatalogTests: XCTestCase {
         let workspace = try workspace(in: window)
         let undone = try XCTUnwrap(store.addSession(toWorkspace: workspace.id, cwd: "/tmp"))
         let reopened = try XCTUnwrap(store.addSession(toWorkspace: workspace.id, cwd: "/tmp"))
+        store.setSplitVisibility(reopened.id, shown: true)
+        store.setSplitVisibility(reopened.id, shown: false)
         store.selectSession(kept.id)
         var selections: [String?] = []
         let hooks = library.onControlEvent
@@ -205,10 +207,13 @@ final class ControlServerMacCatalogTests: XCTestCase {
         XCTAssertTrue(try operation("session.undo", target: undoID, opID: "op-2", window: window).ok)
         let hard = try operation("session.close", target: reopened.id.uuidString, opID: "op-3", window: window)
         let recentID = try XCTUnwrap(hard.result?.recentID, hard.error ?? "")
-        XCTAssertTrue(try operation("recent.open", target: recentID, opID: "op-4", window: window).ok)
+        XCTAssertTrue(try operation("recent.open", target: recentID, args: #""attachPending":true,"#, opID: "op-4", window: window).ok)
 
         XCTAssertNotNil(store.session(withID: undone.id))
-        XCTAssertNotNil(store.session(withID: reopened.id))
+        let row = try XCTUnwrap(store.session(withID: reopened.id))
+        XCTAssertNotNil(row.hiddenSplitToStart)
+        XCTAssertEqual(row.hiddenSplitToStart, row.splitPaneIdentity)
+        XCTAssertFalse(row.isSplit)
         XCTAssertEqual(store.selectedSessionID, kept.id)
         XCTAssertEqual(selections, [])
     }
