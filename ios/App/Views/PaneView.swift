@@ -100,7 +100,7 @@ struct PaneView: View {
                 } else {
                     VStack(spacing: 0) {
                         Text(pane.name).font(.headline)
-                        Text(subtitle).font(.caption2).foregroundStyle(.secondary)
+                        subtitle.font(.caption2).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -258,16 +258,22 @@ struct PaneView: View {
         }
     }
 
-    /// subtitle starts with the shown side while the switch that names it is hidden.
-    private var subtitle: String {
-        guard hideSwitch, let shownSide else { return state }
-        return "\(shownSide)\(pane.asking == pane.pane.identity ? " ◆" : "") · \(state)"
+    // one string would lose the status to a long host name before the name itself is cut
+    private var subtitle: some View {
+        HStack(spacing: 0) {
+            if hideSwitch, let shownSide {
+                Text("\(shownSide)\(pane.asking == pane.pane.identity ? " ◆" : "") · ").layoutPriority(1)
+            }
+            Text(pane.host.name).truncationMode(.middle)
+            Text(" · \(state)").layoutPriority(1)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     private var state: String {
-        guard let status = pane.status, status.status != .idle else { return "\(pane.host.name) · idle" }
-        if status.pane == .scratch { return "\(pane.host.name) · in scratch, open on the host" }
-        return "\(pane.host.name) · \(status.status.rawValue)"
+        guard let status = pane.status, status.status != .idle else { return "idle" }
+        return status.pane == .scratch ? "in scratch, open on the host" : status.status.rawValue
     }
 
     private var switcher: some View {
