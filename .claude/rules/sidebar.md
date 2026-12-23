@@ -177,6 +177,7 @@ paths:
   minimum, lifted 6 points into the plain row's bottom padding. The title row centers in a band of plain
   row height, so the name sits where a plain row puts it. `heightOfRowByItem` and the cell read the same `sessionInfo(forSession:)` gate.
   `RowContent.info` reloads the row and calls `noteHeightOfRows`, which a reload alone does not do.
+  The height change is never animated: a reload during the animation leaves the cell misplaced for good.
 - `SidebarInfoCellView` rebuilds its colors on every `setColors`. A colored fragment keeps its `TintColor`
   on a selected row, as a row tint does, and uncolored text follows the selection foreground. Color emoji
   are drawn at 0.7 of the line's size, centered on cap height, because a full-size glyph reads oversized
