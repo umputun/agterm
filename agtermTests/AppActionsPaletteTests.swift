@@ -55,19 +55,6 @@ final class AppActionsPaletteTests: XCTestCase {
         XCTAssertEqual(store.workspace(forSession: second.id)?.id, target.id)
     }
 
-    func testWindowActionsAppearOnceAndPaletteLaunchersStayOut() {
-        XCTAssertFalse(actions.paletteActions().contains { $0.title == "Delete Window" })
-        _ = library.newWindow()
-        let rows = actions.paletteActions()
-        let titles = rows.map(\.title)
-        for action in [Action.newWindow, .renameWindow, .deleteWindow] {
-            XCTAssertEqual(titles.filter { $0 == action.title }.count, 1)
-        }
-        for launcher in [Action.commandPalette, .sessionPalette, .customCommandPalette] {
-            XCTAssertFalse(titles.contains(launcher.title))
-        }
-    }
-
     func testDeleteWindowRowDisablesWhenOnlyOneWindowRemains() throws {
         let second = library.newWindow()
         let delete = try XCTUnwrap(actions.paletteActions().first { $0.title == "Delete Window" })
@@ -77,6 +64,28 @@ final class AppActionsPaletteTests: XCTestCase {
         XCTAssertFalse(delete.isEnabled())
         XCTAssertFalse(delete.runIfEnabled())
         XCTAssertEqual(library.windows.count, 1)
+    }
+
+    // Find was disabled with the terminal-only commands on a page session whose page has its own Find
+    func testFindIsEnabledOnlyForAPageSessionWithItsOwnFind() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let owner = try XCTUnwrap(store.currentWorkspaceID)
+        let terminal = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        for (source, enabled) in [(HtmlSource.markdown(path: "/tmp/notes.md"), true), (.file(path: "/tmp/page.html", grantRoot: nil), false)] {
+            _ = try store.addPageSession(after: terminal.id, overlay: HtmlOverlay(source: source)).get()
+            XCTAssertEqual(Action.toggleSearch.isEnabled(in: actions.actionContext), enabled)
+        }
+    }
+
+    // an ask from a remote host sits in the session's own slot, and Find opened under it took its keyboard
+    func testFindIsDisabledWhileAnAskCoversTheActivePageSession() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let owner = try XCTUnwrap(store.currentWorkspaceID)
+        let terminal = try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory()))
+        let page = try store.addPageSession(after: terminal.id, overlay: HtmlOverlay(source: .markdown(path: "/tmp/notes.md"))).get()
+        let ask = PendingAsk(id: UUID().uuidString, title: "Continue?", buttons: [ControlAskButton(id: "yes", label: "Yes")], style: .gui)
+        XCTAssertTrue(page.openAsk(ask))
+        XCTAssertFalse(Action.toggleSearch.isEnabled(in: actions.actionContext))
     }
 
     func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {

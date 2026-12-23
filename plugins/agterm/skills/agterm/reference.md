@@ -1161,8 +1161,8 @@ error keeps those names for compatibility.
   (it names its command deliberately, so the denylist is never the reason it does not fire). It runs
   verbatim as a shell line, so `cd x && claude --resume y` works as written.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
-  the saved policy. Changing the pin before that pane's shell starts, after a launch or a reopen, cancels the
-  old line, and the pane opens a plain shell this time; a hidden split whose shell already runs keeps running.
+  the saved policy. Changing the pin before that pane's shell starts, after a launch or a reopen, opens a
+  plain shell there this time: neither the old line nor its captured or creation command runs. A hidden split whose shell already runs keeps running.
   On a session attached from another Mac the pin is set on that Mac's pane; on one from
   agterm-server, or in its window, it is refused with `agterm-server keeps every pane running`.
   It exists for NON-IDEMPOTENT commands — `claude --resume <id> --fork-session` mints a NEW session on every

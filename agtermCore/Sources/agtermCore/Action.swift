@@ -40,13 +40,31 @@ public enum Action: String, CaseIterable, Sendable {
     /// Order used by the starter config and keymap.list, including actions without a default.
     public static let bindable = allCases.filter(\.isBindable)
 
+    /// Whether keymap.conf accepts the action. No default: once released, a name accepted by mistake cannot be
+    /// taken back without breaking users' files.
     public var isBindable: Bool {
         switch self {
         case .closeSplit, .swapPanes, .editKeymap, .reloadKeymap, .editHooks, .reloadHooks,
              .editGhosttyConfig, .reloadConfig, .editRemotes, .clearFlagged, .clearFocus, .addWorkspaceToFocus,
              .expandWorkspaces, .collapseWorkspaces:
             false
-        default: true
+        case .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
+             .newWorkspace, .renameWorkspace, .deleteWorkspace,
+             .newSession, .newRootSession, .openDirectory, .renameSession,
+             .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion,
+             .closeSession, .reopenRecent, .undoClose, .clearStatus,
+             .increaseFontSize, .decreaseFontSize, .resetFontSize,
+             .toggleSplit, .toggleHorizontalSplit, .toggleScratch, .toggleTerminalZoom, .toggleOverlay,
+             .reloadPage, .toggleSearch, .toggleSidebar, .selectTheme, .toggleFullscreen,
+             .toggleFlaggedView, .toggleFlag, .focusWorkspace, .toggleWorkspaceFilter,
+             .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse, .focusLeftPane, .focusRightPane,
+             .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
+             .firstSession, .lastSession, .sessionBack, .sessionForward,
+             .quickTerminal, .sessionPalette, .commandPalette, .customCommandPalette, .showAttention, .dashboard,
+             .attachRemote, .openRemoteWindow, .detachedSessions, .newRemoteSession, .attachRemoteAttention,
+             .editFlaggedSessions, .editFocusedWorkspaces,
+             .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed:
+            true
         }
     }
 

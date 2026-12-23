@@ -1911,8 +1911,8 @@
               and returns a note naming the active mode; <code>--clear</code> works in every mode. A pin never opts one
               session out of live mode. Deliberate pins bypass <code>restore-denylist.conf</code>, since it names its
               command deliberately. A split hidden at quit keeps its identity and pin; showing it after restart creates
-              the pane and applies the saved policy. If the pin is changed before that pane's shell starts, the old line
-              is cancelled and the pane opens a plain shell this time. It exists for non-idempotent commands like
+              the pane and applies the saved policy. If the pin is changed before that pane's shell starts, the pane
+              opens a plain shell this time and runs neither the old line nor the command it had before. It exists for non-idempotent commands like
               <code class="nowrap">claude --resume … --fork-session</code>: a <code>SessionStart</code> hook can rewrite
               it to the live session id on every start so the next restart reattaches instead of forking.
             </p>

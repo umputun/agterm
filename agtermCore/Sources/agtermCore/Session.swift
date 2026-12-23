@@ -303,7 +303,7 @@ public final class Session: Identifiable {
     /// restore or a Recent Closed reopen, consumed by `takePendingRestoreOverride(pane:)`, never persisted. Any other
     /// session (fresh, duplicated, rebuilt after a mid-process window reload) starts nil, so nothing fires. The
     /// ONLY restore-override state a surface factory may read: no command written over the socket enters it,
-    /// so none executes in the session it was written to; a write only cancels a line already armed.
+    /// so none executes in the session it was written to; a write only leaves `""` for a pane not started yet.
     @ObservationIgnored public var pendingRestoreCommand: String?
     /// The split analogue of `pendingRestoreCommand`, seeded for a shown or hidden restored split; a hidden
     /// split keeps it until its pane is shown.
@@ -809,11 +809,11 @@ public final class Session: Identifiable {
 
     /// Drops every unconsumed payload — both override pins, armed at bootstrap or by a Recent Closed reopen, and
     /// both captured commands — leaving the persisted fields alone. Called where a live `Session` leaves the tree
-    /// but may return as the SAME object (the soft-close grace window): an armed payload would otherwise survive
-    /// the round trip and fire when its surface is rebuilt.
+    /// but may return as the SAME object (the soft-close grace window), so no armed line fires after the round trip.
+    /// A pending `""` stays, or the pane would run its creation command.
     public func clearPendingRestoreOverrides() {
-        pendingRestoreCommand = nil
-        pendingSplitRestoreCommand = nil
+        if pendingRestoreCommand?.isEmpty == false { pendingRestoreCommand = nil }
+        if pendingSplitRestoreCommand?.isEmpty == false { pendingSplitRestoreCommand = nil }
         clearPendingForegroundCommands()
     }
 
