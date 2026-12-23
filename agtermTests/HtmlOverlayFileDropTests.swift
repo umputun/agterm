@@ -156,7 +156,9 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
         let window = try host(page.webView)
         defer { window.orderOut(nil) }
 
-        try await ready(page)
+        try await waitFor("replica ready to receive files") {
+            page.webView.fileDrop?.ready == true && page.webView.awaitsFirstContent?() == false
+        }
         XCTAssertTrue(page.webView.performDragOperation(FakeDrag(testPasteboard { $0.setData(Self.png, forType: .png) }, over: page.webView)))
 
         try await waitFor("delivered") { self.events.count == 1 }
