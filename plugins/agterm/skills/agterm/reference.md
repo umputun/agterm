@@ -2332,9 +2332,11 @@ context menu has Reload and Close. The panel is saved with its window, folded st
 a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
 
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
-the windows viewing its sessions. The iPhone app pins the panels under its session list, a tab per window, and reloads one
-when the panel reloads. Where macOS lacks the WebKit switch that keeps the panel from taking focus, open
-and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
+the windows viewing its sessions. The iPhone app pins the panels under its session list, a tab per window, folded
+until opened there; a page loads, and a `--js` one runs its scripts, on the phone only while unfolded, and reloads when
+the panel does. A session command from the phone must carry a session id as its target: with none, only a window, or
+`active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`.
+Where macOS lacks the WebKit switch that keeps the panel from taking focus, open and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
 powers at every launch, so point it only at files you trust.
 
 A page refreshes itself with its own JavaScript, or a script rewrites the file and reloads it, naming the window so a

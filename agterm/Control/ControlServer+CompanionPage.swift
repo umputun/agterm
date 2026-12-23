@@ -52,9 +52,9 @@ extension ControlServer {
         }
     }
 
-    /// pageAttachmentPanel is the panel's window and its selection now, so a phone's request acts as the Mac panel's would.
+    /// pageAttachmentPanel is the panel's window, without its selection, which the phone showing the panel does not show.
     func pageAttachmentPanel(_ attachment: PageServeStream.Attachment, page: UUID) -> HtmlBridgePanel? {
         guard let store = library.store(for: attachment.session), store.sidebarPanel?.overlay.id == page else { return nil }
-        return HtmlBridgePanel(window: attachment.session.uuidString, session: store.selectedSessionID)
+        return HtmlBridgePanel(window: attachment.session.uuidString, session: nil, showsSelection: false)
     }
 }

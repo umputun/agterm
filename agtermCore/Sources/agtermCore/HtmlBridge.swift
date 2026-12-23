@@ -35,10 +35,14 @@ public struct HtmlBridgePage: Sendable, Equatable {
 public struct HtmlBridgePanel: Sendable, Equatable {
     public let window: String?
     public let session: UUID?
+    /// showsSelection is false on a phone, whose user cannot see the selected session, so a session command there must
+    /// name its own.
+    public let showsSelection: Bool
 
-    public init(window: String?, session: UUID?) {
+    public init(window: String?, session: UUID?, showsSelection: Bool = true) {
         self.window = window
         self.session = session
+        self.showsSelection = showsSelection
     }
 }
 
@@ -52,6 +56,9 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
 
     static let noSelectedSession = HtmlBridgeError(message: "no selected session in this window")
     static let noOverlaySlot = HtmlBridgeError(message: "a sidebar panel has no overlay slot")
+    /// unnamedSession also reaches the phone, which matches it to show the reason over the panel.
+    public static let unnamedSession = HtmlBridgeError(
+        message: "On the phone, a panel's session command must name a session by its id: the one selected on the Mac is not shown here")
 }
 
 /// HtmlBridge turns a page's message into the socket's request, so a page speaks the wire protocol and nothing
@@ -73,6 +80,8 @@ public enum HtmlBridge {
                                                    .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle,
                                                    .sessionOverlayFollow, .sessionOverlaySearch, .sessionOverlayChanges,
                                                    .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand]
+    // these read `args.targets` in place of `target`
+    private static let batched: Set<Command> = [.sessionClose, .sessionTerminate, .sessionMove, .sessionDetach]
     // these take their window as `target`, not as `args.window`
     private static let windowTargeted: Set<Command> = [.windowClose, .windowSelect, .windowRename, .windowDelete,
                                                        .windowResize, .windowMove, .windowZoom, .windowFullscreen,
@@ -98,6 +107,7 @@ public enum HtmlBridge {
     public static func request(from data: Data, panel: HtmlBridgePanel) -> Result<ControlRequest, HtmlBridgeError> {
         decode(data).flatMap { request in
             guard ownOverlay.contains(request.cmd), !addressed(request) else {
+                guard panel.showsSelection || !readsSelection(request) || namesSessions(request) else { return .failure(.unnamedSession) }
                 return withDefaults(request, window: panel.window, session: panel.session, pane: nil)
             }
             let args = ControlArgs(window: panel.window)
@@ -118,6 +128,23 @@ public enum HtmlBridge {
         }
         guard !refused.contains(decoded.cmd) else { return .failure(.unsupported(decoded.cmd.rawValue)) }
         return .success(decoded)
+    }
+
+    // a surface command names no session either and lands on the selected one's pane
+    private static func readsSelection(_ request: ControlRequest) -> Bool {
+        if clearsFlags(request) { return false }
+        return isSessionTargeted(request.cmd, args: request.args ?? ControlArgs()) || [.surfaceZoom, .surfaceCursor].contains(request.cmd)
+    }
+
+    /// namesSessions is whether nothing in `request` falls to the selected session: `active` is refused wherever a
+    /// session goes, and `targets` stands in for `target` only for a command that reads it.
+    private static func namesSessions(_ request: ControlRequest) -> Bool {
+        let args = request.args, targets = args?.targets ?? []
+        guard request.target != nil || (batched.contains(request.cmd) && !targets.isEmpty) else { return false }
+        return (targets + [request.target, args?.parent, args?.after, args?.before].compactMap { $0 }).allSatisfy {
+            let name = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !name.isEmpty && name.lowercased() != "active"
+        }
     }
 
     private static func addressed(_ request: ControlRequest) -> Bool {

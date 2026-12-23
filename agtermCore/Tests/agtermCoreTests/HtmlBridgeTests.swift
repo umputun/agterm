@@ -89,6 +89,23 @@ struct HtmlBridgeTests {
         #expect(error == .noSelectedSession)
     }
 
+    @Test func aPanelOnThePhoneNeverReachesTheSessionSelectedOnTheMac() throws {
+        let phone = { (json: String) in
+            HtmlBridge.request(from: Data(json.utf8), panel: HtmlBridgePanel(window: "W1", session: nil, showsSelection: false))
+        }
+        for json in [#"{"cmd":"session.close"}"#, #"{"cmd":"session.close","args":{"window":"W1"}}"#,
+                     #"{"cmd":"session.close","target":"active"}"#, #"{"cmd":"session.close","args":{"targets":["9C41","active"]}}"#,
+                     #"{"cmd":"session.type","args":{"text":"x","targets":["9C41"]}}"#,
+                     #"{"cmd":"session.overlay.close","args":{"window":"W1"}}"#, #"{"cmd":"surface.zoom"}"#,
+                     #"{"cmd":"session.companion.move","target":"9C41","args":{"parent":"active"}}"#] {
+            guard case .failure(.unnamedSession) = phone(json) else { Issue.record("must be refused: \(json)"); continue }
+        }
+        for json in [#"{"cmd":"session.type","target":"9C41","args":{"text":"x"}}"#, #"{"cmd":"session.close","args":{"targets":["9C41"]}}"#,
+                     #"{"cmd":"window.select"}"#, #"{"cmd":"session.overlay.close"}"#] {
+            #expect(throws: Never.self) { try phone(json).get() }
+        }
+    }
+
     @Test func aPanelPagesOwnCloseAndReloadActOnThePanelAndItsOtherOverlayCommandsAreRefused() throws {
         let close = try panelRequest(#"{"cmd":"session.overlay.close"}"#, selected: session).get()
         #expect(close == ControlRequest(cmd: .sidebarPanelClose, args: ControlArgs(window: "W1")))

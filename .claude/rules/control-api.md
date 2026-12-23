@@ -3048,14 +3048,17 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   diffing the filtered catalogs and padding the revisions it skips with `catalog.skip` frames, an unknown kind an older
   viewer steps past. A companion of a filtered page row loses its `parent` there and shows top-level.
   The iPhone app sets it too, and opens a page row as a `PageSession` through the same `page-attach`.
+  Backgrounding the phone ends its ssh link, so there a lost channel keeps the loaded page and the next claim replaces
+  only the channel (`PanePages.rejoin`); a URL page claims no channel, the catalog alone ending it.
 - A Mac window's sidebar panel reaches only a viewer whose hello sets `CatalogHello.panel`, the iPhone app:
   `CatalogSnapshot.panel` and `panel.changed`, filtered per `CatalogHub.Shape` like page rows, so a Mac viewer, which
   shows its own panel, gets `catalog.skip` instead. The phone claims the page with the hidden `sidebar.panel.attach`,
   which `PageAttachmentBook` offers under the window's id, and its bridge builds through `request(from:panel:)`
   (`PageServeHost.pageAttachmentPanel`); `CatalogPanel.reload` carries the panel's reload revision, which the phone
   answers by loading the file again.
-  Backgrounding the phone ends its ssh link, so there a lost channel keeps the loaded page and the next claim replaces
-  only the channel (`PanePages.rejoin`); a URL page claims no channel, the catalog alone ending it.
+  Its user cannot see the Mac's selection, so `HtmlBridgePanel.showsSelection` is false there and a session or `surface.*`
+  command is refused with `HtmlBridgeError.unnamedSession` unless it names its sessions (`HtmlBridge.namesSessions`: a
+  window alone, `active`, or `targets` for a command that ignores them do not); the phone shows that refusal over the page.
 - A remote window builds a page row as `.page` content with no presentation stream (`catalogRowAdded`):
   `ControlServer+CatalogPage` claims a view through the server's `page-attach` and shows it with the shared replica
   builder. Waiting for the catalog connection, an unreachable server and a channel end retry, and each shows the
