@@ -232,7 +232,7 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.presenterVacant, rev: 3))
         transport.deliver(line(.presenterGranted, rev: 4))
 
-        #expect(transport.links[0].sent.map(\.body).filter { $0 == .presenterAcquire }.count == 2)
+        #expect(transport.links[0].sent.filter { $0.body == .presenterAcquire }.count == 2)
         #expect(recorder.modes == [.mirror, .presenter])
     }
 

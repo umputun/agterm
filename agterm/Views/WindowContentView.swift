@@ -111,7 +111,7 @@ struct WindowContentView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
+        let layers = ZStack(alignment: .top) {
             // the AppKit HSplitView overruns into the titlebar and steals header clicks, so the deck stays
             // inset below it; kept mounted while zoomed so background sessions and overlays still realize.
             alwaysMountedSplitLayer
@@ -152,6 +152,8 @@ struct WindowContentView: View {
         // with the title bar hidden (.hiddenTitleBar), pull our header to the very top so the traffic
         // lights overlay it as one row; no system title bar is left to clip the content.
         .ignoresSafeArea(.container, edges: .top)
+
+        let observedLayers = layers
         // re-tint the sidebar after a collapse/expand: the re-attached NSScrollView comes back with a
         // default (lighter) background until the next WindowAppearance sync; nudge that sync now.
         .onChange(of: store.sidebarVisible) { _, visible in
@@ -191,6 +193,8 @@ struct WindowContentView: View {
         .onChange(of: openOverlaySessionIDs) { old, new in
             handleClosedEditorOverlays(previousOpenOverlaySessionIDs: old, currentOpenOverlaySessionIDs: new)
         }
+
+        observedLayers
         // a palette owns the keyboard: suppress auto-follow while it is open so an armed idle jump can't
         // reshuffle the selection under it and an action-palette run hit the wrong session.
         .onChange(of: palette.mode == nil) { _, closed in

@@ -19,12 +19,12 @@ struct ImageHeaderTests {
         static func le32(_ value: Int) -> [UInt8] { be32(value).reversed() }
 
         static func png(width: Int, height: Int, chunk: String = "IHDR") -> [UInt8] {
-            [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + be32(13) + Array(chunk.utf8)
-                + be32(width) + be32(height) + [8, 6, 0, 0, 0] + [0x1F, 0x15, 0xC4, 0x89]
+            ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] as [UInt8]) + be32(13) + Array(chunk.utf8)
+                + be32(width) + be32(height) + ([8, 6, 0, 0, 0] as [UInt8]) + ([0x1F, 0x15, 0xC4, 0x89] as [UInt8])
         }
 
         static func gif(width: Int, height: Int) -> [UInt8] {
-            Array("GIF89a".utf8) + le16(width) + le16(height) + [0xF7, 0, 0]
+            Array("GIF89a".utf8) + le16(width) + le16(height) + ([0xF7, 0, 0] as [UInt8])
         }
 
         static func segment(_ marker: UInt8, _ payload: [UInt8]) -> [UInt8] {
@@ -32,7 +32,7 @@ struct ImageHeaderTests {
         }
 
         static func sof(_ marker: UInt8, width: Int, height: Int) -> [UInt8] {
-            segment(marker, [8] + be16(height) + be16(width) + [3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
+            segment(marker, ([8] as [UInt8]) + be16(height) + be16(width) + ([3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1] as [UInt8]))
         }
 
         static let app0 = segment(0xE0, Array("JFIF".utf8) + [0, 1, 1, 0, 0, 1, 0, 1, 0, 0])
@@ -47,7 +47,7 @@ struct ImageHeaderTests {
             let u16 = little ? le16 : be16
             let u32 = little ? le32 : be32
             let make = u16(0x010F) + u16(2) + u32(4) + Array("abc\0".utf8)
-            let rotation = u16(0x0112) + u16(3) + u32(1) + u16(orientation) + [0, 0]
+            let rotation = u16(0x0112) + u16(3) + u32(1) + u16(orientation) + ([0, 0] as [UInt8])
             let tiff = Array((little ? "II" : "MM").utf8) + u16(42) + u32(8) + u16(2) + make + rotation + u32(0)
             return segment(0xE1, Array("Exif\0\0".utf8) + tiff)
         }
@@ -57,7 +57,7 @@ struct ImageHeaderTests {
         }
 
         static func vp8(width: Int, height: Int, startCode: [UInt8] = [0x9D, 0x01, 0x2A]) -> [UInt8] {
-            webp("VP8 ", [0x50, 0x2A, 0x00] + startCode + le16(width) + le16(height) + [0, 0])
+            webp("VP8 ", ([0x50, 0x2A, 0x00] as [UInt8]) + startCode + le16(width) + le16(height) + ([0, 0] as [UInt8]))
         }
 
         static func vp8l(width: Int, height: Int, signature: UInt8 = 0x2F) -> [UInt8] {
