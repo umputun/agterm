@@ -98,7 +98,11 @@ stop_watcher() {
 start_watcher() {
   local clear_mode=${1:-active} token token_file
   token_file=$(watch_file_path)
-  token="$$-${RANDOM:-0}"
+  if [ "$clear_mode" = "completed" ]; then
+    token="completed-$$-${RANDOM:-0}"
+  else
+    token="$$-${RANDOM:-0}"
+  fi
   (umask 077; printf '%s\n' "$token" > "$token_file") 2>/dev/null || return 0
   "$0" __watch-blocked "$token" "$token_file" "$clear_mode" </dev/null >/dev/null 2>&1 &
 }
@@ -149,6 +153,7 @@ watch_for_blocker() {
     [ "$interval" = "0" ] || sleep "$interval"
   done
 
+  # Token file states: non-empty = watcher running, empty = only watcher exited, missing = main turn ended.
   current_token=$(cat "$token_file" 2>/dev/null || true)
   if [ "$current_token" = "$token" ]; then
     if [ "$clear_mode" = "completed" ]; then
@@ -195,6 +200,7 @@ esac
 
 case "$action" in
   session-start)
+    [ "$(json_string source)" = compact ] && exit 0
     stop_watcher
     report_status idle
     ;;
@@ -203,6 +209,15 @@ case "$action" in
     report_status active --blink
     ;;
   pre-tool-use|post-tool-use)
+    token_file=$(watch_file_path)
+    case "$(cat "$token_file" 2>/dev/null || true)" in
+      completed-*)
+        start_watcher active
+        ;;
+      *)
+        (umask 077; : >> "$token_file") 2>/dev/null || true
+        ;;
+    esac
     report_status active --blink
     ;;
   permission-request)
