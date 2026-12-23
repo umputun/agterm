@@ -38,7 +38,8 @@ public struct SidebarPanel: Equatable, Sendable {
 }
 
 extension SidebarPanel {
-    /// title is the panel header's text on the Mac and the phone: the page's title, or its file name without one.
+    /// title is the panel header's text on the Mac, and on the phone until its own page has loaded: the page's title, or
+    /// its file name without one.
     public var title: String {
         if let title = overlay.current?.title, !title.isEmpty { return title }
         guard case .file(let path, _) = overlay.source else { return "" }

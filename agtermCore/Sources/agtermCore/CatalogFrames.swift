@@ -282,7 +282,7 @@ public struct CatalogPanel: Codable, Equatable, Sendable {
     public var reload: Int
     public var error: String?
 
-    public init(page: UUID, title: String, height: Int, reload: Int, error: String? = nil) {
+    init(page: UUID, title: String, height: Int, reload: Int, error: String? = nil) {
         self.page = page
         self.title = title
         self.height = height
@@ -383,7 +383,8 @@ public enum CatalogFrame: Equatable, Sendable {
 }
 
 extension CatalogFrame {
-    /// skipKind is a revision with no change for this viewer: one a viewer without page rows is not sent.
+    /// skipKind is a revision with no change for this viewer: a change to a page row or
+    /// a sidebar panel it is not sent.
     public static let skipKind = "catalog.skip"
 }
 

@@ -4,8 +4,8 @@ import Observation
 
 /// SidebarPanels is the dock pinned under a host's session list, as the Mac pins each window's panel above its sidebar
 /// footer: one tab per window that has a panel, and one fold for the dock, folded until opened on this phone. Only the
-/// shown tab's page is loaded, and only while the dock is unfolded, so a `--js` panel never runs here unseen; a pane or
-/// page opened from the list ends it too.
+/// shown tab's page is loaded, and only while the dock is unfolded; a pane or page opened from the list ends it too. A
+/// search hides the page without ending it, so a `--js` panel keeps running.
 @MainActor
 @Observable
 final class SidebarPanels {
