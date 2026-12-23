@@ -227,7 +227,7 @@ final class HostSessions {
 
     private var pageHost: PageHost {
         PageHost(channel: { [link] in link.pageLink($0) }, forward: { [link] in link.pageForward($0, onRefused: $1) },
-                 upgradeKey: { [link] in await link.upgradeKey() })
+                 upgradeKey: { [link] in await link.upgradeKey() }, connected: { [link] in link.state == .connected })
     }
 
     /// openPane shows `id` from the catalog of `window`, on `pane` when given, after the pane shown before it has left.

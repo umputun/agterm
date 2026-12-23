@@ -768,6 +768,127 @@ struct PaneSessionTests {
 
         #expect(await eventually { page.overlay.loadFailurePinned })
         #expect(upgrades == 1)
+        // swift-nio-ssh traps on a port above UInt16.max
+        #expect(PhoneForward(try #require(ForwardedPage("http://127.0.0.1:65536/")), over: parent, onRefused: {}) == nil)
+    }
+
+    @Test func aLinkToTheHostsLoopbackOpensThroughAForwardUnseenByTheHostAndOutlivesALostConnection() async throws {
+        var asked: [Int] = []
+        let host = PageHost(channel: { _ in fatalError("no channel expected") }, forward: { page, _ in asked.append(page.port); return nil },
+                            upgradeKey: { .current })
+        let harness = Harness(pageHost: host)
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+        let pages = harness.pane.pages, pane = harness.pane.pane.identity
+        let link = try #require(URL(string: "http://localhost:3000/x"))
+        func reports() -> Int {
+            harness.transport.links.flatMap(\.sent).filter {
+                switch $0 {
+                case .pageState, .pageClosed: true
+                default: false
+                }
+            }.count
+        }
+
+        pages.open(try #require(ForwardedPage(link.absoluteString)), at: link, pane: pane)
+        await settle()
+        #expect(asked == [3000])
+        #expect(pages.covering?.overlay.loadFailurePinned == true)
+        #expect(!harness.pane.inputOpen)
+        #expect(reports() == 0)
+
+        harness.page(.url("https://a.io"))
+        #expect(pages.pages.count == 2)
+        pages.takeDown()
+        await settle()
+        let reported = reports()
+
+        pages.reopenLink(pane: UUID())
+        #expect(pages.pages.isEmpty)
+        pages.reopenLink(pane: pane)
+        pages.reopenLink(pane: pane)
+        #expect(asked == [3000, 3000])
+        #expect(pages.pages.count == 1)
+
+        pages.close(try #require(pages.covering))
+        pages.reopenLink(pane: pane)
+        await settle()
+        #expect(pages.pages.isEmpty)
+        #expect(reports() == reported)
+    }
+
+    private func linkHost(connected: @escaping @MainActor () -> Bool = { true }) -> PageHost {
+        PageHost(channel: { _ in fatalError("no channel expected") }, forward: { _, _ in nil }, upgradeKey: { .current }, connected: connected)
+    }
+
+    private func openLink(in harness: Harness) throws {
+        let link = try #require(URL(string: "http://localhost:3000/x"))
+        harness.pane.pages.open(try #require(ForwardedPage(link.absoluteString)), at: link, pane: harness.pane.pane.identity)
+    }
+
+    @Test func aLinksPageReturnsWithAStreamThatDroppedAloneButNotOnceTheLeadIsGone() async throws {
+        let harness = Harness(pageHost: linkHost())
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+        try openLink(in: harness)
+
+        harness.transport.closes.last?("reset")
+        #expect(harness.pane.pages.pages.isEmpty)
+        harness.pane.connected()
+        harness.clock.fire(1)
+        await settle()
+        harness.connect()
+        #expect(harness.transport.links.count == 2)
+        #expect(harness.pane.phase == .live)
+        #expect(harness.pane.pages.covering?.slot == "Link")
+        #expect(!harness.pane.inputOpen)
+
+        harness.transport.closes.last?("reset")
+        harness.attach.role("follower", 2)
+        harness.pane.connected()
+        harness.clock.fire(1)
+        await settle()
+        harness.connect()
+        #expect(harness.transport.links.count == 3)
+        #expect(harness.pane.pages.pages.isEmpty)
+    }
+
+    @Test func aLinkOpenedWithNoConnectionSaysSoAndLoadsOnceItIsBack() async throws {
+        var up = false
+        let harness = Harness(pageHost: linkHost { up })
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+        harness.transport.closes.last?("reset")
+
+        try openLink(in: harness)
+        let refused = try #require(harness.pane.pages.covering)
+        #expect(refused.overlay.loadError == "the connection to the host is lost")
+
+        up = true
+        harness.pane.connected()
+        harness.clock.fire(1)
+        await settle()
+        harness.connect()
+        #expect(harness.pane.pages.covering.map { $0 !== refused } == true)
+        #expect(harness.pane.pages.covering?.overlay.loadError != refused.overlay.loadError)
+    }
+
+    @Test func aSideThatEndsTakesItsLinksPageWithIt() async throws {
+        let harness = Harness(panes: 2, showing: 0, pageHost: linkHost())
+        defer { harness.pane.pages.takeDown() }
+        await harness.typing()
+        try openLink(in: harness)
+        var left = harness.session
+        left.panes.removeFirst()
+        harness.lookup = .found(left)
+
+        harness.attach.end(.exit(0))
+        await settle()
+
+        #expect(harness.pane.pane.identity == left.panes[0].identity)
+        #expect(harness.pane.pages.pages.isEmpty)
+        harness.attach.role("leader", 2)
+        #expect(harness.pane.pages.pages.isEmpty)
     }
 }
 

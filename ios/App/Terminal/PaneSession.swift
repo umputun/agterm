@@ -604,6 +604,8 @@ final class PaneSession {
             }
             client?.refreshLeads()
             if attach == nil, phase == .opening || phase == .reconnecting { startAttach() }
+            // the stream can drop alone, and a lead kept through it gets no new role report
+            if phase == .live, tracker?.role == .leader { pages.reopenLink(pane: pane.identity) }
         case .unsupported:
             agreed = false
             dropAsk(refuse: false)
@@ -710,6 +712,7 @@ final class PaneSession {
         phase = .live
         reachedLive = true
         retheme()
+        pages.reopenLink(pane: pane.identity)
         syncPageInput()
         awaitingOutput = true
         Task { [weak self, env] in
@@ -881,6 +884,7 @@ final class PaneSession {
             phase = .gone
             return
         }
+        pages.dropLink(pane: pane.identity)
         select(sibling)
         show(sibling.identity)
         phoneSize = false

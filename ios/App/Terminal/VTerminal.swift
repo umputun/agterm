@@ -18,6 +18,8 @@ struct VTCell: Equatable, Sendable {
     /// wide covers two columns; spacer is the tail column a wide glyph owns, drawn as nothing.
     var wide = false
     var spacer = false
+    /// filler is the last column of a row whose next glyph was too wide for it and wrapped.
+    var filler = false
 }
 
 /// VTFrame is the viewport as drawn: cells by row, soft wraps, default colors and the cursor.
@@ -175,6 +177,90 @@ final class VTerminal {
         var behavior = GhosttyTerminalScrollViewport()
         behavior.tag = GHOSTTY_SCROLL_VIEWPORT_BOTTOM
         ghostty_terminal_scroll_viewport(terminal, behavior)
+    }
+
+    /// hyperlink is the address a program attached to a viewport cell with OSC 8.
+    func hyperlink(at cell: TerminalSelection.Point) -> String? {
+        guard var ref = ref(GHOSTTY_POINT_TAG_VIEWPORT, row: cell.y, x: cell.x) else { return nil }
+        var length = 0
+        guard ghostty_grid_ref_hyperlink_uri(&ref, nil, 0, &length) == GHOSTTY_OUT_OF_SPACE, length > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: length)
+        guard ghostty_grid_ref_hyperlink_uri(&ref, &bytes, length, &length) == GHOSTTY_SUCCESS else { return nil }
+        return String(decoding: bytes.prefix(length), as: UTF8.self)
+    }
+
+    /// WrappedLine is one soft-wrapped line, its rows numbered from the viewport's top even when off screen.
+    struct WrappedLine {
+        struct Cell {
+            let point: TerminalSelection.Point
+            let wide: Bool
+            let text: String
+        }
+
+        var cells: [Cell] = []
+        /// cut is a line that may go on past its last row here: a program that moves rows, or scrolls the next one away,
+        /// clears their wrap, so any last row full to its end counts.
+        var cut = false
+    }
+
+    // more rows than any address takes
+    private static let longestLine = 200
+
+    func wrappedLine(through y: Int) -> WrappedLine {
+        var bar = GhosttyTerminalScrollbar()
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+        let (top, total) = (Int(bar.offset), Int(bar.total))
+        var row = top + y
+        while row > 0, top + y - row < Self.longestLine, wraps(row - 1) { row -= 1 }
+        var line = WrappedLine()
+        while true {
+            append(row, at: row - top, to: &line)
+            guard wraps(row) else {
+                line.cut = line.cells.last?.text != " "
+                return line
+            }
+            row += 1
+            guard row < total, row - top - y < Self.longestLine else {
+                line.cut = true
+                return line
+            }
+        }
+    }
+
+    private func wraps(_ row: Int) -> Bool {
+        guard var ref = ref(GHOSTTY_POINT_TAG_SCREEN, row: row) else { return false }
+        var raw: GhosttyRow = 0
+        var wrap = false
+        ghostty_grid_ref_row(&ref, &raw)
+        ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wrap)
+        return wrap
+    }
+
+    private func append(_ row: Int, at y: Int, to line: inout WrappedLine) {
+        guard var ref = ref(GHOSTTY_POINT_TAG_SCREEN, row: row) else { return }
+        var codepoints = [UInt32](repeating: 0, count: 32)
+        for x in 0..<cols {
+            ref.x = UInt16(x)
+            var raw: GhosttyCell = 0
+            var wide = GHOSTTY_CELL_WIDE_NARROW
+            ghostty_grid_ref_cell(&ref, &raw)
+            ghostty_cell_get(raw, GHOSTTY_CELL_DATA_WIDE, &wide)
+            if wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD { continue }
+            var count = 0
+            let read = ghostty_grid_ref_graphemes(&ref, &codepoints, codepoints.count, &count) == GHOSTTY_SUCCESS && count > 0
+            let text = read ? String(String.UnicodeScalarView(codepoints[..<count].compactMap(Unicode.Scalar.init))) : " "
+            line.cells.append(.init(point: .init(x: x, y: y), wide: wide == GHOSTTY_CELL_WIDE_WIDE, text: text))
+        }
+    }
+
+    private func ref(_ tag: GhosttyPointTag, row: Int, x: Int = 0) -> GhosttyGridRef? {
+        var point = GhosttyPoint()
+        point.tag = tag
+        point.value.coordinate.x = UInt16(x)
+        point.value.coordinate.y = UInt32(row)
+        var ref = GhosttyGridRef()
+        ref.size = MemoryLayout<GhosttyGridRef>.size
+        return ghostty_terminal_grid_ref(terminal, point, &ref) == GHOSTTY_SUCCESS ? ref : nil
     }
 
     var bracketedPaste: Bool { mode(2004) }
@@ -474,7 +560,8 @@ final class VTerminal {
                                italic: style.italic, faint: style.faint, inverse: style.inverse,
                                underline: style.underline != Int32(GHOSTTY_SGR_UNDERLINE_NONE.rawValue), invisible: style.invisible,
                                blended: Self.same(style.fg_color, style.bg_color),
-                               wide: wide == GHOSTTY_CELL_WIDE_WIDE, spacer: wide == GHOSTTY_CELL_WIDE_SPACER_TAIL))
+                               wide: wide == GHOSTTY_CELL_WIDE_WIDE, spacer: wide == GHOSTTY_CELL_WIDE_SPACER_TAIL,
+                               filler: wide == GHOSTTY_CELL_WIDE_SPACER_HEAD))
         }
         return line
     }

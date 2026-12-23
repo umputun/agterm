@@ -21,10 +21,11 @@ final class PhoneForward: Sendable {
     private let state = NIOLockedValueBox(State())
     private let onRefused: @Sendable () -> Void
 
-    /// init picks the local port; nil for a page off the host's loopback or with no free port. `onRefused` runs for a
-    /// connection the host's own policy refuses.
+    /// init picks the local port; nil for a page off the host's loopback, at a port that cannot exist, which swift-nio-ssh
+    /// traps on, or with no free port. `onRefused` runs for a connection the host's own policy refuses.
     init?(_ page: ForwardedPage, over parent: SSHParent, onRefused: @escaping @Sendable () -> Void) {
-        guard Self.binds(page.host) != nil, let port = LoopbackPort.free(host: page.host == "::1" ? "::1" : "127.0.0.1") else {
+        guard Self.binds(page.host) != nil, UInt16(exactly: page.port) != nil,
+              let port = LoopbackPort.free(host: page.host == "::1" ? "::1" : "127.0.0.1") else {
             return nil
         }
         self.page = page

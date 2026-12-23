@@ -17,6 +17,7 @@ struct PaneView: View {
     @State private var copiedPane: UUID?
     @State private var stoppedPane: UUID?
     @State private var commands = false
+    @State private var link: URL?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -30,10 +31,10 @@ struct PaneView: View {
                     // the terminal keeps its size under a page, so hiding or showing one never resizes the pty
                     VStack(spacing: 0) {
                         ZStack {
-                            TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose == nil && !commands,
-                                         covered: covered || compose != nil || commands, hidesCursor: compose != nil,
+                            TerminalView(screen: pane.screen, keyboard: keyboard && pane.inputOpen && compose == nil && !commands && link == nil,
+                                         covered: covered || compose != nil || commands || link != nil, hidesCursor: compose != nil,
                                          bottomCover: compose != nil && composeAtBottom ? max(0, composeHeight - keyRowHeight) : 0,
-                                         showKeyboard: { if pane.inputOpen { keyboard = true } }, switchPane: switchPane,
+                                         showKeyboard: { if pane.inputOpen { keyboard = true } }, openLink: { link = $0 }, switchPane: switchPane,
                                          zoomable: { pane.resizable }, fixed: pane.fixed.map { KeptGrid(grid: $0, pane: pane.pane.identity) }, grid: { pane.grid(cols: $0, rows: $1) })
                             .opacity(pane.phase == .live && pane.ask == nil ? 1 : 0.35)
                             .allowsHitTesting(compose == nil)
@@ -129,6 +130,7 @@ struct PaneView: View {
             compose = nil
             commands = false
         }
+        .modifier(LinkAlert(link: $link, pages: pane.pages, pane: pane.pane.identity))
         .modifier(DraftAlerts(sessions: sessions, stranded: stranded, stopped: $stoppedPane))
         .onChange(of: commandsUsable) { _, usable in if !usable { commands = false } }
         .modifier(CustomCommands(shown: $commands, sessions: sessions, id: pane.sessionID, window: commandWindow,
@@ -367,6 +369,61 @@ private struct DraftAlerts: ViewModifier {
             } message: { _ in
                 Text("The draft you wrote there is kept for when it runs again.")
             }
+    }
+}
+
+/// LinkAlert shows a link's whole address before it opens, since a program can put any address behind its text. One on the
+/// host's own loopback opens as a page over the pane: the phone's browser would look for it on the phone.
+private struct LinkAlert: ViewModifier {
+    @Binding var link: URL?
+    let pages: PanePages
+    let pane: UUID
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content
+            .background(LinkPrompt(link: $link) { link in
+                if let page = ForwardedPage(link.absoluteString) { pages.open(page, at: link, pane: pane) } else { openURL(link) }
+            })
+            .onChange(of: pane) { link = nil }
+    }
+}
+
+/// LinkPrompt asks about `link` until it is answered or cleared.
+private struct LinkPrompt: UIViewRepresentable {
+    @Binding var link: URL?
+    let open: (URL) -> Void
+
+    final class Coordinator {
+        var asked: URL?
+        var dismiss: (() -> Void)?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let coordinator = context.coordinator
+        guard coordinator.asked != link else { return }
+        coordinator.asked = link
+        coordinator.dismiss?()
+        coordinator.dismiss = nil
+        guard let asked = link else { return }
+        coordinator.dismiss = view.confirm("Open link?", asked) { opens in
+            guard coordinator.asked == asked else { return }
+            link = nil
+            if opens { open(asked) }
+        }
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.asked = nil
+        coordinator.dismiss?()
     }
 }
 
