@@ -124,6 +124,13 @@ paths:
   `PermissionRequest` is insufficient under Auto Review, so a pane watcher reads `session.text` and blocks
   only for visible approval/question UI. Remove stale issue #193 `codex-notify.sh` values, not comments or
   foreign notifiers.
+  Measured on Codex 0.179.0: hooks from a `spawn_agent` subagent carry `agent_id`, the main agent's omit it.
+  A subagent's normal end fires `SubagentStop`, never `Stop`; an interrupted one fired neither, so a running
+  count can stick.
+  By default, a background subagent finishing after the main Stop triggers no further main-agent hook.
+  A subagent's approval prompt still opens in the main TUI then.
+  To log payloads, run `codex --no-daemon --dangerously-bypass-hook-trust` with a logger in
+  `-c hooks.<Event>=...` and every `AGTERM_*` unset.
 - TOML merging refreshes managed markers while preserving trust tables. Leave foreign markers, existing
   user hooks, and invalid TOML untouched; show manual instructions for the last two. Require `/hooks`
   review for command-hook changes.
