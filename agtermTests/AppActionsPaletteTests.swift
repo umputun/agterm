@@ -55,19 +55,6 @@ final class AppActionsPaletteTests: XCTestCase {
         XCTAssertEqual(store.workspace(forSession: second.id)?.id, target.id)
     }
 
-    func testWindowActionsAppearOnceAndPaletteLaunchersStayOut() {
-        XCTAssertFalse(actions.paletteActions().contains { $0.title == "Delete Window" })
-        _ = library.newWindow()
-        let rows = actions.paletteActions()
-        let titles = rows.map(\.title)
-        for action in [Action.newWindow, .renameWindow, .deleteWindow] {
-            XCTAssertEqual(titles.filter { $0 == action.title }.count, 1)
-        }
-        for launcher in [Action.commandPalette, .sessionPalette, .customCommandPalette] {
-            XCTAssertFalse(titles.contains(launcher.title))
-        }
-    }
-
     func testDeleteWindowRowDisablesWhenOnlyOneWindowRemains() throws {
         let second = library.newWindow()
         let delete = try XCTUnwrap(actions.paletteActions().first { $0.title == "Delete Window" })

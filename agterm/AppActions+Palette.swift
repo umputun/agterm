@@ -320,9 +320,8 @@ extension AppActions {
         })
     }
 
-    /// Toggle the `.attention` palette. Driven by ⌃⇧I `Action.showAttention`, Navigate ▸ Go to
-    /// Attention…, and the titlebar bell — none route through the action palette's `runItem`, so a synchronous
-    /// toggle is correct; the ⌃⇧P launcher uses `openAttentionPalette()`, which must reopen async.
+    /// Toggle the `.attention` palette for Navigate ▸ Go to Attention… and its key equivalent. The action palette's
+    /// row and keymap.conf alternatives use `openAttentionPalette()`, which waits for a closing palette.
     func toggleAttentionPalette() {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         palette?.toggle(.attention)
