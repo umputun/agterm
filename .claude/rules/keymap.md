@@ -4,7 +4,7 @@ paths:
   - "agtermCore/Sources/agtermCore/KeybindMatcher.swift"
   - "agtermCore/Sources/agtermCore/Keymap.swift"
   - "agtermCore/Sources/agtermCore/FileOpener.swift"
-  - "agtermCore/Sources/agtermCore/BuiltinAction.swift"
+  - "agtermCore/Sources/agtermCore/Action.swift"
   - "agtermCore/Sources/agtermCore/CustomCommand.swift"
   - "agtermCore/Sources/agtermCore/ConfigPaths.swift"
   - "agterm/Commands/CustomCommandRunner.swift"
@@ -84,10 +84,10 @@ paths:
   alternative, `alternative skipped`/`alternative dropped` with more), pinned by
   `KeymapTests.pipeFreeKeymapParsesExactlyAsItDidBeforeAlternatives`.
 - Pure types live in `Keybind.swift`, `KeybindMatcher`, `CustomCommand`/`CommandContext`,
-  `BuiltinAction`, `Keymap`, and `ConfigPaths`.
+  `Action`, `Keymap`, and `ConfigPaths`.
   `CommandContext` owns the shared expansion/environment token table.
 - Built-ins use AppKit menu key equivalents from `keymap.equivalent(for:)`, except the chords
-  `CustomCommandRunner` takes first, listed under `BuiltinAction.defaultChord` below; apply only non-nil
+  `CustomCommandRunner` takes first, listed under `Action.defaultChord` below; apply only non-nil
   `KeyboardShortcut`s. SwiftUI rebuilds menu shortcuts lazily, on activation or key dispatch rather than on
   `keymap reload`, and resolves stock collisions by unbinding agterm's item.
 - `AppDelegate.applyStockMenuChords` asserts every contested stock chord from the AppKit side.
@@ -136,23 +136,21 @@ paths:
   Resolve an explicit left/right role at failure time. Placement rejection falls back to session-wide
   at the configured position and logs it; other errors do not retry, and program overlays keep their slot.
   HUD auto-hide owns the ten-second lifetime (`failureHudSeconds`); [[control-api]] owns that contract.
-  Exit 0 reports nothing whatever it printed. `.firedBuiltin` routes through `AppActions.perform(_:in:)`, a reverse lookup over
-  `PaletteCommand.allCases` on `builtinAction`, falling
-  back to `paletteLessHandler(for:)` — the sole listing of the actions holding no palette row, partitioned
-  against `PaletteCommand` by `AppActionsPaletteTests`. Rebuild the matcher from commands AND
+  Exit 0 reports nothing whatever it printed. `.firedBuiltin` passes the resolved `Action` to
+  `AppActions.perform(_:in:)`. The exhaustive dispatch switch covers window commands and palette launchers too.
+  Use `Action.bindable` for the starter config and `keymap.list`, and filter `Action.allCases` by `appearsInPalette` and `isVisible(in:)` for static rows.
+  Rebuild the matcher from commands AND
   `builtinSequences` on `.agtermKeymapChanged`.
 - **An alternative does what its line's MENU chord does, no more and no less.** So `perform(_:in:)` runs the
-  palette row's body behind `PaletteCommand.isEnabled(in:)`, the single predicate the menu item spells as
+  palette row's body behind `Action.isEnabled(in:)`, the single predicate the menu item spells as
   its `.disabled(…)`; [[menu-actions]] owns it, so never restate a menu term here or in `perform`.
   `reload_page` is the one chord term: `pageReloadChordAllowed` (no palette open), which its menu item applies
   to the chord rather than to `.disabled`, so the palette's own Reload Page row still works.
   `close_session` is the one row whose menu BODY differs from
   its palette row: the menu falls back to closing the key window when there was no cover and no session, so
   `perform` takes `closeActiveSessionOrWindow(_:)` with the window the chord fired in, not the palette's
-  ungated `closeActiveSession()`. The `paletteLessHandler` half has no palette row to carry the predicate,
-  so each of its entry
-  points holds the gate itself — the three palette launchers on the full `uiActionsEnabled`, not zoom and
-  picker alone, since their menu items are disabled over the dashboard. The key is
+  ungated `closeActiveSession()`. Window commands and the three palette launchers retain their own
+  `uiActionsEnabled` guards, including the dashboard check. The key is
   consumed either way: the gate lives inside each action, so the runner cannot see the outcome, and passing
   a leader's last chord through after swallowing its prefix would type a stray character into the terminal.
 - AppKit runs no action for a disabled menu item's key equivalent, but the press still reaches the focused pane's
@@ -220,7 +218,7 @@ paths:
   anywhere in a leader, and also rejects built-in maps. This keeps menu and monitor registrations
   disjoint without relying on dispatch order. Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's
   responsibility.
-- `BuiltinAction.defaultChord` is the sole built-in default. Every menu item resolves
+- `Action.defaultChord` is the sole built-in default. Every menu item resolves
   override-or-default, including the six arrow actions. Two keyed actions are delivered by a monitor
   rather than a menu equivalent: `undo_close` through `UndoCloseShortcut`, so native text undo still
   works, and `toggle_fullscreen` through `CustomCommandRunner`, because agterm ships no full screen menu

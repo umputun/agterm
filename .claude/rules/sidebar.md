@@ -207,7 +207,7 @@ paths:
   moves only unlisted sessions, and a nest compares the listed companions. Focus does not apply.
   A Finder directory drop is refused, since the session it makes would not be listed.
 - Every toggle leaves a projection for the tree through `AppStore.applySidebarViewMode(.toggle)`: footer, View menu,
-  palette, keymap and `sidebar.mode`. `PaletteContext.sidebarShowsFlaggedOnly` is `!showsOrdinaryTree`, so they read
+  palette, keymap and `sidebar.mode`. `ActionContext.sidebarShowsFlaggedOnly` is `!showsOrdinaryTree`, so they read
   Show All Sessions and stay enabled with nothing flagged; `sidebar mode flagged` is what enters Flagged from one.
 - A remote catalog reload that leaves no selection picks from `navigableSessions` before the whole tree
   (`RemoteCatalogMirror.selectRow`).
@@ -220,7 +220,7 @@ paths:
 - Route every mutation through `commitFocus(ids:enabled:)`, which clamps empty sets, avoids unchanged
   writes/saves, prunes sidebar selection, and saves:
   - `setFocusedWorkspace` replaces the set with one ID and enables it. It backs row Focus/Unfocus,
-    `focusActiveWorkspace`, `BuiltinAction.focusWorkspace`, and `workspace.focus on/toggle`.
+    `focusActiveWorkspace`, `Action.focusWorkspace`, and `workspace.focus on/toggle`.
   - `clearFocus` empties and disables; it backs the plain Clear Focus menu/palette item.
   - `setFocusMembership` changes one member without disturbing others.
   - `setFocusEnabled` changes only the flag; it backs the footer, menu, built-in, and `workspace.filter`.

@@ -23,7 +23,7 @@ final class UndoCloseShortcut {
     private func handleKeyDown(_ event: NSEvent) -> Bool {
         guard !Self.yieldsChord(to: NSApp.keyWindow?.firstResponder) else { return false }
         guard let chord = chord(from: event), matchesUndoCloseChord(chord) else { return false }
-        guard PaletteCommand.undoClose.isEnabled(in: actions.paletteContext) else { return false }
+        guard Action.undoClose.isEnabled(in: actions.actionContext) else { return false }
         actions.undoClose()
         return true
     }
@@ -39,7 +39,7 @@ final class UndoCloseShortcut {
     /// to the shipped ⌘Z. Internal so a hosted test can drive the decision without a pending close.
     func matchesUndoCloseChord(_ chord: Chord) -> Bool {
         let expected = actions.settingsModel.map { $0.keymap.equivalent(for: .undoClose) }
-            ?? BuiltinAction.undoClose.defaultChord
+            ?? Action.undoClose.defaultChord
         return expected == chord
     }
 

@@ -599,7 +599,7 @@ struct WindowContentView: View {
     /// The base text with the action's current shortcut appended (`Toggle Sidebar (⌃⌘S)`), or bare when it
     /// has none — via the SAME `AppActions.shortcutGlyph` the palette uses, so a rebind shows the new chord.
     /// Non-private so the `+RecentSessions` attention button can build its tooltip.
-    func helpHint(_ base: String, _ action: BuiltinAction) -> String {
+    func helpHint(_ base: String, _ action: Action) -> String {
         guard let glyph = actions.shortcutGlyph(for: action) else { return base }
         return "\(base) (\(glyph))"
     }

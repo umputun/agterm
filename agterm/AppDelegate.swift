@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// agterm's item is a SwiftUI closure button with no distinguishing selector, so it is matched by title.
     private static func applyCloseSessionChord(_ keymap: Keymap, in mainMenu: NSMenu?) {
         let closeSessionOwns = keymap.equivalent(for: .closeSession) == commandW
-        let anyBuiltinOwns = BuiltinAction.allCases.contains { keymap.equivalent(for: $0) == commandW }
+        let anyBuiltinOwns = Action.bindable.contains { keymap.equivalent(for: $0) == commandW }
         let closeSelector = #selector(NSWindow.performClose(_:))
         for topItem in mainMenu?.items ?? [] {
             guard let submenu = topItem.submenu,
@@ -234,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// applyStockMenuChords gives each contested stock chord to whichever side `keymap` says owns it.
     static func applyStockMenuChords(_ keymap: Keymap, in mainMenu: NSMenu?) {
         applyCloseSessionChord(keymap, in: mainMenu)
-        let claimed = Set(BuiltinAction.allCases.compactMap { keymap.equivalent(for: $0) })
+        let claimed = Set(Action.bindable.compactMap { keymap.equivalent(for: $0) })
         let items = menuItems(in: mainMenu)
         // stale own chords go before any restore, even with the stock item absent: AppKit adds some alternates lazily
         for entry in stockMenuChords where !claimed.contains(entry.chord) {

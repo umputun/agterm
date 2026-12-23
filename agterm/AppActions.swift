@@ -789,7 +789,7 @@ final class AppActions {
     /// Synchronous GUI entry point for the menu and palette, launching the same readiness poll and side
     /// effects the control command awaits.
     func swapActiveSessionPanes() {
-        guard PaletteCommand.swapPanes.isEnabled(in: paletteContext),
+        guard Action.swapPanes.isEnabled(in: actionContext),
               let store, let session = store.activeSession else { return }
         if performRemote(.swap(session.id), in: store) { return }
         Task { @MainActor in
