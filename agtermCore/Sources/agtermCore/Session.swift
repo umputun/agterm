@@ -241,6 +241,10 @@ public final class Session: Identifiable {
     /// which seeds from `effectiveCwd`.
     @ObservationIgnored public var initialSplitCwd: String?
 
+    /// hiddenSplitToStart is the hidden split whose shell the deck starts without showing it: another Mac attaches only
+    /// a session whose every pane runs. A split replaced since then no longer matches it.
+    public var hiddenSplitToStart: UUID?
+
     /// Terminal font size in points, nil for the ghostty config default. Set on the surface at creation, written back on cmd +/-, persisted.
     @ObservationIgnored public var fontSize: Double?
 

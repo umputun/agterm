@@ -46,11 +46,12 @@ struct OperationOptions: ParsableArguments {
 }
 
 /// AttachOptions carry the intent of a caller that attaches the pane a command creates, so agterm-server holds the
-/// pane's command until that attach.
+/// pane's command until that attach and a Mac starts a reopened session's hidden split.
 struct AttachOptions: ParsableArguments {
     @Flag(name: .customLong("attach-pending"), help: """
         The caller attaches the new pane next: agterm-server holds its command until a terminal attaches, so the \
-        command's startup queries reach one. A Mac ignores it.
+        command's startup queries reach one. A Mac uses it only on 'recent open', to start a hidden split without \
+        showing it.
         """)
     var attachPending = false
 

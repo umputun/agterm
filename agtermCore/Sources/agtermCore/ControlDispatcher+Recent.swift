@@ -10,7 +10,8 @@ extension ControlDispatcher {
             }
             return actions.undoClose(undoID)
         case .recentOpen:
-            return actions.openRecentClosed(request.target, window: request.args?.window)
+            return actions.openRecentClosed(request.target, window: request.args?.window,
+                                            attachPending: request.args?.attachPending == true)
         case .recentList, .recentClear:
             if request.target != nil {
                 return ControlResponse(ok: false, error: "\(request.cmd.rawValue) takes no target")

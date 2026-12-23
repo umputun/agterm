@@ -222,12 +222,13 @@ public enum RemoteOperation: Equatable, Sendable {
     }
 
     /// attachesPane is whether the operation can start a program in a pane this Mac attaches, so the server holds it
-    /// for the attach; an operation that starts only a plain shell needs no hold.
+    /// for the attach; an operation that starts only a plain shell needs no hold. A reopen asks a Mac to start the
+    /// hidden splits it brings back.
     var attachesPane: Bool {
         switch self {
         case .newSession(_, _, let shell), .newSessionInNamedWorkspace(_, _, let shell), .newCompanion(_, let shell):
             shell.command != nil
-        case .restart, .duplicateCompanion: true
+        case .restart, .duplicateCompanion, .reopenRecent: true
         case .setScratch(_, let shown, let command): shown && command != nil
         default: false
         }

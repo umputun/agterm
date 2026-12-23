@@ -129,7 +129,10 @@ extension WindowContentView {
                         deckPane(session, pane: .right, focused: true, gates: gates)
                     }
                 } else {
-                    deckPane(session, pane: .left, focused: true, gates: gates)
+                    ZStack {
+                        unrealizedSplitBehindPrimary(session)
+                        deckPane(session, pane: .left, focused: true, gates: gates)
+                    }
                 }
             }
             .opacity(hideForOverlay ? 0 : 1)
@@ -220,6 +223,19 @@ extension WindowContentView {
                 deckPane(session, pane: .right, focused: session.splitFocused, gates: gates)
             }
             .id("\(session.id.uuidString)-hsplit")
+        }
+    }
+
+    @ViewBuilder private func unrealizedSplitBehindPrimary(_ session: Session) -> some View {
+        if let split = session.hiddenSplitToStart, split == session.splitPaneIdentity, session.splitSurface?.isRealized != true,
+           deckHostsSurface(session: session, surface: .split) {
+            DeckPaneInset {
+                TerminalView(session: session, surfaceKeyPath: \.splitSurface, makeSurface: makeSplitSurface,
+                             isActive: false, deckVisible: false, viewOnly: true, onScreen: false)
+                    .id("\(session.id.uuidString)-split")
+            }
+            .opacity(0)
+            .allowsHitTesting(false)
         }
     }
 

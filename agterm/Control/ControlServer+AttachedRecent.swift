@@ -84,7 +84,7 @@ extension ControlServer {
         guard let entry else {
             return .refused(ControlResponse(ok: false, error: "the session on \(host) is gone and \(host) keeps no record of it"))
         }
-        let reply = await originCommand(host, ["recent", "open"], operands: [entry])
+        let reply = await originCommand(host, ["recent", "open"], operands: [entry], attaching: true)
         guard reply.ok, let open = reply.result?.recentOpen else {
             return .refused(ControlResponse(ok: false, error: reply.error ?? "\(host) did not reopen \(item.name)"))
         }
@@ -195,13 +195,10 @@ extension ControlServer {
         }?.id
     }
 
-    private func originCommand(_ host: String, _ words: [String], operands: [String] = []) async -> ControlResponse {
-        let sent: RemoteCommandResult? = if let argv = try? RemoteSession.controlCommand(host: host, arguments: words, operands: operands) {
-            await remoteRunner.run(argv, deadline: Self.remoteCompanionDeadline)
-        } else {
-            nil
+    private func originCommand(_ host: String, _ words: [String], operands: [String] = [], attaching: Bool = false) async -> ControlResponse {
+        guard let result = await runRemoteControl(host: host, arguments: words, operands: operands, attaching: attaching) else {
+            return ControlResponse(ok: false, error: "\(host) cannot be addressed")
         }
-        guard let result = sent else { return ControlResponse(ok: false, error: "\(host) cannot be addressed") }
         if result.refusedArguments {
             return ControlResponse(ok: false, error: "the agterm on \(host) refused the command; nothing was done there")
         }

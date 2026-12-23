@@ -4117,7 +4117,7 @@
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl recent open [ID] [--window W]</div>
+            <div class="sig">agtermctl recent open [ID] [--window W] [--attach-pending]</div>
             <div class="wire">recent.open</div>
             <p>
               Reopen an entry by id or unique prefix, or the newest with no id, as File ▸ Reopen Last Closed Item does.
@@ -4128,6 +4128,11 @@
               <code>result.recentOpen</code> with the <code>item</code> it reopened, the <code>window</code> it went to,
               and <code>complete</code>, false when the entry is still in the list afterwards. A Mac answering a remote
               window adds <code>restored</code>, every row the open brought back.
+            </p>
+            <p class="note">
+              In Live sessions mode <code>--attach-pending</code> also starts the shell of a split that comes back hidden,
+              without showing it, so <code>zmx tree</code> lists the session for another Mac. Without it that shell
+              starts when the split is first shown.
             </p>
             <p class="note">
               An unknown or closed <code>--window</code> fails before anything is restored. Without
@@ -4686,8 +4691,8 @@
             <strong>Attach intent.</strong> <code>--attach-pending</code> on <code>session new</code>,
             <code>duplicate</code>, <code>scratch</code> and <code>restart</code> makes agterm-server hold the program a
             new terminal pane starts, not a plain shell, until a terminal attaches, at most 30 seconds, so a program's
-            startup terminal queries can get answers. A Mac accepts it and ignores it. agterm sends it when it creates
-            or restarts a server pane it will attach; see <a href="/docs#remote-window">Open a remote window</a> for a
+            startup terminal queries can get answers. A Mac accepts it and ignores it there; on <code>recent open</code>
+            it starts hidden splits. agterm sends it when it creates, restarts or reopens a pane it will attach; see <a href="/docs#remote-window">Open a remote window</a> for a
             command created on the server without it.
           </p>
           <p class="note">

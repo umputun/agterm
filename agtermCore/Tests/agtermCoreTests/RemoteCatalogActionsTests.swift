@@ -322,6 +322,16 @@ final class RemoteCatalogActionsTests {
         queue(answering { $0.recentOpen = ControlRecentOpen(item: self.recentItem([self.sessionID]), window: UUID().uuidString, complete: true) })
     }
 
+    // a reopened hidden split showed "Ended on HOST" in a remote window until it was shown there
+    @Test func aReopenAsksTheOriginToStartEveryPane() async {
+        installMac(snapshot(sessions: []))
+        reopenReply()
+
+        _ = await send(.reopenRecent(nil))
+
+        #expect(script.commandCalls.first?.contains("--attach-pending") == true)
+    }
+
     @Test func aNewStreamDropsTheClaimOfAPaneStillHeld() async throws {
         installMac(snapshot(sessions: []))
         reopenReply()

@@ -2384,12 +2384,22 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   that start only a plain shell send none. A restart of a pane the window's deck does not lay out sends none
   either (`Session.rendersPane`); zoom and the Dashboard are not counted. agterm-server binds it per request
   (`AttachIntent`) and starts a pane running a program, never a plain login shell, with `ZMX_HOLD_UNTIL_ATTACH`
-  (`ServerPanes.attachHoldSeconds`, 30 s); a Mac origin ignores it, since its panes attach locally. A create
+  (`ServerPanes.attachHoldSeconds`, 30 s); a Mac origin holds nothing, since its panes attach locally. A create
   without it starts at once.
-  It is a timing request with no state, so it has no read-back. An older origin drops the field and starts at
-  once; a stale far `agtermctl` refuses the flag before sending, and only that `refusedArguments` reply is rerun
-  once without it, keeping the operation id (`ControlServer.runRemoteControl`, `RemoteCatalogActions.send`).
-  `site/docs.html#remote-window` states what a user sees.
+- Reopening an attached row's session or an entry of a remote window sends it too: a Live-mode Mac then sets
+  `Session.hiddenSplitToStart` on every session the reopen brought back with a hidden split
+  (`ControlServer.startHiddenSplits`), and the deck starts that shell unseen
+  (`unrealizedSplitBehindPrimary`). `zmx tree` lists a session only once every pane runs, and a remote window shows
+  "Ended on HOST" in a split that does not run.
+  An attached page companion's reopen also covers its already open parent, since `RemoteTree` lists a page only
+  with its parent; a terminal companion attaches alone and leaves the parent as it is.
+  A plain `recent.open` leaves the split's shell, and the command it replays, until the split is shown.
+  It is a timing request with no state, so it has no read-back. An older server drops the field and starts
+  its program at once, an older Mac leaves a reopened hidden split unstarted, so an attached row's reopen times out;
+  a stale far `agtermctl` refuses the flag before sending, and only that `refusedArguments` reply is rerun
+  once without it (`ControlServer.runRemoteControl`; `RemoteCatalogActions.send` keeps its operation id).
+  `site/docs.html` states what a user sees: `#remote-sessions-row` for attached reopens, `#remote-window` for
+  server startup.
 - A row carries what a PICKER needs, not only what attach needs. Without that a caller has to run a second
   ssh and join `agtermctl tree --json` by session id, paying another authentication for data the walk
   already held and discarded. The exact fields are below, plus the far node's non-idle

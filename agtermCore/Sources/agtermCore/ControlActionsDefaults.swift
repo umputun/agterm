@@ -516,4 +516,8 @@ public extension ControlActions {
     func openRecentClosed(_: String?, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("recent.open"))
     }
+
+    func openRecentClosed(_ target: String?, window: String?, attachPending _: Bool) -> ControlResponse {
+        openRecentClosed(target, window: window)
+    }
 }
