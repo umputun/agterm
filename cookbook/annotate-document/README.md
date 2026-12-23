@@ -38,7 +38,7 @@ It is the record format [revdiff](https://github.com/umputun/revdiff) prints, so
 
 - agterm 0.38.1 or later. `--fit` sizes the panel with `session overlay open --width/--height` and `session overlay resize`, which shipped in 0.38.1. The rest needs 0.35.0, which added `--chromeless` file pages, and 0.34.0, which added the page bridge with `session.overlay.submit` and `session overlay result --page`.
 - Python 3.9 or later, standard library only. The recipe works with Apple's `/usr/bin/python3` from Xcode or the Command Line Tools.
-- Claude Code for the skill. It uses Claude Code's `allowed-tools` and `CLAUDE_SKILL_DIR`, so it does not load in other agents as written. The script itself works from any agent or shell inside agterm; see Usage.
+- Claude Code for the skill. It uses Claude Code's `allowed-tools` and `CLAUDE_SKILL_DIR`, so it does not load in other agents as written. The script itself works from any agent or shell inside agterm; see Usage. The optional resume hook in Setup also needs `asyncRewake` hooks and the `CLAUDE_CODE_SESSION_ID` variable; it was tested with Claude Code 2.1.357.
 
 ## Setup
 
@@ -94,7 +94,7 @@ WEBREV_STYLE=terminal ~/.claude/skills/webrev/scripts/webrev.py review notes.md
 
 `questions.json` is an array of cards; the skill file lists the keys. A bad file exits 1 before anything opens, and an error in one card names its ID.
 
-It blocks until you answer. A submitted review exits 0 with the records on stdout, empty when you sent no notes, or the JSON object with `--notes`; a cancelled one exits 2; a failure exits 1 with the reason on stderr. A malformed command line exits 1 too, so 2 always means the user cancelled; Ctrl-C exits 130. `--output PATH` writes the outcome to a file as well, for a caller that can lose the process: the same submitted text as stdout, JSON with `--notes` included, or `dismissed`, or `pending <page-id>`. `webrev.py result <page-id>` reads the outcome of a page later, with the same exit codes and 1 while it is still open. `webrev.py wait <page-id>` takes over a page whose script was killed: it blocks until you answer, or returns at once if you already have, and writes to the same `--output` file.
+It blocks until you answer. A submitted review exits 0 with the records on stdout, empty when you sent no notes, or the JSON object with `--notes`; a cancelled one exits 2; a failure exits 1 with the reason on stderr. A malformed command line exits 1 too, so 2 from `review`, `wait` or `result` always means the user cancelled; Ctrl-C exits 130. `--output PATH` writes the outcome to a file as well, for a caller that can lose the process: the same submitted text as stdout, JSON with `--notes` included, or `dismissed`, or `pending <page-id>`. `webrev.py result <page-id>` reads the outcome of a page later, with the same exit codes and 1 while it is still open. `webrev.py wait <page-id>` takes over a page whose script was killed: it blocks until you answer, or returns at once if you already have, and writes to the same `--output` file.
 
 ## How it works
 
@@ -124,9 +124,11 @@ Closing the panel with ⌘W or `agtermctl session overlay close` reads as a canc
 
 A waiter that is killed leaves its page file in `$TMPDIR/webrev`, because the open page still reads it on a theme change. `webrev.py wait` or `webrev.py result` deletes it once the page has an outcome; otherwise it stays. Both work only while the same agterm instance runs, and agterm keeps only the last 32 finished page outcomes; a completed `--output` file survives either, while one still reading `pending` needs `webrev.py wait`.
 
-Quitting agterm closes the page and drops unsent notes. The resumed session is told to open the review again.
+Quitting agterm closes the page and drops unsent notes. With the hook from Setup, a Claude Code session resumed afterwards is told to open the review again. In Live sessions mode Claude Code keeps running, so the hook does not run: the script exits 1 with a connection error, and you ask for the review again.
 
-A page closed together with its session reads as dismissed, the same as your cancel, so after a restart the agent asks before it opens that review again.
+The hook reports only pages the session was still waiting on. An answer that arrived just before Claude Code quit is in the `--output` file, and the agent reads it when you ask.
+
+A page closed together with its session reads as dismissed, the same as your cancel, so after a restart the hook tells the agent to ask before it opens that review again.
 
 The draft review is instructions to Claude Code, nothing more. Nothing stops a post or a commit when the skill is not invoked, and the CLAUDE.md line above only asks the agent to invoke it.
 

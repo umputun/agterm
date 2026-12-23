@@ -14,7 +14,7 @@ Usage:
                                                                 about the pages it was waiting on
 
 Exit codes: 0 submitted (stdout holds annotations, empty when none; with --notes a JSON object whose lists are
-empty when none), 2 dismissed, 1 error or pending.
+empty when none), 2 dismissed, 1 error or pending. claude-hook exits 2 when it has pages to report.
 """
 
 from __future__ import annotations
@@ -961,7 +961,7 @@ def main() -> int:
     p_review = sub.add_parser("review", help="open the page and wait for annotations")
     p_review.add_argument("file", type=Path)
     p_review.add_argument("--pane", choices=["left", "right"])
-    p_review.add_argument("--output", type=Path, help="backup file for the outcome, read when the waiter gave up")
+    p_review.add_argument("--output", type=Path, help="file to save the outcome to, besides printing it")
     p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
     p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
     p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text and agent cards")

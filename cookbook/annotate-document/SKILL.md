@@ -228,7 +228,8 @@ notes, or a commit message.
    - Anything posted to a forge needs an explicit go-ahead. Show the final text, name the action and the
      destination ("post this comment on owner/repo#42"), and wait for the user to confirm. Post from the
      same file (`--body-file`, `-F`), so the text that goes out is the text that was reviewed.
-6. Any edit after the clean review, the user's or yours, sends the draft back to step 2.
+6. Any edit made since the page opened, the user's or yours, sends the draft back to step 2, even when the review
+   came back clean.
 
 ## Page controls
 

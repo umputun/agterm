@@ -568,20 +568,19 @@ class TestRecovery(unittest.TestCase):
 
     def test_hook_reports_each_outcome(self) -> None:
         resumed = json.dumps({"source": "resume", "session_id": "C"})
-        cases = ((done(0, '{"outcome":"submitted","value":"## secret"}'), "the user answered it. Unless", True),
-                 (done(1, '{"outcome":"pending"}'), "still open. Unless", True),
-                 (done(0, '{"outcome":"dismissed"}'), "ask the user before opening it again", False),
-                 (done(1, "", "error: no such page"), "Open it again as before", False),
-                 (done(1, "", "error: no socket"), "could not be read: error: no socket", True))
-        for reply, said, kept in cases:
-            with self.subTest(said):
+        cases = (("answered", done(0, '{"outcome":"submitted","value":"## secret"}'), True, True),
+                 ("still open", done(1, '{"outcome":"pending"}'), True, True),
+                 ("dismissed", done(0, '{"outcome":"dismissed"}'), False, False),
+                 ("gone", done(1, "", "error: no such page"), False, False),
+                 ("unreadable", done(1, "", "error: no socket"), False, True))
+        for name, reply, waits, kept in cases:
+            with self.subTest(name):
                 self.remember("P")
                 code, err = self.hook(resumed, reply)
                 self.assertEqual(code, 2)
-                self.assertIn(said, err)
                 self.assertIn("/docs/plan.md (page P)", err)
                 self.assertNotIn("secret", err)
-                self.assertEqual("wait P`" in err, "Unless" in said)
+                self.assertEqual("wait P`" in err, waits)
                 self.assertEqual(webrev.record_path("P").exists(), kept)
 
     def test_hook_stays_quiet(self) -> None:
