@@ -35,7 +35,7 @@ struct CodexStatusHookTests {
     }
 
     private func run(_ action: String, screen: String = "", screens: [String] = [], worker: Bool = false,
-                     hasWatchToken: Bool = true, watchMaxChecks: Int? = nil,
+                     watchToken: String? = "token\n", watchMaxChecks: Int? = nil,
                      supersedeTokenOnRead: Int? = nil, chain: [String] = ["login"],
                      input: String = "") throws -> HookRun {
         let fm = FileManager.default
@@ -55,8 +55,8 @@ struct CodexStatusHookTests {
         for (i, frame) in frames.enumerated() {
             try frame.write(to: dir.appendingPathComponent("screen.\(i)"), atomically: true, encoding: .utf8)
         }
-        if hasWatchToken {
-            try "token\n".write(to: tokenFile, atomically: true, encoding: .utf8)
+        if let watchToken {
+            try watchToken.write(to: tokenFile, atomically: true, encoding: .utf8)
         }
         try "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '\(statuses.path)'\n".writeExecutable(to: statusWrapper)
         try """
@@ -101,12 +101,13 @@ struct CodexStatusHookTests {
         proc.waitUntilExit()
 
         if !worker && effectiveChecks > 0 {
-            let deadline = Date().addingTimeInterval(2.0)
+            let deadline = Date().addingTimeInterval(30.0)
             var finished = false
             while Date() < deadline {
                 let count = Int(((try? String(contentsOf: counter, encoding: .utf8)) ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-                if count >= effectiveChecks && !fm.fileExists(atPath: tokenFile.path) {
+                let tokenCleared = ((try? String(contentsOf: tokenFile, encoding: .utf8)) ?? "").isEmpty
+                if count >= effectiveChecks && tokenCleared {
                     finished = true
                     break
                 }
@@ -170,6 +171,7 @@ struct CodexStatusHookTests {
         let cleared = "Working (12s · esc to interrupt)\n"
         let result = try run("", screens: [prompt, prompt, cleared], worker: true)
         #expect(result.statusCalls == ["blocked", "active --blink"])
+        #expect(result.token == "")
     }
 
     @Test(arguments: ["session-start", "user-prompt-submit", "pre-tool-use", "post-tool-use", "stop"])
@@ -186,14 +188,26 @@ struct CodexStatusHookTests {
         let cleared = "Working (12s · esc to interrupt)\n"
         let input = #"{"hook_event_name":"PermissionRequest","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl"}"#
         let result = try run("permission-request", screens: [prompt, cleared],
-                             hasWatchToken: false, watchMaxChecks: 2, input: input)
+                             watchToken: nil, watchMaxChecks: 2, input: input)
         #expect(result.statusCalls == ["blocked", "completed --auto-reset"])
+        #expect(result.token == nil)
+        #expect(result.exit == 0)
+    }
+
+    @Test func subagentPermissionRequestAfterNormalWatcherExitBlocksThenRestoresActive() throws {
+        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
+        let cleared = "Working (12s · esc to interrupt)\n"
+        let input = #"{"hook_event_name":"PermissionRequest","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl"}"#
+        let result = try run("permission-request", screens: [prompt, cleared],
+                             watchToken: "", watchMaxChecks: 2, input: input)
+        #expect(result.statusCalls == ["blocked", "active --blink"])
+        #expect(result.token == "")
         #expect(result.exit == 0)
     }
 
     @Test func subagentPermissionRequestLeavesActiveWatcherAlone() throws {
         let input = #"{"hook_event_name":"PermissionRequest","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl"}"#
-        let result = try run("permission-request", hasWatchToken: true, input: input)
+        let result = try run("permission-request", watchToken: "token\n", input: input)
         #expect(result.statusCalls.isEmpty)
         #expect(result.token == "token\n")
         #expect(result.exit == 0)

@@ -149,9 +149,13 @@ watch_for_blocker() {
     [ "$interval" = "0" ] || sleep "$interval"
   done
 
-  if [ "$max_checks" -gt 0 ]; then
-    current_token=$(cat "$token_file" 2>/dev/null || true)
-    [ "$current_token" = "$token" ] && rm -f -- "$token_file" >/dev/null 2>&1 || true
+  current_token=$(cat "$token_file" 2>/dev/null || true)
+  if [ "$current_token" = "$token" ]; then
+    if [ "$clear_mode" = "completed" ]; then
+      rm -f -- "$token_file" >/dev/null 2>&1 || true
+    else
+      (umask 077; : > "$token_file") 2>/dev/null || true
+    fi
   fi
 }
 
@@ -167,10 +171,15 @@ spawned_by_agent && exit 0
 payload=
 [ -t 0 ] || payload=$(cat)
 
+# Drop subagent events, not --if-idle: a visited completed session goes idle, so the next tool call would leave it active.
 agent_id=$(json_string agent_id) || agent_id=
 if [ -n "$agent_id" ]; then
-  if [ "$action" = "permission-request" ] && [ ! -s "$(watch_file_path)" ]; then
-    start_watcher completed
+  if [ "$action" = "permission-request" ]; then
+    if current_token=$(cat "$(watch_file_path)" 2>/dev/null); then
+      [ -n "$current_token" ] || start_watcher active
+    else
+      start_watcher completed
+    fi
   fi
   exit 0
 fi
