@@ -33,14 +33,15 @@ final class RecentClosedTests {
         #expect(item?.subtitle == "1 session", "the count describes what Reopen will restore")
     }
 
-    // the persisted pin comes back, but nothing is armed — a reopen cannot execute a sticky override
-    // mid-process.
+    // a reopen builds new surfaces, so it arms the pin of each pane
     @MainActor
-    @Test func reopeningAClosedSessionRestoresThePinWithoutArmingIt() throws {
+    @Test func reopeningAClosedSessionArmsItsPins() throws {
         let (store, recentClosed, _) = makeStoreWithRecentClosed()
         let ws = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        session.hasSplit = true
         store.setRestoreCommand("claude --resume abc", pane: .left, forSession: session.id)
+        store.setRestoreCommand("tail -f /var/log/x", pane: .right, forSession: session.id)
         store.closeSession(session.id)
 
         let item = try #require(recentClosed.load().first { $0.session?.snapshot.id == session.id })
@@ -49,8 +50,61 @@ final class RecentClosedTests {
         let reopened = try #require(store.session(withID: session.id))
         #expect(reopened !== session)
         #expect(reopened.restoreCommand == "claude --resume abc")
-        #expect(reopened.pendingRestoreCommand == nil)
-        #expect(reopened.pendingSplitRestoreCommand == nil)
+        #expect(reopened.pendingRestoreCommand == "claude --resume abc")
+        #expect(reopened.pendingSplitRestoreCommand == "tail -f /var/log/x")
+    }
+
+    // a hidden split keeps its armed pin until it is shown, so a later write has to cancel that copy too
+    @MainActor
+    @Test(arguments: ["", nil, "htop"])
+    func aPinChangedAfterTheReopenCancelsTheArmedOne(value: String?) throws {
+        let (store, recentClosed, _) = makeStoreWithRecentClosed()
+        let ws = store.addWorkspace(name: "work")
+        let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        session.hasSplit = true
+        store.setRestoreCommand("claude --resume abc", pane: .left, forSession: session.id)
+        store.setRestoreCommand("tail -f /var/log/x", pane: .right, forSession: session.id)
+        store.closeSession(session.id)
+        let item = try #require(recentClosed.load().first { $0.session?.snapshot.id == session.id })
+        #expect(store.restoreRecentClosed(item))
+        let reopened = try #require(store.session(withID: session.id))
+
+        #expect(store.setRestoreCommand(value, pane: .right, forSession: session.id))
+
+        #expect(reopened.splitRestoreCommand == value)
+        #expect(reopened.takePendingRestoreOverride(pane: .right)?.isEmpty == true, "the split must open a plain shell")
+        #expect(reopened.pendingRestoreCommand == "claude --resume abc", "the other pane's pin stays armed")
+    }
+
+    // a list written by an older build can still carry captures, which a reopen must not run
+    @MainActor
+    @Test func aReopenedSnapshotNeverArmsItsCapturedCommands() {
+        let (store, _, _) = makeStoreWithRecentClosed()
+        let snapshot = SessionSnapshot(id: UUID(), customName: nil, cwd: "/a", isSplit: true, foregroundCommand: ["vim"],
+                                       splitForegroundCommand: ["top"], restoreCommand: "claude --resume abc")
+
+        let reopened = store.reopenedSession(from: snapshot)
+
+        #expect(reopened.pendingRestoreCommand == "claude --resume abc")
+        #expect(reopened.pendingForegroundCommand == nil)
+        #expect(reopened.pendingSplitForegroundCommand == nil)
+    }
+
+    @MainActor
+    @Test func reopeningAClosedWorkspaceArmsItsSessionsPins() throws {
+        let (store, recentClosed, _) = makeStoreWithRecentClosed()
+        store.addWorkspace(name: "keep")
+        let ws = store.addWorkspace(name: "work")
+        let session = try #require(store.addSession(toWorkspace: ws.id, cwd: "/a"))
+        store.setRestoreCommand("claude --resume abc", pane: .left, forSession: session.id)
+        store.removeWorkspace(ws.id)
+
+        let item = try #require(recentClosed.load().first { $0.kind == .workspace })
+        #expect(store.restoreRecentClosed(item))
+
+        let reopened = try #require(store.session(withID: session.id))
+        #expect(reopened !== session)
+        #expect(reopened.pendingRestoreCommand == "claude --resume abc")
     }
 
     @MainActor

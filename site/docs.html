@@ -2881,7 +2881,7 @@ The confirmation names how many sessions it resets and why.
 </tr>
 </tbody>
 </table>
-<p>After <code>zmx kill</code> a split closes; a primary hands its place to its split, or the session closes. No undo time; Reopen Last Closed Item or <a href="/commands#recent"><code>agtermctl recent open</code></a> brings it back with a fresh shell.</p>
+<p>After <code>zmx kill</code> a split closes; a primary hands its place to its split, or the session closes. No undo time; Reopen Last Closed Item or <a href="/commands#recent"><code>agtermctl recent open</code></a> brings it back with a fresh shell, which runs the pane's <a href="#restore-pin-a-panes-command">pinned command</a> if it has one.</p>
 <p><code>agtermctl tree --json</code> reports live panes: <code>surfaces[].backedByZmx</code>, and a session-level <code>backedByZmx</code> that is true when every primary and split pane is live. The sidebar has no mark for it. Full options: <a href="/commands#zmx">command reference</a>.</p>
 <h4 id="restore-commands-from-scripts">Commands from scripts</h4>
 <p>In Live mode, <code>agtermctl session new --command</code> takes long commands fine. A surviving program reconnects without running it again; a gone one gets the usual fallback. The pane closes when the command ends, or keeps its output with <code>--wait</code>. A command that ends quickly can lose its output and show only <code>agterm: session is gone</code>.</p>
@@ -2904,7 +2904,7 @@ The confirmation names how many sessions it resets and why.
 <li>Read at launch, so edits apply next time.</li>
 </ul>
 <h4 id="restore-pin-a-panes-command">Pin a pane's command</h4>
-<p><code>agtermctl session restore</code> pins the shell code a pane runs at launch. <code>--none</code> pins a plain shell, <code>--clear</code> removes the pin.</p>
+<p><code>agtermctl session restore</code> pins the shell code a pane runs at launch, and when you reopen its closed session. <code>--none</code> pins a plain shell, <code>--clear</code> removes the pin.</p>
 <ul>
 <li>Stays set until cleared.</li>
 <li>Wins over the recorded command and the session's <code>--command</code>; ignores the denylist.</li>
