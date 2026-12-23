@@ -729,12 +729,15 @@ def write_backup(path: Path, state: str, text: str) -> None:
     """Write an outcome to the backup file: annotations as-is, otherwise a "pending <id>" or "dismissed" line.
 
     Annotations always start with "## " or are empty, and a --notes result is a JSON object starting with "{",
-    so the forms cannot be mistaken for each other.
+    so the forms cannot be mistaken for each other. A failure loses only the backup, so the review goes on.
     """
     body = text if state == "submitted" else f"{state} {text}".strip() + "\n"
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(body, encoding="utf-8")
-    tmp.replace(path)
+    try:
+        tmp.write_text(body, encoding="utf-8")
+        tmp.replace(path)
+    except OSError as e:
+        print(f"webrev: could not write {path}: {e}", file=sys.stderr)
 
 
 def session_node(value: object, session: str) -> dict[str, Any] | None:
@@ -858,13 +861,13 @@ def review(file: Path, opts: ReviewOptions) -> int:
         return 1
     page_id = json.loads(res.stdout)["result"]["pageID"]
     print(f"webrev: page {page_id}", file=sys.stderr, flush=True)
-    if points:
-        zoom_fit(page_id, session, width, height)
-    if opts.output:
-        write_backup(opts.output, "pending", page_id)
-    record = PageRecord(str(file.resolve()), str(page_file), str(opts.output.resolve()) if opts.output else "",
+    record = PageRecord(str(file.resolve()), str(page_file), str(opts.output.absolute()) if opts.output else "",
                         os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     remember_page(page_id, record)
+    if opts.output:
+        write_backup(opts.output, "pending", page_id)
+    if points:
+        zoom_fit(page_id, session, width, height)
     return finish(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""), record)
 
 
@@ -903,11 +906,8 @@ def close_page(page_id: str, record: PageRecord, state: str, text: str) -> None:
     # the file backs theme reloads while the page is up, so a killed waiter or a failed read leaves it
     if not final and UNKNOWN_PAGE not in text:
         return
-    try:
-        if final and record.output:
-            write_backup(Path(record.output), state, "" if state == "dismissed" else text)
-    except OSError as e:
-        print(f"webrev: could not write {record.output}: {e}", file=sys.stderr)
+    if final and record.output:
+        write_backup(Path(record.output), state, "" if state == "dismissed" else text)
     try:
         if record.page_file:
             Path(record.page_file).unlink(missing_ok=True)
@@ -942,25 +942,25 @@ def resume_note(page_id: str, record: PageRecord) -> str:
     state, text = read_outcome(page_id)
     if state != "submitted":
         close_page(page_id, record, state, text)
-    if state in ("submitted", "pending"):
-        what = "the user answered it" if state == "submitted" else "it is still open"
-        # /resume inside a running Claude Code fires the hook too, and there the waiter can be alive
-        script = shlex.quote(str(Path(__file__).absolute()))
-        return (f"{what}. Unless a background task of this session still waits on it, run `{script} wait {page_id}` "
-                "as a background task, as in Launch, and handle its result as the webrev skill says.")
     if state == "dismissed":
         return ("it was dismissed, by the user or together with its agterm session. Change nothing, and ask the user "
                 "before opening it again.")
-    if UNKNOWN_PAGE in text:
+    if state == "error" and UNKNOWN_PAGE in text:
         return "it is gone, as after an agterm restart. Open it again as before if the file still needs the review."
-    return f"its state could not be read: {text}"
+    what = {"submitted": "the user answered it", "pending": "it is still open"}.get(
+        state, f"its state could not be read ({text}), so do not open it again while it may be open")
+    # /resume inside a running Claude Code fires the hook too, and there the waiter can be alive
+    script = shlex.quote(str(Path(__file__).absolute()))
+    return (f"{what}. Unless a background task of this session still waits on it, run `{script} wait {page_id}` "
+            "as a background task, as in Launch, and handle its result as the webrev skill says.")
 
 
 def claude_hook() -> int:
     """Run as an asyncRewake SessionStart hook: exit 2 starts a turn with stderr as its message."""
     event = json.load(sys.stdin)
-    # /clear and a compaction keep the waiters running
-    if event.get("source") != "resume" or not os.environ.get("AGTERM_SESSION_ID"):
+    # /clear and a compaction keep the waiters running; a `claude -p` started in the pane inherits its AGTERM_SESSION_ID
+    if (event.get("source") != "resume" or not os.environ.get("AGTERM_SESSION_ID")
+            or os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "cli"):
         return 0
     notes = []
     for path in sorted(STATE_DIR.glob("*.json")):
