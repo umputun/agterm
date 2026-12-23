@@ -1329,6 +1329,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   character produced with Command held and consumes `cancelOperation:` without closing. The page stays the drag target and
   refuses every drop, so none reaches the terminal behind it. The document gets no key, edit or drop, and neither
   cancel reaches the window's `cancelOperation:`.
+  A replica page behind its loading screen (`awaitsFirstContent`) follows the same rules, except that a web page leaves
+  its Paste item to WebKit's validation, so an accepting page still reports its file refusal. No paste reaches the document.
+  A key held while the page appears stays dropped until its next fresh press.
 - A synthetic `a.click()` reaches the policy exactly like a real click (`.linkActivated`, button 0, no
   flags), so every hand-off the page starts goes through `HtmlBrowser.confirm`, a nonblocking sheet with
   Cancel as default; nothing in control dispatch waits on it. One pending prompt per page, a decline silences the

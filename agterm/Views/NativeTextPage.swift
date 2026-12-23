@@ -179,10 +179,10 @@ final class NativeTextPage: OverlayPage {
             slot.session.splitFocused = target == .left
         }
         textView.body.onUserInput = { [weak store] in store?.noteUserActivity() }
-        // a cancel steps back one layer: the file list closes first, then Find, then the page; a failed page closes at once
+        // a cancel steps back one layer: the file list closes first, then Find, then the page; a hidden page closes at once
         textView.body.onCancel = { [weak self, weak store] in
             guard let self, !GhosttySurfaceView.paletteOwnsFocus(in: textView.window) else { return }
-            if store?.htmlOverlay(withID: id)?.loadState == .failed { store?.escapeHtmlOverlay(id); return }
+            if textView.body.pageHidden?() == true { store?.escapeHtmlOverlay(id); return }
             if bar.listOpen { return closeFiles(refocus: true) }
             if textView.findShown { return closeSearch() }
             store?.escapeHtmlOverlay(id)
@@ -191,7 +191,7 @@ final class NativeTextPage: OverlayPage {
             guard let self else { return }
             closeFiles(refocus: textView.listHoldsFocus)
         }
-        textView.body.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
+        textView.body.pageHidden = { [weak store] in store?.htmlOverlay(withID: id).map { $0.loadState == .failed || $0.awaitsFirstContent } == true }
     }
 
     // called inside a view update, so the search and the rebuild it starts write the model from a task
