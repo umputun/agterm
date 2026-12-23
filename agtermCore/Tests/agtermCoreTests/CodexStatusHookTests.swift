@@ -35,7 +35,8 @@ struct CodexStatusHookTests {
     }
 
     private func run(_ action: String, screen: String = "", screens: [String] = [], worker: Bool = false,
-                     supersedeTokenOnRead: Bool = false, chain: [String] = ["login"],
+                     hasWatchToken: Bool = true, watchMaxChecks: Int? = nil,
+                     supersedeTokenOnRead: Int? = nil, chain: [String] = ["login"],
                      input: String = "") throws -> HookRun {
         let fm = FileManager.default
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("agterm-codex-hook-\(UUID().uuidString)")
@@ -54,14 +55,16 @@ struct CodexStatusHookTests {
         for (i, frame) in frames.enumerated() {
             try frame.write(to: dir.appendingPathComponent("screen.\(i)"), atomically: true, encoding: .utf8)
         }
-        try "token\n".write(to: tokenFile, atomically: true, encoding: .utf8)
+        if hasWatchToken {
+            try "token\n".write(to: tokenFile, atomically: true, encoding: .utf8)
+        }
         try "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '\(statuses.path)'\n".writeExecutable(to: statusWrapper)
         try """
         #!/bin/bash
         printf '%s\n' "$*" >> '\(controls.path)'
         if [ "$1" = "session" ] && [ "$2" = "text" ]; then
           n=$(cat '\(counter.path)' 2>/dev/null || echo 0)
-          if [ -n "${SUPERSEDE_ON_READ:-}" ] && [ "$n" = 0 ]; then echo superseded > '\(tokenFile.path)'; fi
+          if [ -n "${SUPERSEDE_ON_READ:-}" ] && [ "$n" = "$SUPERSEDE_ON_READ" ]; then echo superseded > '\(tokenFile.path)'; fi
           f='\(dir.path)/screen.'"$n"
           [ -f "$f" ] || f='\(dir.path)/screen.\(frames.count - 1)'
           cat "$f"
@@ -69,6 +72,7 @@ struct CodexStatusHookTests {
         fi
         """.writeExecutable(to: agtermctl)
 
+        let effectiveChecks = watchMaxChecks ?? (worker ? frames.count : 0)
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
         let hookArgs = worker ? [Self.hook, "__watch-blocked", "token", tokenFile.path] : [Self.hook, action]
@@ -81,11 +85,11 @@ struct CodexStatusHookTests {
             "AGTERM_PANE": "right",
             "AGTERM_PANE_ID": "stable-token",
             "AGTERM_CODEX_WATCH_FILE": tokenFile.path,
-            "AGTERM_CODEX_WATCH_MAX_CHECKS": worker ? String(frames.count) : "0",
+            "AGTERM_CODEX_WATCH_MAX_CHECKS": String(effectiveChecks),
             "AGTERM_CODEX_WATCH_INTERVAL": "0",
             "PATH": "/usr/bin:/bin",
         ]
-        if supersedeTokenOnRead { environment["SUPERSEDE_ON_READ"] = "1" }
+        if let supersedeTokenOnRead { environment["SUPERSEDE_ON_READ"] = String(supersedeTokenOnRead) }
         proc.environment = environment
         let standardInput = Pipe()
         proc.standardInput = standardInput
@@ -95,6 +99,21 @@ struct CodexStatusHookTests {
         try standardInput.fileHandleForWriting.close()
         try proc.run()
         proc.waitUntilExit()
+
+        if !worker && effectiveChecks > 0 {
+            let deadline = Date().addingTimeInterval(2.0)
+            var finished = false
+            while Date() < deadline {
+                let count = Int(((try? String(contentsOf: counter, encoding: .utf8)) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                if count >= effectiveChecks && !fm.fileExists(atPath: tokenFile.path) {
+                    finished = true
+                    break
+                }
+                usleep(5_000)
+            }
+            #expect(finished)
+        }
 
         func lines(_ url: URL) -> [String] {
             ((try? String(contentsOf: url, encoding: .utf8)) ?? "")
@@ -153,9 +172,39 @@ struct CodexStatusHookTests {
         #expect(result.statusCalls == ["blocked", "active --blink"])
     }
 
-    @Test func watcherReChecksTokenBeforeReportingBlocked() throws {
-        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
-        let result = try run("", screens: [prompt], worker: true, supersedeTokenOnRead: true)
+    @Test(arguments: ["session-start", "user-prompt-submit", "pre-tool-use", "post-tool-use", "stop"])
+    func subagentEventLeavesStatusAndWatcherAlone(action: String) throws {
+        let input = #"{"hook_event_name":"PostToolUse","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl","last_assistant_message":"Done."}"#
+        let result = try run(action, input: input)
         #expect(result.statusCalls.isEmpty)
+        #expect(result.token == "token\n")
+        #expect(result.exit == 0)
+    }
+
+    @Test func subagentPermissionRequestAfterMainStopBlocksThenCompletes() throws {
+        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
+        let cleared = "Working (12s · esc to interrupt)\n"
+        let input = #"{"hook_event_name":"PermissionRequest","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl"}"#
+        let result = try run("permission-request", screens: [prompt, cleared],
+                             hasWatchToken: false, watchMaxChecks: 2, input: input)
+        #expect(result.statusCalls == ["blocked", "completed --auto-reset"])
+        #expect(result.exit == 0)
+    }
+
+    @Test func subagentPermissionRequestLeavesActiveWatcherAlone() throws {
+        let input = #"{"hook_event_name":"PermissionRequest","agent_id":"sub-1","transcript_path":"/tmp/sub.jsonl"}"#
+        let result = try run("permission-request", hasWatchToken: true, input: input)
+        #expect(result.statusCalls.isEmpty)
+        #expect(result.token == "token\n")
+        #expect(result.exit == 0)
+    }
+
+    @Test func watcherReChecksTokenAfterScreenReadForBothBranches() throws {
+        let prompt = "Would you like to run this command?\nPress Enter to confirm or Esc to cancel\n"
+        let cleared = "Working (12s · esc to interrupt)\n"
+        let blocked = try run("", screens: [prompt], worker: true, supersedeTokenOnRead: 0)
+        #expect(blocked.statusCalls.isEmpty)
+        let afterClear = try run("", screens: [prompt, cleared], worker: true, supersedeTokenOnRead: 1)
+        #expect(afterClear.statusCalls == ["blocked"])
     }
 }

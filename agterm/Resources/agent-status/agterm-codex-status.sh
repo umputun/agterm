@@ -29,22 +29,24 @@ report_status() {
 
 # macOS 14 ships plutil but no jq. A Linux plutil, swift-corelibs' port, has no -type, so the platform picks the
 # tool, and the server installer requires jq there.
-# json_string prints a top-level string field of the JSON on stdin and fails when it is absent or not a string.
+# json_string prints a top-level string field of $payload and fails when it is absent or not a string.
 json_string() {
+  [ -n "${payload:-}" ] || return 1
   if [[ $OSTYPE == darwin* ]]; then
-    /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null
+    printf '%s' "$payload" | /usr/bin/plutil -extract "$1" raw -expect string -o - - 2>/dev/null
     return
   fi
-  jq -er --arg key "$1" '.[$key] | strings' 2>/dev/null
+  printf '%s' "$payload" | jq -er --arg key "$1" '.[$key] | strings' 2>/dev/null
 }
 
-# json_null succeeds when the JSON on stdin has the field and it is null.
+# json_null succeeds when $payload has the field and it is null.
 json_null() {
+  [ -n "${payload:-}" ] || return 1
   if [[ $OSTYPE == darwin* ]]; then
-    [ "$(/usr/bin/plutil -type "$1" - 2>/dev/null)" = "(any)" ]
+    [ "$(printf '%s' "$payload" | /usr/bin/plutil -type "$1" - 2>/dev/null)" = "(any)" ]
     return
   fi
-  jq -e --arg key "$1" 'has($key) and .[$key] == null' >/dev/null 2>&1
+  printf '%s' "$payload" | jq -e --arg key "$1" 'has($key) and .[$key] == null' >/dev/null 2>&1
 }
 
 assistant_message_contains_question() {
@@ -94,15 +96,15 @@ stop_watcher() {
 }
 
 start_watcher() {
-  local token token_file
+  local clear_mode=${1:-active} token token_file
   token_file=$(watch_file_path)
   token="$$-${RANDOM:-0}"
   (umask 077; printf '%s\n' "$token" > "$token_file") 2>/dev/null || return 0
-  "$0" __watch-blocked "$token" "$token_file" </dev/null >/dev/null 2>&1 &
+  "$0" __watch-blocked "$token" "$token_file" "$clear_mode" </dev/null >/dev/null 2>&1 &
 }
 
 watch_for_blocker() {
-  local token=${1:-} token_file=${2:-}
+  local token=${1:-} token_file=${2:-} clear_mode=${3:-active}
   [ -n "$token" ] && [ -n "$token_file" ] || return 0
 
   local max_checks=${AGTERM_CODEX_WATCH_MAX_CHECKS:-5400}
@@ -114,25 +116,30 @@ watch_for_blocker() {
     current_token=$(cat "$token_file" 2>/dev/null) || break
     [ "$current_token" = "$token" ] || break
     screen=$(read_visible_screen) || break
+    # Re-check the token right after reading the screen: a superseding lifecycle event (stop /
+    # session-start / a newer watcher) may have fired during read_visible_screen, and its status
+    # must not be clobbered by either branch from this now-stale pane read.
+    current_token=$(cat "$token_file" 2>/dev/null) || break
+    [ "$current_token" = "$token" ] || break
     footer=$(printf '%s\n' "$screen" | /usr/bin/tail -n 12 | /usr/bin/tr '[:upper:]' '[:lower:]')
 
     case "$footer" in
       *"press enter to confirm"*|*"enter to submit answer"*|*"enter to submit all"*|*"allow command?"*)
         if [ "$prompt_was_visible" -eq 0 ]; then
-          # Re-check the token right before writing: a superseding lifecycle event (stop /
-          # pre-tool-use / post-tool-use) may have fired during read_visible_screen, and its
-          # status must not be clobbered by a late blocked from this now-stale pane read.
-          current_token=$(cat "$token_file" 2>/dev/null) || break
-          [ "$current_token" = "$token" ] || break
           report_status blocked
           prompt_was_visible=1
         fi
         ;;
       *)
-        # The prompt cleared: restore active so a resolved dialog — especially a denied
-        # request that fires no follow-up tool event — doesn't linger blocked until the
-        # next lifecycle hook lands.
-        [ "$prompt_was_visible" -eq 1 ] && report_status active --blink
+        # The prompt cleared: restore active for a main turn, or completed for a post-Stop
+        # subagent approval, so a resolved dialog doesn't linger blocked.
+        if [ "$prompt_was_visible" -eq 1 ]; then
+          if [ "$clear_mode" = "completed" ]; then
+            report_status completed --auto-reset
+          else
+            report_status active --blink
+          fi
+        fi
         prompt_was_visible=0
         ;;
     esac
@@ -141,16 +148,32 @@ watch_for_blocker() {
     [ "$checks" -ge "$max_checks" ] && break
     [ "$interval" = "0" ] || sleep "$interval"
   done
+
+  if [ "$max_checks" -gt 0 ]; then
+    current_token=$(cat "$token_file" 2>/dev/null || true)
+    [ "$current_token" = "$token" ] && rm -f -- "$token_file" >/dev/null 2>&1 || true
+  fi
 }
 
 if [ "$action" = "__watch-blocked" ]; then
-  watch_for_blocker "${1:-}" "${2:-}"
+  watch_for_blocker "${1:-}" "${2:-}" "${3:-active}"
   exit 0
 fi
 
 # shellcheck source=agterm/Resources/agent-status/agent-owner.sh disable=SC1091 # a per-file run does not follow it
 . "$script_dir/agent-owner.sh"
 spawned_by_agent && exit 0
+
+payload=
+[ -t 0 ] || payload=$(cat)
+
+agent_id=$(json_string agent_id) || agent_id=
+if [ -n "$agent_id" ]; then
+  if [ "$action" = "permission-request" ] && [ ! -s "$(watch_file_path)" ]; then
+    start_watcher completed
+  fi
+  exit 0
+fi
 
 case "$action" in
   session-start|user-prompt-submit|pre-tool-use|post-tool-use)
@@ -167,8 +190,8 @@ case "$action" in
     report_status idle
     ;;
   user-prompt-submit)
-    report_status active --blink
     start_watcher
+    report_status active --blink
     ;;
   pre-tool-use|post-tool-use)
     report_status active --blink
