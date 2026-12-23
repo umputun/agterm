@@ -22,7 +22,7 @@ struct SessionsView: View {
     @State private var outcome: String?
     @State private var pending: Task<Void, Never>?
     @State private var snoozedFolded = true
-    /// height is the list's, which caps a sidebar panel's page; a list row sized from its own container never settles.
+    /// height is the list's, which caps the sidebar panel dock's page.
     @State private var height: CGFloat = 0
 
     var body: some View {
@@ -329,6 +329,45 @@ struct SessionsView: View {
             }
         }
         .listSectionSpacing(.compact)
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock }
+        // after layout, since the page it loads changes the view; a list that left first cancels it
+        .task(id: shownTab(in: panelTabs)?.window) {
+            guard !Task.isCancelled else { return }
+            sessions.panels.show(shownTab(in: panelTabs)?.window)
+        }
+    }
+
+    /// panelTabs are the Mac windows' sidebar panels, in the Mac's window order, while the Mac serves the list.
+    private var panelTabs: [SidebarPanelDock.Tab] {
+        guard sessions.availability == .waiting || sessions.availability == .serving else { return [] }
+        return sessions.catalogs.compactMap { catalog in
+            guard let window = catalog.window, let panel = catalog.snapshot?.panel else { return nil }
+            return .init(window: window, name: catalog.name ?? panel.title, panel: panel)
+        }
+    }
+
+    /// shownTab is the chosen window's panel, or the first while it has none; a chosen window whose current catalog has
+    /// yet to arrive shows none, so no other panel's page runs meanwhile.
+    private func shownTab(in tabs: [SidebarPanelDock.Tab]) -> SidebarPanelDock.Tab? {
+        guard let chosen = sessions.panels.chosen else { return tabs.first }
+        if let tab = tabs.first(where: { $0.window == chosen }) { return tab }
+        let pending = sessions.catalogs.contains { $0.window == chosen && !$0.fresh && $0.refusal == nil }
+        return pending ? nil : tabs.first
+    }
+
+    @ViewBuilder private var dock: some View {
+        let tabs = panelTabs
+        if let shown = shownTab(in: tabs) {
+            SidebarPanelDock(tabs: tabs, shown: shown, named: sessions.catalogs.count > 1, page: sessions.panels.page(for: shown.window),
+                             maxHeight: height * SidebarPanelDock.maxShare, folded: sessions.panels.folded,
+                             choose: { sessions.panels.choose($0) }, toggle: { sessions.panels.toggleFold() },
+                             command: { verb in
+                                 perform(verb == "close" ? "Closing panel…" : "Reloading panel…",
+                                         unanswered: "\(host.name) did not answer. Check the panel on the Mac.") {
+                                     await sessions.panelCommand(verb, window: shown.window, page: shown.panel.page)
+                                 }
+                             })
+        }
     }
 
     /// retry sits under the last failure, which stays up while the next attempt runs.
@@ -465,22 +504,6 @@ struct SessionsView: View {
             SessionTree(list: narrowing.map { built.narrowed(by: $0) } ?? built, window: catalog.window, narrowing: narrowing,
                         heading: heading, live: catalog.fresh && link.state == .connected,
                         sessions: sessions, actions: rowActions, open: open, ask: askWaking)
-            if let window = catalog.window, let panel = snapshot.panel {
-                SidebarPanelSection(panel: panel, page: sessions.panels.pages[window], waiting: sessions.panels.waiting.contains(window),
-                                    maxHeight: height * SidebarPanelSection.maxShare,
-                                    folded: sessions.panels.folded.contains(window),
-                                    toggle: { sessions.panels.toggleFold(window) },
-                                    // a row's appearance is reported during layout; the page it loads changes the list after it
-                                    shown: { visible in
-                                        Task { @MainActor in visible ? sessions.panels.appear(window) : sessions.panels.disappear(window) }
-                                    },
-                                    command: { verb in
-                                        perform(verb == "close" ? "Closing panel…" : "Reloading panel…",
-                                                unanswered: "\(host.name) did not answer. Check the panel on the Mac.") {
-                                            await sessions.panelCommand(verb, window: window, page: panel.page)
-                                        }
-                                    })
-            }
         } else if catalog.refusal == nil, loading {
             Section { ProgressView("Loading \(catalog.name ?? "sessions")…") }
         }

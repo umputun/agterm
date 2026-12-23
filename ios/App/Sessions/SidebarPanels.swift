@@ -2,142 +2,124 @@ import agtermCore
 import Foundation
 import Observation
 
-/// SidebarPanels shows each Mac window's sidebar panel under that window's sessions, folded per window on this phone.
-/// A panel's page holds one of the connection's page channels, so it is loaded only while its row is on screen: a pane
-/// or page opened from the list, or a panel scrolled away, gives its channel back. Rows on screen past those channels
-/// wait, and say so, until one leaves.
+/// SidebarPanels is the dock pinned under a host's session list, as the Mac pins each window's panel above its sidebar
+/// footer: one tab per window that has a panel, and one fold for the dock. Only the shown tab's page holds a page
+/// channel; another loads when chosen, and a pane or page opened from the list takes the channel back.
 @MainActor
 @Observable
 final class SidebarPanels {
-    private(set) var pages: [UUID: PageSession] = [:]
-    private(set) var folded: Set<UUID>
-    /// waiting are panels on screen that no channel is free for.
-    private(set) var waiting: Set<UUID> = []
+    private(set) var page: PageSession?
+    private(set) var folded: Bool
+    /// chosen is the tab picked on this phone; a window without a panel falls back to the first that has one.
+    private(set) var chosen: UUID?
 
     @ObservationIgnored private var latest: [UUID: CatalogPanel] = [:]
-    @ObservationIgnored private var loaded: [UUID: CatalogPanel] = [:]
-    @ObservationIgnored private var visible: Set<UUID> = []
-    /// paused holds loads between `pause` and the next `connected`, so a row reported late claims nothing offline.
+    private var shown: UUID?
+    @ObservationIgnored private var loaded: CatalogPanel?
+    /// active is the list on screen, so a connection that returns loads the tab again.
+    @ObservationIgnored private var active = false
     @ObservationIgnored private var paused = false
     @ObservationIgnored private let make: (CatalogPanel, UUID) -> PageSession?
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let key: String
-    @ObservationIgnored private let channels = ChannelBudget.limits[.page, default: 0]
+    @ObservationIgnored private let foldKey: String
+    @ObservationIgnored private let tabKey: String
 
     init(host: Host.ID, defaults: UserDefaults, make: @escaping (CatalogPanel, UUID) -> PageSession?) {
         self.make = make
         self.defaults = defaults
-        key = "panels.folded.\(host.uuidString)"
-        folded = Set((defaults.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:)))
+        foldKey = "panels.folded.\(host.uuidString)"
+        tabKey = "panels.tab.\(host.uuidString)"
+        folded = defaults.bool(forKey: foldKey)
+        chosen = defaults.string(forKey: tabKey).flatMap(UUID.init(uuidString:))
     }
 
-    /// follow keeps `window`'s page in step with its catalog's panel: a reload on the Mac loads the file again, another
+    /// page(for:) is `window`'s page, none while the dock is still moving to that tab.
+    func page(for window: UUID) -> PageSession? {
+        shown == window ? page : nil
+    }
+
+    /// follow keeps the shown page in step with its window's panel: a reload on the Mac loads the file again, another
     /// page is claimed afresh, and a closed panel or one the Mac cannot serve ends the page.
     func follow(_ window: UUID, _ panel: CatalogPanel?) {
-        let servable = panel.flatMap { $0.error == nil ? $0 : nil }
-        latest[window] = servable
-        if let page = pages[window], let servable, let last = loaded[window], last.page == servable.page {
+        latest[window] = panel.flatMap { $0.error == nil ? $0 : nil }
+        guard window == shown else { return }
+        if let page, let servable = latest[window], let last = loaded, last.page == servable.page {
             if servable.reload != last.reload { page.reloadPanel() }
-            loaded[window] = servable
+            loaded = servable
             return
         }
-        if pages[window] != nil { unload(window) }
-        load(window)
+        unload()
+        load()
     }
 
-    /// appear and disappear follow the panel's row on screen.
-    func appear(_ window: UUID) {
-        visible.insert(window)
-        load(window)
+    /// show loads `window`'s page, the tab the dock shows, or ends the page when it shows none.
+    func show(_ window: UUID?) {
+        active = true
+        guard window != shown || page == nil else { return }
+        unload()
+        shown = window
+        load()
     }
 
-    /// A folded panel keeps its page running, as the Mac's does, until the list itself leaves (`releaseHidden`).
-    func disappear(_ window: UUID) {
-        visible.remove(window)
-        if folded.contains(window), pages[window] != nil { return }
-        unload(window)
-        if waiting.contains(window) { waiting.remove(window) }
+    func choose(_ window: UUID) {
+        chosen = window
+        defaults.set(window.uuidString, forKey: tabKey)
     }
 
     /// removed forgets a window the Mac no longer lists.
     func removed(_ window: UUID) {
         latest[window] = nil
-        unload(window)
+        if window == shown { unload() }
     }
 
-    /// pause ends every page and keeps which rows are on screen, so the next connection loads them again.
+    /// pause ends the page and keeps the list's place, so the next connection loads it again.
     func pause() {
         paused = true
-        release()
+        unload()
     }
 
-    /// release ends every page when the list leaves for a pane or a page; rows report leaving after it, and a folded
-    /// panel's row never does.
+    /// release ends the page when the list leaves for a pane or a page.
     func release() {
-        let ended = pages
-        if !ended.isEmpty { pages = [:] }
-        loaded = [:]
-        for page in ended.values { page.close() }
+        active = false
+        unload()
     }
 
     func connected() {
         paused = false
-        for page in pages.values { page.connected() }
-        for window in visible { load(window) }
+        page?.connected()
+        load()
     }
 
-    func toggleFold(_ window: UUID) {
-        if folded.remove(window) == nil { folded.insert(window) }
-        saveFolds()
+    /// A folded dock keeps its page running, as the Mac's folded panel does.
+    func toggleFold() {
+        folded.toggle()
+        defaults.set(folded, forKey: foldKey)
     }
 
-    /// keepFolds drops the folds of windows the Mac no longer lists.
-    func keepFolds(_ windows: Set<UUID>) {
-        let kept = folded.intersection(windows)
-        guard kept != folded else { return }
-        folded = kept
-        saveFolds()
+    /// keepTabs drops the chosen tab once the Mac no longer lists its window.
+    func keepTabs(_ windows: Set<UUID>) {
+        guard let chosen, !windows.contains(chosen) else { return }
+        self.chosen = nil
+        defaults.removeObject(forKey: tabKey)
     }
 
-    /// forget drops the folds of a removed host.
+    /// forget drops what a removed host kept.
     func forget() {
-        defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: foldKey)
+        defaults.removeObject(forKey: tabKey)
     }
 
-    private func load(_ window: UUID) {
-        guard !paused, visible.contains(window), pages[window] == nil else { return }
-        guard let panel = latest[window] else {
-            if waiting.contains(window) { waiting.remove(window) }
-            return
-        }
-        // a panel on screen goes before a folded one, which loads again when it unfolds
-        if pages.count >= channels, let folded = pages.keys.first(where: { !visible.contains($0) }) {
-            loaded[folded] = nil
-            pages.removeValue(forKey: folded)?.close()
-        }
-        guard pages.count < channels else {
-            if !waiting.contains(window) { waiting.insert(window) }
-            return
-        }
-        guard let page = make(panel, window) else { return }
-        if waiting.contains(window) { waiting.remove(window) }
-        pages[window] = page
-        loaded[window] = panel
-        page.open()
+    private func load() {
+        guard active, !paused, page == nil, let shown, let panel = latest[shown], let made = make(panel, shown) else { return }
+        page = made
+        loaded = panel
+        made.open()
     }
 
-    private func unload(_ window: UUID) {
-        loaded[window] = nil
-        // removing an absent key still reports a change, which would lay the list out again
-        guard pages[window] != nil, let page = pages.removeValue(forKey: window) else { return }
-        page.close()
-        for next in waiting where next != window {
-            load(next)
-            if pages[next] != nil { break }
-        }
-    }
-
-    private func saveFolds() {
-        defaults.set(folded.map(\.uuidString).sorted(), forKey: key)
+    private func unload() {
+        loaded = nil
+        guard let ended = page else { return }
+        page = nil
+        ended.close()
     }
 }

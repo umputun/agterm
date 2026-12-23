@@ -77,7 +77,7 @@ final class HostSessions {
     @ObservationIgnored private var alerted: [UUID?: Set<UUID>] = [:]
     @ObservationIgnored private var arrivals: [UUID?: [(session: UUID, live: Once<Bool>)]] = [:]
     @ObservationIgnored private var wake: Task<Void, Never>?
-    /// panels are the Mac windows' sidebar panels the list shows under each window's sessions.
+    /// panels are the Mac windows' sidebar panels, docked under the list.
     @ObservationIgnored private(set) lazy var panels = SidebarPanels(host: hostID, defaults: defaults) { [weak self] panel, window in
         self?.makePanel(panel, window: window)
     }
@@ -746,7 +746,7 @@ final class HostSessions {
     /// running included: their sessions are gone with them.
     private func listed(_ windows: Set<UUID>) {
         alerts.unlisted(hostID, windows)
-        panels.keepFolds(windows)
+        panels.keepTabs(windows)
     }
 
     /// prune drops fold entries for workspaces a whole snapshot of that same catalog no longer has.
