@@ -164,12 +164,12 @@ public extension ControlKeymap {
     /// Project a parsed keymap into the `keymap.list` payload. Host-free: the caller supplies the live `menu`
     /// separately, since only the app target can read `NSApp.mainMenu`.
     ///
-    /// Actions come out in `BuiltinAction.allCases` order rather than sorted, so the listing groups the way the
+    /// Actions come out in `Action.bindable` order rather than sorted, so the listing groups the way the
     /// file's own reference comment does (window, workspace, session, …) instead of scattering them
     /// alphabetically.
     static func project(keymap: Keymap, diagnostics: [KeymapDiagnostic], path: String,
                         menu: [ControlKeymapMenuItem]? = nil) -> ControlKeymap {
-        let actions = BuiltinAction.allCases.map { action in
+        let actions = Action.bindable.map { action in
             let resolved = keymap.equivalent(for: action)
             let alternates = keymap.sequences(for: action).map(\.displayString)
             return ControlKeymapAction(action: action.rawValue,

@@ -251,7 +251,7 @@ program is still held until its terminal attaches; check
 `hasSplit` before reading the split pair. Not a claim the pane is at a prompt and never permission to type —
 a builtin like `read` runs inside the shell), `restoreCommand`/`splitRestoreCommand` (each pane's
 persisted restore-command override set via `session restore` — the read side: omitted = auto-capture, `""`
-= pinned to nothing (a plain shell), a command = the shell line that runs on the next launch), `status` (the agent-status set
+= pinned to nothing (a plain shell), a command = the shell line that runs on the next launch or when the closed session is reopened), `status` (the agent-status set
 via `session status`: `active`|`completed`|`blocked`, omitted when idle), `statusPane` (which pane set
 that status: `left` (main) | `right` (split) | `scratch`, from `session status --pane`, omitted when
 unset or idle), `statusBlink`/`statusColor`/`statusShape` (the status glyph's `--blink` flag, its `--color`
@@ -544,7 +544,7 @@ omitted when expanded).
 - `session restore ("cmd" | --none | --clear) [--pane left|right] [--pane-id TOKEN]` — pin what a pane re-runs on
   the NEXT launch, overriding the captured foreground command. A `"cmd"` shell line pins it, `--none` pins
   nothing (a plain shell), `--clear` drops the override back to auto-capture. Written now, consumed on the
-  next launch (it never touches the running session), and STICKY — stays set until
+  next launch or when the closed session is reopened from Recent Closed (it never touches the running session), and STICKY — stays set until
   cleared. It runs in `rerun` mode, and in `live` mode when the pane's live shell is gone. In fresh-shell mode,
   a command or `--none` still saves policy for a future rerun or live launch and returns a note naming the
   active mode; `--clear` works in every mode. A pin never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`. Read back as the tree node's
@@ -813,7 +813,8 @@ at the moment it is created.
 
 **recent** - `recent list` - the File ▸ Open Recent entries, newest first, each with its full id, kind,
 title and the session ids it restores; the last 20 only · `recent open [ID] [--window W]` - reopen an
-entry by id or prefix, the newest with no id; the session keeps its id, goes to the window that already
+entry by id or prefix, the newest with no id; the session keeps its id, and a new shell runs its
+pane's `session restore` pin in `rerun` and `live` modes; the session goes to the window that already
 holds its session or workspace when one does, and the window is not raised; `complete` false means the
 entry stayed in the list · `recent clear` - empty the list. `list` and `clear` refuse a target. A row attached
 from another host and closed here is a `remote` entry naming its `host`; opening it attaches the session again or

@@ -655,8 +655,8 @@ private struct SessionTree: View {
     }
 
     private func rows(_ workspace: SessionList.Workspace) -> some View {
-        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), plainIcon: narrowing?.flagged == true, actions: actions,
-                                              open: open, ask: ask) }
+        ForEach(workspace.rows) { SessionRow(row: $0, cutoff: shownSince($0), plainIcon: narrowing?.flagged == true, live: live,
+                                              actions: actions, open: open, ask: ask) }
             .opacity(live ? 1 : 0.5)
             .disabled(!live)
     }
@@ -717,8 +717,10 @@ private struct SessionRow: View {
     var cutoff: Date?
     /// plainIcon drops the flagged fill where every row is flagged, as the Mac's flagged layouts do.
     var plainIcon = false
-    /// now is the Snoozed section's clock: set, the row says when it returns in place of its context line.
+    /// now is the Snoozed section's clock: set, the row says when it returns in place of its context and info lines.
     var now: Date?
+    /// live is false in a dimmed tree, whose catalog is not current.
+    var live = true
     let actions: RowActions
     let open: (SessionList.Row) -> Void
     let ask: (SessionList.Row) -> Void
@@ -844,8 +846,12 @@ private struct SessionRow: View {
                     Label(question.ask.title, systemImage: "questionmark.bubble")
                         .font(.caption).foregroundStyle(.orange).lineLimit(2)
                         .accessibilityIdentifier("sessions-row-question-\(row.name)")
-                } else if let context = row.context {
-                    Text(context).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
+                } else {
+                    if let context = row.context {
+                        Text(context).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
+                    }
+                    // the host clears an expired line, so one kept from before a lost connection may be long over
+                    if let info = row.info, live, !row.stale { InfoLine(info: info) }
                 }
             }
             Spacer(minLength: 0)

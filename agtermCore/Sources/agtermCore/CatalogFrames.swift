@@ -99,6 +99,9 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
     /// statusSince is when the status took its value, idle included, in epoch seconds, sent with activity; nil is
     /// unchanged since the origin started.
     public var statusSince: Double?
+    /// info is the session's own info line, sent with activity; nil is none. Its expiry is the origin's and arrives
+    /// as nil.
+    public var info: PresentationInfo?
     /// question is the agent question held for the phone list, sent with activity; nil is none.
     public var question: CatalogQuestion?
     /// snooze is the host's snooze of the session, a cleared value when it has none; nil only from a host predating it.
@@ -108,7 +111,7 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
                 lifecycle: CatalogLifecycle, scratch: CatalogScratch? = nil, page: CatalogPage? = nil,
                 customName: String? = nil, flagged: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil,
                 context: String? = nil, status: CatalogStatus? = nil, statusSince: Double? = nil,
-                question: CatalogQuestion? = nil, snooze: SnoozeWire? = nil) {
+                info: PresentationInfo? = nil, question: CatalogQuestion? = nil, snooze: SnoozeWire? = nil) {
         self.id = id
         self.snooze = snooze
         self.name = name
@@ -127,6 +130,7 @@ public struct CatalogSessionFields: Codable, Equatable, Sendable {
         self.context = context
         self.status = status
         self.statusSince = statusSince
+        self.info = info
         self.question = question
     }
 }
@@ -337,7 +341,8 @@ public struct CatalogHello: Codable, Equatable, Sendable {
     public var pageRows: Bool?
     /// window names the Mac window a viewer's opening hello subscribes to; a server's catalog takes none.
     public var window: String?
-    /// activity is set on a viewer's opening hello to be sent each session's context and status.
+    /// activity is set on a viewer's opening hello to be sent each session's context, status,
+    /// info line and held question.
     public var activity: Bool?
     /// windows is set on a viewer's opening hello to be served every window of a Mac, each wrapped in `window`.
     public var windows: Bool?

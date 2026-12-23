@@ -11,11 +11,6 @@ final class SessionHostSeamTests: XCTestCase {
         try assertMatchingPanes(creationPayload: true)
     }
 
-    private func numericEncoding(_ value: Substring) throws -> UInt32 {
-        let hex = value.hasPrefix("0x")
-        return try XCTUnwrap(UInt32(hex ? value.dropFirst(2) : value, radix: hex ? 16 : 10))
-    }
-
     private func assertMatchingPanes(creationPayload: Bool) throws {
         try XCTSkipUnless(Responsibility.system.isAvailable, "Required responsibility symbols are absent")
         let fixture = try Fixture()
@@ -33,17 +28,12 @@ final class SessionHostSeamTests: XCTestCase {
         let size = try XCTUnwrap(bare.metadata["size"]).split(separator: " ").compactMap { Int($0) }
         XCTAssertEqual(size.count, 2)
         XCTAssertTrue(size.allSatisfy { $0 > 0 })
+        // Loading Foundation in the Swift client can refresh the entire __CF_USER_TEXT_ENCODING
+        // cache, including the encoding and region fields.
         let runtimeValues = Set(["GHOSTTY_SURFACE_ID", "TERM_SESSION_ID", "__CF_USER_TEXT_ENCODING"])
         let keys = Set(bare.environment.keys).union(mediated.environment.keys).subtracting(runtimeValues)
         let differences = keys.filter { bare.environment[$0] != mediated.environment[$0] }.sorted()
         XCTAssertEqual(differences, [], "Environment comparison reports key names only")
-        let bareEncoding = try XCTUnwrap(bare.environment["__CF_USER_TEXT_ENCODING"]).split(separator: ":")
-        let mediatedEncoding = try XCTUnwrap(mediated.environment["__CF_USER_TEXT_ENCODING"]).split(separator: ":")
-        XCTAssertEqual(bareEncoding.count, 3)
-        XCTAssertEqual(mediatedEncoding.count, 3)
-        XCTAssertEqual(try bareEncoding.dropFirst().map(numericEncoding), try mediatedEncoding.dropFirst().map(numericEncoding))
-        // Foundation refreshes the UID in this cache when the Swift client loads.
-        XCTAssertEqual(mediatedEncoding.first.map { UInt32($0.dropFirst(2), radix: 16) }, getuid())
         XCTAssertEqual(mediated.environment["SEAM_VALUE"], "two words; $literal 'quote'")
         XCTAssertEqual(mediated.environment["SEAM_AFTER_HOST_START"], "new pane environment")
     }

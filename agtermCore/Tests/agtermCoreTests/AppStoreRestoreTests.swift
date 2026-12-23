@@ -3,7 +3,7 @@ import Testing
 @testable import agtermCore
 
 /// `AppStore.setRestoreCommand` — the store half of the control channel's `session.restore`. The contract
-/// under test: per-pane tri-state writes to the PERSISTED field only, an eager save so a hook's write
+/// under test: per-pane tri-state writes that never arm a pending slot, an eager save so a hook's write
 /// survives a SIGKILL, and no re-save when nothing changed. Split out of AppStoreTests to keep that file
 /// within the line budget.
 @MainActor
@@ -20,8 +20,8 @@ final class AppStoreRestoreTests {
     }
 
     @Test func setRestoreCommandNeverPopulatesThePendingSlots() {
-        // a write during this run must not execute during this run — only an app-bootstrap restore arms
-        // the pending slots the surface factories consume.
+        // a write during this run must not execute in the session it was made for — only a rebuild
+        // (launch, Recent Closed) arms the pending slots the surface factories consume.
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!

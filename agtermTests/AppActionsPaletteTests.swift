@@ -55,13 +55,39 @@ final class AppActionsPaletteTests: XCTestCase {
         XCTAssertEqual(store.workspace(forSession: second.id)?.id, target.id)
     }
 
-    // an action neither a palette row nor `paletteLessHandler(for:)` covers can still be bound in
-    // keymap.conf, where it would swallow its key and do nothing.
-    func testEveryBuiltinActionReachesADispatchPath() {
-        let viaPalette = Set(PaletteCommand.allCases.compactMap(\.builtinAction))
-        let paletteLess = Set(BuiltinAction.allCases.filter { actions.paletteLessHandler(for: $0) != nil })
+    func testWindowActionsAppearOnceAndPaletteLaunchersStayOut() {
+        XCTAssertFalse(actions.paletteActions().contains { $0.title == "Delete Window" })
+        _ = library.newWindow()
+        let rows = actions.paletteActions()
+        let titles = rows.map(\.title)
+        for action in [Action.newWindow, .renameWindow, .deleteWindow] {
+            XCTAssertEqual(titles.filter { $0 == action.title }.count, 1)
+        }
+        for launcher in [Action.commandPalette, .sessionPalette, .customCommandPalette] {
+            XCTAssertFalse(titles.contains(launcher.title))
+        }
+    }
 
-        XCTAssertTrue(viaPalette.isDisjoint(with: paletteLess), "an action must have exactly one dispatch path")
-        XCTAssertEqual(viaPalette.union(paletteLess), Set(BuiltinAction.allCases))
+    func testDeleteWindowRowDisablesWhenOnlyOneWindowRemains() throws {
+        let second = library.newWindow()
+        let delete = try XCTUnwrap(actions.paletteActions().first { $0.title == "Delete Window" })
+        XCTAssertTrue(delete.isEnabled())
+
+        library.removeWindow(second.id)
+        XCTAssertFalse(delete.isEnabled())
+        XCTAssertFalse(delete.runIfEnabled())
+        XCTAssertEqual(library.windows.count, 1)
+    }
+
+    func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {
+        let palette = PaletteController()
+        actions.palette = palette
+        for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
+                               (.customCommandPalette, .customCommands)] {
+            actions.perform(action, in: nil)
+            XCTAssertEqual(palette.mode, mode)
+            actions.perform(action, in: nil)
+            XCTAssertNil(palette.mode)
+        }
     }
 }

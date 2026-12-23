@@ -443,7 +443,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - `session.split.close` is the teardown verb, its own command rather than a fourth `ControlToggleMode`
   value, which is shared with `session.scratch`/`sidebar` and cannot express close (a hidden split is
   already `off`). Idempotent: a session with no right pane answers ok. The palette's Close Split is the
-  GUI twin, a row gated on `hasSplit` with no `BuiltinAction`.
+  GUI twin, a row gated on `hasSplit` without a key binding.
 - `session.swap` exchanges the two terminals' physical positions and primary/split roles. Require
   `hasSplit`, not `isSplit`, so hidden splits work; briefly poll a missing surface slot, then return
   `session not realized`. Focus follows the terminal, while axis and ratio stay with the layout. Pane
@@ -2201,13 +2201,14 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   BOTH commands therefore acknowledge only a checked save, since an ok over a failed write leaves state no
   caller can read back. Whether the slots become readable is a decision for `restore.capture` and
   `restore.clear` together, never bolted onto one of them.
-- `session.restore` pins per-session, per-pane next-launch behavior for discussion #264:
+- `session.restore` pins what a pane runs on the next launch or Recent Closed reopen, for discussion #264:
   - nil/unpin/clear uses capture;
   - empty/pinNone/none forces plain shell and suppresses capture plus initial command;
   - command/set types that shell line.
 - Pins persist and repeat each launch until changed, but never affect the live shell. Keep persisted
-  `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only bootstrap copies pins
-  to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
+  `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only bootstrap and a Recent
+  Closed reopen copy pins to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
+  A pin write that lands turns an armed pending slot into `""`, so the replaced line cannot run in a pane not yet shown.
 - `CommandRestore.restorePlan` owns precedence. Honor the immutable `rerun` launch mode, bypass
   denylist for deliberate pins, and type text verbatim. Document that persisted shell code may enter
   history and must not contain secrets.
@@ -2223,7 +2224,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   None of these commands opts one session out of `live`.
 - Promotion moves persisted and pending right pins to main; split close clears both. Soft-close paths clear
   pending before retaining objects; duplicate copies neither.
-- Seed pending only at the three library bootstrap paths. Seed split pending state when the snapshot restores
+- Seed pending only at the three library bootstrap paths and in `reopenedSession(from:)`. Seed split pending state when the snapshot restores
   a shown or hidden split. A hidden split keeps its identity and pin until its pane is shown.
 - Tree reads persisted pins, including empty string, never pending state.
 
@@ -2760,6 +2761,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   LOCAL line's source, markdown flag and configured `hideAfter` in the `info` frame and the snapshot. The
   viewer parses the source again and arms no timer: expiry is the origin's, and its clear reaches the
   viewer as a nil frame. Stream end clears only the mirror.
+  The phone's list gets it as `CatalogSessionFields.info`, with activity. It keeps its last catalog while disconnected,
+  so `SessionRow` hides the line there: an expiry would never reach it. `sessionInfoDisplay` is not applied.
 - The origin's manual name lands in `Session.mirroredName` (nil while no origin name is cached, `""` for none),
   which `displayName` reads after a local `customName`, terminal rows only (`mirrorsOriginName`). Unlike context
   it survives stream end and is saved for restore (`AttachedSessionSnapshot.originName`), since a row named

@@ -12,16 +12,17 @@ extension AppActions {
     /// equivalent, or nil when the action has no shortcut. The SINGLE resolver behind both the action-palette
     /// hints and the toolbar/sidebar tooltips, so the two can't drift. `glyphHint` resolves the live keymap
     /// (override else shipped default); before `settingsModel` is wired, the shipped default alone.
-    func shortcutGlyph(for action: BuiltinAction) -> String? {
+    func shortcutGlyph(for action: Action) -> String? {
         guard let keymap = settingsModel?.keymap else { return action.defaultChord?.glyphString }
         return keymap.glyphHint(for: action)
     }
 
-    /// The live facts behind `PaletteCommand.isEnabled(in:)`. Read by the palette rows, by `perform(_:in:)`
+    /// The live facts behind `Action.isEnabled(in:)`. Read by the palette rows, by `perform(_:in:)`
     /// and by the menu items in `agtermApp+Menus`, so the three read one predicate over one set of facts.
-    var paletteContext: PaletteContext {
+    var actionContext: ActionContext {
         let activeStore = store
-        return PaletteContext(
+        return ActionContext(
+            canRemoveWindow: library.canRemoveWindow,
             canRemoveWorkspace: activeStore?.canCloseWorkspace == true,
             hasFlaggedSessions: (activeStore?.clearableFlagCount ?? 0) > 0,
             sidebarShowsWorkspaceTree: activeStore?.showsOrdinaryTree == true,
@@ -68,12 +69,12 @@ extension AppActions {
 
     /// `context` supplies only the title, which the palette's own rebuild refreshes. Enablement takes a closure
     /// over LIVE state instead: the row renders and runs against the state of the moment, not of the last build.
-    private func paletteItem(for command: PaletteCommand, context: PaletteContext) -> PaletteItem {
+    private func paletteItem(for command: Action, context: ActionContext) -> PaletteItem {
         PaletteItem(title: command.title(in: context),
-                    shortcut: command.builtinAction.flatMap { shortcutGlyph(for: $0) },
+                    shortcut: command.isBindable ? shortcutGlyph(for: command) : nil,
                     isEnabled: { [weak self] in
                         guard let self else { return false }
-                        return command.isEnabled(in: paletteContext)
+                        return command.isEnabled(in: actionContext)
                     },
                     run: { [weak self] in self?.runPaletteCommand(command) })
     }
@@ -81,15 +82,22 @@ extension AppActions {
     /// The row's body keeps the predicate too, so a caller reaching `run` without asking `isEnabled` still
     /// cannot run a disabled action.
     @discardableResult
-    func runPaletteCommand(_ command: PaletteCommand) -> Bool {
-        guard command.isEnabled(in: paletteContext) else { return false }
+    func runPaletteCommand(_ command: Action) -> Bool {
+        guard command.isEnabled(in: actionContext) else { return false }
         dispatch(command)
         return true
     }
 
-    /// The action behind a palette row, ungated: both callers apply `PaletteCommand.isEnabled(in:)` first.
-    private func dispatch(_ command: PaletteCommand) {
+    /// The caller owns enablement. Menus use SwiftUI's disabled state, while palette rows
+    /// and keyboard shortcuts check live state when invoked.
+    func dispatch(_ command: Action) {
         switch command {
+        case .newWindow: newWindow()
+        case .renameWindow: renameActiveWindow()
+        case .deleteWindow: deleteActiveWindow()
+        case .sessionPalette: toggleSessionPalette()
+        case .commandPalette: toggleActionPalette()
+        case .customCommandPalette: toggleCustomCommandPalette()
         case .newSession: newSession()
         case .newRootSession: newRootSession()
         case .newWorkspace: newWorkspace()
@@ -128,7 +136,7 @@ extension AppActions {
         case .toggleSidebar: toggleSidebar()
         case .toggleFlag: toggleFlagActiveSession()
         case .focusWorkspace: focusActiveWorkspace()
-        case .find: toggleSearch()
+        case .toggleSearch: toggleSearch()
         case .quickTerminal: toggleQuickTerminal()
         case .dashboard: toggleDashboard()
         case .toggleFullscreen: toggleFullscreen()
@@ -167,59 +175,25 @@ extension AppActions {
         }
     }
 
-    /// Run a built-in action fired by `CustomCommandRunner`'s key monitor in `window` — a `map` line's
-    /// alternative beyond the menu key equivalent. The MENU chord is the reference behavior: an alternative of
-    /// a line does what its menu-bound sibling does, so it runs the palette row's body behind
-    /// `isEnabled(in:)`, the predicate the menu item spells as its `.disabled(…)`; `reload_page` adds
-    /// `pageReloadChordAllowed`, which its menu item applies to the chord instead. The rest go through
-    /// `paletteLessHandler(for:)`, whose entry points carry their gate themselves.
-    func perform(_ action: BuiltinAction, in window: NSWindow?) {
-        if let command = PaletteCommand.allCases.first(where: { $0.builtinAction == action }) {
-            guard command.isEnabled(in: paletteContext) else { return }
-            if command == .reloadPage, !pageReloadChordAllowed { return }
-            // the MENU's close rung, not the palette's: with no cover and no session left to close, ⌘W closes
-            // the window — the zero-session window a keybind still fires in. The menu's other rung, an
-            // auxiliary key window keeping its own ⌘W, is unreachable here: the monitor fires only inside an
-            // agterm terminal window.
-            if command == .closeSession {
-                closeActiveSessionOrWindow(window)
-                return
-            }
-            dispatch(command)
-            return
-        }
-        paletteLessHandler(for: action)?()
-    }
-
-    /// The entry point for a built-in that no `PaletteCommand` row owns — window management and the three
-    /// palette launchers, each already gated where it needs to be — and nil for every action the palette
-    /// covers. The SINGLE listing of those actions: `perform(_:)` dispatches through it and
-    /// `AppActionsPaletteTests` partitions `BuiltinAction.allCases` across it and `PaletteCommand`, so a new
-    /// action reaching neither fails a test instead of binding a key that swallows itself and does nothing.
-    func paletteLessHandler(for action: BuiltinAction) -> (() -> Void)? {
-        switch action {
-        case .newWindow: return { self.newWindow() }
-        case .renameWindow: return renameActiveWindow
-        case .deleteWindow: return deleteActiveWindow
-        case .sessionPalette: return toggleSessionPalette
-        case .commandPalette: return toggleActionPalette
-        case .customCommandPalette: return toggleCustomCommandPalette
-        default: return nil
+    /// Keyboard shortcuts follow the menu rules. A palette can run Reload Page while its shortcut
+    /// is suppressed, and Close Session can close an empty window only through the menu or keyboard.
+    func perform(_ action: Action, in window: NSWindow?) {
+        guard action.isEnabled(in: actionContext) else { return }
+        if action == .reloadPage, !pageReloadChordAllowed { return }
+        if action == .closeSession {
+            closeActiveSessionOrWindow(window)
+        } else {
+            dispatch(action)
         }
     }
 
     /// The app's commands as palette items, sharing the same logic as the menu/buttons. Includes a
     /// "Move Session to …" item per other workspace (when there's an active session to move).
     func paletteActions() -> [PaletteItem] {
-        let context = paletteContext
-        var items = PaletteCommand.allCases
-            .filter { $0.isVisible(in: context) }
+        let context = actionContext
+        var items = Action.allCases
+            .filter { $0.appearsInPalette && $0.isVisible(in: context) }
             .map { paletteItem(for: $0, context: context) }
-        items.append(PaletteItem(title: "New Window", shortcut: shortcutGlyph(for: .newWindow)) { [weak self] in self?.newWindow() })
-        items.append(PaletteItem(title: "Rename Window", shortcut: shortcutGlyph(for: .renameWindow)) { [weak self] in self?.renameActiveWindow() })
-        if library.canRemoveWindow {
-            items.append(PaletteItem(title: "Delete Window", shortcut: shortcutGlyph(for: .deleteWindow)) { [weak self] in self?.deleteActiveWindow() })
-        }
         // one "Open Window: <name>" per closed window — open ones are already on screen.
         for window in library.windows where !library.isOpen(window.id) {
             let target = window.id
@@ -346,7 +320,7 @@ extension AppActions {
         })
     }
 
-    /// Toggle the `.attention` palette. Driven by ⌃⇧I `BuiltinAction.showAttention`, Navigate ▸ Go to
+    /// Toggle the `.attention` palette. Driven by ⌃⇧I `Action.showAttention`, Navigate ▸ Go to
     /// Attention…, and the titlebar bell — none route through the action palette's `runItem`, so a synchronous
     /// toggle is correct; the ⌃⇧P launcher uses `openAttentionPalette()`, which must reopen async.
     func toggleAttentionPalette() {

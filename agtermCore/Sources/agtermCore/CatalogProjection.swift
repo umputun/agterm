@@ -8,7 +8,7 @@ public struct CatalogProjection {
     public let endpoint: ControlZmxEndpoint
     /// mail is a pane's unacked message count, nil at none.
     public let mail: (UUID) -> Int?
-    /// activity adds each session's context and status, and the question it holds for the phone list.
+    /// activity adds each session's context, status and info line, and the question it holds for the phone list.
     public var activity = false
     /// question is a session's held question.
     public var question: @MainActor (UUID) -> CatalogQuestion? = { _ in nil }
@@ -46,6 +46,7 @@ public struct CatalogProjection {
                                           tint: session.tint?.color.rawValue ?? "", tintOn: session.tint?.parts.map(\.rawValue),
                                           context: activity ? session.context : nil, status: activity ? status(session) : nil,
                                           statusSince: activity ? session.statusSince?.timeIntervalSince1970 : nil,
+                                          info: activity ? session.info.map(AppStore.presentationInfo) : nil,
                                           question: activity ? question(session.id) : nil, snooze: SnoozeWire(of: session))
         let panes = session.ended || page != nil ? [] : Self.identities(of: session).map(pane)
         return Self.fitting(CatalogSession(fields: fields, panes: panes))

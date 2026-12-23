@@ -261,8 +261,8 @@ struct Zmx: ParsableCommand {
             What happens next depends on the pane. Killing a shown split closes that split; killing a \
             primary promotes its split survivor, or closes the session when there is none. A pane whose \
             window is closed simply comes back as a fresh shell on its next attach. None of these gets \
-            the three-second undo, and Reopen Closed Item brings the session back with a fresh shell \
-            rather than the process that was running.
+            the three-second undo, and Reopen Last Closed Item brings the session back with a fresh shell, \
+            which runs the pane's "session restore" pin if it has one, rather than the process that was running.
 
             Killing the daemon of the pane you are typing in can kill this agtermctl before it reads the \
             reply, the same way "session close" on your own session can.

@@ -64,16 +64,16 @@ extension Session {
     /// top-level `restore clear` (app-global and capture-scoped; this one per-session and override-scoped).
     struct Restore: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Pin the command a session's pane re-runs on the next launch.",
+            abstract: "Pin the command a session's pane re-runs on the next launch or reopen.",
             discussion: """
-            session restore "claude --resume ID"   pin a shell line for the next launch
+            session restore "claude --resume ID"   pin a shell line for the next launch or reopen
             session restore --none                 pin to nothing (the pane restores a plain shell)
             session restore --clear                drop the override, back to auto-capture
 
-            The override is written now and consumed on the NEXT launch — it never touches the running \
-            session. It wins over the pane's captured foreground command in rerun mode, and in live mode when \
-            the pane's live shell is gone; a shell that survived reconnects without running it. It reads back on \
-            `tree` as restoreCommand (main pane) or \
+            The override is written now and consumed on the NEXT launch, or when the closed session is \
+            reopened from Recent Closed — it never touches the running session. It wins over the pane's \
+            captured foreground command in rerun mode, and in live mode when the pane's live shell is gone; a \
+            shell that survived reconnects without running it. It reads back on `tree` as restoreCommand (main pane) or \
             splitRestoreCommand (split pane). It is STICKY: it stays set until cleared.
 
             Set and --none still save policy while this launch is in fresh-shell mode; the response \
@@ -86,7 +86,7 @@ extension Session {
             Not to be confused with `agtermctl restore clear`, which is app-global and clears every \
             session's CAPTURED foreground command; this one is per-session and clears only the override.
             """)
-        @Argument(help: "Shell line to run on the next launch (omit with --none or --clear).") var command: String?
+        @Argument(help: "Shell line to run on the next launch or reopen (omit with --none or --clear).") var command: String?
         @Flag(name: .long, help: "Pin the pane to nothing: it restores a plain shell, suppressing the captured command.") var none = false
         @Flag(name: .long, help: "Drop the override so the pane goes back to restoring its captured foreground command.") var clear = false
         @Option(name: .long, help: "Which pane to pin: primary/left/top or split/right/bottom; scratch is rejected. Defaults to primary.") var pane: String?
@@ -232,8 +232,9 @@ extension Session {
             discussion: """
                 The line shows current activity, such as a status or a count. Each set replaces the whole \
                 line: omitting --markdown sends plain text and omitting --hide-after cancels an earlier \
-                expiry. It is not kept across a relaunch. Settings > Interface > Session info picks where it \
-                shows: Always (default), Flagged (the flagged view only) or Off; that hides it, never clears it.
+                expiry. It is not kept across a relaunch. Settings > Interface > Session info picks where the \
+                Mac sidebar shows it: Always (default), Flagged (the flagged view only) or Off; that hides it, \
+                never clears it.
                 Markdown example: '**3** agents ^[running](color: "green") ^[idle](dim: true)'. Colors: \
                 \(TintColor.validNamesList); the value must be quoted.
                 """)

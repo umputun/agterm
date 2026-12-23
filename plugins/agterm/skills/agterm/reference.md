@@ -303,7 +303,7 @@ A shell agterm does not recognize, outside its known set and your `$SHELL`, repo
 other program),
 `restoreCommand`/`splitRestoreCommand` (each pane's persisted restore-command override — the read side of
 `session restore`: omitted = no override (auto-capture), `""` = pinned to nothing (a plain shell), a
-command string = the shell line that runs on the next launch; reported from persisted state, so a read
+command string = the shell line that runs on the next launch or when the closed session is reopened; reported from persisted state, so a read
 after the override already fired still reports what is pinned), `background` (the
 background spec set via `session background` — a `{kind, text?, imagePath?, colorHex?, opacity?, fit?,
 position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set),
@@ -1084,7 +1084,7 @@ error keeps those names for compatibility.
   - The line is never saved: it is gone after a relaunch, a duplicate starts without it, and closing the
     session drops it. Undoing a close brings back a line without `--hide-after`, never a timed one.
   - Settings ▸ Interface ▸ Session info shows it Always (the default), in the flagged view only, or Off.
-    Hiding never clears the line.
+    Hiding never clears the line. A paired iPhone's session list shows the line whatever this setting says.
   - The tree reads back `info` (the source as sent), `infoMarkdown` and `infoHideAfter` (the configured
     seconds, not the time left), all omitted when there is no line. A set or clear that changes the line
     shown emits `tree.changed`.
@@ -1145,7 +1145,8 @@ error keeps those names for compatibility.
   suppressing the captured command), or `--clear` to drop the override and fall back to auto-capture.
   Tri-state, read back on the tree node as `restoreCommand` (main pane) / `splitRestoreCommand` (split
   pane): omitted = auto-capture, `""` = pinned to nothing, a command = the pinned line.
-  The override is written NOW and consumed on the next launch — it never touches the running session — and
+  The override is written NOW and consumed on the next launch, or when the closed session is reopened from
+  Recent Closed (Reopen Last Closed Item, Open Recent, `recent open`) — it never touches the running session — and
   it is STICKY: it stays set until cleared. It wins over EVERYTHING else the pane could
   restore: the captured foreground AND the session's own `session new --command`, which a pinned line (or
   `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as a shell line
@@ -1160,7 +1161,9 @@ error keeps those names for compatibility.
   (it names its command deliberately, so the denylist is never the reason it does not fire). It runs
   verbatim as a shell line, so `cd x && claude --resume y` works as written.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
-  the saved policy. On a session attached from another Mac the pin is set on that Mac's pane; on one from
+  the saved policy. Changing the pin before that pane's shell starts, after a launch or a reopen, cancels the
+  old line, and the pane opens a plain shell this time; a hidden split whose shell already runs keeps running.
+  On a session attached from another Mac the pin is set on that Mac's pane; on one from
   agterm-server, or in its window, it is refused with `agterm-server keeps every pane running`.
   It exists for NON-IDEMPOTENT commands — `claude --resume <id> --fork-session` mints a NEW session on every
   restart, so restoring it verbatim never reattaches the session the user was in. A Claude Code
@@ -3168,7 +3171,9 @@ A row attached from another host and closed here is a `remote` entry: `host` nam
 holds its session id there. A list with no remote entries carries no `host` field.
 
 `agtermctl recent open [ID] [--window W] [--attach-pending]` — reopen the entry with that id or unique prefix, or the newest
-with no id. The session returns under its original id. It goes to `--window` or the frontmost window,
+with no id. The session returns under its original id, and in `rerun` and `live` modes a new shell runs its
+pane's `session restore` pin; a pane without one never replays its captured command. Inside the undo grace the
+running shell comes back instead. It goes to `--window` or the frontmost window,
 unless another window already holds its session or workspace; the window is not raised. Returns
 `result.recentOpen`: `item` (the entry, as `list` shows it), `window` (where it went) and `complete`,
 false when the entry is still in the list afterwards; a Mac answering a remote window adds `restored`, every row
