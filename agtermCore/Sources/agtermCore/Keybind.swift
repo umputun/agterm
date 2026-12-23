@@ -16,7 +16,7 @@ public struct Modifier: OptionSet, Hashable, Sendable {
 /// The base keys a chord may name beyond a single printable character — exactly the named keys the app-side
 /// runner can produce from an `NSEvent`, so `parseKeybind` rejects any name the runner could never fire.
 /// `esc` is reserved as the leader abort and is NOT bindable. The arrows are here because the six
-/// arrow-bound built-ins ship their defaults on them, so the grammar must spell `Action.defaultChord`.
+/// arrow-bound built-ins ship their defaults on them, so the grammar must spell `BuiltinAction.defaultChord`.
 ///
 /// Adding a name means updating five sites, two inbound and three outbound:
 /// - `CustomCommandRunner` and `UndoCloseShortcut` resolve `NSEvent` → name via `namedKey(forKeyCode:)`, so
@@ -289,7 +289,7 @@ public extension Array where Element == Chord {
 /// monitor-bound binds, and the conflict pass names whichever side lost.
 public enum KeybindTarget: Hashable, Sendable {
     case command(UUID)
-    case builtin(Action)
+    case builtin(BuiltinAction)
 }
 
 /// Parse a keybind string into a `Keybind`, or `nil` when it is empty, malformed, or names an unknown modifier.

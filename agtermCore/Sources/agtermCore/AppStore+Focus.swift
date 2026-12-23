@@ -175,7 +175,7 @@ extension AppStore {
     }
 
     /// Whether a workspace step has anywhere to go. The predicate `navigateWorkspace` itself turns on, and
-    /// what `Action.isEnabled` reads, so the menu item and the mapped key cannot claim to do
+    /// what `PaletteCommand.isEnabled` reads, so the menu item and the mapped key cannot claim to do
     /// something the action then declines. A lone visible workspace is a dead end only while it is ALREADY
     /// current: when the current one is filtered out, entering the sole survivor is the whole point of the
     /// step. A sole FOCUSED workspace is current by the destination rule even when the selection is elsewhere

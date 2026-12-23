@@ -789,7 +789,7 @@ final class AppActions {
     /// Synchronous GUI entry point for the menu and palette, launching the same readiness poll and side
     /// effects the control command awaits.
     func swapActiveSessionPanes() {
-        guard Action.swapPanes.isEnabled(in: actionContext),
+        guard PaletteCommand.swapPanes.isEnabled(in: paletteContext),
               let store, let session = store.activeSession else { return }
         if performRemote(.swap(session.id), in: store) { return }
         Task { @MainActor in
@@ -836,7 +836,7 @@ final class AppActions {
     /// Toggle the frontmost window's quick terminal. Gated on the full `uiActionsEnabled` (zoom, dashboard
     /// AND native picker), not zoom alone — defence in depth, since all three callers already gate: View ▸
     /// Quick Terminal's `.disabled(modalActive)` (which also covers a `keymap.conf` rebind, that being the
-    /// item's own key equivalent), the palette's `runAction`, and the Dock item's invocation check.
+    /// item's own key equivalent), the palette's `runPaletteCommand`, and the Dock item's invocation check.
     func toggleQuickTerminal() {
         guard uiActionsEnabled else { return }
         quickTerminal.toggle()

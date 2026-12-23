@@ -595,7 +595,7 @@ struct WindowContentView: View {
     /// The base text with the action's current shortcut appended (`Toggle Sidebar (⌃⌘S)`), or bare when it
     /// has none — via the SAME `AppActions.shortcutGlyph` the palette uses, so a rebind shows the new chord.
     /// Non-private so the `+RecentSessions` attention button can build its tooltip.
-    func helpHint(_ base: String, _ action: Action) -> String {
+    func helpHint(_ base: String, _ action: BuiltinAction) -> String {
         guard let glyph = actions.shortcutGlyph(for: action) else { return base }
         return "\(base) (\(glyph))"
     }
@@ -642,7 +642,6 @@ struct WindowContentView: View {
     @ViewBuilder private var commandPaletteOverlay: some View {
         if isFrontmost, !pick.modalPending, palette.mode != nil {
             CommandPalette(controller: palette, actions: actions, terminalAreaInset: terminalAreaInset)
-                .id(palette.mode)
         }
     }
 
@@ -661,7 +660,6 @@ struct WindowContentView: View {
                     return PaletteItem(id: item.id, title: item.label, subtitle: item.subtitle, search: item.search,
                                        indicator: { indicator },
                                        run: {
-                        guard pick.pending?.id == pending.id else { return }
                         pick.resolve(ControlPickResult(
                             result: .picked,
                             id: item.id,
@@ -675,7 +673,6 @@ struct WindowContentView: View {
                 initialSelection: pending.selection,
                 allowCustom: pending.allowCustom,
                 onCustom: { query in
-                    guard pick.pending?.id == pending.id else { return }
                     pick.resolve(ControlPickResult(result: .custom, query: query))
                 },
                 onDismiss: {

@@ -23,7 +23,7 @@ struct PaletteItem: Identifiable {
     let onSelect: (() -> Void)?
     /// Whether the row can run right now, asked of LIVE state on every render and again at the keystroke —
     /// never cached — because a session can exit or a cover open while the palette sits there. False for a row
-    /// the palette LISTS but cannot run, an action whose menu item is disabled (`Action.isEnabled(in:)`):
+    /// the palette LISTS but cannot run, an action whose menu item is disabled (`PaletteCommand.isEnabled(in:)`):
     /// it renders like a disabled menu item and stays searchable rather than vanishing, since the palette is
     /// where a user looks the action up.
     let isEnabled: () -> Bool
@@ -53,6 +53,14 @@ struct PaletteItem: Identifiable {
         self.onSelect = onSelect
         self.run = run
     }
+
+    /// runIfEnabled reports whether live enablement allowed the row to run.
+    @discardableResult
+    func runIfEnabled() -> Bool {
+        guard isEnabled() else { return false }
+        run()
+        return true
+    }
 }
 
 enum PaletteMark: Equatable {
@@ -61,12 +69,11 @@ enum PaletteMark: Equatable {
 }
 
 /// Which palette is open. Each fuzzy-searches its own source: `actions` the app's commands, `sessions` the
-/// open sessions to jump between, `themes` the bundled themes with a live preview on navigation (click outside
+/// open sessions to jump between, `themes` the bundled themes with a live preview on navigation (Enter
 /// commits, Esc reverts), `customCommands` the `custom` subset of `actions` shown without the badge.
 /// `flaggedEditor` and `focusEditor` list every session or workspace of the window and toggle its flag or
 /// focus membership in place.
 enum PaletteMode {
-    case picker
     case actions
     case sessions
     case themes
@@ -76,18 +83,9 @@ enum PaletteMode {
     case focusEditor
     case snoozed
 
-    var keepsOpenOnRun: Bool { self == .themes || isEditor }
-    var isEditor: Bool { self == .flaggedEditor || self == .focusEditor }
-    @MainActor
-    func run(_ item: PaletteItem, controller: PaletteController) {
-        guard self != .themes, item.isEnabled() else { return }
-        // An API pick resolves and closes its own request. Dismissal cancels it.
-        if !keepsOpenOnRun && self != .picker { controller.close() }
-        item.run()
-    }
-
+    var keepsOpenOnRun: Bool { self == .flaggedEditor || self == .focusEditor }
     /// keepsSourceOrder lists an empty query in the order the feed supplied rather than A→Z.
-    var keepsSourceOrder: Bool { self == .sessions || self == .attention || self == .snoozed || isEditor }
+    var keepsSourceOrder: Bool { self == .sessions || self == .attention || self == .snoozed || keepsOpenOnRun }
 }
 
 /// Drives the command palettes: `mode` is nil when closed, else the open palette. App-global, set
@@ -130,11 +128,10 @@ struct CommandPalette: View {
     /// against the first filtered list, so a `--query` prefill that hides it leaves the first visible row.
     let initialSelection: String?
     let onCustom: ((String) -> Void)?
-    /// Called when an explicit picker is cancelled. Built-in palettes leave this nil and
+    /// Called when an explicit picker is dismissed or completes. Built-in palettes leave this nil and
     /// continue to close through `PaletteController`; a pick uses it to resolve cancellation.
     let onDismiss: (() -> Void)?
 
-    @State private var previewing = false
     @State private var query: String
     @State private var selection = 0
     /// The visible, filtered result list. Held in `@State` so the rendered rows and the Enter target are
@@ -177,10 +174,9 @@ struct CommandPalette: View {
         GhosttyApp.shared.interfaceMetrics
     }
 
-    private var mode: PaletteMode? { explicitItems == nil ? controller.mode : .picker }
-
     private var allItems: [PaletteItem] {
-        switch mode {
+        if let explicitItems { return explicitItems }
+        switch controller.mode {
         case .actions: return actions.paletteActions()
         case .sessions: return actions.paletteSessions()
         case .themes: return actions.paletteThemes()
@@ -189,7 +185,6 @@ struct CommandPalette: View {
         case .flaggedEditor: return actions.paletteFlaggedEditor()
         case .focusEditor: return actions.paletteFocusEditor()
         case .snoozed: return actions.paletteSnoozed()
-        case .picker: return explicitItems ?? []
         case .none: return []
         }
     }
@@ -208,7 +203,7 @@ struct CommandPalette: View {
     /// that kept a newline would score every row 0 and lose the source order to the tie-break.
     private func updateFiltered() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        filtered = Self.ranked(allItems, query: q, keepsSourceOrder: mode?.keepsSourceOrder == true,
+        filtered = Self.ranked(allItems, query: q, keepsSourceOrder: controller.mode?.keepsSourceOrder == true,
                                callerSupplied: explicitItems != nil)
         if explicitItems != nil, !q.isEmpty,
            let label = pickCustomRowLabel(query: q, filteredCount: filtered.count, allowCustom: allowCustom) {
@@ -219,7 +214,7 @@ struct CommandPalette: View {
 
     private var placeholder: String {
         if explicitItems != nil { return prompt ?? "Select…" }
-        switch mode {
+        switch controller.mode {
         case .sessions: return "Go to session…"
         case .themes: return "Select a theme…"
         case .customCommands: return "Run a custom command…"
@@ -232,9 +227,9 @@ struct CommandPalette: View {
     }
 
     private var editorHint: String? {
-        guard explicitItems == nil, let mode else { return nil }
+        guard explicitItems == nil, let mode = controller.mode else { return nil }
         if mode == .snoozed { return "Return opens · ⌥Return actions · Esc closes" }
-        guard mode.isEditor else { return nil }
+        guard mode.keepsOpenOnRun else { return nil }
         let base = "Return toggles · Esc closes · Changes apply immediately"
         guard mode == .focusEditor, let store = actions.store else { return base }
         let filter = store.focusEnabled ? "Filter on" : "Filter off"
@@ -245,11 +240,10 @@ struct CommandPalette: View {
     /// `.themes` captures the current theme (so Esc can revert) and starts the selection on its row,
     /// leaving reverts any uncommitted preview. Idempotent — `AppActions` guards on its active flag.
     private func syncThemeSession() {
-        guard explicitItems == nil, mode == .themes else {
+        guard explicitItems == nil, controller.mode == .themes else {
             actions.cancelThemePreview()
             return
         }
-        previewing = true
         actions.beginThemePreview()
         if let index = filtered.firstIndex(where: { $0.id == actions.currentThemeID }) { selection = index }
     }
@@ -262,10 +256,7 @@ struct CommandPalette: View {
             ZStack(alignment: .top) {
                 Color.black.opacity(0.2)
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        if mode == .themes { actions.commitThemePreview() }
-                        dismiss()
-                    }
+                    .onTapGesture { dismiss() }
                     .accessibilityElement()
                     .accessibilityIdentifier(explicitItems == nil ? "palette-scrim" : "pick-scrim")
                 panel
@@ -301,12 +292,7 @@ struct CommandPalette: View {
                         return .handled
                     }
                     .onSubmit { runSelected() }
-                    .onChange(of: query) {
-                        let previous = selection
-                        selection = 0
-                        updateFiltered()
-                        if previous == 0 { previewSelected() }
-                    }
+                    .onChange(of: query) { selection = 0; updateFiltered(); previewSelected() }
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     // taken from the field editor: ctrl+k is its kill-to-end-of-line.
@@ -322,11 +308,7 @@ struct CommandPalette: View {
                         move(step)
                         return .handled
                     }
-                    .onKeyPress(.escape) {
-                        if mode == .themes { actions.cancelThemePreview() }
-                        dismiss()
-                        return .handled
-                    }
+                    .onKeyPress(.escape) { dismiss(); return .handled }
             }
             .padding(metrics.scaled(12))
             Divider()
@@ -363,8 +345,14 @@ struct CommandPalette: View {
             // runloop tick, once the click settles; a no-op for the menu/hotkey/⌃P paths.
             DispatchQueue.main.async { fieldFocused = true }
         }
+        .onChange(of: controller.mode) {
+            guard explicitItems == nil else { return }
+            selection = 0
+            updateFiltered()
+            syncThemeSession()
+        }
         .onDisappear {
-            if previewing { actions.cancelThemePreview() }
+            if explicitItems == nil { actions.cancelThemePreview() }
         }
     }
 
@@ -378,7 +366,7 @@ struct CommandPalette: View {
                             .id(item.id)
                             .onTapGesture {
                                 // an editor stays open after the click, so the next return must hit this row.
-                                if mode?.keepsOpenOnRun == true { selection = index }
+                                if controller.mode?.keepsOpenOnRun == true { selection = index }
                                 runItem(item)
                             }
                     }
@@ -441,9 +429,13 @@ struct CommandPalette: View {
         runItem(filtered[selection])
     }
 
+    /// An inert row neither runs nor dismisses: the palette stays open on the query the user is still working
+    /// with. The enablement is re-asked HERE, so a row that went inert while the palette sat open cannot slip
+    /// through on what it looked like when the list was built.
     private func runItem(_ item: PaletteItem) {
-        guard let mode else { return }
-        mode.run(item, controller: controller)
+        guard item.runIfEnabled() else { return }
+        if explicitItems == nil, controller.mode?.keepsOpenOnRun == true { return }
+        dismiss()
     }
 
     private func dismiss() {

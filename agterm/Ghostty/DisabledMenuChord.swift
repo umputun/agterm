@@ -28,13 +28,13 @@ enum DisabledMenuChord {
     /// chords stay terminal input (shell history, an interrupt, a typed character) even while their action is gated.
     static func swallows(_ chord: Chord, keymap: Keymap, mainMenu: NSMenu?) -> Bool {
         guard chord.mods.contains(.command),
-              let action = Action.bindable.first(where: { keymap.equivalent(for: $0) == chord }),
+              let action = BuiltinAction.allCases.first(where: { keymap.equivalent(for: $0) == chord }),
               !menulessActions.contains(action) else { return false }
         return ControlServer.menuDisables(chord, in: mainMenu)
     }
 
     /// The built-ins a key monitor dispatches with no menu item of their own, so a same-chord item is not theirs.
-    private static let menulessActions: Set<Action> = [.undoClose, .toggleFullscreen]
+    private static let menulessActions: Set<BuiltinAction> = [.undoClose, .toggleFullscreen]
 
     /// forget drops a key's ownership on a fresh press anywhere in the app, which the pane may never see.
     static func forget(_ keyCode: UInt16) {

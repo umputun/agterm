@@ -264,7 +264,7 @@ extension ControlServer {
     /// would print AppKit's ⌥⌘F-style items as bare unmodified keys, reading as a binding that does not exist;
     /// a `fn+` chord never matches an action's chord, which is correct.
     @MainActor
-    static func chordSyntax(for item: NSMenuItem) -> String {
+    private static func chordSyntax(for item: NSMenuItem) -> String {
         let mods = item.keyEquivalentModifierMask
         let key = item.keyEquivalent
         // an UPPERCASE key equivalent carries shift implicitly whatever the mask says: AppKit matches `"C"` +

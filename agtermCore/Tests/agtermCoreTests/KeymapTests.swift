@@ -94,8 +94,8 @@ struct KeymapTests {
 
         for result in [forward, reversed] {
             #expect(result.keymap.builtinOverrides.isEmpty)
-            #expect(result.keymap.equivalent(for: .toggleSplit) == Action.toggleSplit.defaultChord)
-            #expect(result.keymap.equivalent(for: .newSession) == Action.newSession.defaultChord)
+            #expect(result.keymap.equivalent(for: .toggleSplit) == BuiltinAction.toggleSplit.defaultChord)
+            #expect(result.keymap.equivalent(for: .newSession) == BuiltinAction.newSession.defaultChord)
             #expect(result.keymap.commands.map(\.shortcut) == [""])
             #expect(result.diagnostics.count == 3)
             #expect(result.diagnostics.last == KeymapDiagnostic(
@@ -115,11 +115,11 @@ struct KeymapTests {
         """
         let (keymap, diagnostics) = parseKeymap(text)
         #expect(keymap.builtinOverrides.isEmpty)
-        #expect(keymap.equivalent(for: .toggleSplit) == Action.toggleSplit.defaultChord)
-        #expect(keymap.equivalent(for: .newSession) == Action.newSession.defaultChord)
-        #expect(keymap.equivalent(for: .openDirectory) == Action.openDirectory.defaultChord)
+        #expect(keymap.equivalent(for: .toggleSplit) == BuiltinAction.toggleSplit.defaultChord)
+        #expect(keymap.equivalent(for: .newSession) == BuiltinAction.newSession.defaultChord)
+        #expect(keymap.equivalent(for: .openDirectory) == BuiltinAction.openDirectory.defaultChord)
         // the final state is collision-free: no two distinct actions resolve to the same chord.
-        let chords = Action.bindable.compactMap { keymap.equivalent(for: $0) }
+        let chords = BuiltinAction.allCases.compactMap { keymap.equivalent(for: $0) }
         #expect(chords.count == Set(chords).count)
         #expect(diagnostics.count == 2)
         #expect(diagnostics[0].line == 1)
@@ -153,7 +153,7 @@ struct KeymapTests {
     /// Every binding the keymap ended up with, in an order derived from the model rather than from the file, so
     /// two spellings of the same set compare equal.
     private func bindingSummary(_ keymap: Keymap) -> [String] {
-        let builtins = Action.bindable.compactMap { action -> String? in
+        let builtins = BuiltinAction.allCases.compactMap { action -> String? in
             let binds = (keymap.equivalent(for: action).map { [$0.displayString] } ?? [])
                 + keymap.sequences(for: action).map(\.displayString)
             return binds.isEmpty ? nil : "\(action.rawValue)=\(binds.joined(separator: "|"))"

@@ -13,7 +13,7 @@ extension AppActions {
     var pageReloadChordAllowed: Bool { palette?.mode == nil }
 
     func reloadPage() {
-        guard Action.reloadPage.isEnabled(in: actionContext), let store,
+        guard PaletteCommand.reloadPage.isEnabled(in: paletteContext), let store,
               let page = store.activeSession?.reloadablePage else { return }
         HtmlOverlayRegistry.shared.reload(page.id, target: .current, store: store)
     }

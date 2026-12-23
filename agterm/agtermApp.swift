@@ -16,7 +16,8 @@ struct agtermApp: App {
     @State var actions: AppActions
     @State var palette = PaletteController()
     @State private var sessionSwitcher: SessionSwitcher
-    @State private var keyboard: KeyboardDispatcher
+    @State private var paneShortcuts: PaneShortcuts
+    @State private var undoCloseShortcut: UndoCloseShortcut
     @State private var globalHotkey: GlobalHotkey
     @State var settingsModel: SettingsModel
     @State private var hookController: HookController
@@ -166,13 +167,15 @@ struct agtermApp: App {
                                              selection: { [weak controlServer] in controlServer?.liveResetSelection() })
         controlServer.liveReset = liveReset
         _liveReset = State(initialValue: liveReset)
-        let switcher = SessionSwitcher(actions: actions)
-        _sessionSwitcher = State(initialValue: switcher)
+        _sessionSwitcher = State(initialValue: SessionSwitcher(actions: actions))
+        _paneShortcuts = State(initialValue: PaneShortcuts(library: library, actions: actions))
+        _undoCloseShortcut = State(initialValue: UndoCloseShortcut(actions: actions))
         _globalHotkey = State(initialValue: GlobalHotkey(settings: settingsModel))
         // built last: needs the keymap (settings), the action hub for built-in monitor binds, and the control
         // server's bound socket path for `{AGT_SOCKET}`.
         let customCommandRunner = CustomCommandRunner(
-            library: library, usage: CustomCommandUsageStore(directory: stateDirectory),
+            library: library, settings: settingsModel, actions: actions,
+            usage: CustomCommandUsageStore(directory: stateDirectory),
             socketProvider: { controlServer.resolvedSocketPath },
             failureHud: FailureHud(
                 open: { [weak controlServer] sessionID, spec, pane in
@@ -181,8 +184,6 @@ struct agtermApp: App {
                     return response.ok ? nil : response.error ?? "refused without a reason"
                 }))
         _customCommandRunner = State(initialValue: customCommandRunner)
-        _keyboard = State(initialValue: KeyboardDispatcher(settings: settingsModel, actions: actions,
-                                                          runner: customCommandRunner, switcher: switcher))
         LinkOpener.shared.opener = { settingsModel.keymap.opener(forFile: $0) }
         LinkOpener.shared.runOpener = { [weak customCommandRunner] rule, location, surface in
             customCommandRunner?.runOpener(rule, location: location, surface: surface)
@@ -283,10 +284,18 @@ struct agtermApp: App {
                         // bind the app-level quick terminal (idempotent); its env needs the bound socket, so
                         // this follows `start()` like the surface environment does.
                         wireQuickTerminal(library: library)
+                        // Ctrl-Tab session-switcher key monitors (idempotent).
+                        sessionSwitcher.start()
+                        // Ctrl-1/Ctrl-2 direct pane-focus key monitor (idempotent).
+                        paneShortcuts.start()
+                        // undo-close shortcut (idempotent); passes through text fields so native undo wins there.
+                        undoCloseShortcut.start()
                         // the OS-registered quick-terminal chord (idempotent), re-registered on keymap reload.
                         // Must follow `wireQuickTerminal`, the hotkey being able to summon the panel at once.
                         globalHotkey.start()
-                        appDelegate.keyboard = keyboard
+                        // custom-command key monitor (idempotent): rebuilds its matcher from the keymap on
+                        // `.agtermKeymapChanged`, removed on terminate via the delegate reference.
+                        appDelegate.customCommandRunner = customCommandRunner
                         appDelegate.settingsModel = settingsModel
                         appDelegate.liveResetMarkerStore = liveResetMarkerStore
                         appDelegate.liveReset = liveReset
@@ -300,7 +309,7 @@ struct agtermApp: App {
                         // a hook on it calls back over the socket, so an unbound launch emits nothing
                         library.emitAppLaunched(ready: controlServer.boundSocketPath != nil)
                         appDelegate.drainPendingOpenDirectories()
-                        keyboard.start()
+                        customCommandRunner.start()
                         // seed the per-window settings into every open store now the model is wired: idempotent
                         // and order-independent of resolveStore/onAppear (later windows seed in resolveStore).
                         settingsModel.applyWindowSettingsToAllWindows()

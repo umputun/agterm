@@ -55,57 +55,13 @@ final class AppActionsPaletteTests: XCTestCase {
         XCTAssertEqual(store.workspace(forSession: second.id)?.id, target.id)
     }
 
-    func testActionCatalog() {
-        XCTAssertEqual(Action.bindable.count, 70)
-        XCTAssertEqual(Action.paletteOrder.count, 78)
-        XCTAssertEqual(Set(Action.paletteOrder).count, 78)
-        XCTAssertEqual(Set(Action.allCases).subtracting(Action.paletteOrder),
-                       [.newWindow, .renameWindow, .deleteWindow, .commandPalette, .customCommandPalette, .sessionPalette])
-        XCTAssertEqual(Action.toggleSearch.title, "Find…")
-    }
-}
+    // an action neither a palette row nor `paletteLessHandler(for:)` covers can still be bound in
+    // keymap.conf, where it would swallow its key and do nothing.
+    func testEveryBuiltinActionReachesADispatchPath() {
+        let viaPalette = Set(PaletteCommand.allCases.compactMap(\.builtinAction))
+        let paletteLess = Set(BuiltinAction.allCases.filter { actions.paletteLessHandler(for: $0) != nil })
 
-extension AppActionsPaletteTests {
-    func testPaletteDismissalAndReplacement() throws {
-        let controller = PaletteController()
-        actions.palette = controller
-        controller.open(.actions)
-        let disabled = PaletteItem(title: "Disabled", isEnabled: { false }, run: { XCTFail("Disabled item ran") })
-        PaletteMode.actions.run(disabled, controller: controller)
-        XCTAssertEqual(controller.mode, .actions)
-        let theme = try XCTUnwrap(actions.paletteActions().first { $0.title == Action.selectTheme.title })
-        PaletteMode.actions.run(theme, controller: controller)
-        XCTAssertEqual(controller.mode, .themes)
-        PaletteMode.themes.run(PaletteItem(title: "Theme") { XCTFail("Return must leave a theme preview untouched") }, controller: controller)
-        XCTAssertEqual(controller.mode, .themes)
-        XCTAssertFalse(PaletteMode.themes.keepsSourceOrder)
-        XCTAssertFalse(PaletteMode.themes.isEditor)
-        var calls = 0
-        let item = PaletteItem(title: "Pick") { calls += 1 }
-        PaletteMode.picker.run(item, controller: controller)
-        XCTAssertEqual(controller.mode, .themes)
-        controller.open(.focusEditor)
-        PaletteMode.focusEditor.run(item, controller: controller)
-        XCTAssertEqual(controller.mode, .focusEditor)
-        XCTAssertEqual(calls, 2)
-    }
-
-    func testThemeRollbackAndCommit() {
-        let model = SettingsModel(library: library, settingsStore: SettingsStore(directory: stateDir))
-        actions.settingsModel = model
-        model.setSystemThemes(light: "GitHub Light", dark: "Dracula")
-        actions.beginThemePreview()
-        actions.previewTheme("Nord")
-        actions.previewTheme("Solarized Dark")
-        actions.cancelThemePreview()
-        XCTAssertEqual(model.settings.theme, "GitHub Light")
-        XCTAssertEqual(model.settings.darkTheme, "Dracula")
-        actions.beginThemePreview()
-        actions.previewTheme("Nord")
-        actions.commitThemePreview()
-        actions.cancelThemePreview()
-        let saved = SettingsStore(directory: stateDir).load()
-        XCTAssertEqual(saved.activeTheme(isDark: GhosttyApp.currentIsDark()), "Nord")
-        model.setLightTheme("agterm")
+        XCTAssertTrue(viaPalette.isDisjoint(with: paletteLess), "an action must have exactly one dispatch path")
+        XCTAssertEqual(viaPalette.union(paletteLess), Set(BuiltinAction.allCases))
     }
 }

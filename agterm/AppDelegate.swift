@@ -18,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Control channel, set on scene appear; terminate stops the listener and unlinks the socket.
     var controlServer: ControlServer?
 
-    /// Keyboard dispatcher, set on scene appear; terminate removes its monitor + observer.
-    var keyboard: KeyboardDispatcher?
+    /// Custom-command key-monitor runner, set on scene appear; terminate removes its monitor + observer.
+    var customCommandRunner: CustomCommandRunner?
 
     /// Settings model, set on scene appear; terminate flushes its pending debounced `settings.json` writes.
     var settingsModel: SettingsModel?
@@ -166,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// agterm's item is a SwiftUI closure button with no distinguishing selector, so it is matched by title.
     private static func applyCloseSessionChord(_ keymap: Keymap, in mainMenu: NSMenu?) {
         let closeSessionOwns = keymap.equivalent(for: .closeSession) == commandW
-        let anyBuiltinOwns = Action.bindable.contains { keymap.equivalent(for: $0) == commandW }
+        let anyBuiltinOwns = BuiltinAction.allCases.contains { keymap.equivalent(for: $0) == commandW }
         let closeSelector = #selector(NSWindow.performClose(_:))
         for topItem in mainMenu?.items ?? [] {
             guard let submenu = topItem.submenu,
@@ -230,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// applyStockMenuChords gives each contested stock chord to whichever side `keymap` says owns it.
     static func applyStockMenuChords(_ keymap: Keymap, in mainMenu: NSMenu?) {
         applyCloseSessionChord(keymap, in: mainMenu)
-        let claimed = Set(Action.bindable.compactMap { keymap.equivalent(for: $0) })
+        let claimed = Set(BuiltinAction.allCases.compactMap { keymap.equivalent(for: $0) })
         let items = menuItems(in: mainMenu)
         // stale own chords go before any restore, even with the stock item absent: AppKit adds some alternates lazily
         for entry in stockMenuChords where !claimed.contains(entry.chord) {
@@ -500,7 +500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // an Add Phone sheet's code would otherwise stay a working login until it expires
         LiveInvites.shared.revokeAll()
         controlServer?.stop()
-        keyboard?.stop()
+        customCommandRunner?.stop()
         TerminalInputSource.shared.stop()
         // clear the OS-level Dock badge — it outlives the process while unseenCount is ephemeral, so a quit
         // with unseen > 0 pins a stale count (the willClose refresh() can't: isTerminating no-ops closeWindow).

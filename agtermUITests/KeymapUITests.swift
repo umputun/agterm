@@ -27,7 +27,7 @@ final class KeymapUITests: XCTestCase {
     }
 
     // the palette's search field is a text field hosted IN the agterm terminal window, so this proves the
-    // dispatcher leaves editing shortcuts to the field even inside a registered window.
+    // runner's `responder is NSText` guard wins over its `WindowRegistry.contains` fire-anyway path.
     func testCustomCommandDoesNotFireWhileTextFieldFocused() throws {
         let marker = markerDir.appendingPathComponent("textfield-guard")
         seedKeymap("command \"Touch F\" cmd+shift+e touch '\(marker.path)'\n")
@@ -47,26 +47,6 @@ final class KeymapUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(chordFiresMarker(marker) { app.typeKey("e", modifierFlags: [.command, .shift]) },
                       "after the palette closes, the same chord should fire (binding was live)")
-
-        // Open the same palette from the keyboard. Its query owns native undo.
-        app.typeKey("p", modifierFlags: [.control, .shift])
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.click()
-        let initialValue = field.value as? String
-        field.typeText("x")
-        XCTAssertEqual(field.value as? String, "x")
-        app.typeKey("z", modifierFlags: .command)
-        XCTAssertTrue(poll { field.exists && field.value as? String == initialValue },
-                      "native undo should clear the typed character, got \(String(describing: field.value))")
-
-        app.typeKey(.escape, modifierFlags: [])
-        let rows = app.staticTexts.matching(identifier: "session-row")
-        app.typeKey("n", modifierFlags: .command)
-        XCTAssertTrue(poll { rows.count == 2 })
-        app.typeKey("w", modifierFlags: .command)
-        XCTAssertTrue(poll { rows.count == 1 })
-        app.typeKey("z", modifierFlags: .command)
-        XCTAssertTrue(poll { rows.count == 2 }, "terminal undo should reopen the session")
     }
 
     // MARK: - Helpers

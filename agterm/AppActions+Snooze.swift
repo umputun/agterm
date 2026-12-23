@@ -91,7 +91,7 @@ extension AppActions {
     }
 
     func openSnoozedPalette() {
-        openPalette(.snoozed)
+        openDeferred(.snoozed)
     }
 
     /// snoozedDetail is a snoozed entry's subtitle with its return time, for the palette and Navigate ▸ Snoozed.
@@ -109,7 +109,7 @@ extension AppActions {
                                indicator: { [weak session = entry.session] in session?.agentIndicator ?? AgentIndicator() },
                                isEnabled: { [weak self] in self?.canActOnSnoozed(row) ?? false },
                                actionsMenu: { [weak self] in self?.snoozedActionsMenu(row) ?? NSMenu() },
-                               run: { [weak self] in self?.openSnoozed(row) })
+                               run: { [weak self] in DispatchQueue.main.async { self?.openSnoozed(row) } })
         }
     }
 

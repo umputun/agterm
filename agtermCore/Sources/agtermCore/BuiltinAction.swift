@@ -1,4 +1,8 @@
-public enum Action: String, CaseIterable, Sendable {
+/// A rebindable, menu-backed built-in action. Each case has a canonical kitty-style raw name (the token the
+/// user writes after `map` in `keymap.conf`) and a `defaultChord` — the shortcut the menu ships with, or
+/// `nil` for an action with no default key. The raw names mirror the menu items in `agtermApp`'s
+/// `.commands`; `defaultChord` is the single source of truth for those shortcuts, read via `equivalent(for:)`.
+public enum BuiltinAction: String, CaseIterable, Sendable {
     case newWindow = "new_window", renameWindow = "rename_window", deleteWindow = "delete_window"
     case previousWindow = "previous_window", nextWindow = "next_window"
     case newWorkspace = "new_workspace", renameWorkspace = "rename_workspace", deleteWorkspace = "delete_workspace"
@@ -31,32 +35,10 @@ public enum Action: String, CaseIterable, Sendable {
     case snooze1h = "snooze_1h", snooze4h = "snooze_4h", snooze8h = "snooze_8h", snooze1d = "snooze_1d", snooze2d = "snooze_2d",
          snooze1w = "snooze_1w", goToSnoozed = "go_to_snoozed"
 
-    case closeSplit, swapPanes, editKeymap, reloadKeymap, editHooks
-    case reloadHooks, editGhosttyConfig, reloadConfig, editRemotes, clearFlagged
-    case clearFocus, addWorkspaceToFocus, expandWorkspaces, collapseWorkspaces
-
-    public static let bindable = allCases.filter(\.isBindable)
-
-    public var isBindable: Bool {
-        switch self {
-        case .closeSplit, .swapPanes, .editKeymap, .reloadKeymap, .editHooks, .reloadHooks,
-             .editGhosttyConfig, .reloadConfig, .editRemotes, .clearFlagged, .clearFocus, .addWorkspaceToFocus,
-             .expandWorkspaces, .collapseWorkspaces:
-            false
-        default: true
-        }
-    }
-
-    public var allowsRepeat: Bool {
-        switch self {
-        case .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
-             .previousWorkspace, .nextWorkspace, .previousWindow, .nextWindow,
-             .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize:
-            true
-        default: false
-        }
-    }
-
+    /// The shipped default chord, or `nil` for a keyless action, which gains a key only when the user
+    /// `map`s one. Every action that ships with a key returns it here, including the six arrow-bound ones —
+    /// arrows are part of the chord grammar, so their defaults round-trip through `keymap.conf` like any
+    /// other and the menu needs no hardcoded fallback.
     public var defaultChord: Chord? {
         switch self {
         case .newWindow: return Chord(mods: [.command, .option], key: "n")
@@ -66,7 +48,7 @@ public enum Action: String, CaseIterable, Sendable {
         case .closeSession: return Chord(mods: [.command], key: "w")
         case .reopenRecent: return Chord(mods: [.command, .shift], key: "t")
         case .undoClose: return Chord(mods: [.command], key: "z")
-        case .increaseFontSize: return Chord(mods: [.command, .shift], key: "=")
+        case .increaseFontSize: return Chord(mods: [.command], key: "+")
         case .decreaseFontSize: return Chord(mods: [.command], key: "-")
         case .resetFontSize: return Chord(mods: [.command], key: "0")
         case .toggleSplit: return Chord(mods: [.command], key: "d")
@@ -96,10 +78,7 @@ public enum Action: String, CaseIterable, Sendable {
         case .nextAttentionSession: return Chord(mods: [.control, .option], key: "down")
         case .sessionBack: return Chord(mods: [.command], key: "[")
         case .sessionForward: return Chord(mods: [.command], key: "]")
-        case .closeSplit, .swapPanes, .editKeymap, .reloadKeymap, .editHooks, .reloadHooks,
-             .editGhosttyConfig, .reloadConfig, .editRemotes, .clearFlagged, .clearFocus, .addWorkspaceToFocus,
-             .expandWorkspaces, .collapseWorkspaces,
-             .renameWindow, .deleteWindow, .renameWorkspace, .deleteWorkspace, .renameSession, .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion,
+        case .renameWindow, .deleteWindow, .renameWorkspace, .deleteWorkspace, .renameSession, .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion,
              .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
              .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,

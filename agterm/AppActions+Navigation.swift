@@ -103,6 +103,8 @@ extension AppActions {
             revealActiveBlockedPane(captured: store?.selectSession(target.sessionID))
             return
         }
-        selectAttention(windowID: target.windowID, sessionID: target.sessionID)
+        DispatchQueue.main.async { [weak self] in
+            self?.selectAttention(windowID: target.windowID, sessionID: target.sessionID)
+        }
     }
 }

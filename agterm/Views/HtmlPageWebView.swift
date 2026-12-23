@@ -112,9 +112,6 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             let handler = HtmlPageSchemeHandler(pageID: overlay.id, source: MarkdownPageSource.linkSource(grant))
             configuration.setURLSchemeHandler(handler, forURLScheme: HtmlPageSchemeHandler.scheme)
         }
-        #if os(macOS)
-        configuration.userContentController.add(PageKeyboardState(), contentWorld: Self.insertWorld, name: "agtermKeyboard")
-        #endif
         webView = HtmlOverlayWebView(frame: .zero, configuration: configuration)
         webView.pageID = overlay.id
         // a Force Click preview loads a link without the browser prompt a file from terminal output must go through
@@ -631,7 +628,6 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_: WKWebView, didCommit _: WKNavigation!) {
         #if os(macOS)
-        webView.inputState = .unknown
         webView.fileDrop?.documentChanged()
         #endif
         committed = true
@@ -658,7 +654,6 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
         #if os(macOS)
-        webView.inputState = .unknown
         webView.fileDrop?.documentChanged()
         #endif
         builtNavigations.removeAll()

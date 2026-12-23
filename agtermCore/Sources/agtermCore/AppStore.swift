@@ -143,7 +143,7 @@ public final class AppStore {
     /// that state), `setFocusMembership`/`dropFocusMember` disable as the set empties, and
     /// `restoreFocus(from:)` prunes ids absent from the restored tree, disabling when that empties it. Driven
     /// by the bottom-bar `focus-filter-toggle`, View ▸ Toggle Workspace Filter,
-    /// `Action.toggleWorkspaceFilter`, and `workspace.filter`.
+    /// `BuiltinAction.toggleWorkspaceFilter`, and `workspace.filter`.
     public internal(set) var focusEnabled = false
 
     /// Sidebar width in points, persisted per window; drag and `sidebar.width` write it.

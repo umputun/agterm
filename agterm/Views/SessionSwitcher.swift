@@ -5,7 +5,7 @@ import SwiftUI
 /// The Ctrl-Tab "previously visited session" switcher (macOS app-switcher style): hold Ctrl and press Tab to
 /// walk a frozen most-recently-used list (Shift+Tab reverses), release Ctrl to commit the highlighted
 /// session. The order comes from `AppStore.sessionRecency`, snapshotted on `begin()` so cycling never
-/// reorders it — only the commit does, via selection. Keys come from the local keyboard dispatcher instead of
+/// reorders it — only the commit does, via selection. Keys come from app-wide `NSEvent` local monitors, not
 /// SwiftUI shortcuts, because the interaction needs Tab-while-held plus the modifier-release commit signal.
 @Observable
 @MainActor
@@ -18,6 +18,9 @@ final class SessionSwitcher {
     private(set) var isActive = false
     private(set) var candidates: [UUID] = []
     private(set) var index = 0
+
+    @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var flagsMonitor: Any?
 
     private static let tabKey: UInt16 = 48
     private static let escapeKey: UInt16 = 53
@@ -32,7 +35,22 @@ final class SessionSwitcher {
         actions.sessionSwitcher = self
     }
 
-    func handleKeyDown(_ event: NSEvent) -> Bool {
+    /// Install the local monitors once: `.keyDown` for Ctrl+Tab / Ctrl+Shift+Tab / Esc, and
+    /// `.flagsChanged` to detect Ctrl being released (the commit).
+    func start() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            // returning nil consumes the event so the terminal never sees Ctrl-Tab.
+            return self.handleKeyDown(event) ? nil : event
+        }
+        flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.handleFlagsChanged(event)
+            return event
+        }
+    }
+
+    private func handleKeyDown(_ event: NSEvent) -> Bool {
         if event.keyCode == Self.tabKey, event.modifierFlags.contains(.control) {
             guard canSwitch() else {
                 reset()
@@ -48,7 +66,7 @@ final class SessionSwitcher {
         return false
     }
 
-    func handleFlagsChanged(_ event: NSEvent) {
+    private func handleFlagsChanged(_ event: NSEvent) {
         guard canSwitch() else {
             reset()
             return
@@ -98,7 +116,7 @@ final class SessionSwitcher {
 
 /// The switcher overlay: a top-centered list of the frozen candidates (name + workspace · cwd), current pick
 /// highlighted. Keyboard-driven with no focusable control, so the terminal keeps first responder and the
-/// dispatcher drives selection.
+/// global monitors drive selection.
 struct SessionSwitcherOverlay: View {
     let switcher: SessionSwitcher
     let store: AppStore
