@@ -609,8 +609,8 @@ final class NativeTextBody: NSTextView {
     var onLink: ((Int) -> Void)?
     /// onSection hears a click on a section's summary line, with its index into the page's sections.
     var onSection: ((Int) -> Void)?
-    /// loadFailed is true while the failure cover hides the page: keys and the Edit items then reach nothing under it.
-    var loadFailed: (() -> Bool)?
+    /// pageHidden is true while the failure or the loading screen covers the page.
+    var pageHidden: (() -> Bool)?
     private var droppedKeys = Set<UInt16>()
     /// dragging is true while the text view tracks a press, whose selection can scroll the view.
     private(set) var dragging = false
@@ -655,19 +655,17 @@ final class NativeTextBody: NSTextView {
         return storage.attribute(key, at: layout.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? Int
     }
 
-    // a viewer steps back one layer per press, so a held cancel's repeats close nothing behind it; the failed-state
+    // a viewer steps back one layer per press, so a held cancel's repeats close nothing behind it; the hidden-page
     // handling is `HtmlOverlayWebView`'s
     override func keyDown(with event: NSEvent) {
         onUserInput?()
         if event.isARepeat, HtmlOverlayWebView.cancels(event) { return }
-        guard loadFailed?() == true else {
-            droppedKeys.remove(event.keyCode)
+        guard HtmlOverlayWebView.drops(event, hidden: pageHidden?() == true, keys: &droppedKeys) else {
             if onKey?(event) == true { return }
             guard let page else { return super.keyDown(with: event) }
             return page.watchScroll { super.keyDown(with: event) }
         }
-        droppedKeys.insert(event.keyCode)
-        if HtmlOverlayWebView.cancels(event, failed: true) { onCancel?() }
+        if HtmlOverlayWebView.cancels(event, hidden: true) { onCancel?() }
     }
 
     override func scrollPageDown(_ sender: Any?) {
@@ -679,26 +677,27 @@ final class NativeTextBody: NSTextView {
     }
 
     override func keyUp(with event: NSEvent) {
-        if droppedKeys.remove(event.keyCode) == nil { super.keyUp(with: event) }
+        if droppedKeys.remove(event.keyCode) == nil, pageHidden?() != true { super.keyUp(with: event) }
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        loadFailed?() != true && super.validateUserInterfaceItem(item)
+        pageHidden?() != true && super.validateUserInterfaceItem(item)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let failed = loadFailed?() == true
-        guard HtmlOverlayWebView.cancels(event, failed: failed), window?.firstResponder === self else {
-            return failed ? false : super.performKeyEquivalent(with: event)
+        let hidden = pageHidden?() == true, focused = window?.firstResponder === self
+        if focused, HtmlOverlayWebView.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
+        guard HtmlOverlayWebView.cancels(event, hidden: hidden), focused else {
+            return hidden ? false : super.performKeyEquivalent(with: event)
         }
         if event.isARepeat { return true }
-        guard failed else { return super.performKeyEquivalent(with: event) }
+        guard hidden else { return super.performKeyEquivalent(with: event) }
         onCancel?()
         return true
     }
 
     override func cancelOperation(_: Any?) {
-        guard window?.firstResponder === self, loadFailed?() != true else { return }
+        guard window?.firstResponder === self, pageHidden?() != true else { return }
         onCancel?()
     }
 

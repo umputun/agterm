@@ -26,6 +26,7 @@ final class HtmlOverlayWebView: WKWebView {
     private var dropsEnabled = true
     private var dragInWebKit = false
     private var droppedKeys = Set<UInt16>()
+    private var pageHidden: Bool { loadFailed?() == true || awaitsFirstContent?() == true }
 
     /// setDropsEnabled keeps a page that is not on screen out of drag-destination lookup, which SwiftUI
     /// opacity does not do; a rejecting `draggingEntered` would still swallow the drop.
@@ -129,7 +130,7 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     private func isHidden(from drag: any NSDraggingInfo) -> Bool {
-        loadFailed?() == true || awaitsFirstContent?() == true || drag.isCovered
+        pageHidden || drag.isCovered
     }
 
     // the page's script reads a dropped file's contents, where a terminal gets only its path
@@ -160,7 +161,7 @@ final class HtmlOverlayWebView: WKWebView {
     @objc(readSelectionFromPasteboard:) func readSelection(from pasteboard: NSPasteboard) -> Bool {
         if let fileDrop, accepts(pasteboard) { return fileDrop.take(GhosttyCallbacks.pasteOffer(pasteboard), kind: .paste, point: nil) }
         let selector = #selector(readSelection(from:))
-        guard !Self.carriesFiles(pasteboard), let method = class_getInstanceMethod(WKWebView.self, selector) else { return false }
+        guard !pageHidden, !Self.carriesFiles(pasteboard), let method = class_getInstanceMethod(WKWebView.self, selector) else { return false }
         typealias Read = @convention(c) (AnyObject, Selector, NSPasteboard) -> Bool
         return unsafeBitCast(method_getImplementation(method), to: Read.self)(self, selector, pasteboard)
     }
@@ -173,13 +174,13 @@ final class HtmlOverlayWebView: WKWebView {
     }
 
     // a general-pasteboard paste is agterm's when its files reach an accepting page as paths, or when it carries
-    // files any other way, which is refused; only the rest goes on to WebKit
+    // files any other way or the page is hidden, which is refused; only the rest goes on to WebKit
     fileprivate func interceptsPaste() -> Bool {
         if let fileDrop, accepts(.general) {
             _ = fileDrop.take(GhosttyCallbacks.pasteOffer(.general), kind: .paste, point: nil)
             return true
         }
-        guard Self.carriesFiles(.general) else { return false }
+        guard pageHidden || Self.carriesFiles(.general) else { return false }
         NSSound.beep()
         return true
     }
@@ -210,50 +211,64 @@ final class HtmlOverlayWebView: WKWebView {
         onUserInput?()
         // a held cancel must not dismiss the page after its first press closed a layer inside it
         if onCancel != nil, event.isARepeat, Self.cancels(event) { return }
-        guard loadFailed?() == true else {
-            droppedKeys.remove(event.keyCode)
-            return super.keyDown(with: event)
-        }
-        droppedKeys.insert(event.keyCode)
-        if Self.cancels(event, failed: true) { onCancel?() }
+        guard Self.drops(event, hidden: pageHidden, keys: &droppedKeys) else { return super.keyDown(with: event) }
+        if Self.cancels(event, hidden: true) { onCancel?() }
     }
 
-    // a release is dropped when the last press of its key was
     override func keyUp(with event: NSEvent) {
-        if droppedKeys.remove(event.keyCode) == nil { super.keyUp(with: event) }
+        if droppedKeys.remove(event.keyCode) == nil, !pageHidden { super.keyUp(with: event) }
     }
 
-    // the stock Edit items (cut, copy, paste, select all, spelling) act on the first responder, so a failed page disables them
+    override func flagsChanged(with event: NSEvent) {
+        if !pageHidden { super.flagsChanged(with: event) }
+    }
+
+    // the stock Edit items (cut, copy, paste, select all, spelling) act on the first responder, so a hidden page disables
+    // them; Paste stays while it loads, since a disabled item would swallow the refusal an accepting page reports
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        loadFailed?() != true && super.validateUserInterfaceItem(item)
+        let pastes = [#selector(pasteRefusingFiles(_:)), #selector(pasteAsPlainTextRefusingFiles(_:))].contains(item.action)
+        if pastes ? loadFailed?() == true : pageHidden { return false }
+        return super.validateUserInterfaceItem(item)
     }
 
     // ⌘. arrives as a key equivalent, which every view in the window is offered, so only the focused page takes it
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if refusesFocus { return false }
-        let failed = loadFailed?() == true
-        guard Self.cancels(event, failed: failed), window?.firstResponder === self else {
-            return failed ? false : super.performKeyEquivalent(with: event)
+        let hidden = pageHidden, focused = window?.firstResponder === self
+        // claimed, or the menu would run a dropped chord's repeats
+        if focused, Self.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
+        guard Self.cancels(event, hidden: hidden), focused else {
+            return hidden ? false : super.performKeyEquivalent(with: event)
         }
         if onCancel != nil, event.isARepeat { return true }
-        guard failed else { return super.performKeyEquivalent(with: event) }
+        guard hidden else { return super.performKeyEquivalent(with: event) }
         onCancel?()
         return true
     }
 
-    // the two chords AppKit sends as cancelOperation:; a failed page handles bare Esc and reads ⌘. from the Command table,
+    // a key held while the page appears stays dropped until its next fresh press
+    static func drops(_ event: NSEvent, hidden: Bool, keys: inout Set<UInt16>) -> Bool {
+        guard hidden || (event.isARepeat && keys.contains(event.keyCode)) else {
+            keys.remove(event.keyCode)
+            return false
+        }
+        keys.insert(event.keyCode)
+        return true
+    }
+
+    // the two chords AppKit sends as cancelOperation:; a hidden page handles bare Esc and reads ⌘. from the Command table,
     // since layouts like Dvorak - QWERTY ⌘ put period on a different key in that table
-    static func cancels(_ event: NSEvent, failed: Bool = false) -> Bool {
+    static func cancels(_ event: NSEvent, hidden: Bool = false) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if event.keyCode == 53 { return !failed || held.isEmpty }
-        return held == .command && (failed ? event.characters : event.charactersIgnoringModifiers) == "."
+        if event.keyCode == 53 { return !hidden || held.isEmpty }
+        return held == .command && (hidden ? event.characters : event.charactersIgnoringModifiers) == "."
     }
 
     // an Esc the page leaves unhandled comes back from WebKit as cancelOperation:; it never goes up the responder
     // chain, where the window's own handler takes a full-screen window out of full screen. macOS 26 can also send an
-    // unclaimed ⌘. here without a keyDown, so a failed page relies on its own key checks
+    // unclaimed ⌘. here without a keyDown, so a hidden page relies on its own key checks
     override func cancelOperation(_ sender: Any?) {
-        if loadFailed?() != true { onCancel?() }
+        if !pageHidden { onCancel?() }
     }
 
     override func mouseDown(with event: NSEvent) {
