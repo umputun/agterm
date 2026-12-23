@@ -316,7 +316,8 @@ public struct CatalogHello: Codable, Equatable, Sendable {
     public var pageRows: Bool?
     /// window names the Mac window a viewer's opening hello subscribes to; a server's catalog takes none.
     public var window: String?
-    /// activity is set on a viewer's opening hello to be sent each session's context and status.
+    /// activity is set on a viewer's opening hello to be sent each session's context, status,
+    /// info line and held question.
     public var activity: Bool?
     /// windows is set on a viewer's opening hello to be served every window of a Mac, each wrapped in `window`.
     public var windows: Bool?

@@ -673,7 +673,7 @@ private struct SessionRow: View {
     var cutoff: Date?
     /// plainIcon drops the flagged fill where every row is flagged, as the Mac's flagged layouts do.
     var plainIcon = false
-    /// now is the Snoozed section's clock: set, the row says when it returns in place of its context line.
+    /// now is the Snoozed section's clock: set, the row says when it returns in place of its context and info lines.
     var now: Date?
     /// live is false in a dimmed tree, whose catalog is not current.
     var live = true
