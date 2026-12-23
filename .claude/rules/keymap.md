@@ -138,7 +138,7 @@ paths:
   HUD auto-hide owns the ten-second lifetime (`failureHudSeconds`); [[control-api]] owns that contract.
   Exit 0 reports nothing whatever it printed. `.firedBuiltin` passes the resolved `Action` to
   `AppActions.perform(_:in:)`. The exhaustive dispatch switch covers window commands and palette launchers too.
-  Use `Action.bindable` for the starter config and `keymap.list`, and `Action.paletteOrder` for static rows.
+  Use `Action.bindable` for the starter config and `keymap.list`, and filter `Action.allCases` by `appearsInPalette` and `isVisible(in:)` for static rows.
   Rebuild the matcher from commands AND
   `builtinSequences` on `.agtermKeymapChanged`.
 - **An alternative does what its line's MENU chord does, no more and no less.** So `perform(_:in:)` runs the

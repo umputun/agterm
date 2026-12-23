@@ -172,25 +172,13 @@ public struct ActionContext: Sendable, Equatable {
 }
 
 extension Action {
-    /// Static rows before window management and dynamically generated destinations.
-    public static let paletteOrder: [Action] = [
-        .newSession, .newRootSession, .newWorkspace, .openDirectory, .renameSession,
-        .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion, .renameWorkspace,
-        .closeSession, .reopenRecent, .undoClose, .clearStatus, .previousSession,
-        .nextSession, .previousAttentionSession, .nextAttentionSession, .previousWorkspace, .nextWorkspace,
-        .previousWindow, .nextWindow, .firstSession, .lastSession, .sessionBack,
-        .sessionForward, .showAttention, .toggleSplit, .toggleHorizontalSplit, .closeSplit,
-        .swapPanes, .toggleScratch, .toggleOverlay, .reloadPage, .toggleTerminalZoom,
-        .toggleSidebar, .toggleFlag, .focusWorkspace, .toggleSearch, .quickTerminal,
-        .dashboard, .toggleFullscreen, .increaseFontSize, .decreaseFontSize, .resetFontSize,
-        .selectTheme, .attachRemote, .attachRemoteAttention, .openRemoteWindow, .detachedSessions,
-        .newRemoteSession, .editKeymap, .reloadKeymap, .editHooks, .reloadHooks,
-        .editGhosttyConfig, .reloadConfig, .editRemotes, .deleteWorkspace, .toggleFlaggedView,
-        .clearFlagged, .editFlaggedSessions, .clearFocus, .editFocusedWorkspaces, .addWorkspaceToFocus,
-        .toggleWorkspaceFilter, .expandWorkspaces, .collapseWorkspaces, .toggleWorkspaceCollapse, .focusLeftPane,
-        .focusRightPane, .snooze1h, .snooze4h, .snooze8h, .snooze1d,
-        .snooze2d, .snooze1w, .goToSnoozed,
-    ]
+    /// Palette launchers are shortcuts for opening a palette, never rows within it.
+    public var appearsInPalette: Bool {
+        switch self {
+        case .sessionPalette, .commandPalette, .customCommandPalette: false
+        default: true
+        }
+    }
 
     /// Whether the command can RUN right now — the single owner of menu enablement, read by the menu item's
     /// `.disabled(…)`, by the palette row (which stays listed but renders inert) and by the key monitor's

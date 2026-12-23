@@ -288,7 +288,7 @@ extension agtermApp {
                     .keyboardShortcut(shortcut(for: .clearStatus))
                     .disabled(!Action.clearStatus.isEnabled(in: context))
                 Menu("Snooze") {
-                    ForEach(Action.paletteOrder.filter { $0.snoozePreset != nil }, id: \.self) { command in
+                    ForEach(Action.allCases.filter { $0.snoozePreset != nil }, id: \.self) { command in
                         Button(SessionSnooze.presetTitle(command.snoozePreset ?? "")) {
                             actions.snoozeActiveSession(preset: command.snoozePreset ?? "")
                         }

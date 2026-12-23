@@ -32,8 +32,10 @@ paths:
   session/pane input ownership; see [[control-api]] for priority and lifecycle.
   Close Session, both reloads, the three font sizes and Toggle Terminal Zoom carry no modal term
   (⌘W is how a cover is dismissed); Dashboard carries every cover but its own grid, its item being that
-  grid's escape hatch. Items with no palette row (window management, the three palette launchers) keep the
-  bare `context.modalActive`.
+  grid's escape hatch. Window management and the three palette launchers keep the bare
+  `context.modalActive` menu gate. The launchers have no palette rows. Window rows check live enablement like
+  other actions. If only one window remains, an existing Delete Window row becomes inert and Return
+  leaves the palette open.
 - `isVisible(in:)` stays WIDER than `isEnabled(in:)`: the palette lists Rename Session with no session and
   renders it disabled, and `runItem` neither runs nor dismisses it. Do not narrow `isVisible` to match the
   menu — that deletes rows users search for.

@@ -190,14 +190,9 @@ extension AppActions {
     /// "Move Session to …" item per other workspace (when there's an active session to move).
     func paletteActions() -> [PaletteItem] {
         let context = actionContext
-        var items = Action.paletteOrder
-            .filter { $0.isVisible(in: context) }
+        var items = Action.allCases
+            .filter { $0.appearsInPalette && $0.isVisible(in: context) }
             .map { paletteItem(for: $0, context: context) }
-        items.append(PaletteItem(title: "New Window", shortcut: shortcutGlyph(for: .newWindow)) { [weak self] in self?.newWindow() })
-        items.append(PaletteItem(title: "Rename Window", shortcut: shortcutGlyph(for: .renameWindow)) { [weak self] in self?.renameActiveWindow() })
-        if library.canRemoveWindow {
-            items.append(PaletteItem(title: "Delete Window", shortcut: shortcutGlyph(for: .deleteWindow)) { [weak self] in self?.deleteActiveWindow() })
-        }
         // one "Open Window: <name>" per closed window — open ones are already on screen.
         for window in library.windows where !library.isOpen(window.id) {
             let target = window.id
