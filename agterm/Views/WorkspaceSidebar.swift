@@ -495,8 +495,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
         }
 
         /// Updates only the rows whose visible content changed, a badge roll-up's workspace row included. A label alone
-        /// is relabeled in place; any other delta takes a per-row `reloadItem` at the
-        /// row's stable frame, so the tree never re-lays-out. Skipped mid-rename so it can't drop an in-progress edit.
+        /// is relabeled in place; any other delta takes a per-row `reloadItem`, and only an info line change also
+        /// resizes the row. Skipped mid-rename so it can't drop an in-progress edit.
         private func reloadChangedContentRows() {
             guard let outline = outlineView, !renameController.isRenameInFlight else { return }
             func reloadIfChanged(_ id: UUID, _ content: RowContent) {

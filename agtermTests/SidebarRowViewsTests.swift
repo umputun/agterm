@@ -3,8 +3,8 @@ import XCTest
 @testable import agterm
 import agtermCore
 
-/// Hosted coverage for the sidebar row's name tooltip: it appears only while the label is too narrow to
-/// show the whole name, and clears again once the name fits.
+/// Hosted coverage for live sidebar rows: an in-progress rename across structural changes, and row layout when
+/// the info line goes away.
 @MainActor
 final class SidebarRowViewsTests: XCTestCase {
     private var stateDir: URL!
@@ -14,7 +14,6 @@ final class SidebarRowViewsTests: XCTestCase {
     private var scroll: NSScrollView!
     private var outline: SidebarOutlineView!
     private var coordinator: WorkspaceSidebar.Coordinator!
-    private var savedHiddenElements: Set<InterfaceElement> = []
 
     override func setUp() async throws {
         try await super.setUp()
@@ -23,13 +22,11 @@ final class SidebarRowViewsTests: XCTestCase {
                 .appendingPathComponent("agterm-row-views-tests-\(UUID().uuidString)", isDirectory: true)
             library = WindowLibrary(directory: stateDir)
             actions = AppActions(library: library)
-            savedHiddenElements = GhosttyApp.shared.hiddenInterfaceElements
         }
     }
 
     override func tearDown() async throws {
         await MainActor.run {
-            GhosttyApp.shared.setHiddenInterfaceElements(savedHiddenElements)
             window?.orderOut(nil)
             window = nil
             scroll = nil
@@ -114,17 +111,13 @@ final class SidebarRowViewsTests: XCTestCase {
 
         store.setInfo(nil, forSession: session.id)
         coordinator.reconcile()
+        let plain = outline.rect(ofRow: row).height
+        XCTAssertLessThan(plain, withInfo)
+        XCTAssertEqual(rowView.frame.height, plain, "the height change is animated")
+
         RunLoop.main.run(until: Date().addingTimeInterval(0.03))
         store.setAgentIndicator(AgentIndicator(status: .completed), forSession: session.id)
         coordinator.reconcile()
-
-        let plain = outline.rect(ofRow: row).height
-        XCTAssertLessThan(plain, withInfo)
-        let deadline = Date().addingTimeInterval(5)
-        while rowView.frame.height != plain, Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertEqual(rowView.frame.height, plain)
         let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: false))
         XCTAssertEqual(cell.frame.height, plain)
     }
@@ -140,15 +133,10 @@ final class SidebarRowViewsTests: XCTestCase {
         return try XCTUnwrap(cell.textField)
     }
 
-    private func endRename(_ field: NSTextField, cancelled: Bool = false) throws {
+    private func endRename(_ field: NSTextField) throws {
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         editor.string = field.stringValue
-        if cancelled {
-            XCTAssertTrue(coordinator.renameController.control(field, textView: editor,
-                doCommandBy: #selector(NSResponder.cancelOperation(_:))))
-        } else {
-            XCTAssertTrue(field.window?.makeFirstResponder(nil) == true)
-        }
+        XCTAssertTrue(field.window?.makeFirstResponder(nil) == true)
     }
 
     private func drainRenameCallback() async {
@@ -185,13 +173,10 @@ final class SidebarRowViewsTests: XCTestCase {
         setSidebarWidth(Self.narrowSidebar)
     }
 
-    /// Both widths these tests use must stay inside the divider's own 160...560 range, or a truncation
-    /// threshold that no drag can actually clear would still pass here.
     private static let narrowSidebar: CGFloat = 240
 
     /// Drives the width the way a divider drag does: the column tracks the outline, and the row views retile
-    /// off that. Without it the column keeps its default width and every row measures the same regardless of
-    /// the window, which makes a truncation assertion pass for the wrong reason.
+    /// off that. Without it the column keeps its default width.
     private func setSidebarWidth(_ width: CGFloat) {
         window.setContentSize(NSSize(width: width, height: 400))
         scroll.frame = NSRect(x: 0, y: 0, width: width, height: 400)
