@@ -101,8 +101,9 @@ final class HtmlOverlayFileDrop {
             NSSound.beep()
             return false
         }
-        guard let row = store?.htmlOverlaySlot(pageID)?.session.id else { return false }
-        guard ready else {
+        guard let store, let row = store.htmlOverlaySlot(pageID)?.session.id else { return false }
+        // the listener arms before the load finishes, so a ready page can still be behind its loading screen
+        guard ready, store.htmlOverlay(withID: pageID)?.awaitsFirstContent != true else {
             Self.refuse(Self.notReady, row)
             return false
         }

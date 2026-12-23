@@ -1315,7 +1315,8 @@ error keeps those names for compatibility.
   the page came from: a page from another Mac or an agterm-server host (a replica) gets paths there, copied
   first as a pane paste does, and a page opened here gets local paths, even over an attached session. A
   gesture while the last is still copying, before the page's DOMContentLoaded, or between an event and the
-  next wait is refused (`the page isn't ready to receive files`); delivery grants no user activation. A session shown on a Mac too old for it refuses the open
+  next wait is refused (`the page isn't ready to receive files`); until a replica's first load
+  finishes, a paste gets that refusal and a drop is refused silently. Delivery grants no user activation. A session shown on a Mac too old for it refuses the open
   (`session.overlay.open: the Mac showing this session cannot take dropped files on a page (update agterm
   there)`). Read back `htmlOverlays[].acceptFiles`: an app predating the flag, still running across an
   upgrade, opens a plain page. Mutually exclusive with a COMMAND and `--wait`.

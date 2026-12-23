@@ -63,6 +63,25 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
     }
 
     @MainActor
+    private final class HeldFetch {
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private var released = false
+
+        func holding(_ name: String, in link: HtmlReplicaLink) -> HtmlReplicaLink {
+            HtmlReplicaLink(fetch: { path, revision in
+                if path.hasSuffix(name), !self.released { await withCheckedContinuation { self.waiting.append($0) } }
+                return try await link.fetch(path, revision)
+            }, bridge: link.bridge, logTail: link.logTail)
+        }
+
+        func release() {
+            released = true
+            waiting.forEach { $0.resume() }
+            waiting = []
+        }
+    }
+
+    @MainActor
     private final class HeldDispatch {
         var pending: [CheckedContinuation<ControlResponse, Never>] = []
         var answered = 0
@@ -147,14 +166,23 @@ final class HtmlOverlayFileDropTests: HtmlPageTestCase {
     }
 
     func testAPageShownForAnotherMacCopiesThroughItsOrigin() async throws {
-        try write("drop.html", Self.listening())
+        try write("drop.html", Self.listening(extra: "<img src=\"held.png\">"))
+        let image = HeldFetch()
+        defer { image.release() }
         let overlay = HtmlOverlay(source: .replica(path: pages.appendingPathComponent("drop.html").path, content: .html),
                                   javascript: true, acceptFiles: true, replicaOf: UUID())
         XCTAssertNil(store.openHtmlOverlay(session.id, pane: nil, overlay: overlay, sizePercent: nil))
-        let page = try registry.webPage(for: overlay, store: store, replica: replicaLink(mimeType: "text/html"))
+        let page = try registry.webPage(for: overlay, store: store, replica: image.holding("held.png", in: replicaLink(mimeType: "text/html")))
         page.webView.configuration.userContentController.add(probe, name: "probe")
         let window = try host(page.webView)
         defer { window.orderOut(nil) }
+
+        try await ready(page)
+        XCTAssertEqual(page.webView.awaitsFirstContent?(), true)
+        XCTAssertFalse(page.webView.readSelection(from: testPasteboard { $0.setData(Self.png, forType: .png) }))
+        XCTAssertEqual(copies.refusals, [HtmlOverlayFileDrop.notReady])
+        XCTAssertTrue(copies.calls.isEmpty)
+        image.release()
 
         try await waitFor("replica ready to receive files") {
             page.webView.fileDrop?.ready == true && page.webView.awaitsFirstContent?() == false
