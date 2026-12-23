@@ -209,8 +209,9 @@ paths:
   answered by the kernel while the daemon is stopped), takes its one terminal-owning child
   (`ZmxDaemonLeader`) and parses that terminal's foreground group the same way. A live hidden split is
   captured while its backing surface exists; an ordinary or rerun hidden split remains nil.
-  At exit a live split with no surface yet is read through its daemon too, under the autosave's directory rule, and what
+  At exit a live pane with no surface yet is read through its daemon too, under the autosave's directory rule, and what
   the daemon answers outranks the pending argv, an idle shell included: that argv is from the previous run.
+  The exit capture also runs for a launch that quits before its scene mounts, through `AppDelegate.launchLibrary` (#1352).
   A lookup miss leaves that pane unread and no other; once the deadline passes, no further pane read starts.
   Strip login `-` before shell recognition; a known shell with only flags is idle and omitted, while
   scripts/payload args remain, including `/bin/sh <script>`.

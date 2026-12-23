@@ -111,6 +111,14 @@ final class AppDelegateCaptureTests: XCTestCase {
         session.splitCwd = "/"
         quit()
         XCTAssertNil(session.splitForegroundCommand, "what the daemon runs now outranks the previous run's command")
+
+        session.surface = nil
+        session.pendingForegroundCommand = ["previous", "run"]
+        quit()
+        XCTAssertNil(session.foregroundCommand, "the same for a main pane whose window never mounted")
+        session.currentCwd = state.path
+        quit()
+        XCTAssertEqual(session.foregroundCommand, ["/bin/sleep", "603"])
     }
 
     func testHiddenNonLiveSplitStaysNilWhileShownNonLivePanesKeepTheOldPath() {
@@ -195,6 +203,26 @@ final class AppDelegateCaptureTests: XCTestCase {
             directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
         XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand,
                        ["worker", "--first-rerun"])
+    }
+
+    // #1352: a launch takes the saved commands out of the file, and quitting it before its window mounted lost them
+    func testQuitBeforeTheSceneMountsKeepsTheWaitingCommand() throws {
+        let state = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agterm-unmounted-quit-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: state) }
+        let library = WindowLibrary(directory: state)
+        let windowID = try XCTUnwrap(library.activeWindowID)
+        let session = try XCTUnwrap(library.activeStore?.activeSession)
+        session.pendingForegroundCommand = ["worker", "--waiting"]
+        let delegate = AppDelegate()
+        delegate.launchLibrary = library
+        delegate.captureOnExit = { AppDelegate.captureForegroundCommands(sessions: $0, preserveUnconsumedPending: true) }
+
+        delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+
+        let persisted = PersistenceStore(
+            directory: state.appendingPathComponent("windows"), fileName: "\(windowID.uuidString).json").load()
+        XCTAssertEqual(persisted.workspaces.first?.sessions.first?.foregroundCommand, ["worker", "--waiting"])
     }
 
     func testConfiguredNoneClearsCapturedAndPendingSlotsOnLastWindowClose() throws {

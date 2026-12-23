@@ -15,6 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// App-global window library, set on scene appear; terminate flushes every window's state.
     var library: WindowLibrary?
 
+    /// The same library, set in `agtermApp.init` for the exit flush alone: the launch already took the captured
+    /// commands out of the files, and a quit before the scene mounts must put them back. Everything else reads
+    /// `library`, whose nil means no scene yet.
+    var launchLibrary: WindowLibrary?
+
     /// Control channel, set on scene appear; terminate stops the listener and unlinks the socket.
     var controlServer: ControlServer?
 
@@ -27,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Action hub, set on scene appear so `application(_:open:)` can open a session at an `open -a` path.
     var actions: AppActions?
 
-    /// Injected exit policy; the configured mode is evaluated when the exit happens.
+    /// Injected exit policy, set in `agtermApp.init` beside `launchLibrary`; the configured mode is evaluated when the exit happens.
     var captureOnExit: ExitCapture?
 
     /// The one-shot marker store for a confirmed Live sessions reset, in the state directory; set on scene
@@ -507,6 +512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DockBadgeController.shared.clear()
         // mark terminating so per-window willClose can't zero the open-set during quit — it must survive
         // for the next launch's reopen-all.
+        let library = library ?? launchLibrary
         library?.isTerminating = true
         if let library {
             // flush the stores + index: cwd changes since the last structural mutation aren't auto-persisted.
@@ -613,10 +619,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: exitCaptureBudget)
         let timeRemaining = suppliedTimeRemaining ?? { clock.now < deadline }
+        // a pane with no view since the launch: its pending argv is from the previous run, so an answer from its
+        // daemon wins even when that answer is an idle shell
+        let unviewedPID = { (identity: UUID?) -> pid_t? in
+            guard preserveUnconsumedPending, timeRemaining() else { return nil }
+            return identity.flatMap { zmxForeground?.foregroundPID(ZmxSupport.daemonName(for: $0)) }
+        }
         var captured = 0
         // `loadStore` moves the persisted argv into the pending slot and rewrites the file with nil, so this
         // is the only thing that refills it: at exit, writing nil over a slot NO factory consumed destroys
-        // it. That happens on a fallback launch and on a restored hidden split never shown.
+        // it. That happens on a fallback launch, on a launch whose window never mounted, and on a restored
+        // hidden split never shown.
         for session in sessions {
             let pending = preserveUnconsumedPending ? session.pendingForegroundCommand : nil
             let pendingSplit = preserveUnconsumedPending ? session.pendingSplitForegroundCommand : nil
@@ -625,6 +638,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ? commandReader(view, shellBasename, zmxForeground) : nil
                 if read != nil { captured += 1 }
                 session.foregroundCommand = read ?? pending
+            } else if session.surface == nil, let pid = unviewedPID(session.paneIdentity) {
+                let read = ForegroundProcess.program(of: pid, in: session.launchDirectory(of: .left), shellBasename: shellBasename)
+                if read != nil { captured += 1 }
+                session.foregroundCommand = read
             } else {
                 session.foregroundCommand = pending
             }
@@ -634,10 +651,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ? commandReader(split, shellBasename, zmxForeground) : nil
                 if read != nil { captured += 1 }
                 session.splitForegroundCommand = read ?? pendingSplit
-            } else if preserveUnconsumedPending, session.splitSurface == nil, timeRemaining(),
-                      let pid = session.splitPaneIdentity.flatMap({ zmxForeground?.foregroundPID(ZmxSupport.daemonName(for: $0)) }) {
-                // a split hidden since the launch: its pending argv is from the previous run, so an answer from its
-                // daemon wins even when that answer is an idle shell
+            } else if session.splitSurface == nil, let pid = unviewedPID(session.splitPaneIdentity) {
                 let read = ForegroundProcess.program(of: pid, in: session.launchDirectory(of: .right), shellBasename: shellBasename)
                 if read != nil { captured += 1 }
                 session.splitForegroundCommand = read
