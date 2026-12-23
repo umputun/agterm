@@ -55,13 +55,15 @@ final class AppActionsPaletteTests: XCTestCase {
         XCTAssertEqual(store.workspace(forSession: second.id)?.id, target.id)
     }
 
-    // an action neither a palette row nor `paletteLessHandler(for:)` covers can still be bound in
-    // keymap.conf, where it would swallow its key and do nothing.
-    func testEveryBuiltinActionReachesADispatchPath() {
-        let viaPalette = Set(PaletteCommand.allCases.compactMap(\.builtinAction))
-        let paletteLess = Set(BuiltinAction.allCases.filter { actions.paletteLessHandler(for: $0) != nil })
-
-        XCTAssertTrue(viaPalette.isDisjoint(with: paletteLess), "an action must have exactly one dispatch path")
-        XCTAssertEqual(viaPalette.union(paletteLess), Set(BuiltinAction.allCases))
+    func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {
+        let palette = PaletteController()
+        actions.palette = palette
+        for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
+                               (.customCommandPalette, .customCommands)] {
+            actions.perform(action, in: nil)
+            XCTAssertEqual(palette.mode, mode)
+            actions.perform(action, in: nil)
+            XCTAssertNil(palette.mode)
+        }
     }
 }

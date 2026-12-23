@@ -21,11 +21,11 @@ paths:
   (control-api.md).
 - `@MainActor AppActions` shares nontrivial behavior among titlebar/footer, menu, palette, and control:
   placement, directory picking, split/focus, and font. Trivial toggles may call their owner directly.
-- **`PaletteCommand.isEnabled(in:)` is the single owner of menu enablement.** Every menu item backed by a
+- **`Action.isEnabled(in:)` is the single owner of menu enablement.** Every menu item backed by a
   palette row spells its `.disabled(…)` as that predicate, the palette row renders inert on it, and a
   `keymap.conf` alternative dispatches through it in `AppActions.perform(_:in:)` (see [[keymap]]), so the
   three cannot drift. It layers `isVisible(in:)`, then the modal cover, then the presence terms
-  (no active session, no current workspace). Add a term to `PaletteContext` and the predicate; never to one
+  (no active session, no current workspace). Add a term to `ActionContext` and the predicate; never to one
   item's `.disabled(…)`. An action's own `AppActions` method keeps its guard as well — belt and braces, not
   the contract.
 - Window modal covers include terminal zoom, the dashboard, picks, and GUI asks. Terminal asks use
@@ -52,7 +52,7 @@ paths:
 - File ▸ Attach Remote… picks among `remotes.conf` entries (`destination [label]`, parsed by
   `parseRemotesConf`) other than this Mac (`RemotesWatcher.others`, [[control-api]] `remote.list`) in the window
   picker, skipping the question for a single entry, and is disabled when no other entry is left
-  (`PaletteContext.hasRemotes`). It is `BuiltinAction.attachRemote`, default
+  (`ActionContext.hasRemotes`). It is `Action.attachRemote`, default
   Command-Shift-R, with a palette row. `RemotesWatcher` re-reads on file and directory events
   and banners once when an edit turns a clean file into one with bad lines or an unreadable one,
   because SwiftUI rebuilds `Commands` on its own schedule and a read in the menu body would go stale.
@@ -64,7 +64,7 @@ paths:
   row already gone falls back to `notifyCommandFailure`. `RemoteAttachHud` opens only into an empty slot, its own
   panel, or an error panel an earlier one left: another operation's progress or a script's HUD stays, and the
   failure goes to the notification. Paste reuses it for its copy panel.
-- File ▸ Edit Remotes… (keyless, palette row, no `BuiltinAction`) follows Reload Config and opens `remotes.conf` in the
+- File ▸ Edit Remotes… (palette row, cannot be bound) follows Reload Config and opens `remotes.conf` in the
   editor overlay through `AppActions.editRemotes`, writing `ConfigPaths.starterRemotesConf` only then: a launch never
   creates the file. It has no Reload twin, since `RemotesWatcher` follows the file, and no control command, by the
   Edit Keymap exemption in [[keymap]]. The overlay is local, so it edits this Mac's file over a remote row too.
@@ -84,8 +84,8 @@ paths:
   `session.remote.new` runs, with failures in the Attach Remote HUD.
 
 - File ▸ New Top-Level Session (`new_root_session`, keyless) follows New Session, with a palette row, through
-  `AppActions.newRootSession`, which shares New Session's path into the root. `PaletteContext.hasRootWorkspace` disables it
-  in a server window whose owner has no root. Focus items read `PaletteContext.focusNoun`, "Top-Level Sessions" while the
+  `AppActions.newRootSession`, which shares New Session's path into the root. `ActionContext.hasRootWorkspace` disables it
+  in a server window whose owner has no root. Focus items read `ActionContext.focusNoun`, "Top-Level Sessions" while the
   active container is the root, and the focus editor lists a disabled root row for a rootless owner.
 
 - New Companion (`new_companion`, keyless) sits beside Duplicate Session in the row menu and the Session
@@ -96,7 +96,7 @@ paths:
   `CompanionDuplicating`, which `ControlServer` implements, so the GUI and `session.companion.duplicate` share one
   planner; a refusal shows in a timed `RemoteAttachHud` over the session, falling back to `notifyCommandFailure`.
 - Convert to Companion (`convert_companion`, keyless) follows Duplicate as Companion in both menus, with a palette row;
-  a top-level page takes it too. `PaletteContext.activeSessionIsCompanion` disables it; a server window's row is
+  a top-level page takes it too. `ActionContext.activeSessionIsCompanion` disables it; a server window's row is
   converted by its server and a row attached from another host by its origin.
   `AppActions.convertToCompanion` shares `AppStore.convertToCompanion` with `session.companion.convert`, and a
   refusal reaches the same timed HUD Duplicate as Companion uses.
@@ -128,19 +128,19 @@ paths:
   stepping, pane focus, and Dashboard. File UI tests against the menu that owns the item.
 - Workspace focus controls are mode-agnostic because membership applies when tree mode returns.
   Expand/Collapse Workspaces and Collapse/Expand Workspace need workspace ROWS
-  (`PaletteContext.sidebarShowsWorkspaceRows`): the ordinary tree or the flagged tree, not the flat flagged list.
+  (`ActionContext.sidebarShowsWorkspaceRows`): the ordinary tree or the flagged tree, not the flat flagged list.
   Previous/Next Workspace keep the narrower `sidebarShowsWorkspaceTree`, since `navigateWorkspace` steps the
   focus projection and would land on a workspace the flagged tree has no row for.
   An init call that omits `sidebarShowsWorkspaceRows` takes `sidebarShowsWorkspaceTree`, which is what keeps
   the `agterm-linux` fork's fold commands visible.
-- Dashboard uses Command-Shift-G, `BuiltinAction.dashboard`, and `toggleDashboard`; it toggles an MRU,
+- Dashboard uses Command-Shift-G, `Action.dashboard`, and `toggleDashboard`; it toggles an MRU,
   auto-sized grid unless terminal zoom is active. Share `dashboardMembers` with control.
 - View ▸ Hide/Show Overlays, the palette's Toggle Overlays, the optional title-bar button and `toggle_overlay`
   run `AppActions.toggleOverlays`, the store toggle `session.overlay.toggle` uses. The item's title follows the
-  active session's state; it is enabled through `PaletteContext.activeSessionHasOverlay`.
+  active session's state; it is enabled through `ActionContext.activeSessionHasOverlay`.
 - View ▸ Reload Page (`reload_page`, default Command-R) reloads `Session.reloadablePage`, the topmost page unless
   an ask covers the focused pane, through the toolbar's `HtmlOverlayRegistry.reload(.current)`; its control twin is
-  `session overlay reload --current`. It is enabled through `PaletteContext.activeSessionShowsPage`, which the
+  `session overlay reload --current`. It is enabled through `ActionContext.activeSessionShowsPage`, which the
   quick terminal holding the keys also clears. The item carries its chord only while enabled and no palette is open
   (`pageReloadChordAllowed`), so `DisabledMenuChord` never takes ⌘R from the terminal; `perform(_:in:)` applies
   the same palette rule to the key monitor, because a page can hold first responder under an open palette.
@@ -154,7 +154,7 @@ paths:
 
 ## Search
 
-- `BuiltinAction.toggleSearch` defaults to Command-F and drives the focused surface's `start_search`.
+- `Action.toggleSearch` defaults to Command-F and drives the focused surface's `start_search`.
   View > Find and the palette read its configured equivalent.
 - `START_SEARCH` toggles: if this session's bar is visible, send `end_search`; otherwise open, seed the
   returned needle, and focus. `END_SEARCH` clears all four ephemeral fields and refocuses the terminal.
@@ -285,7 +285,7 @@ paths:
 - Previous/Next Window are the level above THAT, and the only navigation pair keyed on the library rather
   than a store: `WindowLibrary.navigateWindow` steps the open windows in library order, wrapping, and raises
   the target. Keyless, and live in either sidebar mode — a window has no sidebar row for flagged mode to
-  hide. `PaletteContext.canStepWindows` is the enablement term, so one open window disables rather than
+  hide. `ActionContext.canStepWindows` is the enablement term, so one open window disables rather than
   no-ops. Menu, palette and `window.go` share the one step. The raise and the frontmost publication follow
   [[windows]]: `WindowRegistry.raise` directly, never the `openWindow` hub, and `takeFrontmost` explicitly,
   because the key monitor fires this from the quick terminal with agterm inactive.
@@ -313,7 +313,7 @@ paths:
   GUI create, reopen and undo record once from the selection they replace; in a remote window only create does,
   since its reopen and undo never select.
   The step itself selects without recording and moves the cursor, through `navigatePlain`; closes prune.
-  `PaletteContext.canGoBack`/`canGoForward` are the enablement terms, and `session.go --to back|forward` the
+  `ActionContext.canGoBack`/`canGoForward` are the enablement terms, and `session.go --to back|forward` the
   control twin.
 
 ## Palettes, rename, and switcher
@@ -333,7 +333,7 @@ paths:
   before the field's `onSubmit`. Navigate ▸ Snoozed (N), the titlebar popover and the palette share one actions set
   (`AppActions+Snooze`): Unsnooze, Snooze for ▸, Wake Mode ▸, named for the parent on a companion its parent hides.
   The Navigate submenu offers the actions only; the popover opens on click.
-  The six presets and `go_to_snoozed` are keyless `BuiltinAction`s enabled through `PaletteContext.hasActiveSession`
+  The six presets and `go_to_snoozed` are bindable actions without default shortcuts enabled through `ActionContext.hasActiveSession`
   and `hasSnoozed`.
 - Flat session lists title a companion `parent › child` through `AppStore.listLabel(for:)`: ⌃P, ⌃Tab, the
   attention palette, both titlebar popovers, the Dock menu, dashboard captions, the flagged editor and every

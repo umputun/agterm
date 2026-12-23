@@ -23,7 +23,7 @@ struct PaletteItem: Identifiable {
     let onSelect: (() -> Void)?
     /// Whether the row can run right now, asked of LIVE state on every render and again at the keystroke —
     /// never cached — because a session can exit or a cover open while the palette sits there. False for a row
-    /// the palette LISTS but cannot run, an action whose menu item is disabled (`PaletteCommand.isEnabled(in:)`):
+    /// the palette LISTS but cannot run, an action whose menu item is disabled (`Action.isEnabled(in:)`):
     /// it renders like a disabled menu item and stays searchable rather than vanishing, since the palette is
     /// where a user looks the action up.
     let isEnabled: () -> Bool

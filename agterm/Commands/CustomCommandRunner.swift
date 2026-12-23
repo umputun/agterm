@@ -81,7 +81,7 @@ final class CustomCommandRunner {
     private var menuTrackingObserver: NSObjectProtocol?
     private var resignKeyObserver: NSObjectProtocol?
     private var consumedKeyCodes: Set<UInt16> = []
-    private var directSteps: [Chord: PaletteCommand] = [:]
+    private var directSteps: [Chord: Action] = [:]
     private var heldSteps: [UInt16: Chord] = [:]
     /// The fired `--repeat` tail still held down. Its window does not time out until release: macOS sends the
     /// first autorepeat only after "Delay until repeat" (0.5 s by default, often longer).
@@ -189,7 +189,7 @@ final class CustomCommandRunner {
     /// the matcher.
     private func rebuild() {
         let keymap = settings.keymap
-        let steps: [PaletteCommand] = [
+        let steps: [Action] = [
             .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
             .previousWorkspace, .nextWorkspace, .previousWindow, .nextWindow,
             .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize
@@ -197,7 +197,7 @@ final class CustomCommandRunner {
         directSteps.removeAll()
         heldSteps.removeAll()
         for step in steps {
-            if let action = step.builtinAction, let chord = keymap.equivalent(for: action) {
+            if let chord = keymap.equivalent(for: step) {
                 directSteps[chord] = step
             }
         }
@@ -326,7 +326,7 @@ final class CustomCommandRunner {
             // report it handled, so these menu chords never reach their items.
             // Taken here while a page holds focus; the chords' other owners keep the menu path.
             if Self.pageHoldsFocus(responder) {
-                for action in [BuiltinAction.closeSession, .toggleOverlay, .reloadPage] where chord == settings.keymap.equivalent(for: action) {
+                for action in [Action.closeSession, .toggleOverlay, .reloadPage] where chord == settings.keymap.equivalent(for: action) {
                     actions.perform(action, in: keyWindow)
                     return true
                 }

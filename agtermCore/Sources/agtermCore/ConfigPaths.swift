@@ -94,14 +94,14 @@ public enum ConfigPaths {
         """
     }
 
-    /// The commented starter `keymap.conf`: the two-verb syntax, every `BuiltinAction` raw name with
+    /// The commented starter `keymap.conf`: the two-verb syntax, every bindable action name with
     /// its shipped default chord (or "no default"), and the `{AGT_X}` token list. Every line is a
     /// comment so a fresh file rebinds nothing.
     public static func starterKeymapConf() -> String {
         // pad the action name column to the longest raw name (+ a 2-space gutter) so a future action
         // longer than any current one can never silently truncate.
-        let nameColumnWidth = (BuiltinAction.allCases.map { $0.rawValue.count }.max() ?? 0) + 2
-        let actionLines = BuiltinAction.allCases.map { action -> String in
+        let nameColumnWidth = (Action.bindable.map { $0.rawValue.count }.max() ?? 0) + 2
+        let actionLines = Action.bindable.map { action -> String in
             // a default whose key can't round-trip through the keymap grammar (increase_font_size's `+`
             // clashes with the `+` separator) documents as not-expressible, not an unparseable `cmd++`.
             let chord = action.defaultChord.map(starterChordSyntax) ?? "(no default)"

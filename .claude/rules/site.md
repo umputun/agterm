@@ -30,7 +30,7 @@ paths:
 - A small fix to an existing page goes straight to master once Eugene has approved it rendered.
   A new section or a redesign gets a PR.
 - The landing page has no eyebrow label above a heading and no pill above the H1. A keycap (`<kbd>`) shows only
-  a real default shortcut, checked against `BuiltinAction.defaultChord`.
+  a real default shortcut, checked against `Action.defaultChord`.
 - A click on a screenshot enlarges it in place: a picture is a `figure > a > img` whose link is the
   image file, and `zoom.js` does the rest.
 - Browsers cache `style.css`, `zoom.js` and `docs.js` for 4 hours, so a page change that depends on a change there
