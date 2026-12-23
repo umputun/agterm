@@ -85,7 +85,7 @@ public struct KeybindMatcher: Sendable {
     }
 
     /// Whether `chord` would fire again inside the open repeat window. Lets the app route autorepeat of a held
-    /// tail to `advance` while every other consumed key's autorepeat stays swallowed.
+    /// tail to `advance`.
     public func isRepeatTail(_ chord: Chord) -> Bool {
         repeatPrefix.map { repeatBind(prefix: $0, tail: chord) != nil } ?? false
     }

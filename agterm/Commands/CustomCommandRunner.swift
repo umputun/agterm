@@ -340,7 +340,9 @@ final class CustomCommandRunner {
     private func runStep(_ chord: Chord, event: NSEvent, in window: NSWindow) -> Bool {
         var step = directSteps[chord]
         // The menu's ⌘+ accepts both a keypad plus and a shifted plus. Respect explicit shifted mappings.
+        // Shift on "=" can type something else: the keypad "=" keeps it, the Czech "=" key types "%".
         if step == nil, chord == Chord(mods: [.command, .shift], key: "="),
+           [event.characters, event.charactersIgnoringModifiers].contains("+"),
            !settings.keymap.builtinOverrides.values.contains(chord) {
             step = directSteps[Chord(mods: .command, key: "+")]
         }

@@ -86,7 +86,8 @@ paths:
 - Pure types live in `Keybind.swift`, `KeybindMatcher`, `CustomCommand`/`CommandContext`,
   `BuiltinAction`, `Keymap`, and `ConfigPaths`.
   `CommandContext` owns the shared expansion/environment token table.
-- Built-ins use AppKit menu key equivalents from `keymap.equivalent(for:)`; apply only non-nil
+- Built-ins use AppKit menu key equivalents from `keymap.equivalent(for:)`, except the chords
+  `CustomCommandRunner` takes first, listed under `BuiltinAction.defaultChord` below; apply only non-nil
   `KeyboardShortcut`s. SwiftUI rebuilds menu shortcuts lazily, on activation or key dispatch rather than on
   `keymap reload`, and resolves stock collisions by unbinding agterm's item.
 - `AppDelegate.applyStockMenuChords` asserts every contested stock chord from the AppKit side.
@@ -111,8 +112,9 @@ paths:
   `--repeat` (`Keymap.builtinRepeating`, `CustomCommand.repeats`) is tmux `bind -r`: a fired repeatable
   leader sequence leaves its prefix live for the last chord of any repeatable bind under it, until 0.5 seconds
   after the fired tail's keyUp: the first autorepeat arrives only after "Delay until repeat" (0.5 s or more),
-  so a window timed from the fire would close first. Autorepeat of that live tail fires too, every other
-  consumed autorepeat stays swallowed. A new leader pressed while the tail is held keeps its 1.5 s timeout;
+  so a window timed from the fire would close first. Autorepeat of that live tail fires too, as
+  does a held direct step (below); every other consumed autorepeat stays swallowed.
+  A new leader pressed while the tail is held keeps its 1.5 s timeout;
   app deactivation, a text-field or auxiliary-window key, and Esc close the window (Esc still reaching the
   terminal). So do menu tracking starting and a window resigning key while agterm is inactive: a local
   monitor never sees a keyUp consumed by menu tracking, and the quick terminal is key without agterm being
@@ -226,6 +228,14 @@ paths:
   `close_session`, `toggle_overlay` and `reload_page` keep their menu items, but `CustomCommandRunner` also matches
   their chords while a page (`OverlayPageView`: a web page or a native text page) holds focus: WebKit hands key equivalents to
   the page first and reports a cancelled keydown as handled, so the menu would never see it.
+- **Direct steps**: `CustomCommandRunner.runStep` runs the menu chords of previous/next session, attention session,
+  workspace and window, back/forward and font size up/down itself, on press and on autorepeat.
+  Menu dispatch can take longer than the key repeat interval, so a held key would keep stepping after release.
+  They run while a terminal, a terminal window's empty focus or a button ask holds focus. A page, a text field, an attached
+  sheet or a disabled action leaves the press or repeat to AppKit.
+  A function key runs its step once per press, and its repeats stay swallowed.
+  A new action meant to be held goes into the `steps` list in `rebuild()`.
+  The chords come from `keymap.conf` only: a macOS App Shortcuts override of these items is ignored there by decision.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and
   `shift+.` for `>`. `CustomCommandRunner` translates with Shift left out to recover that
   base.
