@@ -218,8 +218,8 @@ Check, in order:
   is still pinned — `tree` reports `restoreCommand` — and the next launch or reopen arms it again.
 - **The split is still hidden.** Its identity and pin survive restart, but the surface is created only when
   the split is shown; the saved policy applies then.
-- **The pin was changed before the pane's shell started.** After a launch or a reopen the old line is
-  cancelled and the new one waits for the next launch or reopen, so the pane opens a plain shell this time.
+- **The pin was changed before the pane's shell started.** After a launch or a reopen the pane then
+  opens a plain shell this time, with or without an earlier pin, and the new pin waits for the next launch or reopen.
 - **You reopened a closed window, not relaunched the app.** The override fires on an app-launch restore and on
   a Recent Closed reopen (Reopen Last Closed Item, Open Recent, `recent open`); reopening a closed window deliberately does NOT arm it. Quit and relaunch agterm to arm
   it; in live mode it then runs only if the pane's live shell is gone.

@@ -2208,7 +2208,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - Pins persist and repeat each launch until changed, but never affect the live shell. Keep persisted
   `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only bootstrap and a Recent
   Closed reopen copy pins to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
-  A pin write that lands turns an armed pending slot into `""`, so the replaced line cannot run in a pane not yet shown.
+  A pin write that lands sets pending to `""` on a restored pane whose shell has not started, so neither the replaced
+  line nor its capture or creation command runs there. A soft close drops an armed line but keeps that `""`.
 - `CommandRestore.restorePlan` owns precedence. Honor the immutable `rerun` launch mode, bypass
   denylist for deliberate pins, and type text verbatim. Document that persisted shell code may enter
   history and must not contain secrets.
