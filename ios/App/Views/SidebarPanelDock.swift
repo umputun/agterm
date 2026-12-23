@@ -50,8 +50,8 @@ struct SidebarPanelDock: View {
                 content
                     .frame(height: maxHeight > 0 ? min(CGFloat(shown.panel.height), maxHeight) : CGFloat(shown.panel.height))
                     .onChange(of: SystemAppearance.shared.dark, initial: true) { page?.applyTheme() }
-                    .overlay(alignment: .bottom) { refusal }
                     .accessibilityIdentifier("sessions-panel-page")
+                    .overlay(alignment: .bottom) { refusal }
             }
         }
         .background(.bar)
@@ -96,8 +96,11 @@ struct SidebarPanelDock: View {
             // Menu takes the accent tint over its label's style; the header's marks are secondary gray
             .tint(.secondary)
             .disabled(!acting)
+            .opacity(acting ? 1 : 0.4)
             .accessibilityLabel("Panel actions")
             .accessibilityIdentifier("sessions-panel-menu")
+            // a disabled menu takes no touch, and the fold button beside it would
+            .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
             FoldChevron(folded: folded).onTapGesture(perform: toggle)
         }
         .font(.footnote.weight(.semibold))
