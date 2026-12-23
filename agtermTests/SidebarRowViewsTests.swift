@@ -100,6 +100,35 @@ final class SidebarRowViewsTests: XCTestCase {
         await drainRenameCallback()
     }
 
+    // a status change right after clearing the info line left the name above the row's center for good (#1351)
+    func testStatusChangeAfterClearingInfoKeepsRowContentAligned() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let session = try XCTUnwrap(store.activeSession)
+        store.setInfo(try SessionInfo.make(source: "working", markdown: false, hideAfter: 0).get(), forSession: session.id)
+        buildSidebar(for: store)
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        let row = outline.row(forItem: try sessionNode(session.id))
+        let rowView = try XCTUnwrap(outline.rowView(atRow: row, makeIfNecessary: true))
+        let withInfo = rowView.frame.height
+
+        store.setInfo(nil, forSession: session.id)
+        coordinator.reconcile()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        store.setAgentIndicator(AgentIndicator(status: .completed), forSession: session.id)
+        coordinator.reconcile()
+
+        let plain = outline.rect(ofRow: row).height
+        XCTAssertLessThan(plain, withInfo)
+        let deadline = Date().addingTimeInterval(5)
+        while rowView.frame.height != plain, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertEqual(rowView.frame.height, plain)
+        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: false))
+        XCTAssertEqual(cell.frame.height, plain)
+    }
+
     private func sessionNode(_ id: UUID) throws -> SidebarNode {
         try XCTUnwrap((0..<outline.numberOfRows).compactMap { outline.item(atRow: $0) as? SidebarNode }
             .first { $0.kind == .session && $0.id == id })
