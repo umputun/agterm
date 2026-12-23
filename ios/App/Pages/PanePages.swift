@@ -63,6 +63,8 @@ struct PageEnvironment {
     /// interactive is whether a page takes input: the phone leads the shown pane with nothing over it, or a page session
     /// shows its page, with or without a connection.
     var interactive: @MainActor () -> Bool
+    /// refused hears why the host refused a request the page sent there.
+    var refused: @MainActor (_ reason: String) -> Void = { _ in }
     /// covered reports a change in what covers the terminal, so its input gate is checked again.
     var covered: @MainActor () -> Void
     var build: @MainActor (_ overlay: HtmlOverlay, _ sink: any HtmlPageSink, _ backgroundColor: String?,
@@ -210,7 +212,7 @@ final class PanePages {
     private func start(_ page: PhonePage, argv: [String]?) {
         let channel = argv.map { _ in PageServeClient() }
         page.channel = channel
-        let replica = channel.map { env.ownSession ? Self.currentChannel(of: page, local: env.ownCommandsLocal) : HtmlReplicaLink.over($0) }
+        let replica = channel.map { env.ownSession ? Self.currentChannel(of: page, local: env.ownCommandsLocal, refused: env.refused) : HtmlReplicaLink.over($0) }
         page.view = env.build(page.overlay, self, page.backgroundColor, replica)
         if env.ownSession, env.ownCommandsLocal {
             let id = page.id
@@ -231,14 +233,21 @@ final class PanePages {
 
     /// currentChannel reaches the origin through whichever channel `page` holds when asked, so `rejoin` can replace it
     /// under a loaded page.
-    private static func currentChannel(of page: PhonePage, local: Bool) -> HtmlReplicaLink {
+    private static func currentChannel(of page: PhonePage, local: Bool, refused: @escaping @MainActor (String) -> Void) -> HtmlReplicaLink {
         let link: @MainActor @Sendable () throws -> HtmlReplicaLink = { [weak page] in
             guard let channel = page?.channel else { throw PageServeClient.Failure.closed }
             return .over(channel)
         }
         return HtmlReplicaLink(ownPageCommandsLocal: local,
                                fetch: { try await link().fetch($0, $1) },
-                               bridge: { try await link().bridge($0) },
+                               bridge: {
+                                   do {
+                                       return try await link().bridge($0)
+                                   } catch PageServeClient.Failure.refused(let reason) {
+                                       refused(reason)
+                                       throw PageServeClient.Failure.refused(reason)
+                                   }
+                               },
                                logTail: { try await link().logTail($0) })
     }
 

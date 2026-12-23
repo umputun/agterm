@@ -28,6 +28,10 @@ final class PageSession {
     let host: PaneSession.Host
     private(set) var name: String
     private(set) var phase = Phase.opening
+    /// refusal is why the Mac refused the panel page's last session command, shown over the page for `refusalTime`: a
+    /// `data-agterm` button says nothing itself.
+    private(set) var refusal: String?
+    static let refusalTime: TimeInterval = 6
     /// dark keeps the applied look until a file page can reload over its new channel.
     private var dark = SystemAppearance.shared.dark
     @ObservationIgnored private(set) lazy var pages = PanePages(session: sessionID, environment: pageEnvironment())
@@ -40,6 +44,7 @@ final class PageSession {
     private var panel: Bool { panelPage != nil }
     @ObservationIgnored private var keyboard: NSObjectProtocol?
     @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var clearing: Task<Void, Never>?
 
     init(session: CatalogSession, window: UUID?, host: PaneSession.Host, environment: Environment) {
         sessionID = session.id
@@ -103,7 +108,26 @@ final class PageSession {
         if phase == .live { pages.reloadOriginal() }
     }
 
+    /// shownTitle is what the page loaded here calls itself, or its file's name; nil before it loaded.
+    var shownTitle: String? {
+        guard let page = pages.covering?.overlay else { return nil }
+        if let title = page.current?.title, !title.isEmpty { return title }
+        return page.loadState == .loaded ? page.identity : nil
+    }
+
+    private func refused(_ reason: String) {
+        guard panel, reason == HtmlBridgeError.unnamedSession.message else { return }
+        refusal = reason
+        clearing?.cancel()
+        clearing = Task {
+            await env.sleep(Self.refusalTime)
+            if !Task.isCancelled { refusal = nil }
+        }
+    }
+
     private func end(_ phase: Phase) {
+        clearing?.cancel()
+        refusal = nil
         if let keyboard, phase == .closed || phase == .gone {
             NotificationCenter.default.removeObserver(keyboard)
             self.keyboard = nil
@@ -158,7 +182,7 @@ final class PageSession {
     /// removes it here. A close the Mac did not take loads the page again.
     private func closeOnMac() {
         guard let panelPage, let argv = try? RemoteSession.controlCommand(
-            host: host.address, arguments: ["sidebar", "panel", "close", "--window", sessionID.uuidString, "--page", panelPage.uuidString])
+            host: host.address, arguments: SessionAction.panelArguments("close", window: sessionID, page: panelPage))
         else { return end(.closed) }
         pages.takeDown()
         phase = .opening
@@ -166,8 +190,7 @@ final class PageSession {
         asking = Task {
             let result = await env.run(argv)
             guard !Task.isCancelled else { return }
-            let reply = result.stdout.split(separator: "\n").last.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }
-            if reply?.ok == true { return end(.closed) }
+            if case .ok = SessionAction.reply(status: result.status, stdout: result.stdout, host: host.name) { return end(.closed) }
             await ask()
         }
     }
@@ -191,18 +214,19 @@ final class PageSession {
             return .refused("\(host.name) cannot be addressed")
         }
         let result = await env.run(argv)
-        let reply = result.stdout.split(separator: "\n").last.flatMap { try? JSONDecoder().decode(ControlResponse.self, from: Data($0.utf8)) }
+        guard result.status >= 0 else { return .unreachable }
+        switch SessionAction.reply(status: result.status, stdout: result.stdout, host: host.name) {
         // no reply is agterm restarting there, which says nothing about the page
-        guard result.status >= 0, let reply else { return .unreachable }
-        if reply.ok, let page = reply.result?.companionPage {
+        case .unanswered: return .unreachable
+        case .refused(PageAttachmentBook.loopbackRefusal):
+            return .refused("\(name) is a page on \(host.name)'s localhost, which opens only there")
+        case .refused(let reason): return .refused(reason)
+        case .ok(let result):
+            guard let page = result?.companionPage else { return .refused("\(host.name) did not hand the page over") }
             // the catalog names the panel this view is for; a newer one comes with its own view
             if let panelPage, page.page != panelPage.uuidString { return .refused("The panel changed on the Mac") }
             return .page(page)
         }
-        if reply.error == PageAttachmentBook.loopbackRefusal {
-            return .refused("\(name) is a page on \(host.name)'s localhost, which opens only there")
-        }
-        return .refused(reply.error ?? "\(host.name) did not hand the page over")
     }
 
     private func pageEnvironment() -> PageEnvironment {
@@ -212,13 +236,14 @@ final class PageSession {
             ownSession: true,
             ownCommandsLocal: !panel,
             interactive: { [weak self] in self?.phase == .live || self?.phase == .reconnecting },
+            refused: { [weak self] in self?.refused($0) },
             covered: {},
             build: { [weak self, panel] overlay, sink, background, replica in
                 let theme = HtmlOverlayTheme.phone(background: background, dark: self?.dark ?? true)
                 let view = HtmlOverlayPage(overlay: overlay, sink: sink, backgroundColor: background, theme: theme,
                                            browser: PhoneBrowser(), sharing: PhoneSharing(),
                                            storage: PhoneBrowserStore.storage(persistent: overlay.persistent), replica: replica,
-                                           runsHidden: panel, prepare: { $0.refusesText = panel })
+                                           prepare: { $0.refusesText = panel })
                 view.webView.overrideUserInterfaceStyle = theme.dark ? .dark : .light
                 return view
             })

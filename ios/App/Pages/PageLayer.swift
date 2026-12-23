@@ -11,6 +11,8 @@ struct PageLayer: View {
     let interactive: Bool
     /// loads is whether a failed page can be loaded again now.
     var loads = true
+    /// reload replaces the failure screen's own reload, which loads the page again on this phone only.
+    var reload: (() -> Void)?
     /// switchPane is the terminal's: a sideways swipe on a page moves to the split pane beside it. Nil without a split.
     var switchPane: ((_ step: Int) -> Void)?
     let theme: (String?) -> HtmlOverlayTheme
@@ -19,7 +21,7 @@ struct PageLayer: View {
         let top = pages.covering
         ZStack {
             ForEach(pages.shown) { page in
-                PageContent(page: page, pages: pages, interactive: interactive && page === top, loads: loads, switchPane: switchPane,
+                PageContent(page: page, pages: pages, interactive: interactive && page === top, loads: loads, reload: reload, switchPane: switchPane,
                             theme: theme(page.backgroundColor))
                     .opacity(page.hidden ? 0 : 1)
                     .allowsHitTesting(page === top)
@@ -120,6 +122,7 @@ private struct PageContent: View {
     let pages: PanePages
     let interactive: Bool
     let loads: Bool
+    let reload: (() -> Void)?
     let switchPane: ((Int) -> Void)?
     let theme: HtmlOverlayTheme
 
@@ -161,7 +164,7 @@ private struct PageContent: View {
                 Text(error).font(.footnote).multilineTextAlignment(.center).textSelection(.enabled)
             }
             if !overlay.loadFailurePinned {
-                Button("Reload") { pages.reload(page) }.disabled(!interactive || !loads)
+                Button("Reload") { if let reload { reload() } else { pages.reload(page) } }.disabled(!interactive || !loads)
             }
         }
         .foregroundStyle(foreground)

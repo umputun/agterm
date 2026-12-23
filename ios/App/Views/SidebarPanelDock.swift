@@ -20,11 +20,13 @@ struct SidebarPanelDock: View {
     let page: PageSession?
     let maxHeight: CGFloat
     let folded: Bool
+    /// acting is whether the list can ask the Mac for a change now.
+    let acting: Bool
     let choose: (UUID) -> Void
     let toggle: () -> Void
     /// command runs the shown Mac panel's own `reload` or `close`.
     let command: (String) -> Void
-    /// searching gives the list the whole screen while it is searched; the page keeps running, as a folded one does.
+    /// searching gives the list the whole screen while it is searched; the page stays loaded.
     @Environment(\.isSearching) private var searching
 
     var body: some View {
@@ -48,17 +50,33 @@ struct SidebarPanelDock: View {
                 content
                     .frame(height: maxHeight > 0 ? min(CGFloat(shown.panel.height), maxHeight) : CGFloat(shown.panel.height))
                     .onChange(of: SystemAppearance.shared.dark, initial: true) { page?.applyTheme() }
+                    .overlay(alignment: .bottom) { refusal }
                     .accessibilityIdentifier("sessions-panel-page")
             }
         }
         .background(.bar)
     }
 
+    @ViewBuilder private var refusal: some View {
+        if let reason = page?.refusal {
+            Label(reason, systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.regularMaterial)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("sessions-panel-refusal")
+        }
+    }
+
+    /// title is the phone page's own once it loaded, since a link followed here or on the Mac moves only that page.
+    private var title: String { page?.shownTitle ?? shown.panel.title }
+
     private var header: some View {
         HStack(spacing: 6) {
             Button(action: toggle) {
                 HStack(spacing: 6) {
-                    Text(named ? "\(shown.name) · \(shown.panel.title)" : shown.panel.title)
+                    Text(named ? "\(shown.name) · \(title)" : title)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
@@ -76,6 +94,7 @@ struct SidebarPanelDock: View {
             }
             // Menu takes the accent tint over its label's style; the header's marks are secondary gray
             .tint(.secondary)
+            .disabled(!acting)
             .accessibilityLabel("Panel actions")
             .accessibilityIdentifier("sessions-panel-menu")
             FoldChevron(folded: folded).onTapGesture(perform: toggle)
@@ -91,7 +110,8 @@ struct SidebarPanelDock: View {
             failure(error)
         } else if let page {
             ZStack {
-                PageLayer(pages: page.pages, interactive: page.phase == .live, loads: page.phase == .live, theme: page.theme(background:))
+                PageLayer(pages: page.pages, interactive: page.phase == .live, loads: page.phase == .live && acting,
+                          reload: { command("reload") }, theme: page.theme(background:))
                 switch page.phase {
                 case .opening, .reconnecting: ProgressView()
                 case .failed(let reason): failure(reason, retry: page.open)

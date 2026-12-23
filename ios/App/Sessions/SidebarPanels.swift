@@ -3,8 +3,9 @@ import Foundation
 import Observation
 
 /// SidebarPanels is the dock pinned under a host's session list, as the Mac pins each window's panel above its sidebar
-/// footer: one tab per window that has a panel, and one fold for the dock. Only the shown tab's page holds a page
-/// channel; another loads when chosen, and a pane or page opened from the list takes the channel back.
+/// footer: one tab per window that has a panel, and one fold for the dock, folded until opened on this phone. Only the
+/// shown tab's page is loaded, and only while the dock is unfolded, so a `--js` panel never runs here unseen; a pane or
+/// page opened from the list ends it too.
 @MainActor
 @Observable
 final class SidebarPanels {
@@ -29,7 +30,7 @@ final class SidebarPanels {
         self.defaults = defaults
         foldKey = "panels.folded.\(host.uuidString)"
         tabKey = "panels.tab.\(host.uuidString)"
-        folded = defaults.bool(forKey: foldKey)
+        folded = defaults.object(forKey: foldKey) as? Bool ?? true
         chosen = defaults.string(forKey: tabKey).flatMap(UUID.init(uuidString:))
     }
 
@@ -75,7 +76,7 @@ final class SidebarPanels {
     /// pause ends the page and keeps the list's place, so the next connection loads it again.
     func pause() {
         paused = true
-        unload()
+        drop()
     }
 
     /// release ends the page when the list leaves for a pane or a page.
@@ -84,16 +85,17 @@ final class SidebarPanels {
         unload()
     }
 
+    /// connected waits for the new connection's catalog, whose `follow` loads the page: a panel the Mac reloaded
+    /// meanwhile would otherwise load twice.
     func connected() {
         paused = false
-        page?.connected()
-        load()
+        drop()
     }
 
-    /// A folded dock keeps its page running, as the Mac's folded panel does.
     func toggleFold() {
         folded.toggle()
         defaults.set(folded, forKey: foldKey)
+        if folded { unload() } else { load() }
     }
 
     /// keepTabs drops the chosen tab once the Mac no longer lists its window.
@@ -109,8 +111,13 @@ final class SidebarPanels {
         defaults.removeObject(forKey: tabKey)
     }
 
+    private func drop() {
+        latest = [:]
+        unload()
+    }
+
     private func load() {
-        guard active, !paused, page == nil, let shown, let panel = latest[shown], let made = make(panel, shown) else { return }
+        guard active, !paused, !folded, page == nil, let shown, let panel = latest[shown], let made = make(panel, shown) else { return }
         page = made
         loaded = panel
         made.open()

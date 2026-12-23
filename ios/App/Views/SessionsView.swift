@@ -346,12 +346,12 @@ struct SessionsView: View {
         }
     }
 
-    /// shownTab is the chosen window's panel, or the first while it has none; a chosen window whose current catalog has
+    /// shownTab is the chosen window's panel, or the first while it has none; a chosen window whose first catalog has
     /// yet to arrive shows none, so no other panel's page runs meanwhile.
     private func shownTab(in tabs: [SidebarPanelDock.Tab]) -> SidebarPanelDock.Tab? {
         guard let chosen = sessions.panels.chosen else { return tabs.first }
         if let tab = tabs.first(where: { $0.window == chosen }) { return tab }
-        let pending = sessions.catalogs.contains { $0.window == chosen && !$0.fresh && $0.refusal == nil }
+        let pending = sessions.catalogs.contains { $0.window == chosen && $0.snapshot == nil && $0.refusal == nil }
         return pending ? nil : tabs.first
     }
 
@@ -359,7 +359,7 @@ struct SessionsView: View {
         let tabs = panelTabs
         if let shown = shownTab(in: tabs) {
             SidebarPanelDock(tabs: tabs, shown: shown, named: sessions.catalogs.count > 1, page: sessions.panels.page(for: shown.window),
-                             maxHeight: height * SidebarPanelDock.maxShare, folded: sessions.panels.folded,
+                             maxHeight: height * SidebarPanelDock.maxShare, folded: sessions.panels.folded, acting: acting,
                              choose: { sessions.panels.choose($0) }, toggle: { sessions.panels.toggleFold() },
                              command: { verb in
                                  perform(verb == "close" ? "Closing panel…" : "Reloading panel…",

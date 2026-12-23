@@ -49,6 +49,11 @@ enum SessionAction: Equatable {
         ["session", "unsnooze", "--target", id.uuidString] + (window.map { ["--window", $0.uuidString] } ?? [])
     }
 
+    /// panelArguments run `verb` (reload or close) on `window`'s sidebar panel while it is still `page`.
+    static func panelArguments(_ verb: String, window: UUID, page: UUID) -> [String] {
+        ["sidebar", "panel", verb, "--window", window.uuidString, "--page", page.uuidString]
+    }
+
     private static func placement(_ window: UUID?) -> [String] {
         window.map { ["--window", $0.uuidString, "--no-select"] } ?? []
     }
