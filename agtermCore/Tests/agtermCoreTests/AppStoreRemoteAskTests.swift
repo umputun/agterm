@@ -128,6 +128,19 @@ struct AppStoreRemoteAskTests {
         ])
     }
 
+    // a Mac showing the session kept the dead right pane after both shells of a parent exited together
+    @Test func aRespawnTellsThePresenterItsSplitIsGone() throws {
+        let (session, _) = try origin(split: true)
+        _ = try store.addCompanion(to: session.id).get()
+        let frameCount = presenter.frames.count
+
+        #expect(store.closePrimaryPane(session.id) == .respawned)
+
+        #expect(Array(presenter.bodies.dropFirst(frameCount)) == [
+            .layout(PresentationLayout(panes: [session.paneIdentity], primary: session.paneIdentity, shown: false, scratchShown: false)),
+        ])
+    }
+
     @Test func aTakenBackTerminalAskIsDrawnHereAndALateAnswerIsRefused() throws {
         let (session, _) = try origin()
         let pending = ask()
