@@ -80,9 +80,11 @@ extension AppActions {
 
     /// The row's body keeps the predicate too, so a caller reaching `run` without asking `isEnabled` still
     /// cannot run a disabled action.
-    private func runPaletteCommand(_ command: PaletteCommand) {
-        guard command.isEnabled(in: paletteContext) else { return }
+    @discardableResult
+    func runPaletteCommand(_ command: PaletteCommand) -> Bool {
+        guard command.isEnabled(in: paletteContext) else { return false }
         dispatch(command)
+        return true
     }
 
     /// The action behind a palette row, ungated: both callers apply `PaletteCommand.isEnabled(in:)` first.

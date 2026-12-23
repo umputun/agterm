@@ -55,7 +55,7 @@ private struct StderrFile: @unchecked Sendable {
 /// environment. The same matcher also carries the built-in binds an `NSMenuItem` key equivalent cannot hold —
 /// a `map` line's alternatives beyond its first single chord — dispatched through `AppActions.perform(_:in:)`,
 /// plus menu chords it matches itself: `toggle_fullscreen`, and `close_session`, `toggle_overlay` and
-/// `reload_page` while an HTML page has focus.
+/// `reload_page` while an HTML page has focus, and navigation and font steps in the terminal.
 ///
 /// Constructed once as `@State` in `agtermApp`. `start()`/`stop()` install/remove the monitor; `start()` is
 /// idempotent because the scene `.task` fires once per window, and the matcher rebuilds there and on
@@ -81,6 +81,8 @@ final class CustomCommandRunner {
     private var menuTrackingObserver: NSObjectProtocol?
     private var resignKeyObserver: NSObjectProtocol?
     private var consumedKeyCodes: Set<UInt16> = []
+    private var directSteps: [Chord: PaletteCommand] = [:]
+    private var heldSteps: [UInt16: Chord] = [:]
     /// The fired `--repeat` tail still held down. Its window does not time out until release: macOS sends the
     /// first autorepeat only after "Delay until repeat" (0.5 s by default, often longer).
     private var heldRepeatKeyCode: UInt16?
@@ -178,6 +180,7 @@ final class CustomCommandRunner {
         resignKeyObserver = nil
         resetMatcher()
         consumedKeyCodes.removeAll()
+        heldSteps.removeAll()
     }
 
     /// Rebuild the matcher from the current keymap — custom commands plus the built-in monitor binds — skipping
@@ -186,6 +189,18 @@ final class CustomCommandRunner {
     /// the matcher.
     private func rebuild() {
         let keymap = settings.keymap
+        let steps: [PaletteCommand] = [
+            .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
+            .previousWorkspace, .nextWorkspace, .previousWindow, .nextWindow,
+            .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize
+        ]
+        directSteps.removeAll()
+        heldSteps.removeAll()
+        for step in steps {
+            if let action = step.builtinAction, let chord = keymap.equivalent(for: action) {
+                directSteps[chord] = step
+            }
+        }
         commandEngine = CustomCommandEngine(commands: keymap.commands, builtinSequences: keymap.builtinSequences,
                                             builtinRepeating: keymap.builtinRepeating)
         resetMatcher()
@@ -204,28 +219,35 @@ final class CustomCommandRunner {
 
     /// Feed one key event to the matcher; returns whether it was consumed (so the caller drops it). Esc while
     /// armed resets, `.fired` runs a command, `.firedBuiltin` runs a built-in action, `.armed` arms the leader
-    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed;
-    /// `.unmatched` passes through.
+    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed.
+    /// While a terminal has focus, the runner also handles navigation and font steps directly.
+    /// Other unmatched chords pass through to the menu or responder.
     ///
     /// Acts when the key window's first responder is a terminal surface (context from that surface), or when
     /// the key window is an agterm terminal window whose focus is NOT on a text field — including one emptied
     /// to zero sessions. Passes through for a focused text field (Settings editor, inline rename, palette
     /// search) so a bound chord never eats those keystrokes, and for an auxiliary window focused off a text
     /// field. Repeats and releases of consumed presses stay consumed without firing again, except autorepeat
-    /// of a live `--repeat` tail, which fires like a fresh press.
+    /// of a live `--repeat` tail or a navigation or font step on a non-function key.
     func handleKeyEvent(_ event: NSEvent, in keyWindow: NSWindow?) -> Bool {
         // ownership lasts through release, even if the action changes focus or a leader times out.
         if event.type == .keyUp {
+            heldSteps[event.keyCode] = nil
             releaseRepeatTail(event.keyCode)
             return consumedKeyCodes.remove(event.keyCode) != nil
         }
         guard event.type == .keyDown else { return false }
         if event.isARepeat {
             guard consumedKeyCodes.contains(event.keyCode) else { return false }
+            if let chord = heldSteps[event.keyCode] {
+                guard let keyWindow, event.menuChord == chord else { return true }
+                return runStep(chord, event: event, in: keyWindow)
+            }
             if let keyWindow, isLiveRepeatTail(event) { _ = handleKeyDown(event, in: keyWindow) }
             return true
         }
         // a release may have occurred outside the app; a fresh press starts new ownership for this key.
+        heldSteps[event.keyCode] = nil
         consumedKeyCodes.remove(event.keyCode)
         DisabledMenuChord.forget(event.keyCode)
         guard let keyWindow else { return false }
@@ -309,8 +331,29 @@ final class CustomCommandRunner {
                     return true
                 }
             }
-            return false
+            return runStep(chord, event: event, in: keyWindow)
         }
+    }
+
+    /// Menu highlighting can take longer than the interval between repeats. Keep text editors,
+    /// pages and disabled commands on the normal responder path, including after a session change.
+    private func runStep(_ chord: Chord, event: NSEvent, in window: NSWindow) -> Bool {
+        var step = directSteps[chord]
+        // The menu's ⌘+ accepts both a keypad plus and a shifted plus. Respect explicit shifted mappings.
+        if step == nil, chord == Chord(mods: [.command, .shift], key: "="),
+           !settings.keymap.builtinOverrides.values.contains(chord) {
+            step = directSteps[Chord(mods: .command, key: "+")]
+        }
+        guard let step, window.attachedSheet == nil else { return false }
+        let responder = window.firstResponder
+        if !(responder is GhosttySurfaceView) {
+            guard responder === window || responder == nil || responder is AskKeyCatcher.KeyCatcherView,
+                  WindowRegistry.shared.contains(window) else { return false }
+        }
+        guard actions.runPaletteCommand(step) else { return false }
+        // Bound function keys fire once. Keep consuming repeats through key-up even if the step becomes disabled.
+        if !bindableFunctionKeys.contains(chord.key) { heldSteps[event.keyCode] = chord }
+        return true
     }
 
     private static func pageHoldsFocus(_ responder: NSResponder?) -> Bool {

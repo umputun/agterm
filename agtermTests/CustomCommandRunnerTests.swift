@@ -173,6 +173,105 @@ final class CustomCommandRunnerTests: XCTestCase {
         }
     }
 
+    func testFocusedPageGetsFirstChanceAtMenuShortcuts() throws {
+        let fix = try fixture()
+        _ = try openPage(fix, focus: .web)
+        XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("p", keyCode: 35, mods: .control), in: window))
+        XCTAssertFalse(fix.runner.handleKeyEvent(nextSession(), in: window))
+    }
+
+    private func f5(type: NSEvent.EventType = .keyDown, repeating: Bool = false) -> NSEvent {
+        keyDown("\u{f708}", keyCode: 96, mods: [], type: type, repeating: repeating)
+    }
+
+    func testHeldFunctionKeyStepsOnceUntilReleased() throws {
+        let fix = try fixture(keymap: "map f5 next_session")
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = fix.store.navigableSessions.map(\.id)
+        fix.store.selectSession(ids[0])
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(type: .keyUp), in: window))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[2])
+    }
+
+    func testHeldFunctionKeyStaysConsumedAfterSessionHistoryRunsOut() throws {
+        let fix = try fixture(keymap: "map f5 session_back")
+        let first = try XCTUnwrap(fix.store.selectedSessionID)
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp")
+        XCTAssertTrue(fix.store.canNavigateHistory(.back))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, first)
+        XCTAssertFalse(fix.store.canNavigateHistory(.back))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(repeating: true), in: window))
+        XCTAssertTrue(fix.runner.handleKeyEvent(f5(type: .keyUp), in: window))
+    }
+
+    private func nextSession(repeating: Bool = false) -> NSEvent {
+        keyDown("\u{f701}", keyCode: 125, mods: [.command, .option], repeating: repeating)
+    }
+
+    func testHeldNextSessionContinuesWhenAnAskTakesFocus() throws {
+        let fix = try fixture()
+        let store = fix.store
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        for _ in 0..<4 { _ = store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = store.navigableSessions.map(\.id)
+        store.selectSession(ids[0])
+        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(), in: window))
+        XCTAssertEqual(store.selectedSessionID, ids[1])
+
+        let ask = AskKeyCatcher.KeyCatcherView(frame: .zero)
+        window.contentView?.addSubview(ask)
+        XCTAssertTrue(window.makeFirstResponder(ask))
+        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertEqual(store.selectedSessionID, ids[2])
+        window.makeFirstResponder(nil)
+        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertEqual(store.selectedSessionID, ids[3])
+        let up = keyDown("\u{f701}", keyCode: 125, mods: [], type: .keyUp)
+        XCTAssertTrue(fix.runner.handleKeyEvent(up, in: window))
+        XCTAssertFalse(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+    }
+
+    func testFontIncreaseAcceptsKeypadPlusAndShiftedPlusButLeavesExplicitBindingsAlone() throws {
+        let fix = try fixture()
+        let keypad = keyDown("+", keyCode: 69, mods: [.command, .numericPad])
+        let shifted = keyDown("+", keyCode: 24, mods: [.command, .shift])
+        XCTAssertTrue(fix.runner.handleKeyEvent(keypad, in: window))
+        XCTAssertTrue(fix.runner.handleKeyEvent(shifted, in: window))
+        XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("=", keyCode: 24, mods: .command), in: window))
+
+        // The plain layout can produce "+" where the Command layout has a different base key.
+        let otherKey = keyDown("+", keyCode: 17, mods: [.command, .shift])
+        XCTAssertFalse(fix.runner.handleKeyEvent(otherKey, in: window))
+
+        try write(keymap: "map cmd+shift+= toggle_sidebar")
+        fix.settings.reloadKeymap()
+        XCTAssertFalse(fix.runner.handleKeyEvent(shifted, in: window))
+        XCTAssertTrue(fix.runner.handleKeyEvent(keypad, in: window))
+    }
+
+    func testReloadDuringHoldDoesNotRedirectRepeatsToTheNewBinding() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<3 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let ids = fix.store.navigableSessions.map(\.id)
+        fix.store.selectSession(ids[0])
+        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(), in: window))
+        try write(keymap: "map cmd+opt+up next_session\nmap cmd+opt+down previous_session")
+        fix.settings.reloadKeymap()
+        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[1])
+        XCTAssertTrue(fix.runner.handleKeyEvent(nextSession(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, ids[0])
+    }
+
     // keymap.md requires the reload path, not only a seeded file: the matcher rebuilds on
     // `.agtermKeymapChanged`, so a built-in alternative added by an edit must start firing without a restart.
     func testKeymapReloadRebindsTheBuiltinAlternatives() throws {
