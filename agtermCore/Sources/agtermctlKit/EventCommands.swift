@@ -122,7 +122,7 @@ enum EventFormatter {
                 + (event.payload.host.map { " host=\($0)" } ?? "")
         case .progress:
             let p = event.payload
-            return ([time, event.kind.rawValue, name, p.pane ?? "-", p.transition ?? "-"] + [p.state].compactMap { $0 }
+            return (([time, event.kind.rawValue, name, p.pane ?? "-", p.transition ?? "-"] as [String]) + [p.state].compactMap { $0 }
                 + [p.percent.map { "\($0)%" }, p.reason.map { "reason=\($0)" }].compactMap { $0 }).joined(separator: " ")
         }
     }
