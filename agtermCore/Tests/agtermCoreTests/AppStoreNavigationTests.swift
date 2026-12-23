@@ -60,7 +60,7 @@ struct AppStoreNavigationTests {
         try store.showProjection("mine")
         store.selectSession(rows[0].id)
 
-        #expect(store.navigableSessions.map(\.id) == [rows[0].id, rows[1].id, first.id, second.id])
+        #expect(store.navigableSessions.map(\.id) == ([rows[0].id, rows[1].id, first.id, second.id] as [UUID]))
         #expect(store.liveMembers(ofProjection: "mine") == [rows[0].id, first.id, second.id])
         #expect(store.snooze([first.id, second.id], until: Date().addingTimeInterval(3600)))
         #expect(store.navigableSessions.map(\.id) == [rows[0].id])

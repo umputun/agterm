@@ -26,6 +26,6 @@ struct AppStoreOrganizationTests {
         #expect(store.workspaces[1].sessions.map(\.id) == [parent.id, first.id, second.id])
         #expect(store.moveSessions([first.id, after.id], toWorkspace: personal.id) == 1)
         #expect(store.workspaces[0].sessions.isEmpty)
-        #expect(store.workspaces[1].sessions.map(\.id) == [parent.id, first.id, second.id, after.id])
+        #expect(store.workspaces[1].sessions.map(\.id) == ([parent.id, first.id, second.id, after.id] as [UUID]))
     }
 }

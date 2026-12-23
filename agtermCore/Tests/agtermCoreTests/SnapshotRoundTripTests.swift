@@ -432,7 +432,7 @@ struct SnapshotRoundTripTests {
         restored.restore(from: try throughDisk(store.snapshot()))
 
         let sessions = try #require(restored.workspaces.first { $0.id == ws.id }).sessions
-        #expect(sessions.map(\.id) == [root.id, terminal.id, nested.id, after.id])
+        #expect(sessions.map(\.id) == ([root.id, terminal.id, nested.id, after.id] as [UUID]))
         #expect(sessions.map(\.content) == [.page, .terminal, .page, .terminal])
         #expect(sessions.map(\.parentID) == [nil, root.id, root.id, nil])
         #expect(!sessions[0].isExpanded)
