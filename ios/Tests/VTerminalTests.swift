@@ -49,6 +49,7 @@ struct VTerminalTests {
         ("（https://a.io/々）", 3, 0, "https://a.io/%E3%80%85"),
         ("https://a.io/x,https://b.io/y", 17, 0, "https://b.io/y"),
         ("https://a.io/x,https://b.io/y", 3, 0, "https://a.io/x"),
+        ("['https://a.io/x','https://b.io/y']", 7, 1, "https://b.io/y"),
         ("https://a.io/x,y", 3, 0, "https://a.io/x,y"),
         ("https://a.io/x...", 3, 0, "https://a.io/x"),
         ("https://a.io/x…", 3, 0, nil),
