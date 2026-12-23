@@ -1889,8 +1889,8 @@
             </div>
             <div class="wire">session.restore</div>
             <p>
-              Pin the command a pane re-runs on the next launch, overriding the captured foreground. Provide exactly one
-              form: a
+              Pin the command a pane re-runs on the next launch, or when its closed session is reopened from Recent Closed,
+              overriding the captured foreground. Provide exactly one form: a
               <code>&lt;command&gt;</code> shell line to pin, <code>--none</code> to pin nothing (the pane restores a
               plain shell, suppressing the captured command), or <code>--clear</code> to drop the override and go back
               to auto-capture. Read back as the session node's <code>restoreCommand</code> (main pane) or
@@ -1899,8 +1899,8 @@
               <code>agterm-server keeps every pane running</code>.
             </p>
             <p class="note">
-              The override is written now and consumed on the <em>next</em> launch — it never touches the running
-              session — and it is <em>sticky</em>: it stays set until cleared. It wins over the
+              The override is written now and consumed on the <em>next</em> launch, or when the closed session is
+              reopened from Recent Closed — it never touches the running session — and it is <em>sticky</em>: it stays set until cleared. It wins over the
               session's own <code class="nowrap">session new --command</code> as well as the captured foreground — a
               pinned line (or <code>--none</code>) suppresses it, so a restored command session no longer takes the exec
               path, nor in rerun mode its <code>--wait</code> close-on-exit behavior. The pin runs in <code>rerun</code> mode, and in
@@ -4121,7 +4121,10 @@
             <div class="wire">recent.open</div>
             <p>
               Reopen an entry by id or unique prefix, or the newest with no id, as File ▸ Reopen Last Closed Item does.
-              The session comes back under its own id, so a script holding that id can keep using it. It goes to
+              The session comes back under its own id, so a script holding that id can keep using it. In
+              <code>rerun</code> and <code>live</code> modes a new shell runs its pane's
+              <code>session restore</code> pin; a pane without one never replays its captured command. Inside the undo
+              grace the running shell comes back instead. It goes to
               <code>--window</code>, or the frontmost window, unless another window already holds its session or
               workspace. The window is not raised.
               <strong>Returns</strong>

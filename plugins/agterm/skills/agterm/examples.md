@@ -135,7 +135,8 @@ agtermctl restore mode live     # for the next launch
 ## Pin what a pane restores (per-session override)
 
 `session restore` pins a shell line that a pane re-runs on the NEXT launch, overriding the captured
-foreground. It is written now and consumed at the next launch (it never touches the running session), and
+foreground. It is written now and consumed at the next launch, or when the closed session is reopened from
+Recent Closed (it never touches the running session), and
 it is sticky — it stays set until cleared. Read it back on `tree` as the node's
 `restoreCommand` / `splitRestoreCommand`.
 

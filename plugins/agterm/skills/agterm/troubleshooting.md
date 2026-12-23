@@ -212,14 +212,17 @@ Check, in order:
   pinned — re-read the command's output.
 - **The pin landed on the other pane.** Pass `--json` when setting the override and compare `result.pane`
   with the pane you meant.
-- **It already fired once this launch.** The override is consumed once per launch: after it runs, a second
+- **It already fired once this launch or reopen.** The override is consumed once per launch or Recent Closed
+  reopen: after it runs, a second
   surface for the same pane in the SAME session (e.g. opening a fresh split with ⌘D) gets a plain shell. It
-  is still pinned — `tree` reports `restoreCommand` — and the next launch arms it again.
+  is still pinned — `tree` reports `restoreCommand` — and the next launch or reopen arms it again.
 - **The split is still hidden.** Its identity and pin survive restart, but the surface is created only when
   the split is shown; the saved policy applies then.
-- **You reopened a closed session or a closed window, not relaunched the app.** The override fires only on
-  an app-launch restore — Reopen Closed Item and reopening a closed window deliberately do NOT arm it. Quit
-  and relaunch agterm to arm it; in live mode it then runs only if the pane's live shell is gone.
+- **You reopened a closed window, not relaunched the app.** The override fires on an app-launch restore and on
+  a Recent Closed reopen (Reopen Last Closed Item, Open Recent, `recent open`); reopening a closed window deliberately does NOT arm it. Quit and relaunch agterm to arm
+  it; in live mode it then runs only if the pane's live shell is gone.
+- **You reopened a closed session inside its undo grace.** Reopen Closed Item (⌘Z) and `recent open` bring the
+  running shell back then, so no new shell starts to run the pin.
 - **It is not the denylist.** `restore-denylist.conf` is deliberately bypassed for overrides — an override
   names its command on purpose — so a denylisted basename is never the reason it did not run.
 

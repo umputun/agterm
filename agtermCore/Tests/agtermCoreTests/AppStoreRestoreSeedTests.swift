@@ -4,8 +4,8 @@ import Testing
 
 // The `launchRestore` seeding gate: which rebuild paths arm anything executable — a persisted
 // `session.restore` override (copied into the transient pending slots the surface factories consume)
-// or a captured `foregroundCommand`. Only an app-bootstrap restore may; everything else defaults to
-// arming nothing.
+// or a captured `foregroundCommand`. An app-bootstrap restore arms both, a Recent Closed reopen only the
+// override (`RecentClosedTests`); everything else defaults to arming nothing.
 @MainActor
 struct AppStoreRestoreSeedTests {
     private func snapshot(restore: String?, splitRestore: String?, isSplit: Bool) -> Snapshot {
@@ -43,7 +43,7 @@ struct AppStoreRestoreSeedTests {
 
     @Test func nonBootstrapRebuildDropsCapturedForegroundCommands() {
         // the window-close capture persists a live foreground argv; a mid-process reopen (window.select /
-        // Open Window) or Reopen Closed Item rebuilds through here and must NOT carry it into the surface
+        // Open Window) or a Recent Closed reopen rebuilds through here and must NOT carry it into the surface
         // factory — that would re-execute the command with no quit/relaunch, against the documented
         // clean-quit-only replay.
         let store = makeStore()

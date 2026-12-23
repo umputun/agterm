@@ -98,7 +98,8 @@ public protocol ControlActions {
     func setWorkspaceTint(_ target: String?, window: String?, update: ControlTintUpdate) -> ControlResponse
     func markSessionSeen(_ target: String?, window: String?) -> ControlResponse
     func setSessionStatus(_ target: String?, window: String?, update: ControlSessionStatusUpdate) async -> ControlResponse
-    /// Write a pane's PERSISTED restore-command override (consumed on the NEXT launch, never this run).
+    /// Write a pane's PERSISTED restore-command override (consumed on the NEXT launch or when the closed
+    /// session is reopened from Recent Closed, never by the running session).
     /// The host resolves the target session and the live pane slot, then stores the tri-state value; it
     /// also owns the pane rejections that need a session (`scratch`, `right` without a split, an
     /// unresolvable `paneID` given without an explicit `pane`).

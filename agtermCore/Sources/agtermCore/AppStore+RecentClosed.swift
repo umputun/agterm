@@ -71,8 +71,7 @@ extension AppStore {
             if restoreOrSelectExistingRecentWorkspace(recent, occupiedElsewhere: occupiedElsewhere) {
                 return workspaceRestoreOutcome(recent, occupiedElsewhere: occupiedElsewhere)
             }
-            var workspace = workspace(from: recent.snapshot)
-            workspace.sessions.forEach { $0.snooze = nil }
+            var workspace = reopenedWorkspace(from: recent.snapshot)
             // a session of this snapshot may have been moved into another workspace that is itself pending
             // a close, or into another WINDOW. its original object is alive there, so rebuild everything
             // except it.
@@ -120,10 +119,12 @@ extension AppStore {
         snoozeChanged(since: held)
     }
 
-    // a reopen returns a session unsnoozed; `session(from:)` keeps the snooze because restore shares it
-    private func reopenedSession(from snapshot: SessionSnapshot) -> Session {
+    // a reopen returns a session unsnoozed; `session(from:)` keeps the snooze because restore shares it. The pins are
+    // armed as at launch, since the rebuilt session gets new surfaces; one still in its undo grace is never rebuilt.
+    func reopenedSession(from snapshot: SessionSnapshot) -> Session {
         let session = session(from: snapshot)
         session.snooze = nil
+        session.armRestorePins()
         return session
     }
 
