@@ -79,8 +79,8 @@ UNKNOWN_PAGE = "no such page"
 WAITING_ELSEWHERE = 3
 # pauses before each try at queueing a message for a Codex thread
 CODEX_QUEUE_DELAYS = (0, 5, 30)
-# Codex's shared server as ps shows it; the option after the subcommand tells it from a prompt that names it
-CODEX_SERVER = re.compile(r"(?:\S*/)?codex(?: -\S+(?: [^-\s]\S*)?)* app-server(?: --|$)")
+# Codex's shared server as ps shows it; ps drops the quotes, so a private session's prompt can end in the same words
+CODEX_SERVER = re.compile(r"(?:\S*/)?codex(?!.* --no-daemon)(?: -\S+(?: [^-\s]\S*)?)* app-server(?: --|$)")
 # short-draft geometry in points (--fit), measured at agterm's default HTML zoom of 1.0 and rounded up to fit both
 # looks: the width follows the longest line, since nothing enforces a wrap column on a draft;
 # the base height carries one spare row, since the page can wrap a line the column estimate says fits

@@ -714,7 +714,7 @@ class TestCodexWake(unittest.TestCase):
         """Commands of Codex's shared server carry another pane's AGTERM_SESSION_ID, so the page opened over that session."""
         for command, shared in (("codex -c features.code_mode_host=true app-server --listen unix://", True),
                                 ("/opt/codex/bin/codex app-server --listen unix:// --managed-daemon", True),
-                                ("codex --no-daemon", False), ("codex --no-daemon app-server is slow, find out why", False)):
+                                ("codex --no-daemon", False), ("codex --no-daemon explain app-server", False)):
             table = f"{os.getppid()} 50 /bin/zsh -lc webrev.py\n   50     1 {command}\n    1     0 /sbin/launchd\n"
             with self.subTest(command), mock.patch.object(webrev.subprocess, "run", return_value=done(0, table)):
                 self.assertEqual(webrev.on_shared_codex(), shared)
