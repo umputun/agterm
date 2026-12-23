@@ -119,6 +119,8 @@ paths:
   agent clears its block.
   A cookbook `copilot-status-hooks.json` identical to the published recipe is moved to `.bak`.
 - Codex maps SessionStart idle; prompt/pre/post tool active; Stop ending `?` blocked, otherwise completed.
+  SessionStart with `source: compact` reports nothing and leaves the watcher: Codex compacts in the middle of a
+  turn and continues it with no new UserPromptSubmit.
   Those first four report nothing for a null `transcript_path`: Codex's ephemeral memory consolidation
   thread fires them but never a user Stop, so they would leave the pane active.
   `PermissionRequest` is insufficient under Auto Review, so a pane watcher reads `session.text` and blocks
@@ -129,6 +131,11 @@ paths:
   count can stick.
   By default, a background subagent finishing after the main Stop triggers no further main-agent hook.
   A subagent's approval prompt still opens in the main TUI then.
+  So events with an `agent_id` are dropped, not counted, and not posted with `--if-idle`: a visited completed row
+  goes idle, and the next subagent tool call would make it active with nothing to clear it.
+  A subagent's `PermissionRequest` is the exception: with no main turn running it starts a watcher that clears to
+  completed, otherwise the main turn's watcher covers it and clears to active.
+  The remaining gaps are listed in `site/docs.html#status-codex`.
   To log payloads, run `codex --no-daemon --dangerously-bypass-hook-trust` with a logger in
   `-c hooks.<Event>=...` and every `AGTERM_*` unset.
 - TOML merging refreshes managed markers while preserving trust tables. Leave foreign markers, existing
