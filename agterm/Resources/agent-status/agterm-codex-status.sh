@@ -73,13 +73,26 @@ assistant_message_contains_question() {
   [[ "$prose" =~ $question ]]
 }
 
-read_visible_screen() {
-  "${AGTERMCTL:-agtermctl}" session text \
+# read_footer prints the last lines of the pane, lowercased. It reads the visible screen, or what the
+# arguments select, and fails when the read does.
+read_footer() {
+  local screen
+  screen=$("${AGTERMCTL:-agtermctl}" session text "$@" \
     --target "$AGTERM_SESSION_ID" \
     "${socket_args[@]+"${socket_args[@]}"}" \
-    "${pane_args[@]+"${pane_args[@]}"}" 2>/dev/null
+    "${pane_args[@]+"${pane_args[@]}"}" 2>/dev/null) || return 1
+  printf '%s\n' "$screen" | /usr/bin/tail -n 12 | /usr/bin/tr '[:upper:]' '[:lower:]'
 }
 
+shows_prompt() {
+  case "$1" in
+    *"press enter to confirm"*|*"enter to submit answer"*|*"enter to submit all"*|*"allow command?"*) return 0 ;;
+  esac
+  return 1
+}
+
+# The watch file is missing when no main turn runs and empty when one runs without a watcher. Otherwise it holds
+# the running watcher's token: completed-* clears an answered prompt to completed, any other token to active.
 watch_file_path() {
   if [ -n "${AGTERM_CODEX_WATCH_FILE:-}" ]; then
     printf '%s' "$AGTERM_CODEX_WATCH_FILE"
@@ -115,45 +128,47 @@ watch_for_blocker() {
   local interval=${AGTERM_CODEX_WATCH_INTERVAL:-2}
   case "$max_checks" in ''|*[!0-9]*) max_checks=5400 ;; esac
 
-  local checks=0 prompt_was_visible=0 current_token screen footer
+  local checks=0 prompt_was_visible=0 current_token footer
   while [ "$checks" -lt "$max_checks" ]; do
     current_token=$(cat "$token_file" 2>/dev/null) || break
     [ "$current_token" = "$token" ] || break
-    screen=$(read_visible_screen) || break
-    # Re-check the token right after reading the screen: a superseding lifecycle event (stop /
-    # session-start / a newer watcher) may have fired during read_visible_screen, and its status
-    # must not be clobbered by either branch from this now-stale pane read.
+    footer=$(read_footer) || break
+    # Re-check the token after every screen read: a superseding lifecycle event (stop /
+    # session-start / a newer watcher) may have fired during it, and its status must not be
+    # clobbered from this now-stale pane read.
     current_token=$(cat "$token_file" 2>/dev/null) || break
     [ "$current_token" = "$token" ] || break
-    footer=$(printf '%s\n' "$screen" | /usr/bin/tail -n 12 | /usr/bin/tr '[:upper:]' '[:lower:]')
 
-    case "$footer" in
-      *"press enter to confirm"*|*"enter to submit answer"*|*"enter to submit all"*|*"allow command?"*)
-        if [ "$prompt_was_visible" -eq 0 ]; then
-          report_status blocked
-          prompt_was_visible=1
-        fi
-        ;;
-      *)
-        # The prompt cleared: restore active for a main turn, or completed for a post-Stop
-        # subagent approval, so a resolved dialog doesn't linger blocked.
-        if [ "$prompt_was_visible" -eq 1 ]; then
-          if [ "$clear_mode" = "completed" ]; then
-            report_status completed --auto-reset
-          else
-            report_status active --blink
-          fi
+    if shows_prompt "$footer"; then
+      if [ "$prompt_was_visible" -eq 0 ]; then
+        report_status blocked
+        prompt_was_visible=1
+        # a prompt that opens near the end of the watch still gets a full one, or it would stay blocked once answered
+        checks=0
+      fi
+    elif [ "$prompt_was_visible" -eq 1 ]; then
+      # A scrolled pane hides an open prompt, so confirm on the end of the buffer. Not on every check: that read
+      # copies the whole scrollback.
+      footer=$(read_footer --lines 12) || break
+      current_token=$(cat "$token_file" 2>/dev/null) || break
+      [ "$current_token" = "$token" ] || break
+      if ! shows_prompt "$footer"; then
+        # restore active for a main turn, or completed for a post-Stop subagent approval, so a resolved
+        # dialog doesn't linger blocked
+        if [ "$clear_mode" = "completed" ]; then
+          report_status completed --auto-reset
+        else
+          report_status active --blink
         fi
         prompt_was_visible=0
-        ;;
-    esac
+      fi
+    fi
 
     checks=$((checks + 1))
     [ "$checks" -ge "$max_checks" ] && break
     [ "$interval" = "0" ] || sleep "$interval"
   done
 
-  # Token file states: non-empty = watcher running, empty = only watcher exited, missing = main turn ended.
   current_token=$(cat "$token_file" 2>/dev/null || true)
   if [ "$current_token" = "$token" ]; then
     if [ "$clear_mode" = "completed" ]; then
@@ -209,14 +224,9 @@ case "$action" in
     report_status active --blink
     ;;
   pre-tool-use|post-tool-use)
-    token_file=$(watch_file_path)
-    case "$(cat "$token_file" 2>/dev/null || true)" in
-      completed-*)
-        start_watcher active
-        ;;
-      *)
-        (umask 077; : >> "$token_file") 2>/dev/null || true
-        ;;
+    # a structured question fires no permission request, so a turn that lost its watcher gets one here
+    case "$(cat "$(watch_file_path)" 2>/dev/null)" in
+      ''|completed-*) start_watcher ;;
     esac
     report_status active --blink
     ;;
