@@ -564,7 +564,7 @@ omitted when expanded).
   and `clear --pane` returns the pane to the default. `--opacity` 0.0–1.0. (An image/text watermark
   renders the pane opaque, overriding window translucency, so it shows; a `color` takes no opacity and
   honors the Settings window translucency instead.)
-- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] | --url URL [--navigation | --chromeless] [--js] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
+- `session overlay open (<command> [--cwd DIR] [--wait] [--block] | --html FILE [--cwd DIR] [--navigation | --chromeless] [--js [--accept-files]] [--block] | --url URL [--navigation | --chromeless [--file-drops]] [--js] [--esc close|hide] | --image FILE | --markdown FILE [--navigation] | --text FILE [--line N] | --pdf FILE) [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]` ·
   `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `session overlay close [--pane left|right]` ·
   `session overlay hide|show|toggle [--pane left|right]` ·
@@ -986,8 +986,8 @@ agtermctl session overlay follow off --target "$AGTERM_SESSION_ID"   # pause; on
 line. The user pauses by scrolling up and resumes at the bottom or with the bar's Paused button. Read back `text.tail`, `following`,
 `lines`, `clipped`, `waiting` (file missing) and `unreadable`. On a session another Mac presents, the log page and
 `follow`, `search`, `wrap`, `changes` and `files` work on that Mac when its agterm shows live text pages, `files` only when
-it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines page
-when that Mac also lists `page.expand`.
+it also navigates files (`page.files`); an older one refuses them. `expand` works there on a static JSON Lines, CSV or TSV page
+when that Mac also lists `page.expand`, and `page.table` for CSV and TSV.
 
 Search a text, log or markdown page, not the terminal under it:
 
@@ -1022,6 +1022,9 @@ agtermctl session overlay expand on --target "$AGTERM_SESSION_ID"   # off shows 
 
 The user toggles it with the bar's Expand button or `e`. Read back `text.expand`, true while expanded and omitted
 otherwise. A log page (`--tail`, `--follow-file`) stays as written and is refused.
+
+A `.csv` or `.tsv` file opens with its columns lined up and its first row kept in view, `text.expand` true. The same
+command switches it: `expand off` shows the file as written, as the bar's Columns button or `e` does.
 
 To show the user changes, write each changed file's diff to its own `.diff` file and list them as links; a ⌘-click
 opens it as a read-only text page:
@@ -1212,6 +1215,11 @@ A button outside a form needs `type="button"`.
   like a pane paste, and fires `agterm:files` on `window` with `{paths, kind: "drop"|"paste", x?, y?}`
   carrying paths only; register the listener while the page loads. Check `htmlOverlays[].acceptFiles` before
   relying on it. Details in reference.md.
+- A local web app (`--url` on 127.0.0.1, ::1 or localhost) that should take dropped files opens with
+  `--js --chromeless --file-drops` and handles an ordinary `drop` event. It gets the files' contents, so only for a
+  server the user trusts. No `htmlOverlays[].fileDrops` after the open means the running agterm predates the flag;
+  true says only how the page was opened, and an older agterm or an iPhone showing the session refuses the drop.
+  Details in reference.md.
 - A `--js` page opened with `--size-percent` can fit its panel to its content, keeping the width:
   `agterm.request('session.overlay.resize', {args: {height: Math.ceil(content.offsetHeight * zoom)}})` after
   layout and `document.fonts.ready`, with `zoom` from the page's `htmlOverlays` entry in `tree`. Measure a

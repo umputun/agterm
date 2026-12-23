@@ -53,7 +53,7 @@ struct PaneView: View {
                     .allowsHitTesting(pageBar.covering == nil)
                     .accessibilityHidden(pageBar.covering != nil)
                     VStack(spacing: 0) {
-                        PageLayer(pages: pane.pages, interactive: pane.pageInput) { pane.screen.pageTheme(background: $0) }
+                        PageLayer(pages: pane.pages, interactive: pane.pageInput, switchPane: switchPane) { pane.screen.pageTheme(background: $0) }
                         pageBar.navigation
                     }
                 }

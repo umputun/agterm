@@ -20,7 +20,7 @@ extension NativeTextPage {
         let lines = folds.hidden.isEmpty ? document.lines : TextLineIndex(text.string as NSString)
         folding = true
         textView.show(.init(text: text, lines: lines, records: document.records, bands: document.bands(theme),
-                            target: target(in: document)), place: place)
+                            target: target(in: document), isTable: document.isTable), place: place)
         folding = false
     }
 

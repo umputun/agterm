@@ -241,7 +241,7 @@ public protocol ControlActions {
     /// the state left.
     func setSessionOverlayWrap(_ target: String?, window: String?, pane: OverlayPane?,
                                mode: ControlToggleMode) async -> ControlResponse
-    /// setSessionOverlayExpand sets whether the JSON Lines page in the addressed slot lays its records out;
+    /// setSessionOverlayExpand sets whether the JSON Lines, CSV or TSV page in the addressed slot lays its records out;
     /// `result.text` names the state left.
     func setSessionOverlayExpand(_ target: String?, window: String?, pane: OverlayPane?,
                                  mode: ControlToggleMode) async -> ControlResponse

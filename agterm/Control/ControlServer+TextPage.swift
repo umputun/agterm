@@ -68,7 +68,7 @@ extension ControlServer {
         await textPageAction(target, window: window, pane: pane, .wrap(mode))
     }
 
-    /// setSessionOverlayExpand returns expanded or collapsed for the addressed JSON Lines page.
+    /// setSessionOverlayExpand returns expanded or collapsed for the addressed JSON Lines, CSV or TSV page.
     func setSessionOverlayExpand(_ target: String?, window: String?, pane: OverlayPane?,
                                  mode: ControlToggleMode) async -> ControlResponse {
         await textPageAction(target, window: window, pane: pane, .expand(mode))

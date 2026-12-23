@@ -61,13 +61,15 @@ public struct PresentationPage: Codable, Equatable, Sendable {
     public var markdownLinks: MarkdownLinkGrant?
     /// textLog makes a text page a log page; sent only to a presenter listing `page.text`, which an older one ignores.
     public var textLog: TextLog?
-    /// textSeed is the text state a re-offered page resumes with, applied before its first render and report.
+    /// textSeed is the text state a page opens or, offered again, resumes with, applied before its first render and report.
     public var textSeed: PresentationTextState?
     /// offer numbers this hand-over under `offer.id`; every reply about it echoes it.
     public var offer: Int?
     /// acceptFiles is true for a page that takes dropped and pasted files as paths, and left out otherwise; only a
     /// presenter listing `page.accept` is handed one.
     public var acceptFiles: Bool?
+    /// fileDrops is `HtmlOverlay.fileDrops`, left out when false; an older presenter ignores it and refuses file drops.
+    public var fileDrops: Bool?
     /// esc is the page's `PageEscape`, left out for a page that keeps Esc; an older presenter ignores it.
     public var esc: String?
 
@@ -75,9 +77,11 @@ public struct PresentationPage: Codable, Equatable, Sendable {
                 javascript: Bool, navigation: Bool, browse: Bool, persistent: Bool, backgroundColor: String?,
                 pane: PresentationPane?, sizePercent: Int?, points: OverlayPointSize = OverlayPointSize(),
                 follow: Bool, markdownLinks: MarkdownLinkGrant? = nil, textLog: TextLog? = nil,
-                textSeed: PresentationTextState? = nil, acceptFiles: Bool = false, esc: PageEscape? = nil) {
+                textSeed: PresentationTextState? = nil, acceptFiles: Bool = false, fileDrops: Bool = false,
+                esc: PageEscape? = nil) {
         self.esc = esc?.rawValue
         self.acceptFiles = acceptFiles ? true : nil
+        self.fileDrops = fileDrops ? true : nil
         self.markdownLinks = markdownLinks
         self.textLog = textLog
         self.textSeed = textSeed
@@ -238,7 +242,7 @@ public struct PresentationTextState: Codable, Equatable, Sendable {
     public var matches: Int?
     public var current: Int?
     public var wrap: Bool
-    /// expand is true while a JSON Lines page is laid out; nil means off, and is all a presenter predating
+    /// expand is true while a JSON Lines, CSV or TSV page is laid out; nil means off, and is all a presenter predating
     /// `page.expand` ever sends.
     public var expand: Bool?
     public var changes: TextChanges?

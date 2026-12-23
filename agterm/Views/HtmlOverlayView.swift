@@ -14,6 +14,8 @@ struct HtmlOverlayView: View {
     let isActive: Bool
     /// visible is whether the page is on screen, which decides drop registration apart from focus.
     let visible: Bool
+    /// floatsOverPanes is whether live panes show behind the panel, which must not take a drop aimed at its strip.
+    var floatsOverPanes = false
     /// toolTipsShown is `visible` minus what covers the strip without hiding the page: a window modal or an ask.
     let toolTipsShown: Bool
     /// hideShown follows the title-bar overlays button; without it nothing on screen shows how to get a hidden page back.
@@ -33,12 +35,15 @@ struct HtmlOverlayView: View {
         VStack(spacing: 0) {
             if !overlay.chromeless {
                 let native = nativePage
-                strip(native)
-                Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
-                if let native, controlsBelow, NativeTextControls.shown(native.bar) {
-                    controlsRow(native)
+                VStack(spacing: 0) {
+                    strip(native)
                     Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
+                    if let native, controlsBelow, NativeTextControls.shown(native.bar) {
+                        controlsRow(native)
+                        Rectangle().fill(foreground.opacity(0.1)).frame(height: 1)
+                    }
                 }
+                .background { if visible, floatsOverPanes { HudClickCover() } }
             }
             HtmlWebViewHost(store: store, session: session, overlay: overlay, backgroundColor: backgroundColor,
                             isActive: isActive, visible: visible)

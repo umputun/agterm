@@ -35,6 +35,8 @@ extension ControlServer {
             return "a localhost name needs a forward"
         }
         var page = page
+        // a loopback address that came without a forward names this Mac's own server
+        page.fileDrops = nil
         var argv: [String]?
         let pool = page.source.usesChannel ? catalogPool(forSession: id) : nil
         let poolUser = pool.map { _ in "page:\(page.token)" }

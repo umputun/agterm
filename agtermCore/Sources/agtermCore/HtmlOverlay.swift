@@ -94,6 +94,11 @@ public enum HtmlSource: Equatable, Sendable {
         return ["127.0.0.1", "::1", "localhost"].contains(host)
     }
 
+    var isLoopbackURL: Bool {
+        if case .url(let url) = self { return Self.isLoopback(url.absoluteString) }
+        return false
+    }
+
     /// isLocalhostName says whether `text` is a web URL whose host is a name under `localhost`, such as `app.localhost`.
     public static func isLocalhostName(_ text: String) -> Bool {
         guard let url = webURL(text), let host = HtmlOrigin(url)?.host else { return false }
@@ -273,6 +278,9 @@ public struct HtmlOverlay: Equatable, Sendable {
     public let javascript: Bool
     /// acceptFiles takes a `--js` file page's file drops and pastes from WebKit and hands the page their paths.
     public let acceptFiles: Bool
+    /// fileDrops leaves file drops to WebKit, so the page gets their contents. Set only on a loopback URL page held to
+    /// its own origin and running its own scripts, whatever the opener or another Mac asked for.
+    public let fileDrops: Bool
     /// chromeless drops the identity strip: a file page, or a URL page on a loopback host whose frames stay on
     /// its origin, since nothing else names whose content it shows.
     public let chromeless: Bool
@@ -306,7 +314,8 @@ public struct HtmlOverlay: Equatable, Sendable {
     public internal(set) var textFiles: TextFiles?
     /// textWrap is whether a text page wraps long lines.
     public internal(set) var textWrap = false
-    /// textExpand is whether a JSON Lines page lays each record out over indented rows.
+    /// textExpand is whether a JSON Lines page lays each record out over indented rows, or a CSV or TSV page lines its
+    /// columns up, as it opens.
     public internal(set) var textExpand = false
     /// imagePixels is an image page's probed size, which it needs to be handed to another Mac.
     public let imagePixels: ImagePixels?
@@ -336,9 +345,9 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     /// init drops navigation from a markdown page without `markdownLinks`, so its strip never offers Back and
     /// Forward its links cannot use.
-    public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, chromeless: Bool = false,
-                persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, clicked: Bool = false, id: UUID = UUID(),
-                replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
+    public init(source: HtmlSource, navigation: Bool = false, javascript: Bool = false, acceptFiles: Bool = false, fileDrops: Bool = false,
+                chromeless: Bool = false, persistent: Bool = false, browse: Bool = false, esc: PageEscape? = nil, clicked: Bool = false,
+                id: UUID = UUID(), replicaOf: UUID? = nil, textLog: TextLog? = nil, markdownLinks: MarkdownLinkGrant? = nil,
                 imagePixels: ImagePixels? = nil) {
         self.id = id
         self.imagePixels = imagePixels
@@ -352,10 +361,12 @@ public struct HtmlOverlay: Equatable, Sendable {
         self.navigation = navigation && (source.kind != .markdown || links != nil)
         self.javascript = javascript
         self.acceptFiles = acceptFiles
+        self.fileDrops = fileDrops && javascript && chromeless && !browse && source.isLoopbackURL
         self.chromeless = chromeless
         self.persistent = persistent
         self.browse = browse
         self.esc = esc
+        textExpand = isTable
     }
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.

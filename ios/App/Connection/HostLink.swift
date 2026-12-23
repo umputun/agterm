@@ -48,6 +48,8 @@ final class HostLink {
     private(set) var state = State.idle
     /// failure is why the last dial failed while the link keeps dialing; nil once it connects, stops or is suspended.
     private(set) var failure: String?
+    /// dialing is a connection attempt under way, not one waiting out the backoff.
+    private(set) var dialing = false
     let host: Host
     /// onConnected runs each time a connection comes up, so the streams over it can open again.
     @ObservationIgnored var onConnected: () -> Void = {}
@@ -89,6 +91,7 @@ final class HostLink {
         generation += 1
         attempt?.cancel()
         attempt = nil
+        dialing = false
         closeParent()
         everConnected = false
         failure = nil
@@ -261,9 +264,11 @@ final class HostLink {
         if case .stopped = state { state = .connecting }
         if state == .idle { state = .connecting }
         if state == .connected { state = .reconnecting }
+        dialing = delay == 0
         attempt = Task { [host, keys, timing] in
             if delay > 0 { await timing.sleep(delay) }
             guard !Task.isCancelled, current == self.generation else { return }
+            self.dialing = true
             do {
                 let key = try await keys.signingKey()
                 guard !Task.isCancelled, current == self.generation else { return }
@@ -284,6 +289,7 @@ final class HostLink {
 
     private func adopt(_ parent: SSHParent, generation current: Int) {
         attempt = nil
+        dialing = false
         self.parent = parent
         budget = ChannelBudget()
         failures = 0
@@ -307,6 +313,7 @@ final class HostLink {
 
     private func failed(_ error: Error) {
         attempt = nil
+        dialing = false
         if (error as NSError).domain == LAError.errorDomain {
             keys.forget()
             failure = nil

@@ -219,11 +219,13 @@ extension HtmlOverlayPage {
             webView.fileDrop = HtmlOverlayFileDrop(pageID: id, store: store, viaOrigin: replica != nil)
             if overlay.javascript { webView.fileDrop?.install(on: webView.configuration.userContentController) }
         }
+        webView.leavesFileDrops = overlay.fileDrops
         webView.onFocus = { [weak store] in
             guard let slot = store?.htmlOverlaySlot(id), let pane = slot.pane else { return }
             slot.session.splitFocused = pane == .right
         }
         webView.loadFailed = { [weak store] in store?.htmlOverlay(withID: id)?.loadState == .failed }
+        webView.awaitsFirstContent = { [weak store] in store?.htmlOverlay(withID: id)?.awaitsFirstContent == true }
         // mirrors deferMouseToAsk: a click on a session-wide page beside a pane ask selects the uncovered pane,
         // or the next refocus hands the keys back to the ask
         webView.onClick = { [weak store] in
@@ -283,6 +285,7 @@ extension HtmlOverlayPage {
         webView.fileDrop?.close()
         webView.onFocus = nil
         webView.loadFailed = nil
+        webView.awaitsFirstContent = nil
         webView.onClick = nil
         webView.onUserInput = nil
         webView.onDetach = nil

@@ -78,10 +78,11 @@ extension AppStore {
         let token = UUID().uuidString
         let size = pane == nil ? options.sizePercent.map { min(100, max(1, $0)) } : nil
         let points = size == nil ? OverlayPointSize() : options.points
-        let request = Self.pageRequest(overlay, source: source, token: token, backgroundColor: options.backgroundColor,
+        var request = Self.pageRequest(overlay, source: source, token: token, backgroundColor: options.backgroundColor,
                                        pane: identity.flatMap { $0 }, sizePercent: size,
                                        points: recipient.map { presentablePoints(points, owner: $0) } ?? OverlayPointSize(),
                                        follow: options.follow)
+        request.textSeed = recipient.flatMap { textSeed(overlay, owner: $0) }
         // a frame over the cap fails the offer, and the hub then drops the presenter with every page it shows
         guard (try? PresentationCodec.encode(PresentationFrame(gen: .max, rev: .max, body: .pageRequest(request)))) != nil
         else { return .tooLarge }
@@ -121,7 +122,8 @@ extension AppStore {
                          chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
                          browse: overlay.browse, persistent: overlay.persistent, backgroundColor: backgroundColor,
                          pane: pane.map { .identity($0) }, sizePercent: sizePercent, points: points, follow: follow,
-                         markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles, esc: overlay.esc)
+                         markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles, fileDrops: overlay.fileDrops,
+                         esc: overlay.esc)
     }
 
     /// sendPageRequest offers `request` to viewer `owner` as that viewer can show it: one that predates links gets the
@@ -169,11 +171,19 @@ extension AppStore {
         return true
     }
 
+    /// textSeed is the text state viewer `owner` opens `overlay` with; one that predates table columns gets no expand for
+    /// a CSV or TSV page, which it would report back while showing the file raw.
+    func textSeed(_ overlay: HtmlOverlay, owner: Int) -> PresentationTextState? {
+        var seed = Self.textState(overlay, markdown: true)
+        if overlay.isTable, presentationHub?.supports(PresentationHub.pageTableKind, owner: owner) != true { seed?.expand = nil }
+        return seed
+    }
+
     /// reoffer readies `request` for viewer `owner` under `token` at what `slot` shows now: its size and points and a text
     /// page's state. It returns the point overrides a picture the presenter sizes takes as a merge resize after it.
     func reoffer(_ request: inout PresentationPage, from slot: RemoteOverlaySlot, token: String, owner: Int) -> OverlayPointSize {
         request.token = token
-        request.textSeed = slot.page.flatMap { Self.textState($0.overlay, markdown: true) }
+        request.textSeed = slot.page.flatMap { textSeed($0.overlay, owner: owner) }
         // a picture the presenter sizes goes unsized, its point overrides following as the merge resize they were made by
         if !slot.presenterSized { request.sizePercent = slot.sizePercent }
         request.points = slot.presenterSized ? OverlayPointSize() : presentablePoints(slot.points, owner: owner)

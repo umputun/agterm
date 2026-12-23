@@ -66,6 +66,24 @@ final class NativeTextPageTests: HtmlPageTestCase {
         }
     }
 
+    func testPagingATableHidesNoRowUnderItsHeader() async throws {
+        let text = (0...300).map { "\($0),name \($0),x" }.joined(separator: "\n")
+        let (page, view, window) = try await shownNative(try openText("table.csv", text))
+        view.scroll(toY: view.rowTop(40) + 5)
+        let area = view.visibleArea
+        let last = try XCTUnwrap((40..<300).last { view.rowBottom($0) <= area.maxY })
+
+        try sendKey(String(UnicodeScalar(NSPageDownFunctionKey)!), keyCode: 121, to: window)
+        try await waitFor("the page moves") { view.visibleArea.minY > area.minY }
+        XCTAssertLessThanOrEqual(view.visibleArea.minY + view.headerBand, view.rowTop(last + 1))
+
+        let top = view.topLine
+        page.toggleExpand()
+        page.apply(try XCTUnwrap(current))
+        try await waitFor("the file shows as written") { view.records == nil }
+        XCTAssertEqual(view.topLine, top)
+    }
+
     // regression: a far find step or line target scrolled to an estimated position and drawing left it off screen
     func testFarTargetsLandOnScreen() async throws {
         let text = (1...300).map { "2026-12-20 10:00:00 INFO worker[\($0 % 4)] processed batch \($0)" }.joined(separator: "\n")

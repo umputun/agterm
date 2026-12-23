@@ -5,7 +5,7 @@ struct HostsView: View {
     let model: HostsModel
     @State private var adding = false
     @State private var settings = false
-    @State private var path: [Route] = []
+    @State private var path: [Route]
     @State private var failure: String?
     @AppStorage(PhoneLook.key) private var look = PhoneLook.system
 
@@ -15,6 +15,13 @@ struct HostsView: View {
         case mismatch(Host.ID)
         case pane(Host.ID, PaneSession)
         case page(Host.ID, PageSession)
+    }
+
+    init(model: HostsModel) {
+        self.model = model
+        // an only host opens at launch; an empty path is the host list
+        let hosts = model.store.hosts
+        _path = State(initialValue: hosts.count == 1 ? [.host(hosts[0].id)] : [])
     }
 
     var body: some View {

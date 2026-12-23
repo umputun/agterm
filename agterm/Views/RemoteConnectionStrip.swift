@@ -30,6 +30,7 @@ struct RemoteConnectionStrip: View {
         .padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(terminalColor))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(chromeText.opacity(0.15)))
+        .background(HudClickCover())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }

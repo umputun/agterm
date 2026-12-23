@@ -15,9 +15,11 @@ struct NativeTextDocument: Sendable {
     let diff: DiffLayout?
     /// isDiff marks a patch, whose changes and files a page steps through even when no hunk laid out.
     let isDiff: Bool
-    /// records are a laid-out JSON Lines file's first shown line of each source line, then the shown line count; nil
+    /// records are a laid-out JSON Lines, CSV or TSV file's first shown line of each source line, then the shown line count; nil
     /// when the text shows as written.
     let records: [Int]?
+    /// isTable marks a CSV or TSV file laid out in columns, whose first row stays in view.
+    let isTable: Bool
     /// markdown is a markdown page's laid-out file, nil on any other page.
     let markdown: NativeMarkdown?
 
@@ -28,17 +30,17 @@ struct NativeTextDocument: Sendable {
         let text: NSAttributedString
     }
 
-    /// init reads `text` as the page shows it; `expand` lays a JSON Lines file's records out, as the bar's Expand does.
+    /// init reads `text` as the page shows it; `expand` lays its records out, as the bar's Expand does.
     init(text: String, path: String, log: Bool, expand: Bool, from start: TextStyle = TextStyle()) {
         markdown = nil
         var raw = text
-        if !log, expand, TextPage.language(forFile: path) == "jsonl" {
-            let formatted = JSONLines.format(text, budget: TextPage.maxBytes)
+        if !log, expand, let formatted = TextPage.expanded(text, language: TextPage.language(forFile: path)) {
             raw = formatted.text
             records = formatted.starts
         } else {
             records = nil
         }
+        isTable = records != nil && TextPage.isTable(file: path)
         isDiff = !log && TextPage.isDiff(file: path)
         styled = StyledText.parse(raw, from: start)
         lines = TextLineIndex(styled.plain as NSString)
@@ -111,11 +113,35 @@ struct NativeTextDocument: Sendable {
             paint(diff, into: text, theme: theme)
             text.endEditing()
         }
+        if isTable {
+            // a right-to-left first cell would otherwise turn its whole row around
+            text.addAttribute(.paragraphStyle, value: Self.paragraph(theme, direction: .leftToRight), range: NSRange(location: 0, length: text.length))
+            Self.fitCells(text, theme)
+        }
         return Rendered(text: text)
     }
 
-    private static func paragraph(_ theme: NativeTextTheme) -> NSParagraphStyle {
+    // a character the font lacks comes from another font, whose advance is not whole columns
+    private static func fitCells(_ text: NSMutableAttributedString, _ theme: NativeTextTheme) {
+        let string = text.string as NSString, font = theme.font
+        func advance(_ value: String) -> CGFloat {
+            CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: value, attributes: [.font: font])), nil, nil, nil)
+        }
+        let column = advance("8")
+        var kerns: [String: CGFloat] = [:]
+        text.beginEditing()
+        string.enumerateNonASCII { range in
+            let value = string.substring(with: range)
+            let kern = kerns[value] ?? value.reduce(0) { $0 + CGFloat(DelimitedText.width(of: $1)) } * column - advance(value)
+            kerns[value] = kern
+            if abs(kern) > 0.01 { text.addAttribute(.kern, value: kern, range: range) }
+        }
+        text.endEditing()
+    }
+
+    private static func paragraph(_ theme: NativeTextTheme, direction: NSWritingDirection = .natural) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
+        paragraph.baseWritingDirection = direction
         paragraph.minimumLineHeight = theme.lineHeight
         paragraph.maximumLineHeight = theme.lineHeight
         return paragraph
@@ -221,6 +247,20 @@ struct NativeTextDocument: Sendable {
                     }
                 }
             }
+        }
+    }
+}
+
+private extension NSString {
+    /// enumerateNonASCII visits each composed character outside ASCII.
+    func enumerateNonASCII(_ visit: (NSRange) -> Void) {
+        let units = Array((self as String).utf16)
+        var at = 0
+        while at < units.count {
+            guard units[at] >= 0x80 else { at += 1; continue }
+            let range = rangeOfComposedCharacterSequence(at: at)
+            visit(range)
+            at = NSMaxRange(range)
         }
     }
 }

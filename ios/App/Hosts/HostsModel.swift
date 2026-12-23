@@ -21,6 +21,8 @@ final class HostsModel {
     @ObservationIgnored private weak var enrolling: Pairing?
     @ObservationIgnored private var foreground = false
     @ObservationIgnored private var sceneChanges = 0
+    /// early is an alert tapped while its host had no sessions, as when the phone's key could not be read yet.
+    @ObservationIgnored private var early: PushAlert?
     @ObservationIgnored private let loadKey: () throws -> DeviceKey
     @ObservationIgnored private let holdBackground: BackgroundHold
     @ObservationIgnored private let notifications: Notifications
@@ -72,7 +74,8 @@ final class HostsModel {
 
     /// open routes a tapped alert to its host's list; an alert for a removed host leaves the app where it is.
     func open(_ alert: PushAlert) {
-        guard let served = sessions[alert.host] else { return }
+        guard let served = sessions[alert.host] else { return early = alert }
+        early = nil
         served.alert = alert
         opening = alert.host
     }
@@ -230,6 +233,7 @@ final class HostsModel {
             sessions[host.id] = served
             if foreground { link.start() }
         }
+        if let early { open(early) }
     }
 
     private func keys() throws -> DeviceKeySource {

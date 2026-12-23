@@ -297,7 +297,7 @@
               <code>htmlOverlays</code> (the pages in the overlay slots as
               <code
                 >{pane?, file?, cwd?, url?, image?, markdown?, document?, text?, pdf?, state, error?, page?, title?,
-                canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, chromeless, persistent, browse, esc?, zoom?,
+                canGoBack?, canGoForward?, navigation?, javascript, acceptFiles, fileDrops, chromeless, persistent, browse, esc?, zoom?,
                 id, hidden?, remote?, replica?, clicked?}</code
               >, one of file, url, image, markdown, document, text and pdf set, <code>document</code> being a ⌘-clicked
               HTML file shown with its scripts off and no bridge, <code>clicked</code> marking a page a terminal click
@@ -2105,7 +2105,7 @@
           </div>
           <div class="cmd">
             <div class="sig">
-              agtermctl session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse]
+              agtermctl session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse]
               [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right]
               [--target T] [--window W]
             </div>
@@ -2122,6 +2122,17 @@
               With no bridge it closes with ⌘W, <code>session overlay close</code>, or, with <code>--js</code>, its own
               <code>window.close()</code> where the web view accepts it. A loopback port can forward another machine's
               content, so open only a server you trust.
+            </p>
+            <p>
+              <code>--file-drops</code>, with <code>--js</code> and <code>--chromeless</code>, lets the page take dropped
+              files as in a browser: an ordinary <code>drop</code> event with the files in <code>dataTransfer</code>. The
+              page and its server can read the contents of every file and folder dropped. Pasted files and file promises
+              stay refused, and so does the flag with <code>--companion</code> and <code>--page</code> (<a
+                href="docs.html#page-bridge-file-drops"
+                >files dropped on a local web app</a
+              >). Read it back as <code>htmlOverlays[].fileDrops</code>, which says how the page was opened: an older
+              agterm showing it for another Mac, and the iPhone, still refuse the drop. An app predating the flag, still
+              running across an upgrade, ignores it and omits the field.
             </p>
             <p>
               With <code>--esc close</code> or <code>--esc hide</code>, Esc or ⌘. closes or hides the page. A pane page hides
@@ -2348,9 +2359,10 @@
             <div class="wire">session.overlay.expand</div>
             <p>
               Lay the records of the <code>.jsonl</code> or <code>.ndjson</code> page in the slot out over indented
-              rows, show them as written, or toggle between the two, as its bar's Expand button and <code>e</code> do. A
-              page opens as written and keeps its choice until it closes. It is refused
-              <code>no JSON Lines page</code> for any other page,
+              rows, or line up the columns of a <code>.csv</code> or <code>.tsv</code> page; <code>off</code> shows the
+              file as written, and <code>toggle</code> switches, as the bar's Expand or Columns button and
+              <code>e</code> do. A JSON Lines page opens as written and a CSV or TSV page in columns; each keeps its
+              choice until it closes. It is refused <code>no JSON Lines, CSV or TSV page</code> for any other page,
               <code>log page: expand works on a static page</code> for one opened with <code>--tail</code> or
               <code>--follow-file</code>, and <code>remote page: expand it on the Mac that shows it</code> from a
               presenting agterm too old for it. <strong>Returns</strong> <code>result.text</code>,
@@ -4445,8 +4457,9 @@
               with <code>session.overlay.open: the Mac presenting this session cannot show a log page</code>, opens a
               clicked <code>.log</code> as the plain text page, and <code>search</code>, <code>changes</code> and
               <code>wrap</code> answer <code>remote page: … on the Mac that shows it</code>, as <code>files</code> does
-              from any Mac without <code>page.files</code>. On a static JSON Lines page there,
-              <code>session overlay expand</code> runs on a Mac whose hello also lists <code>page.expand</code> and
+              from any Mac without <code>page.files</code>. On a static JSON Lines, CSV or TSV page there,
+              <code>session overlay expand</code> runs on a Mac whose hello also lists <code>page.expand</code>, and
+              <code>page.table</code> for CSV and TSV, and
               reads back in the origin's <code>htmlOverlays[].text.expand</code>; any other Mac answers
               <code>remote page: expand it on the Mac that shows it</code>.
             </p>

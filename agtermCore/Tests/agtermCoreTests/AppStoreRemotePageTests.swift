@@ -53,6 +53,15 @@ struct AppStoreRemotePageTests {
         #expect(presenter.bodies.allSatisfy { if case .pageRequest = $0 { false } else { true } })
     }
 
+    @Test(arguments: [true, false]) func aTablePageOpensInColumnsOnlyWhereTheViewerHasThem(shows: Bool) throws {
+        let (session, _) = try origin(kinds: PresentationHub.supportedKinds.filter { shows || $0 != PresentationHub.pageTableKind })
+
+        #expect(open(session, HtmlOverlay(source: .text(path: "/tmp/a.csv", line: nil))) == .opened)
+
+        let request = try #require(presenter.bodies.compactMap { if case .pageRequest(let r) = $0 { r } else { nil } }.last)
+        #expect(request.textSeed?.expand == (shows ? true : nil))
+    }
+
     @Test func losingThePresenterBringsItsPagesHereAndKeepsAnAcceptedAnswer() throws {
         let (session, presenterID) = try origin(split: true)
         let pending = file(), answered = file()

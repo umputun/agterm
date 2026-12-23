@@ -86,7 +86,7 @@ struct HostsModelTests {
         return (server, link, shown)
     }
 
-    // a failed key read at launch left stored hosts hidden after unlock
+    // a failed key read at launch left stored hosts hidden after unlock and dropped the alert that launched the app
     @Test func aKeyUnreadableAtLaunchIsReadAgainWhenTheAppComesToTheFront() throws {
         defer { removeKey() }
         try store.add(Host(name: "studio", address: "127.0.0.1", port: 1, user: "me",
@@ -97,12 +97,15 @@ struct HostsModelTests {
             return try DeviceKey.loadOrCreate(service: service)
         }, notifications: .init(allowed: { false }, ask: { false }, register: {}), pushKeychain: Keychain(service: service, account: "push"))
         #expect(model.links.isEmpty)
+        let alert = PushAlert(host: store.hosts[0].id, window: UUID(), session: UUID(), pane: UUID())
+        model.open(alert)
 
         locked = false
         model.scene(.active)
 
         #expect(model.links[store.hosts[0].id] != nil)
-        #expect(model.sessions[store.hosts[0].id] != nil)
+        #expect(model.sessions[store.hosts[0].id]?.alert == alert)
+        #expect(model.opening == alert.host)
         model.scene(.background)
     }
 

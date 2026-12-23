@@ -106,7 +106,7 @@ extension ServerActions {
 
     static func pageOverlay(_ page: HtmlSource, options: ControlSessionOverlayOpenOptions) -> HtmlOverlay {
         HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
-                    chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, esc: options.esc,
+                    fileDrops: options.fileDrops, chromeless: options.chromeless, persistent: options.persistent, browse: options.browse, esc: options.esc,
                     clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks, imagePixels: options.imagePixels)
     }
 
@@ -156,7 +156,7 @@ extension ServerActions {
         await textPageAction(target, window: window, pane: pane, .wrap(mode))
     }
 
-    /// setSessionOverlayExpand sets the layout of the JSON Lines page the presenting Mac shows in the addressed slot.
+    /// setSessionOverlayExpand sets the layout of the JSON Lines, CSV or TSV page the presenting Mac shows in the addressed slot.
     public func setSessionOverlayExpand(_ target: String?, window: String?, pane: OverlayPane?,
                                         mode: ControlToggleMode) async -> ControlResponse {
         await textPageAction(target, window: window, pane: pane, .expand(mode))

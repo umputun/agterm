@@ -341,7 +341,8 @@ extension WindowContentView {
                         } else if let page = session.htmlOverlay, session.htmlOverlayActive {
                             HtmlOverlayView(store: store, session: session, overlay: page,
                                             backgroundColor: session.overlayBackgroundColor, isActive: live,
-                                            visible: live, toolTipsShown: live && !chromeCovered && !session.askCoversAnyPane,
+                                            visible: live, floatsOverPanes: style.framed,
+                                            toolTipsShown: live && !chromeCovered && !session.askCoversAnyPane,
                                             hideShown: shows(.overlayToggle) && session.content == .terminal,
                                             onClose: session.content == .page ? { actions.closeSession(session.id, in: store) } : nil,
                                             foreground: chromeText, background: terminalColor)

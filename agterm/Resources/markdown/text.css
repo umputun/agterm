@@ -10,6 +10,15 @@
   position: absolute; left: 0; right: 0; height: 20px; pointer-events: none;
   background: color-mix(in srgb, var(--agterm-color-11, #d9b45a) 22%, transparent);
 }
+/* the track spans the page without adding to its width, so the row moves sideways with the columns */
+.agterm-header-track { position: absolute; inset: 0; pointer-events: none; }
+.agterm-header {
+  position: sticky; top: 35px; display: flex; max-height: 33vh; overflow: hidden; margin-top: 6px; pointer-events: auto;
+  user-select: none; -webkit-user-select: none;
+  background: var(--agterm-background, Canvas); border-bottom: 1px solid var(--rule);
+}
+#agterm-page .agterm-header > * { box-sizing: border-box; padding-block: 6px; }
+#agterm-page .agterm-header > pre { font-weight: bold; }
 /* fixed: a sticky bar as wide as body scrolls away sideways, and 100vw runs under a layout scroll bar */
 body { padding-top: 35px; }
 .agterm-bar {

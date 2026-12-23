@@ -55,7 +55,7 @@ extension AppStore {
         var request = Self.pageRequest(local.overlay, source: source, token: token, backgroundColor: local.backgroundColor,
                                        pane: identity, sizePercent: local.sizePercent,
                                        points: presentablePoints(local.points, owner: owner))
-        request.textSeed = Self.textState(local.overlay, markdown: true)
+        request.textSeed = textSeed(local.overlay, owner: owner)
         var page = RemotePage(overlay: local.overlay, token: token, claimDeadline: deadline)
         page.continueSeq(after: session.remoteOverlays.seqFloors[job] ?? 0)
         page.request = request

@@ -142,6 +142,9 @@ struct WindowContentView: View {
                 .padding(.top, titlebarHeight)
                 .zIndex(20)
         }
+        // a window modal is SwiftUI drawn over the terminals and pages, a zoomed one included, which HudLinkClick's
+        // event monitor and AppKit's drag lookup cannot see
+        .background { if chromeCovered { HudClickCover() } }
         .overlayPreferenceValue(AskAnchorPreferenceKey.self) { anchors in
             askDialogOverlay(anchors).zIndex(20)
                 .allowsHitTesting(pick.pendingAsk != nil)
@@ -437,7 +440,9 @@ struct WindowContentView: View {
     }
 
     @ViewBuilder private var remoteConnectionLayer: some View {
-        if let state = store.catalogState, let host = library.windows.first(where: { $0.id == windowID })?.source?.host {
+        // zoom hides the deck by opacity alone, which would leave the notices covering the zoomed pane
+        if terminalZoom.target == nil, let state = store.catalogState,
+           let host = library.windows.first(where: { $0.id == windowID })?.source?.host {
             VStack(spacing: 6) {
                 if store.catalogPaused, !state.isRefused {
                     RemoteConnectionStrip(notice: RemoteCatalogMirror.pausedNotice(host: host), symbol: "exclamationmark.icloud",
@@ -608,8 +613,6 @@ struct WindowContentView: View {
             dashboardOverlay
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // a window modal is SwiftUI drawn over the deck, which HudLinkClick's event monitor cannot see
-        .background { if chromeCovered { HudClickCover() } }
     }
 
     /// True only for the frontmost window: the palette and switcher are app-global singles on the frontmost
@@ -748,7 +751,9 @@ struct WindowContentView: View {
     /// Whether a window modal (a palette, the switcher, a pick or an ask) is drawn over the sidebar and the
     /// deck, which AppKit tooltips cannot see, so chrome there gates its tooltips on it.
     var chromeCovered: Bool {
-        pick.modalPending || (isFrontmost && (palette.mode != nil || sessionSwitcher.isActive))
+        // zoom draws neither the palette nor the switcher, and one opened in another window stays set
+        let paletteDrawn = isFrontmost && terminalZoom.target == nil && (palette.mode != nil || sessionSwitcher.isActive)
+        return pick.modalPending || paletteDrawn
     }
 
     /// The sidebar footer, source-list style: two add controls on the left (a workspace; a menu adding a
