@@ -400,9 +400,19 @@ public extension ControlActions {
         return ControlResponse(ok: false, error: ControlActionsUnsupported.message(command))
     }
 
-    func closeSidebarPanel(window: String?, page _: String?) -> ControlResponse { closeSidebarPanel(window: window) }
+    func closeSidebarPanel(window: String?, page: String?) -> ControlResponse {
+        guard page == nil else {
+            return ControlResponse(ok: false, error: "sidebar.panel.close --page is not supported by this control host")
+        }
+        return closeSidebarPanel(window: window)
+    }
 
-    func reloadSidebarPanel(window: String?, page _: String?) -> ControlResponse { reloadSidebarPanel(window: window) }
+    func reloadSidebarPanel(window: String?, page: String?) -> ControlResponse {
+        guard page == nil else {
+            return ControlResponse(ok: false, error: "sidebar.panel.reload --page is not supported by this control host")
+        }
+        return reloadSidebarPanel(window: window)
+    }
 
     func attachSidebarPanel(window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.attach"))
