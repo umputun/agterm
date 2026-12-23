@@ -5,6 +5,14 @@ import agtermCore
 /// HtmlOverlayWebView reports focus and input to the model: a click on a pane page moves split focus like a
 /// click on a pane program does, and typing counts as activity so auto-follow cannot switch sessions.
 final class HtmlOverlayWebView: WKWebView {
+    enum InputState: String { case unknown, page, editing, composing }
+    var inputState: InputState = .unknown
+
+    func protectsInput(_ chord: Chord) -> Bool {
+        guard !chord.mods.contains(.command), !chord.mods.contains(.control) else { return false }
+        return inputState == .composing || (inputState == .unknown && pageID != nil)
+    }
+
     var pageID: UUID?
     var onFocus: (() -> Void)?
     var onClick: (() -> Void)?
@@ -285,5 +293,13 @@ private final class HtmlOverlayMenuPaste: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         item.isEnabled
+    }
+}
+
+final class PageKeyboardState: NSObject, WKScriptMessageHandler {
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let view = message.webView as? HtmlOverlayWebView,
+              let state = message.body as? String else { return }
+        view.inputState = .init(rawValue: state) ?? .unknown
     }
 }

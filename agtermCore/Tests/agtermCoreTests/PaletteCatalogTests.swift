@@ -3,8 +3,8 @@ import Testing
 
 struct PaletteCatalogTests {
     @Test func dashboardNeedsContentToOpenButAlwaysClosesAnOpenGrid() {
-        #expect(!PaletteCommand.dashboard.isEnabled(in: PaletteContext(hasDashboardContent: false)))
-        #expect(PaletteCommand.dashboard.isEnabled(in: PaletteContext(hasDashboardContent: true)))
-        #expect(PaletteCommand.dashboard.isEnabled(in: PaletteContext(dashboardOpen: true, hasDashboardContent: false)))
+        #expect(!Action.dashboard.isEnabled(in: ActionContext(hasDashboardContent: false)))
+        #expect(Action.dashboard.isEnabled(in: ActionContext(hasDashboardContent: true)))
+        #expect(Action.dashboard.isEnabled(in: ActionContext(dashboardOpen: true, hasDashboardContent: false)))
     }
 }

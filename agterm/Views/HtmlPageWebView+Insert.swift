@@ -18,6 +18,18 @@ extension HtmlOverlayPage {
         addEventListener('compositionstart', e => { if (e.isTrusted) composing = true; }, true);
         addEventListener('compositionend', e => { if (e.isTrusted) composing = false; }, true);
         globalThis.agtermComposing = () => composing;
+        const report = () => {
+            const field = document.activeElement;
+            const state = !document.hasFocus() || field instanceof HTMLIFrameElement ? 'unknown'
+                : composing ? 'composing'
+                : field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field?.isContentEditable
+                    ? 'editing' : 'page';
+            globalThis.webkit?.messageHandlers?.agtermKeyboard?.postMessage(state);
+        };
+        for (const type of ['focus', 'blur', 'focusin', 'focusout', 'compositionstart', 'compositionend', 'pageshow']) {
+            addEventListener(type, e => { if (e.isTrusted) report(); }, true);
+        }
+        report();
         """
 
     // a refusal between the two steps never reaches verify, so a kept field lets go of the text by itself as well;

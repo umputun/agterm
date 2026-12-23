@@ -3,11 +3,6 @@ public struct ControlKeymapAction: Codable, Sendable, Equatable {
     /// The action's `keymap.conf` name, e.g. `close_session`.
     public var action: String
     /// The resolved chord in kitty syntax (`cmd+shift+e`), omitted when the action is keyless.
-    ///
-    /// One shipped default cannot be typed back into `keymap.conf`: `increase_font_size` is ⌘+, rendering
-    /// `cmd++`, which does not re-parse (`+` is the chord joiner). Reported verbatim anyway — the live `menu`
-    /// half renders that item identically, so a placeholder would turn the one row that compares correctly
-    /// into a false mismatch.
     public var chord: String?
     /// The action's monitor-bound alternatives in kitty syntax (`ctrl+space>s`), omitted when it has none.
     ///
@@ -164,12 +159,12 @@ public extension ControlKeymap {
     /// Project a parsed keymap into the `keymap.list` payload. Host-free: the caller supplies the live `menu`
     /// separately, since only the app target can read `NSApp.mainMenu`.
     ///
-    /// Actions come out in `BuiltinAction.allCases` order rather than sorted, so the listing groups the way the
+    /// Actions come out in `Action.bindable` order rather than sorted, so the listing groups the way the
     /// file's own reference comment does (window, workspace, session, …) instead of scattering them
     /// alphabetically.
     static func project(keymap: Keymap, diagnostics: [KeymapDiagnostic], path: String,
                         menu: [ControlKeymapMenuItem]? = nil) -> ControlKeymap {
-        let actions = BuiltinAction.allCases.map { action in
+        let actions = Action.bindable.map { action in
             let resolved = keymap.equivalent(for: action)
             let alternates = keymap.sequences(for: action).map(\.displayString)
             return ControlKeymapAction(action: action.rawValue,

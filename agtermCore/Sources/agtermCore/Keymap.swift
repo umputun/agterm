@@ -4,16 +4,16 @@ import Foundation
 /// `shortcut` may be empty (palette-only) or hold `|`-separated alternatives, each a chord or a leader
 /// sequence.
 public struct Keymap: Equatable, Sendable {
-    public let builtinOverrides: [BuiltinAction: Chord]
+    public let builtinOverrides: [Action: Chord]
     public let commands: [CustomCommand]
     /// The built-in binds an `NSMenuItem` cannot carry — a leader sequence, or a second chord where a menu
     /// item holds exactly one key equivalent — dispatched by the app's key monitor instead.
-    public let builtinSequences: [BuiltinAction: [Keybind]]
+    public let builtinSequences: [Action: [Keybind]]
     /// Actions whose `map` line offered no menu-bindable alternative. Distinct from ABSENT, which means
     /// "keep the shipped default": without this, `map ctrl+space>s toggle_split` would leave ⌘D live.
-    public let builtinUnbound: Set<BuiltinAction>
+    public let builtinUnbound: Set<Action>
     /// Actions whose `map` line carried `--repeat` and kept a monitor-bound leader sequence.
-    public let builtinRepeating: Set<BuiltinAction>
+    public let builtinRepeating: Set<Action>
     /// The system-wide chord that summons the quick terminal, nil when the file binds none. Registered with
     /// the OS rather than the app's local monitor, so it deliberately takes NO part in the conflict model:
     /// it never reaches `KeybindMatcher`, and a chord it shares with a menu item resolves by which app is
@@ -23,10 +23,10 @@ public struct Keymap: Equatable, Sendable {
     /// The `open` rules in file order, each selector owned by exactly one; `opener(forFile:)` picks among them.
     public let openers: [FileOpener]
 
-    public init(builtinOverrides: [BuiltinAction: Chord], commands: [CustomCommand],
-                builtinSequences: [BuiltinAction: [Keybind]] = [:],
-                builtinUnbound: Set<BuiltinAction> = [],
-                builtinRepeating: Set<BuiltinAction> = [],
+    public init(builtinOverrides: [Action: Chord], commands: [CustomCommand],
+                builtinSequences: [Action: [Keybind]] = [:],
+                builtinUnbound: Set<Action> = [],
+                builtinRepeating: Set<Action> = [],
                 globalHotkey: Chord? = nil,
                 openers: [FileOpener] = []) {
         self.builtinOverrides = builtinOverrides
@@ -38,22 +38,28 @@ public struct Keymap: Equatable, Sendable {
         self.openers = openers
     }
 
+    public var primaryBindings: [Chord: Action] {
+        Dictionary(uniqueKeysWithValues: Action.bindable.compactMap { action in
+            equivalent(for: action).map { ($0, action) }
+        })
+    }
+
     /// The active menu chord for a built-in: the user override, else the shipped `defaultChord` — `nil` for
     /// the keyless actions and for one a `map` line left explicitly unbound.
-    public func equivalent(for action: BuiltinAction) -> Chord? {
+    public func equivalent(for action: Action) -> Chord? {
         if let override = builtinOverrides[action] { return override }
         return builtinUnbound.contains(action) ? nil : action.defaultChord
     }
 
     /// The monitor-bound binds for a built-in, empty when it has none.
-    public func sequences(for action: BuiltinAction) -> [Keybind] {
+    public func sequences(for action: Action) -> [Keybind] {
         builtinSequences[action] ?? []
     }
 
     /// The action's whole binding set as macOS menu glyphs, the menu chord first and each monitor-bound
     /// alternative after it, space-separated (`⌘T ⌃␣>S`); `nil` means "not configured", the caller showing no
     /// shortcut. Drives palette hints and toolbar tooltips alike.
-    public func glyphHint(for action: BuiltinAction) -> String? {
+    public func glyphHint(for action: Action) -> String? {
         let parts = (equivalent(for: action).map { [$0.glyphString] } ?? []) + sequences(for: action).map(\.glyphString)
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -183,7 +189,7 @@ public func parseKeymap(_ text: String) -> (keymap: Keymap, diagnostics: [Keymap
     }
     if !dashboardMapped, oldConfigUsesNewDashboardChord { compatibilityUnbound.insert(.dashboard) }
     // later defaults: explicit bindings keep these chords unless the new action is mapped.
-    for newAction in [BuiltinAction.attachRemote, .toggleOverlay, .attachRemoteAttention, .sessionBack, .sessionForward, .reloadPage] {
+    for newAction in [Action.attachRemote, .toggleOverlay, .attachRemoteAttention, .sessionBack, .sessionForward, .reloadPage, .increaseFontSize] {
         guard let newChord = newAction.defaultChord else { continue }
         let mapped = resolved.overrides.contains { $0.action == newAction }
             || resolved.alternatives[newAction] != nil || resolved.unbound.contains(newAction)
@@ -201,8 +207,8 @@ public func parseKeymap(_ text: String) -> (keymap: Keymap, diagnostics: [Keymap
 
     // likewise final: a custom line parsed before a later keyless-built-in `map` must still be validated
     // against the override that `map` installs.
-    var menuOwners: [Chord: BuiltinAction] = [:]
-    for action in BuiltinAction.allCases {
+    var menuOwners: [Chord: Action] = [:]
+    for action in Action.bindable {
         guard let chord = resolvedMenuChord(action, overrides: builtinOverrides,
                                             unbound: compatibilityUnbound) else { continue }
         menuOwners[chord] = action
@@ -297,8 +303,8 @@ private enum DropScope {
 
 /// The menu chord an action resolves to against a given override set — the parse-time spelling of
 /// `Keymap.equivalent(for:)`, shared by the built-in collision fixpoint and the cross-section chord set.
-private func resolvedMenuChord(_ action: BuiltinAction, overrides: [BuiltinAction: Chord],
-                               unbound: Set<BuiltinAction>) -> Chord? {
+private func resolvedMenuChord(_ action: Action, overrides: [Action: Chord],
+                               unbound: Set<Action>) -> Chord? {
     if let chord = overrides[action] { return chord }
     return unbound.contains(action) ? nil : action.defaultChord
 }
@@ -309,7 +315,7 @@ private typealias Alternatives = [(raw: String, keybind: Keybind)]
 
 /// A single valid `map` line: the menu-bindable alternative if it has one, plus the monitor-bound rest.
 private struct ParsedMapLine {
-    let action: BuiltinAction
+    let action: Action
     let chord: Chord?
     let alternatives: Alternatives
     let repeats: Bool
@@ -334,7 +340,7 @@ private struct ParsedCommandLine {
 
 /// A menu-bound `map` alternative, retained in file order until the final cross-builtin duplicate pass.
 private struct ParsedOverride {
-    let action: BuiltinAction
+    let action: Action
     let chord: Chord
     let line: Int
 }
@@ -343,14 +349,14 @@ private struct ParsedOverride {
 /// an action's WHOLE binding set, so a later line replaces the earlier one's menu chord and alternatives
 /// together — including replacing a menu chord with nothing, which is what `unbound` records.
 private func resolveMapLines(_ mapLines: [ParsedMapLine])
-    -> (overrides: [ParsedOverride], alternatives: [BuiltinAction: MapLineAlternatives],
-        unbound: Set<BuiltinAction>) {
-    var latest: [BuiltinAction: ParsedMapLine] = [:]
+    -> (overrides: [ParsedOverride], alternatives: [Action: MapLineAlternatives],
+        unbound: Set<Action>) {
+    var latest: [Action: ParsedMapLine] = [:]
     for mapLine in mapLines { latest[mapLine.action] = mapLine }
 
     var overrides: [ParsedOverride] = []
-    var alternatives: [BuiltinAction: MapLineAlternatives] = [:]
-    var unbound: Set<BuiltinAction> = []
+    var alternatives: [Action: MapLineAlternatives] = [:]
+    var unbound: Set<Action> = []
     for mapLine in latest.values.sorted(by: { $0.line < $1.line }) {
         if let chord = mapLine.chord {
             overrides.append(ParsedOverride(action: mapLine.action, chord: chord, line: mapLine.line))
@@ -366,7 +372,7 @@ private func resolveMapLines(_ mapLines: [ParsedMapLine])
     return (overrides, alternatives, unbound)
 }
 
-/// Fold the file-order overrides into the final `[BuiltinAction: Chord]`, rejecting only a TRUE
+/// Fold the file-order overrides into the final `[Action: Chord]`, rejecting only a TRUE
 /// final-state collision: two DISTINCT actions resolving to the same chord. Order-independent — NOT
 /// decided against a partially-built map — so moving a built-in off a chord and another claiming it
 /// succeed in EITHER line order. Re-mapping the SAME action is last-wins and can't collide with itself.
@@ -374,25 +380,25 @@ private func resolveMapLines(_ mapLines: [ParsedMapLine])
 /// Fold last-wins per action, then iterate to a FIXPOINT, since a dropped override REVERTS to its own default
 /// and may collide afresh. Every overridden owner of a colliding chord drops in the same pass: overrides
 /// lose to an unmoved default, and a collision containing only overrides drops all of them. The shipped
-/// defaults are distinct (pinned by `BuiltinActionTests`), so every collision involves ≥1 override and each
+/// defaults are distinct (pinned by `ActionTests`), so every collision involves ≥1 override and each
 /// iteration strictly shrinks the finite candidate set. No file-order tie-break decides which chord survives.
 ///
 /// `unbound` is the set of actions a `map` line left with no menu chord at all; they occupy nothing, so
 /// another built-in may claim the default they no longer use. `alternatives` names the lines that also carry
 /// monitor-bound binds, which this pass never touches — only a line offering nothing else is skipped whole.
-private func resolveBuiltinOverrides(_ overrides: [ParsedOverride], unbound: Set<BuiltinAction>,
-                                     alternatives: [BuiltinAction: MapLineAlternatives],
-                                     diagnostics: inout [KeymapDiagnostic]) -> [BuiltinAction: Chord] {
+private func resolveBuiltinOverrides(_ overrides: [ParsedOverride], unbound: Set<Action>,
+                                     alternatives: [Action: MapLineAlternatives],
+                                     diagnostics: inout [KeymapDiagnostic]) -> [Action: Chord] {
     // fold last-wins, remembering each winner's file line for its diagnostic.
-    var candidates: [BuiltinAction: Chord] = [:]
-    var overrideLine: [BuiltinAction: Int] = [:]
+    var candidates: [Action: Chord] = [:]
+    var overrideLine: [Action: Int] = [:]
     for override in overrides {
         candidates[override.action] = override.chord
         overrideLine[override.action] = override.line
     }
 
     // Drop a whole collision batch per pass. Diagnostics remain in file order regardless of dictionary order.
-    var pending: [(loser: BuiltinAction, peer: BuiltinAction, line: Int)] = []
+    var pending: [(loser: Action, peer: Action, line: Int)] = []
     while true {
         let drops = builtinCollisionDrops(candidates: candidates, unbound: unbound,
                                           overrideLine: overrideLine)
@@ -415,18 +421,18 @@ private func resolveBuiltinOverrides(_ overrides: [ParsedOverride], unbound: Set
 
 /// One fixpoint iteration: every overridden owner participating in a collision, paired with a stable peer
 /// for its diagnostic. Empty when the candidate set is collision-free.
-private func builtinCollisionDrops(candidates: [BuiltinAction: Chord], unbound: Set<BuiltinAction>,
-                                   overrideLine: [BuiltinAction: Int])
-    -> [(loser: BuiltinAction, peer: BuiltinAction, line: Int)] {
+private func builtinCollisionDrops(candidates: [Action: Chord], unbound: Set<Action>,
+                                   overrideLine: [Action: Int])
+    -> [(loser: Action, peer: Action, line: Int)] {
     // an unbound action holds no chord, so its shipped default stops blocking another built-in. It has no
     // candidate to drop either, which keeps the loop terminating.
-    var ownersByChord: [Chord: [BuiltinAction]] = [:]
-    for action in BuiltinAction.allCases {
+    var ownersByChord: [Chord: [Action]] = [:]
+    for action in Action.bindable {
         guard let chord = resolvedMenuChord(action, overrides: candidates, unbound: unbound) else { continue }
         ownersByChord[chord, default: []].append(action)
     }
 
-    var drops: [(loser: BuiltinAction, peer: BuiltinAction, line: Int)] = []
+    var drops: [(loser: Action, peer: Action, line: Int)] = []
     for owners in ownersByChord.values where owners.count > 1 {
         let overriddenOwners = owners.filter { candidates[$0] != nil }
         guard !overriddenOwners.isEmpty else { continue }
@@ -469,7 +475,7 @@ private struct MonitorAlternative {
 /// Every monitor-bound alternative of both verbs, custom commands first and `map` lines in file order — the
 /// records the cross-section passes compare, drop and quote back.
 private func monitorAlternatives(commandLines: [ParsedCommandLine],
-                                 mapAlternatives: [BuiltinAction: MapLineAlternatives]) -> [MonitorAlternative] {
+                                 mapAlternatives: [Action: MapLineAlternatives]) -> [MonitorAlternative] {
     var alternatives: [MonitorAlternative] = []
     for commandLine in commandLines {
         let scope = DropScope(hasSiblings: commandLine.alternatives.count > 1)
@@ -490,8 +496,8 @@ private func monitorAlternatives(commandLines: [ParsedCommandLine],
 /// Cross-section validation over every monitor-bound alternative of both verbs, returning the survivors. Only
 /// the offending alternative ever goes — its siblings keep firing, which is the whole point of offering
 /// alternatives — and a custom command that loses every one of them stays, palette-only.
-private func validateBindings(_ alternatives: [MonitorAlternative], menuOwners: [Chord: BuiltinAction],
-                              revertedDefaults: Set<BuiltinAction>,
+private func validateBindings(_ alternatives: [MonitorAlternative], menuOwners: [Chord: Action],
+                              revertedDefaults: Set<Action>,
                               diagnostics: inout [KeymapDiagnostic]) -> [MonitorAlternative] {
     let unshadowed = dropShadowedAlternatives(alternatives, menuOwners: menuOwners,
                                               revertedDefaults: revertedDefaults,
@@ -509,8 +515,8 @@ private func validateBindings(_ alternatives: [MonitorAlternative], menuOwners: 
 /// override applied, so a bind may freely reuse a default chord the user moved a built-in off of. A rejected
 /// override's revived default names its owner in the diagnostic because the conflict was not visible as written.
 private func dropShadowedAlternatives(_ alternatives: [MonitorAlternative],
-                                      menuOwners: [Chord: BuiltinAction],
-                                      revertedDefaults: Set<BuiltinAction>,
+                                      menuOwners: [Chord: Action],
+                                      revertedDefaults: Set<Action>,
                                       diagnostics: inout [KeymapDiagnostic]) -> [MonitorAlternative] {
     var kept: [MonitorAlternative] = []
     for alternative in alternatives {
@@ -582,8 +588,8 @@ private func dropConflictingAlternatives(_ alternatives: [MonitorAlternative],
 }
 
 /// The surviving monitor-bound binds per built-in, in file order.
-private func survivingAlternatives(_ survivors: [MonitorAlternative]) -> [BuiltinAction: [Keybind]] {
-    var alternatives: [BuiltinAction: [Keybind]] = [:]
+private func survivingAlternatives(_ survivors: [MonitorAlternative]) -> [Action: [Keybind]] {
+    var alternatives: [Action: [Keybind]] = [:]
     for survivor in survivors {
         guard case .builtin(let action) = survivor.target else { continue }
         alternatives[action, default: []].append(survivor.keybind)
@@ -618,10 +624,10 @@ private func applySurvivingShortcuts(to commandLines: [ParsedCommandLine],
 /// the line bound nothing, so leaving the action keyless would take away a chord the file never asked to move.
 /// An action stays unbound when something else already holds that chord, which being unbound is what
 /// permitted — the passes above ran against a chord set this action had vacated.
-private func unboundAfterRestoringStrandedDefaults(_ unbound: Set<BuiltinAction>,
-                                                   overrides: [BuiltinAction: Chord],
-                                                   survivors: [MonitorAlternative]) -> Set<BuiltinAction> {
-    let stillBound = Set(survivors.compactMap { survivor -> BuiltinAction? in
+private func unboundAfterRestoringStrandedDefaults(_ unbound: Set<Action>,
+                                                   overrides: [Action: Chord],
+                                                   survivors: [MonitorAlternative]) -> Set<Action> {
+    let stillBound = Set(survivors.compactMap { survivor -> Action? in
         guard case .builtin(let action) = survivor.target else { return nil }
         return action
     })
@@ -629,7 +635,7 @@ private func unboundAfterRestoringStrandedDefaults(_ unbound: Set<BuiltinAction>
     guard !stranded.isEmpty else { return unbound }
 
     var occupied = Set(survivors.compactMap(\.keybind.first))
-    for action in BuiltinAction.allCases where !stranded.contains(action) {
+    for action in Action.bindable where !stranded.contains(action) {
         guard let chord = resolvedMenuChord(action, overrides: overrides, unbound: unbound) else { continue }
         occupied.insert(chord)
     }
@@ -705,7 +711,7 @@ private func parseMapLine(_ rest: String, line: Int, mapLines: inout [ParsedMapL
     let split = splitMapAlternatives(parsed, line: line, diagnostics: &diagnostics)
     // nothing survived: report no action diagnostic on top of the per-alternative ones, as before.
     guard split.chord != nil || !split.alternatives.isEmpty else { return }
-    guard let action = BuiltinAction(rawValue: actionName) else {
+    guard let action = Action(rawValue: actionName), action.isBindable else {
         diagnostics.append(KeymapDiagnostic(line: line, message: "unknown action '\(actionName)'"))
         return
     }

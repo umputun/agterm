@@ -9,8 +9,8 @@ public struct CustomCommandEngine: Sendable {
     private let commandsByID: [UUID: CustomCommand]
 
     /// `builtinSequences` and `builtinRepeating` are `Keymap`'s, which owns what belongs in them.
-    public init(commands: [CustomCommand], builtinSequences: [BuiltinAction: [Keybind]] = [:],
-                builtinRepeating: Set<BuiltinAction> = []) {
+    public init(commands: [CustomCommand], builtinSequences: [Action: [Keybind]] = [:],
+                builtinRepeating: Set<Action> = []) {
         commandsByID = Dictionary(commands.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var binds: [(Keybind, KeybindTarget)] = []
@@ -29,7 +29,7 @@ public struct CustomCommandEngine: Sendable {
 
     public enum Outcome: Equatable, Sendable {
         case fired(CustomCommand)
-        case firedBuiltin(BuiltinAction)
+        case firedBuiltin(Action)
         case armed
         case unmatched
     }

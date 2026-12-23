@@ -21,7 +21,7 @@ final class StockMenuChordTests: XCTestCase {
         super.tearDown()
     }
 
-    private func keymap(_ overrides: [BuiltinAction: Chord] = [:], unbound: Set<BuiltinAction> = []) -> Keymap {
+    private func keymap(_ overrides: [Action: Chord] = [:], unbound: Set<Action> = []) -> Keymap {
         Keymap(builtinOverrides: overrides, commands: [], builtinUnbound: unbound)
     }
 
@@ -94,9 +94,28 @@ final class StockMenuChordTests: XCTestCase {
 
     func testNoShippedDefaultCollidesWithAStockChord() {
         let stock = Set(AppDelegate.stockMenuChords.map(\.chord))
-        for action in BuiltinAction.allCases {
+        for action in Action.bindable {
             guard let chord = keymap().equivalent(for: action) else { continue }
             XCTAssertFalse(stock.contains(chord), "\(action.rawValue) ships \(chord.displayString), a stock chord")
         }
+    }
+}
+
+extension StockMenuChordTests {
+    func testNativeCollisionIsRecheckedAfterMutationAndReplacement() {
+        let ownership = MenuOwnership()
+        ownership.start()
+        defer { ownership.stop() }
+        let chord = Chord(mods: .command, key: "w")
+        let fixture = makeFileMenu(oursKey: "w")
+        XCTAssertFalse(ownership.isNative(chord, action: .closeSession, in: fixture.menu))
+        let services = NSMenu()
+        let service = NSMenuItem(title: "Service", action: NSSelectorFromString("service:"), keyEquivalent: "w")
+        services.addItem(service)
+        let parent = NSMenuItem()
+        parent.submenu = services
+        fixture.menu.items.first?.submenu?.addItem(parent)
+        XCTAssertTrue(ownership.isNative(chord, action: .closeSession, in: fixture.menu))
+        XCTAssertFalse(ownership.isNative(chord, action: .closeSession, in: makeFileMenu(oursKey: "w").menu))
     }
 }

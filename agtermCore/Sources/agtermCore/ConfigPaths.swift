@@ -94,17 +94,15 @@ public enum ConfigPaths {
         """
     }
 
-    /// The commented starter `keymap.conf`: the two-verb syntax, every `BuiltinAction` raw name with
+    /// The commented starter `keymap.conf`: the two-verb syntax, every `Action` raw name with
     /// its shipped default chord (or "no default"), and the `{AGT_X}` token list. Every line is a
     /// comment so a fresh file rebinds nothing.
     public static func starterKeymapConf() -> String {
         // pad the action name column to the longest raw name (+ a 2-space gutter) so a future action
         // longer than any current one can never silently truncate.
-        let nameColumnWidth = (BuiltinAction.allCases.map { $0.rawValue.count }.max() ?? 0) + 2
-        let actionLines = BuiltinAction.allCases.map { action -> String in
-            // a default whose key can't round-trip through the keymap grammar (increase_font_size's `+`
-            // clashes with the `+` separator) documents as not-expressible, not an unparseable `cmd++`.
-            let chord = action.defaultChord.map(starterChordSyntax) ?? "(no default)"
+        let nameColumnWidth = (Action.bindable.map { $0.rawValue.count }.max() ?? 0) + 2
+        let actionLines = Action.bindable.map { action -> String in
+            let chord = action.defaultChord?.displayString ?? "(no default)"
             return "#   \(action.rawValue.padding(toLength: nameColumnWidth, withPad: " ", startingAt: 0))\(chord)"
         }.joined(separator: "\n")
         let tokenLines = CommandContext.tokenNames.map { "#   {\($0)}" }.joined(separator: "\n")
@@ -118,6 +116,8 @@ public enum ConfigPaths {
         # Four verbs:
         #
         #   map <chord> [--repeat] <action>
+        #       A bare binding like map t toggle_sidebar takes t away from terminal and web typing.
+        #       Primary navigation and font +/- repeat. Other primary actions fire once per press.
         #       Rebind a built-in action. Chords use kitty syntax: mods joined by `+`, e.g.
         #       `cmd+shift+l`, `ctrl+\\``. Mods: ctrl, cmd, opt, shift. A Shift-typed symbol is
         #       shift+<base key> (shift+/ for ?, shift+= for +, shift+5 for %). Several
@@ -207,12 +207,6 @@ public enum ConfigPaths {
         # global-hotkey ctrl+opt+space
 
         """
-    }
-
-    private static func starterChordSyntax(_ chord: Chord) -> String {
-        let rendered = chord.displayString
-        guard parseKeybind(rendered) == [chord] else { return "(not expressible)" }
-        return rendered
     }
 
     /// The agterm-scoped ghostty config file path within a resolved config directory: `<dir>/ghostty.conf`.

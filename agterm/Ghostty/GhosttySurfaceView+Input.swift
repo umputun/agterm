@@ -689,7 +689,7 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
 /// agterm keeps the standard SwiftUI Edit menu instead of a custom Commands group. Copy and Select All run the
 /// libghostty binding ⌘C/⌘A use, Paste the paste seam ⌘V uses. Cut is deliberately NOT implemented, so it stays disabled for the
 /// terminal yet works in text fields; it cannot be dropped on its own, sharing SwiftUI's `.pasteboard`
-/// group. Undo/Redo are removed entirely (`CommandGroup(replacing: .undoRedo)` in `agtermApp+Menus`).
+/// group. Field editors also use the stock Undo and Redo commands.
 extension GhosttySurfaceView: NSMenuItemValidation {
     @objc func copy(_ sender: Any?) { performBindingAction("copy_to_clipboard") }
 

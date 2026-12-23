@@ -49,46 +49,13 @@ private struct StderrFile: @unchecked Sendable {
     }
 }
 
-/// Drives user-defined custom commands: an app-wide `NSEvent` local key monitor turns key presses into
-/// chords, a `CustomCommandEngine` resolves them (simple chords and leader sequences like `ctrl+a > g`), and
-/// a fired command runs detached as `/bin/sh -c` with the session's context in `{AGT_X}` tokens and `$AGT_X`
-/// environment. The same matcher also carries the built-in binds an `NSMenuItem` key equivalent cannot hold —
-/// a `map` line's alternatives beyond its first single chord — dispatched through `AppActions.perform(_:in:)`,
-/// plus menu chords it matches itself: `toggle_fullscreen`, and `close_session`, `toggle_overlay` and
-/// `reload_page` while an HTML page has focus.
-///
-/// Constructed once as `@State` in `agtermApp`. `start()`/`stop()` install/remove the monitor; `start()` is
-/// idempotent because the scene `.task` fires once per window, and the matcher rebuilds there and on
-/// `.agtermKeymapChanged`. Pure parsing/matching/expansion lives in agtermCore; this maps `NSEvent` → core
-/// types, owns the leader timer, resolves the surface's session via the host-free `WindowLibrary`, and spawns.
 @MainActor
 final class CustomCommandRunner {
     private let library: WindowLibrary
-    private let settings: SettingsModel
-    private let actions: AppActions
     private let socketProvider: () -> String
     /// Posts the failure panel over the session a command fired in; the panel's own auto-hide takes it down.
     /// Injected rather than reached for: the control server owns the HUD path, and a test supplies a recorder.
     private let failureHud: FailureHud?
-
-    private var commandEngine = CustomCommandEngine(commands: [])
-
-    private var keyMonitor: Any?
-    private(set) var leaderTimer: Timer?
-    private var keymapObserver: NSObjectProtocol?
-    private var menuActionObserver: NSObjectProtocol?
-    private var resignActiveObserver: NSObjectProtocol?
-    private var menuTrackingObserver: NSObjectProtocol?
-    private var resignKeyObserver: NSObjectProtocol?
-    private var consumedKeyCodes: Set<UInt16> = []
-    /// The fired `--repeat` tail still held down. Its window does not time out until release: macOS sends the
-    /// first autorepeat only after "Delay until repeat" (0.5 s by default, often longer).
-    private var heldRepeatKeyCode: UInt16?
-
-    /// How long a half-typed leader sequence waits for its next chord before abandoning (kitty-style).
-    private static let leaderTimeout: TimeInterval = 1.5
-    /// How long a `--repeat` sequence's prefix stays live after its tail is released; tmux's `repeat-time`.
-    private static let repeatTimeout: TimeInterval = 0.5
 
     /// How long a failure panel stays up: long enough to read a line, short enough that a message about a
     /// command that has already finished is not still sitting over the session minutes later.
@@ -97,273 +64,12 @@ final class CustomCommandRunner {
     /// Run counts behind the title-bar popover's most-used section; every spawn path records into it.
     let usage: CustomCommandUsageStore
 
-    init(library: WindowLibrary, settings: SettingsModel, actions: AppActions, usage: CustomCommandUsageStore,
+    init(library: WindowLibrary, usage: CustomCommandUsageStore,
          socketProvider: @escaping () -> String, failureHud: FailureHud? = nil) {
         self.library = library
-        self.settings = settings
-        self.actions = actions
         self.usage = usage
         self.socketProvider = socketProvider
         self.failureHud = failureHud
-    }
-
-    /// Install the local key monitor (idempotent), build the keybind map, observe `.agtermKeymapChanged`.
-    func start() {
-        guard keyMonitor == nil else { return }
-        rebuild()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            guard let self else { return event }
-            // returning nil consumes the event (it never reaches the terminal); event passes it through.
-            return self.handleKeyEvent(event, in: NSApp.keyWindow) ? nil : event
-        }
-        DisabledMenuChord.isDisabledMenuChord = { [weak self] chord in
-            guard let self else { return false }
-            return DisabledMenuChord.swallows(chord, keymap: settings.keymap, mainMenu: NSApp.mainMenu)
-        }
-        keymapObserver = NotificationCenter.default.addObserver(
-            forName: .agtermKeymapChanged, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rebuild() }
-        }
-        menuActionObserver = NotificationCenter.default.addObserver(
-            forName: NSMenu.willSendActionNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recordMenuKeyPress(NSApp.currentEvent) }
-        }
-        // a keyUp outside the app never arrives, so a held tail must not keep its window open past deactivation.
-        resignActiveObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeRepeatWindow() }
-        }
-        // a local monitor never sees a keyUp consumed by menu tracking.
-        menuTrackingObserver = NotificationCenter.default.addObserver(
-            forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeRepeatWindow() }
-        }
-        resignKeyObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResignKeyNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.windowDidResignKey(appIsActive: NSApp.isActive) }
-        }
-    }
-
-    /// Close an open repeat window and forget the held tail; a half-typed leader keeps its own timeout.
-    func closeRepeatWindow() {
-        heldRepeatKeyCode = nil
-        if commandEngine.isRepeating { resetMatcher() }
-    }
-
-    /// The quick terminal is key while agterm is inactive, so its focus loss posts no deactivation. A resign
-    /// inside the active app must not close the window, or `--repeat next_window` stops after one step.
-    func windowDidResignKey(appIsActive: Bool) {
-        if !appIsActive { closeRepeatWindow() }
-    }
-
-    /// Remove the key monitor, observers, and pending leader timer.
-    func stop() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
-        DisabledMenuChord.reset()
-        if let keymapObserver { NotificationCenter.default.removeObserver(keymapObserver) }
-        keymapObserver = nil
-        if let menuActionObserver { NotificationCenter.default.removeObserver(menuActionObserver) }
-        menuActionObserver = nil
-        if let resignActiveObserver { NotificationCenter.default.removeObserver(resignActiveObserver) }
-        resignActiveObserver = nil
-        if let menuTrackingObserver { NotificationCenter.default.removeObserver(menuTrackingObserver) }
-        menuTrackingObserver = nil
-        if let resignKeyObserver { NotificationCenter.default.removeObserver(resignKeyObserver) }
-        resignKeyObserver = nil
-        resetMatcher()
-        consumedKeyCodes.removeAll()
-    }
-
-    /// Rebuild the matcher from the current keymap — custom commands plus the built-in monitor binds — skipping
-    /// empty shortcuts (palette-only commands have none). `parseKeymap`'s cross-section validation already
-    /// empties the shortcut of a command colliding with a built-in or another custom one, so it drops out of
-    /// the matcher.
-    private func rebuild() {
-        let keymap = settings.keymap
-        commandEngine = CustomCommandEngine(commands: keymap.commands, builtinSequences: keymap.builtinSequences,
-                                            builtinRepeating: keymap.builtinRepeating)
-        resetMatcher()
-    }
-
-    /// The Esc virtual keycode the matcher treats specially (the leader abort); Return is bindable and goes
-    /// through `namedKey(forKeyCode:)`.
-    private static let escapeKeyCode: UInt16 = 53
-
-    /// Own an F-key only after AppKit chooses a menu action, without predicting from a stale keymap.
-    func recordMenuKeyPress(_ event: NSEvent?) {
-        guard let event, event.type == .keyDown, !event.isARepeat,
-              let key = namedKey(forKeyCode: event.keyCode), bindableFunctionKeys.contains(key) else { return }
-        consumedKeyCodes.insert(event.keyCode)
-    }
-
-    /// Feed one key event to the matcher; returns whether it was consumed (so the caller drops it). Esc while
-    /// armed resets, `.fired` runs a command, `.firedBuiltin` runs a built-in action, `.armed` arms the leader
-    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed;
-    /// `.unmatched` passes through.
-    ///
-    /// Acts when the key window's first responder is a terminal surface (context from that surface), or when
-    /// the key window is an agterm terminal window whose focus is NOT on a text field — including one emptied
-    /// to zero sessions. Passes through for a focused text field (Settings editor, inline rename, palette
-    /// search) so a bound chord never eats those keystrokes, and for an auxiliary window focused off a text
-    /// field. Repeats and releases of consumed presses stay consumed without firing again, except autorepeat
-    /// of a live `--repeat` tail, which fires like a fresh press.
-    func handleKeyEvent(_ event: NSEvent, in keyWindow: NSWindow?) -> Bool {
-        // ownership lasts through release, even if the action changes focus or a leader times out.
-        if event.type == .keyUp {
-            releaseRepeatTail(event.keyCode)
-            return consumedKeyCodes.remove(event.keyCode) != nil
-        }
-        guard event.type == .keyDown else { return false }
-        if event.isARepeat {
-            guard consumedKeyCodes.contains(event.keyCode) else { return false }
-            if let keyWindow, isLiveRepeatTail(event) { _ = handleKeyDown(event, in: keyWindow) }
-            return true
-        }
-        // a release may have occurred outside the app; a fresh press starts new ownership for this key.
-        consumedKeyCodes.remove(event.keyCode)
-        DisabledMenuChord.forget(event.keyCode)
-        guard let keyWindow else { return false }
-        let consumed = handleKeyDown(event, in: keyWindow)
-        if consumed { consumedKeyCodes.insert(event.keyCode) }
-        return consumed
-    }
-
-    /// Dispatch a fresh press in a supplied window, also used by hosted tests whose window never becomes key.
-    func handleKeyDown(_ event: NSEvent, in keyWindow: NSWindow) -> Bool {
-        guard !event.isARepeat || isLiveRepeatTail(event) else { return false }
-        let responder = keyWindow.firstResponder
-        // a focused text field is the window's NSText field editor and must keep its keystrokes: drop the
-        // half-typed leader or open repeat window, pass through.
-        if GhosttySurfaceView.editsText(responder) {
-            if commandEngine.isArmed || commandEngine.isRepeating { resetMatcher() }
-            return false
-        }
-        let focusedSurface = responder as? GhosttySurfaceView
-        // with no focused surface, fire ONLY from an agterm terminal window (empty qualifies), never Settings.
-        guard focusedSurface != nil || WindowRegistry.shared.contains(keyWindow) else {
-            if commandEngine.isArmed || commandEngine.isRepeating { resetMatcher() }
-            return false
-        }
-        // esc abandons a half-typed leader (the call the timeout makes) and is not bindable, so it comes
-        // before the chord.
-        if event.keyCode == Self.escapeKeyCode {
-            // an open repeat window closes, but Esc still reaches the terminal: only a half-typed leader eats it.
-            let wasArmed = commandEngine.isArmed
-            resetMatcher()
-            return wasArmed
-        }
-        guard let chord = chord(from: event) else {
-            // a key with no usable base (e.g. a bare modifier) can't advance; while armed, keep waiting.
-            return false
-        }
-        // a repeat tail equal to the full screen or close session chord must repeat, so the chord goes to the
-        // matcher first.
-        let wasArmed = commandEngine.isArmed
-        switch commandEngine.advance(chord) {
-        case .fired(let command):
-            holdRepeatWindowOrCancel(for: event.keyCode)
-            if let focusedSurface {
-                // context from the surface that had focus at key-down, not the frontmost active session.
-                runFromKeybind(command, focusedSurface: focusedSurface)
-            } else {
-                // no fired-from surface: the active session if one exists, else the launcher path.
-                runNoSurface(command)
-            }
-            return true
-        case .firedBuiltin(let action):
-            holdRepeatWindowOrCancel(for: event.keyCode)
-            // no focusedSurface/runNoSurface split: a built-in acts on the active session and key window,
-            // like the palette row behind it. Consumed even when `perform` finds the action gated out: the
-            // gate lives inside each action, so this cannot see the outcome, and passing a leader's LAST chord
-            // through after swallowing its prefix would type a stray character into the terminal.
-            actions.perform(action, in: keyWindow)
-            return true
-        case .armed:
-            startLeaderTimer()
-            return true
-        case .unmatched:
-            cancelLeaderTimer()
-            // `toggle_fullscreen` is the one built-in with no menu item to carry its equivalent: AppKit appends
-            // the only full screen item there is, at menu-display time, and an item of agterm's own beside it
-            // is the duplicate this avoids. So the rebindable chord is matched here instead, and a half-typed
-            // leader sequence still wins, exactly as it does over a custom command sharing its first chord.
-            // Its MENU chord alone comes through here, ungated; an alternative of the same `map` line goes the
-            // ordinary `.firedBuiltin` route and so takes that route's modal rule.
-            guard !wasArmed else { return false }
-            if chord == settings.keymap.equivalent(for: .toggleFullscreen) {
-                keyWindow.toggleFullScreen(nil)
-                return true
-            }
-            // a focused page receives key equivalents before the menu, and one cancelling the keydown makes WebKit
-            // report it handled, so these menu chords never reach their items.
-            // Taken here while a page holds focus; the chords' other owners keep the menu path.
-            if Self.pageHoldsFocus(responder) {
-                for action in [BuiltinAction.closeSession, .toggleOverlay, .reloadPage] where chord == settings.keymap.equivalent(for: action) {
-                    actions.perform(action, in: keyWindow)
-                    return true
-                }
-            }
-            return false
-        }
-    }
-
-    private static func pageHoldsFocus(_ responder: NSResponder?) -> Bool {
-        var view = responder as? NSView
-        while let current = view {
-            if current is OverlayPageView { return true }
-            view = current.superview
-        }
-        return false
-    }
-
-    private func isLiveRepeatTail(_ event: NSEvent) -> Bool {
-        commandEngine.isRepeating && chord(from: event).map(commandEngine.isRepeatTail) == true
-    }
-
-    private func chord(from event: NSEvent) -> Chord? {
-        event.menuChord
-    }
-
-    private func startLeaderTimer(_ interval: TimeInterval = CustomCommandRunner.leaderTimeout) {
-        cancelLeaderTimer()
-        leaderTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.commandEngine.reset()
-                self.leaderTimer = nil
-            }
-        }
-    }
-
-    private func cancelLeaderTimer() {
-        leaderTimer?.invalidate()
-        leaderTimer = nil
-    }
-
-    private func resetMatcher() {
-        commandEngine.reset()
-        cancelLeaderTimer()
-        heldRepeatKeyCode = nil
-    }
-
-    /// After a fire, an open repeat window waits for the tail's release instead of timing out.
-    private func holdRepeatWindowOrCancel(for keyCode: UInt16) {
-        cancelLeaderTimer()
-        heldRepeatKeyCode = commandEngine.isRepeating ? keyCode : nil
-    }
-
-    /// Releasing the held tail starts the repeat timeout, unless a key pressed meanwhile already closed the
-    /// window (a new leader keeps its own, longer timeout).
-    private func releaseRepeatTail(_ keyCode: UInt16) {
-        guard keyCode == heldRepeatKeyCode else { return }
-        heldRepeatKeyCode = nil
-        if commandEngine.isRepeating { startLeaderTimer(Self.repeatTimeout) }
     }
 
     /// Run a command fired from the PALETTE: context from the active session (the palette has no first
@@ -451,7 +157,7 @@ final class CustomCommandRunner {
 
     /// Keybind fire with NO usable fired-from session — an emptied window, or focus off any surface. Uses the
     /// active session's context when one exists, like the palette, else `spawnSessionless`.
-    private func runNoSurface(_ command: CustomCommand) {
+    func runNoSurface(_ command: CustomCommand) {
         if library.activeStore?.activeSession != nil {
             run(command)
         } else {

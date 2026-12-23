@@ -12,211 +12,32 @@ extension AppActions {
     /// equivalent, or nil when the action has no shortcut. The SINGLE resolver behind both the action-palette
     /// hints and the toolbar/sidebar tooltips, so the two can't drift. `glyphHint` resolves the live keymap
     /// (override else shipped default); before `settingsModel` is wired, the shipped default alone.
-    func shortcutGlyph(for action: BuiltinAction) -> String? {
+    func shortcutGlyph(for action: Action) -> String? {
         guard let keymap = settingsModel?.keymap else { return action.defaultChord?.glyphString }
         return keymap.glyphHint(for: action)
     }
 
-    /// The live facts behind `PaletteCommand.isEnabled(in:)`. Read by the palette rows, by `perform(_:in:)`
-    /// and by the menu items in `agtermApp+Menus`, so the three read one predicate over one set of facts.
-    var paletteContext: PaletteContext {
-        let activeStore = store
-        return PaletteContext(
-            canRemoveWorkspace: activeStore?.canCloseWorkspace == true,
-            hasFlaggedSessions: (activeStore?.clearableFlagCount ?? 0) > 0,
-            sidebarShowsWorkspaceTree: activeStore?.showsOrdinaryTree == true,
-            sidebarShowsWorkspaceRows: activeStore?.rendersWorkspaceRows(flaggedLayout: GhosttyApp.shared.flaggedViewLayout) == true,
-            sidebarShowsFlaggedOnly: activeStore.map { !$0.showsOrdinaryTree } == true,
-            activeSessionFlagged: activeStore?.activeSession?.flagged == true,
-            hasMarkedWorkspaces: activeStore?.focusedWorkspaceIDs.isEmpty == false,
-            activeWorkspaceMarked: activeStore?.isCurrentWorkspaceFocusMember == true,
-            activeWorkspaceCollapsed: activeStore?.isCurrentWorkspaceCollapsed == true,
-            canStepWorkspaces: activeStore?.canStepWorkspaces == true,
-            canStepWindows: library.canStepWindows,
-            canGoBack: activeStore?.canNavigateHistory(.back) == true,
-            canGoForward: activeStore?.canNavigateHistory(.forward) == true,
-            activeSessionHasSplit: activeStore?.activeSession?.hasSplit == true,
-            activeSplitAxis: activeStore?.activeSession?.splitAxis,
-            hasPendingClose: activeStore?.pendingCloseSummary != nil || activeStore?.remoteActions?.undoIDs.isEmpty == false
-                || activeStore.flatMap(library.windowID(for:)).map { library.attachedUndos[$0] != nil } == true,
-            hasRecentClosed: !(serverRecentItems.map(\.isEmpty)
-                ?? (library.recentClosedItems.isEmpty && library.remoteRecentClosedItems.isEmpty)),
-            hasActiveSession: activeStore?.activeSession != nil,
-            attentionNavigationAcrossWindows: activeStore?.attentionNavigationAcrossWindows == true,
-            hasSessions: activeStore?.workspaces.contains { !$0.sessions.isEmpty } == true,
-            hasCurrentWorkspace: activeStore?.currentWorkspaceID != nil,
-            hasRemotes: !configuredRemotes.isEmpty,
-            terminalZoomActive: terminalZoomActive,
-            dashboardOpen: frontmostDashboard?.isOpen == true,
-            hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
-            pickerActive: pickActive(for: library.activeWindowID),
-            activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
-            activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
-            activeSessionIsPage: activeStore?.activeSession?.content == .page,
-            activeSessionIsCompanion: activeStore?.activeSession?.parentID != nil,
-            activeSessionIsRemote: activeStore?.activeSession?.remoteHost != nil,
-            remoteWindow: activeStore?.catalogState != nil,
-            remoteConnected: activeStore?.catalogState == .connected,
-            remoteHasDetached: activeStore?.remoteActions?.mirror.detachedItems.isEmpty == false,
-            marksBlocked: activeStore?.marksBlocked == true,
-            activeWorkspaceIsRoot: activeStore?.isCurrentWorkspaceRoot == true,
-            hasRootWorkspace: activeStore?.rootWorkspace != nil,
-            hasSnoozed: hasSnoozedAcrossWindows,
-            hasNavigableSessions: activeStore?.navigableSessions.isEmpty == false
-        )
-    }
-
     /// `context` supplies only the title, which the palette's own rebuild refreshes. Enablement takes a closure
     /// over LIVE state instead: the row renders and runs against the state of the moment, not of the last build.
-    private func paletteItem(for command: PaletteCommand, context: PaletteContext) -> PaletteItem {
+    private func paletteItem(for command: Action, context: ActionContext) -> PaletteItem {
         PaletteItem(title: command.title(in: context),
-                    shortcut: command.builtinAction.flatMap { shortcutGlyph(for: $0) },
+                    shortcut: shortcutGlyph(for: command),
                     isEnabled: { [weak self] in
                         guard let self else { return false }
-                        return command.isEnabled(in: paletteContext)
+                        return command.isEnabled(in: actionContext)
                     },
-                    run: { [weak self] in self?.runPaletteCommand(command) })
-    }
-
-    /// The row's body keeps the predicate too, so a caller reaching `run` without asking `isEnabled` still
-    /// cannot run a disabled action.
-    private func runPaletteCommand(_ command: PaletteCommand) {
-        guard command.isEnabled(in: paletteContext) else { return }
-        dispatch(command)
-    }
-
-    /// The action behind a palette row, ungated: both callers apply `PaletteCommand.isEnabled(in:)` first.
-    private func dispatch(_ command: PaletteCommand) {
-        switch command {
-        case .newSession: newSession()
-        case .newRootSession: newRootSession()
-        case .newWorkspace: newWorkspace()
-        case .openDirectory: openDirectory()
-        case .renameSession: renameActiveSession()
-        case .duplicateSession: duplicateActiveSession()
-        case .newCompanion: newCompanionOfActiveSession()
-        case .duplicateCompanion: duplicateActiveSessionAsCompanion()
-        case .convertCompanion: convertActiveSessionToCompanion()
-        case .renameWorkspace: renameActiveWorkspace()
-        case .closeSession: closeActiveSession()
-        case .reopenRecent: openLatestRecentClosed()
-        case .undoClose: undoClose()
-        case .clearStatus: clearActiveSessionStatus()
-        case .previousSession: selectPreviousSession()
-        case .nextSession: selectNextSession()
-        case .previousAttentionSession: selectPreviousAttentionSession()
-        case .nextAttentionSession: selectNextAttentionSession()
-        case .previousWorkspace: selectPreviousWorkspace()
-        case .nextWorkspace: selectNextWorkspace()
-        case .previousWindow: selectPreviousWindow()
-        case .nextWindow: selectNextWindow()
-        case .firstSession: selectFirstSession()
-        case .lastSession: selectLastSession()
-        case .sessionBack: selectSessionBack()
-        case .sessionForward: selectSessionForward()
-        case .showAttention: openAttentionPalette()
-        case .toggleSplit: toggleSplit()
-        case .toggleHorizontalSplit: toggleHorizontalSplit()
-        case .closeSplit: closeSplit()
-        case .swapPanes: swapActiveSessionPanes()
-        case .toggleScratch: toggleScratch()
-        case .toggleOverlay: toggleOverlays()
-        case .reloadPage: reloadPage()
-        case .toggleTerminalZoom: toggleTerminalZoom()
-        case .toggleSidebar: toggleSidebar()
-        case .toggleFlag: toggleFlagActiveSession()
-        case .focusWorkspace: focusActiveWorkspace()
-        case .find: toggleSearch()
-        case .quickTerminal: toggleQuickTerminal()
-        case .dashboard: toggleDashboard()
-        case .toggleFullscreen: toggleFullscreen()
-        case .increaseFontSize: increaseFontSize()
-        case .decreaseFontSize: decreaseFontSize()
-        case .resetFontSize: resetFontSize()
-        case .selectTheme: openThemePalette()
-        case .attachRemote: attachRemote()
-        case .attachRemoteAttention: attachRemote(scope: .attention)
-        case .newRemoteSession: newRemoteSession()
-        case .openRemoteWindow: openRemoteWindow()
-        case .detachedSessions: openDetachedSessions()
-        case .editKeymap: editKeymap()
-        case .reloadKeymap: reloadKeymap()
-        case .editHooks: editHooks()
-        case .reloadHooks: reloadHooks()
-        case .editGhosttyConfig: editGhosttyConfig()
-        case .reloadConfig: reloadGhosttyConfig()
-        case .editRemotes: editRemotes()
-        case .deleteWorkspace: deleteActiveWorkspace()
-        case .toggleFlaggedView: toggleFlaggedView()
-        case .clearFlagged: clearFlags()
-        case .editFlaggedSessions: openFlaggedEditor()
-        case .clearFocus: clearFocus()
-        case .editFocusedWorkspaces: openFocusEditor()
-        case .addWorkspaceToFocus: addActiveWorkspaceToFocus()
-        case .toggleWorkspaceFilter: toggleFocusFilter()
-        case .expandWorkspaces: expandAllWorkspaces()
-        case .collapseWorkspaces: collapseOtherWorkspaces()
-        case .toggleWorkspaceCollapse: toggleActiveWorkspaceCollapse()
-        case .focusLeftPane: focusPane(.main)
-        case .focusRightPane: focusPane(.split)
-        case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
-            if let preset = command.snoozePreset { snoozeActiveSession(preset: preset) }
-        case .goToSnoozed: openSnoozedPalette()
-        }
-    }
-
-    /// Run a built-in action fired by `CustomCommandRunner`'s key monitor in `window` — a `map` line's
-    /// alternative beyond the menu key equivalent. The MENU chord is the reference behavior: an alternative of
-    /// a line does what its menu-bound sibling does, so it runs the palette row's body behind
-    /// `isEnabled(in:)`, the predicate the menu item spells as its `.disabled(…)`; `reload_page` adds
-    /// `pageReloadChordAllowed`, which its menu item applies to the chord instead. The rest go through
-    /// `paletteLessHandler(for:)`, whose entry points carry their gate themselves.
-    func perform(_ action: BuiltinAction, in window: NSWindow?) {
-        if let command = PaletteCommand.allCases.first(where: { $0.builtinAction == action }) {
-            guard command.isEnabled(in: paletteContext) else { return }
-            if command == .reloadPage, !pageReloadChordAllowed { return }
-            // the MENU's close rung, not the palette's: with no cover and no session left to close, ⌘W closes
-            // the window — the zero-session window a keybind still fires in. The menu's other rung, an
-            // auxiliary key window keeping its own ⌘W, is unreachable here: the monitor fires only inside an
-            // agterm terminal window.
-            if command == .closeSession {
-                closeActiveSessionOrWindow(window)
-                return
-            }
-            dispatch(command)
-            return
-        }
-        paletteLessHandler(for: action)?()
-    }
-
-    /// The entry point for a built-in that no `PaletteCommand` row owns — window management and the three
-    /// palette launchers, each already gated where it needs to be — and nil for every action the palette
-    /// covers. The SINGLE listing of those actions: `perform(_:)` dispatches through it and
-    /// `AppActionsPaletteTests` partitions `BuiltinAction.allCases` across it and `PaletteCommand`, so a new
-    /// action reaching neither fails a test instead of binding a key that swallows itself and does nothing.
-    func paletteLessHandler(for action: BuiltinAction) -> (() -> Void)? {
-        switch action {
-        case .newWindow: return { self.newWindow() }
-        case .renameWindow: return renameActiveWindow
-        case .deleteWindow: return deleteActiveWindow
-        case .sessionPalette: return toggleSessionPalette
-        case .commandPalette: return toggleActionPalette
-        case .customCommandPalette: return toggleCustomCommandPalette
-        default: return nil
-        }
+                    run: { [weak self] in self?.perform(command, in: nil, source: .palette) })
     }
 
     /// The app's commands as palette items, sharing the same logic as the menu/buttons. Includes a
     /// "Move Session to …" item per other workspace (when there's an active session to move).
     func paletteActions() -> [PaletteItem] {
-        let context = paletteContext
-        var items = PaletteCommand.allCases
+        let context = actionContext
+        var items = Action.paletteOrder
             .filter { $0.isVisible(in: context) }
             .map { paletteItem(for: $0, context: context) }
-        items.append(PaletteItem(title: "New Window", shortcut: shortcutGlyph(for: .newWindow)) { [weak self] in self?.newWindow() })
-        items.append(PaletteItem(title: "Rename Window", shortcut: shortcutGlyph(for: .renameWindow)) { [weak self] in self?.renameActiveWindow() })
-        if library.canRemoveWindow {
-            items.append(PaletteItem(title: "Delete Window", shortcut: shortcutGlyph(for: .deleteWindow)) { [weak self] in self?.deleteActiveWindow() })
+        for action in [Action.newWindow, .renameWindow, .deleteWindow] where action.isVisible(in: context) {
+            items.append(paletteItem(for: action, context: context))
         }
         // one "Open Window: <name>" per closed window — open ones are already on screen.
         for window in library.windows where !library.isOpen(window.id) {
@@ -307,9 +128,7 @@ extension AppActions {
     }
 
     /// Every open window's non-idle sessions as palette items (`.attention` mode), in the library's order so
-    /// the empty query keeps it. Enablement asks the OWNING window, not the frontmost one, and the run
-    /// defers `selectAttention` past the palette's close and focus-restore so a raise never competes with
-    /// the dismissal.
+    /// the empty query keeps it. Enablement asks the OWNING window, not the frontmost one.
     func paletteAttention() -> [PaletteItem] {
         library.attentionAcrossWindows.map { entry in
             let windowID = entry.window.id
@@ -321,7 +140,7 @@ extension AppActions {
                 self?.canSelectAttention(windowID: windowID, sessionID: sessionID) ?? false
             },
                                run: { [weak self] in
-                DispatchQueue.main.async { self?.selectAttention(windowID: windowID, sessionID: sessionID) }
+                self?.selectAttention(windowID: windowID, sessionID: sessionID)
             })
         }
     }
@@ -344,9 +163,6 @@ extension AppActions {
         })
     }
 
-    /// Toggle the `.attention` palette. Driven by ⌃⇧I `BuiltinAction.showAttention`, Navigate ▸ Go to
-    /// Attention…, and the titlebar bell — none route through the action palette's `runItem`, so a synchronous
-    /// toggle is correct; the ⌃⇧P launcher uses `openAttentionPalette()`, which must reopen async.
     func toggleAttentionPalette() {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         palette?.toggle(.attention)
@@ -372,28 +188,22 @@ extension AppActions {
     }
 
     func openAttentionPalette() {
-        openDeferred(.attention)
+        openPalette(.attention)
     }
 
     // MARK: - Membership editors
 
     func openFlaggedEditor() {
-        openDeferred(.flaggedEditor)
+        openPalette(.flaggedEditor)
     }
 
     func openFocusEditor() {
-        openDeferred(.focusEditor)
+        openPalette(.focusEditor)
     }
 
-    // defer until the launching action palette has dismissed: its runItem closes the controller right after
-    // the launcher returns, so a synchronous open would be undone.
-    func openDeferred(_ mode: PaletteMode) {
-        guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.terminalZoomActive,
-                  !self.pickActive(for: self.library.activeWindowID) else { return }
-            self.palette?.open(mode)
-        }
+    func openPalette(_ mode: PaletteMode) {
+        guard uiActionsEnabled else { return }
+        palette?.open(mode)
     }
 
     // capture the row target because unflagging can change the active session.
@@ -441,21 +251,18 @@ extension AppActions {
     // MARK: - Theme picker
 
     func openThemePalette() {
-        openDeferred(.themes)
+        openPalette(.themes)
     }
 
     /// Theme rows for the `.themes` palette: a leading "Default" entry plus one per bundled theme,
-    /// the current one badged. Navigating a row previews it live (`onSelect`); Enter/click commits it.
+    /// the current one badged. Navigating a row previews it live (`onSelect`); click selects it.
     func paletteThemes() -> [PaletteItem] {
         let current = effectiveTheme
         func item(_ entry: ThemeCatalog.Entry) -> PaletteItem {
             let name = entry.name
             return PaletteItem(id: entry.id, title: entry.title, badge: name == current ? "current" : nil,
                         onSelect: { [weak self] in self?.previewTheme(name) },
-                        run: { [weak self] in
-                            self?.previewTheme(name)
-                            self?.commitThemePreview()
-                        })
+                        run: {})
         }
         // the nil row is ghostty's built-in default (no theme file); the app's own default is the bundled
         // "agterm" theme, listed like any other. While following the system appearance the nil row is OMITTED:
@@ -487,7 +294,7 @@ extension AppActions {
         settingsModel?.previewTheme(name)
     }
 
-    /// Persist the previewed theme (Enter/click), ending the preview so the palette close can't revert it. The
+    /// Persist the previewed theme (scrim click), ending the preview so the palette close can't revert it. The
     /// preview already wrote the current-appearance slot, so only that slot commits; the captured pair goes
     /// back so the OTHER slot returns to its pre-preview value, else a value browsed into it during a
     /// mid-preview appearance flip would leak in on commit.
@@ -500,7 +307,7 @@ extension AppActions {
         themePreviewOriginal = nil
     }
 
-    /// Restore BOTH captured slots and end the preview (Esc / scrim / mode switch / unmount without a commit);
+    /// Restore BOTH captured slots and end the preview (Esc / mode switch / unmount without a commit);
     /// no-op when no preview is active. Routes through the IMMEDIATE (non-debounced) revert so Esc restores the
     /// original pair instantly — the debounced navigation preview would lag or leave the last theme stuck
     /// applied. Reverting the WHOLE pair is flip-safe: a mid-preview flip can't strand a value in a wrong slot.
