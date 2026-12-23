@@ -88,8 +88,9 @@ extension AppActions {
         return true
     }
 
-    /// Both the palette and the keyboard check live enablement before dispatch.
-    private func dispatch(_ command: Action) {
+    /// The caller owns enablement. Menus use SwiftUI's disabled state, while palette rows
+    /// and keyboard shortcuts check live state when invoked.
+    func dispatch(_ command: Action) {
         switch command {
         case .newWindow: newWindow()
         case .renameWindow: renameActiveWindow()

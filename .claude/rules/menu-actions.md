@@ -32,8 +32,9 @@ paths:
   session/pane input ownership; see [[control-api]] for priority and lifecycle.
   Close Session, both reloads, the three font sizes and Toggle Terminal Zoom carry no modal term
   (⌘W is how a cover is dismissed); Dashboard carries every cover but its own grid, its item being that
-  grid's escape hatch. Use `menuAction` for the standard shortcut and enablement modifiers, including
-  window commands and the three palette launchers. Reload Page handles its conditional shortcut separately.
+  grid's escape hatch. Use `menuButton` on a menu label to share dispatch, shortcut and enablement.
+  Keep Close Session's window fallback, the synchronous Attention and Snoozed toggles, and Reload Page's
+  conditional shortcut explicit. Reopen Closed Item leaves ⌘Z to `UndoCloseShortcut` so text fields keep Undo.
   The launchers have no palette rows. Window rows check live enablement like
   other actions. If only one window remains, an existing Delete Window row becomes inert and Return
   leaves the palette open.
