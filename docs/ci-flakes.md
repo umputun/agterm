@@ -537,6 +537,20 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The three probe timeout tests (both in this class and `ClaudeVersionProbeTests.testTimeoutKillsAHungCommand`)
   measure inside a detached task with `ContinuousClock`, keeping the 2 s bound.
 
+### `NativeTextPageTests.testPagingATableHidesNoRowUnderItsHeader`
+
+- **Symptom.** `XCTAssertEqual failed: ("98") is not equal to ("102")` on the last line, the top line after the
+  table switches to raw text.
+- **Runs.** Job 158922960426 (2026-12-23, PR #1375); probe run 51458822668, 1 of 60 repeats of the test alone and
+  1 of 3 full hosted runs, both with the same numbers.
+- **Cause, demonstrated.** The test scrolled to `rowTop(40)` before AppKit had laid row 40 out, and AppKit only
+  estimates the position of such a row. In both probe failures 17 characters were laid out and the row read 206;
+  in every passing run 1,173 were, and it read 812. The page then sat on estimated positions, so `topLine`
+  changed as they were corrected. The app settles a row before it reads its position, so it does not do this.
+- **Evidence.** Discarding the layout just before the read reproduces it on a developer Mac: the row reads 206
+  and the test fails with 103 against 106. With the fix it passes in the same state.
+- **Fix.** The test calls `settle(40)` before reading the row, as the app does.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
