@@ -5,6 +5,7 @@
 //   NOTE_PLACEHOLDER
 //   cardAnswered(n)      an answer changed
 //   cardClicked(n)       a click anywhere in a card, before it opens the reply
+//   cardFocused(n)       the keyboard is in a card; its block becomes the current one
 //   cardTargetShown(n)   the inbox is about to show a card
 //   fitArea(ta), noteKeys(), openToc(), openNotes()
 // call these from inside functions only: none is initialized while this code's top level runs
@@ -298,6 +299,7 @@ const buildCard = (n) => {
   // the prompt is left out, since saving on its mousedown can move the card before the click lands
   card.addEventListener('focusin', (ev) => {
     usedCard = card;
+    cardFocused(n);
     if (editing && editing.agent !== n.id && ev.target !== prompt) editing.commit();
   });
   card.addEventListener('click', (ev) => {
@@ -339,6 +341,11 @@ const restSubmit = () => {
   submitBtn.innerHTML = '<span class="lbl">Submit</span>' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
   if (n) submitBtn.setAttribute('aria-label', 'Submit, ' + n + ' unanswered'); else submitBtn.removeAttribute('aria-label');
 };
+// takes the focus anew when the element has it already, since only a focusin makes the card's block current again
+const focusIn = (el) => {
+  if (document.activeElement === el) el.blur();
+  el.focus({preventScroll: true});
+};
 let blocked = null;
 const refuseSubmit = (open) => {
   for (const n of open) cardOf.get(n.id).classList.add('missing');
@@ -349,7 +356,7 @@ const refuseSubmit = (open) => {
   const first = cardOf.get(open[0].id);
   reveal(first, 'center');
   const choice = first.querySelector('input');
-  if (choice) choice.focus({preventScroll: true}); else openerOf.get(open[0].id)();
+  if (choice) focusIn(choice); else openerOf.get(open[0].id)();
 };
 // the rendered page disables Submit until its saved notes and cards are in, or an early press would submit without them
 const submit = () => {
@@ -522,7 +529,33 @@ const jumpPick = (it) => { closeToc(); it.go(); };
 
 const goCard = (card, focus) => {
   reveal(card, 'center');
-  card.querySelector(focus).focus({preventScroll: true});
+  focusIn(card.querySelector(focus));
+};
+const cardStops = (card) => {
+  const choices = Array.from(card.querySelectorAll('.an-opts :is(input, button)'));
+  return choices.length ? choices : [card.querySelector('.an-text')];
+};
+// a focused card counts only while its block is the current one, since the mouse moves that on without taking the focus.
+// A question's own text is no stop and stands just before its first choice
+const stopAt = (stops, dir, blockOf) => {
+  const at = document.activeElement;
+  const card = at.closest('.agent-note');
+  if (!card || (blockOf.get(card.dataset.agent) || null) !== cur) return stops.indexOf(cur);
+  if (stops.includes(at)) return stops.indexOf(at);
+  const first = stops.indexOf(cardStops(card)[0]);
+  return first < 0 ? stops.indexOf(cur) : first - (dir > 0 ? 1 : 0);
+};
+const goStop = (stop) => {
+  // a rendered page can use the class name too
+  if (!document.contains(stop) || !stop.closest('.agent-note')) {
+    if (document.activeElement.closest('.agent-note')) document.activeElement.blur();
+    setCur(stop);
+    return;
+  }
+  const card = stop.closest('.agent-note');
+  reveal(card, 'nearest');
+  reveal(stop.closest('.an-opt') || stop, 'nearest');
+  focusIn(stop);
 };
 const openAgents = () => {
   const rank = (n) => (n.kind === 'question' ? (hasAnswer(n) ? 1 : 0) : n.kind === 'remark' ? 2 : 3);
@@ -569,9 +602,9 @@ const tocKeys = (ev) => {
 // the submit chord and the keys of a card or an unfocused open editor; true when the page must not act on the key itself
 const noteKeyDown = (ev) => {
   const inCard = ev.target.closest && ev.target.closest('.agent-note');
-  // a focused choice or card text keeps Space, Enter, the arrows and Tab; a plain letter or a page key is a page shortcut
+  // a focused choice or card text keeps Space, Enter, Left, Right and Tab; a plain letter, Up, Down or a page key is a page shortcut
   const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey
-    && ((ev.key.length === 1 && ev.key !== ' ') || ['PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
+    && ((ev.key.length === 1 && ev.key !== ' ') || ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
   // an open editor keeps the keyboard, except that a choice of its own card still takes these keys
   const choiceKey = inCard && ev.target.closest('.an-opts') && editing && editing.agent === inCard.dataset.agent
     && !ev.metaKey && !ev.ctrlKey && (!ev.altKey || ev.key === 'Tab')
@@ -586,8 +619,12 @@ const noteKeyDown = (ev) => {
       return true;
     }
     if (!['Meta', 'Control', 'Shift', 'Alt'].includes(ev.key)) { disarmSubmit(); disarmCancel(); }
+    // a radio group picks on every arrow
+    if (ev.target.type === 'radio' && ev.key.startsWith('Arrow')) ev.preventDefault();
     return true;
   }
+  // these leave the card behind, where a later Space would change an answer out of view
+  if (inCard && shortcut && ['PageUp', 'PageDown', 'Home', 'End', 'n', 'p', 's'].includes(ev.key)) ev.target.blur();
   // selecting page text takes focus from an open note; keys go back to it, but copy stays with the selection
   if (editing && !editing.host.contains(document.activeElement)) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(); return true; }

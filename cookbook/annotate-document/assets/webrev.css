@@ -170,7 +170,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .an-text { white-space: pre-wrap; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
 .an-opts { display: grid; gap: 2px; margin: 4px 0 0; }
 .an-opt { display: flex; gap: 8px; align-items: baseline; cursor: pointer; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
-.an-opt:hover, .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
+.an-opt:hover, .an-opt:has(:focus-visible), .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .an-opt input { accent-color: var(--kind); cursor: inherit; }
 .an-desc { color: var(--muted); font-size: 13px; }
 /* the words of an option lay out as flex items beside the choice, except under a table row below */

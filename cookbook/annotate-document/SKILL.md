@@ -254,7 +254,8 @@ The left rail shows each block's first source line; hovering a block shows a `+`
 annotated block keeps an amber `✎`. An answered or replied agent card marks the block it is pinned to with
 a `✎` in the card's color, and the amber one wins on a shared block; file-level notes and cards have no
 block to mark. Click a block, code line or its `+` to annotate it; click a note
-to edit or delete it. `j`/`k` move, Page Up/Down and Home/End scroll and move with the view,
+to edit or delete it. `j`/`k` or Down/Up move, through the choices of each card on the way,
+Page Up/Down and Home/End scroll and move with the view,
 Left/Right scroll a wide table that holds the current row (a table too wide for the page scrolls in its own box),
 `Enter` or `a` annotates the current block, `f` or `A` opens the file note,
 `t` (or Contents) opens a heading list for markdown with fuzzy search (arrows or Ctrl-n/p move, Enter jumps, Esc closes), `m` (or the Notes button)
@@ -277,20 +278,22 @@ show. Submit keeps its place while Cancel asks, so a second tap on Cancel discar
 under the label, and the page drops the tint that matches agterm's sidebar. A narrow Mac panel keeps the desktop
 layout.
 
-With agent notes, a click on a card outside its choices (or `Enter` on its focused text) opens the same editor
-as a note (Save, Cancel, Delete, `⌘↵` saves, `Esc` cancels) for a reply or the user's own answer, and a saved
-reply shows in the card; click it to edit. `Enter` on a focused choice opens it too, and `Space` picks; a picked
-choice keeps the focus, so `Enter` works right after a mouse pick. A click that ends a text selection opens
-nothing. On a single-choice question a saved answer replaces the pick and a pick replaces the answer, a pick made
-while typing drops the draft, and Cancel restores the pick. A focused choice keeps Space, `Enter`, the arrows and
-Tab, while a plain letter key still reaches the page as its shortcut when no editor is open: `Esc` hands the
-keyboard back to the page without cancelling, and `⌘↵` is the submit chord. Using a card saves the user's open
-note editor first. The Inbox button (`i`) counts the open questions and lists every card in its kind's color for
-search by text, open questions first, then answered ones (dimmed), remarks and changes, and choosing one opens
+With agent notes, a click on a card outside its choices (or `Enter` on its focused text) opens the same editor as a
+note (Save, Cancel, Delete, `⌘↵` saves, `Esc` cancels) for a reply or the user's own answer, and a saved reply shows
+in the card; click it to edit. `j`/`k` or Down/Up walk from a block into the cards under it, one choice at a time (a
+card with no choices is one stop), and on to the next block; hidden cards are skipped. Moving never picks: `Space`
+picks, and `Enter` on a focused choice opens the editor; a picked choice keeps the focus, so `Enter` works right
+after a mouse pick. A click that ends a text selection opens nothing. On a single-choice question a saved answer
+replaces the pick and a pick replaces the answer, a pick made while typing drops the draft, and Cancel restores the
+pick. A focused choice keeps Space, `Enter` and Tab, while a plain letter key, Down/Up, Page Up/Down and Home/End
+still reach the page when no editor is open; paging, `n`/`p` and `s` also take the keyboard out of the card. `Esc`
+hands the keyboard back to the page without cancelling, and `⌘↵` is the submit chord. Using a card saves the user's
+open note editor first. The Inbox button (`i`) counts the open questions and lists every card in its kind's color
+for search by text, open questions first, then answered ones (dimmed), remarks and changes, and choosing one opens
 its editor; `u` jumps to the next open question. While a question has no saved answer and no file note is saved,
-Submit is dimmed and carries a red count of the open questions in place of its `⌘↵` hint. The button saves any
-open editor first. A submit attempt (the button, `q` or `⌘↵`) that still finds questions unanswered and no saved
-file note is refused: the page stays open, outlines the unanswered cards, and focuses the first. A saved
-file note lets the page submit with questions open, each returned as a `deferred` reply. Answered cards count as notes for
-the second-press `⌘↵` and the discard confirm, except a card the user has not changed since it opened with its
-`checked` options, and a theme change discards them like notes.
+Submit is dimmed and carries a red count of the open questions in place of its `⌘↵` hint. The button saves any open
+editor first. A submit attempt (the button, `q` or `⌘↵`) that still finds questions unanswered and no saved file
+note is refused: the page stays open, outlines the unanswered cards, and focuses the first. A saved file note lets
+the page submit with questions open, each returned as a `deferred` reply. Answered cards count as notes for the
+second-press `⌘↵` and the discard confirm, except a card the user has not changed since it opened with its `checked`
+options, and a theme change discards them like notes.
