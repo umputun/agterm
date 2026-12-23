@@ -10,7 +10,7 @@ enum HtmlPhonePage {
     static let textGuardScript = """
     (() => {
       const typed = 'input:not([type=button]):not([type=submit]):not([type=reset]):not([type=checkbox])' +
-        ':not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=image]), textarea, select';
+        ':not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=image]), textarea';
       const editable = (node) => node instanceof Element && (node.isContentEditable || node.matches(typed));
       window.addEventListener('focusin', (event) => {
         const target = event.composedPath()[0];
