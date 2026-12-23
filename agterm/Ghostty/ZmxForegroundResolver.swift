@@ -3,8 +3,8 @@ import Darwin
 import Foundation
 import os
 
-/// Maps a wrapped pane's stable zmx name to the daemon-side pty foreground process group. One leader scan
-/// (`ZmxClient.sessionLeaderPIDs`) populates every pane; per-pane lookups are a cached name lookup plus one sysctl.
+/// ZmxForegroundResolver maps a wrapped pane's stable zmx name to the daemon-side pty foreground process group. one
+/// leader scan (`ZmxClient.sessionLeaderPIDs`) populates every pane; a per-pane lookup then asks only about that leader.
 @MainActor
 final class ZmxForegroundResolver {
     enum LeaderProbe: Equatable {
@@ -64,12 +64,7 @@ final class ZmxForegroundResolver {
     }
 
     private nonisolated static func probe(_ leader: pid_t) -> LeaderProbe {
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, leader]
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.size
-        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0,
-              size > 0, info.kp_proc.p_pid == leader else { return .dead }
-        let foreground = info.kp_eproc.e_tpgid
-        return foreground > 0 ? .foreground(foreground) : .noForeground
+        guard let row = ZmxDaemonForeground.row(of: leader) else { return .dead }
+        return row.foreground > 0 ? .foreground(row.foreground) : .noForeground
     }
 }
