@@ -48,6 +48,11 @@ extension Session {
         askCovers(focusedPane) ? nil : topmostHtmlOverlay
     }
 
+    /// searchablePage is the page Find opens in: a text or markdown page no ask holds the keys over.
+    public var searchablePage: HtmlOverlay? {
+        reloadablePage.flatMap { [.text, .markdown].contains($0.source.kind) ? $0 : nil }
+    }
+
     /// teardownOverlaySlot discards the session-wide occupant where the whole session goes away; a page has
     /// no surface, so tearing down `overlaySurface` alone would leave it running.
     public func teardownOverlaySlot() {
