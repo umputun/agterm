@@ -5,8 +5,8 @@ import XCTest
 import agtermCore
 
 /// Coverage for the built-in bindings a `map` line puts beyond its menu key equivalent: they ride
-/// `CustomCommandRunner`'s key monitor and dispatch through `AppActions.perform(_:)`, while the menu-bound
-/// alternative stays AppKit's.
+/// `CustomCommandRunner`'s key monitor and dispatch through `AppActions.perform(_:)`. Also covers the navigation
+/// and font menu chords the runner takes directly in the terminal.
 @MainActor
 final class CustomCommandRunnerTests: XCTestCase {
     private var stateDir: URL!
@@ -244,6 +244,9 @@ final class CustomCommandRunnerTests: XCTestCase {
         let keypad = keyDown("+", keyCode: 69, mods: [.command, .numericPad])
         let shifted = keyDown("+", keyCode: 24, mods: [.command, .shift])
         XCTAssertTrue(fix.runner.handleKeyEvent(keypad, in: window))
+        let keypadEquals = keyDown("=", keyCode: 81, mods: [.command, .shift, .numericPad])
+        XCTAssertFalse(fix.runner.handleKeyEvent(keypadEquals, in: window))
+        try XCTSkipUnless(shifted.menuChord?.key == "=", "key 24 is not = on this keyboard layout")
         XCTAssertTrue(fix.runner.handleKeyEvent(shifted, in: window))
         XCTAssertFalse(fix.runner.handleKeyEvent(keyDown("=", keyCode: 24, mods: .command), in: window))
 
