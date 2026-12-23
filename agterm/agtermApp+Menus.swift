@@ -289,24 +289,24 @@ extension agtermApp {
                 Divider()
                 // open keymap.conf in $EDITOR in a 95% overlay over the active session; reloads when the
                 // editor exits. keyless, like Reload Keymap.
-                Button { actions.editKeymap() } label: { Label("Edit Keymap…", systemImage: "pencil") }
-                    .disabled(!Action.editKeymap.isEnabled(in: context))
+                Label("Edit Keymap…", systemImage: "pencil")
+                    .menuButton(.editKeymap, in: menu)
                 // re-read keymap.conf and apply — menu shortcuts, runner and palette rebuild. keyless.
-                Button { actions.reloadKeymap() } label: { Label("Reload Keymap", systemImage: "keyboard") }
-                    .disabled(!Action.reloadKeymap.isEnabled(in: context))
-                Button { actions.editHooks() } label: { Label("Edit Hooks…", systemImage: "pencil.and.list.clipboard") }
-                    .disabled(!Action.editHooks.isEnabled(in: context))
-                Button { actions.reloadHooks() } label: { Label("Reload Hooks", systemImage: "bolt.horizontal") }
-                    .disabled(!Action.reloadHooks.isEnabled(in: context))
+                Label("Reload Keymap", systemImage: "keyboard")
+                    .menuButton(.reloadKeymap, in: menu)
+                Label("Edit Hooks…", systemImage: "pencil.and.list.clipboard")
+                    .menuButton(.editHooks, in: menu)
+                Label("Reload Hooks", systemImage: "bolt.horizontal")
+                    .menuButton(.reloadHooks, in: menu)
                 // open the agterm-scoped ghostty.conf in $EDITOR in a 95% overlay; reloads on editor exit.
-                Button { actions.editGhosttyConfig() } label: { Label("Edit ghostty.conf…", systemImage: "slider.horizontal.3") }
-                    .disabled(!Action.editGhosttyConfig.isEnabled(in: context))
+                Label("Edit ghostty.conf…", systemImage: "slider.horizontal.3")
+                    .menuButton(.editGhosttyConfig, in: menu)
                 // re-read ghostty.conf and rebroadcast to every surface; banner-warns on a malformed file.
-                Button { actions.reloadGhosttyConfig() } label: { Label("Reload Config", systemImage: "arrow.clockwise") }
-                    .disabled(!Action.reloadConfig.isEnabled(in: context))
+                Label("Reload Config", systemImage: "arrow.clockwise")
+                    .menuButton(.reloadConfig, in: menu)
                 // remotes.conf is watched, so it has no Reload item.
-                Button { actions.editRemotes() } label: { Label("Edit Remotes…", systemImage: "network") }
-                    .disabled(!Action.editRemotes.isEnabled(in: context))
+                Label("Edit Remotes…", systemImage: "network")
+                    .menuButton(.editRemotes, in: menu)
             }
             // View: font zoom (on the focused terminal), the status-bar toggle, split / quick terminal /
             // palettes. Every item needs an SF Symbol: one iconless item renders as a blank, indented slot
@@ -332,10 +332,10 @@ extension agtermApp {
                     .menuButton(.toggleSidebar, in: menu)
                 // expand every workspace / collapse all but the active one. plain keyless items, disabled
                 // under the flat flagged list, where there are no workspace rows; control sidebar.expand/collapse.
-                Button { actions.expandAllWorkspaces() } label: { Label("Expand Workspaces", systemImage: "chevron.down") }
-                    .disabled(!Action.expandWorkspaces.isEnabled(in: context))
-                Button { actions.collapseOtherWorkspaces() } label: { Label("Collapse Workspaces", systemImage: "chevron.right") }
-                    .disabled(!Action.collapseWorkspaces.isEnabled(in: context))
+                Label("Expand Workspaces", systemImage: "chevron.down")
+                    .menuButton(.expandWorkspaces, in: menu)
+                Label("Collapse Workspaces", systemImage: "chevron.right")
+                    .menuButton(.collapseWorkspaces, in: menu)
                 // fold the current workspace alone — the one row the two items above never fold, since
                 // Collapse Workspaces keeps it open. keyless, rebindable via toggle_workspace_collapse;
                 // control workspace.collapse/.expand. the label tracks the toggle.
@@ -352,8 +352,8 @@ extension agtermApp {
                 let sessionFlagged = library.activeStore?.activeSession?.flagged == true
                 Label(sessionFlagged ? "Unflag Session" : "Flag Session", systemImage: "flag.badge.ellipsis")
                     .menuButton(.toggleFlag, in: menu)
-                Button { actions.clearFlags() } label: { Label("Clear Flagged", systemImage: "flag.slash") }
-                    .disabled(!Action.clearFlagged.isEnabled(in: context))
+                Label("Clear Flagged", systemImage: "flag.slash")
+                    .menuButton(.clearFlagged, in: menu)
                 Label("Edit Flagged Sessions…", systemImage: "flag")
                     .menuButton(.editFlaggedSessions, in: menu)
                 // collapse the tree to the current workspace's subtree (or unfocus when already focused).
@@ -367,27 +367,23 @@ extension agtermApp {
                 // workspace.focus add. disabled once the workspace is marked, where it would be a silent
                 // no-op (the row menu flips to "Remove from Focus", having a clicked row). membership is
                 // NOT gated on sidebar mode here or in the palette, matching its focus siblings.
-                Button { actions.addActiveWorkspaceToFocus() } label: {
-                    Label(Action.addWorkspaceToFocus.title(in: context), systemImage: "square.grid.2x2")
-                }
-                .disabled(!Action.addWorkspaceToFocus.isEnabled(in: context))
+                Label(Action.addWorkspaceToFocus.title(in: context), systemImage: "square.grid.2x2")
+                    .menuButton(.addWorkspaceToFocus, in: menu)
                 // apply or suspend the filter without losing the marked set — the menu twin of the bottom-bar
                 // grid toggle, disabled on an empty set (the store refuses one); control workspace.filter.
                 Label("Toggle Workspace Filter", systemImage: "square.grid.2x2")
                     .menuButton(.toggleWorkspaceFilter, in: menu)
                 // unbound clear, like Clear Flagged; the bottom-bar toggle is primary.
-                Button { actions.clearFocus() } label: { Label("Clear Focus", systemImage: "scope") }
-                    .disabled(!Action.clearFocus.isEnabled(in: context))
+                Label("Clear Focus", systemImage: "scope")
+                    .menuButton(.clearFocus, in: menu)
                 Label("Edit Focused Workspaces…", systemImage: "square.grid.2x2")
                     .menuButton(.editFocusedWorkspaces, in: menu)
                 Label("Toggle Vertical Split", systemImage: "rectangle.split.2x1")
                     .menuButton(.toggleSplit, in: menu)
                 Label("Toggle Horizontal Split", systemImage: "rectangle.split.1x2")
                     .menuButton(.toggleHorizontalSplit, in: menu)
-                Button { actions.swapActiveSessionPanes() } label: {
-                    Label("Swap Panes", systemImage: "arrow.left.arrow.right")
-                }
-                .disabled(!Action.swapPanes.isEnabled(in: context))
+                Label("Swap Panes", systemImage: "arrow.left.arrow.right")
+                    .menuButton(.swapPanes, in: menu)
                 let scratchShown = library.activeStore?.activeSession?.scratchActive == true
                 // static neutral icon like the Split menu item above; state is shown by the label text.
                 Label(scratchShown ? "Hide Scratch" : "Show Scratch", systemImage: "rectangle")
