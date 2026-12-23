@@ -27,6 +27,7 @@ import os
 import re
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,7 @@ from bisect import bisect_right
 from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 MARKDOWN_IT = ASSETS / "markdown-it-14.1.0.min.js"
@@ -63,11 +64,8 @@ NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
 NOTE_LINES = re.compile(r"(\d+)(?:-(\d+))?")
 PANES = ("left", "right", "scratch")
 POLL_SECONDS = 1.0
-# how often a pending page looks at its session, and how long an active mark must stand still before it is replaced;
-# a completed one is replaced at the next look
-MARK_POLL_SECONDS = 10.0
+# how long an active mark must stand still before it is replaced; a completed one is replaced at once
 MARK_STILL_SECONDS = 30.0
-AGTERM_STATE_DEFAULT = Path.home() / "Library" / "Application Support" / "agterm"
 # one record per page being waited on, so `wait` and the resume hook can pick up a page whose waiter was killed
 STATE_DIR = Path.home() / "Library" / "Application Support" / "agterm-webrev"
 RECORD_MAX_AGE_SECONDS = 14 * 86400
@@ -165,9 +163,14 @@ def display_path(path: Path) -> str:
         return str(absolute)
 
 
-def agterm_settings() -> Path:
-    state = os.environ.get("AGTERM_STATE_DIR")
-    return (Path(state) if state else AGTERM_STATE_DEFAULT) / "settings.json"
+def agterm_state() -> Path:
+    """Return agterm's state directory, by the same rules agtermctl follows."""
+    if state := os.environ.get("AGTERM_STATE_DIR"):
+        return Path(state)
+    if sys.platform != "linux":
+        return Path.home() / "Library" / "Application Support" / "agterm"
+    xdg = os.environ.get("XDG_STATE_HOME", "")
+    return (Path(xdg) if xdg.startswith("/") else Path.home() / ".local" / "state") / "agterm"
 
 
 def sidebar_shift(settings: Path) -> float:
@@ -577,7 +580,7 @@ def render(file: Path, out: Path, title: str = "", notes: Path | None = None) ->
     source = file.read_text(encoding="utf-8")
     agent_notes = load_notes(notes, source) if notes else []
     kind = doc_kind(file)
-    data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_settings()), title, page_style(),
+    data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_state() / "settings.json"), title, page_style(),
                     agent_notes)
     out.write_text(build_page(data), encoding="utf-8")
 
@@ -590,7 +593,7 @@ def render_html(file: Path, out: Path, title: str = "", notes: Path | None = Non
     agent_notes = load_notes(notes, source) if notes else []
     nonce = uuid.uuid4().hex
     stamped, anchors = HtmlAnchors(source, nonce).stamp()
-    data = RenderPageData(display_path(file), stamped, anchors, nonce, sidebar_shift(agterm_settings()), title,
+    data = RenderPageData(display_path(file), stamped, anchors, nonce, sidebar_shift(agterm_state() / "settings.json"), title,
                           page_style(), agent_notes)
     out.write_text(fill_template(RENDER_TEMPLATE, title or file.name, data.style, data), encoding="utf-8")
 
@@ -684,16 +687,31 @@ def failure_text(res: subprocess.CompletedProcess[str]) -> str:
     return err if isinstance(err, str) else raw
 
 
+def control_socket() -> str:
+    return os.environ.get("AGTERM_SOCKET") or str(agterm_state() / "agterm.sock")
+
+
+def control(cmd: str, **args: object) -> dict[str, Any]:
+    """Return agterm's reply, a failed exchange in the shape of its own errors; starting agtermctl costs far more."""
+    try:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.connect(control_socket())
+            conn.sendall(json.dumps({"cmd": cmd, "args": args}).encode() + b"\n")
+            with conn.makefile("rb") as reply:
+                return json.loads(reply.readline())
+    except (OSError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+
+
 def read_outcome(page_id: str) -> tuple[str, str]:
     """Return (state, text): submitted with the annotations, dismissed, pending, or error with its message."""
-    res = agtermctl("session", "overlay", "result", "--page", page_id)
-    try:
-        outcome = json.loads(res.stdout)
-    except json.JSONDecodeError:
-        return "error", (res.stderr or res.stdout).strip() or f"agtermctl exited {res.returncode}"
-    state = outcome.get("outcome", "")
+    reply = control("session.overlay.result", page=page_id)
+    if not reply.get("ok"):
+        return "error", reply.get("error", "")
+    outcome = reply["result"]["pageOutcome"]
+    state = outcome["outcome"]
     if state not in ("submitted", "dismissed", "pending"):
-        return "error", f"unexpected outcome: {res.stdout.strip()}"
+        return "error", f"unexpected outcome: {outcome}"
     return state, outcome.get("value", "")
 
 
@@ -718,7 +736,7 @@ def write_backup(path: Path, state: str, text: str) -> None:
     tmp.replace(path)
 
 
-def session_node(value: object, session: str) -> dict[str, object] | None:
+def session_node(value: object, session: str) -> dict[str, Any] | None:
     if isinstance(value, dict):
         if value.get("id") == session and "status" in value:
             return value
@@ -730,7 +748,26 @@ def session_node(value: object, session: str) -> dict[str, object] | None:
     return None
 
 
-def agent_mark(session: str, pane: str) -> tuple[str, object] | None:
+class StatusFeed:
+    """Read a session's new status events, which cost agterm far less than a tree read."""
+
+    def __init__(self, session: str) -> None:
+        self.session = session
+        self.cursor: dict[str, str] = {}
+        self.latest()
+
+    def latest(self) -> str:
+        """Return the last status set since the previous call, "" for none; a failed read may hide an active one."""
+        reply = control("events.read", kinds=["status"], **self.cursor)
+        batch = reply.get("result", {}).get("events", {"items": []})
+        if "run" in batch:
+            self.cursor = {"run": batch["run"], "after": str(batch["next"])}
+        if not reply.get("ok"):
+            return "active"
+        return next((e["payload"]["status"] for e in reversed(batch["items"]) if e.get("session") == self.session), "")
+
+
+def agent_mark(session: str, pane: str) -> tuple[str, float] | None:
     """Return this pane's active or completed mark with its last write time, or None when the session shows anything else."""
     window = os.environ.get("AGTERM_WINDOW_ID")
     try:
@@ -755,24 +792,28 @@ def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
         target += ["--pane", pane]
     if pane_id := os.environ.get("AGTERM_PANE_ID"):
         target += ["--pane-id", pane_id]
+    # anchored before the mark is written, or a hook setting active right after it would be missed
+    feed = StatusFeed(session)
     agtermctl("session", "status", "blocked", "--blink", *target)
     prev = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         state, text = read_outcome(page_id)
-        seen, seen_at = None, 0.0
-        look_at = time.monotonic() + MARK_POLL_SECONDS
+        look_at = None
         while state == "pending":
             time.sleep(POLL_SECONDS)
             state, text = read_outcome(page_id)
             # the call runs in the background, so the agent's hooks write over the mark: a stopped turn leaves active
-            # or completed for good, while a working one rewrites active, which moves its time
-            if state == "pending" and (now := time.monotonic()) >= look_at:
-                look_at = now + MARK_POLL_SECONDS
+            # or completed for good, while a working one rewrites active, which moves its time but sends no event
+            now = time.time()
+            if status := feed.latest():
+                look_at = {"active": now + MARK_STILL_SECONDS, "completed": now}.get(status)
+            if state == "pending" and look_at is not None and now >= look_at:
                 mark = agent_mark(session, pane)
-                if mark != seen:
-                    seen, seen_at = mark, now
-                if mark is not None and (mark[0] == "completed" or now - seen_at >= MARK_STILL_SECONDS):
+                # nothing of this pane's to replace, and any change to that sends an event
+                look_at = mark[1] + MARK_STILL_SECONDS if mark else None
+                if mark and (mark[0] == "completed" or now >= look_at):
                     agtermctl("session", "status", "blocked", "--blink", *target)
+                    look_at = None
         return state, text
     finally:
         signal.signal(signal.SIGTERM, prev)
