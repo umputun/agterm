@@ -67,7 +67,7 @@ public struct ControlDispatcher {
             return dispatchAppCommand(request)
         case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen:
             return await dispatchZmxCommand(request)
-        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand:
+        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelAttach:
             return dispatchSidebarPanelCommand(request)
         case .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete:
             return dispatchSidebarProjectionCommand(request)

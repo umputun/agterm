@@ -175,17 +175,26 @@ struct CatalogHubTests {
         }
     }
 
-    @Test func aViewerWithoutPageRowsFollowsEveryRevisionAndNeverSeesAPage() throws {
+    @Test func aViewerWithoutPageRowsOrPanelFollowsEveryRevisionAndNeverSeesEither() throws {
         let a = CatalogFixture.session(name: "a"), b = CatalogFixture.session(name: "b")
         let page = CatalogFixture.pageRow()
         let w1 = UUID(), w2 = UUID()
         var workspaces = [CatalogWorkspace(id: w1, name: "w1", sessions: [a, page, b]), CatalogWorkspace(id: w2, name: "w2", sessions: [])]
-        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) { CatalogFixture.snapshot(workspaces) }
-        let older = Sink(), newer = Sink()
+        var panel: CatalogPanel?
+        let hub = CatalogHub(epoch: "e1", staleTimeout: 30) {
+            var snapshot = CatalogFixture.snapshot(workspaces)
+            snapshot.panel = panel
+            return snapshot
+        }
+        let older = Sink(), newer = Sink(), phone = Sink()
         try hub.subscribe(hello: CatalogHello(version: 1), sink: older, versions: CatalogFixture.versions)
         try hub.subscribe(hello: CatalogHello(version: 1, pageRows: true), sink: newer, versions: CatalogFixture.versions)
+        try hub.subscribe(hello: CatalogHello(version: 1, pageRows: true, panel: true), sink: phone, versions: CatalogFixture.versions)
 
+        panel = CatalogPanel(page: UUID(), title: "limits.html", height: 170, reload: 0)
+        hub.refresh()
         workspaces[0].sessions[1].fields.name = "docs"
+        panel?.reload = 1
         hub.refresh()
         let c = CatalogFixture.session(name: "c")
         workspaces[0].sessions.insert(c, at: 2)
@@ -205,7 +214,14 @@ struct CatalogHubTests {
         #expect(!lines.contains { $0.contains(page.id.uuidString) })
         #expect(viewer.state?.rev == hub.rev)
         #expect(viewer.state?.workspaces == CatalogHub.withoutPageRows(hub.snapshot()).workspaces)
-        #expect(newer.deltas.map(\.rev) == Array(1...hub.rev))
         #expect(newer.deltas.contains { if case .sessionChanged(let fields) = $0.change { fields.page != nil } else { false } })
+        for sink in [older, newer] {
+            var follower = OlderViewer()
+            follower.take(sink.frames)
+            #expect(!follower.gap && follower.state?.rev == hub.rev)
+            #expect(!sink.frames.contains { if case .delta(_, _, .panelChanged) = $0 { true } else { false } })
+        }
+        #expect(phone.deltas.map(\.rev) == Array(1...hub.rev))
+        #expect(phone.deltas.compactMap { if case .panelChanged(let shown) = $0.change { shown?.reload } else { nil } } == [0, 1])
     }
 }

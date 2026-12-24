@@ -108,6 +108,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarPanelReload = "sidebar.panel.reload"
     case sidebarPanelCollapse = "sidebar.panel.collapse"
     case sidebarPanelExpand = "sidebar.panel.expand"
+    case sidebarPanelAttach = "sidebar.panel.attach"
     case sidebarProjectionSet = "sidebar.projection.set"
     case sidebarProjectionShow = "sidebar.projection.show"
     case sidebarProjectionDelete = "sidebar.projection.delete"

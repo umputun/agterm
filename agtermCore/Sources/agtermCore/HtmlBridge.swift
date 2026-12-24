@@ -35,10 +35,14 @@ public struct HtmlBridgePage: Sendable, Equatable {
 public struct HtmlBridgePanel: Sendable, Equatable {
     public let window: String?
     public let session: UUID?
+    /// showsSelection is false on a phone, whose user cannot see what is current on the Mac, so a command there must
+    /// name the session, workspace or closed session it acts on.
+    let showsSelection: Bool
 
-    public init(window: String?, session: UUID?) {
+    public init(window: String?, session: UUID?, showsSelection: Bool = true) {
         self.window = window
         self.session = session
+        self.showsSelection = showsSelection
     }
 }
 
@@ -52,6 +56,16 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
 
     static let noSelectedSession = HtmlBridgeError(message: "no selected session in this window")
     static let noOverlaySlot = HtmlBridgeError(message: "a sidebar panel has no overlay slot")
+    static let unnamedSession = HtmlBridgeError(
+        message: "On the phone, a panel's session command must name a session by its id: the one selected on the Mac is not shown here")
+    static let unnamedWorkspace = HtmlBridgeError(
+        message: "On the phone, a panel's command must name a workspace by its id: the current one on the Mac is not shown here")
+    static let unnamedClosed = HtmlBridgeError(
+        message: "On the phone, a panel must name what to reopen by its Recent Closed id: the last one closed on the Mac is not shown here")
+    static let relativeStep = HtmlBridgeError(
+        message: "On the phone, a panel cannot step to another session or workspace: the current one on the Mac is not shown here")
+    /// phoneMessages are the refusals only a phone's panel gets, which the phone matches to show the reason over the page.
+    public static let phoneMessages = Set([unnamedSession, unnamedWorkspace, unnamedClosed, relativeStep].map(\.message))
 }
 
 /// HtmlBridge turns a page's message into the socket's request, so a page speaks the wire protocol and nothing
@@ -61,7 +75,7 @@ public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
     // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor
     private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
-                                                .sessionCompanionPageAttach, .sessionOverlayPage, .insert]
+                                                .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert]
     // commands that cannot default to the page's session
     private static let notSessionTargeted: Set<Command> = [.sessionNew, .sessionRemoteNew, .sessionGo, .sessionUndo, .sessionCloseChecked, .sessionOverlayJobRun,
                                                                   .sessionOverlayPageServe]
@@ -73,6 +87,8 @@ public enum HtmlBridge {
                                                    .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle,
                                                    .sessionOverlayFollow, .sessionOverlaySearch, .sessionOverlayChanges,
                                                    .sessionOverlayFiles, .sessionOverlayWrap, .sessionOverlayExpand]
+    // these read `args.targets` in place of `target`
+    private static let batched: Set<Command> = [.sessionClose, .sessionTerminate, .sessionMove, .sessionDetach]
     // these take their window as `target`, not as `args.window`
     private static let windowTargeted: Set<Command> = [.windowClose, .windowSelect, .windowRename, .windowDelete,
                                                        .windowResize, .windowMove, .windowZoom, .windowFullscreen,
@@ -98,6 +114,7 @@ public enum HtmlBridge {
     public static func request(from data: Data, panel: HtmlBridgePanel) -> Result<ControlRequest, HtmlBridgeError> {
         decode(data).flatMap { request in
             guard ownOverlay.contains(request.cmd), !addressed(request) else {
+                if !panel.showsSelection, let refusal = phoneRefusal(request) { return .failure(refusal) }
                 return withDefaults(request, window: panel.window, session: panel.session, pane: nil)
             }
             let args = ControlArgs(window: panel.window)
@@ -118,6 +135,52 @@ public enum HtmlBridge {
         }
         guard !refused.contains(decoded.cmd) else { return .failure(.unsupported(decoded.cmd.rawValue)) }
         return .success(decoded)
+    }
+
+    /// phoneRefusal is why `request` would act on what is current on the Mac, which the phone does not show; nil when it
+    /// names everything it acts on.
+    private static func phoneRefusal(_ request: ControlRequest) -> HtmlBridgeError? {
+        switch request.cmd {
+        // both ignore any target
+        case .sessionGo, .workspaceGo: return .relativeStep
+        case .recentOpen: return request.target.map(isNamed) == true ? nil : .unnamedClosed
+        case .workspaceNew, .workspaceFilter: return nil
+        case .sessionMove, .sessionCompanionPromote:
+            if let workspace = request.args?.workspace, !isNamed(workspace) { return .unnamedWorkspace }
+        case .msgSend:
+            if let workspace = request.args?.workspace, !namesWorkspace(workspace, window: request.args?.window) { return .unnamedWorkspace }
+        default:
+            if request.cmd.rawValue.hasPrefix("workspace.") {
+                return request.target.map { namesWorkspace($0, window: request.args?.window) } == true ? nil : .unnamedWorkspace
+            }
+        }
+        return namesSessions(request) ? nil : .unnamedSession
+    }
+
+    // `root` with no window is the frontmost window's
+    private static func namesWorkspace(_ workspace: String, window: String?) -> Bool {
+        isNamed(workspace) && (workspace != ControlWorkspaceNode.rootTarget || window.map(isNamed) == true)
+    }
+
+    // some commands read a blank as `active`; a message or dashboard address carries its pane after a colon
+    private static func isNamed(_ address: String) -> Bool {
+        let head = address.prefix { $0 != ":" }.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !head.isEmpty && head.lowercased() != "active"
+    }
+
+    /// namesSessions is whether nothing in `request` falls to the selected session, wherever a session goes; `targets`
+    /// stands in for `target` only for a command that reads it.
+    private static func namesSessions(_ request: ControlRequest) -> Bool {
+        // `active` is a window here
+        if request.cmd.rawValue.hasPrefix("window.") || clearsFlags(request) { return true }
+        let args = request.args ?? ControlArgs(), targets = args.targets ?? []
+        // a surface command names no session either and lands on the selected one's pane
+        if isSessionTargeted(request.cmd, args: args) || [.surfaceZoom, .surfaceCursor].contains(request.cmd) {
+            guard request.target != nil || (batched.contains(request.cmd) && !targets.isEmpty) else { return false }
+        }
+        let named = targets + (args.recipients ?? []) + (args.sessions ?? [])
+            + [request.target, args.parent, args.after, args.before, args.identity].compactMap { $0 }
+        return named.allSatisfy(isNamed)
     }
 
     private static func addressed(_ request: ControlRequest) -> Bool {
@@ -158,6 +221,8 @@ public enum HtmlBridge {
 
     private static func isSessionTargeted(_ cmd: Command, args: ControlArgs) -> Bool {
         if cmd == .askOpen || cmd == .askAgent { return args.style != "gui" }
+        // a page's own result is read by the page's id, its session closed or not
+        if cmd == .sessionOverlayResult, args.page != nil { return false }
         return (cmd.rawValue.hasPrefix("session.") && !notSessionTargeted.contains(cmd)) || sessionTargeted.contains(cmd)
     }
 }

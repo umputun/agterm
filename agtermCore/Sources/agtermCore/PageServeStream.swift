@@ -35,6 +35,8 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func dropPageAttachmentClaim(_ claim: UUID) -> Bool
     func pageAttachmentPlace(_ attachment: PageServeStream.Attachment, page: UUID) -> (session: UUID, pane: OverlayPane?, window: UUID?)?
     func pageAttachmentClosed(_ attachment: PageServeStream.Attachment)
+    /// pageAttachmentPanel is the window whose sidebar panel `attachment` serves, nil for a page row's attachment.
+    func pageAttachmentPanel(_ attachment: PageServeStream.Attachment, page: UUID) -> HtmlBridgePanel?
     /// isPageCandidateClaim is whether `token` is the claimed offer of page `page` to the viewer it moves to.
     func isPageCandidateClaim(_ page: UUID, token: String) -> Bool
     /// commitPageCandidate confirms that offer, sending nothing; nil once it no longer stands.
@@ -67,6 +69,7 @@ extension PageServeHost {
         nil
     }
     public func pageAttachmentClosed(_ attachment: PageServeStream.Attachment) {}
+    public func pageAttachmentPanel(_ attachment: PageServeStream.Attachment, page: UUID) -> HtmlBridgePanel? { nil }
     public func isPageCandidateClaim(_ page: UUID, token: String) -> Bool { false }
     public func commitPageCandidate(_ page: UUID, token: String) -> PageMove? { nil }
     public func finishPageMove(_ move: PageMove) {}
@@ -376,12 +379,19 @@ public final class PageServeStream {
         }
         // a retired channel's queued request must not act on the page its replacement now serves
         if attachment == nil, host?.pageServeStreams[page] !== self || ending { return .failure(id: id, error: "page closed") }
-        guard let host, let place = attachment.map({ host.pageAttachmentPlace($0, page: page) }) ?? host.remotePagePlace(page) else {
-            return .failure(id: id, error: "page closed")
-        }
-        let origin = HtmlBridgePage(window: place.window?.uuidString, session: place.session, pane: place.pane)
+        guard let host else { return .failure(id: id, error: "page closed") }
         let built: ControlRequest
-        switch HtmlBridge.request(from: Data(request.utf8), page: origin) {
+        let requested: Result<ControlRequest, HtmlBridgeError>
+        if let attachment, let panel = host.pageAttachmentPanel(attachment, page: page) {
+            requested = HtmlBridge.request(from: Data(request.utf8), panel: panel)
+        } else {
+            guard let place = attachment.map({ host.pageAttachmentPlace($0, page: page) }) ?? host.remotePagePlace(page) else {
+                return .failure(id: id, error: "page closed")
+            }
+            let origin = HtmlBridgePage(window: place.window?.uuidString, session: place.session, pane: place.pane)
+            requested = HtmlBridge.request(from: Data(request.utf8), page: origin)
+        }
+        switch requested {
         case .success(let value): built = value
         case .failure(let refusal): return .failure(id: id, error: refusal.message)
         }

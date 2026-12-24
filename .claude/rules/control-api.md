@@ -1378,7 +1378,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   Each admitted request calls its reply closure exactly once; a page its command closed never sees it.
 - `HtmlBridge` speaks the wire protocol only (`{cmd, target, args}`, dotted names, typed fields) and
   fills only what a page left out: its session for session-targeted commands (the `session.` names bar
-  `new`, `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
+  `new`, `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run`, `overlay.page.serve` and `overlay.result` with a `page`, plus `notify`,
   the `font.*` trio, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`), its pane
   for its own overlay commands, its window as `target` for the window-object commands and as `args.window`
   otherwise. An explicit target, `active`, window or batch resolves as over the socket; `zmx.attach`,
@@ -1392,8 +1392,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   at request time, refused `no selected session in this window` with none, never another window's; its untargeted
   `session.overlay.close` and `.reload` become `sidebar.panel.close` and `.reload` for its window (that reload loads the
   panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
-  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
-  `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
+  `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
+  `session.companion.page.attach` and `sidebar.panel.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
   `insert` is refused as well: a page must not type into another editor.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
@@ -3054,6 +3054,20 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   The iPhone app sets it too, and opens a page row as a `PageSession` through the same `page-attach`.
   Backgrounding the phone ends its ssh link, so there a lost channel keeps the loaded page and the next claim replaces
   only the channel (`PanePages.rejoin`); a URL page claims no channel, the catalog alone ending it.
+- A Mac window's sidebar panel reaches only a viewer whose hello sets `CatalogHello.panel`, the iPhone app:
+  `CatalogSnapshot.panel` and `panel.changed`, filtered per `CatalogHub.Shape` like page rows, so a Mac viewer, which
+  shows its own panel, gets `catalog.skip` instead. The phone claims the page with the hidden `sidebar.panel.attach`,
+  which `PageAttachmentBook` offers under the window's id, and its bridge builds through `request(from:panel:)`
+  (`PageServeHost.pageAttachmentPanel`); `CatalogPanel.reload` carries the panel's reload revision, which the phone
+  answers by loading the file again.
+  Its user cannot see what is current on the Mac, so `HtmlBridgePanel.showsSelection` is false there and
+  `HtmlBridge.phoneRefusal` refuses a request that would act on it:
+  - a session or `surface.*` command with no target, a window alone or `targets` it ignores, and `active` or a blank in any session address;
+  - a `workspace.*` command, bar `new` and `filter`, without a named target, and `active` or a blank as the `workspace` of
+    `session.move`, `session.companion.promote` and `msg.send`; `root` needs a named window where it would be the frontmost one's;
+  - `recent.open` without an entry, and `session.go` and `workspace.go` always.
+
+  The phone shows the refusals in `HtmlBridgeError.phoneMessages` over the page.
 - A remote window builds a page row as `.page` content with no presentation stream (`catalogRowAdded`):
   `ControlServer+CatalogPage` claims a view through the server's `page-attach` and shows it with the shared replica
   builder. Waiting for the catalog connection, an unreachable server and a channel end retry, and each shows the

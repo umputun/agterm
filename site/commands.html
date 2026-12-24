@@ -3650,6 +3650,20 @@
               <code>sidebarPanel.collapsed</code>.
             </p>
           </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar panel attach [--window W]</div>
+            <div class="wire">sidebar.panel.attach</div>
+            <p>
+              The plumbing behind a sidebar panel shown on an iPhone, run by the phone over ssh and not meant to be
+              typed. It hands out one view of the window's panel page: <code>result.companionPage</code> carries the
+              page and a single-use token for <code>page-serve</code>, claimable once within 30 seconds, and
+              <code>result.id</code> is the window. Answers <code>no sidebar panel</code> when the window has none.
+              A page refuses it, and agterm-server refuses it as a command that drives a Mac window. The phone's own
+              <code>sidebar panel reload|close</code> add the hidden <code>--page ID</code> of the panel it shows, and are
+              refused with <code>the window's sidebar panel changed</code> once the window shows another one.
+            </p>
+          </div>
         </section>
 
         <!-- NOTIFY -->

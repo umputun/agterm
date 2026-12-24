@@ -37,6 +37,16 @@ public struct SidebarPanel: Equatable, Sendable {
     }
 }
 
+extension SidebarPanel {
+    /// title is the panel header's text on the Mac, and on the phone until its own page has loaded: the page's title, or
+    /// its file name without one.
+    public var title: String {
+        if let title = overlay.current?.title, !title.isEmpty { return title }
+        guard case .file(let path, _) = overlay.source else { return "" }
+        return URL(fileURLWithPath: path).lastPathComponent
+    }
+}
+
 /// SidebarPanelSnapshot is a window's saved sidebar panel.
 public struct SidebarPanelSnapshot: Codable, Equatable, Sendable {
     public var page: PageSnapshot
@@ -118,6 +128,27 @@ extension AppStore {
     }
 
     var sidebarPanelSnapshot: SidebarPanelSnapshot? { sidebarPanel.flatMap(SidebarPanelSnapshot.init(panel:)) }
+
+    /// catalogPanel is the panel as a phone viewing this window shows it; nil with none.
+    var catalogPanel: CatalogPanel? {
+        guard let panel = sidebarPanel else { return nil }
+        let page = panel.overlay
+        let error: String?
+        switch page.source {
+        case .file: error = nil
+        case .unreadable(let reason): error = reason
+        default: return nil
+        }
+        return CatalogPanel(page: page.id, title: Self.bounded(panel.title, bytes: PresentationPageState.maxTitle), height: panel.height,
+                            reload: page.reloadRevision, error: error)
+    }
+
+    /// bounded cuts `text` to whole characters within `bytes` of UTF-8, since the page writes its title and a catalog delta
+    /// is never split.
+    static func bounded(_ text: String, bytes: Int) -> String {
+        var used = 0
+        return String(text.prefix { used += $0.utf8.count; return used <= bytes })
+    }
 
     func sidebarPanelNode() -> ControlSidebarPanelNode? {
         guard let panel = sidebarPanel else { return nil }

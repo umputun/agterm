@@ -22,18 +22,29 @@ extension ControlServer {
         return ControlResponse(ok: true, result: ControlResult(text: "opened in \(stores.count) window(s)"))
     }
 
-    func closeSidebarPanel(window: String?) -> ControlResponse {
+    func closeSidebarPanel(window: String?) -> ControlResponse { closeSidebarPanel(window: window, page: nil) }
+
+    func reloadSidebarPanel(window: String?) -> ControlResponse { reloadSidebarPanel(window: window, page: nil) }
+
+    func closeSidebarPanel(window: String?, page: String?) -> ControlResponse {
         resolver.resolveOpenPlacementStore(window) { store in
-            store.closeSidebarPanel() ? ControlResponse(ok: true) : ControlResponse(ok: false, error: AppStore.noSidebarPanel)
+            if let refusal = Self.panelRefusal(store, page: page) { return refusal }
+            return store.closeSidebarPanel() ? ControlResponse(ok: true) : ControlResponse(ok: false, error: AppStore.noSidebarPanel)
         }
     }
 
-    func reloadSidebarPanel(window: String?) -> ControlResponse {
+    func reloadSidebarPanel(window: String?, page: String?) -> ControlResponse {
         resolver.resolveOpenPlacementStore(window) { store in
-            guard store.sidebarPanel != nil else { return ControlResponse(ok: false, error: AppStore.noSidebarPanel) }
+            if let refusal = Self.panelRefusal(store, page: page) { return refusal }
             if let failure = HtmlOverlayRegistry.shared.reloadPanel(in: store) { return ControlResponse(ok: false, error: failure.message) }
             return ControlResponse(ok: true)
         }
+    }
+
+    private static func panelRefusal(_ store: AppStore, page: String?) -> ControlResponse? {
+        guard let panel = store.sidebarPanel else { return ControlResponse(ok: false, error: AppStore.noSidebarPanel) }
+        guard let page, UUID(uuidString: page) != panel.overlay.id else { return nil }
+        return ControlResponse(ok: false, error: "the window's sidebar panel changed")
     }
 
     func setSidebarPanelCollapsed(_ collapsed: Bool, window: String?) -> ControlResponse {

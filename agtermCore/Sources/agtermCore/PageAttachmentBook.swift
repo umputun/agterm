@@ -9,7 +9,8 @@ public final class PageAttachmentBook {
     public nonisolated static let contentRefusal = "a text or document page cannot be shown on another Mac"
     public nonisolated static let loopbackRefusal = "a page on this Mac's loopback cannot be shown on another Mac"
 
-    /// Offer is one attachment handed out and not claimed yet.
+    /// Offer is one attachment handed out and not claimed yet. `session` is the page row holding the page, or the window
+    /// whose sidebar panel it is.
     public struct Offer: Sendable {
         public let session: UUID
         public let page: UUID
@@ -48,6 +49,16 @@ public final class PageAttachmentBook {
             return ControlResponse(ok: false, error: "not a page session")
         }
         if overlay.acceptFiles, !acceptsFiles { return ControlResponse(ok: false, error: Self.acceptRefusal) }
+        return offer(overlay, owner: session.id, parent: session.parentID, backgroundColor: session.overlayBackgroundColor)
+    }
+
+    /// offer(panel:window:) answers `sidebar.panel.attach`: the window's panel page, served under the window's id, which
+    /// `servedPage` then resolves to the panel.
+    public func offer(panel: SidebarPanel, window: UUID) -> ControlResponse {
+        offer(panel.overlay, owner: window, parent: nil, backgroundColor: nil)
+    }
+
+    private func offer(_ overlay: HtmlOverlay, owner: UUID, parent: UUID?, backgroundColor: String?) -> ControlResponse {
         if case .unreadable = overlay.source {
             return ControlResponse(ok: false, error: "an unreadable saved page cannot be shown on another Mac")
         }
@@ -66,14 +77,13 @@ public final class PageAttachmentBook {
         let now = clock()
         offers = offers.filter { $0.value.deadline >= now }
         let token = UUID().uuidString
-        offers[token] = Offer(session: session.id, page: overlay.id, deadline: now.addingTimeInterval(AppStore.pageClaimWindow))
+        offers[token] = Offer(session: owner, page: overlay.id, deadline: now.addingTimeInterval(AppStore.pageClaimWindow))
         let page = PresentationPage(
             page: overlay.id.uuidString, token: token, source: source, identity: overlay.identity,
             chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
-            browse: overlay.browse, persistent: overlay.persistent, backgroundColor: session.overlayBackgroundColor,
+            browse: overlay.browse, persistent: overlay.persistent, backgroundColor: backgroundColor,
             pane: nil, sizePercent: nil, follow: false, markdownLinks: overlay.markdownLinks, acceptFiles: overlay.acceptFiles)
-        return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, parent: session.parentID?.uuidString,
-                                                               companionPage: page))
+        return ControlResponse(ok: true, result: ControlResult(id: owner.uuidString, parent: parent?.uuidString, companionPage: page))
     }
 
     /// claim admits an offered token once, nil for a token that is not one.

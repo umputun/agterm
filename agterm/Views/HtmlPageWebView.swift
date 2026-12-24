@@ -205,6 +205,10 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // the phone takes no files into a page, and before iOS 18.4 WebKit offers no open panel to refuse
         controller.addUserScript(WKUserScript(source: HtmlPhonePage.fileGuardScript, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: false, in: Self.themeWorld))
+        if refusesText {
+            controller.addUserScript(WKUserScript(source: HtmlPhonePage.textGuardScript, injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false, in: Self.themeWorld))
+        }
         if HtmlPhonePage.authoredDocument(overlay.source) {
             controller.addUserScript(WKUserScript(source: HtmlPhonePage.viewportScript, injectionTime: .atDocumentEnd,
                                                   forMainFrameOnly: true, in: Self.themeWorld))

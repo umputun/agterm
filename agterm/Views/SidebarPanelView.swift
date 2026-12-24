@@ -44,7 +44,7 @@ struct SidebarPanelView: View {
                 .font(.system(size: 9, weight: .semibold))
                 .rotationEffect(.degrees(panel.collapsed ? 0 : 90))
                 .frame(width: 10)
-            Text(title)
+            Text(panel.title)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .textCase(.uppercase)
@@ -67,12 +67,6 @@ struct SidebarPanelView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(panel.collapsed ? "collapsed" : "expanded")
         .accessibilityIdentifier("sidebarPanel.header")
-    }
-
-    private var title: String {
-        if let title = panel.overlay.current?.title, !title.isEmpty { return title }
-        guard case .file(let path, _) = panel.overlay.source else { return "" }
-        return URL(fileURLWithPath: path).lastPathComponent
     }
 
     private func failure(_ message: String?) -> some View {
