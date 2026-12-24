@@ -5,7 +5,7 @@ import XCTest
 import agtermCore
 
 /// Hosted coverage for `UndoCloseShortcut.chord(from:)`, the `NSEvent` → `Chord` half of the undo-close
-/// monitor. It lives here rather than in `agtermCoreTests` because the mapping reads `NSEvent` accessors
+/// handler. It lives here rather than in `agtermCoreTests` because the mapping reads `NSEvent` accessors
 /// an AppKit-free target cannot construct.
 ///
 /// Only the ASCII-capable-layout branch is reachable: the branch is chosen by the LIVE input source
