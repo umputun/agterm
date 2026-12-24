@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build and test the iOS app: unit tests on an iOS simulator, then an unsigned device build, which is the only
-# build that compiles the Secure Enclave branch.
+# only the device build compiles the Secure Enclave branch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,14 +22,18 @@ if [[ -z "$device" ]]; then
   exit 1
 fi
 
+# before the boot, so the simulator does not compete with the compilers for a CI runner's three CPUs.
+xcodebuild build-for-testing -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
+  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet
+xcodebuild build -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination 'generic/platform=iOS' \
+  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet CODE_SIGNING_ALLOWED=NO
+
 # let the simulator finish booting before the first web view load, which can otherwise time out on CI.
 xcrun simctl bootstatus "$device" -b >/dev/null
 
 # -quiet hides Swift Testing's failed expectations; the summary after "Failing tests:" names tests a crashed host failed.
 # a second checkout testing on the same simulator kills the first run's test host.
 lock="$(getconf DARWIN_USER_TEMP_DIR)agterm-test-ios-$device.lock"
-/usr/bin/lockf -k "$lock" xcodebuild test -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination "id=$device" \
-  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile 2>&1 |
+/usr/bin/lockf -k "$lock" xcodebuild test-without-building -project ios/agtermiOS.xcodeproj -scheme agtermiOS \
+  -destination "id=$device" -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile 2>&1 |
   awk '/Failing tests:|Testing failed:/ { rest = 1 } rest || /✘|error:|warning:|\*\* TEST/ { print; fflush() }'
-xcodebuild build -project ios/agtermiOS.xcodeproj -scheme agtermiOS -destination 'generic/platform=iOS' \
-  -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile -quiet CODE_SIGNING_ALLOWED=NO

@@ -5,6 +5,9 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # the jobs the owner's pushes skip run once a night
+  schedule:
+    - cron: "17 9 * * *"
 
 # a master push keys on its sha: sharing the ref, a later docs-only push would cancel it and then skip
 # the Swift jobs, leaving the earlier merge unchecked
@@ -17,20 +20,24 @@ jobs:
     name: Detect changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      # the nightly run looks up the last one that passed
+      actions: read
     outputs:
-      swift: ${{ steps.filter.outputs.swift }}
+      swift: ${{ steps.scope.outputs.nightly || steps.filter.outputs.swift }}
       cookbook: ${{ steps.filter.outputs.cookbook }}
-      ios: ${{ steps.filter.outputs.ios }}
+      ios: ${{ steps.scope.outputs.nightly || steps.filter.outputs.ios }}
       relay: ${{ steps.filter.outputs.relay }}
       shell: ${{ steps.filter.outputs.shell }}
-      # the owner's same-repo PRs defer the macOS jobs to the master push: they reach CI after the local test,
-      # test-app and lint gates, and the Release checks run on master before a release; a workflow change still
-      # runs everything before merge
-      full: ${{ github.event_name != 'pull_request' || github.event.pull_request.user.id != github.event.repository.owner.id || github.event.pull_request.head.repo.id != github.event.repository.id || steps.filter.outputs.workflow == 'true' }}
+      full: ${{ steps.scope.outputs.full }}
+      helpers: ${{ steps.scope.outputs.helpers }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
         id: filter
+        if: github.event_name != 'schedule'
         with:
           filters: |
             swift:
@@ -52,11 +59,15 @@ jobs:
             cookbook:
               - "cookbook/**"
               - ".github/workflows/ci.yml"
-            # setup.sh holds the ghostty pin ghostty-vt is built at; ios/project.yml takes the Mac app icon
+            # setup.sh holds the ghostty pin ghostty-vt is built at; ios/project.yml takes the Mac app's icon, page
+            # code and markdown folder
             ios:
               - "ios/**"
               - "agtermCore/**"
               - "agterm/AppIcon.icon/**"
+              - "agterm/Views/**"
+              - "agterm/Control/LoopbackPort.swift"
+              - "agterm/Resources/markdown/**"
               - "scripts/setup.sh"
               - "scripts/ghostty-patches/**"
               - "scripts/setup-ios.sh"
@@ -70,6 +81,39 @@ jobs:
               - ".github/workflows/ci.yml"
             workflow:
               - ".github/workflows/ci.yml"
+            # the version bump pushed before a release
+            version:
+              - ".claude-plugin/marketplace.json"
+              - "plugins/agterm/.claude-plugin/plugin.json"
+              - "plugins/agterm/.codex-plugin/plugin.json"
+      # the owner's own commits passed the local test, test-app, test-ios and lint gates
+      - name: Decide how much to run
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ steps.filter.outputs.workflow }}
+          VERSION: ${{ steps.filter.outputs.version }}
+        run: |
+          gated=$(jq '.repository as $repo |
+            if .pull_request then .pull_request.user.id == $repo.owner.id and .pull_request.head.repo.id == $repo.id
+            elif .commits then (.commits | length > 0 and all(.author.username == $repo.owner.login))
+            else false end' "$GITHUB_EVENT_PATH")
+          full=true
+          helpers=release
+          if [ "$gated" = true ] && [ "$WORKFLOW" != true ]; then
+            full=false
+            [ "$VERSION" = true ] || helpers=debug
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "helpers=$helpers" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event schedule --status success \
+              --limit 1 --json headSha --jq '.[0].headSha')
+            nightly=true
+            [ "$last" != "$GITHUB_SHA" ] || nightly=false
+            echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
 
   test:
     name: Unit tests
@@ -134,7 +178,7 @@ jobs:
         working-directory: agtermCore
         run: swift build --build-tests --enable-code-coverage -Xswiftc -enable-incremental-file-hashing
       - name: Save the SwiftPM build
-        if: github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: agtermCore/.build
@@ -314,7 +358,7 @@ jobs:
           runuser --user agterm-test -- env HOME=/home/agterm-test
           swift build --build-tests -Xswiftc -enable-incremental-file-hashing
       - name: Save the SwiftPM build
-        if: github.event_name == 'push' && steps.spm.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: agtermCore/.build
@@ -344,14 +388,17 @@ jobs:
   build:
     name: Build app
     needs: changes
-    if: needs.changes.outputs.swift == 'true' && needs.changes.outputs.full == 'true'
+    # no local gate builds Release or checks its entitlements
+    if: needs.changes.outputs.swift == 'true' && (needs.changes.outputs.full == 'true' || github.event_name == 'push')
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Install swiftlint
+        if: needs.changes.outputs.full == 'true'
         run: brew install swiftlint
       - name: swiftlint (strict)
+        if: needs.changes.outputs.full == 'true'
         run: swiftlint lint --strict
       - name: Read pinned helper revisions
         id: revisions
@@ -401,8 +448,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: agtermCore/.build/helpers
-          key: swiftpm-helpers-v1-macos-arm64-release-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-${{ github.sha }}
-          restore-keys: swiftpm-helpers-v1-macos-arm64-release-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-
+          key: swiftpm-helpers-v1-macos-arm64-${{ needs.changes.outputs.helpers }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-${{ github.sha }}
+          restore-keys: swiftpm-helpers-v1-macos-arm64-${{ needs.changes.outputs.helpers }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-
       # keyed on the dependency declarations; restoring them lets Xcode reuse its checkouts
       - name: Restore the package checkouts
         id: packages
@@ -411,23 +458,25 @@ jobs:
           path: build/DerivedData/SourcePackages
           key: source-packages-v1-${{ hashFiles('project.yml', 'agtermCore/Package.swift', 'agtermCore/Package.resolved') }}
       - name: Build libghostty + app (Release)
+        # the Release helpers compile agtermCore a second time beside the app; Debug ones reuse the restored build
         env:
+          AGTERM_HELPER_CONFIG: ${{ needs.changes.outputs.helpers }}
           AGTERM_HELPER_HASHING: "1"
-        run: scripts/with-helper-prebuild.sh scripts/build.sh COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
+        run: scripts/with-helper-prebuild.sh scripts/build.sh AGTERM_HELPER_CONFIG="$AGTERM_HELPER_CONFIG" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
       - name: Save the package checkouts
-        if: github.event_name == 'push' && steps.packages.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: build/DerivedData/SourcePackages
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: Save the helper build
-        if: github.event_name == 'push' && steps.helpers.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.helpers.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: agtermCore/.build/helpers
           key: ${{ steps.helpers.outputs.cache-primary-key }}
       - name: Save the compilation cache
-        if: github.event_name == 'push' && steps.cas.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.cas.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: build/cas
@@ -518,9 +567,25 @@ jobs:
             diff <(echo "$expected") <(echo "$adhoc") >&2 || true
             exit 1
           fi
-      # the iOS app rides this job, which already has zig and xcodegen
-      - name: Cache ghostty-vt for iOS
-        if: needs.changes.outputs.ios == 'true'
+
+  ios:
+    name: iPhone app
+    needs: changes
+    if: needs.changes.outputs.ios == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the pinned ghostty revision
+        id: revisions
+        shell: bash
+        run: |
+          ghostty=$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)
+          [ -n "$ghostty" ]
+          echo "ghostty=$ghostty" >> "$GITHUB_OUTPUT"
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Cache ghostty-vt
         uses: actions/cache@v6
         with:
           path: |
@@ -528,7 +593,6 @@ jobs:
             ios/.ghostty-vt-build-stamp
           key: ghostty-vt-v1-${{ steps.revisions.outputs.ghostty }}-${{ hashFiles('scripts/ghostty-patches/*.patch', 'scripts/setup-ios.sh') }}
       - name: iOS app tests and device build
-        if: needs.changes.outputs.ios == 'true'
         run: scripts/test-ios.sh
 
   hosted:
@@ -620,13 +684,13 @@ jobs:
             -enableCodeCoverage YES \
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
       - name: Save the helper build
-        if: github.event_name == 'push' && steps.helpers.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.helpers.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: agtermCore/.build/helpers
           key: ${{ steps.helpers.outputs.cache-primary-key }}
       - name: Save the compilation cache
-        if: github.event_name == 'push' && steps.cas.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.cas.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: build/cas

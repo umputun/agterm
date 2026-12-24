@@ -6,8 +6,9 @@ added: 2026-12-24
 # CI caches exceed GitHub's 10 GB quota and put the small ones at risk
 
 A full master run saves about 3.7 GB of caches keyed on the commit SHA: the Xcode compilation cache is 1.6 GB for Debug
-and 1.1 GB for Release, the rest is SwiftPM and the helper builds. `.claude/rules/ci.md` still says 1.3 GB. Three such runs
-fill the 10 GB quota; on 2026-12-24 the repository held 11.7 GB.
+and 1.1 GB for Release, the rest is SwiftPM and the helper builds. Three such runs fill the 10 GB quota; on 2026-12-24
+the repository held 11.7 GB. The owner's pushes now save about 1.5 GB, and a full run only happens nightly, for other
+authors' commits and for `ci.yml` changes.
 
 The 15 MB `ghostty-vt` cache had no master copy that day, which fits eviction but is not established. Without it the
 "iOS app tests and device build" step rebuilds the library with zig, which fetches from codeberg.org. Codeberg failed at
@@ -18,4 +19,3 @@ another push had saved the cache.
   `actions: write`, and must judge newest by creation time, since pushes overlap. Rerunning an older commit's job
   then restores the newest entry instead of its own.
 - Find out why the compilation cache grew: it may keep entries no current source uses.
-- Correct the size in `ci.md` with the fix.
