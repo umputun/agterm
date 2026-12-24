@@ -133,6 +133,21 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertFalse(monitor.handle(keyDown("3", keyCode: 20, mods: .control), in: window))
     }
 
+    // regression: the pane Ctrl-2 focused got the key's release, and its repeats once Control was up.
+    func testReservedShortcutsKeepTheirKeyUntilRelease() throws {
+        let fix = try fixture()
+        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        for (key, code) in [("2", UInt16(19)), ("\t", 48)] {
+            XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: .control), in: window), key)
+            XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: [], repeating: true), in: window), key)
+            XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: [], type: .keyUp), in: window), key)
+
+            XCTAssertFalse(monitor.handle(keyDown(key, keyCode: code, mods: []), in: window), key)
+            XCTAssertTrue(monitor.handle(keyDown(key, keyCode: code, mods: .control, repeating: true), in: window), key)
+            XCTAssertFalse(monitor.handle(keyDown(key, keyCode: code, mods: [], type: .keyUp), in: window), key)
+        }
+    }
+
     func testReservedShortcutsCancelPendingAndRepeatingLeaders() throws {
         let fix = try fixture(keymap: "map ctrl+a>s --repeat toggle_sidebar")
         let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
