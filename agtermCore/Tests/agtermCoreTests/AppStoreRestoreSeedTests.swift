@@ -2,10 +2,8 @@ import Foundation
 import Testing
 @testable import agtermCore
 
-// The `launchRestore` seeding gate: which rebuild paths arm anything executable — a persisted
-// `session.restore` override (copied into the transient pending slots the surface factories consume)
-// or a captured `foregroundCommand`. An app-bootstrap restore arms both, a Recent Closed reopen only the
-// override (`RecentClosedTests`); everything else defaults to arming nothing.
+// The `launchRestore` seeding gate: every rebuild arms the `session.restore` override, and only an
+// app-bootstrap restore also arms a captured `foregroundCommand`.
 @MainActor
 struct AppStoreRestoreSeedTests {
     private func snapshot(restore: String?, splitRestore: String?, isSplit: Bool) -> Snapshot {

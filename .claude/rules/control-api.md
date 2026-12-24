@@ -2201,13 +2201,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   BOTH commands therefore acknowledge only a checked save, since an ok over a failed write leaves state no
   caller can read back. Whether the slots become readable is a decision for `restore.capture` and
   `restore.clear` together, never bolted onto one of them.
-- `session.restore` pins what a pane runs on the next launch or Recent Closed reopen, for discussion #264:
+- `session.restore` pins what a pane runs on the next launch, or when its closed session or window is reopened, for discussion #264:
   - nil/unpin/clear uses capture;
   - empty/pinNone/none forces plain shell and suppresses capture plus initial command;
   - command/set types that shell line.
 - Pins persist and repeat each launch until changed, but never affect the live shell. Keep persisted
-  `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only bootstrap and a Recent
-  Closed reopen copy pins to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
+  `restoreCommand`/`splitRestoreCommand` separate from one-shot pending slots. Only `session(from:)`,
+  which rebuilds a session at launch and on every reopen, copies pins to pending; factories take-and-clear pending. Never let factories fall back to persisted values.
   A pin write that lands sets pending to `""` on a restored pane whose shell has not started, so neither the replaced
   line nor its capture or creation command runs there. A soft close drops an armed line but keeps that `""`.
 - `CommandRestore.restorePlan` owns precedence. Honor the immutable `rerun` launch mode, bypass
@@ -2225,7 +2225,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   None of these commands opts one session out of `live`.
 - Promotion moves persisted and pending right pins to main; split close clears both. Soft-close paths clear
   pending before retaining objects; duplicate copies neither.
-- Seed pending only at the three library bootstrap paths and in `reopenedSession(from:)`. Seed split pending state when the snapshot restores
+- Seed pending only in `session(from:)`. Seed split pending state when the snapshot restores
   a shown or hidden split. A hidden split keeps its identity and pin until its pane is shown.
 - Tree reads persisted pins, including empty string, never pending state.
 

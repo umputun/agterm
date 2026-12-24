@@ -313,7 +313,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     public let splitForegroundShell: String?
     /// The main pane's PERSISTED restore-command override, the read side of `session.restore`. Tri-state:
     /// omitted = no override (auto-capture), `""` = pinned to nothing (a plain shell), a command = that shell
-    /// line runs on the next launch or Recent Closed reopen. Read from persisted state, so it still reports the pin after the
+    /// line runs on the next launch or reopen. Read from persisted state, so it still reports the pin after the
     /// override fired. Unrelated to `foreground`, the LIVE process.
     public let restoreCommand: String?
     /// The split (right) pane's persisted restore-command override, the split analogue of `restoreCommand`

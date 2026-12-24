@@ -142,7 +142,7 @@ extension AppStore {
         workspaces[location.workspaceIndex].sessions.remove(at: location.sessionIndex)
         emitSessionClosed(session, workspace: workspace.id)
         dropLaunchPanes([session])
-        // undo reinserts THIS object, so an override armed at launch or by a Recent Closed reopen and never consumed
+        // undo reinserts THIS object, so an override armed by a launch or a reopen and never consumed
         // would survive the round trip and fire when the restored surface is built. drop it; the persisted pin is
         // untouched and still fires on the next launch or reopen.
         session.clearPendingRestoreOverrides()

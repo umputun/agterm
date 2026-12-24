@@ -1146,7 +1146,7 @@ error keeps those names for compatibility.
   Tri-state, read back on the tree node as `restoreCommand` (main pane) / `splitRestoreCommand` (split
   pane): omitted = auto-capture, `""` = pinned to nothing, a command = the pinned line.
   The override is written NOW and consumed on the next launch, or when the closed session is reopened from
-  Recent Closed (Reopen Last Closed Item, Open Recent, `recent open`) — it never touches the running session — and
+  Recent Closed (Reopen Last Closed Item, Open Recent, `recent open`) or its closed window is opened again — it never touches the running session — and
   it is STICKY: it stays set until cleared. It wins over EVERYTHING else the pane could
   restore: the captured foreground AND the session's own `session new --command`, which a pinned line (or
   `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as a shell line
@@ -2877,7 +2877,8 @@ not reach, and that daemon may still be running.
 it. All three are required: this kills a backend process, reaches a pane no window is showing, and takes
 down every client attached to that daemon, so there is no sensible default for who is affected. Killing a
 shown split closes that split; killing a primary promotes its split survivor, or closes the session when
-there is none; a pane whose window is closed simply comes back as a fresh shell. None of these gets the
+there is none; a pane whose window is closed simply comes back as a fresh shell, which runs its `session restore`
+pin if it has one. None of these gets the
 three-second undo. It refuses a daemon already gone, one zmx could not read (forcing that can unlink a
 live daemon's socket and leave it running unreachable), and a session inside its undo window. Killing the
 daemon of the pane you are typing in can kill the calling `agtermctl` before it reads the reply.

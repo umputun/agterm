@@ -251,7 +251,7 @@ program is still held until its terminal attaches; check
 `hasSplit` before reading the split pair. Not a claim the pane is at a prompt and never permission to type —
 a builtin like `read` runs inside the shell), `restoreCommand`/`splitRestoreCommand` (each pane's
 persisted restore-command override set via `session restore` — the read side: omitted = auto-capture, `""`
-= pinned to nothing (a plain shell), a command = the shell line that runs on the next launch or when the closed session is reopened), `status` (the agent-status set
+= pinned to nothing (a plain shell), a command = the shell line that runs on the next launch or when the closed session or its window is reopened), `status` (the agent-status set
 via `session status`: `active`|`completed`|`blocked`, omitted when idle), `statusPane` (which pane set
 that status: `left` (main) | `right` (split) | `scratch`, from `session status --pane`, omitted when
 unset or idle), `statusBlink`/`statusColor`/`statusShape` (the status glyph's `--blink` flag, its `--color`
@@ -544,7 +544,7 @@ omitted when expanded).
 - `session restore ("cmd" | --none | --clear) [--pane left|right] [--pane-id TOKEN]` — pin what a pane re-runs on
   the NEXT launch, overriding the captured foreground command. A `"cmd"` shell line pins it, `--none` pins
   nothing (a plain shell), `--clear` drops the override back to auto-capture. Written now, consumed on the
-  next launch or when the closed session is reopened from Recent Closed (it never touches the running session), and STICKY — stays set until
+  next launch or when the closed session or its closed window is reopened (it never touches the running session), and STICKY — stays set until
   cleared. It runs in `rerun` mode, and in `live` mode when the pane's live shell is gone. In fresh-shell mode,
   a command or `--none` still saves policy for a future rerun or live launch and returns a note naming the
   active mode; `--clear` works in every mode. A pin never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`. Read back as the tree node's

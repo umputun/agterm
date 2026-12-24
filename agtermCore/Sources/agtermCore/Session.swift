@@ -299,9 +299,9 @@ public final class Session: Identifiable {
     /// The split (right) pane's persisted restore-command override, the split analogue of `restoreCommand`.
     @ObservationIgnored public var splitRestoreCommand: String?
 
-    /// The main pane's TRANSIENT override for its next spawn, copied from `restoreCommand` by an app-bootstrap
-    /// restore or a Recent Closed reopen, consumed by `takePendingRestoreOverride(pane:)`, never persisted. Any other
-    /// session (fresh, duplicated, rebuilt after a mid-process window reload) starts nil, so nothing fires. The
+    /// The main pane's TRANSIENT override for its next spawn, copied from `restoreCommand` when the
+    /// session is rebuilt from its snapshot (a launch, or a reopened session, workspace or window), consumed by
+    /// `takePendingRestoreOverride(pane:)`, never persisted. A fresh or duplicated session starts nil. The
     /// ONLY restore-override state a surface factory may read: no command written over the socket enters it,
     /// so none executes in the session it was written to; a write only leaves `""` for a pane not started yet.
     @ObservationIgnored public var pendingRestoreCommand: String?
@@ -749,7 +749,7 @@ public final class Session: Identifiable {
     /// Takes the pane's PENDING restore-command override, clearing it so a second surface for the same pane
     /// this launch or reopen gets a plain shell: `makeSplitSurface` runs again on a fresh ⌘D after a split shell exits,
     /// and a leftover payload would fire twice mid-session. The PERSISTED `restoreCommand`/`splitRestoreCommand`
-    /// are untouched — sticky, they must fire again after the next restart or Recent Closed reopen.
+    /// are untouched — sticky, they must fire again after the next restart or reopen.
     /// `.scratch` returns nil, never restored.
     public func takePendingRestoreOverride(pane: StatusPane) -> String? {
         switch pane {
@@ -807,7 +807,7 @@ public final class Session: Identifiable {
         clearPendingForegroundCommands()
     }
 
-    /// Drops every unconsumed payload — both override pins, armed at bootstrap or by a Recent Closed reopen, and
+    /// Drops every unconsumed payload — both override pins, armed by a launch or a reopen, and
     /// both captured commands — leaving the persisted fields alone. Called where a live `Session` leaves the tree
     /// but may return as the SAME object (the soft-close grace window), so no armed line fires after the round trip.
     /// A pending `""` stays, or the pane would run its creation command.

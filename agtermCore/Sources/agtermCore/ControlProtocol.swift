@@ -384,7 +384,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// The desktop-notification body for `notify` (required).
     public var body: String?
     /// The program the overlay terminal runs for `session.overlay.open` (e.g. `revdiff`); also the shell
-    /// line `session.restore` pins for the next launch or Recent Closed reopen (mode `set` only, typed verbatim,
+    /// line `session.restore` pins for the next launch or reopen (mode `set` only, typed verbatim,
     /// never re-quoted).
     public var command: String?
     /// Whether a command surface keeps its "press any key to close" prompt after the command exits instead of
