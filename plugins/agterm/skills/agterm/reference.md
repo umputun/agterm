@@ -303,7 +303,8 @@ A shell agterm does not recognize, outside its known set and your `$SHELL`, repo
 other program),
 `restoreCommand`/`splitRestoreCommand` (each pane's persisted restore-command override — the read side of
 `session restore`: omitted = no override (auto-capture), `""` = pinned to nothing (a plain shell), a
-command string = the shell line that runs on the next launch or when the closed session is reopened; reported from persisted state, so a read
+command string = the shell line that runs on the next launch or when the closed session or its window is
+reopened; reported from persisted state, so a read
 after the override already fired still reports what is pinned), `background` (the
 background spec set via `session background` — a `{kind, text?, imagePath?, colorHex?, opacity?, fit?,
 position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set),
@@ -2800,8 +2801,8 @@ The 5-minute capture takes only a program running in its pane's own directory; a
 a split hidden in Re-run commands. The captured arguments are stored in the state directory.
 
 Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A daemon missing after
-a machine restart is recreated under the same name running the captured command. A pane comes back as a fresh shell
-when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
+a machine restart is recreated under the same name running the captured command. A pane with no pin comes back as a
+fresh shell when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
 refused by `restore-denylist.conf` or carries control bytes. A pane created with `--command` starts that command
 when nothing was captured or its directory is gone. A session or split that is explicitly deleted has its
 daemon killed after the undo grace period.

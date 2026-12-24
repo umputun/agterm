@@ -17,8 +17,6 @@ final class AppStoreRestoreTests {
     }
 
     @Test func setRestoreCommandNeverPopulatesThePendingSlots() {
-        // a write during this run must not execute in the session it was made for — only a rebuild
-        // (launch, Recent Closed) arms the pending slots the surface factories consume.
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
         let session = store.addSession(toWorkspace: ws.id, cwd: "/a")!

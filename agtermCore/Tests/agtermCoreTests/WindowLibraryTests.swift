@@ -215,7 +215,7 @@ final class WindowLibraryTests {
 
         let library = WindowLibrary(directory: directory)
         let reloaded = try #require(library.loadStore(for: id)?.session(withID: sessionID))
-        #expect(reloaded.foregroundCommand == nil)
+        #expect(reloaded.pendingForegroundCommand == nil)
 
         let persisted = PersistenceStore(directory: directory.appendingPathComponent("windows"),
                                          fileName: "\(id.uuidString).json").load()

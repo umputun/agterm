@@ -2812,7 +2812,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <p>A live shell that is still running always reconnects. If it is gone (say, after a Mac restart), agterm starts the pane's <a href="#restore-pin-a-panes-command">pinned command</a> in a new live shell, or else its recorded command. The pane gets a fresh shell instead when:</p>
 <ul>
 <li>it has no pin, and nothing was <a href="#restore-recorded">recorded</a> or the recorded command's directory no longer exists;</li>
-<li>its window was closed before the quit;</li>
+<li>it has no pin, and its window was closed before the quit;</li>
 <li>it has no pin, and the recorded command is on the <a href="#restore-rerun">denylist</a> or has a control character.</li>
 </ul>
 <h4 id="restore-what-a-reconnected-screen-keeps">What a reconnected screen keeps</h4>

@@ -197,8 +197,8 @@ In Re-run commands and Live sessions agterm captures each open pane's foreground
 again at a clean quit. A pane whose program is gone at the next launch, after a crash or a power loss too, starts the
 last captured command. The 5-minute capture takes only a program running in its pane's own directory. A surviving
 daemon ignores that payload. If a machine restart removed
-the daemon, zmx creates it with the captured command and the pane remains live. A pane starts a fresh shell
-instead when its window was closed before quit, nothing was captured yet, its directory no longer exists, or the
+the daemon, zmx creates it with the captured command and the pane remains live. A pane with no pin starts a
+fresh shell instead when its window was closed before quit, nothing was captured yet, its directory no longer exists, or the
 command is denylisted or carries a control character. SIGTERM leaves live daemons running and the last capture in place.
 `tree --json` is the only backing indicator: primary and split entries report `surfaces[].backedByZmx`, and
 the session-level `backedByZmx` is true only when every existing primary or split is backed. The sidebar has

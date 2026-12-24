@@ -130,7 +130,7 @@ Check these in order:
 - **A missing daemon is recreated, running the pin or the captured command.** A reboot or a stale daemon leaves nothing
   to attach, so agterm creates one under the saved name and runs the pane's `session restore` pin, or else replays the
   command that pane was running at the last capture, taken every 5 minutes and at a clean quit. A fresh shell
-  instead means no pin or capture applied: the window was closed before the quit, or the pane has no pin and the
+  instead means no pin or capture applied: the pane has no pin, and its window was closed before the quit, the
   process had exited, it started after the last capture, it ran outside its pane's
   directory when that capture was taken, its directory no longer exists, or the command is refused by `restore-denylist.conf`.
   `agtermctl zmx kill` is not one of these — it closes a shown split

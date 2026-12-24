@@ -199,7 +199,6 @@ extension AppStore {
     /// `reselectIfSelectionHidden` are the exceptions, since a passed return or a stranded selection is worth writing.
     /// `launchRestore` marks an APP-BOOTSTRAP restore, which arms each session's captured
     /// `foregroundCommand`/`splitForegroundCommand` beside its pins (see `session(from:launchRestore:)`).
-    /// It defaults to false because reopening a closed window mid-process reloads its store through here.
     public func restore(from snapshot: Snapshot, launchRestore: Bool = false) {
         // to the end: the closing repair of a hidden selection is part of the reload too
         restoringSelection = true
