@@ -3066,7 +3066,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   - a `workspace.*` command, bar `new` and `filter`, without a named target, and `active` or a blank as the `workspace` of
     `session.move`, `session.companion.promote` and `msg.send`; `root` needs a named window where it would be the frontmost one's;
   - a window in a field the command does not read, or a blank one, which would reach the frontmost window (`misplacesWindow`):
-    `window.*` reads only the target, `HtmlBridge.windowScoped` only `args.window`, `sidebar` neither; unaddressed, `sidebar`,
+    `window.*` reads only the target, `HtmlBridge.windowScoped` only `args.window`, `sidebar` and `window.go` neither; unaddressed, `sidebar`,
     `sidebar.mode`, `window.go` and `window.remote.dismiss|reconnect` still act on the frontmost window;
   - `recent.open` without an entry, and `session.go` and `workspace.go` always.
 

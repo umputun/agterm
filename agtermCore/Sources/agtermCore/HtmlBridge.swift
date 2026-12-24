@@ -98,7 +98,7 @@ public enum HtmlBridge {
     private static let windowTargeted: Set<Command> = [.windowClose, .windowSelect, .windowRename, .windowDelete,
                                                        .windowResize, .windowMove, .windowZoom, .windowFullscreen,
                                                        .windowMinimize]
-    // these take their window only as `args.window` and ignore a target
+    // these take their window only as `args.window`
     private static let windowScoped: Set<Command> = [.sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse,
                                                      .sidebarPanelExpand, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
                                                      .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
@@ -176,8 +176,8 @@ public enum HtmlBridge {
     /// command would take the frontmost one; an unaddressed request keeps its default.
     private static func misplacesWindow(_ request: ControlRequest) -> Bool {
         guard addressed(request) else { return false }
-        // it reads no window at all
-        if request.cmd == .sidebar { return true }
+        // they read no window at all
+        if [.sidebar, .windowGo].contains(request.cmd) { return true }
         if windowTargeted.contains(request.cmd) || [.windowRemoteDismiss, .windowRemoteReconnect].contains(request.cmd) {
             return request.target?.trimmedOrNil == nil
         }

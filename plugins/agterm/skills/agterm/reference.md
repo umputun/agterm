@@ -2344,8 +2344,8 @@ as the `workspace` of `session.move`, `session.companion.promote` and `msg.send`
 `workspace.*` command needs a `window`; `session.go` and `workspace.go` are always refused.
 A command for a window that names none acts on the panel's own. To name another, `window.*` takes it as the target and the rest
 (`sidebar.panel.*`, `sidebar.width`, `workspace.new`, `session.new`) as `window`; in the wrong field, or blank, it is refused.
-`sidebar`, `sidebar.mode`, `window.go`, `window.remote.dismiss` and `window.remote.reconnect` with no window act on the frontmost one, and
-`sidebar` takes none.
+`sidebar`, `sidebar.mode`, `window.go`, `window.remote.dismiss` and `window.remote.reconnect` with no window act on the frontmost one;
+`sidebar` and `window.go` take no window at all.
 Creating or attaching a session needs no workspace, and `active` is accepted: `session.new` uses the window's current one unless a workspace
 or a neighbor places it, `zmx.attach` unless a workspace does or its parent is shown in exactly one place there. `session.remote.new` always
 lands in the current one: its `workspace` is on the other host.

@@ -142,6 +142,7 @@ struct HtmlBridgeTests {
                      #"{"cmd":"session.new","target":"W2"}"#, #"{"cmd":"recent.open","target":"9C41","args":{"window":""}}"#,
                      #"{"cmd":"window.close","target":" "}"#, #"{"cmd":"window.remote.dismiss","args":{"window":"W2"}}"#,
                      #"{"cmd":"window.remote.reconnect","target":""}"#, #"{"cmd":"tree","target":"W2"}"#,
+                     #"{"cmd":"window.go","target":"W2","args":{"to":"next"}}"#,
                      #"{"cmd":"sidebar.mode","target":"W2","args":{"mode":"flagged"}}"#, #"{"cmd":"sidebar","args":{"mode":"hide","window":"W2"}}"#,
                      #"{"cmd":"recent.clear","args":{"window":" "}}"#, #"{"cmd":"pick.open","args":{"window":""}}"#,
                      #"{"cmd":"pick.open","args":{"targets":["W2"]}}"#, #"{"cmd":"ask.open","args":{"style":"gui","targets":["W2"]}}"#] {
@@ -149,7 +150,7 @@ struct HtmlBridgeTests {
             #expect(throws: Never.self) { try build(json, false).get() }
         }
         for json in [#"{"cmd":"window.remote.dismiss"}"#, #"{"cmd":"window.remote.reconnect","target":"W2"}"#, #"{"cmd":"recent.clear"}"#,
-                     #"{"cmd":"sidebar"}"#, #"{"cmd":"sidebar.mode","args":{"mode":"tree"}}"#, #"{"cmd":"sidebar.mode","args":{"window":"W2"}}"#,
+                     #"{"cmd":"sidebar"}"#, #"{"cmd":"window.go","args":{"to":"next"}}"#, #"{"cmd":"sidebar.mode","args":{"mode":"tree"}}"#, #"{"cmd":"sidebar.mode","args":{"window":"W2"}}"#,
                      #"{"cmd":"pick.open","target":"9C41"}"#, #"{"cmd":"ask.open","args":{"style":"gui","window":"W2"}}"#,
                      #"{"cmd":"pick.result","target":"9C41"}"#, #"{"cmd":"window.select","target":"active"}"#] {
             #expect(throws: Never.self) { try build(json, true).get() }
