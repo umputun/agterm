@@ -177,22 +177,22 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .an-opt:hover, .an-opt:has(:focus-visible), .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .an-opt input { accent-color: var(--kind); cursor: inherit; }
 .an-desc { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-/* the words of an option lay out as flex items beside the choice, except where the width is limited below */
+/* a phone puts the description on its own line, so the words need no box or gap there */
 .an-words { display: contents; }
 .an-gap { display: none; }
-/* a card under a table row or on a rendered page has a limited width: off the phone an option keeps its row while
-   it fits, and the words after the choice wrap under the label, so neither squeezes the other */
+/* off the phone an option keeps its row while it fits, and the words after the choice wrap under the label,
+   so neither squeezes the other */
 @media not all and (max-width: 600px) and (pointer: coarse) {
-  :is(#doc tr.slot, #float) .an-opts { grid-template-columns: minmax(0, 1fr); }
-  :is(#doc tr.slot, #float) .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  :is(#doc, #float) .an-opts { grid-template-columns: minmax(0, 1fr); }
+  :is(#doc, #float) .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   /* keep right-to-left text in the label and description from reordering across their shared line */
-  :is(#doc tr.slot, #float) :is(.an-label, .an-desc) { unicode-bidi: isolate; }
+  :is(#doc, #float) :is(.an-label, .an-desc) { unicode-bidi: isolate; }
   /* a space sized to the row's gap lets the line break between the spans and, unlike a margin, drops at the line's
      edge, so a span that starts a line starts under the label; being text, it also separates them in a copy */
-  :is(#doc tr.slot, #float) .an-gap { display: inline; font-size: 0; word-spacing: 8px; }
-  :is(#doc tr.slot, #float) .an-gap:has(+ .an-rec) { word-spacing: 14px; }
-  :is(#doc tr.slot, #float) .an-rec { margin-left: 0; }
-  :is(#doc tr.slot, #float) .an-desc:empty { display: none; }
+  :is(#doc, #float) .an-gap { display: inline; font-size: 0; word-spacing: 8px; }
+  :is(#doc, #float) .an-gap:has(+ .an-rec) { word-spacing: 14px; }
+  :is(#doc, #float) .an-rec { margin-left: 0; }
+  :is(#doc, #float) .an-desc:empty { display: none; }
 }
 .an-all { justify-self: start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--link); font-size: 12px; cursor: pointer; }
 .an-all:hover { background: none; text-decoration: underline; }
