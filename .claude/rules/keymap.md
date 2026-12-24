@@ -61,8 +61,8 @@ paths:
 - `|` is the top separator tier: it splits a chord token into alternatives, `>` splits a sequence into
   chords, `+` splits a chord into modifiers and a base key. Both verbs take it, inside the single token
   with no spaces around it — `parseCommandLine` hands everything after that token to the shell.
-  The first menu-bindable single-chord alternative of a `map` line becomes the key equivalent; every other
-  alternative, from either verb, is dispatched by `CustomCommandRunner` via `builtinSequences`.
+  The first menu-bindable single-chord alternative of a `map` line becomes the key equivalent.
+  `CustomCommandRunner` dispatches the others, held in `builtinSequences`, and every alternative of a `command`.
   A `map` line offering no menu-bindable alternative records the action in `builtinUnbound`, because
   ABSENCE from `builtinOverrides` already means "keep the shipped default". A line that bound NOTHING is
   different again: whether its alternatives fell to a rule at parse time or to the cross-section passes

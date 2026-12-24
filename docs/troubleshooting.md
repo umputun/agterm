@@ -43,7 +43,9 @@ After editing `keymap.conf`, nothing changes until you reload it.
 
 Run `agtermctl keymap list` and compare its two lists. If the action's chord is what you expect but no menu entry carries it (or a different item does), the keymap is fine and the menu is stale: agterm rebuilds the menu when the app next becomes active, so switch to another app and back, and relaunch if it persists.
 
-One built-in is legitimately missing from the menu list: `undo_close` (⌘Z) is delivered by a key monitor rather than a menu item, so that native text undo keeps working in the rename, palette and Settings fields. Its absence there is expected.
+Two built-ins are legitimately missing from the menu list, because a key monitor delivers them rather than a menu item: `undo_close` (⌘Z), so that native undo keeps working in the rename, palette and Settings fields and in a focused page, and `toggle_fullscreen` (⌃⌘F), since macOS adds its own full screen item. Their absence there is expected.
+
+An `undo_close` shortcut that does nothing while a page has focus went to the page. A leader sequence, such as `map ctrl+a>u undo_close`, still works there.
 
 ## The keymap editor will not open
 
