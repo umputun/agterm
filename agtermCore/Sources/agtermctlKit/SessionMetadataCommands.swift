@@ -70,8 +70,8 @@ extension Session {
             session restore --none                 pin to nothing (the pane restores a plain shell)
             session restore --clear                drop the override, back to auto-capture
 
-            The override is written now and consumed on the NEXT launch, or when the closed session is \
-            reopened from Recent Closed — it never touches the running session. It wins over the pane's \
+            The override is written now and consumed on the NEXT launch, or when the closed session or \
+            its closed window is reopened — it never touches the running session. It wins over the pane's \
             captured foreground command in rerun mode, and in live mode when the pane's live shell is gone; a \
             shell that survived reconnects without running it. It reads back on `tree` as restoreCommand (main pane) or \
             splitRestoreCommand (split pane). It is STICKY: it stays set until cleared.

@@ -222,8 +222,8 @@ paths:
   commands and flush stores. Force quit preserves earlier snapshots/cwd but skips this exit path.
   Replay arms ONLY on a launch restore: `session(from:launchRestore:)` copies
   `foregroundCommand`/`splitForegroundCommand` under `launchRestore` alone, so a mid-run window reopen or
-  Recent Closed reopen never replays a capture. A Recent Closed reopen does arm the `session.restore` pins
-  (`reopenedSession(from:)`), since the rebuilt session gets new surfaces. A mid-run window reopen arms neither.
+  Recent Closed reopen never replays a capture. `session(from:)` arms the `session.restore` pins on every
+  rebuild, both reopens included, since the rebuilt session gets new surfaces.
   Consumption is one-shot AND durable, and that rests on WHERE the launch arms it.
   `session(from:launchRestore:)` seeds the TRANSIENT `pendingForegroundCommand`/
   `pendingSplitForegroundCommand`, which `snapshot()` does not serialize, and leaves the persisted fields

@@ -428,9 +428,9 @@ public final class WindowLibrary {
     /// persists. Nil for an id with no index entry.
     ///
     /// `launchRestore` marks an APP-BOOTSTRAP load — passed only by `reopen`/`recoverOrphanedWindows`, and
-    /// what makes a load arm anything executable: a session's persisted `session.restore` override and
-    /// the captured `foregroundCommand`/`splitForegroundCommand`. False by default because
-    /// `ContentView.resolveStore()` calls this at RUNTIME for a mid-process reopen, which must not execute.
+    /// what makes a load arm the captured `foregroundCommand`/`splitForegroundCommand`; the `session.restore`
+    /// pins arm whenever local sessions are rebuilt. False by default because `ContentView.resolveStore()` calls
+    /// this at RUNTIME for a mid-process reopen, which must not replay a capture.
     @discardableResult
     public func loadStore(for id: UUID, launchRestore: Bool = false) -> AppStore? {
         guard windows.contains(where: { $0.id == id }) else { return nil }

@@ -1890,7 +1890,7 @@
             </div>
             <div class="wire">session.restore</div>
             <p>
-              Pin the command a pane re-runs on the next launch, or when its closed session is reopened from Recent Closed,
+              Pin the command a pane re-runs on the next launch, or when its closed session or window is reopened,
               overriding the captured foreground. Provide exactly one form: a
               <code>&lt;command&gt;</code> shell line to pin, <code>--none</code> to pin nothing (the pane restores a
               plain shell, suppressing the captured command), or <code>--clear</code> to drop the override and go back
@@ -1900,8 +1900,8 @@
               <code>agterm-server keeps every pane running</code>.
             </p>
             <p class="note">
-              The override is written now and consumed on the <em>next</em> launch, or when the closed session is
-              reopened from Recent Closed — it never touches the running session — and it is <em>sticky</em>: it stays set until cleared. It wins over the
+              The override is written now and consumed on the <em>next</em> launch, or when the closed session or
+              its closed window is reopened — it never touches the running session — and it is <em>sticky</em>: it stays set until cleared. It wins over the
               session's own <code class="nowrap">session new --command</code> as well as the captured foreground — a
               pinned line (or <code>--none</code>) suppresses it, so a restored command session no longer takes the exec
               path, nor in rerun mode its <code>--wait</code> close-on-exit behavior. The pin runs in <code>rerun</code> mode, and in

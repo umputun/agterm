@@ -119,12 +119,10 @@ extension AppStore {
         snoozeChanged(since: held)
     }
 
-    // a reopen returns a session unsnoozed; `session(from:)` keeps the snooze because restore shares it. The pins are
-    // armed as at launch, since the rebuilt session gets new surfaces; one still in its undo grace is never rebuilt.
+    // a reopen returns a session unsnoozed; `session(from:)` keeps the snooze because restore shares it
     func reopenedSession(from snapshot: SessionSnapshot) -> Session {
         let session = session(from: snapshot)
         session.snooze = nil
-        session.armRestorePins()
         return session
     }
 

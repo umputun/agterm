@@ -101,10 +101,10 @@ extension AppStore {
                           root: workspace.isRoot ? true : nil)
     }
 
-    /// Rebuilds one session from its snapshot. `launchRestore` marks an APP-BOOTSTRAP restore, the only path
-    /// that arms the captured foreground commands (a file carries them mid-run too, and a reopen must never replay a
-    /// command whose program may still be running). It arms the persisted `restoreCommand` too, as `reopenedSession(from:)`
-    /// does for a Recent Closed reopen. It defaults to false so a mid-process window reload comes back with nothing armed.
+    /// Rebuilds one session from its snapshot and arms its `session.restore` pins, since the rebuilt session gets
+    /// new surfaces. `launchRestore` marks an APP-BOOTSTRAP restore, the only path that arms the captured foreground
+    /// commands too: a file carries them mid-run, and a reopen must never replay a command whose program may still
+    /// be running.
     ///
     /// Everything armed goes to a TRANSIENT slot the surface factory consumes, never to the persisted
     /// field: `snapshot()` serializes those, so arming one would let any save before the surface spawns
@@ -145,12 +145,12 @@ extension AppStore {
                                                   right: hasSplit ? snapshot.paneBackgrounds?.right : nil)
         session.restoreCommand = snapshot.restoreCommand
         session.splitRestoreCommand = hasSplit ? snapshot.splitRestoreCommand : nil
+        session.armRestorePins()
         if launchRestore {
             // into the TRANSIENT slots, leaving the persisted fields nil: `snapshot()` serializes those, so
             // arming them would let any save before the surface spawns rewrite the argv the launch strip
             // just removed from disk.
             session.pendingForegroundCommand = snapshot.foregroundCommand
-            session.armRestorePins()
             if hasSplit {
                 session.pendingSplitForegroundCommand = snapshot.splitForegroundCommand
                 // without a directory of its own a split starts wherever the main pane is once it is shown
@@ -197,10 +197,8 @@ extension AppStore {
     /// current state wholesale. A persisted selection pointing at a session that no longer exists is cleared.
     /// Deliberately does NOT call `save()` — it loads what was just read from disk; the closing snooze sweep and
     /// `reselectIfSelectionHidden` are the exceptions, since a passed return or a stranded selection is worth writing.
-    /// `launchRestore` marks an APP-BOOTSTRAP restore, which arms each session's persisted `session.restore`
-    /// override and captured `foregroundCommand`/`splitForegroundCommand` (see `session(from:launchRestore:)`).
-    /// It defaults to false because reopening a closed window mid-process reloads its store through here,
-    /// and that RUNTIME caller must not execute anything.
+    /// `launchRestore` marks an APP-BOOTSTRAP restore, which arms each session's captured
+    /// `foregroundCommand`/`splitForegroundCommand` beside its pins (see `session(from:launchRestore:)`).
     public func restore(from snapshot: Snapshot, launchRestore: Bool = false) {
         // to the end: the closing repair of a hidden selection is part of the reload too
         restoringSelection = true

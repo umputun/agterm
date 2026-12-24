@@ -211,7 +211,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     /// paneBackgrounds holds the left/right overrides of `backgroundWatermark`; the scratch's is never persisted.
     public var paneBackgrounds: PaneBackgrounds?
     /// The main pane's restore-command override (`session.restore`), winning over `foregroundCommand` and
-    /// `initialCommand` on the next launch or Recent Closed reopen. Tri-state: nil = no override, `""` = a plain
+    /// `initialCommand` on the next launch or reopen. Tri-state: nil = no override, `""` = a plain
     /// shell, a command = that shell line. Sticky — unlike `foregroundCommand` it is not consumed, so it stays set until changed.
     public var restoreCommand: String?
     /// The split (right) pane's restore-command override, the split analogue of `restoreCommand`.

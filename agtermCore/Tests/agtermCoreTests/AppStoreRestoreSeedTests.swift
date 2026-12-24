@@ -2,10 +2,6 @@ import Foundation
 import Testing
 @testable import agtermCore
 
-// The `launchRestore` seeding gate: which rebuild paths arm anything executable — a persisted
-// `session.restore` override (copied into the transient pending slots the surface factories consume)
-// or a captured `foregroundCommand`. An app-bootstrap restore arms both, a Recent Closed reopen only the
-// override (`RecentClosedTests`); everything else defaults to arming nothing.
 @MainActor
 struct AppStoreRestoreSeedTests {
     private func snapshot(restore: String?, splitRestore: String?, isSplit: Bool) -> Snapshot {
@@ -27,9 +23,7 @@ struct AppStoreRestoreSeedTests {
         #expect(session.splitRestoreCommand == "tail -f /var/log/x")
     }
 
-    @Test func bootstrapRestoreDropsAHiddenSplitsOverrideEntirely() {
-        // a split hidden at quit is not rebuilt, so its pin describes a pane that no longer exists:
-        // `tree` would report a value `--pane right` cannot clear, and a fresh split would inherit it.
+    @Test func aSnapshotWithoutASplitDropsItsSplitOverride() {
         let store = makeStore()
         store.restore(from: snapshot(restore: "claude --resume abc", splitRestore: "tail -f /var/log/x",
                                      isSplit: false),

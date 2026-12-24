@@ -252,7 +252,7 @@ public struct ControlHudPlacement: Equatable, Sendable {
 /// `set` / `none` / `clear`. `pinNone` is not spelled `none`: a bare `case none` makes the compiler warn
 /// "assuming you mean Optional<T>.none" in an Optional context, which the dispatcher's parse step is.
 public enum ControlRestoreOverride: Equatable, Sendable {
-    /// wire `set` — pin this shell line, run verbatim on the next launch or Recent Closed reopen.
+    /// wire `set` — pin this shell line, run verbatim on the next launch, or when its closed session or window is reopened.
     case pin(String)
     /// wire `none` — pin the pane to nothing, so it restores a plain shell.
     case pinNone

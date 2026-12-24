@@ -303,7 +303,8 @@ A shell agterm does not recognize, outside its known set and your `$SHELL`, repo
 other program),
 `restoreCommand`/`splitRestoreCommand` (each pane's persisted restore-command override — the read side of
 `session restore`: omitted = no override (auto-capture), `""` = pinned to nothing (a plain shell), a
-command string = the shell line that runs on the next launch or when the closed session is reopened; reported from persisted state, so a read
+command string = the shell line that runs on the next launch or when the closed session or its window is
+reopened; reported from persisted state, so a read
 after the override already fired still reports what is pinned), `background` (the
 background spec set via `session background` — a `{kind, text?, imagePath?, colorHex?, opacity?, fit?,
 position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set),
@@ -1146,7 +1147,7 @@ error keeps those names for compatibility.
   Tri-state, read back on the tree node as `restoreCommand` (main pane) / `splitRestoreCommand` (split
   pane): omitted = auto-capture, `""` = pinned to nothing, a command = the pinned line.
   The override is written NOW and consumed on the next launch, or when the closed session is reopened from
-  Recent Closed (Reopen Last Closed Item, Open Recent, `recent open`) — it never touches the running session — and
+  Recent Closed (Reopen Last Closed Item, Open Recent, `recent open`) or its closed window is opened again — it never touches the running session — and
   it is STICKY: it stays set until cleared. It wins over EVERYTHING else the pane could
   restore: the captured foreground AND the session's own `session new --command`, which a pinned line (or
   `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as a shell line
@@ -2800,8 +2801,8 @@ The 5-minute capture takes only a program running in its pane's own directory; a
 a split hidden in Re-run commands. The captured arguments are stored in the state directory.
 
 Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A daemon missing after
-a machine restart is recreated under the same name running the captured command. A pane comes back as a fresh shell
-when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
+a machine restart is recreated under the same name running the captured command. A pane with no pin comes back as a
+fresh shell when its window was closed before the quit, nothing was captured, its directory no longer exists, or the command is
 refused by `restore-denylist.conf` or carries control bytes. A pane created with `--command` starts that command
 when nothing was captured or its directory is gone. A session or split that is explicitly deleted has its
 daemon killed after the undo grace period.
@@ -2877,7 +2878,8 @@ not reach, and that daemon may still be running.
 it. All three are required: this kills a backend process, reaches a pane no window is showing, and takes
 down every client attached to that daemon, so there is no sensible default for who is affected. Killing a
 shown split closes that split; killing a primary promotes its split survivor, or closes the session when
-there is none; a pane whose window is closed simply comes back as a fresh shell. None of these gets the
+there is none; a pane whose window is closed simply comes back as a fresh shell, which runs its `session restore`
+pin if it has one. None of these gets the
 three-second undo. It refuses a daemon already gone, one zmx could not read (forcing that can unlink a
 live daemon's socket and leave it running unreachable), and a session inside its undo window. Killing the
 daemon of the pane you are typing in can kill the calling `agtermctl` before it reads the reply.

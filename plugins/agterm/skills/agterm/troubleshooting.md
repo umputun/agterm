@@ -130,7 +130,7 @@ Check these in order:
 - **A missing daemon is recreated, running the pin or the captured command.** A reboot or a stale daemon leaves nothing
   to attach, so agterm creates one under the saved name and runs the pane's `session restore` pin, or else replays the
   command that pane was running at the last capture, taken every 5 minutes and at a clean quit. A fresh shell
-  instead means no pin or capture applied: the window was closed before the quit, or the pane has no pin and the
+  instead means no pin or capture applied: the pane has no pin, and its window was closed before the quit, the
   process had exited, it started after the last capture, it ran outside its pane's
   directory when that capture was taken, its directory no longer exists, or the command is refused by `restore-denylist.conf`.
   `agtermctl zmx kill` is not one of these — it closes a shown split
@@ -206,13 +206,13 @@ Check, in order:
   active mode. Select Re-run commands or Live sessions in General settings and restart agterm.
 - **The pane's live shell survived.** In live mode the pin runs only when the pane's live shell is gone, as
   after a Mac restart. A surviving shell reconnects instead, even when the program it ran has exited, and the
-  pin waits for a launch or a Recent Closed reopen that finds it gone.
+  pin waits for a launch or a reopen that finds it gone.
 - **The pane resolved to the scratch, or you pinned `--pane right` on a session with no split.** Both are
   rejected at set time (`the scratch terminal is never restored` / `session has no split`), so nothing was
   pinned — re-read the command's output.
 - **The pin landed on the other pane.** Pass `--json` when setting the override and compare `result.pane`
   with the pane you meant.
-- **It already fired once this launch or reopen.** The override is consumed once per launch or Recent Closed
+- **It already fired once this launch or reopen.** The override is consumed once per launch or
   reopen: after it runs, a second
   surface for the same pane in the SAME session (e.g. opening a fresh split with ⌘D) gets a plain shell. It
   is still pinned — `tree` reports `restoreCommand` — and the next launch or reopen arms it again.
@@ -220,9 +220,6 @@ Check, in order:
   the split is shown; the saved policy applies then.
 - **The pin was changed before the pane's shell started.** After a launch or a reopen the pane then
   opens a plain shell this time, with or without an earlier pin, and the new pin waits for the next launch or reopen.
-- **You reopened a closed window, not relaunched the app.** The override fires on an app-launch restore and on
-  a Recent Closed reopen (Reopen Last Closed Item, Open Recent, `recent open`); reopening a closed window deliberately does NOT arm it. Quit and relaunch agterm to arm
-  it; in live mode it then runs only if the pane's live shell is gone.
 - **You reopened a closed session inside its undo grace.** Reopen Closed Item (⌘Z) and `recent open` bring the
   running shell back then, so no new shell starts to run the pin.
 - **It is not the denylist.** `restore-denylist.conf` is deliberately bypassed for overrides — an override
