@@ -29,6 +29,23 @@ extension AppStore {
         return normalized.contains(selectedSessionID) ? normalized : []
     }
 
+    /// selectedGroupIDs is the workspaces holding a selected session, and the parents of selected companions.
+    public var selectedGroupIDs: Set<UUID> {
+        let selected = Set(sidebarSelectionIDs).union([selectedSessionID].compactMap { $0 })
+        let owners = workspaces.filter { $0.sessions.contains { selected.contains($0.id) } }.map(\.id)
+        return Set(selected.compactMap { session(withID: $0)?.parentID }).union(owners)
+    }
+
+    /// leftRevealedGroupIDs is the groups to close once the selection moves: open in the sidebar, saved folded,
+    /// holding no selected session. The ordinary tree's sole focused workspace stays open.
+    /// Meaningful only while a sidebar reports what it shows.
+    public var leftRevealedGroupIDs: Set<UUID> {
+        let savedOpen = workspaces.filter(\.isExpanded).map(\.id) + workspaces.flatMap(\.sessions).filter(\.isExpanded).map(\.id)
+        var left = sidebarExpandedWorkspaceIDs.union(sidebarExpandedParentIDs).subtracting(savedOpen).subtracting(selectedGroupIDs)
+        if showsOrdinaryTree, let focused = soleFocusedWorkspaceID { left.remove(focused) }
+        return left
+    }
+
     func pruneSidebarSelection() {
         sidebarSelectionRaw = sidebarSelectionIDs
     }

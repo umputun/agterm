@@ -29,13 +29,19 @@ extension WorkspaceSidebar.Coordinator {
                btn.convert(btn.bounds, to: sender).contains(point) { return }
         }
         pendingRowToggle?.cancel()
+        let expand = !sender.isItemExpanded(node)
         // re-read the mirror when the deferred item fires: the setting can be turned off inside the
         // deferral window, and nothing else cancels an already-scheduled toggle.
         let toggle = DispatchWorkItem { [weak self, weak node] in
+            self?.pendingRowToggle = nil
             guard let self, let node, let outline = self.outlineView,
                   GhosttyApp.shared.workspaceRowClickExpands else { return }
-            self.pendingRowToggle = nil
-            self.toggleExpansion(of: node, in: outline)
+            // a selection move may have opened or folded the row since, which saves nothing
+            if outline.isItemExpanded(node) == expand {
+                self.store.setWorkspaceExpanded(node.id, expanded: expand)
+            } else {
+                self.toggleExpansion(of: node, in: outline)
+            }
         }
         pendingRowToggle = toggle
         DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: toggle)

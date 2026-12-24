@@ -242,7 +242,7 @@ examples in **examples.md**; installable community workflows in **cookbook.md**.
 
 **tree** — print the workspace/session tree (`--json` for structured). Each session node carries
 `parent` (a companion's parent id, omitted for a top-level session), `collapsed` (true only for a parent
-whose companions are folded), `foreground`/`splitForeground` (the live argv of each pane's foreground process, omitted when the pane
+whose companions are saved folded), `foreground`/`splitForeground` (the live argv of each pane's foreground process, omitted when the pane
 is at its shell prompt, or running a setuid/setgid program like `top` or `sudo` whose argv macOS won't
 expose) — i.e. what each pane is currently running — `foregroundShell`/`splitForegroundShell` (the shell
 holding each pane's foreground as a basename, present exactly when that pane's `foreground` is omitted
@@ -370,8 +370,8 @@ in reference.md's `tree` section; `workspace filter on` with nothing marked is r
 unflags only when all are flagged, otherwise flags all; read back from each session's `flagged`) ·
 `workspace collapse [--target W] [--window W]` · `workspace expand [--target W] [--window W]` (collapse/expand ONE workspace
 in the sidebar tree — the per-workspace pair, distinct from the all-workspace `sidebar expand`/`collapse`;
-read the open/closed state back from the tree workspace node's `collapsed` flag, `true` when collapsed and
-omitted when expanded).
+read the saved fold back from the tree workspace node's `collapsed` flag, `true` when collapsed and
+omitted when expanded; a workspace opened to reveal a session still reports its saved fold).
 
 **session**
 - `session new [--cwd DIR] [--workspace W] [--workspace-name NAME] [--create-workspace] [--command CMD] [--wait] [--name NAME] [--after SID | --before SID] [--no-select]` —

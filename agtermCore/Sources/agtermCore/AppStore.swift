@@ -877,7 +877,7 @@ public final class AppStore {
         sidebarExpandedWorkspaceIDs = ids
     }
 
-    @ObservationIgnored private var sidebarExpandedParentIDs = Set<UUID>()
+    @ObservationIgnored private(set) var sidebarExpandedParentIDs = Set<UUID>()
 
     /// Records every parent the outline shows open, reveals included. A host that shows a sidebar must call this and
     /// `noteSidebarExpansion`, or visible steps skip every companion.
