@@ -167,7 +167,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .agent-note.k-question { font-size: 15px; }
 .agent-note.missing { outline: 2px solid var(--kind); outline-offset: -2px; }
 /* the card the keyboard is on, whatever its kind; a frame would read as a refused question */
-.agent-note:has(> .an-text:focus-visible, .an-opts :focus-visible) {
+.agent-note:has(.an-text:focus-visible, :is(.an-text, .an-opts) :focus-visible) {
   border-left-width: 6px; padding-left: 9px; background: color-mix(in srgb, var(--kind) 20%, var(--page));
 }
 .an-at { font-size: 12px; color: var(--muted); }
@@ -320,7 +320,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] .agent-note.k-question { font-size: 14px; }
 [data-style="terminal"] .agent-note.missing { outline-offset: 0; }
 [data-style="terminal"] #doc tr.slot .agent-note.missing { outline-offset: -2px; }
-[data-style="terminal"] :is(#doc, #float) .agent-note:has(> .an-text:focus-visible, .an-opts :focus-visible) {
+[data-style="terminal"] :is(#doc, #float) .agent-note:has(.an-text:focus-visible, :is(.an-text, .an-opts) :focus-visible) {
   border-left-width: 5px; padding-left: calc(1ch - 3px); background: color-mix(in srgb, var(--kind) 14%, var(--page));
 }
 [data-style="terminal"] .an-at, [data-style="terminal"] .an-desc, [data-style="terminal"] .an-rec, [data-style="terminal"] .an-all { font-size: inherit; }

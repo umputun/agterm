@@ -196,7 +196,12 @@
   // scrollHeight excludes the textarea borders
   const fitArea = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
   const NOTE_PLACEHOLDER = 'note for this line';
-  const reveal = (el, block) => { showNotes(true); el.scrollIntoView({block}); };
+  const reveal = (el, block) => {
+    showNotes(true);
+    el.scrollIntoView({block});
+    // a choice taller than the view can leave its control out of it, where Space would pick unseen
+    if (el.matches('.an-opt')) el.querySelector('input').scrollIntoView({block});
+  };
   const revealEditor = (ed) => ed.scrollIntoView({block: 'nearest'});
   const cardAnswered = (n) => { if (cardBlock.has(n.id)) markAnswered(cardBlock.get(n.id)); };
   const cardClicked = () => {};

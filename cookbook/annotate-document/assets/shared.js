@@ -566,8 +566,8 @@ const goCard = (card, focus) => {
   reveal(card, 'center');
   const el = card.querySelector(focus);
   const row = el.closest('.an-opt');
-  // a card or a choice taller than the view can leave the control out of it, where Space would pick unseen
-  if (row) { reveal(row, 'nearest'); reveal(el, 'nearest'); }
+  // a card taller than the view can leave its choices out of it, where Space would pick one unseen
+  if (row) reveal(row, 'nearest');
   focusIn(el);
 };
 const cardStops = (card) => {
@@ -596,7 +596,6 @@ const goStop = (stop) => {
   const card = stop.closest('.agent-note');
   reveal(card, 'nearest');
   reveal(stop.closest('.an-opt') || stop, 'nearest');
-  reveal(stop, 'nearest');
   focusIn(stop);
 };
 const openAgents = () => {
