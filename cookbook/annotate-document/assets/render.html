@@ -465,6 +465,7 @@ html, body { overflow: hidden; }
   };
 
   const clearCur = () => {
+    notePos = null;
     if (cur) setAttr(cur, 'data-webrev-cur', false);
     cur = null;
     markSlot();

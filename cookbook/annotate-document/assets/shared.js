@@ -602,6 +602,8 @@ const tocKeys = (ev) => {
 // the submit chord and the keys of a card or an unfocused open editor; true when the page must not act on the key itself
 const noteKeyDown = (ev) => {
   const inCard = ev.target.closest && ev.target.closest('.agent-note');
+  // a radio group picks on every arrow, with any modifier
+  if (inCard && ev.target.type === 'radio' && ev.key.startsWith('Arrow')) ev.preventDefault();
   // a focused choice or card text keeps Space, Enter, Left, Right and Tab; a plain letter, Up, Down or a page key is a page shortcut
   const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey
     && ((ev.key.length === 1 && ev.key !== ' ') || ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
@@ -619,8 +621,6 @@ const noteKeyDown = (ev) => {
       return true;
     }
     if (!['Meta', 'Control', 'Shift', 'Alt'].includes(ev.key)) { disarmSubmit(); disarmCancel(); }
-    // a radio group picks on every arrow
-    if (ev.target.type === 'radio' && ev.key.startsWith('Arrow')) ev.preventDefault();
     return true;
   }
   // these leave the card behind, where a later Space would change an answer out of view

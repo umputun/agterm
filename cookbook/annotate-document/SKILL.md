@@ -282,8 +282,8 @@ With agent notes, a click on a card outside its choices (or `Enter` on its focus
 note (Save, Cancel, Delete, `⌘↵` saves, `Esc` cancels) for a reply or the user's own answer, and a saved reply shows
 in the card; click it to edit. `j`/`k` or Down/Up walk from a block into the cards under it, one choice at a time (a
 card with no choices is one stop), and on to the next block; hidden cards are skipped. Moving never picks: `Space`
-picks, and `Enter` on a focused choice opens the editor; a picked choice keeps the focus, so `Enter` works right
-after a mouse pick. A click that ends a text selection opens nothing. On a single-choice question a saved answer
+picks, and `Enter` on a focused choice opens the editor (on `select all` it presses the button, as `Space` does); a
+picked choice keeps the focus, so `Enter` works right after a mouse pick. A click that ends a text selection opens nothing. On a single-choice question a saved answer
 replaces the pick and a pick replaces the answer, a pick made while typing drops the draft, and Cancel restores the
 pick. A focused choice keeps Space, `Enter` and Tab, while a plain letter key, Down/Up, Page Up/Down and Home/End
 still reach the page when no editor is open; paging, `n`/`p` and `s` also take the keyboard out of the card. `Esc`
