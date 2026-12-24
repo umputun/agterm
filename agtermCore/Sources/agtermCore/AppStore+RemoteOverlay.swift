@@ -284,7 +284,15 @@ extension AppStore {
         for slot in session.remoteOverlays.slots { closeRemoteOverlay(session.id, pane: slot.pane) }
         session.remoteOverlays = RemoteOverlays()
         for slot in session.overlayReplicas { closeReplicaOverlay(slot.replica.job, forSession: session.id) }
+        stopRemoteStream(of: session)
         closeReplicaPages(of: session)
+    }
+
+    /// stopRemoteStream ends the presentation stream of an attached row that is going away. Call it before the row's
+    /// pages are released: a close reported over a live stream reads as the user's and ends the page on its origin too.
+    public func stopRemoteStream(of session: Session) {
+        guard session.remoteHost != nil else { return }
+        onRemoteRowVisibility?(session, false)
     }
 
     /// `remoteOverlays` read-back: one entry per slot a viewer holds.

@@ -3059,7 +3059,8 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   the pane takes asks and pages the same way, session-wide pages only while it leads the main pane, and never a pick or
   program overlay; a move reloads its page.
   When that Mac goes away, its work moves to the Mac that would take new work, or back to the origin; a page
-  keeps its result open, and one whose connection drops after loading is shown once more. The caller on the origin gets the
+  keeps its result open, and one whose connection drops after loading is shown once more. Closing the attached
+  session or its window there moves the page the same way; closing the page itself ends it. The caller on the origin gets the
   answer or the exit status as usual. A Mac leading one of the session's panes also forwards link clicks and
   status clears, as the presenter does. An origin or attached Mac whose agterm predates this sends everything to
   the presenter. Below, "the presenting Mac" is the Mac the work went to.
