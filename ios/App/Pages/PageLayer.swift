@@ -136,6 +136,9 @@ private struct PageContent: View {
     private var foreground: Color { Color(uiColor: UIColor(agtermHex: theme.foreground) ?? .white) }
     private var background: Color { Color(uiColor: UIColor(agtermHex: theme.background) ?? .black) }
 
+    /// history is the web view a swipe can go back in. A reload gives a pdf a new address, and the old one serves nothing.
+    private var history: WKWebView? { loads && overlay.source.kind != .pdf ? page.view?.webView : nil }
+
     /// covered is whether the loading or failure screen is over the page.
     private var covered: Bool { overlay.loadState == .failed || overlay.awaitsFirstContent }
 
@@ -143,7 +146,7 @@ private struct PageContent: View {
         ZStack {
             background
             if let view = page.view {
-                PageWebView(page: view, interactive: interactive, loads: loads, switchPane: switchPane, paneBefore: paneBefore)
+                PageWebView(page: view, interactive: interactive, history: history, switchPane: switchPane, paneBefore: paneBefore)
                     .background(margin(view.webView))
             }
             if overlay.loadState == .failed {
@@ -163,7 +166,7 @@ private struct PageContent: View {
     /// margin takes a swipe that starts at the screen's edge in landscape, where the page begins further in.
     private func margin(_ web: WKWebView) -> some View {
         let swipes = interactive && !covered
-        return PageBackdrop(color: .clear, web: swipes && loads ? web : nil, switchPane: swipes ? switchPane : nil,
+        return PageBackdrop(color: .clear, web: swipes ? history : nil, switchPane: swipes ? switchPane : nil,
                             paneBefore: paneBefore) { [weak web] x in web?.pull(x) }
             .ignoresSafeArea(.container, edges: .leading)
     }
@@ -209,7 +212,7 @@ private struct PageContent: View {
 private struct PageWebView: UIViewRepresentable {
     let page: HtmlOverlayPage
     let interactive: Bool
-    let loads: Bool
+    let history: WKWebView?
     let switchPane: ((Int) -> Void)?
     let paneBefore: Bool
 
@@ -227,7 +230,7 @@ private struct PageWebView: UIViewRepresentable {
         context.coordinator.page = page
         context.coordinator.swipe.switchPane = switchPane
         context.coordinator.swipe.paneBefore = paneBefore
-        context.coordinator.swipe.web = loads ? view : nil
+        context.coordinator.swipe.web = history
         view.isUserInteractionEnabled = interactive
     }
 
@@ -291,7 +294,7 @@ final class PageSwipe: NSObject, UIGestureRecognizerDelegate {
     var switchPane: ((Int) -> Void)?
     /// paneBefore is whether a swipe to the right switches panes; one from the screen's edge never does.
     var paneBefore = false
-    /// web is the page a swipe goes back in; nil while it cannot load.
+    /// web is the page a swipe goes back in; nil while it cannot.
     weak var web: WKWebView?
     private let pull: (UIView, CGFloat) -> Void
     private var touchDown = CGPoint.zero
