@@ -763,10 +763,11 @@ html, body { overflow: hidden; }
     opening = false;
   }, true);
   floatEl.addEventListener('focusin', raiseAt);
-  // a Tab can land on the file note after it scrolled away with the page
+  // a Tab can land on the file note after it scrolled away with the page; captured, since the scroll makes the first
+  // element current and a file card clears that when the event reaches it
   fileSlot.addEventListener('focusin', (ev) => {
     if (ev.target.getBoundingClientRect().bottom < floatEl.getBoundingClientRect().top) showAt(ev.target, 'nearest');
-  });
+  }, true);
   submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
   cancelBtn.addEventListener('click', cancel);
 
