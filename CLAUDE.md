@@ -30,6 +30,10 @@ C-boundary concurrency before changing the bridge.
 - A web page's text selection handles are pan gestures on views inside the `WKWebView`.
   A gesture added over a page must not make those wait for it, or a slow handle drag triggers it instead of
   extending the selection; test a slow drag, since a fast one passes.
+- To take a swipe from iOS's own Back over a page, turn its recognizers off at touch-down and on again when the
+  touch ends, as `PageSwipe` does.
+  Making Back wait for the page's gesture let an edge swipe leave at once in 4 of 8 runs on a real page, and
+  `WKWebView`'s `allowsBackForwardNavigationGestures` did nothing from the edge.
 - Judge any change that can leave a long-standing visual artifact by what the user is left looking at,
   never by whether the mechanism is sound. A panel, badge, marker or overlay that outlives the thing it
   describes is a defect however correct the code that posted it. Give it a way to clear itself, and put
