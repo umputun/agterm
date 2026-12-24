@@ -165,30 +165,34 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .agent-note.k-remark { --kind: var(--link); }
 .agent-note.k-change { --kind: var(--done); }
 .agent-note.k-question { font-size: 15px; }
-.agent-note.missing { outline: 2px solid var(--bad); outline-offset: -2px; }
+.agent-note.missing { outline: 2px solid var(--kind); outline-offset: -2px; }
+/* the card the keyboard is on, whatever its kind; a frame would read as a refused question */
+.agent-note:has(.an-text:focus-visible, :is(.an-text, .an-opts) :focus-visible) {
+  border-left-width: 6px; padding-left: 9px; background: color-mix(in srgb, var(--kind) 20%, var(--page));
+}
 .an-at { font-size: 12px; color: var(--muted); }
-.an-text { white-space: pre-wrap; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
+.an-text { margin: 0 -6px; padding: 1px 6px; border-radius: 3px; overflow-wrap: anywhere; }
 .an-opts { display: grid; gap: 2px; margin: 4px 0 0; }
 .an-opt { display: flex; gap: 8px; align-items: baseline; cursor: pointer; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
-.an-opt:hover, .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
+.an-opt:hover, .an-opt:has(:focus-visible), .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .an-opt input { accent-color: var(--kind); cursor: inherit; }
-.an-desc { color: var(--muted); font-size: 13px; }
-/* the words of an option lay out as flex items beside the choice, except under a table row below */
+.an-desc { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+/* the words of an option lay out as flex items beside the choice, except where the width is limited below */
 .an-words { display: contents; }
 .an-gap { display: none; }
-/* a card under a table row cannot grow past the table's box: off the phone an option keeps its row while it fits,
-   and the words after the choice wrap under the label instead of squeezing it */
+/* a card under a table row or on a rendered page has a limited width: off the phone an option keeps its row while
+   it fits, and the words after the choice wrap under the label, so neither squeezes the other */
 @media not all and (max-width: 600px) and (pointer: coarse) {
-  #doc tr.slot .an-opts { grid-template-columns: minmax(0, 1fr); }
-  #doc tr.slot .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  :is(#doc tr.slot, #float) .an-opts { grid-template-columns: minmax(0, 1fr); }
+  :is(#doc tr.slot, #float) .an-words { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   /* keep right-to-left text in the label and description from reordering across their shared line */
-  #doc tr.slot :is(.an-label, .an-desc) { unicode-bidi: isolate; }
+  :is(#doc tr.slot, #float) :is(.an-label, .an-desc) { unicode-bidi: isolate; }
   /* a space sized to the row's gap lets the line break between the spans and, unlike a margin, drops at the line's
      edge, so a span that starts a line starts under the label; being text, it also separates them in a copy */
-  #doc tr.slot .an-gap { display: inline; font-size: 0; word-spacing: 8px; }
-  #doc tr.slot .an-gap:has(+ .an-rec) { word-spacing: 14px; }
-  #doc tr.slot .an-rec { margin-left: 0; }
-  #doc tr.slot .an-desc:empty { display: none; }
+  :is(#doc tr.slot, #float) .an-gap { display: inline; font-size: 0; word-spacing: 8px; }
+  :is(#doc tr.slot, #float) .an-gap:has(+ .an-rec) { word-spacing: 14px; }
+  :is(#doc tr.slot, #float) .an-rec { margin-left: 0; }
+  :is(#doc tr.slot, #float) .an-desc:empty { display: none; }
 }
 .an-all { justify-self: start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--link); font-size: 12px; cursor: pointer; }
 .an-all:hover { background: none; text-decoration: underline; }
@@ -200,7 +204,6 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .toc-item.answered .t { color: var(--muted); }
 .toc-item.sel:is(.k-question, .k-remark, .k-change) { background: color-mix(in srgb, var(--kind) 35%, var(--page)); }
 .an-text:focus { outline: none; }
-.an-text:focus-visible { outline: 2px solid var(--kind); outline-offset: 2px; border-radius: 2px; }
 .agent-note .editor { cursor: auto; }
 .agent-note .note, .agent-note .editor { margin: 8px 0 0; }
 .agent-note .editor { border-color: var(--kind); }
@@ -290,13 +293,36 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] #doc .task.done::before { content: "[x]"; color: var(--done); }
 [data-style="terminal"] #doc .task.done::after { content: none; }
 
+/* markdown in a card, sized for a card; the ids outrank the default #doc rules, and standing after the terminal ones
+   keeps the card's sizes there too, all but the heavier terminal list spacing */
+:is(#doc, #float) .an-text :is(p, ul, ol, blockquote, table, pre, h1, h2, h3, h4, h5, h6) { margin: 0.5em 0; }
+:is(#doc, #float) .an-text > :first-child { margin-top: 0; }
+:is(#doc, #float) .an-text > :last-child { margin-bottom: 0; }
+:is(#doc, #float) .an-text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.08em; line-height: inherit; }
+:is(#doc, #float) .an-text :is(ul, ol) { padding-left: 2.2em; }
+:is(#doc, #float) .an-text li + li { margin-top: 0.15em; }
+:is(#doc, #float) .an-text blockquote { padding-left: 1em; border-left: 3px solid var(--rule); color: var(--muted); }
+:is(#doc, #float) .an-text pre { padding: 6px 12px; border-radius: 4px; background: var(--tint); white-space: pre-wrap; }
+:is(#doc, #float) .an-text table { display: block; overflow-x: auto; border-collapse: collapse; }
+:is(#doc, #float) .an-text :is(th, td) { border: 1px solid var(--rule); padding: 2px 1ch; }
+:is(#doc, #float) .agent-note a { color: var(--link); }
+:is(#doc, #float) .agent-note code { font-size: 0.93em; color: var(--code); background: var(--tint); padding: 0.1em 0.3em; border-radius: 3px; }
+:is(#doc, #float) .agent-note pre code { padding: 0; color: inherit; background: none; }
+:is(#doc, #float) .agent-note img { display: block; max-width: 100%; max-height: 70vh; margin: 4px 0 8px; border: 1px solid var(--rule); }
+[data-style="terminal"] :is(#doc, #float) .an-text :is(h1, h2, h3, h4, h5, h6) { font-size: 1em; }
+[data-style="terminal"] :is(#doc, #float) .an-text :is(ul, ol) { padding-left: 3ch; }
+[data-style="terminal"] :is(#doc, #float) .agent-note code { font-size: 1em; padding: 0; background: none; }
+
 [data-style="terminal"] .note { margin: 0 0 1.32em; padding: 0 1ch; color: var(--warn); background: none; border-left: 2px solid var(--warn); }
 [data-style="terminal"] .note:hover { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 [data-style="terminal"] .agent-note { margin: 0 0 1.32em; padding: 0 1ch; border-radius: 0; border-left-width: 2px; background: none; }
 [data-style="terminal"] .agent-note:hover { background: color-mix(in srgb, var(--kind) 8%, transparent); }
 [data-style="terminal"] .agent-note.k-question { font-size: 14px; }
 [data-style="terminal"] .agent-note.missing { outline-offset: 0; }
-[data-style="terminal"] #doc tr.slot .an-text:focus-visible { outline-offset: -2px; }
+[data-style="terminal"] #doc tr.slot .agent-note.missing { outline-offset: -2px; }
+[data-style="terminal"] :is(#doc, #float) .agent-note:has(.an-text:focus-visible, :is(.an-text, .an-opts) :focus-visible) {
+  border-left-width: 5px; padding-left: calc(1ch - 3px); background: color-mix(in srgb, var(--kind) 14%, var(--page));
+}
 [data-style="terminal"] .an-at, [data-style="terminal"] .an-desc, [data-style="terminal"] .an-rec, [data-style="terminal"] .an-all { font-size: inherit; }
 [data-style="terminal"] .editor { padding: 0; overflow: hidden; background: var(--page); border-radius: 10px !important; }
 [data-style="terminal"] .editor textarea { min-height: 5.28em; padding: 0.66em 1ch; background: transparent; border: 0; }

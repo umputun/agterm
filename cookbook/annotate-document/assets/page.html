@@ -196,10 +196,16 @@
   // scrollHeight excludes the textarea borders
   const fitArea = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
   const NOTE_PLACEHOLDER = 'note for this line';
-  const reveal = (el, block) => { showNotes(true); el.scrollIntoView({block}); };
+  const reveal = (el, block) => {
+    showNotes(true);
+    el.scrollIntoView({block});
+    // a choice taller than the view can leave its control out of it, where Space would pick unseen
+    if (el.matches('.an-opt')) el.querySelector('input').scrollIntoView({block});
+  };
   const revealEditor = (ed) => ed.scrollIntoView({block: 'nearest'});
   const cardAnswered = (n) => { if (cardBlock.has(n.id)) markAnswered(cardBlock.get(n.id)); };
   const cardClicked = () => {};
+  const cardFocused = (n) => { if (cardBlock.has(n.id)) setCur(cardBlock.get(n.id), false); else clearCur(); };
   const cardTargetShown = () => {};
 
   const renderNote = (key) => {
@@ -272,6 +278,22 @@
     if (scroll) cur.scrollIntoView({block: 'nearest'});
   };
 
+  const clearCur = () => {
+    if (cur) mark(cur, 'cur', false);
+    cur = null;
+  };
+  const walk = (dir) => {
+    const off = document.body.classList.contains('notes-off');
+    const stops = Array.from(document.querySelectorAll('#file-slot .agent-note, #content :is([data-ls], .agent-note)'))
+      .flatMap((el) => (!el.classList.contains('agent-note') ? [el] : off ? [] : cardStops(el)));
+    if (!stops.length) return;
+    const i = stopAt(stops, dir, cardBlock) + dir;
+    const stop = stops[Math.max(0, Math.min(i, stops.length - 1))];
+    goStop(stop);
+    // setCur leaves the view alone for a block that is current already, as the one above a card is
+    if (stop === cur) cur.scrollIntoView({block: 'nearest'});
+  };
+
   // one current line for mouse and keys; only real pointer movement moves it, because scrolling with j/k
   // slides new lines under a resting pointer and would otherwise snap the line back to it
   let lastX = -1;
@@ -322,8 +344,7 @@
   };
   const goFileNote = () => {
     showNotes(true);
-    if (cur) mark(cur, 'cur', false);
-    cur = null;
+    clearCur();
     const note = document.querySelector('[data-note="file"]');
     if (note && slotCards()) note.scrollIntoView({block: 'nearest'}); else window.scrollTo(0, 0);
   };
@@ -418,9 +439,8 @@
     if (!tocEl.hidden) { tocKeys(ev); return; }
     if (noteKeyDown(ev)) return;
     if (editing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    const i = cur ? blocks.indexOf(cur) : -1;
-    if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); setCur(blocks[Math.min(i + 1, blocks.length - 1)]); }
-    if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); setCur(blocks[Math.max(i - 1, 0)]); }
+    if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); walk(1); }
+    if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); walk(-1); }
     // a wide table scrolls in its own box, which WebKit does not keyboard-scroll without a focusable element in it
     const table = cur && cur.closest('table');
     if (table && !ev.shiftKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {

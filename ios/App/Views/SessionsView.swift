@@ -11,6 +11,7 @@ struct SessionsView: View {
     @State private var asked: SessionList.Row?
     @AppStorage("sessionsShown") private var shown = Shown.all
     @AppStorage(KeepHostSize.key) private var keepHostSize = false
+    @AppStorage(FlaggedNeedsYou.key) private var flaggedNeedsYou = false
     @State private var query = ""
     @State private var creating = false
     /// reasked is a close the host refused because the group changed, asked again from the list: the row that asked
@@ -269,6 +270,8 @@ struct SessionsView: View {
 
     private func list(narrowing: SessionList.Narrowing?, now: Date) -> some View {
         let snoozed = narrowing.map { sessions.snoozed.filter($0.keeps) } ?? sessions.snoozed
+        let waiting = sessions.waiting
+        let needsYou = shown == .flagged && flaggedNeedsYou ? waiting.filter { $0.flagged == true } : waiting
         return List {
             if let notice = sessions.notice {
                 Section { Text(notice).foregroundStyle(.secondary) }
@@ -283,8 +286,8 @@ struct SessionsView: View {
                     if link.failure != nil { retry }
                 }
             }
-            if sessions.availability == .serving, !sessions.waiting.isEmpty {
-                NeedsYou(rows: sessions.waiting, actions: rowActions, open: open, ask: askWaking)
+            if sessions.availability == .serving, !needsYou.isEmpty {
+                NeedsYou(rows: needsYou, actions: rowActions, open: open, ask: askWaking)
                     .disabled(link.state != .connected)
             }
             if case .stopped(let reason) = link.state {
@@ -314,7 +317,14 @@ struct SessionsView: View {
             if shown == .flagged, sessions.availability == .serving {
                 Section {
                     HStack {
-                        Label("Flagged sessions", systemImage: "flag")
+                        Label {
+                            Text("Flagged sessions")
+                            if waiting.count > needsYou.count {
+                                Text("\(waiting.count - needsYou.count) hidden from NEEDS YOU").font(.caption).foregroundStyle(.orange)
+                            }
+                        } icon: {
+                            Image(systemName: "flag")
+                        }
                         Spacer()
                         Button("Show all") { shown = .all }
                     }

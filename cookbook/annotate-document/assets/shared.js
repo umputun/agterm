@@ -5,8 +5,10 @@
 //   NOTE_PLACEHOLDER
 //   cardAnswered(n)      an answer changed
 //   cardClicked(n)       a click anywhere in a card, before it opens the reply
+//   cardFocused(n)       the keyboard is in a card; its block becomes the current one
 //   cardTargetShown(n)   the inbox is about to show a card
 //   fitArea(ta), noteKeys(), openToc(), openNotes()
+// both pages load markdown-it before it
 // call these from inside functions only: none is initialized while this code's top level runs
 const data = JSON.parse(document.getElementById('doc-data').textContent);
 // match agterm's sidebar with an opaque page surface; the terminal look keeps the terminal's own background
@@ -152,6 +154,38 @@ const openTarget = (target) => {
   revealEditor(ed);
 };
 
+const cardMd = window.markdownit({html: false, linkify: true, breaks: true});
+// a file name such as webrev.py or README.md also reads as a domain
+cardMd.linkify.set({fuzzyLink: false, fuzzyEmail: false});
+// an image becomes a link, so a card loads nothing over the network; showMarkdown shows the picture of a local one
+cardMd.renderer.rules.image = (tk, i, opts, env, self) =>
+  '<a href="' + cardMd.utils.escapeHtml(tk[i].attrGet('src')) + '">'
+  + cardMd.utils.escapeHtml(self.renderInlineAsText(tk[i].children, opts, env)) + '</a>';
+const pictures = new Map(Object.entries(data.pictures || {}).map(([ref, src]) => [cardMd.normalizeLink(ref), src]));
+// agterm opens only web links from a page, and an about: link would replace it, so no other link stays one
+const showMarkdown = (el, html) => {
+  el.innerHTML = html;
+  for (const a of el.querySelectorAll('a')) {
+    const href = a.getAttribute('href');
+    const path = cardMd.normalizeLinkText(href);
+    if (!a.textContent.trim()) a.textContent = path;
+    const src = pictures.get(href);
+    if (!src) {
+      if (/^https?:/i.test(href)) continue;
+      if (a.textContent !== path) a.append(' (' + path + ')');
+      a.replaceWith(...a.childNodes);
+      continue;
+    }
+    const img = document.createElement('img');
+    img.alt = img.title = a.textContent;
+    img.addEventListener('load', () => relayout());
+    img.src = src;
+    const block = a.closest('p, li, td, th, h1, h2, h3, h4, h5, h6') || el;
+    block.insertBefore(img, block.querySelector(':scope > :is(ul, ol)'));
+    a.replaceWith(...a.childNodes);
+  }
+};
+
 const labelLines = (card, n) => {
   const at = document.createElement('div');
   at.className = 'an-at';
@@ -164,7 +198,9 @@ const buildCard = (n) => {
   card.dataset.agent = n.id;
   card.innerHTML = '<div class="an-text" tabindex="0"></div>';
   const prompt = card.querySelector('.an-text');
-  prompt.textContent = n.text;
+  showMarkdown(prompt, cardMd.render(n.text));
+  // markdown reads a note such as "[nit]: typo" as a link definition and renders nothing
+  if (!prompt.textContent.trim()) prompt.textContent = n.text;
   const get = () => answers.get(n.id) || {picks: [], text: ''};
   const set = (patch) => {
     const next = {...get(), ...patch};
@@ -228,7 +264,7 @@ const buildCard = (n) => {
       const input = row.querySelector('input');
       input.type = n.multi ? 'checkbox' : 'radio';
       input.name = 'agent-' + n.id;
-      row.querySelector('.an-label').textContent = text;
+      showMarkdown(row.querySelector('.an-label'), cardMd.renderInline(text));
       input.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); open(); }
       });
@@ -239,7 +275,7 @@ const buildCard = (n) => {
       const {row, input} = addRow(o.label);
       input.value = o.label;
       inputs.push(input);
-      row.querySelector('.an-desc').textContent = o.description;
+      showMarkdown(row.querySelector('.an-desc'), cardMd.renderInline(o.description));
       if (o.recommended) {
         const tag = document.createElement('span');
         tag.className = 'an-rec';
@@ -292,19 +328,20 @@ const buildCard = (n) => {
   renderReply();
   openerOf.set(n.id, open);
   prompt.addEventListener('keydown', (ev) => {
-    if (editing) return;
+    if (editing || ev.target !== prompt) return;
     if ((ev.key === 'Enter' || ev.key === ' ') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); open(); }
   });
   // the prompt is left out, since saving on its mousedown can move the card before the click lands
   card.addEventListener('focusin', (ev) => {
     usedCard = card;
+    cardFocused(n);
     if (editing && editing.agent !== n.id && ev.target !== prompt) editing.commit();
   });
   card.addEventListener('click', (ev) => {
     ev.stopPropagation();
     usedCard = card;
     cardClicked(n);
-    if (ev.target.closest('.an-opts, .editor, .an-reply') || String(window.getSelection())) return;
+    if (ev.target.closest('a, .an-opts, .editor, .an-reply') || String(window.getSelection())) return;
     open();
   });
   return card;
@@ -339,6 +376,11 @@ const restSubmit = () => {
   submitBtn.innerHTML = '<span class="lbl">Submit</span>' + (n ? '<span class="open">' + n + '</span>' : '') + submitKey;
   if (n) submitBtn.setAttribute('aria-label', 'Submit, ' + n + ' unanswered'); else submitBtn.removeAttribute('aria-label');
 };
+// takes the focus anew when the element has it already, since only a focusin makes the card's block current again
+const focusIn = (el) => {
+  if (document.activeElement === el) el.blur();
+  el.focus({preventScroll: true});
+};
 let blocked = null;
 const refuseSubmit = (open) => {
   for (const n of open) cardOf.get(n.id).classList.add('missing');
@@ -347,9 +389,9 @@ const refuseSubmit = (open) => {
   submitBtn.removeAttribute('aria-label');
   blocked = setTimeout(() => { blocked = null; restSubmit(); }, 3000);
   const first = cardOf.get(open[0].id);
+  if (first.querySelector('input')) { goCard(first, 'input'); return; }
   reveal(first, 'center');
-  const choice = first.querySelector('input');
-  if (choice) choice.focus({preventScroll: true}); else openerOf.get(open[0].id)();
+  openerOf.get(open[0].id)();
 };
 // the rendered page disables Submit until its saved notes and cards are in, or an early press would submit without them
 const submit = () => {
@@ -522,14 +564,48 @@ const jumpPick = (it) => { closeToc(); it.go(); };
 
 const goCard = (card, focus) => {
   reveal(card, 'center');
-  card.querySelector(focus).focus({preventScroll: true});
+  const el = card.querySelector(focus);
+  const row = el.closest('.an-opt');
+  // a card taller than the view can leave its choices out of it, where Space would pick one unseen
+  if (row) reveal(row, 'nearest');
+  focusIn(el);
+};
+const cardStops = (card) => {
+  const choices = Array.from(card.querySelectorAll('.an-opts :is(input, button)'));
+  return choices.length ? choices : [card.querySelector('.an-text')];
+};
+// a focused card counts only while its block is the current one, since the mouse moves that on without taking the focus.
+// a question's own text is no stop and stands just before its first choice; a link counts as the choice or text it is in
+const stopAt = (stops, dir, blockOf) => {
+  const focused = document.activeElement;
+  const card = focused.closest('.agent-note');
+  if (!card || (blockOf.get(card.dataset.agent) || null) !== cur) return stops.indexOf(cur);
+  const row = focused.closest('.an-opt');
+  const at = row ? row.querySelector('input') : focused.closest('.an-text') || focused;
+  if (stops.includes(at)) return stops.indexOf(at);
+  const first = stops.indexOf(cardStops(card)[0]);
+  return first < 0 ? stops.indexOf(cur) : first - (dir > 0 ? 1 : 0);
+};
+const goStop = (stop) => {
+  // a rendered page can use the class name too
+  if (!document.contains(stop) || !stop.closest('.agent-note')) {
+    if (document.activeElement.closest('.agent-note')) document.activeElement.blur();
+    setCur(stop);
+    return;
+  }
+  const card = stop.closest('.agent-note');
+  reveal(card, 'nearest');
+  reveal(stop.closest('.an-opt') || stop, 'nearest');
+  focusIn(stop);
 };
 const openAgents = () => {
   const rank = (n) => (n.kind === 'question' ? (hasAnswer(n) ? 1 : 0) : n.kind === 'remark' ? 2 : 3);
   const at = (n) => (n.lines.length ? n.lines[0] : 0);
+  // a card of a rendered page is built only once its frame has loaded
+  const words = (n) => (cardOf.has(n.id) && cardOf.get(n.id).querySelector('.an-text').textContent.trim()) || n.text;
   const items = agentNotes.slice().sort((a, b) => rank(a) - rank(b) || at(a) - at(b)).map((n) => ({
     label: spanText(n) || 'file',
-    text: n.text.split('\n')[0],
+    text: words(n).split('\n')[0],
     level: 1,
     cls: 'k-' + n.kind + (rank(n) === 1 ? ' answered' : ''),
     go: () => {
@@ -569,9 +645,11 @@ const tocKeys = (ev) => {
 // the submit chord and the keys of a card or an unfocused open editor; true when the page must not act on the key itself
 const noteKeyDown = (ev) => {
   const inCard = ev.target.closest && ev.target.closest('.agent-note');
-  // a focused choice or card text keeps Space, Enter, the arrows and Tab; a plain letter or a page key is a page shortcut
+  // a radio group picks on every arrow, with any modifier
+  if (inCard && ev.target.type === 'radio' && ev.key.startsWith('Arrow')) ev.preventDefault();
+  // a focused choice or card text keeps Space, Enter, Left, Right and Tab; a plain letter, Up, Down or a page key is a page shortcut
   const shortcut = !editing && !ev.metaKey && !ev.ctrlKey && !ev.altKey
-    && ((ev.key.length === 1 && ev.key !== ' ') || ['PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
+    && ((ev.key.length === 1 && ev.key !== ' ') || ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.key));
   // an open editor keeps the keyboard, except that a choice of its own card still takes these keys
   const choiceKey = inCard && ev.target.closest('.an-opts') && editing && editing.agent === inCard.dataset.agent
     && !ev.metaKey && !ev.ctrlKey && (!ev.altKey || ev.key === 'Tab')
@@ -588,6 +666,8 @@ const noteKeyDown = (ev) => {
     if (!['Meta', 'Control', 'Shift', 'Alt'].includes(ev.key)) { disarmSubmit(); disarmCancel(); }
     return true;
   }
+  // these leave the card behind, where a later Space would change an answer out of view
+  if (inCard && shortcut && ['PageUp', 'PageDown', 'Home', 'End', 'n', 'p', 's'].includes(ev.key)) ev.target.blur();
   // selecting page text takes focus from an open note; keys go back to it, but copy stays with the selection
   if (editing && !editing.host.contains(document.activeElement)) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(); return true; }

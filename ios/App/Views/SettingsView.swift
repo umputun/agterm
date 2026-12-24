@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(SmoothScroll.key) private var smoothScroll = true
     @AppStorage(HideSplitSwitch.key) private var hideSplitSwitch = false
     @AppStorage(ComposeSends.key) private var composeSends = true
+    @AppStorage(FlaggedNeedsYou.key) private var flaggedNeedsYou = false
 
     var body: some View {
         NavigationStack {
@@ -31,6 +32,14 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings-keep-awake")
                 } footer: {
                     Text("The screen stays on while agterm is the app in front. The side button still locks the phone.")
+                }
+                Section {
+                    Toggle("Only flagged in NEEDS YOU", isOn: $flaggedNeedsYou)
+                        .accessibilityIdentifier("settings-flagged-needs-you")
+                } header: {
+                    Text("Session list")
+                } footer: {
+                    Text("While the list is filtered to flagged sessions, NEEDS YOU leaves out the others and the filter's line counts them.")
                 }
                 Section {
                     Stepper(value: $textSize, in: Double(TerminalFontSize.range.lowerBound)...Double(TerminalFontSize.range.upperBound)) {
@@ -91,6 +100,10 @@ enum KeepHostSize {
 
 enum HideSplitSwitch {
     static let key = "hideSplitSwitch"
+}
+
+enum FlaggedNeedsYou {
+    static let key = "flaggedNeedsYou"
 }
 
 enum SmoothScroll {
