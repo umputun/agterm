@@ -30,7 +30,7 @@ paths:
   `.claude-plugin/**`, `.agents/**`, `project.yml`, `scripts/**`, both SwiftLint configs, and `ci.yml`.
   Keep all three plugin paths: `SkillInstallTests` checks the marketplace paths and agreement among
   the three versions. A skill/manifest-only release preflight commit
-  must run `linux`, which holds that test, and `build` with Release helpers; a master push does both.
+  must run `linux`, which holds that test, and an optimized `build`; a master push does both.
 - `test`, `build` and `hosted` run in parallel and are each mostly compilation; merging any two puts
   both compiles on the critical path.
 - `test` runs `swift test --enable-code-coverage` in `agtermCore`, exports lcov, and uploads it.
@@ -88,9 +88,12 @@ paths:
   the app compile; the helper phase that otherwise builds them after the app still runs. Both build in
   `agtermCore/.build/helpers`, Debug for a Debug app (`AGTERM_HELPER_CONFIG=debug` in `hosted`) and Release
   otherwise, and CI saves that directory per configuration.
-  On the owner's ordinary pushes `build` also takes Debug helpers: Release ones compile all of `agtermCore` a second
-  time beside the app and cannot reuse a restored build. The build setting of the same name carries the choice to the
-  helper phase. Full runs and the version bump before a release build them in Release.
+  On the owner's ordinary pushes `build` keeps the Release configuration but turns the optimizer off
+  (`-Onone`, incremental) and takes Debug helpers. Optimized, a change to `agtermCore` recompiles it and then the app as
+  whole modules, and Release helpers compile `agtermCore` once more beside them. One such change took 405 s to build
+  with an optimized app and Debug helpers, and 124 s without the optimizer in a trial with warm caches. The
+  `AGTERM_HELPER_CONFIG` build setting carries the helper choice to the helper phase. Full runs and the version bump
+  before a release optimize the Release app and its helpers, so an error only the optimizer reports first shows there.
   CI sets `AGTERM_HELPER_HASHING=1` in the
   environment for the prebuild and as a build setting for the phase, which adds
   `-enable-incremental-file-hashing`; Xcode 26.0's Swift 6.2 lacks the flag, so local builds leave it off.
@@ -99,7 +102,7 @@ paths:
   cache-hit run spent 1412s building and testing, and only `xcodebuild test-without-building` runs under the
   watchdog, at 600s, with `WATCHDOG_RUNNER` naming the DerivedData test host, which xcodebuild launches
   outside the command's process tree. The
-  `hosted-test-hang` artifact adds the xcresult under `build/DerivedData/Logs/Test`. The 35-minute job cap mirrors `test`'s. Keep both app builds: Release exercises the whole-module optimizer and its SIL-deserializer
+  `hosted-test-hang` artifact adds the xcresult under `build/DerivedData/Logs/Test`. The 35-minute job cap mirrors `test`'s. Keep both app builds: an optimized Release exercises the whole-module optimizer and its SIL-deserializer
   failure. Debug provides `ENABLE_TESTABILITY` for `DockMenuTests`'s `@testable import agterm`. Do not
   enable testability in the notarized Release app.
 - `hosted` sets the runner account's login shell to zsh, installs fish, and passes
@@ -108,11 +111,11 @@ paths:
   `SessionHostFishSeamTests/testPlainLoginShellStartsIntegratedFish`, without rebuilding, with
   `TEST_RUNNER_AGTERM_REQUIRE_FISH_LOGIN_SHELL=1`; the seam fails its login-shell check before the switch.
 - The compilation, SwiftPM, helper and package-checkout caches save only on a master push or the nightly run; a full
-  run saves about 3.7 GB against the repository's 10 GB quota, an ordinary push by the owner about 1.5 GB.
+  run saves about 3.7 GB against the repository's 10 GB quota, an ordinary push by the owner an estimated 0.9 GB.
   All but the package checkouts end their key in the commit SHA
   and restore by prefix. A PR restores matching entries and writes none, falling back to master's.
-  The Xcode compilation cache (`build/cas`, per configuration) needs reuse, so CI keeps the DerivedData path. The
-  SwiftPM `.build` caches in `test` and `linux` and the helper build pass `-enable-incremental-file-hashing`,
+  The Xcode compilation cache (`build/cas`, one each for Debug, optimized and unoptimized Release) needs reuse, so CI
+  keeps the DerivedData path. The SwiftPM `.build` caches in `test` and `linux` and the helper build pass `-enable-incremental-file-hashing`,
   since a fresh checkout gives every source a new mtime. `build` alone saves the package checkouts, keyed on
   `project.yml` and the package manifest and lockfile.
 - Three entitlement assertions run, all because a wrong entitlement set stays green. The first two read

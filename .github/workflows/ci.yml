@@ -32,7 +32,7 @@ jobs:
       relay: ${{ steps.filter.outputs.relay }}
       shell: ${{ steps.filter.outputs.shell }}
       full: ${{ steps.scope.outputs.full }}
-      helpers: ${{ steps.scope.outputs.helpers }}
+      optimized: ${{ steps.scope.outputs.optimized }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -100,13 +100,13 @@ jobs:
             elif .commits then (.commits | length > 0 and all(.author.username == $repo.owner.login))
             else false end' "$GITHUB_EVENT_PATH")
           full=true
-          helpers=release
+          optimized=true
           if [ "$gated" = true ] && [ "$WORKFLOW" != true ]; then
             full=false
-            [ "$VERSION" = true ] || helpers=debug
+            [ "$VERSION" = true ] || optimized=false
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "helpers=$helpers" >> "$GITHUB_OUTPUT"
+          echo "optimized=$optimized" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event schedule --status success \
               --limit 1 --json headSha --jq '.[0].headSha')
@@ -389,10 +389,14 @@ jobs:
   build:
     name: Build app
     needs: changes
-    # no local gate builds Release or checks its entitlements
+    # no local gate builds the Release configuration or checks its entitlements
     if: needs.changes.outputs.swift == 'true' && (needs.changes.outputs.full == 'true' || github.event_name == 'push')
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      APP_BUILD: ${{ needs.changes.outputs.optimized == 'true' && 'Release' || 'Unoptimized' }}
+      # the Release helpers compile agtermCore a second time beside the app; Debug ones reuse the restored build
+      AGTERM_HELPER_CONFIG: ${{ needs.changes.outputs.optimized == 'true' && 'release' || 'debug' }}
     steps:
       - uses: actions/checkout@v7
       - name: Install swiftlint
@@ -442,15 +446,15 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: build/cas
-          key: xcode-cas-v1-arm64-${{ steps.xcode.outputs.build }}-Release-${{ github.sha }}
-          restore-keys: xcode-cas-v1-arm64-${{ steps.xcode.outputs.build }}-Release-
+          key: xcode-cas-v1-arm64-${{ steps.xcode.outputs.build }}-${{ env.APP_BUILD }}-${{ github.sha }}
+          restore-keys: xcode-cas-v1-arm64-${{ steps.xcode.outputs.build }}-${{ env.APP_BUILD }}-
       - name: Restore the helper build
         id: helpers
         uses: actions/cache/restore@v6
         with:
           path: agtermCore/.build/helpers
-          key: swiftpm-helpers-v1-macos-arm64-${{ needs.changes.outputs.helpers }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-${{ github.sha }}
-          restore-keys: swiftpm-helpers-v1-macos-arm64-${{ needs.changes.outputs.helpers }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-
+          key: swiftpm-helpers-v1-macos-arm64-${{ env.AGTERM_HELPER_CONFIG }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-${{ github.sha }}
+          restore-keys: swiftpm-helpers-v1-macos-arm64-${{ env.AGTERM_HELPER_CONFIG }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('agtermCore/Package.resolved') }}-
       # keyed on the dependency declarations; restoring them lets Xcode reuse its checkouts
       - name: Restore the package checkouts
         id: packages
@@ -459,11 +463,13 @@ jobs:
           path: build/DerivedData/SourcePackages
           key: source-packages-v1-${{ hashFiles('project.yml', 'agtermCore/Package.swift', 'agtermCore/Package.resolved') }}
       - name: Build libghostty + app (Release)
-        # the Release helpers compile agtermCore a second time beside the app; Debug ones reuse the restored build
         env:
-          AGTERM_HELPER_CONFIG: ${{ needs.changes.outputs.helpers }}
           AGTERM_HELPER_HASHING: "1"
-        run: scripts/with-helper-prebuild.sh scripts/build.sh AGTERM_HELPER_CONFIG="$AGTERM_HELPER_CONFIG" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
+        # optimized, a changed agtermCore and then the app each compile again as one whole module
+        run: |
+          flags=()
+          [ "$APP_BUILD" = Release ] || flags=(SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=incremental)
+          scripts/with-helper-prebuild.sh scripts/build.sh "${flags[@]}" AGTERM_HELPER_CONFIG="$AGTERM_HELPER_CONFIG" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/build/cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES AGTERM_HELPER_HASHING=1
       - name: Save the package checkouts
         if: github.event_name != 'pull_request' && steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

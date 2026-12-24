@@ -7,7 +7,7 @@ added: 2026-12-24
 
 A full master run saves about 3.7 GB of caches keyed on the commit SHA: the Xcode compilation cache is 1.6 GB for Debug
 and 1.1 GB for Release, the rest is SwiftPM and the helper builds. Three such runs fill the 10 GB quota; on 2026-12-24
-the repository held 11.7 GB. The owner's pushes now save about 1.5 GB, and a full run only happens nightly, for other
+the repository held 11.7 GB. The owner's pushes now save an estimated 0.9 GB, and a full run only happens nightly, for other
 authors' commits and for `ci.yml` changes.
 
 The 15 MB `ghostty-vt` cache had no master copy that day, which fits eviction but is not established. Without it the

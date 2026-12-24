@@ -42,8 +42,8 @@ paths:
 - **Release only when CI's `Build app` job passed on the `master` tip or on an ancestor on `master`.** With an
   ancestor's run, the diff from that commit to the release tip must match no path in the Swift filter; a skipped job
   does not count on its own. Ordinary same-repo owner PRs skip `Build app`, so the master push run is the first run of
-  its checks. On the owner's ordinary pushes it bundles Debug helpers, so the run that counts is a full one or the
-  version bump's below, which bundle Release ones.
+  its checks. On the owner's ordinary pushes it builds the app and its helpers unoptimized, so the run that counts is a
+  full one or the version bump's below.
   `release.sh` rebuilds Release and checks the Developer ID signing, but only `Build app` runs the surface
   teardown test and the exact ad-hoc entitlement and plist parity checks. The pre-release push below runs it, since
   its plugin-manifest bump is in the Swift filter.
