@@ -91,6 +91,7 @@ final class SidebarStatusBlinkTests: XCTestCase {
 
         coordinator.outlineView = outline
         coordinator.renameController.outlineView = outline
+        coordinator.seedExpansionFromModel()
         coordinator.reconcile()
     }
 

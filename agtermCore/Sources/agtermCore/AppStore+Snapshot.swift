@@ -205,7 +205,6 @@ extension AppStore {
         // to the end: the closing repair of a hidden selection is part of the reload too
         restoringSelection = true
         defer { restoringSelection = false }
-        expansion = SidebarExpansion()
         freshWorkspaceID = nil // live create-time state, never restored from disk
         catalogOperations = snapshot.catalogOperations
         // fold duplicate workspace ids, and a second root, into the first occurrence and keep only the first

@@ -111,7 +111,6 @@ extension AppStore {
         guard focusedWorkspaceIDs != ids || focusEnabled != wantEnabled else { return }
         focusedWorkspaceIDs = ids
         focusEnabled = wantEnabled
-        expandSoleFocusedWorkspace()
         // a filtered-out target would leave Rename Workspace enabled with no row to edit, and the sidebar
         // builds its row cache from `visibleWorkspaces`.
         forgetHiddenFreshWorkspace()
@@ -125,11 +124,8 @@ extension AppStore {
     /// `enabled + empty` invariant, for paths that remove a workspace outright (`removeWorkspace`,
     /// `softRemoveWorkspace`) rather than un-marking it. No `save()` or selection prune: its callers do both.
     func dropFocusMember(_ id: UUID) {
-        // Undo restores the saved fold, even if nobody queried the tree while the row was gone.
-        expansion.workspaces.remove(id)
-        guard focusedWorkspaceIDs.remove(id) != nil else { return }
+        focusedWorkspaceIDs.remove(id)
         if focusedWorkspaceIDs.isEmpty { focusEnabled = false }
-        expandSoleFocusedWorkspace()
     }
 
     /// Marks a freshly created workspace so it is visible while the filter applies (the auto-reveal contract of
@@ -163,7 +159,6 @@ extension AppStore {
         let present = Set(workspaces.map(\.id))
         focusedWorkspaceIDs = Set(ids).intersection(present)
         focusEnabled = enabled && !focusedWorkspaceIDs.isEmpty
-        expandSoleFocusedWorkspace()
     }
 
     /// The workspaces the sidebar TREE renders: the marked set while the filter is enabled, else all — the

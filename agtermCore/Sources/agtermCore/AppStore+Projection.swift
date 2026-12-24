@@ -90,7 +90,6 @@ extension AppStore {
         guard sidebarProjections.removeValue(forKey: name) != nil else { throw .unknownProjection(name) }
         if activeProjection == name {
             activeProjection = nil
-            expandSoleFocusedWorkspace()
             pruneSidebarSelection()
             reselectIfSelectionHidden()
         }

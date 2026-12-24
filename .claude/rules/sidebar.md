@@ -331,7 +331,7 @@ paths:
   wait for `flushDeferredRenameUpdates`, and `SidebarNameFieldEditor` ignores a mouse-down once detached.
   Renaming another row commits the open edit first; a repeat for the edited row keeps it. End-editing commits to
   the row `beginEditing` recorded, since collapsing its workspace takes the field's row away mid-edit.
-- Each window’s `AppStore` owns `sidebarExpandedWorkspaceIDs` and `sidebarExpandedParentIDs` across sidebar remounts. `NSOutlineView` drops expansion when items
+- Track expansion independently in `expandedWorkspaceIDs`. `NSOutlineView` drops expansion when items
   leave the data source, so expand/collapse delegate callbacks and `expandAll` update the set and
   `rebuildAndReload` reapplies it after flagged-mode round trips, where the flat list drops every workspace
   node and the flagged tree drops the ones holding nothing flagged.
@@ -376,7 +376,7 @@ paths:
 - In the ordinary tree and a projection a companion row nests under its parent's row (`sessionNodes(for:)`); every
   flagged layout lists companions unindented as `parent › companion`, since it hides part of the tree.
   `TreeShape.parentIDs` carries the nesting, so a regroup rebuilds.
-- `sidebarExpandedParentIDs` tracks open parents the way `sidebarExpandedWorkspaceIDs` tracks workspaces: only a genuine
+- `expandedParentIDs` tracks open parents the way `expandedWorkspaceIDs` tracks workspaces: only a genuine
   toggle persists, through `setSessionExpanded`. A selection reveal opens the workspace, then the parent, with
   persistence suppressed. `applyParentExpansion(under:)` re-applies parents when their workspace opens.
 - A folded parent shows `companion-marker` for the companions `companionsByStatus` returns, beside its own glyph and
@@ -407,9 +407,9 @@ paths:
   `groupRoot(of:)` (`placeReopenedCompanions` joins a companion to a parent open elsewhere), and Recent
   Closed's `restoresSession` finds a parent inside a closed group or workspace, not only as an entry's root.
   A group hard close finalizes the parked companions of every member, not only of the closed parent.
-- `session.collapse`/`.expand` mirror the workspace pair: `AppActions.setSessionExpanded` updates the store even
-  with no sidebar mounted, then posts `.agtermSetSessionExpanded` to drive any visible row under suppression.
-  It posts on an unchanged value too, since a reveal may have opened the row.
+- `session.collapse`/`.expand` mirror the workspace pair: `AppActions.setSessionExpanded` persists, then posts
+  `.agtermSetSessionExpanded`, which updates `expandedParentIDs` even when no nested row is shown and drives a
+  visible row under suppression. It posts on an unchanged value too, since a reveal may have opened the row.
 
 ## Persistence
 
@@ -420,7 +420,7 @@ paths:
   one-member enabled set; the new key wins. Encode IDs in tree order, then intersect them with restored
   workspaces through `restoreFocus`.
 - Store `collapsed` as the inverse of `isExpanded` and only encode true, keeping all-expanded snapshots
-  byte-compatible. The store seeds expansion from the model and keeps temporary reveals out of snapshots.
+  byte-compatible. Seed `expandedWorkspaceIDs` from the model in `makeNSView`.
 - Persist only genuine user toggles through per-workspace `setWorkspaceExpanded` or one
   `setWorkspacesExpanded` save. Wrap programmatic expansion/collapse during restore, rebuild, selection
   reveal, and sole-focus force expansion in `suppressExpansionPersist`.

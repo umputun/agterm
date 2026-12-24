@@ -44,8 +44,14 @@ extension AppActions {
         setWorkspaceExpanded(id, expanded: store.isCurrentWorkspaceCollapsed, in: store)
     }
 
-    /// Update the window even when its sidebar is hidden. Notify a mounted outline on every
-    /// command, since a temporary reveal may have left a saved collapse visible.
+    /// Collapse/expand a SINGLE workspace in `store`'s window sidebar — the shared path for
+    /// `workspace.collapse`/`.expand` and for `toggleActiveWorkspaceCollapse` above (a GUI row click drives
+    /// the outline directly instead). Persists
+    /// `Workspace.isExpanded` DIRECTLY on the store (source of truth for the `collapsed` read-back,
+    /// delta-guarded so it's idempotent), THEN posts a store-scoped notification so that window's Coordinator
+    /// syncs the live outline row and its tracked expansion set. The persist must NOT ride the notification:
+    /// the Coordinator is mounted only while `sidebarVisible`, so with the sidebar hidden a notification-only
+    /// write drops silently and leaves the read-back stale. Mirrors `workspace.focus`/`session.resize`.
     func setWorkspaceExpanded(_ id: UUID, expanded: Bool, in store: AppStore) {
         store.setWorkspaceExpanded(id, expanded: expanded)
         NotificationCenter.default.post(

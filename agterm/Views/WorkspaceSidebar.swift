@@ -69,6 +69,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         context.coordinator.renameController.outlineView = outline
         // pin the appearance up front so the disclosure triangle reads on launch.
         context.coordinator.applyThemeAppearance()
+        // seed tracked expansion BEFORE the reload, so rebuildAndReload restores each workspace's saved
+        // open/collapsed state instead of force-expanding every row.
+        context.coordinator.seedExpansionFromModel()
         context.coordinator.rebuildAndReload()
         context.coordinator.syncSelection()
         // on launch AppKit makes the sidebar the window's initial first responder; hand focus to the terminal.
@@ -147,7 +150,30 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// The next rebuild reloads every row rather than applying rows in place: the first build has no loaded
         /// outline to edit, and a metrics change must re-run the cell builder for rows that stay.
         private var needsFullReload = true
-        /// Reveals update the window's expansion state without changing the saved folds.
+        /// Workspace ids the user has expanded, tracked via the expand/collapse callbacks. The source of
+        /// truth for restoring expansion on rebuild: NSOutlineView discards its own expansion state for
+        /// items it no longer renders: the flat flagged list drops every workspace node, and the flagged tree
+        /// drops the ones holding nothing flagged.
+        /// Mirrored into the store on every assignment — a suppressed reveal opens a row without touching
+        /// `Workspace.isExpanded`, so the persisted flag alone cannot answer "is this row open right now",
+        /// which is what Collapse/Expand Workspace has to fold. One `didSet` rather than a push beside each
+        /// of the seven mutation sites, because a missed site desynchronizes silently. Deliberately NOT
+        /// delta-guarded: a fresh Coordinator starts empty, so seeding an all-collapsed tree assigns empty
+        /// over empty and a guard would skip the push, leaving the PREVIOUS mount's ids in the store while
+        /// the outline shows every row folded. The store field is `@ObservationIgnored`, so a redundant
+        /// push costs one set copy and invalidates nothing.
+        private var expandedWorkspaceIDs = Set<UUID>() {
+            didSet { store.noteSidebarExpansion(expandedWorkspaceIDs) }
+        }
+        /// Parents whose companion rows are open, tracked like `expandedWorkspaceIDs`: a suppressed reveal
+        /// opens a folded parent without touching `Session.isExpanded`.
+        var expandedParentIDs = Set<UUID>() {
+            didSet { store.noteSidebarParentExpansion(expandedParentIDs) }
+        }
+        /// Set true around PROGRAMMATIC `expandItem`/`collapseItem` (the launch/rebuild re-apply, the
+        /// `syncSelection` reveal, the focus force-expand): the didExpand/DidCollapse callbacks still update
+        /// the visual `expandedWorkspaceIDs` but SKIP the persist write-back, so a view-only reveal never
+        /// burns a persisted collapse. `expandAll`/`collapseOthers` set it too and persist once at the end.
         var suppressExpansionPersist = false
         /// Scheduled single-click workspace toggle, deferred by the double-click interval so a rename
         /// double-click can cancel it — else its first click flips the workspace open on the way into edit.
@@ -353,7 +379,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.renameController.beginEditing(node: node) }
         }
 
-        /// A flat flagged list has no workspace rows to expand.
+        /// Expand every workspace in this window's sidebar. Gated on workspace rows here so `expandAll`'s
+        /// tracked-expansion seeding can't fire under the flat flagged list, which has none.
         @objc private func expandWorkspacesNotified() {
             guard rendersWorkspaceRows else { return }
             expandAll()
@@ -364,10 +391,16 @@ struct WorkspaceSidebar: NSViewRepresentable {
             collapseOthers()
         }
 
-        /// The store has already updated both the live and saved folds.
+        /// Sync the sidebar to a SINGLE workspace's collapse/expand — `workspace.collapse`/`.expand` and the
+        /// GUI's own Collapse/Expand Workspace, which share `AppActions.setWorkspaceExpanded`.
+        /// `AppActions.setWorkspaceExpanded` has ALREADY persisted `Workspace.isExpanded` — the source of
+        /// truth, independent of this Coordinator — so this handler only keeps the tracked
+        /// `expandedWorkspaceIDs` in step (letting the intent survive a flagged-mode or focused-away row and
+        /// a focus force-reveal) and drives the live outline row when on screen, suppressing its re-persist.
         @objc private func setWorkspaceExpandedNotified(_ notification: Notification) {
             guard let id = notification.userInfo?[Self.workspaceIDUserInfoKey] as? UUID,
                   let expanded = notification.userInfo?[Self.expandedUserInfoKey] as? Bool else { return }
+            if expanded { expandedWorkspaceIDs.insert(id) } else { expandedWorkspaceIDs.remove(id) }
             guard rendersWorkspaceRows, let outline = outlineView,
                   let node = nodeCache[id], outline.row(forItem: node) >= 0 else { return }
             suppressExpansionPersist = true
@@ -580,6 +613,16 @@ struct WorkspaceSidebar: NSViewRepresentable {
                     newRoots.append(wsNode)
                 }
                 roots = newRoots
+
+                // keep the tracked set in step with the model: drop ids for workspaces that no longer exist,
+                // then pick up any the model reports expanded — a runtime-added workspace defaults
+                // `isExpanded == true`, so it renders open, while a user-collapsed one and a reveal's
+                // already-present id are undisturbed (formUnion only adds).
+                expandedWorkspaceIDs.formIntersection(Set(store.namedWorkspaces.map(\.id)))
+                expandedWorkspaceIDs.formUnion(store.namedWorkspaces.filter(\.isExpanded).map(\.id))
+                let sessions = store.workspaces.flatMap(\.sessions)
+                expandedParentIDs.formIntersection(Set(sessions.map(\.id)))
+                expandedParentIDs.formUnion(sessions.filter(\.isExpanded).map(\.id))
             } else {
                 // flat flagged list: non-expandable session rows; no workspace nodes, so they leave the cache.
                 roots = flatFlaggedSessions.map { session in
@@ -610,9 +653,17 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 return
             }
 
+            // restore expansion from the tracked set, not the live outline state, which forgets every
+            // workspace a flagged-mode reload left out. A filter applied to a SINGLE marked workspace also force-expands it — a
+            // "zoom in", so its sessions show even from a collapsed row. The force stops at one member on
+            // purpose: with a working SET the tree is a list of workspaces, not a zoom, and re-expanding
+            // every member on each rebuild (any session add/close/move re-shapes it) would undo the user's
+            // collapse while `tree` still reported it `collapsed`. The re-apply is a VIEW restore, so
+            // suppress the persist: a marked-but-collapsed workspace keeps its persisted collapse.
             suppressExpansionPersist = true
-            let expanded = store.workspaceIDsForSidebarRebuild()
-            for node in roots where expanded.contains(node.id) {
+            // flagged mode and a projection ignore the focus filter, so their trees never zoom to the marked workspace.
+            let forceExpanded = store.showsOrdinaryTree ? store.soleFocusedWorkspaceID : nil
+            for node in roots where expandedWorkspaceIDs.contains(node.id) || forceExpanded == node.id {
                 outline.expandItem(node)
             }
             suppressExpansionPersist = false
@@ -663,14 +714,23 @@ struct WorkspaceSidebar: NSViewRepresentable {
             actions.perform(.editFlaggedSessions, in: sender.window)
         }
 
-        /// Include workspaces outside the current filter in the batch save.
+        /// Seeds the tracked expansion set from the persisted `Workspace.isExpanded`. Sets only the tracked
+        /// set — `rebuildAndReload` applies it to the outline. Called once from `makeNSView`.
+        func seedExpansionFromModel() {
+            expandedWorkspaceIDs = Set(store.namedWorkspaces.filter(\.isExpanded).map(\.id))
+        }
+
+        /// Expands every workspace row — the "Expand Workspaces" user action. Seeds the tracked expansion
+        /// from the live `store.namedWorkspaces`, NOT `roots` (only the marked subtrees while the focus filter is
+        /// on), so turning the filter off remembers every workspace as expanded. Per-item callbacks are
+        /// suppressed; the whole-tree state is persisted once via `setWorkspacesExpanded`.
         func expandAll() {
             guard let outline = outlineView else { return }
-            let expanded = Set(store.namedWorkspaces.map(\.id))
+            for workspace in store.namedWorkspaces { expandedWorkspaceIDs.insert(workspace.id) }
             suppressExpansionPersist = true
             for node in roots where node.kind == .workspace { outline.expandItem(node) }
             suppressExpansionPersist = false
-            store.setWorkspacesExpanded(expanded)
+            store.setWorkspacesExpanded(expandedWorkspaceIDs)
         }
 
         /// Collapses every workspace except the current one (`store.currentWorkspaceID`), keeping that
@@ -679,6 +739,10 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func collapseOthers() {
             guard let outline = outlineView, rendersWorkspaceRows else { return }
             let keepID = store.isCurrentWorkspaceRoot ? nil : store.currentWorkspaceID
+            // this command targets ALL workspaces, not just the visible `roots`: reduce the tracked set to
+            // exactly the active workspace, so a focus filter hiding some can't leave them in the set for
+            // the batch write below to persist as expanded. The outline only touches on-screen rows.
+            if let keepID { expandedWorkspaceIDs = [keepID] } else { expandedWorkspaceIDs = [] }
             suppressExpansionPersist = true
             for node in roots where node.kind == .workspace {
                 if node.id == keepID {
@@ -689,7 +753,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             }
             suppressExpansionPersist = false
             // a deliberate command, so persist the whole-tree state once, unlike the per-toggle callback.
-            store.setWorkspacesExpanded(keepID.map { [$0] } ?? [])
+            store.setWorkspacesExpanded(expandedWorkspaceIDs)
             // keep the active workspace's row on screen (mirrors syncSelection's scroll-into-view).
             guard let keepID, let node = nodeCache[keepID] else { return }
             let row = outline.row(forItem: node)
@@ -699,7 +763,10 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func outlineViewItemDidExpand(_ notification: Notification) {
             guard let node = notification.userInfo?[Self.outlineItemUserInfoKey] as? SidebarNode else { return }
             if node.kind == .workspace {
-                store.setWorkspaceExpanded(node.id, expanded: true, persist: !suppressExpansionPersist)
+                expandedWorkspaceIDs.insert(node.id)
+                // persist ONLY a genuine user expand: a programmatic reveal or rebuild re-apply sets
+                // suppressExpansionPersist, updating the visual set above without burning the persisted intent.
+                if !suppressExpansionPersist { store.setWorkspaceExpanded(node.id, expanded: true) }
                 applyParentExpansion(under: node)
             } else {
                 parentExpansionChanged(node, expanded: true)
@@ -712,7 +779,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func outlineViewItemDidCollapse(_ notification: Notification) {
             guard let node = notification.userInfo?[Self.outlineItemUserInfoKey] as? SidebarNode else { return }
             guard node.kind == .workspace else { return parentExpansionChanged(node, expanded: false) }
-            store.setWorkspaceExpanded(node.id, expanded: false, persist: !suppressExpansionPersist)
+            expandedWorkspaceIDs.remove(node.id)
+            // persist only a genuine user collapse; programmatic collapses are suppressed (see didExpand).
+            if !suppressExpansionPersist { store.setWorkspaceExpanded(node.id, expanded: false) }
         }
 
         func node(for id: UUID, kind: SidebarNode.Kind) -> SidebarNode {

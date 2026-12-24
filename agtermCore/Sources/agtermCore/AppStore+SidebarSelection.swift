@@ -38,7 +38,6 @@ extension AppStore {
     /// between is reported as a selection. A workspace undo or Recent Closed brought back keeps its focus mark, a new
     /// workspace's reveal is dropped, and when `body` removed the selected row its reselection stands and is reported.
     public func preservingSelection<T>(_ body: () async -> T) async -> T {
-        let previousFocus = soleFocusedWorkspaceID
         let selected = selectedSessionID, sidebar = sidebarSelectionRaw, enabled = focusEnabled
         let focused = focusedWorkspaceIDs, fresh = freshWorkspaceID, recency = sessionRecency, history = navigationHistory
         restoringSelection = true
@@ -61,7 +60,6 @@ extension AppStore {
         sidebarSelectionRaw = sidebar.filter(live.contains)
         focusedWorkspaceIDs = focused.union(focusedWorkspaceIDs.subtracting([revealed].compactMap { $0 })).intersection(liveWorkspaces)
         focusEnabled = enabled && !focusedWorkspaceIDs.isEmpty
-        if previousFocus != soleFocusedWorkspaceID { expandSoleFocusedWorkspace() }
         freshWorkspaceID = fresh.flatMap { liveWorkspaces.contains($0) ? $0 : nil }
         sessionRecency = RecencyStack(limit: recency.limit, items: recency.items.filter(live.contains))
         return result
