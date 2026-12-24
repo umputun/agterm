@@ -29,17 +29,17 @@ public struct CustomCommandEngine: Sendable {
 
     public enum Outcome: Equatable, Sendable {
         case fired(CustomCommand)
-        case firedBuiltin(Action)
+        case firedBuiltin(Action, viaLeader: Bool)
         case armed
         case unmatched
     }
 
     public mutating func advance(_ chord: Chord) -> Outcome {
         switch matcher.advance(chord) {
-        case .fired(.command(let id)):
+        case .fired(.command(let id), _):
             commandsByID[id].map(Outcome.fired) ?? .unmatched
-        case .fired(.builtin(let action)):
-            .firedBuiltin(action)
+        case .fired(.builtin(let action), let viaLeader):
+            .firedBuiltin(action, viaLeader: viaLeader)
         case .armed:
             .armed
         case .unmatched:

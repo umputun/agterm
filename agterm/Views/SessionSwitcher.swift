@@ -97,7 +97,7 @@ final class SessionSwitcher {
 
 /// The switcher overlay: a top-centered list of the frozen candidates (name + workspace · cwd), current pick
 /// highlighted. Keyboard-driven with no focusable control, so the terminal keeps first responder and the
-/// global monitors drive selection.
+/// shared keyboard monitor drives selection.
 struct SessionSwitcherOverlay: View {
     let switcher: SessionSwitcher
     let store: AppStore

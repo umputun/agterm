@@ -49,9 +49,9 @@ private struct StderrFile: @unchecked Sendable {
     }
 }
 
-/// Drives user-defined custom commands: an app-wide `NSEvent` local key monitor turns key presses into
-/// chords, a `CustomCommandEngine` resolves them (simple chords and leader sequences like `ctrl+a > g`), and
-/// a fired command runs detached as `/bin/sh -c` with the session's context in `{AGT_X}` tokens and `$AGT_X`
+/// Resolves key presses from `KeyboardMonitor` through `CustomCommandEngine` (single chords and leaders like `ctrl+a > g`).
+///
+/// A fired command runs detached as `/bin/sh -c` with the session's context in `{AGT_X}` tokens and `$AGT_X`
 /// environment. The same matcher also carries the built-in binds an `NSMenuItem` key equivalent cannot hold —
 /// a `map` line's alternatives beyond its first single chord — dispatched through `AppActions.perform(_:in:)`,
 /// plus menu chords it matches itself: `toggle_fullscreen`, and `close_session`, `toggle_overlay` and
@@ -121,7 +121,7 @@ final class CustomCommandRunner {
         menuActionObserver = NotificationCenter.default.addObserver(
             forName: NSMenu.willSendActionNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recordMenuKeyPress(NSApp.currentEvent) }
+            MainActor.assumeIsolated { self?.recordHandledFunctionKey(NSApp.currentEvent) }
         }
         // a keyUp outside the app never arrives, so a held tail must not keep its window open past deactivation.
         resignActiveObserver = NotificationCenter.default.addObserver(
@@ -198,8 +198,8 @@ final class CustomCommandRunner {
     /// through `namedKey(forKeyCode:)`.
     private static let escapeKeyCode: UInt16 = 53
 
-    /// Own an F-key only after AppKit chooses a menu action, without predicting from a stale keymap.
-    func recordMenuKeyPress(_ event: NSEvent?) {
+    /// Track F-keys handled outside the matcher only once a menu action or Undo Close claims them.
+    func recordHandledFunctionKey(_ event: NSEvent?) {
         guard let event, event.type == .keyDown, !event.isARepeat,
               let key = namedKey(forKeyCode: event.keyCode), bindableFunctionKeys.contains(key) else { return }
         consumedKeyCodes.insert(event.keyCode)
@@ -286,8 +286,9 @@ final class CustomCommandRunner {
                 runNoSurface(command)
             }
             return true
-        case .firedBuiltin(let action):
+        case .firedBuiltin(let action, let viaLeader):
             holdRepeatWindowOrCancel(for: event.keyCode)
+            if action == .undoClose, !viaLeader, UndoCloseShortcut.yieldsChord(to: responder) { return false }
             // no focusedSurface/runNoSurface split: a built-in acts on the active session and key window,
             // like the palette row behind it. Consumed even when `perform` finds the action gated out: the
             // gate lives inside each action, so this cannot see the outcome, and passing a leader's LAST chord
@@ -379,7 +380,7 @@ final class CustomCommandRunner {
         leaderTimer = nil
     }
 
-    private func resetMatcher() {
+    func resetMatcher() {
         commandEngine.reset()
         cancelLeaderTimer()
         heldRepeatKeyCode = nil

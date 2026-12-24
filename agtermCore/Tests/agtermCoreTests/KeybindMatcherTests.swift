@@ -22,8 +22,9 @@ struct KeybindMatcherTests {
         let simple = KeybindTarget.command(UUID())
         var matcher = KeybindMatcher([([ctrlA, b], next), ([cmdShiftU], simple)], repeating: [next])
         _ = matcher.advance(ctrlA)
-        _ = matcher.advance(b)
-        #expect(matcher.advance(cmdShiftU) == .fired(simple))
+        #expect(matcher.advance(b) == .fired(next, viaLeader: true))
+        #expect(matcher.advance(b) == .fired(next, viaLeader: true))
+        #expect(matcher.advance(cmdShiftU) == .fired(simple, viaLeader: false))
         #expect(matcher.advance(b) == .unmatched)
 
         _ = matcher.advance(ctrlA)

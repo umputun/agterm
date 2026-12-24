@@ -133,6 +133,62 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertFalse(monitor.handle(keyDown("3", keyCode: 20, mods: .control), in: window))
     }
 
+    func testReservedShortcutsCancelPendingAndRepeatingLeaders() throws {
+        let fix = try fixture(keymap: "map ctrl+a>s --repeat toggle_sidebar")
+        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        XCTAssertTrue(monitor.handle(leader, in: window))
+        XCTAssertTrue(monitor.handle(keyDown("2", keyCode: 19, mods: .control), in: window))
+        XCTAssertFalse(monitor.handle(sidebarTail, in: window))
+        XCTAssertEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+
+        XCTAssertTrue(monitor.handle(leader, in: window))
+        XCTAssertTrue(monitor.handle(sidebarTail, in: window))
+        XCTAssertTrue(monitor.handle(keyDown("\t", keyCode: 48, mods: .control), in: window))
+        XCTAssertTrue(monitor.handle(keyDown("s", keyCode: 1, mods: [], type: .keyUp), in: window))
+        XCTAssertFalse(monitor.handle(sidebarTail, in: window))
+        XCTAssertNotEqual(fix.store.sidebarVisible, fix.sidebarBefore)
+    }
+
+    func testHeldUndoCloseFunctionKeyRestoresOnlyOneSessionPerPress() throws {
+        let fix = try fixture(keymap: "map f5 undo_close")
+        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        let first = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        let second = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        XCTAssertTrue(fix.store.softCloseSession(first.id))
+        XCTAssertTrue(fix.store.softCloseSession(second.id))
+
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, second.id)
+        XCTAssertNotNil(fix.store.pendingCloseSession(withID: first.id))
+        XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: nil))
+        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, first.id)
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
+        XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: window))
+    }
+
+    func testFocusedPageKeepsUndoAlternativeButAllowsExplicitLeader() throws {
+        let undo = keyDown("z", keyCode: 6, mods: .command)
+        try XCTSkipUnless(leader.menuChord?.key == "a" && undo.menuChord?.key == "z",
+                          "these key positions do not produce Ctrl-A and ⌘Z on this layout")
+        let fix = try fixture(keymap: "map f5|cmd+z|ctrl+a>cmd+z undo_close\nmap f6>s toggle_sidebar")
+        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        let session = try XCTUnwrap(fix.store.addSession(toWorkspace: workspace, cwd: "/tmp"))
+        XCTAssertTrue(fix.store.softCloseSession(session.id))
+        _ = try openPage(fix, focus: .web)
+
+        XCTAssertFalse(monitor.handle(undo, in: window))
+        XCTAssertTrue(monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
+        XCTAssertFalse(monitor.handle(undo, in: window))
+        XCTAssertNotNil(fix.store.pendingCloseSession(withID: session.id))
+        XCTAssertTrue(monitor.handle(leader, in: window))
+        XCTAssertTrue(monitor.handle(undo, in: window))
+        XCTAssertEqual(fix.store.selectedSessionID, session.id)
+    }
+
     func testUndoCloseChordFinishesALeaderBeforeRestoringAClosedSession() throws {
         let undo = keyDown("z", keyCode: 6, mods: .command)
         try XCTSkipUnless(leader.menuChord?.key == "a" && undo.menuChord?.key == "z",

@@ -109,7 +109,8 @@ paths:
   `CustomCommandRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
 - `KeyboardMonitor` owns the local keyboard monitor. Reserved switcher and pane shortcuts go first,
   then `CustomCommandRunner` (including leader tails), then `UndoCloseShortcut`. Only the runner
-  handles key-up. Modifier changes reach the switcher and pass through.
+  handles key-up. Modifier changes reach the switcher and pass through. Reserved shortcuts cancel
+  pending leaders and repeat windows without releasing ownership of consumed keys.
   The runner’s `KeybindMatcher` supports simple chords and leaders such as `ctrl+a>g`,
   times leaders out after 1.5 seconds, and consumes repeats/releases for presses it consumed.
   `--repeat` (`Keymap.builtinRepeating`, `CustomCommand.repeats`) is tmux `bind -r`: a fired repeatable
@@ -128,6 +129,9 @@ paths:
   `NSMenu.willSendActionNotification` also records current F-key presses dispatched by AppKit menus,
   so their repeats/releases stay consumed without predicting from a stale keymap or intercepting the
   first press. Mouse and programmatic menu actions without a current F-key down record nothing.
+  Undo Close records handled F-keys the same way. Its single-chord alternatives yield to focused
+  pages like its primary chord. Use the actual match to distinguish a leader tail from a fresh
+  single chord retried after a failed sequence.
   Track held keycodes independently: a leader tail can arrive before its prefix is released.
   `.fired` launches detached `/bin/sh -c` with cwd, selection, and `$AGT_*`; stdin and stdout go to
   `/dev/null`. Only `errorHud` commands capture stderr to a temp file (`StderrFile`, `CommandFailure`),
