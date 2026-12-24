@@ -254,6 +254,11 @@ struct PhonesSettingsView: View {
             guard !Task.isCancelled else { return }
             await settings.refresh()
         }
+        // Remote Login is turned on in System Settings and saves nothing here, so activation is the recheck.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard settings.unanswered != nil else { return }
+            Task { await settings.refresh() }
+        }
         .sheet(item: $adding) { AddPhoneSheet(settings: settings, pairing: $0) }
     }
 
