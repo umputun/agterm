@@ -159,6 +159,7 @@ targets:
           # scripts/with-helper-prebuild.sh must build the same way.
           config=release
           [ "$CONFIGURATION" = Debug ] && config=debug
+          config="${AGTERM_HELPER_CONFIG:-$config}"
           helper=(--package-path "$core" --scratch-path "$core/.build/helpers" -c "$config")
           [ "${AGTERM_HELPER_HASHING:-}" = 1 ] && helper+=(-Xswiftc -enable-incremental-file-hashing)
           swift build "${helper[@]}" --product agtermctl

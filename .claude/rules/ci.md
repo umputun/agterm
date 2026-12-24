@@ -5,16 +5,22 @@ paths:
 
 ## CI (`ci.yml`)
 
-- `ci.yml` runs for pushes and PRs to `master`; concurrency cancels the older run for the same PR, while each
+- `ci.yml` runs for pushes and PRs to `master` and once a night.
+  Concurrency cancels the older run for the same PR, while each
   master push keys its group on the sha and completes. All macOS jobs use `macos-26`. Releases are local;
   see `.claude/rules/release.md`.
-- On a same-repo PR by the repository owner, `changes` sets `full` false and `test`, `coverage`, `hosted`
-  and `build` skip: those PRs arrive after the local gates, and the jobs run on the master push.
-  That master run is the change's only macOS CI, so the session that merged it watches it to green, and a red
-  job there is still part of the task. The teardown
-  and entitlement checks in `build` have no local equivalent, so a break there first shows on master;
-  `release.md` owns the release precondition on `build`. `linux` still runs under the Swift filter and `cookbook`
-  under its own, and a PR touching `ci.yml` runs everything.
+- CI repeats nothing the owner's local gate ran. `changes` sets `full` false on his same-repo PRs and on master
+  pushes whose every commit he authored, and `test`, `coverage`, `hosted`, `ios` and SwiftLint skip.
+  `linux`, `build`'s Release checks and the script lint have no local equivalent, so a master push runs them when its
+  paths select them;
+  `build` waits for that push, and only `linux`, `cookbook`, `relay` and the script lint run on his PRs.
+  A push holding anyone else's commit, or one whose author GitHub does not know, runs every job its paths select, and
+  a change to `ci.yml` runs them all.
+  The session that merged watches the master run to green, and a red job there is still part of the task.
+- A push by the owner should finish in about 5 minutes. A change that makes it slower says so and what it buys.
+- The nightly run takes every Swift and iPhone job, skipped when the last nightly run that passed was on the same commit.
+  It covers the owner's changes with CI's older Xcode in the test and iPhone jobs, moves the coverage number, and
+  saves the caches contributor PRs restore.
 - `docs/ci-flakes.md` records every investigated intermittent failure by test name and log text; read it
   before investigating a red run, and add an entry after one.
 - Every job carries its own `timeout-minutes`, with generous headroom over observed runtime. A job without
@@ -24,7 +30,7 @@ paths:
   `.claude-plugin/**`, `.agents/**`, `project.yml`, `scripts/**`, both SwiftLint configs, and `ci.yml`.
   Keep all three plugin paths: `SkillInstallTests` checks the marketplace paths and agreement among
   the three versions. A skill/manifest-only release preflight commit
-  must run the Swift jobs, which it does on a master push or a full PR run.
+  must run `linux`, which holds that test, and `build` with Release helpers; a master push does both.
 - `test`, `build` and `hosted` run in parallel and are each mostly compilation; merging any two puts
   both compiles on the critical path.
 - `test` runs `swift test --enable-code-coverage` in `agtermCore`, exports lcov, and uploads it.
@@ -68,11 +74,12 @@ paths:
   also runs the teardown patch's Zig tests inside `setup.sh`, and a zmx miss runs zmx's own `zig build test`;
   bump the `ghosttykit-vN` or `zmx-vN` key when its gate changes, since a hit skips it. `build` runs Release
   `scripts/build.sh`, the surface teardown script and the entitlement assertions.
-  It also runs `scripts/test-ios.sh`, the only CI coverage of `ios/`, with ghostty-vt cached on `GHOSTTY_REV`,
+  `ios` runs `scripts/test-ios.sh`, the only CI coverage of `ios/`, with ghostty-vt cached on `GHOSTTY_REV`,
   the ghostty patches and `setup-ios.sh`, only when the `ios` filter matches: `ios/**`, `agtermCore/**`,
   `agterm/AppIcon.icon/**` (the iPhone app's icon), `scripts/setup.sh` (the ghostty pin), the ghostty patches,
-  `setup-ios.sh`, `test-ios.sh` and `ci.yml`.
-  It rides `build`, which already has zig and xcodegen.
+  `setup-ios.sh`, `test-ios.sh`, `ci.yml`, and what `ios/project.yml` takes from the Mac app: `agterm/Views/**`,
+  `LoopbackPort.swift` and the markdown folder. The push relay's `register-body.json` is in it because
+  `PushEnrollmentTests` reads it. A Mac file added to `ios/project.yml` from elsewhere joins the filter.
   On full runs, build runs
   SwiftLint (`swiftlint lint --strict`, every warning fails) before compiling. The teardown script fails
   only on a control call unanswered for 60 s, and has no eight-producer case, removed after sustained runner
@@ -80,7 +87,11 @@ paths:
   app does. Both app builds run under `scripts/with-helper-prebuild.sh`, which starts the helper products before
   the app compile; the helper phase that otherwise builds them after the app still runs. Both build in
   `agtermCore/.build/helpers`, Debug for a Debug app (`AGTERM_HELPER_CONFIG=debug` in `hosted`) and Release
-  otherwise, and CI saves that directory per configuration. CI sets `AGTERM_HELPER_HASHING=1` in the
+  otherwise, and CI saves that directory per configuration.
+  On the owner's ordinary pushes `build` also takes Debug helpers: Release ones compile all of `agtermCore` a second
+  time beside the app and cannot reuse a restored build. The build setting of the same name carries the choice to the
+  helper phase. Full runs and the version bump before a release build them in Release.
+  CI sets `AGTERM_HELPER_HASHING=1` in the
   environment for the prebuild and as a build setting for the phase, which adds
   `-enable-incremental-file-hashing`; Xcode 26.0's Swift 6.2 lacks the flag, so local builds leave it off.
   `hosted` runs the Debug tests `scripts/test-app.sh` runs and needs nothing from `build`; it builds the
@@ -96,8 +107,9 @@ paths:
   Its last step switches the login shell to fish with `dscl` and runs only
   `SessionHostFishSeamTests/testPlainLoginShellStartsIntegratedFish`, without rebuilding, with
   `TEST_RUNNER_AGTERM_REQUIRE_FISH_LOGIN_SHELL=1`; the seam fails its login-shell check before the switch.
-- The compilation, SwiftPM, helper and package-checkout caches save only on a master push; one full run saves
-  about 1.3 GB against the repository's 10 GB quota. All but the package checkouts end their key in the commit SHA
+- The compilation, SwiftPM, helper and package-checkout caches save only on a master push or the nightly run; a full
+  run saves about 3.7 GB against the repository's 10 GB quota, an ordinary push by the owner about 1.5 GB.
+  All but the package checkouts end their key in the commit SHA
   and restore by prefix. A PR restores matching entries and writes none, falling back to master's.
   The Xcode compilation cache (`build/cas`, per configuration) needs reuse, so CI keeps the DerivedData path. The
   SwiftPM `.build` caches in `test` and `linux` and the helper build pass `-enable-incremental-file-hashing`,

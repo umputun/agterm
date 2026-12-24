@@ -177,7 +177,9 @@ C-boundary concurrency before changing the bridge.
   files, and 800-line types; test configs raise file/type limits to 2000 and inherit all other rules.
   Disabled/tuned rules reflect deliberate conventions. Zero findings are required.
 - The gate for every code change is all of `make test`, `make test-app` and `make lint`, run once at the end and never
-  narrowed to what changed; a change touching `ios/` or `agtermCore` also passes `make test-ios`.
+  narrowed to what changed; a change touching `ios/`, `agtermCore`, a Mac file `ios/project.yml` takes, the ghostty
+  pin, Zig formula or patches, `setup-ios.sh`, `test-ios.sh` or the push relay's `register-body.json` also passes
+  `make test-ios`.
   Run `make test-ios` on its own: beside `make test` it failed once with `Could not resolve package dependencies`.
 - XCUITests take the user's keyboard and focus, so they are not in the gate.
   Run only the ones covering what the change touches (`-only-testing:<Target>/<Class>/<test>`), and only after asking.
@@ -192,7 +194,7 @@ C-boundary concurrency before changing the bridge.
   process holding that directory (a hung `swift test` included) stalls `xcodebuild` there with no output;
   check `ps` for one before reading a quiet build as compiling.
 - CI builds with an older Xcode than this Mac, and a SwiftUI `body` that compiles here can fail there as too complex to
-  type-check, first on master.
+  type-check, first on master, or for the iPhone app and the test targets first in the nightly run.
   After adding modifiers to a large `body`, build with `-Xfrontend -warn-long-function-bodies=500` on the app target;
   one that took 10.5 s here failed on CI, and 0.3 s passed.
   Move alerts and sheets into a `ViewModifier`.

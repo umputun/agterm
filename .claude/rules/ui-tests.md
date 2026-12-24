@@ -42,8 +42,9 @@ These run inside the app, so a mistake can kill the host instead of failing an a
 - `NSWindow.sendEvent` skips the key-equivalent pass `NSApplication` runs first, and on macOS 26 it turns an
   unclaimed `⌘.` straight into `cancelOperation:` with no `keyDown`; macOS 27 still sends it to `keyDown`.
   A hosted test sending a ⌘ chord offers it to `window.performKeyEquivalent` first, as
-  `HtmlPageTestCase.sendKey` does. Owner PRs skip the hosted job, so a hosted test that fails only on CI's
-  macOS 26 first fails on the master push; a throwaway branch with a push-triggered workflow runs it there first.
+  `HtmlPageTestCase.sendKey` does. The owner's ordinary PRs and pushes skip the hosted job, so a hosted test
+  that fails only on CI's macOS 26 may first fail in the nightly run; a throwaway branch with a push-triggered
+  workflow runs it there first.
 - Never pass a fake `NSDraggingInfo` to `WKWebView`'s own `performDragOperation`: the host exits with code 1 at
   the start of the next test. Assert what agterm decides before handing over (`HtmlOverlayFileDrop.admits`, the
   `draggingEntered` answer).
