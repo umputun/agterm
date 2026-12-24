@@ -23,6 +23,9 @@ if [[ -z "$device" ]]; then
   exit 1
 fi
 
+# let the simulator finish booting before the first web view load, which can otherwise time out on CI.
+xcrun simctl bootstatus "$device" -b >/dev/null
+
 # -quiet hides Swift Testing's failed expectations; the summary after "Failing tests:" names tests a crashed host failed.
 # a second checkout testing on the same simulator kills the first run's test host.
 lock="$(getconf DARWIN_USER_TEMP_DIR)agterm-test-ios-$device.lock"
