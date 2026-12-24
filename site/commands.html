@@ -1192,7 +1192,7 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]
+              agtermctl session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]
             </div>
             <div class="wire">session.go</div>
             <p>
@@ -1201,7 +1201,13 @@
               the marked workspaces' sessions while the focus filter is applied, else all. <code>next</code>/<code
                 >prev</code
               >
-              wrap at the ends; <code>next-attention</code> / <code>prev-attention</code> step only through sessions
+              wrap at the ends. <code>next-visible</code> and <code>prev-visible</code> also wrap but skip sessions in collapsed
+              workspaces and companions under folded parents. With the sidebar visible,
+              steps follow the rows open on screen. The <code>collapsed</code> field in <code>tree</code> reports the saved
+              fold, so a step can enter a workspace marked <code>collapsed</code>. With the sidebar hidden, steps use saved
+              folds but count the only focused workspace as open in the ordinary tree.
+              In Flagged, only the tree layout has workspace folds and companions never nest.
+              <code>next-attention</code> / <code>prev-attention</code> step only through sessions
               needing attention (status <code>blocked</code> or <code>completed</code>, plus <code>active</code> when
               <strong>Settings ▸ Agent Status ▸ Attention navigation includes active sessions</strong> is on), also
               wrapping, always within the addressed window. <code>back</code>/<code>forward</code> step through the

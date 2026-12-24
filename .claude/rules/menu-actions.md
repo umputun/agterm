@@ -288,6 +288,10 @@ paths:
   captured indicator exactly as plain session nav does. **Collapse is not a navigation filter** —
   `navigableSessions` and `navigateWorkspace` both ignore `isExpanded`, and adding a term to either would
   silently rewrite where every existing keystroke, `session.go` call and Ctrl-Tab candidate lands.
+- Only Previous/Next Visible Session skip sessions inside folds within `navigableSessions`. Use the coordinator's
+  expansion mirrors while shown. While hidden use saved folds, treating the sole focused workspace as open
+  only under `showsOrdinaryTree`. Flagged layouts never nest companions. Both steps start at the first
+  eligible session when there is no selection in scope.
 - Previous/Next Window are the level above THAT, and the only navigation pair keyed on the library rather
   than a store: `WindowLibrary.navigateWindow` steps the open windows in library order, wrapping, and raises
   the target. Keyless, and live in either sidebar mode — a window has no sidebar row for flagged mode to

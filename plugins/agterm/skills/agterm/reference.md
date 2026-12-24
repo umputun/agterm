@@ -744,11 +744,16 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
-- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
+- `session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
   flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
   else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
-  first→last); first/last jump to the ends of that set; next-attention/prev-attention step only through the filtered
+  first→last). next-visible/prev-visible also wrap but skip sessions in collapsed workspaces and companions under folded
+  parents. With the sidebar visible, steps follow the rows open on screen. The `collapsed` field in `tree` reports
+  the saved fold, so a step can enter a workspace marked `collapsed`. With the sidebar hidden, steps use saved folds
+  but count the only focused workspace as open in the ordinary tree.
+  In Flagged, only the tree layout has workspace folds and companions never nest. first/last jump to the ends of the filtered set.
+  next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
   `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the
   window's Back/Forward history (Cmd-[ / Cmd-]), skipping closed and filtered-out ones, and error
@@ -2667,7 +2672,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `reload_page`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
-`first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
+`previous_visible_session`, `next_visible_session` (skip sessions in collapsed workspaces and companions under folded parents), `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 

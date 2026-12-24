@@ -167,7 +167,9 @@ struct WorkspaceSidebar: NSViewRepresentable {
         }
         /// Parents whose companion rows are open, tracked like `expandedWorkspaceIDs`: a suppressed reveal
         /// opens a folded parent without touching `Session.isExpanded`.
-        var expandedParentIDs = Set<UUID>()
+        var expandedParentIDs = Set<UUID>() {
+            didSet { store.noteSidebarParentExpansion(expandedParentIDs) }
+        }
         /// Set true around PROGRAMMATIC `expandItem`/`collapseItem` (the launch/rebuild re-apply, the
         /// `syncSelection` reveal, the focus force-expand): the didExpand/DidCollapse callbacks still update
         /// the visual `expandedWorkspaceIDs` but SKIP the persist write-back, so a view-only reveal never

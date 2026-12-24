@@ -115,6 +115,8 @@ extension AppActions {
         case .clearStatus: clearActiveSessionStatus()
         case .previousSession: selectPreviousSession()
         case .nextSession: selectNextSession()
+        case .previousVisibleSession: selectPreviousVisibleSession()
+        case .nextVisibleSession: selectNextVisibleSession()
         case .previousAttentionSession: selectPreviousAttentionSession()
         case .nextAttentionSession: selectNextAttentionSession()
         case .previousWorkspace: selectPreviousWorkspace()

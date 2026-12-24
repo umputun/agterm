@@ -178,7 +178,8 @@ final class CustomCommandRunner {
     private func rebuild() {
         let keymap = settings.keymap
         let steps: [Action] = [
-            .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
+            .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
+            .previousAttentionSession, .nextAttentionSession,
             .previousWorkspace, .nextWorkspace, .previousWindow, .nextWindow,
             .sessionBack, .sessionForward, .increaseFontSize, .decreaseFontSize
         ]

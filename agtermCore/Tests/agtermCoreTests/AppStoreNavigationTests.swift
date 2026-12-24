@@ -35,6 +35,46 @@ struct AppStoreNavigationTests {
         return (store, events, [a, b, c, d])
     }
 
+    @Test func visibleStepsRespectFoldsWithoutAMountedSidebar() throws {
+        let (store, _, rows) = try projectedStore()
+        let work = try #require(store.workspace(forSession: rows[0].id))
+        let child = try store.addCompanion(to: rows[0].id).get()
+        store.setSidebarVisible(false)
+        store.setWorkspaceExpanded(work.id, expanded: false)
+        store.setSessionExpanded(rows[0].id, expanded: false)
+        store.selectSession(rows[3].id)
+        store.navigateSession(.previousVisible)
+        #expect(store.selectedSessionID == rows[3].id)
+
+        store.setFocusedWorkspace(work.id)
+        store.selectSession(nil)
+        store.navigateSession(.previousVisible)
+        #expect(store.selectedSessionID == rows[0].id)
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[1].id)
+        store.setSessionExpanded(rows[0].id, expanded: true)
+        store.navigateSession(.previousVisible)
+        #expect(store.selectedSessionID == child.id)
+
+        store.clearFocus()
+        store.setWorkspaceExpanded(work.id, expanded: false)
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[3].id)
+    }
+
+    @Test func hiddenSidebarIgnoresSoleFocusInAProjection() throws {
+        let (store, _, rows) = try projectedStore()
+        let work = try #require(store.workspace(forSession: rows[0].id))
+        store.setSidebarVisible(false)
+        store.setWorkspaceExpanded(work.id, expanded: false)
+        store.setFocusedWorkspace(work.id)
+        try store.setProjection("both", sessions: rows.map(\.id))
+        try store.showProjection("both")
+        store.selectSession(rows[0].id)
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[3].id)
+    }
+
     @Test func aProjectionScopesNavigationToItsMembersInTreeOrderIgnoringFocus() throws {
         let (store, _, rows) = try projectedStore()
         store.setFocusedWorkspace(store.workspace(forSession: rows[3].id)!.id)
