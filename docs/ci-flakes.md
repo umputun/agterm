@@ -633,6 +633,19 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   load after the host drops once took 8.3 s. On a 20-core Mac the whole test takes about 7 s.
 - **Fix.** The four waits that cover a web view load take 30 s. `scripts/test-ios.sh` runs the tests without `-quiet`
   and keeps Swift Testing's issue lines, so a failure names its expectation.
+- **Seen again** with the 30 s wait, on the first load: runs 49895500914 and 50386345758 on master, 51495750319 on PR #1372.
+- **Cause, consistent with the evidence.** `xcodebuild` boots the simulator itself, and the tests seem to start while it
+  is still busy. Probe run 51505373787 erased the simulator before each of 12 rounds per job:
+
+  | Job | First load, median / max | Boot and test run, median / max |
+  |---|---|---|
+  | full suite, `xcodebuild` boots | 8.9 s / 13.0 s | 226 s / 307 s |
+  | full suite after `simctl bootstatus -b` | 4.9 s / 7.6 s | 148 s / 157 s |
+  | this test alone, `xcodebuild` boots | 9.0 s / 27.5 s | 204 s / 245 s |
+
+  The slow loads happen without the other tests, and the page's file was served in about 0.1 s or less.
+  No first load exceeded 30 s, so the timeout itself was not reproduced.
+- **Fix.** `scripts/test-ios.sh` waits for the simulator to finish booting before it runs the tests.
 
 ## Cloudflare Pages preview
 
