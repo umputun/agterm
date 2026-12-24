@@ -176,7 +176,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 .an-opt { display: flex; gap: 8px; align-items: baseline; cursor: pointer; margin: 0 -6px; padding: 1px 6px; border-radius: 3px; }
 .an-opt:hover, .an-opt:has(:focus-visible), .an-text:hover { background: color-mix(in srgb, var(--kind) 16%, transparent); }
 .an-opt input { accent-color: var(--kind); cursor: inherit; }
-.an-desc { color: var(--muted); font-size: 13px; }
+.an-desc { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 /* the words of an option lay out as flex items beside the choice, except under a table row below */
 .an-words { display: contents; }
 .an-gap { display: none; }
