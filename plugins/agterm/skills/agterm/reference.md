@@ -748,7 +748,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
   else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
   first→last). next-visible/prev-visible also wrap but skip collapsed workspaces and companions under folded
-  parents, using the saved folds when the sidebar is hidden. first/last jump to the ends of that set.
+  parents, using saved folds regardless of sidebar visibility or temporary reveals. first/last jump to the ends of that set.
   next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
   `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the

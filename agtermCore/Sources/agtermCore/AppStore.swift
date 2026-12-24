@@ -875,25 +875,18 @@ public final class AppStore {
         sidebarExpandedWorkspaceIDs = ids
     }
 
-    @ObservationIgnored private var sidebarExpandedParentIDs = Set<UUID>()
-
-    public func noteSidebarParentExpansion(_ ids: Set<UUID>) {
-        sidebarExpandedParentIDs = ids
-    }
-
-    /// A reveal can open a row without persisting it. With the sidebar hidden, use the saved folds.
+    /// Use the user's folds even when selection temporarily reveals a row in the outline.
     /// Flagged layouts never nest companions, even in the flagged tree.
     private func foldedSessionIDs() -> Set<UUID> {
         guard rendersWorkspaceRows(flaggedLayout: flaggedLayout) else { return [] }
         var folded = Set<UUID>()
         for workspace in workspaces {
-            let open = sidebarVisible ? sidebarExpandedWorkspaceIDs.contains(workspace.id) : workspace.isExpanded
-            if !workspace.isRoot && !open {
+            if !workspace.isRoot && !workspace.isExpanded {
                 folded.formUnion(workspace.sessions.map(\.id))
             } else if sidebarMode == .tree {
-                let expanded = sidebarVisible ? sidebarExpandedParentIDs : Set(workspace.sessions.filter(\.isExpanded).map(\.id))
+                let parents = Set(workspace.sessions.filter { !$0.isExpanded }.map(\.id))
                 for session in workspace.sessions {
-                    if let parent = session.parentID, !expanded.contains(parent) { folded.insert(session.id) }
+                    if let parent = session.parentID, parents.contains(parent) { folded.insert(session.id) }
                 }
             }
         }

@@ -53,7 +53,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
     }
 
-    func testVisibleStepsSkipFoldsAndFollowATemporaryReveal() throws {
+    func testVisibleStepsSkipFoldsEvenAfterATemporaryReveal() throws {
         let group = try seed()
         let store = group.store
         let folded = store.addWorkspace(name: "folded")
@@ -84,10 +84,14 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         step(.nextSession, to: hidden)
         XCTAssertTrue(outline.isItemExpanded(workspace))
         step(.nextVisibleSession, to: initial)
-        step(.previousVisibleSession, to: hidden)
         step(.previousVisibleSession, to: group.after)
         step(.previousSession, to: group.second)
-        step(.previousVisibleSession, to: group.first)
+        XCTAssertTrue(outline.isItemExpanded(parent))
+        step(.previousVisibleSession, to: group.parent)
+
+        outline.collapseItem(parent)
+        outline.expandItem(parent)
+        step(.nextVisibleSession, to: group.first)
     }
 
     func testANoRevealSelectKeepsTheFoldedParentFoldedUntilAPlainSelect() throws {
