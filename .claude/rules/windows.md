@@ -197,7 +197,7 @@ session drag are out of scope.
   which macOS 26 ignores; and giving agterm's own item the `toggleFullScreen:` selector, which AppKit
   injects past anyway. Do not install a menu delegate, which would replace SwiftUI updates.
 - `toggle_fullscreen` therefore has no menu item to carry its equivalent, and is matched in
-  `CustomCommandRunner`'s key monitor instead — the one built-in that does not ride a SwiftUI shortcut.
+  `CustomCommandRunner` instead.
   A half-typed leader sequence still wins. The menu affordance and Globe+F are AppKit's item.
 - A check for the duplicate counts items and matches on TITLE: matching by identifier silently fails to find
   the injected item. Never trust the AX tree alone here: it reflects the menu model,

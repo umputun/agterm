@@ -57,9 +57,7 @@ private struct StderrFile: @unchecked Sendable {
 /// plus menu chords it matches itself: `toggle_fullscreen`, and `close_session`, `toggle_overlay` and
 /// `reload_page` while an HTML page has focus, and navigation and font steps in the terminal.
 ///
-/// Constructed once as `@State` in `agtermApp`. `start()`/`stop()` install/remove the monitor; `start()` is
-/// idempotent because the scene `.task` fires once per window, and the matcher rebuilds there and on
-/// `.agtermKeymapChanged`. Pure parsing/matching/expansion lives in agtermCore; this maps `NSEvent` → core
+/// The matcher rebuilds on start and on `.agtermKeymapChanged`. This maps `NSEvent` → core
 /// types, owns the leader timer, resolves the surface's session via the host-free `WindowLibrary`, and spawns.
 @MainActor
 final class CustomCommandRunner {
@@ -73,7 +71,6 @@ final class CustomCommandRunner {
 
     private var commandEngine = CustomCommandEngine(commands: [])
 
-    private var keyMonitor: Any?
     private(set) var leaderTimer: Timer?
     private var keymapObserver: NSObjectProtocol?
     private var menuActionObserver: NSObjectProtocol?
@@ -109,15 +106,9 @@ final class CustomCommandRunner {
         self.failureHud = failureHud
     }
 
-    /// Install the local key monitor (idempotent), build the keybind map, observe `.agtermKeymapChanged`.
     func start() {
-        guard keyMonitor == nil else { return }
+        guard keymapObserver == nil else { return }
         rebuild()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            guard let self else { return event }
-            // returning nil consumes the event (it never reaches the terminal); event passes it through.
-            return self.handleKeyEvent(event, in: NSApp.keyWindow) ? nil : event
-        }
         DisabledMenuChord.isDisabledMenuChord = { [weak self] chord in
             guard let self else { return false }
             return DisabledMenuChord.swallows(chord, keymap: settings.keymap, mainMenu: NSApp.mainMenu)
@@ -163,10 +154,7 @@ final class CustomCommandRunner {
         if !appIsActive { closeRepeatWindow() }
     }
 
-    /// Remove the key monitor, observers, and pending leader timer.
     func stop() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
         DisabledMenuChord.reset()
         if let keymapObserver { NotificationCenter.default.removeObserver(keymapObserver) }
         keymapObserver = nil

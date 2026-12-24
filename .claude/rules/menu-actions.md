@@ -380,7 +380,7 @@ paths:
 - Ctrl-Tab snapshots `sessionRecency` and cycles without reordering until commit. Limit candidates to 10
   while retaining 100 history entries. Persist optional recency, drop stale IDs, and float restored
   selection on load (#110).
-- Use app-wide key-down and flags-changed monitors for Ctrl-Tab, reverse, Esc, and release-to-commit.
+- Use the shared `KeyboardMonitor` for Ctrl-Tab, reverse, Esc, and release-to-commit.
   The overlay has no focusable control, so terminal first responder remains.
 
 ## Titlebar popovers

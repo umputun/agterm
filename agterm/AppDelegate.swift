@@ -22,8 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Control channel, set on scene appear; terminate stops the listener and unlinks the socket.
     var controlServer: ControlServer?
 
-    /// Custom-command key-monitor runner, set on scene appear; terminate removes its monitor + observer.
-    var customCommandRunner: CustomCommandRunner?
+    var keyboardMonitor: KeyboardMonitor?
 
     /// Settings model, set on scene appear; terminate flushes its pending debounced `settings.json` writes.
     var settingsModel: SettingsModel?
@@ -504,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // an Add Phone sheet's code would otherwise stay a working login until it expires
         LiveInvites.shared.revokeAll()
         controlServer?.stop()
-        customCommandRunner?.stop()
+        keyboardMonitor?.stop()
         TerminalInputSource.shared.stop()
         // clear the OS-level Dock badge — it outlives the process while unseenCount is ephemeral, so a quit
         // with unseen > 0 pins a stale count (the willClose refresh() can't: isTerminating no-ops closeWindow).

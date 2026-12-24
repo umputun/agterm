@@ -1,27 +1,18 @@
 import agtermCore
 import AppKit
 
-/// Local monitor for the undo-close chord. It deliberately avoids a menu `keyboardShortcut` so native
+/// Handler for the undo-close chord. It deliberately avoids a menu `keyboardShortcut` so native
 /// text undo keeps working in rename fields, palettes, settings controls, and HTML pages.
 @MainActor
 final class UndoCloseShortcut {
     private let actions: AppActions
-    private var monitor: Any?
 
     init(actions: AppActions) {
         self.actions = actions
     }
 
-    func start() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self else { return event }
-            return self.handleKeyDown(event) ? nil : event
-        }
-    }
-
-    private func handleKeyDown(_ event: NSEvent) -> Bool {
-        guard !Self.yieldsChord(to: NSApp.keyWindow?.firstResponder) else { return false }
+    func handleKeyDown(_ event: NSEvent, in keyWindow: NSWindow?) -> Bool {
+        guard !Self.yieldsChord(to: keyWindow?.firstResponder) else { return false }
         guard let chord = chord(from: event), matchesUndoCloseChord(chord) else { return false }
         guard Action.undoClose.isEnabled(in: actions.actionContext) else { return false }
         actions.undoClose()
@@ -46,7 +37,7 @@ final class UndoCloseShortcut {
     func chord(from event: NSEvent) -> Chord? {
         // unlike `CustomCommandRunner.chord(from:)` the produced character here KEEPS shift (`shift+/` reports
         // `?`), so a shifted-symbol chord does not match on a Latin layout — pre-existing, and why this
-        // monitor's `NSEvent` seam is the testable one (a synthesized event reports this accessor verbatim).
+        // handler's `NSEvent` seam is the testable one (a synthesized event reports this accessor verbatim).
         guard let chord = event.keymapChord(produced: event.charactersIgnoringModifiers),
               chord.key.count == 1 || bindableNamedKeys.contains(chord.key) else { return nil }
         return chord

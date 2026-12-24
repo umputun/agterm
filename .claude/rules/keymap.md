@@ -8,6 +8,7 @@ paths:
   - "agtermCore/Sources/agtermCore/CustomCommand.swift"
   - "agtermCore/Sources/agtermCore/ConfigPaths.swift"
   - "agterm/Commands/CustomCommandRunner.swift"
+  - "agterm/Commands/KeyboardMonitor.swift"
   - "agtermUITests/KeymapUITests.swift"
 ---
 
@@ -15,7 +16,7 @@ paths:
 
 - `<configDir>/keymap.conf` (default `~/.config/agterm`) rebinds built-in menu shortcuts and defines
   custom shell commands, which appear in the action palette as `custom`. One parsed `Keymap` drives the
-  menu, custom-command monitor, and palette; host-free logic lives in `agtermCore`.
+  menu, keyboard monitor, and palette; host-free logic lives in `agtermCore`.
 - `global-hotkey <chord>` is the third verb: ONE chord, modifier or function key required,
   no `|` alternatives and no leader sequence (`RegisterEventHotKey` expresses neither).
   Last line wins. It is registered with the OS
@@ -61,7 +62,7 @@ paths:
   chords, `+` splits a chord into modifiers and a base key. Both verbs take it, inside the single token
   with no spaces around it — `parseCommandLine` hands everything after that token to the shell.
   The first menu-bindable single-chord alternative of a `map` line becomes the key equivalent; every other
-  alternative, from either verb, is dispatched by the `CustomCommandRunner` monitor via `builtinSequences`.
+  alternative, from either verb, is dispatched by `CustomCommandRunner` via `builtinSequences`.
   A `map` line offering no menu-bindable alternative records the action in `builtinUnbound`, because
   ABSENCE from `builtinOverrides` already means "keep the shipped default". A line that bound NOTHING is
   different again: whether its alternatives fell to a rule at parse time or to the cross-section passes
@@ -106,8 +107,10 @@ paths:
   no `chord` when it ships a default, and stays unmarked when it is keyless. Test the reload path, not
   only a seeded file: see `StockMenuChordTests` and
   `CustomCommandRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
-- `CustomCommandRunner` uses an app-wide local `.keyDown`/`.keyUp` monitor.
-  Its `KeybindMatcher` supports simple chords and leaders such as `ctrl+a>g`,
+- `KeyboardMonitor` owns the local keyboard monitor. Reserved switcher and pane shortcuts go first,
+  then `CustomCommandRunner` (including leader tails), then `UndoCloseShortcut`. Only the runner
+  handles key-up. Modifier changes reach the switcher and pass through.
+  The runner’s `KeybindMatcher` supports simple chords and leaders such as `ctrl+a>g`,
   times leaders out after 1.5 seconds, and consumes repeats/releases for presses it consumed.
   `--repeat` (`Keymap.builtinRepeating`, `CustomCommand.repeats`) is tmux `bind -r`: a fired repeatable
   leader sequence leaves its prefix live for the last chord of any repeatable bind under it, until 0.5 seconds
