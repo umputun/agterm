@@ -746,7 +746,7 @@ html, body { overflow: hidden; }
   };
   const raiseAt = (ev) => raise(ev.target.closest && ev.target.closest('#float .slot'));
   // the click that opens a collapsed box only opens it, the card's own click would start a reply; a box whose
-  // collapsed form hides nothing opens with no visible change, so its click goes through
+  // collapsed form hides nothing and holds no link opens with no visible change, so its click goes through
   const hides = (s) => !!s.querySelector('.agent-note :is(.an-at, .an-opts, .an-reply), .an-text :is(a, img, br, li, pre, tr), .an-text > * + *')
     || Array.from(s.querySelectorAll(':is(.an-text, .text)')).some((t) => t.scrollWidth > t.clientWidth);
   let opening = false;

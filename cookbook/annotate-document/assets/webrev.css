@@ -289,8 +289,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 [data-style="terminal"] #doc .task.done::before { content: "[x]"; color: var(--done); }
 [data-style="terminal"] #doc .task.done::after { content: none; }
 
-/* markdown in a card, sized for a card; the ids outrank the default #doc rules, and coming after the terminal ones,
-   which weigh the same, keeps the card's sizes there too */
+/* markdown in a card, sized for a card; the ids outrank the default #doc rules, and standing after the terminal ones
+   keeps the card's sizes there too, all but the heavier terminal list spacing */
 :is(#doc, #float) .an-text :is(p, ul, ol, blockquote, table, pre, h1, h2, h3, h4, h5, h6) { margin: 0.5em 0; }
 :is(#doc, #float) .an-text > :first-child { margin-top: 0; }
 :is(#doc, #float) .an-text > :last-child { margin-bottom: 0; }

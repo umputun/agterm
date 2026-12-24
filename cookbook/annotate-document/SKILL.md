@@ -133,7 +133,7 @@ somewhere else. Elements with the same lines share a note. A card pins to the mo
 covering its lines, or goes to the top with its line when none does. Notes, cards and the editor float under
 their element, or above it when the page has no room left below; an editor that would open out of view sits at
 the bottom of the view instead. A box shows one line per card until a click, focus or jump opens it, and the first
-click only opens it when it hid something; a box with an open editor stays whole. A bar in the left gutter marks each noted element, and a click on it hides or
+click only opens it when it hid something or holds a link; a box with an open editor stays whole. A bar in the left gutter marks each noted element, and a click on it hides or
 shows that note. A note covers what lies under it, so `s` (or Hide notes) hides the notes and cards, outlining
 the noted elements in amber, and shows them again; the box with an open editor stays visible. A jump or a refused
 Submit reveals only the destination box. Other keys are those in Page controls; Space and Shift-Space scroll by a
@@ -176,7 +176,7 @@ A link to or an image of a local png, jpg, gif or webp in a note or an option sh
 paragraph, several in the order they are named. The path is absolute or relative to the document, in `<...>` when
 it has spaces. The page file carries the picture, so name only files the user may see on any device that shows
 the session. A picture link inside a code example is embedded too. Text to be read literally, such as a diff line or a
-glob, goes in backticks or a fence. A remote picture shows as a link, and a link to any other local file shows its
+glob, goes in backticks or a fence; a line such as `[nit]: typo` reads as a link definition and can vanish. A remote picture shows as a link, and a link to any other local file shows its
 path, since the page cannot open it. `--fit` does not count a picture's height, so leave it out for a card with one.
 
 A bad file exits 1 before anything opens; an error in one note names its id (`A3: ...`). Notes are numbered

@@ -68,6 +68,7 @@ CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'n
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 # where a markdown link or its [id]: definition points, in <> or with one level of parentheses
 LINK_REF = re.compile(r"(?:\]\(|^ {0,3}\[[^\]\n]+\]:)\s*(?:<([^<>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))", re.MULTILINE)
+MD_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 STYLES = ("", "terminal")
 NOTE_KINDS = ("question", "remark", "change")
 NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
@@ -602,8 +603,8 @@ def picture_data(ref: str, base: Path) -> str | None:
 
 def note_pictures(notes: list[AgentNote], base: Path) -> dict[str, str]:
     texts = [t for n in notes for t in (n.text, *(s for o in n.options for s in (o["label"], o["description"])))]
-    refs = dict.fromkeys(m[1] or m[2] for t in texts for m in LINK_REF.finditer(t))
-    # the page looks up the original path even when the file lookup needs the decoded path
+    refs = dict.fromkeys(MD_ESCAPE.sub(r"\1", m[1] or m[2]) for t in texts for m in LINK_REF.finditer(t))
+    # the page looks up the undecoded path even when the file lookup needs the decoded one
     return {ref: link for ref in refs if (link := picture_data(ref, base) or picture_data(unquote(ref), base))}
 
 

@@ -168,7 +168,7 @@ const showMarkdown = (el, html) => {
   for (const a of el.querySelectorAll('a')) {
     const href = a.getAttribute('href');
     const path = cardMd.normalizeLinkText(href);
-    if (!a.textContent) a.textContent = path;
+    if (!a.textContent.trim()) a.textContent = path;
     const src = pictures.get(href);
     if (!src) {
       if (/^https?:/i.test(href)) continue;
@@ -199,6 +199,8 @@ const buildCard = (n) => {
   card.innerHTML = '<div class="an-text" tabindex="0"></div>';
   const prompt = card.querySelector('.an-text');
   showMarkdown(prompt, cardMd.render(n.text));
+  // markdown reads a note such as "[nit]: typo" as a link definition and renders nothing
+  if (!prompt.textContent.trim()) prompt.textContent = n.text;
   const get = () => answers.get(n.id) || {picks: [], text: ''};
   const set = (patch) => {
     const next = {...get(), ...patch};
@@ -564,8 +566,8 @@ const goCard = (card, focus) => {
   reveal(card, 'center');
   const el = card.querySelector(focus);
   const row = el.closest('.an-opt');
-  // a card taller than the view can leave its choices out of it, where Space would pick one unseen
-  if (row) reveal(row, 'nearest');
+  // a card or a choice taller than the view can leave the control out of it, where Space would pick unseen
+  if (row) { reveal(row, 'nearest'); reveal(el, 'nearest'); }
   focusIn(el);
 };
 const cardStops = (card) => {
@@ -573,13 +575,13 @@ const cardStops = (card) => {
   return choices.length ? choices : [card.querySelector('.an-text')];
 };
 // a focused card counts only while its block is the current one, since the mouse moves that on without taking the focus.
-// a question's own text is no stop and stands just before its first choice; a link in a choice counts as that choice
+// a question's own text is no stop and stands just before its first choice; a link counts as the choice or text it is in
 const stopAt = (stops, dir, blockOf) => {
   const focused = document.activeElement;
   const card = focused.closest('.agent-note');
   if (!card || (blockOf.get(card.dataset.agent) || null) !== cur) return stops.indexOf(cur);
   const row = focused.closest('.an-opt');
-  const at = row ? row.querySelector('input') : focused;
+  const at = row ? row.querySelector('input') : focused.closest('.an-text') || focused;
   if (stops.includes(at)) return stops.indexOf(at);
   const first = stops.indexOf(cardStops(card)[0]);
   return first < 0 ? stops.indexOf(cur) : first - (dir > 0 ? 1 : 0);
@@ -594,6 +596,7 @@ const goStop = (stop) => {
   const card = stop.closest('.agent-note');
   reveal(card, 'nearest');
   reveal(stop.closest('.an-opt') || stop, 'nearest');
+  reveal(stop, 'nearest');
   focusIn(stop);
 };
 const openAgents = () => {

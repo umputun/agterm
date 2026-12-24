@@ -948,7 +948,7 @@ class TestNotes(unittest.TestCase):
             for name in ("my shot.png", "shot(1).png", "a.png"):
                 (Path(d) / name).write_bytes(b"png-bytes")
             for text, ref in (("[x](<my shot.png>)", "my shot.png"), ("![x](my%20shot.png)", "my%20shot.png"),
-                              ("[x](shot(1).png), more", "shot(1).png"), ("(see [x](a.png))", "a.png"),
+                              ("[x](shot(1).png), more", "shot(1).png"), (r"[x](shot\(1\).png)", "shot(1).png"), ("(see [x](a.png))", "a.png"),
                               ("[x][1]\n\n[1]: a.png", "a.png"), ("[x]( a.png )", "a.png")):
                 got = webrev.note_pictures([webrev.AgentNote("A1", "remark", text, [])], Path(d))
                 self.assertEqual(got, {ref: "data:image/png;base64,cG5nLWJ5dGVz"}, text)
