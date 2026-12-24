@@ -747,8 +747,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
   flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
   else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
-  first→last). next-visible/prev-visible also wrap but skip collapsed workspaces and companions under folded
-  parents, using saved folds regardless of sidebar visibility or temporary reveals. first/last jump to the ends of that set.
+  first→last). next-visible/prev-visible also wrap but skip sessions in collapsed workspaces and companions under folded
+  parents. Hiding the sidebar keeps the window's current folds. In Flagged, only the tree layout has workspace folds
+  and companions never nest. first/last jump to the ends of the filtered set.
   next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
   `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the
@@ -2654,7 +2655,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `reload_page`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
-`previous_visible_session`, `next_visible_session` (skip folded rows), `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
+`previous_visible_session`, `next_visible_session` (skip sessions in collapsed workspaces and companions under folded parents), `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 

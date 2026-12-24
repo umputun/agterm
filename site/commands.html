@@ -1201,8 +1201,9 @@
               the marked workspaces' sessions while the focus filter is applied, else all. <code>next</code>/<code
                 >prev</code
               >
-              wrap at the ends. <code>next-visible</code> and <code>prev-visible</code> also wrap but skip collapsed
-              workspaces and companions under folded parents. They follow saved folds even when the sidebar temporarily reveals the selection.
+              wrap at the ends. <code>next-visible</code> and <code>prev-visible</code> also wrap but skip sessions in collapsed
+              workspaces and companions under folded parents. Hiding the sidebar keeps the window’s current folds.
+              In Flagged, only the tree layout has workspace folds and companions never nest.
               <code>next-attention</code> / <code>prev-attention</code> step only through sessions
               needing attention (status <code>blocked</code> or <code>completed</code>, plus <code>active</code> when
               <strong>Settings ▸ Agent Status ▸ Attention navigation includes active sessions</strong> is on), also

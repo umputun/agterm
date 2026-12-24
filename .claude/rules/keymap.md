@@ -229,7 +229,7 @@ paths:
   `close_session`, `toggle_overlay` and `reload_page` keep their menu items, but `CustomCommandRunner` also matches
   their chords while a page (`OverlayPageView`: a web page or a native text page) holds focus: WebKit hands key equivalents to
   the page first and reports a cancelled keydown as handled, so the menu would never see it.
-- **Direct steps**: `CustomCommandRunner.runStep` runs the menu chords of previous/next session, attention session,
+- **Direct steps**: `CustomCommandRunner.runStep` runs the menu chords of previous/next session, visible session, attention session,
   workspace and window, back/forward and font size up/down itself, on press and on autorepeat.
   Menu dispatch can take longer than the key repeat interval, so a held key would keep stepping after release.
   They run while a terminal, a terminal window's empty focus or a button ask holds focus. A page, a text field, an attached

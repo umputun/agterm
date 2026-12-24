@@ -254,9 +254,10 @@ extension AppStore {
 
     /// setSessionExpanded folds or unfolds a parent's companions and saves; false for a session without any.
     @discardableResult
-    public func setSessionExpanded(_ id: UUID, expanded: Bool) -> Bool {
-        guard let session = session(withID: id), !companions(of: id).isEmpty else { return false }
-        guard session.isExpanded != expanded else { return true }
+    public func setSessionExpanded(_ id: UUID, expanded: Bool, persist: Bool = true) -> Bool {
+        if persist, companions(of: id).isEmpty { return false }
+        if expanded { expansion.parents.insert(id) } else { expansion.parents.remove(id) }
+        guard persist, let session = session(withID: id), session.isExpanded != expanded else { return true }
         session.isExpanded = expanded
         scheduleTreeChanged()
         save()

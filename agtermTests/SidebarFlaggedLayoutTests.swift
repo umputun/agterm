@@ -215,7 +215,6 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
 
         coordinator.outlineView = outline
         coordinator.renameController.outlineView = outline
-        coordinator.seedExpansionFromModel()
         coordinator.rebuildAndReload()
         coordinator.syncSelection()
         let sidebar = Sidebar(window: window, outline: outline, coordinator: coordinator)

@@ -2066,7 +2066,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - Focus/filter/mode/flag narrowing reselects the most recent visible session. Growing an empty visible set
   may also repair selection; flag clear and no-select creation do not.
 - `workspace.collapse`/`.expand` persist model first, then post view-sync notification so hidden sidebar
-  state is not lost. Coordinator updates tracked expansion under suppression. Read omitted/true `collapsed`.
+  state is not lost. The coordinator applies the change to the outline under suppression. Read omitted/true `collapsed`.
 - `workspace.new --collapsed` starts collapsed and does not reveal into focus membership. Plain create
   remains visible. Workspace adapters stay in `ControlServer+WorkspaceCommands.swift`.
 

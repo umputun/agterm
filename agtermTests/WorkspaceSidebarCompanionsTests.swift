@@ -53,7 +53,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
     }
 
-    func testVisibleStepsSkipFoldsEvenAfterATemporaryReveal() throws {
+    func testVisibleStepsFollowRevealsAcrossSidebarRemounts() throws {
         let group = try seed()
         let store = group.store
         let folded = store.addWorkspace(name: "folded")
@@ -73,25 +73,33 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
             XCTAssertEqual(store.selectedSessionID, expected.id, line: line)
         }
 
-        // Start inside a fold. The next row follows the group, even though the selection has no row.
         step(.nextVisibleSession, to: group.after)
         XCTAssertFalse(outline.isItemExpanded(parent))
         step(.nextVisibleSession, to: initial)
         XCTAssertFalse(outline.isItemExpanded(workspace))
         step(.previousVisibleSession, to: group.after)
 
-        // Ordinary navigation reveals rows without saving their expansion.
         step(.nextSession, to: hidden)
         XCTAssertTrue(outline.isItemExpanded(workspace))
         step(.nextVisibleSession, to: initial)
+        step(.previousVisibleSession, to: hidden)
         step(.previousVisibleSession, to: group.after)
         step(.previousSession, to: group.second)
         XCTAssertTrue(outline.isItemExpanded(parent))
-        step(.previousVisibleSession, to: group.parent)
+        step(.previousVisibleSession, to: group.first)
 
-        outline.collapseItem(parent)
-        outline.expandItem(parent)
-        step(.nextVisibleSession, to: group.first)
+        store.setSidebarVisible(false)
+        coordinator = nil
+        outline = nil
+        window = nil
+        store.selectSession(initial.id)
+        actions.dispatch(.previousVisibleSession)
+        XCTAssertEqual(store.selectedSessionID, hidden.id)
+        store.selectSession(initial.id)
+        store.setSidebarVisible(true)
+        buildSidebar(for: store)
+        XCTAssertTrue(outline.isItemExpanded(try node(folded.id)))
+        XCTAssertTrue(outline.isItemExpanded(try node(group.parent.id)))
     }
 
     func testANoRevealSelectKeepsTheFoldedParentFoldedUntilAPlainSelect() throws {
@@ -223,7 +231,6 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
 
         coordinator.outlineView = outline
         coordinator.renameController.outlineView = outline
-        coordinator.seedExpansionFromModel()
         coordinator.rebuildAndReload()
     }
 }

@@ -127,7 +127,6 @@ final class SidebarRowIndentTests: XCTestCase {
 
         coordinator.outlineView = outline
         coordinator.renameController.outlineView = outline
-        coordinator.seedExpansionFromModel()
         coordinator.rebuildAndReload()
         outline.expandItem(nil, expandChildren: true)
         outline.sizeLastColumnToFit()

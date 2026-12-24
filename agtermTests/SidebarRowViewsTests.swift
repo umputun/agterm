@@ -168,7 +168,6 @@ final class SidebarRowViewsTests: XCTestCase {
 
         coordinator.outlineView = outline
         coordinator.renameController.outlineView = outline
-        coordinator.seedExpansionFromModel()
         coordinator.reconcile()
         setSidebarWidth(Self.narrowSidebar)
     }

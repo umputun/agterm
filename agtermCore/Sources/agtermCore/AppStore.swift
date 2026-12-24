@@ -2,7 +2,8 @@ import Foundation
 import Observation
 
 /// A relative step through the flattened session list for keyboard navigation. `next`/`previous` step one
-/// and wrap. The visible variants skip folded rows. `first`/`last` jump to a tree end, `nextAttention`/`previousAttention` step (wrapping) through
+/// and wrap. The visible variants skip sessions inside folded groups. `first`/`last` jump to a tree end.
+/// `nextAttention`/`previousAttention` step (wrapping) through
 /// only the sessions needing attention — status `blocked` or `completed`, plus `active` under
 /// `AppStore.attentionIncludesActive`. `position` jumps to a 1-based place in that list and never wraps.
 /// `back`/`forward` step the window's `navigationHistory` instead of the list.
@@ -65,7 +66,10 @@ extension WorkspaceNavigation {
 @Observable
 @MainActor
 public final class AppStore {
-    public var workspaces: [Workspace]
+    public var workspaces: [Workspace] {
+        didSet { expansion.needsUpdate = true }
+    }
+    @ObservationIgnored var expansion = SidebarExpansion()
     /// A CHANGE here drops `freshWorkspaceID`: close, workspace removal, pending-close undo and Reopen
     /// Closed Item all reselect by assigning directly, so centralizing it is what keeps a fresh workspace
     /// from outliving a selection made outside `selectSession`. A same-value write must not, because
@@ -738,7 +742,7 @@ public final class AppStore {
             }
         case .nextVisible, .previousVisible:
             let folded = foldedSessionIDs()
-            guard let found = sessionTarget(in: sessions, forward: direction == .nextVisible, matching: { !folded.contains($0.id) }) else { return nil }
+            guard let found = sessionTarget(in: sessions, forward: direction == .nextVisible, startAtFirst: true, matching: { !folded.contains($0.id) }) else { return nil }
             target = found
         case .nextAttention, .previousAttention:
             guard let found = sessionTarget(in: sessions, forward: direction == .nextAttention, matching: stopsAttentionNavigation) else { return nil }
@@ -791,10 +795,11 @@ public final class AppStore {
 
     /// Scan from the current position even when the selection itself is folded. Wrap once,
     /// excluding the current session so a step with no other match leaves it alone.
-    private func sessionTarget(in sessions: [Session], forward: Bool, matching accepts: (Session) -> Bool) -> UUID? {
+    private func sessionTarget(in sessions: [Session], forward: Bool, startAtFirst: Bool = false, matching accepts: (Session) -> Bool) -> UUID? {
         let count = sessions.count
         let step = forward ? 1 : -1
         let curIndex = sessions.firstIndex { $0.id == selectedSessionID }
+        if startAtFirst, curIndex == nil { return sessions.first(where: accepts)?.id }
         let start = curIndex ?? (forward ? -1 : count)
         for k in 1...count {
             let idx = ((start + step * k) % count + count) % count
@@ -852,71 +857,6 @@ public final class AppStore {
         reselectIfSelectionHidden()
         save()
         if leavesProjection { scheduleTreeChanged() }
-    }
-
-    /// Sets one workspace's expand/collapse state and persists it; clean no-op for an unknown id or when
-    /// unchanged. The sidebar calls this for a GENUINE per-row user toggle only (a row click or the
-    /// disclosure triangle), never a programmatic reveal, so a deliberate collapse survives a later reveal of
-    /// a session inside it and never touches another workspace's state (unlike `setWorkspacesExpanded`).
-    public func setWorkspaceExpanded(_ id: UUID, expanded: Bool) {
-        guard let index = namedWorkspaceIndex(of: id), workspaces[index].isExpanded != expanded else { return }
-        workspaces[index].isExpanded = expanded
-        save()
-    }
-
-    /// The workspace rows the sidebar renders OPEN, mirrored from its outline. View state: not persisted, not
-    /// in `snapshot()`, and deliberately at odds with `Workspace.isExpanded` wherever a reveal opened a row
-    /// collapsed on disk. `@ObservationIgnored` — the mirror is written from inside the outline's own update
-    /// pass, where an observed write would feed back into the rebuild that caused it.
-    @ObservationIgnored public private(set) var sidebarExpandedWorkspaceIDs = Set<UUID>()
-
-    /// Records what the outline now shows expanded. Called by the sidebar coordinator alone.
-    public func noteSidebarExpansion(_ ids: Set<UUID>) {
-        sidebarExpandedWorkspaceIDs = ids
-    }
-
-    /// Use the user's folds even when selection temporarily reveals a row in the outline.
-    /// Flagged layouts never nest companions, even in the flagged tree.
-    private func foldedSessionIDs() -> Set<UUID> {
-        guard rendersWorkspaceRows(flaggedLayout: flaggedLayout) else { return [] }
-        var folded = Set<UUID>()
-        for workspace in workspaces {
-            if !workspace.isRoot && !workspace.isExpanded {
-                folded.formUnion(workspace.sessions.map(\.id))
-            } else if sidebarMode == .tree {
-                let parents = Set(workspace.sessions.filter { !$0.isExpanded }.map(\.id))
-                for session in workspace.sessions {
-                    if let parent = session.parentID, parents.contains(parent) { folded.insert(session.id) }
-                }
-            }
-        }
-        return folded
-    }
-
-    /// Whether the CURRENT workspace is folded ON SCREEN — what Collapse/Expand Workspace acts on, NOT the
-    /// persisted `!isExpanded` the `collapsed` read-back reports. The two diverge constantly here, since a
-    /// reveal opens the owner of a newly selected session without persisting and this workspace is by
-    /// definition the selection's owner: the persisted flag would call a visibly open row collapsed and spend
-    /// the keystroke re-persisting. With no sidebar there are no rows to read.
-    public var isCurrentWorkspaceCollapsed: Bool {
-        guard let id = currentWorkspaceID else { return false }
-        guard sidebarVisible else { return workspaces.first(where: { $0.id == id })?.isExpanded == false }
-        return !sidebarExpandedWorkspaceIDs.contains(id)
-    }
-
-    /// Marks each workspace expanded iff its id is in `expandedIDs`, one `save()` for the whole diff and no
-    /// write when nothing changed. Backs Expand / Collapse Workspaces, which set every workspace at once;
-    /// per-row toggles use `setWorkspaceExpanded` instead.
-    public func setWorkspacesExpanded(_ expandedIDs: Set<UUID>) {
-        var changed = false
-        for index in workspaces.indices where !workspaces[index].isRoot {
-            let expanded = expandedIDs.contains(workspaces[index].id)
-            if workspaces[index].isExpanded != expanded {
-                workspaces[index].isExpanded = expanded
-                changed = true
-            }
-        }
-        if changed { save() }
     }
 
     func log(_ message: @autoclosure () -> String) {

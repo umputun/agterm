@@ -12,7 +12,6 @@ extension WorkspaceSidebar.Coordinator {
     @objc func setSessionExpandedNotified(_ notification: Notification) {
         guard let id = notification.userInfo?[Self.sessionIDUserInfoKey] as? UUID,
               let expanded = notification.userInfo?[Self.expandedUserInfoKey] as? Bool else { return }
-        if expanded { expandedParentIDs.insert(id) } else { expandedParentIDs.remove(id) }
         guard let outline = outlineView, let node = nodeCache[id], outline.row(forItem: node) >= 0 else { return }
         let suppressed = suppressExpansionPersist
         suppressExpansionPersist = true
@@ -27,7 +26,7 @@ extension WorkspaceSidebar.Coordinator {
     /// foldedAttention lists a folded parent's companions for its marker. `projected` is `projectedSessionIDs`, read
     /// once per pass by a caller walking many rows.
     func foldedAttention(forSession id: UUID, projected: Set<UUID>?) -> [CompanionStatus] {
-        guard nestsCompanions, !expandedParentIDs.contains(id) else { return [] }
+        guard nestsCompanions, !store.sidebarExpandedParentIDs.contains(id) else { return [] }
         return store.companionsByStatus(of: id).filter { projected?.contains($0.id) ?? true }
             .map { CompanionStatus(name: $0.displayName, indicator: $0.agentIndicator) }
     }
@@ -60,15 +59,14 @@ extension WorkspaceSidebar.Coordinator {
         suppressExpansionPersist = true
         defer { suppressExpansionPersist = suppressed }
         for parent in nodes where !parent.children.isEmpty {
-            let open = expandedParentIDs.contains(parent.id)
+            let open = store.sidebarExpandedParentIDs.contains(parent.id)
             if open, !outline.isItemExpanded(parent) { outline.expandItem(parent) }
             if !open, outline.isItemExpanded(parent) { outline.collapseItem(parent) }
         }
     }
 
     func parentExpansionChanged(_ parent: SidebarNode, expanded: Bool) {
-        if expanded { expandedParentIDs.insert(parent.id) } else { expandedParentIDs.remove(parent.id) }
-        if !suppressExpansionPersist { store.setSessionExpanded(parent.id, expanded: expanded) }
+        store.setSessionExpanded(parent.id, expanded: expanded, persist: !suppressExpansionPersist)
         guard let outline = outlineView, case let row = outline.row(forItem: parent), row >= 0,
               let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCellView else { return }
         cell.setCompanionMarker(foldedAttention(forSession: parent.id, projected: store.projectedSessionIDs))
