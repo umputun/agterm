@@ -21,13 +21,15 @@ paths:
   `viewFor` resets `titleCenter` and `SidebarInfoCellView.apply` resets `infoTop` on every configure.
 - macOS 27 reserves a wider leading strip than the disclosure triangle occupies, stranding the row icon
   mid-gap. `SidebarOutlineView.frameOfCell` trims the surplus, gated on that version; its doc comment owns
-  the reasoning. While the strip is reserved, `frameOfOutlineCell` is native: the triangle keeps its place and
-  `handleSingleClick` reads that frame. Earlier layouts must stay untouched: do not re-gate.
+  the reasoning. While the strip is reserved, `frameOfOutlineCell` is native except on an empty workspace: the
+  triangle keeps its place and `handleSingleClick` reads that frame. Earlier layouts must stay untouched: do not re-gate.
   An aligned top-level leaf (Top-level sessions) is the one row placed on every version while the strip is reserved.
 - `reservesDisclosureColumn` drops that strip on every version while `InterfaceElement.workspaceChevrons` is
   hidden and in the flat and plain flagged lists, which never draw a level-0 triangle. Level-0 triangles then get
   an empty frame and a companion parent's ends at its content; never hide one through
-  `shouldShowOutlineCellForItem`, which makes AppKit refuse to collapse that item. A dropped strip also narrows
+  `shouldShowOutlineCellForItem`, which makes AppKit refuse to collapse that item. A workspace row with no rows
+  under it gets the empty frame with the strip kept. An in-place row edit leaves the triangle as it was, so
+  `RowContent.hasRows` reloads the workspace row on its first or last session. A dropped strip also narrows
   the scroll view's left inset from 8 to 6, keyed on the flag, never the setting.
   The flat and plain lists (`listsSessionsFlat`) also start the selection pill at the row edge and their cells at 6,
   so the icon keeps the tree's 8pt padding inside it; a hidden-chevron tree keeps the 8pt pill except on rows whose
@@ -72,6 +74,8 @@ paths:
   window cancels every pending toggle.
   The row icon acts like the triangle: a click toggles at once whatever the setting, and the second click of
   a double-click arrives only as `doubleAction`, which toggles back instead of renaming.
+  A workspace with no rows ignores row and icon clicks in both directions, since no triangle would show the fold; the
+  menu item, the key and the control commands still fold it.
   Route the row-click toggle through `outline.animator()` so it animates
   like the triangle; a bare `expandItem`/`collapseItem` silently drops the animation. Do not gate that on
   Reduce Motion — both hit targets reach the same AppKit animation, so a gate would re-split them. Every
@@ -356,7 +360,7 @@ paths:
 - A root leaf (an outline row with no children) follows the same layout while both workspace glyphs show. Once either
   is hidden (`alignsTopLevelLeaves`), the leaf's icon lines up with the workspace row's first visible glyph, the
   chevron, the workspace icon or the name, on every version: under the chevron its x comes from AppKit's native
-  level-0 triangle frame, never a constant.
+  level-0 triangle frame, never a constant. It keeps that column while every workspace is empty and draws no triangle.
   While a top-level session draws a disclosure triangle in the current tree, the leaf keeps the sibling icon column
   instead, since a leaf under that chevron reads as its parent; `triangleAnchor`, refreshed by every full reload,
   answers it, and a first or last companion always reloads fully (`rowLayout`).

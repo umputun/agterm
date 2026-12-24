@@ -447,6 +447,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             var tint: SidebarTint?
             var foldedAttention: [CompanionStatus] = []
             var workspaceWeight: SidebarWorkspaceWeight?
+            var hasRows = false // a workspace's triangle, which an in-place row edit leaves as it was
             // a text-only relabel leaves the companion accessibility label stale
             var companion = false
             /// info is the shown info line; a change reloads the row and re-asks its height.
@@ -511,7 +512,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 lastRowContent[id] = content
                 guard let node = nodeCache[id] else { return }
                 if node.kind == .session, previous?.differsOnlyInLabel(from: content) == true, relabel(node, content.label) { return }
-                outline.reloadItem(node)
+                reloadRow(of: node, in: outline)
                 if content.info != previous?.info { updateRowHeight(of: node, in: outline) }
             }
             let (shows, projected) = (rowFilter(), store.projectedSessionIDs)
@@ -554,7 +555,8 @@ struct WorkspaceSidebar: NSViewRepresentable {
             RowContent(label: workspace.name, hasSplit: false, splitAxis: .leftRight,
                        unseen: effectiveUnseen(displayedUnseen(for: workspace, shows: shows)),
                        indicator: AgentIndicator(), flagged: false, focusMember: store.focusedWorkspaceIDs.contains(workspace.id),
-                       tint: workspace.tint, workspaceWeight: GhosttyApp.shared.sidebarWorkspaceWeight)
+                       tint: workspace.tint, workspaceWeight: GhosttyApp.shared.sidebarWorkspaceWeight,
+                       hasRows: workspace.sessions.contains(where: shows))
         }
 
         /// The visible content of a session row. One builder shared by `reloadChangedContentRows` and
@@ -650,7 +652,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 reloadChangedContentRows()
                 lastRowContent = current
             } else {
-                outline.reloadData()
+                reloadAllRows(in: outline, from: renderedRows)
             }
             guard rendersWorkspaceRows else {
                 updateEmptyState()

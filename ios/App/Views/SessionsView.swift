@@ -653,7 +653,7 @@ private struct SessionTree: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 8) {
                         if let top { top }
-                        WorkspaceHeader(workspace: workspace, folded: folded, foldable: narrowing == nil) {
+                        WorkspaceHeader(workspace: workspace, folded: folded, foldable: narrowing == nil && !workspace.rows.isEmpty) {
                             sessions.toggleFold(workspace.id, window: window)
                         }
                         .opacity(live ? 1 : 0.5)
