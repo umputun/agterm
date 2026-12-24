@@ -47,7 +47,7 @@ html, body { overflow: hidden; }
 /* opaque, since the page under it can be anything; sticky only in a tall slot, the one box it can scroll within */
 #float #file-slot > .slot-head { display: block; width: fit-content; padding: 0 6px; margin-bottom: 2px; border-radius: 3px; background: var(--page); cursor: default; }
 #float #file-slot.tall > .slot-head { position: sticky; top: 0; z-index: 1; }
-/* taller than the view it scrolls on its own; the padding keeps a card text's focus ring from being clipped */
+/* taller than the view it scrolls on its own; the padding keeps a card's focus ring from being clipped */
 #float .slot.tall {
   max-height: calc(100vh - var(--top) - var(--bottom) - 10px); overflow-y: auto;
   width: calc(min(460px, 100% - 16px) + 6px); padding: 3px; margin: -3px 0 5px -3px;
@@ -464,6 +464,13 @@ html, body { overflow: hidden; }
     markSlot();
   };
 
+  const clearCur = () => {
+    notePos = null;
+    if (cur) setAttr(cur, 'data-webrev-cur', false);
+    cur = null;
+    markSlot();
+  };
+
   // the capture layer takes every pointer event, since the frame runs no script and a listener the parent puts
   // on the frame's document never fires in agterm's webkit
   const under = (ev) => {
@@ -657,6 +664,7 @@ html, body { overflow: hidden; }
   });
   const cardAnswered = () => {};
   const cardClicked = (n) => { const el = cardTarget.get(n.id); if (el) setCur(el, false); };
+  const cardFocused = (n) => { if (cardTarget.has(n.id)) setCur(cardTarget.get(n.id), false); else clearCur(); };
   const cardTargetShown = (n) => { const el = cardTarget.get(n.id); if (el) goEl(el); };
 
   const markNoted = (key) => { for (const el of keyEls.get(key) || []) setAttr(el, 'data-webrev-noted', notes.has(key)); };
@@ -825,18 +833,31 @@ html, body { overflow: hidden; }
 
   wirePickers();
 
+  // the block the cards of an element follow: the element itself, the last block inside it, or the one before it
+  const cardsAfter = (els, el) => els.findLast((e) => dom.contains(el, e) || rangeOf.get(e).i < rangeOf.get(el).i) || null;
+  const stopsOf = (els) => {
+    const after = new Map([null, ...els].map((el) => [el, []]));
+    for (const card of floatEl.querySelectorAll('.slot:not(.off) .agent-note')) {
+      const el = cardTarget.get(card.dataset.agent);
+      after.get(el ? cardsAfter(els, el) : null).push(...cardStops(card));
+    }
+    return Array.from(after, ([el, cards]) => (el ? [el, ...cards] : cards)).flat();
+  };
   const moveCur = (dir) => {
     const els = navEls();
-    if (!els.length) return;
-    let i = cur ? els.indexOf(cur) : -1;
+    const stops = stopsOf(els);
+    if (!stops.length) return;
+    let i = stopAt(stops, dir, cardTarget);
+    // the element of a card can be no block itself, and stands between the block its cards follow and the first of them
+    if (i < 0 && Array.from(cardTarget.values()).includes(cur)) i = stops.indexOf(cardsAfter(els, cur)) + (dir > 0 ? 0 : 1);
     // an inline element is no step of its own, so j and k move on from the block that holds it
-    for (let el = cur && dom.parentElement(cur); el && i < 0; el = dom.parentElement(el)) i = els.indexOf(el);
+    for (let el = cur && dom.parentElement(cur); el && i < 0; el = dom.parentElement(el)) i = stops.indexOf(el);
     if (i < 0) {
       const top = els.find((el) => dom.getBoundingClientRect(el).bottom > 0) || els[0];
-      setCur(top);
+      goStop(top === els[0] ? stops[0] : top);
       return;
     }
-    setCur(els[Math.max(0, Math.min(els.length - 1, i + dir))]);
+    goStop(stops[Math.max(0, Math.min(stops.length - 1, i + dir))]);
   };
   // the elements that show some part of themselves; one inside a box can be scrolled or clipped out of it
   const shownEls = () => navEls().filter((el) => {
@@ -860,11 +881,7 @@ html, body { overflow: hidden; }
     // instant, so the new view is measured even on a page that sets scroll-behavior: smooth
     win.scrollTo({top, behavior: 'instant'});
     const el = pick(shownEls());
-    if (!el && cur) {
-      setAttr(cur, 'data-webrev-cur', false);
-      cur = null;
-      markSlot();
-    }
+    if (!el) clearCur();
     setCur(el, false);
   };
   const pageEnd = () => dom.scrollHeight(dom.documentElement(doc)) - win.innerHeight;
