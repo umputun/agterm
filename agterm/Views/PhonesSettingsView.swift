@@ -254,6 +254,11 @@ struct PhonesSettingsView: View {
             guard !Task.isCancelled else { return }
             await settings.refresh()
         }
+        // turning Remote Login on or repairing an sshd file saves nothing here, so activation rechecks a shown warning.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard settings.unanswered != nil || settings.setupProblem != nil else { return }
+            Task { await settings.refresh() }
+        }
         .sheet(item: $adding) { AddPhoneSheet(settings: settings, pairing: $0) }
     }
 
