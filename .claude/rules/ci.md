@@ -78,7 +78,8 @@ paths:
   the ghostty patches and `setup-ios.sh`, only when the `ios` filter matches: `ios/**`, `agtermCore/**`,
   `agterm/AppIcon.icon/**` (the iPhone app's icon), `scripts/setup.sh` (the ghostty pin), the ghostty patches,
   `setup-ios.sh`, `test-ios.sh`, `ci.yml`, and what `ios/project.yml` takes from the Mac app: `agterm/Views/**`,
-  `LoopbackPort.swift` and the markdown folder. A Mac file added to `ios/project.yml` from elsewhere joins the filter.
+  `LoopbackPort.swift` and the markdown folder. The push relay's `register-body.json` is in it because
+  `PushEnrollmentTests` reads it. A Mac file added to `ios/project.yml` from elsewhere joins the filter.
   On full runs, build runs
   SwiftLint (`swiftlint lint --strict`, every warning fails) before compiling. The teardown script fails
   only on a control call unanswered for 60 s, and has no eight-producer case, removed after sustained runner

@@ -68,6 +68,7 @@ jobs:
               - "agterm/Views/**"
               - "agterm/Control/LoopbackPort.swift"
               - "agterm/Resources/markdown/**"
+              - "push-relay/test/fixtures/register-body.json"
               - "scripts/setup.sh"
               - "scripts/ghostty-patches/**"
               - "scripts/setup-ios.sh"
