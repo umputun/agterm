@@ -190,7 +190,7 @@ extension Action {
 
     /// Whether the command can RUN right now — the single owner of menu enablement, read by the menu item's
     /// `.disabled(…)`, by the palette row (which stays listed but renders inert) and by the key monitor's
-    /// `AppActions.perform(_:in:)`, so a built-in's menu chord and its `keymap.conf` alternatives cannot
+    /// `ActionRunner.run(_:in:)`, so a built-in's menu chord and its `keymap.conf` alternatives cannot
     /// diverge. Relevance, then the modal cover, then the presence terms.
     public func isEnabled(in context: ActionContext) -> Bool {
         guard isVisible(in: context), !isCoveredByModal(context) else { return false }
@@ -282,12 +282,12 @@ extension Action {
     ]
 
     /// Whether a cover blocks the command. Most menu items mirror the whole cover; the font sizes, both
-    /// reloads, terminal zoom and Close Session carry no modal term at all, and Dashboard carries every
+    /// reloads, terminal zoom, full screen and Close Session carry no modal term, and Dashboard carries every
     /// cover but its own grid, its item being that grid's escape hatch.
     private func isCoveredByModal(_ context: ActionContext) -> Bool {
         switch self {
         case .increaseFontSize, .decreaseFontSize, .resetFontSize,
-             .reloadKeymap, .reloadHooks, .reloadConfig, .toggleTerminalZoom, .closeSession:
+             .reloadKeymap, .reloadHooks, .reloadConfig, .toggleTerminalZoom, .toggleFullscreen, .closeSession:
             return false
         case .dashboard:
             return context.terminalZoomActive || context.pickerActive

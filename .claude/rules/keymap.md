@@ -7,7 +7,7 @@ paths:
   - "agtermCore/Sources/agtermCore/Action.swift"
   - "agtermCore/Sources/agtermCore/CustomCommand.swift"
   - "agtermCore/Sources/agtermCore/ConfigPaths.swift"
-  - "agterm/Commands/CustomCommandRunner.swift"
+  - "agterm/Commands/ActionRunner.swift"
   - "agterm/Commands/KeyboardMonitor.swift"
   - "agtermUITests/KeymapUITests.swift"
 ---
@@ -56,13 +56,13 @@ paths:
   UNKNOWN kind during a real mouse release), `.normal` intent (the browser and reveal intents keep their routes,
   whatever chord produced them), an image, markdown, text, document or pdf route, and a regular file by
   `BoundedFile.check`. An OSC 8 target the program chose and a non-regular file keep the built-in route.
-  `CustomCommandRunner.runOpener` names the clicked pane by exact slot membership, since a closed split's
+  `ActionRunner.runOpener` names the clicked pane by exact slot membership, since a closed split's
   retained view keeps its session pointer. A remote pane's click takes the snapshot path in [[control-api]].
 - `|` is the top separator tier: it splits a chord token into alternatives, `>` splits a sequence into
   chords, `+` splits a chord into modifiers and a base key. Both verbs take it, inside the single token
   with no spaces around it — `parseCommandLine` hands everything after that token to the shell.
   The first menu-bindable single-chord alternative of a `map` line becomes the key equivalent.
-  `CustomCommandRunner` dispatches the others, held in `builtinSequences`, and every alternative of a `command`.
+  `KeyboardMonitor` dispatches the others, held in `builtinSequences`, and every alternative of a `command`.
   A `map` line offering no menu-bindable alternative records the action in `builtinUnbound`, because
   ABSENCE from `builtinOverrides` already means "keep the shipped default". A line that bound NOTHING is
   different again: whether its alternatives fell to a rule at parse time or to the cross-section passes
@@ -87,8 +87,7 @@ paths:
 - Pure types live in `Keybind.swift`, `KeybindMatcher`, `CustomCommand`/`CommandContext`,
   `Action`, `Keymap`, and `ConfigPaths`.
   `CommandContext` owns the shared expansion/environment token table.
-- Built-ins use AppKit menu key equivalents from `keymap.equivalent(for:)`, except the chords
-  `CustomCommandRunner` takes first, listed under `Action.defaultChord` below; apply only non-nil
+- Menus display the primary equivalent from `keymap.equivalent(for:)`. Apply only non-nil
   `KeyboardShortcut`s. SwiftUI rebuilds menu shortcuts lazily, on activation or key dispatch rather than on
   `keymap reload`, and resolves stock collisions by unbinding agterm's item.
 - `AppDelegate.applyStockMenuChords` asserts every contested stock chord from the AppKit side.
@@ -106,31 +105,27 @@ paths:
   menu chord against the shipped default, so an action left with alternatives only reports `overridden` with
   no `chord` when it ships a default, and stays unmarked when it is keyless. Test the reload path, not
   only a seeded file: see `StockMenuChordTests` and
-  `CustomCommandRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
-- `KeyboardMonitor` owns the local keyboard monitor. Reserved switcher and pane shortcuts go first,
-  then `CustomCommandRunner` (including leader tails), then `UndoCloseShortcut`. Only the runner
-  handles key-up. Modifier changes reach the switcher and pass through. Reserved shortcuts cancel
-  pending leaders and repeat windows without releasing ownership of consumed keys. Their own fresh presses are
-  recorded as consumed too, since focus moves before the key comes up.
-  The runner’s `KeybindMatcher` supports simple chords and leaders such as `ctrl+a>g`,
-  times leaders out after 1.5 seconds, and consumes repeats/releases for presses it consumed.
+  `ActionRunnerTests.testKeymapReloadRebindsTheBuiltinAlternatives`.
+- `KeyboardMonitor` owns the local event monitor, timers and physical key ownership.
+  Ctrl-Tab cycling and cancellation run first. Control release commits and still reaches AppKit.
+  `KeybindEngine` matches all other bindings, including menu shortcuts, through one `KeybindMatcher`.
+  Leaders expire after 1.5 seconds. Terminal takeover and question handback claim presses through
+  the same `KeyboardMonitor.Presses` instance after AppKit tries native equivalents.
+  `NSMenu.willSendActionNotification` records fresh key presses handled by AppKit so repeats
+  and releases stay consumed when a menu action moves focus into a terminal.
   `--repeat` (`Keymap.builtinRepeating`, `CustomCommand.repeats`) is tmux `bind -r`: a fired repeatable
   leader sequence leaves its prefix live for the last chord of any repeatable bind under it, until 0.5 seconds
   after the fired tail's keyUp: the first autorepeat arrives only after "Delay until repeat" (0.5 s or more),
   so a window timed from the fire would close first. Autorepeat of that live tail fires too, as
   does a held direct step (below); every other consumed autorepeat stays swallowed.
   A new leader pressed while the tail is held keeps its 1.5 s timeout;
-  app deactivation, a text-field or auxiliary-window key, and Esc close the window (Esc still reaching the
+  app deactivation, an auxiliary-window key, and Esc close the window (Esc still reaching the
   terminal). So do menu tracking starting and a window resigning key while agterm is inactive: a local
   monitor never sees a keyUp consumed by menu tracking, and the quick terminal is key without agterm being
   active, so neither release would ever start the timeout. A resign inside the active app is left alone,
   or `--repeat next_window` would stop after one step. Any other chord closes it and is matched afresh; it is deliberately not `isArmed`, which would
-  swallow those keys. The chord goes to the matcher before the `toggle_fullscreen` and page `close_session`
-  checks, which run only on an unmatched, unarmed chord, so a tail equal to either chord repeats instead.
-  `NSMenu.willSendActionNotification` also records current F-key presses dispatched by AppKit menus,
-  so their repeats/releases stay consumed without predicting from a stale keymap or intercepting the
-  first press. Mouse and programmatic menu actions without a current F-key down record nothing.
-  Undo Close records handled F-keys the same way. Its single-chord alternatives yield to focused
+  swallow those keys. Only the latest held tail owns the repeat window.
+  Undo Close single-chord alternatives yield to focused
   pages like its primary chord. Use the actual match to distinguish a leader tail from a fresh
   single chord retried after a failed sequence.
   Track held keycodes independently: a leader tail can arrive before its prefix is released.
@@ -145,35 +140,22 @@ paths:
   at the configured position and logs it; other errors do not retry, and program overlays keep their slot.
   HUD auto-hide owns the ten-second lifetime (`failureHudSeconds`); [[control-api]] owns that contract.
   Exit 0 reports nothing whatever it printed. `.firedBuiltin` passes the resolved `Action` to
-  `AppActions.perform(_:in:)`. The exhaustive dispatch switch covers window commands and palette launchers too.
+  `ActionRunner.run(_:in:)`. The exhaustive dispatch switch covers window commands and palette launchers too.
   Use `Action.bindable` for the starter config and `keymap.list`, and filter `Action.allCases` by `appearsInPalette` and `isVisible(in:)` for static rows.
-  Rebuild the matcher from commands AND
-  `builtinSequences` on `.agtermKeymapChanged`.
-- **An alternative does what its line's MENU chord does, no more and no less.** So `perform(_:in:)` runs the
-  palette row's body behind `Action.isEnabled(in:)`, the single predicate the menu item spells as
-  its `.disabled(…)`; [[menu-actions]] owns it, so never restate a menu term here or in `perform`.
-  `reload_page` is the one chord term: `pageReloadChordAllowed` (no palette open), which its menu item applies
-  to the chord rather than to `.disabled`, so the palette's own Reload Page row still works.
-  Three rows have a menu BODY that differs from the palette row.
+  Rebuild the matcher from the entire keymap on `.agtermKeymapChanged`.
+- `ActionRunner.run(_:in:)` checks the same `Action.isEnabled(in:)` predicate as the menu and palette.
+  Reload Page uses `ownsPageReloadShortcut(in:)` to leave the chord available when a palette is open
+  or no page is reloadable. The palette's own Reload Page row still works.
   `close_session`: the menu falls back to closing the key window when there was no cover and no session, so
-  `perform` takes `closeActiveSessionOrWindow(_:)` with the window the chord fired in, not the palette's
-  ungated `closeActiveSession()`.
-  `show_attention` and `go_to_snoozed`: the menu item toggles its palette at once, while the row and an
-  alternative open it one main-queue turn later through `openDeferred`.
-  Window commands and the three palette launchers retain their own `uiActionsEnabled` guards, including the
-  dashboard check. The key is
-  consumed either way: the gate lives inside each action, so the runner cannot see the outcome, and passing
-  a leader's last chord through after swallowing its prefix would type a stray character into the terminal.
-- AppKit runs no action for a disabled menu item's key equivalent, but the press still reaches the focused pane's
-  `keyDown`.
-  `DisabledMenuChord` swallows it there, with its repeats and release, when it is a built-in's Command chord that
-  a disabled agterm item carries (`ControlServer.menuDisables`).
-  Forwarded, it was typing: it cleared a blocked glyph under Status reset "first key" and reached the program.
-  Control and Option chords stay terminal input, and the menu-less `undo_close` and `toggle_fullscreen` are never
-  matched to another item, so ⌘Z with nothing to undo still reaches the program.
-- Fire with a focused `GhosttySurfaceView`, or in an agterm terminal window whose focus is not an `NSText`
-  field editor, including a zero-session window. Pass through text fields and auxiliary windows;
-  `WindowRegistry.contains(keyWindow)` gates no-surface dispatch.
+  the runner takes `closeActiveSessionOrWindow(_:)` with the invoking window.
+  `show_attention` and `go_to_snoozed` toggle immediately from the menu and keyboard.
+  Their palette rows use `openDeferred`.
+- The monitor swallows disabled primary Command shortcuts through release, except Undo Close.
+  Disabled primary Control and Option chords remain terminal input. Explicit alternatives and
+  leader tails are consumed even when disabled so they cannot type a stray character.
+- Dispatch configured shortcuts throughout registered agterm windows and the quick terminal, including
+  fields and pages. Only standalone Undo Close checks the responder. Auxiliary windows and sheets
+  keep native keyboard handling. Previously claimed keys stay consumed through release.
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token
@@ -225,28 +207,19 @@ paths:
   dropped still dies. That is the price of determinism — never add a recovery pass, a fixpoint or a
   re-derivation to reclaim it. Only the offender a diagnostic quotes
   follows file order, where a bind conflicts with several.
-  `isReservedMonitorChord` covers control+tab with any extra modifiers and control+1/2 with Control alone,
+  `isReservedMonitorChord` covers control+tab with any extra modifiers,
   anywhere in a leader, and also rejects built-in maps. This keeps menu and monitor registrations
   disjoint without relying on dispatch order. Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's
   responsibility.
-- `Action.defaultChord` is the sole built-in default. Every menu item resolves
-  override-or-default, including the six arrow actions. Two keyed actions are delivered by a monitor
-  rather than a menu equivalent: `undo_close` through `UndoCloseShortcut`, so native text undo still
-  works, and `toggle_fullscreen` through `CustomCommandRunner`, because agterm ships no full screen menu
-  item for it to ride — see [[windows]]. Both are absent from `keymap list`'s `menu` by design.
-  `close_session`, `toggle_overlay` and `reload_page` keep their menu items, but `CustomCommandRunner` also matches
-  their chords while a page (`OverlayPageView`: a web page or a native text page) holds focus: WebKit hands key equivalents to
-  the page first and reports a cancelled keydown as handled, so the menu would never see it.
-- **Direct steps**: `CustomCommandRunner.runStep` runs the menu chords of previous/next session, visible session, attention session,
-  workspace and window, back/forward and font size up/down itself, on press and on autorepeat.
-  Menu dispatch can take longer than the key repeat interval, so a held key would keep stepping after release.
-  They run while a terminal, a terminal window's empty focus or a button ask holds focus. A page, a text field, an attached
-  sheet or a disabled action leaves the press or repeat to AppKit.
-  A function key runs its step once per press, and its repeats stay swallowed.
-  A new action meant to be held goes into the `steps` list in `rebuild()`.
-  The chords come from `keymap.conf` only: a macOS App Shortcuts override of these items is ignored there by decision.
+- `Action.defaultChord` supplies the primary default. `Keymap` adds Ctrl-1/2 as secondary pane
+  defaults unless the action is mapped or an explicit binding starts with that chord.
+  Undo Close and Toggle Full Screen have no menu equivalent.
+- `KeyboardMonitor.steps` identifies navigation and font actions that may repeat while held.
+  Function keys fire once. Repeats recheck the chord, window and action availability.
+  The terminal can receive the primary Reload Page shortcut when it is unavailable. The monitor
+  consumes explicit alternatives and leader tails through release.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and
-  `shift+.` for `>`. `CustomCommandRunner` translates with Shift left out to recover that
+  `shift+.` for `>`. `KeyboardMonitor` translates with Shift left out to recover that
   base.
 - Named keys are `left/right/up/down/tab/space/return/delete` and `f1` through `f20`.
   `parseMapLine` rejects modifier-less arrows because an always-on menu equivalent would swallow
@@ -255,8 +228,7 @@ paths:
   leader tail such as `ctrl+a>left`.
   Bare function keys may start commands, map alternatives/leaders, and global hotkeys.
   `global-hotkey f5` takes F5 machine-wide, including from local map/command bindings.
-- `CustomCommandRunner` and `UndoCloseShortcut` build their chord through `NSEvent.keymapChord(produced:)`,
-  which applies host-free `namedKey(forKeyCode:)` and then `chordKey`; each passes its own accessor.
+- `KeyboardMonitor` uses `NSEvent.menuChord`, which resolves named keys before layout translation.
   Its range must match `bindableNamedKeys` exactly, because a private-use AppKit glyph can otherwise
   create an unspellable runtime chord.
 - **Resolve chords per layout, not per produced key** (issue #306).
@@ -278,8 +250,7 @@ paths:
 - Do not merge this policy with `InterruptKeystroke`, which classifies one produced letter.
   The live non-Latin monitor branch cannot be unit-tested because tests cannot change the input source.
   `characters(byApplyingModifiers:)` re-translates synthesized runner events through the live layout, and
-  U.S.'s Command table equals its plain one, so no hosted test can observe the Command-table branch either;
-  `UndoCloseShortcut` uses verbatim `charactersIgnoringModifiers`.
+  U.S.'s Command table equals its plain one, so no hosted test can observe the Command-table branch either.
   Host-free tests take `layoutIsASCIICapable`.
 - Do not switch the runner to `charactersIgnoringModifiers`: it breaks shifted-symbol normalization and
   still cannot test the non-Latin branch. The accessor means `undo_close` cannot match shifted
@@ -295,8 +266,7 @@ paths:
 - A built-in reaches a leader only as an alternative, never as its menu equivalent: an `NSMenuItem` holds
   exactly one key-equivalent character. Literal `+`/`>` are separators and not
   bare tokens, but bind as `shift+=`/`shift+.`. `increase_font_size`'s stored `Chord(key:"+")` cannot
-  round-trip and prints `(not expressible)` in the starter file. Ctrl-Tab and Ctrl-1/2 are reserved,
-  monitor-driven, and not rebindable. Palette custom hints use raw kitty syntax, not macOS glyphs.
+  round-trip and prints `(not expressible)` in the starter file. Ctrl-Tab is reserved for the switcher. Palette custom hints use raw kitty syntax, not macOS glyphs.
 - `shortcutGlyph(for:)` over `glyphHint(for:)` is the single resolver behind built-in palette hints and
   the toolbar/sidebar tooltips. It space-joins the menu chord's glyphs and each alternative's, a sequence's
   own chords joined by `>` so a run cannot read as one chord (`⌘T ⌃␣>S`),

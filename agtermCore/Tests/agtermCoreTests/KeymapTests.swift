@@ -26,7 +26,7 @@ struct KeymapTests {
         #expect(commands.commands.first?.shortcut == "")
         #expect(!commandDiagnostics.isEmpty)
         let (maps, mapDiagnostics) = parseKeymap("map \(key)>x toggle_sidebar")
-        #expect(maps.builtinSequences.isEmpty)
+        #expect(maps.sequences(for: .toggleSidebar).isEmpty)
         #expect(!mapDiagnostics.isEmpty)
         let (global, globalDiagnostics) = parseKeymap("global-hotkey \(key)")
         #expect(global.globalHotkey == nil)
@@ -168,7 +168,7 @@ struct KeymapTests {
         #expect(keymap.builtinOverrides == [.toggleSplit: Chord(mods: [.command, .shift], key: "e"),
                                             .toggleSidebar: Chord(mods: [], key: "t"),
                                             .focusLeftPane: Chord(mods: [.control, .command], key: "left")])
-        #expect(keymap.builtinSequences.isEmpty)
+        #expect(keymap.builtinSequences == [.focusRightPane: [[Chord(mods: .control, key: "2")]]])
         #expect(keymap.builtinUnbound.isEmpty)
 
         #expect(keymap.commands.map(\.name) == ["Deploy", "Open Notes", "Clash", "First", "Second"])
@@ -199,4 +199,27 @@ struct KeymapTests {
         #expect(keymap.equivalent(for: .sessionForward) == nil)
         #expect(keymap.equivalent(for: .reloadPage) == nil)
     }
+}
+
+@Test func paneDefaultsAreOrdinaryAlternatives() {
+    let one = Chord(mods: .control, key: "1")
+    let two = Chord(mods: .control, key: "2")
+    var engine = KeybindEngine(keymap: parseKeymap("").keymap)
+    #expect(engine.advance(one) == .firedBuiltin(.focusLeftPane, viaLeader: false))
+    #expect(engine.advance(two) == .firedBuiltin(.focusRightPane, viaLeader: false))
+    let (map, errors) = parseKeymap("map ctrl+1>ctrl+2 toggle_sidebar\nmap f6 focus_right_pane")
+    #expect(errors.isEmpty)
+    engine = KeybindEngine(keymap: map)
+    #expect(engine.advance(two) == .unmatched)
+    #expect(engine.advance(one) == .armed)
+    #expect(engine.advance(two) == .firedBuiltin(.toggleSidebar, viaLeader: true))
+    let custom = parseKeymap("command \"Probe\" ctrl+1 echo ok").keymap
+    #expect(custom.sequences(for: .focusLeftPane).isEmpty)
+    #expect(custom.commands.first?.shortcut == "ctrl+1")
+    let starter = ConfigPaths.starterKeymapConf()
+    #expect(starter.contains("cmd+opt+left|ctrl+1"))
+    #expect(starter.contains("cmd+opt+right|ctrl+2"))
+    let rebound = parseKeymap("map ctrl+1 toggle_sidebar").keymap
+    engine = KeybindEngine(keymap: rebound)
+    #expect(engine.advance(one) == .firedBuiltin(.toggleSidebar, viaLeader: false))
 }

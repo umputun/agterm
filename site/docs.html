@@ -1294,6 +1294,7 @@ The keymap editor.
           <section id="keymap">
 <h2>Custom commands &amp; keys</h2>
 <p><code>~/.config/agterm/keymap.conf</code> rebinds built-in shortcuts and defines your own shell commands, bound to keys and listed in the custom-commands palette (⌃⇧O). The file is optional: a commented starter is written on first launch, and <strong>Settings ▸ Key Mapping</strong> can point to another folder. It uses kitty-style syntax with four verbs; blank lines and <code>#</code> comments are ignored.</p>
+<p>Use <code>keymap.conf</code> to change shortcuts in the terminal. macOS App Shortcuts can change the key shown in a menu while the original agterm binding still works in the terminal.</p>
 <pre><code># rebind a built-in to a chord (modifiers joined by +)
 map cmd+shift+l   toggle_split
 map ctrl+shift+k  command_palette
@@ -1320,7 +1321,8 @@ open *.md  glow-page.sh &quot;$AGT_PATH&quot;</code></pre>
 <li>For a built-in, the first single chord becomes the menu shortcut. Every other alternative must start with a modifier or a function key.</li>
 <li>A typo in one alternative rejects the whole line. An alternative that breaks a rule or is already taken is dropped alone, and the others keep working.</li>
 <li>A line that ends up binding nothing leaves the action with its default shortcut.</li>
-<li><code>undo_close</code> leaves its single chords to a focused page, so the page's own undo keeps working. A leader sequence still reopens the session there.</li>
+<li>Bindings take priority throughout a terminal window, including pages, search fields and palettes. For example, <code>map j toggle_sidebar</code> prevents typing <code>j</code> in those fields.</li>
+<li>Text editors and pages keep their own undo for single-chord <code>undo_close</code> bindings such as ⌘Z. A leader sequence still runs <code>undo_close</code> there.</li>
 </ul>
 <p><strong>Leader sequences.</strong> <code>ctrl+a&gt;g</code> means ⌃A, then G. A built-in bound only to a sequence, like <code>map ctrl+a&gt;s toggle_split</code>, has no menu shortcut at all: its default ⌘D is released and free for another action.</p>
 <p>A sequence fires once. Add <code>--repeat</code> after the chord, on either verb, to keep the prefix live until half a second after you release the key, like tmux's <code>bind -r</code>:</p>
@@ -1474,7 +1476,7 @@ open Makefile,*.go,*.tex code -g &quot;$AGT_PATH:${AGT_LINE:-1}&quot;</code></pr
 <li>A built-in's menu shortcut is a single chord. A leader sequence binds as an alternative and never shows next to the menu item.</li>
 <li>A built-in cannot be bound to a bare arrow key with no modifier: it would take the key from the terminal, the palettes, the dashboard and every text field. Any modifier makes it bindable.</li>
 <li><code>+</code> and <code>&gt;</code> cannot be a bare key, since they are separators; bind those keys as <code>shift+=</code> and <code>shift+.</code>.</li>
-<li>The Ctrl-Tab switcher and Ctrl-1/Ctrl-2 pane focus cannot be rebound yet.</li>
+<li>The switcher reserves Tab with Control held. Ctrl-1 and Ctrl-2 are rebindable alternatives for <code>focus_left_pane</code> and <code>focus_right_pane</code>. Mapping either action replaces all its defaults.</li>
 <li>Shortcut hints differ by verb. A built-in shows macOS glyphs (⌘⇧E), alternatives separated by spaces and a sequence's chords joined by <code>&gt;</code> (⌘T ⌃A&gt;T), in the palette and in tooltips. A command shows the spelling you typed (<code>cmd+shift+e</code>), alternatives joined by <code>|</code>.</li>
 </ul>
 </section>

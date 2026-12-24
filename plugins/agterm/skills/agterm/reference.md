@@ -2626,8 +2626,9 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 (`map ctrl+a>s toggle_split`) leaves the action with NO menu shortcut — its shipped default is gone, not
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
-the action on the shortcut it shipped with. Every single-chord alternative of `undo_close` goes to a focused
-page instead of reopening the session; a leader sequence still fires there.
+the action on the shortcut it shipped with. Bindings take priority in terminal windows, even in
+text fields and pages. Single-chord `undo_close` bindings yield to editors and pages for native undo.
+An explicit leader sequence still fires there.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;
 base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`,
@@ -2636,8 +2637,9 @@ or `f1` through `f20`. A key typed with Shift is written `shift+<base>`
 not the shifted glyph. `+`/`>` can't be a bare key token (they are the separators), though those keys are
 bindable via `shift+=`/`shift+.`. A `map` line may not bind a bare, modifier-less arrow (`map left …`) —
 a built-in rides an always-on menu key-equivalent, so a bare arrow would swallow the key everywhere;
-any modifier makes it bindable. Some chords are reserved (the Ctrl-Tab switcher, Ctrl-1/2 pane focus)
-and cannot be bound. On Apple keyboards, hold Fn/Globe or enable standard function keys in
+any modifier makes it bindable. The switcher reserves Tab with Control held. Ctrl-1 and Ctrl-2 are
+default alternatives for `focus_left_pane` and `focus_right_pane`. Mapping either action replaces all
+its defaults. An explicit binding starting with Ctrl-1 or Ctrl-2 takes precedence over that default. On Apple keyboards, hold Fn/Globe or enable standard function keys in
 System Settings to send F1-F12 instead of media keys.
 Chords are spelled in Latin. A layout that cannot type ASCII (Russian, Greek) matches every chord by
 physical key position; any other layout matches the character it types, and a chord holding `cmd` the

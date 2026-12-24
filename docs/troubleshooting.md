@@ -25,10 +25,10 @@ log show --predicate 'subsystem == "com.umputun.agterm"' --info --last 30m
 log stream --predicate 'subsystem == "com.umputun.agterm"' --info
 
 # narrow to one area
-log show --predicate 'subsystem == "com.umputun.agterm" && category == "CustomCommandRunner"' --info --last 30m
+log show --predicate 'subsystem == "com.umputun.agterm" && category == "ActionRunner"' --info --last 30m
 ```
 
-The categories are `GhosttyApp`, `GhosttySurfaceView`, `WatermarkRenderer`, `NotificationManager`, `SettingsView`, `SettingsModel`, `CustomCommandRunner`, `ControlServer`, and `launch`, which records startup milestones once per process. In Console.app, filter on the same subsystem.
+The categories are `GhosttyApp`, `GhosttySurfaceView`, `WatermarkRenderer`, `NotificationManager`, `SettingsView`, `SettingsModel`, `ActionRunner`, `ControlServer`, and `launch`, which records startup milestones once per process. In Console.app, filter on the same subsystem.
 
 ## Checking the keymap
 
@@ -70,9 +70,9 @@ Work down this list:
 
 1. **Read the diagnostics.** Open Settings ▸ Key Mapping. A malformed `command` line is listed there and skipped.
 2. **Chord conflict.** If your chord collides with a built-in shortcut or with another custom command, the binding is dropped and the command becomes palette-only. It still runs from the action palette (`⌃⇧P`), where it is listed with a `custom` tag. Pick a free chord, or run it from the palette.
-3. **Reserved chords.** `ctrl+tab` / `ctrl+shift+tab` (the session switcher) and `ctrl+1` / `ctrl+2` (pane focus) are reserved and cannot be bound.
+3. **Reserved chords.** The session switcher reserves Tab whenever Control is held. You can rebind the default pane shortcuts `ctrl+1` and `ctrl+2`.
 4. **Check the first chord.** A custom shortcut must start with a modifier or a function key (`f1` through `f20`). `command "x" g …` is palette-only; `command "x" cmd+g …` and `command "x" f5 …` bind.
-5. **Focus.** A custom chord fires only while a terminal pane holds keyboard focus. When the sidebar, the inline rename field, a Settings field, or a palette has focus, the chord passes through. Click into the terminal first.
+5. **Window focus.** Custom shortcuts work throughout a terminal window or the quick terminal, even in a palette, editor or page. Settings, auxiliary windows and sheets keep their native keyboard handling.
 6. **The command runs in a plain `/bin/sh -c`, not your login shell.** It does not load `~/.zshrc` or `~/.bashrc`, so shell aliases and functions are not available and `PATH` may be shorter than in your terminal. Use absolute paths, or wrap the body in `$SHELL -lc '…'`.
 7. **Exit status.** A non-zero exit posts a failure banner with the code. No banner and no effect usually means the chord never fired (causes above). A banner means it ran and failed, which points at the command itself, its `PATH`, or its arguments.
 8. **Token quoting.** `{AGT_SELECTION}` and the other `{AGT_*}` tokens expand raw into the shell line. For content that may contain shell metacharacters, use the `$AGT_SELECTION` environment form, which is already quoted. The token list is in the [keymap section of the documentation](https://agterm.com/docs#keymap).

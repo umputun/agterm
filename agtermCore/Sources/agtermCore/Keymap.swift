@@ -31,7 +31,20 @@ public struct Keymap: Equatable, Sendable {
                 openers: [FileOpener] = []) {
         self.builtinOverrides = builtinOverrides
         self.commands = commands
-        self.builtinSequences = builtinSequences
+        // An explicit map replaces all defaults for its action. Also let any explicit
+        // binding (including a leader) take over a secondary default's first chord.
+        var occupied = Set(builtinOverrides.values)
+        occupied.formUnion(builtinSequences.values.joined().compactMap(\.first))
+        for command in commands where !command.shortcut.isEmpty {
+            occupied.formUnion((parseKeybinds(command.shortcut) ?? []).compactMap(\.first))
+        }
+        var sequences = builtinSequences
+        for (action, chord) in Action.defaultAlternatives {
+            guard builtinOverrides[action] == nil, !builtinUnbound.contains(action),
+                  sequences[action] == nil, !occupied.contains(chord) else { continue }
+            sequences[action] = [[chord]]
+        }
+        self.builtinSequences = sequences
         self.builtinUnbound = builtinUnbound
         self.builtinRepeating = builtinRepeating
         self.globalHotkey = globalHotkey
@@ -501,7 +514,7 @@ private func validateBindings(_ alternatives: [MonitorAlternative], menuOwners: 
 
 /// Drop every alternative the app would never let the monitor see: one whose FIRST chord is an active built-in
 /// menu chord, or that holds a reserved monitor chord at ANY position — the monitor consumes its chord wherever
-/// it lands in a leader, so `ctrl+a>ctrl+1` is just as dead as a leading one.
+/// it lands in a leader, so `ctrl+a>ctrl+tab` is just as dead as a leading one.
 ///
 /// Built-in menu chords are single, so any bind STARTING with one, single or leader, is shadowed by the menu.
 /// Built-in alternatives face the same two tests as custom ones: `map cmd+t|cmd+t>s toggle_split` would

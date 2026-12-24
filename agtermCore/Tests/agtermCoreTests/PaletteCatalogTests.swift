@@ -13,6 +13,14 @@ struct PaletteCatalogTests {
         #expect(Set(turnedOff) == waiting)
     }
 
+    @Test func fullScreenRemainsAvailableUnderEachCover() {
+        for context in [ActionContext(terminalZoomActive: true), ActionContext(dashboardOpen: true),
+                        ActionContext(pickerActive: true)] {
+            #expect(Action.toggleFullscreen.isEnabled(in: context))
+            #expect(!Action.newSession.isEnabled(in: context))
+        }
+    }
+
     @Test func dashboardNeedsContentToOpenButAlwaysClosesAnOpenGrid() {
         #expect(!Action.dashboard.isEnabled(in: ActionContext(hasDashboardContent: false)))
         #expect(Action.dashboard.isEnabled(in: ActionContext(hasDashboardContent: true)))

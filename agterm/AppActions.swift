@@ -59,8 +59,8 @@ final class AppActions {
     /// settingsModel is wired during app initialization, before commands are evaluated.
     var settingsModel: SettingsModel?
 
-    /// customCommandRunner runs the palette's custom commands; wired in the scene `.task`.
-    var customCommandRunner: CustomCommandRunner?
+    /// actionRunner runs the palette's custom commands; wired in the scene `.task`.
+    weak var actionRunner: ActionRunner?
 
     /// The command-palette controller, so "Select Theme…" and the View menu item can open the `.themes`
     /// palette. Wired in the scene `.task`.
@@ -881,10 +881,7 @@ final class AppActions {
         dashboard.setAppliedFontSize(DashboardFontMode.auto.appliedFontSize(memberCount: members.count, base: base))
     }
 
-    /// Toggle native macOS full screen for the key window: the green traffic-light behavior, moving the window
-    /// to its own Space; a second invocation exits. The palette's entry alone — `toggle_fullscreen`'s chord
-    /// calls `NSWindow.toggleFullScreen` from the key monitor and `window.fullscreen` through
-    /// `WindowRegistry`, so neither routes here.
+    /// Shared by keyboard and palette actions. The control API targets a window through WindowRegistry.
     func toggleFullscreen() { NSApp.keyWindow?.toggleFullScreen(nil) }
 
     // MARK: - Font (on the focused terminal)

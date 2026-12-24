@@ -17,7 +17,7 @@ extension AppActions {
         return keymap.glyphHint(for: action)
     }
 
-    /// The live facts behind `Action.isEnabled(in:)`. Read by the palette rows, by `perform(_:in:)`
+    /// The live facts behind `Action.isEnabled(in:)`. Read by the palette rows, by `ActionRunner.run(_:in:)`
     /// and by the menu items in `agtermApp+Menus`, so the three read one predicate over one set of facts.
     var actionContext: ActionContext {
         let activeStore = store
@@ -179,18 +179,6 @@ extension AppActions {
         }
     }
 
-    /// Keyboard shortcuts follow the menu rules. A palette can run Reload Page while its shortcut
-    /// is suppressed, and Close Session can close an empty window only through the menu or keyboard.
-    func perform(_ action: Action, in window: NSWindow?) {
-        guard action.isEnabled(in: actionContext) else { return }
-        if action == .reloadPage, !pageReloadChordAllowed { return }
-        if action == .closeSession {
-            closeActiveSessionOrWindow(window)
-        } else {
-            dispatch(action)
-        }
-    }
-
     /// The app's commands as palette items, sharing the same logic as the menu/buttons. Includes a
     /// "Move Session to …" item per other workspace (when there's an active session to move).
     func paletteActions() -> [PaletteItem] {
@@ -269,7 +257,7 @@ extension AppActions {
     /// every UI action; the runner resolves the active session's context and spawns the shell line.
     func runCustomCommand(_ command: CustomCommand) {
         guard uiActionsEnabled else { return }
-        customCommandRunner?.run(command)
+        actionRunner?.run(command)
     }
 
     /// The user-defined keymap commands alone, for the `.customCommands` palette: unbadged, all are custom.

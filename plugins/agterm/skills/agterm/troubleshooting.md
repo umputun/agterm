@@ -44,7 +44,7 @@ You are inside agterm (`AGTERM_ENABLED=1`). Use:
   log show --predicate 'subsystem == "com.umputun.agterm"' --info --last 30m
   ```
   Categories: `GhosttyApp`, `GhosttySurfaceView`, `WatermarkRenderer`, `NotificationManager`,
-  `SettingsView`, `SettingsModel`, `CustomCommandRunner`, `ControlServer`, `launch` (startup
+  `SettingsView`, `SettingsModel`, `ActionRunner`, `ControlServer`, `launch` (startup
   milestones, once per process).
 - **Files** — keymap `~/.config/agterm/keymap.conf`; agterm-scoped ghostty config
   `~/.config/agterm/ghostty.conf`; settings `~/Library/Application Support/agterm/settings.json`;
@@ -63,10 +63,9 @@ also no-ops with no session selected or an overlay already open.
 
 Causes, in order: a parse error (see the diagnostics); the chord conflicts with a built-in or another
 custom command and was dropped to palette-only (it still runs from `⌃⇧P`, tagged `custom`); a reserved
-chord (`ctrl+tab`, `ctrl+1`/`ctrl+2`); a first chord without a modifier or function key
-(`f1` through `f20`); it does not fire while a text field (inline rename, a palette, Settings)
-has keyboard focus,
-though it DOES fire from a terminal pane or an empty window (every session closed); it runs in a non-interactive
+chord (Tab with Control held); a first chord without a modifier or function key
+(`f1` through `f20`); Settings or another auxiliary window has focus. A custom shortcut
+works throughout the terminal window, including text fields, palettes and pages. The command runs in a non-interactive
 `/bin/sh -c` (no aliases/functions, a smaller `PATH` — use absolute paths or `$SHELL -lc '…'`); a
 non-zero exit posts a failure banner (meaning it DID fire and failed). Reload after edits:
 `agtermctl keymap reload`.

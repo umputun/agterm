@@ -717,7 +717,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
 
         // the keymap path, so enablement is asked at the click rather than cached on the link.
         @objc func addFlaggedSessionsClicked(_ sender: NSButton) {
-            actions.perform(.editFlaggedSessions, in: sender.window)
+            actions.runPaletteCommand(.editFlaggedSessions)
         }
 
         /// Seeds the tracked expansion set from the persisted `Workspace.isExpanded`. Sets only the tracked

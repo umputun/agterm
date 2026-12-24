@@ -33,10 +33,6 @@ enum PaneLead {
     /// ownerRespawn reads a daemon's leader before a parent respawns, then returns what publishes the respawn.
     static var ownerRespawn: ((_ session: UUID, _ daemon: String) -> () -> Void)?
 
-    /// The key that took a pane over, swallowed until it is released so neither its repeats nor its
-    /// release reach the program through the new surface.
-    private static var takeoverKeyCode: UInt16?
-
     /// A role report parsed off the title callback. One from a surface this pane already replaced
     /// carries that attachment's token and the book drops it.
     static func report(_ notice: ZmxLeadNotice, from view: GhosttySurfaceView) {
@@ -63,37 +59,6 @@ enum PaneLead {
         waitToReconnect?(view, state.role != nil || state.reattaching, state.reclaimAfterDrop)
     }
 
-    /// True when `event` belongs to a takeover or a pane waiting to reconnect, and must not reach the terminal.
-    static func consumes(_ event: NSEvent, in view: GhosttySurfaceView) -> Bool {
-        // the takeover key's release can land on the destroyed old view, or on nothing while the new one
-        // mounts, and never reach this. A fresh press of the same key proves it was released.
-        if event.type == .keyDown, !event.isARepeat, event.keyCode == takeoverKeyCode { takeoverKeyCode = nil }
-        if event.type == .keyUp, event.keyCode == takeoverKeyCode {
-            takeoverKeyCode = nil
-            return true
-        }
-        if event.type == .keyDown, event.isARepeat, event.keyCode == takeoverKeyCode { return true }
-        let pane = UUID(uuidString: view.paneToken)
-        if RemoteReconnectBook.shared.waiting(pane: pane), let pane {
-            // Command chords outside the menu still reach Ghostty's keybinds
-            guard !event.modifierFlags.contains(.command) else { return false }
-            if event.type == .keyDown, !event.isARepeat {
-                // latched like a takeover key: still held when the fresh surface arrives, its repeats would
-                // otherwise reach a covered pane and take the lead with a claim
-                takeoverKeyCode = event.keyCode
-                RemoteReconnectBook.shared.retryNow(pane: pane, now: Date())
-            }
-            return true
-        }
-        guard view.leadCovered else { return false }
-        // a modifier alone is not the press the cover asks for, and app shortcuts stay the app's
-        guard event.type == .keyDown, !event.modifierFlags.contains(.command) else { return true }
-        // a key held since before a drop sends only repeats while the pane waits, so it was never latched
-        guard !event.isARepeat else { return true }
-        if take(view) { takeoverKeyCode = event.keyCode }
-        return true
-    }
-
     /// A click on the pane's cover asks for what its first key asks for: a retry while the pane waits to reconnect,
     /// else the takeover. The pane is focused first, since the replacement surface takes focus only from one that holds it.
     static func coverClicked(_ view: GhosttySurfaceView) {
@@ -109,7 +74,7 @@ enum PaneLead {
 
     /// Makes a waiting pane's next probe due now. False when the pane is not waiting.
     @discardableResult
-    private static func retryReconnect(_ view: GhosttySurfaceView) -> Bool {
+    static func retryReconnect(_ view: GhosttySurfaceView) -> Bool {
         guard let pane = UUID(uuidString: view.paneToken), RemoteReconnectBook.shared.waiting(pane: pane) else { return false }
         RemoteReconnectBook.shared.retryNow(pane: pane, now: Date())
         return true

@@ -70,6 +70,12 @@ public enum Action: String, CaseIterable, Sendable {
         }
     }
 
+    /// Secondary defaults accompany the menu chord until the user maps the action or chord.
+    static let defaultAlternatives: [Action: Chord] = [
+        .focusLeftPane: Chord(mods: .control, key: "1"),
+        .focusRightPane: Chord(mods: .control, key: "2")
+    ]
+
     /// A bindable action can have no shipped shortcut and still accept a user mapping.
     public var defaultChord: Chord? {
         switch self {

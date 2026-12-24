@@ -26,11 +26,9 @@ final class KeymapUITests: XCTestCase {
         if let markerDir { try? FileManager.default.removeItem(at: markerDir) }
     }
 
-    // the palette's search field is a text field hosted IN the agterm terminal window, so this proves the
-    // runner's `responder is NSText` guard wins over its `WindowRegistry.contains` fire-anyway path.
-    func testCustomCommandDoesNotFireWhileTextFieldFocused() throws {
+    func testBindingsTakePriorityInPaletteField() throws {
         let marker = markerDir.appendingPathComponent("textfield-guard")
-        seedKeymap("command \"Touch F\" cmd+shift+e touch '\(marker.path)'\n")
+        seedKeymap("map j toggle_sidebar\ncommand \"Touch F\" cmd+shift+e touch '\(marker.path)'\n")
         app.launchForUITest()
         XCTAssertTrue(app.staticTexts["session-row"].firstMatch.waitForExistence(timeout: 20), "seeded session should exist")
 
@@ -38,15 +36,11 @@ final class KeymapUITests: XCTestCase {
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "palette search field should appear")
         field.click()
-        for _ in 0..<3 { app.typeKey("e", modifierFlags: [.command, .shift]) }
-        XCTAssertFalse(poll({ FileManager.default.fileExists(atPath: marker.path) }, timeout: 3),
-                       "a bound chord must not fire while a text field has focus")
-
-        // positive control: the same chord must fire once the field yields focus, so the negative above
-        // cannot pass on a dead binding.
-        app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(chordFiresMarker(marker) { app.typeKey("e", modifierFlags: [.command, .shift]) },
-                      "after the palette closes, the same chord should fire (binding was live)")
+                      "the terminal window owns configured shortcuts even in the palette search field")
+        app.typeKey("j", modifierFlags: [])
+        app.typeKey("x", modifierFlags: [])
+        XCTAssertTrue(poll { field.value as? String == "x" }, "only the unbound key should reach the editor")
     }
 
     // MARK: - Helpers

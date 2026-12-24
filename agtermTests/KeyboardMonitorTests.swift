@@ -4,14 +4,14 @@ import XCTest
 @testable import agterm
 
 @MainActor
-final class UndoCloseShortcutTests: XCTestCase {
+final class KeyboardMonitorTests: XCTestCase {
     func testTextFieldAndFocusedPageKeepTheChord() {
         let webView = HtmlOverlayWebView(frame: .zero, configuration: WKWebViewConfiguration())
         let inner = NSView()
         webView.addSubview(inner)
 
-        XCTAssertTrue(UndoCloseShortcut.yieldsChord(to: NSTextView()))
-        XCTAssertTrue(UndoCloseShortcut.yieldsChord(to: webView))
-        XCTAssertTrue(UndoCloseShortcut.yieldsChord(to: inner))
+        XCTAssertTrue(KeyboardMonitor.yieldsUndo(to: NSTextView()))
+        XCTAssertTrue(KeyboardMonitor.yieldsUndo(to: webView))
+        XCTAssertTrue(KeyboardMonitor.yieldsUndo(to: inner))
     }
 }

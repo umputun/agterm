@@ -11,7 +11,7 @@ import Carbon.HIToolbox
 /// reach whatever application is in front. `RegisterEventHotKey` needs no TCC grant and takes the key.
 ///
 /// The chord is registered by physical key POSITION, `keyCode(forChordKey:)` resolving it, so it keeps
-/// firing when the user switches to a non-Latin layout — the same choice `CustomCommandRunner` makes for
+/// firing when the user switches to a non-Latin layout — the same choice `KeyboardMonitor` makes for
 /// non-ASCII layouts.
 @MainActor
 final class GlobalHotkey {

@@ -4,6 +4,7 @@ import XCTest
 
 @MainActor
 final class HeldQuestionKeyTests: XCTestCase {
+    private lazy var presses = KeyboardMonitor.Presses()
     private var held: Set<UUID> = []
     private var handedBack: [UUID] = []
 
@@ -38,12 +39,12 @@ final class HeldQuestionKeyTests: XCTestCase {
         let (view, identity) = pane()
         held.insert(identity)
 
-        XCTAssertTrue(HeldQuestionKey.consumes(try key(.keyDown, code: 53), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 53), in: view))
         XCTAssertEqual(handedBack, [identity])
-        XCTAssertTrue(HeldQuestionKey.consumes(try key(.keyDown, code: 53, repeating: true), in: view))
-        XCTAssertTrue(HeldQuestionKey.consumes(try key(.keyUp, code: 53), in: view))
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyDown, code: 53), in: view), "the next press is the program's")
-        XCTAssertFalse(HeldQuestionKey.consumes(try key(.keyUp, code: 53), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyDown, code: 53, repeating: true), in: view))
+        XCTAssertTrue(presses.consumesTerminalEvent(try key(.keyUp, code: 53), in: view))
+        XCTAssertFalse(presses.consumesTerminalEvent(try key(.keyDown, code: 53), in: view), "the next press is the program's")
+        XCTAssertFalse(presses.consumesTerminalEvent(try key(.keyUp, code: 53), in: view))
         XCTAssertEqual(handedBack, [identity])
     }
 }

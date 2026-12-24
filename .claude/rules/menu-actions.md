@@ -4,7 +4,7 @@ paths:
   - "agterm/AppDelegate+DockMenu.swift"
   - "agterm/agtermApp*.swift"
   - "agterm/Views/Palette.swift"
-  - "agterm/Views/PaneShortcuts.swift"
+  - "agterm/Commands/KeyboardMonitor.swift"
   - "agterm/Views/SessionSwitcher.swift"
   - "agtermCore/Sources/agtermCore/PaletteCatalog.swift"
   - "agtermCore/Sources/agtermCore/RecencyStack.swift"
@@ -23,18 +23,18 @@ paths:
   placement, directory picking, split/focus, and font. Trivial toggles may call their owner directly.
 - **`Action.isEnabled(in:)` is the single owner of menu enablement.** Every menu item backed by a
   palette row spells its `.disabled(…)` as that predicate, the palette row renders inert on it, and a
-  `keymap.conf` alternative dispatches through it in `AppActions.perform(_:in:)` (see [[keymap]]), so the
+  `keymap.conf` alternative dispatches through it in `ActionRunner.run(_:in:)` (see [[keymap]]), so the
   three cannot drift. It layers `isVisible(in:)`, then the modal cover, then the presence terms
   (no active session, no current workspace). Add a term to `ActionContext` and the predicate; never to one
   item's `.disabled(…)`. An action's own `AppActions` method keeps its guard as well — belt and braces, not
   the contract.
 - Window modal covers include terminal zoom, the dashboard, picks, and GUI asks. Terminal asks use
   session/pane input ownership; see [[control-api]] for priority and lifecycle.
-  Close Session, both reloads, the three font sizes and Toggle Terminal Zoom carry no modal term
+  Close Session, both reloads, the three font sizes, Toggle Full Screen and Toggle Terminal Zoom carry no modal term
   (⌘W is how a cover is dismissed); Dashboard carries every cover but its own grid, its item being that
   grid's escape hatch. Use `menuButton` on a menu label to share dispatch, shortcut and enablement.
   Keep Close Session's window fallback, the synchronous Attention and Snoozed toggles, and Reload Page's
-  conditional shortcut explicit. Reopen Closed Item leaves ⌘Z to `UndoCloseShortcut` so text fields keep Undo.
+  conditional shortcut explicit. Reopen Closed Item leaves ⌘Z to `KeyboardMonitor` so text fields keep Undo.
   The launchers have no palette rows. Window rows check live enablement like
   other actions. If only one window remains, an existing Delete Window row becomes inert and Return
   leaves the palette open.
@@ -146,7 +146,7 @@ paths:
   an ask covers the focused pane, through the toolbar's `HtmlOverlayRegistry.reload(.current)`; its control twin is
   `session overlay reload --current`. It is enabled through `ActionContext.activeSessionShowsPage`, which the
   quick terminal holding the keys also clears. The item carries its chord only while enabled and no palette is open
-  (`pageReloadChordAllowed`), so `DisabledMenuChord` never takes ⌘R from the terminal; `perform(_:in:)` applies
+  (`ownsPageReloadShortcut(in:)`), keeping ⌘R available to the terminal. `ActionRunner` applies
   the same palette rule to the key monitor, because a page can hold first responder under an open palette.
 - The View menu carries no fullscreen item of agterm's own, and `toggle_fullscreen` rides the key monitor
   rather than a menu shortcut; see [[windows]]. It remains rebindable and control-drivable.
@@ -190,8 +190,8 @@ paths:
   command; `closeSplitPane` keeps primary when both exist and otherwise closes the session.
   `focusAfterReparent` restores focus after the surviving view changes host.
 - Pane focus actions, menu/palette, and `session.focus` gate on `hasSplit`, not `isSplit`, so they also swap
-  the maximized hidden pane. Ctrl-1/Ctrl-2 use an app-wide event monitor and always consume these reserved
-  keys, even when no split exists.
+  the maximized hidden pane. Ctrl-1 and Ctrl-2 are rebindable default alternatives. The monitor
+  consumes these defaults even when no split exists.
 - Swap Panes is a role-and-view exchange, exposed through View, the action palette, and `session.swap` with
   no default shortcut. It gates on `hasSplit`, including a hidden split, and stays available under terminal
   zoom and the dashboard. Focus follows the terminal; axis and ratio stay with the layout.
@@ -248,7 +248,7 @@ paths:
 - The menu item diverts to a plain `performClose` when the key window is not an agterm terminal window —
   Settings, the About panel, an open/save panel — because `applyCloseSessionChord` takes ⌘W off the stock
   File ▸ Close item and nothing else would close them (issue #401). `WindowRegistry.contains` is the
-  predicate, as in `CustomCommandRunner`, EXCEPT for `QuickTerminalPanel`: it is unregistered too but it is
+  predicate, as in `KeyboardMonitor`, EXCEPT for `QuickTerminalPanel`: it is unregistered too but it is
   a cover, not an auxiliary window, and being borderless it has no close button, so `performClose` would
   only beep and the ladder's own panel rungs would never run. A `nil` key window still runs the deck sequence: with every
   window minimized the equivalent still dispatches, and `performClose` on nothing would make ⌘W silently

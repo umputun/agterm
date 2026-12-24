@@ -19,7 +19,7 @@ public struct Modifier: OptionSet, Hashable, Sendable {
 /// arrow-bound built-ins ship their defaults on them, so the grammar must spell `Action.defaultChord`.
 ///
 /// Adding a name means updating five sites, two inbound and three outbound:
-/// - `CustomCommandRunner` and `UndoCloseShortcut` resolve `NSEvent` → name via `namedKey(forKeyCode:)`, so
+/// - `KeyboardMonitor` resolves `NSEvent` → name via `namedKey(forKeyCode:)`, so
 ///   a name with no keycode parses in the file yet never fires;
 /// - `namedKey(forKeyEquivalent:)` maps a live `NSMenuItem` key-equivalent CHARACTER back for `keymap.list`;
 ///   a name missing there renders the key absent and breaks comparison with the resolved chord;
@@ -208,14 +208,9 @@ public func namedKey(forKeyEquivalent character: String) -> String? {
     }
 }
 
-/// Reserved shortcuts run before the keymap, so a binding containing one would be unreachable:
-/// - the Ctrl-Tab session switcher (`SessionSwitcher`) consumes Tab whenever Control is held, with ANY other modifiers;
-/// - the Ctrl-1/2 pane shortcuts (`PaneShortcuts`) consume 1/2 only when Control is the SOLE modifier.
-/// Used by the built-in `map` check and the custom-command cross-section validation, so neither can rebind one.
+/// Ctrl-Tab cycles sessions even when other modifiers are held.
 public func isReservedMonitorChord(_ chord: Chord) -> Bool {
-    if chord.mods.contains(.control), chord.key == "tab" { return true }
-    if chord.mods == [.control], chord.key == "1" || chord.key == "2" { return true }
-    return false
+    chord.mods.contains(.control) && chord.key == "tab"
 }
 
 /// A single key press: zero or more modifiers plus a base key (a lowercased single character or one

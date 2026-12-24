@@ -1980,7 +1980,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 ## Keymap, config, theme, and sidebar
 
 - `keymap.run` starts a custom command by exact name against the addressed session, through the
-  palette's `CustomCommandRunner.run` with that session in place of the active one. The parser keeps one
+  palette's `ActionRunner.run` with that session in place of the active one. The parser keeps one
   command per name, so a name is the address; `CustomCommand.id` is minted per parse and never one.
   Ok means the process started: the command is detached, so its exit status is not the reply's, and a
   launch failure is an error carrying the reason.
@@ -2104,7 +2104,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   for. Resolve it with `_NSGetExecutablePath` + `realpath`, never `argv[0]`, and never print it after a
   server error.
 - A keymap- or palette-launched process inherits the APP's launch environment, not a surface's, so it has
-  no `TERM_PROGRAM_VERSION` (`CustomCommandRunner` merges `ProcessInfo.processInfo.environment` with the
+  no `TERM_PROGRAM_VERSION` (`ActionRunner` merges `ProcessInfo.processInfo.environment` with the
   `AGT_*` context only). That is why a recipe preflight uses `agtermctl version` rather than the variable.
 
 - `splitCwd` reports `cwd(for: .right)` while `hasSplit` is true, shown or hidden. It falls back from
