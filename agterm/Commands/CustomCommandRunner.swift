@@ -205,6 +205,14 @@ final class CustomCommandRunner {
         consumedKeyCodes.insert(event.keyCode)
     }
 
+    func recordReservedKey(_ event: NSEvent) {
+        resetMatcher()
+        // a repeat can belong to a press the terminal already saw.
+        guard !event.isARepeat else { return }
+        heldSteps[event.keyCode] = nil
+        consumedKeyCodes.insert(event.keyCode)
+    }
+
     /// Feed one key event to the matcher; returns whether it was consumed (so the caller drops it). Esc while
     /// armed resets, `.fired` runs a command, `.firedBuiltin` runs a built-in action, `.armed` arms the leader
     /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed,

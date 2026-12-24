@@ -40,7 +40,7 @@ final class KeyboardMonitor {
         case .keyDown:
             // Reserved shortcuts go first. A leader tail can itself be the undo-close chord.
             if switcher.handleKeyDown(event) || panes.handleKeyDown(event) {
-                runner.resetMatcher()
+                runner.recordReservedKey(event)
                 return true
             }
             if runner.handleKeyEvent(event, in: keyWindow) { return true }
