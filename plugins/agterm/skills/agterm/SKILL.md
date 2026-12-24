@@ -434,7 +434,7 @@ omitted when expanded).
   Use the same full window UUID in `--window` for the tree reads and the close; on agterm-server that is
   the id `window list` reports.
 - `session select [--no-reveal]` · `session rename <name>` ([attached terminal sessions](reference.md#restore)) · `session reveal` (select the focused pane's cwd in Finder).
-- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N` — move the selection between sessions; `N` is the 1-based place in sidebar order.
+- `session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N` — move the selection between sessions; `N` is the 1-based place in sidebar order.
 - `session move <workspace>` (relocate) or `session move --to up|down|top|bottom` (reorder within the
   workspace) or `session move --after SID | --before SID` (place after/before an anchor session; the anchor carries its own
   workspace, so this relocates + positions in one shot, even cross-workspace). For workspace and

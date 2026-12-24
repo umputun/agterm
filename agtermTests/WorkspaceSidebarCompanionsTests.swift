@@ -53,6 +53,43 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertEqual(group.store.selectedSessionID, group.first.id)
     }
 
+    func testVisibleStepsSkipFoldsAndFollowATemporaryReveal() throws {
+        let group = try seed()
+        let store = group.store
+        let folded = store.addWorkspace(name: "folded")
+        let hidden = try XCTUnwrap(store.addSession(toWorkspace: folded.id, cwd: "/tmp"))
+        let initial = try XCTUnwrap(store.navigableSessions.first)
+        buildSidebar(for: store)
+        store.selectSession(group.first.id)
+        coordinator.syncSelection()
+        let parent = try node(group.parent.id)
+        let workspace = try node(folded.id)
+        outline.collapseItem(parent)
+        outline.collapseItem(workspace)
+
+        func step(_ action: Action, to expected: Session, line: UInt = #line) {
+            actions.dispatch(action)
+            coordinator.syncSelection()
+            XCTAssertEqual(store.selectedSessionID, expected.id, line: line)
+        }
+
+        // Start inside a fold. The next row follows the group, even though the selection has no row.
+        step(.nextVisibleSession, to: group.after)
+        XCTAssertFalse(outline.isItemExpanded(parent))
+        step(.nextVisibleSession, to: initial)
+        XCTAssertFalse(outline.isItemExpanded(workspace))
+        step(.previousVisibleSession, to: group.after)
+
+        // Ordinary navigation reveals rows without saving their expansion.
+        step(.nextSession, to: hidden)
+        XCTAssertTrue(outline.isItemExpanded(workspace))
+        step(.nextVisibleSession, to: initial)
+        step(.previousVisibleSession, to: hidden)
+        step(.previousVisibleSession, to: group.after)
+        step(.previousSession, to: group.second)
+        step(.previousVisibleSession, to: group.first)
+    }
+
     func testANoRevealSelectKeepsTheFoldedParentFoldedUntilAPlainSelect() throws {
         let group = try seed()
         buildSidebar(for: group.store)

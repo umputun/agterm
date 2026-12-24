@@ -1192,7 +1192,7 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]
+              agtermctl session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]
             </div>
             <div class="wire">session.go</div>
             <p>
@@ -1201,7 +1201,9 @@
               the marked workspaces' sessions while the focus filter is applied, else all. <code>next</code>/<code
                 >prev</code
               >
-              wrap at the ends; <code>next-attention</code> / <code>prev-attention</code> step only through sessions
+              wrap at the ends. <code>next-visible</code> and <code>prev-visible</code> also wrap but skip collapsed
+              workspaces and companions under folded parents. With the sidebar hidden they use the saved folds.
+              <code>next-attention</code> / <code>prev-attention</code> step only through sessions
               needing attention (status <code>blocked</code> or <code>completed</code>, plus <code>active</code> when
               <strong>Settings ▸ Agent Status ▸ Attention navigation includes active sessions</strong> is on), also
               wrapping, always within the addressed window. <code>back</code>/<code>forward</code> step through the

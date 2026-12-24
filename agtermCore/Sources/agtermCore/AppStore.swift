@@ -2,12 +2,12 @@ import Foundation
 import Observation
 
 /// A relative step through the flattened session list for keyboard navigation. `next`/`previous` step one
-/// and wrap, `first`/`last` jump to a tree end, `nextAttention`/`previousAttention` step (wrapping) through
+/// and wrap. The visible variants skip folded rows. `first`/`last` jump to a tree end, `nextAttention`/`previousAttention` step (wrapping) through
 /// only the sessions needing attention — status `blocked` or `completed`, plus `active` under
 /// `AppStore.attentionIncludesActive`. `position` jumps to a 1-based place in that list and never wraps.
 /// `back`/`forward` step the window's `navigationHistory` instead of the list.
 public enum SessionNavigation: Sendable, Hashable {
-    case next, previous, first, last, nextAttention, previousAttention, back, forward
+    case next, previous, nextVisible, previousVisible, first, last, nextAttention, previousAttention, back, forward
     case position(Int)
 }
 
@@ -25,6 +25,8 @@ extension SessionNavigation {
         case "prev", "previous": self = .previous
         case "first": self = .first
         case "last": self = .last
+        case "next-visible": self = .nextVisible
+        case "prev-visible", "previous-visible": self = .previousVisible
         case "next-attention": self = .nextAttention
         case "prev-attention", "previous-attention": self = .previousAttention
         case "back": self = .back
@@ -734,8 +736,12 @@ public final class AppStore {
             } else {
                 target = first
             }
+        case .nextVisible, .previousVisible:
+            let folded = foldedSessionIDs()
+            guard let found = sessionTarget(in: sessions, forward: direction == .nextVisible, matching: { !folded.contains($0.id) }) else { return nil }
+            target = found
         case .nextAttention, .previousAttention:
-            guard let found = attentionTarget(in: sessions, forward: direction == .nextAttention) else { return nil }
+            guard let found = sessionTarget(in: sessions, forward: direction == .nextAttention, matching: stopsAttentionNavigation) else { return nil }
             target = found
         case .position(let position):
             guard ids.indices.contains(position - 1) else { return nil }
@@ -783,21 +789,17 @@ public final class AppStore {
         return selectWorkspace(target, recordsHistory: recordsHistory)
     }
 
-    /// The next/previous session needing attention (`blocked`/`completed`, plus `active` under
-    /// `attentionIncludesActive`) in the flattened order, scanning from the current selection and WRAPPING;
-    /// the current session is excluded, so repeated steps cycle through the others. With no/invalid selection the scan starts from the tree end opposite the
-    /// direction. Nil (a no-op) when no other attention session exists.
-    private func attentionTarget(in sessions: [Session], forward: Bool) -> UUID? {
-        let ids = sessions.map(\.id)
-        let count = ids.count
-        guard count > 0 else { return nil }
+    /// Scan from the current position even when the selection itself is folded. Wrap once,
+    /// excluding the current session so a step with no other match leaves it alone.
+    private func sessionTarget(in sessions: [Session], forward: Bool, matching accepts: (Session) -> Bool) -> UUID? {
+        let count = sessions.count
         let step = forward ? 1 : -1
-        let curIndex = selectedSessionID.flatMap { ids.firstIndex(of: $0) }
+        let curIndex = sessions.firstIndex { $0.id == selectedSessionID }
         let start = curIndex ?? (forward ? -1 : count)
         for k in 1...count {
             let idx = ((start + step * k) % count + count) % count
             if let curIndex, idx == curIndex { break } // wrapped back to the current session, none other
-            if stopsAttentionNavigation(sessions[idx]) { return ids[idx] }
+            if accepts(sessions[idx]) { return sessions[idx].id }
         }
         return nil
     }
@@ -871,6 +873,31 @@ public final class AppStore {
     /// Records what the outline now shows expanded. Called by the sidebar coordinator alone.
     public func noteSidebarExpansion(_ ids: Set<UUID>) {
         sidebarExpandedWorkspaceIDs = ids
+    }
+
+    @ObservationIgnored private var sidebarExpandedParentIDs = Set<UUID>()
+
+    public func noteSidebarParentExpansion(_ ids: Set<UUID>) {
+        sidebarExpandedParentIDs = ids
+    }
+
+    /// A reveal can open a row without persisting it. With the sidebar hidden, use the saved folds.
+    /// Flagged layouts never nest companions, even in the flagged tree.
+    private func foldedSessionIDs() -> Set<UUID> {
+        guard rendersWorkspaceRows(flaggedLayout: flaggedLayout) else { return [] }
+        var folded = Set<UUID>()
+        for workspace in workspaces {
+            let open = sidebarVisible ? sidebarExpandedWorkspaceIDs.contains(workspace.id) : workspace.isExpanded
+            if !workspace.isRoot && !open {
+                folded.formUnion(workspace.sessions.map(\.id))
+            } else if sidebarMode == .tree {
+                let expanded = sidebarVisible ? sidebarExpandedParentIDs : Set(workspace.sessions.filter(\.isExpanded).map(\.id))
+                for session in workspace.sessions {
+                    if let parent = session.parentID, !expanded.contains(parent) { folded.insert(session.id) }
+                }
+            }
+        }
+        return folded
     }
 
     /// Whether the CURRENT workspace is folded ON SCREEN — what Collapse/Expand Workspace acts on, NOT the

@@ -21,6 +21,7 @@ public enum Action: String, CaseIterable, Sendable {
     case toggleWorkspaceCollapse = "toggle_workspace_collapse"
     case focusLeftPane = "focus_left_pane", focusRightPane = "focus_right_pane"
     case previousSession = "previous_session", nextSession = "next_session"
+    case previousVisibleSession = "previous_visible_session", nextVisibleSession = "next_visible_session"
     case previousAttentionSession = "previous_attention_session", nextAttentionSession = "next_attention_session"
     case firstSession = "first_session", lastSession = "last_session"
     case sessionBack = "session_back", sessionForward = "session_forward"
@@ -58,7 +59,8 @@ public enum Action: String, CaseIterable, Sendable {
              .reloadPage, .toggleSearch, .toggleSidebar, .selectTheme, .toggleFullscreen,
              .toggleFlaggedView, .toggleFlag, .focusWorkspace, .toggleWorkspaceFilter,
              .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse, .focusLeftPane, .focusRightPane,
-             .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
+             .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession,
+             .previousAttentionSession, .nextAttentionSession,
              .firstSession, .lastSession, .sessionBack, .sessionForward,
              .quickTerminal, .sessionPalette, .commandPalette, .customCommandPalette, .showAttention, .dashboard,
              .attachRemote, .openRemoteWindow, .detachedSessions, .newRemoteSession, .attachRemoteAttention,
@@ -112,7 +114,7 @@ public enum Action: String, CaseIterable, Sendable {
              .editGhosttyConfig, .reloadConfig, .editRemotes, .clearFlagged, .clearFocus, .addWorkspaceToFocus,
              .expandWorkspaces, .collapseWorkspaces,
              .renameWindow, .deleteWindow, .renameWorkspace, .deleteWorkspace, .renameSession, .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion,
-             .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
+             .clearStatus, .previousVisibleSession, .nextVisibleSession, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
              .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
              .newRemoteSession, .newRootSession,

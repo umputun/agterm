@@ -445,6 +445,10 @@ extension agtermApp {
                     .menuButton(.previousSession, in: menu)
                 Label("Next Session", systemImage: "chevron.down")
                     .menuButton(.nextSession, in: menu)
+                Label("Previous Visible Session", systemImage: "chevron.up")
+                    .menuButton(.previousVisibleSession, in: menu)
+                Label("Next Visible Session", systemImage: "chevron.down")
+                    .menuButton(.nextVisibleSession, in: menu)
                 // step only through sessions needing attention (blocked/completed glyphs, plus active when the
                 // Navigation setting includes it), wrapping.
                 Label("Previous Attention Session", systemImage: "chevron.up.circle")

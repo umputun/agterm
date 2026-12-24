@@ -25,6 +25,8 @@ extension AppActions {
 
     func selectNextSession() { navigatePlain(.next) }
     func selectPreviousSession() { navigatePlain(.previous) }
+    func selectPreviousVisibleSession() { navigatePlain(.previousVisible) }
+    func selectNextVisibleSession() { navigatePlain(.nextVisible) }
     func selectFirstSession() { navigatePlain(.first) }
     func selectLastSession() { navigatePlain(.last) }
     func selectSessionBack() { navigatePlain(.back) }
@@ -76,7 +78,7 @@ extension AppActions {
     /// `session.go next-attention|prev-attention`, or `WindowLibrary.attentionStep` across windows.
     /// Notes user activity like plain nav, then `revealActiveBlockedPane` focuses the split/scratch pane that
     /// SET the status. Unlike plain nav this DOES reveal on a selection no-op, and only the
-    /// `?? activeSession?.agentIndicator` fallback makes it: `attentionTarget` EXCLUDES the current session,
+    /// `?? activeSession?.agentIndicator` fallback makes it: `sessionTarget` EXCLUDES the current session,
     /// so when the sole session needing attention is the selected one, `navigateSession` selects nothing.
     /// Without the fallback the reveal degrades to plain `focusActiveSession` and ⌃⌥↑/↓ stops landing on that
     /// session's tagged pane — constant for an agent, since a pane-scoped block is not cleared by typing in

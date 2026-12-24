@@ -201,7 +201,7 @@ extension Action {
             return context.hasActiveSession
         case .toggleSearch:
             return context.hasActiveSession && (!context.activeSessionIsPage || context.activeSessionPageHasFind)
-        case .previousSession, .nextSession, .firstSession, .lastSession:
+        case .previousSession, .nextSession, .previousVisibleSession, .nextVisibleSession, .firstSession, .lastSession:
             return context.hasActiveSession || context.hasNavigableSessions
         case .goToSnoozed:
             return context.hasSnoozed
@@ -358,6 +358,8 @@ extension Action {
         case .clearStatus: return "Clear Status"
         case .previousSession: return "Previous Session"
         case .nextSession: return "Next Session"
+        case .previousVisibleSession: return "Previous Visible Session"
+        case .nextVisibleSession: return "Next Visible Session"
         case .previousAttentionSession: return "Previous Attention Session"
         case .nextAttentionSession: return "Next Attention Session"
         case .previousWorkspace: return "Previous Workspace"
