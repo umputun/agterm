@@ -285,7 +285,7 @@ seconds on the same clock; persisted, omitted when no selection has been recorde
 session restored from a build that did not record it, so absence is not proof of never being used.
 Read it with `active`: an active session is selected right now),
 `parent` (a companion's parent session id, the read side of `session new --parent`; omitted for a
-top-level session), `collapsed` (true only for a parent whose companions are folded, the read side of
+top-level session), `collapsed` (true only for a parent whose companions are saved folded, the read side of
 `session collapse`/`expand`; omitted otherwise),
 `content` (`"page"` for a page session, the read side of `session overlay open --companion` or `--page`; omitted
 for a terminal session. Such a node has no terminal, so `realized` is false and `cwd` reports a companion's parent
@@ -359,7 +359,7 @@ sidebar iff `sidebarVisible && ((sidebarMode == "tree" && activeProjection == nu
 snooze))`, every term but the snooze on the same tree response — the sidebar hidden renders nothing, `flagged` mode renders NO workspace rows under
 the flat layout and, under the tree layout, the workspaces holding a flagged session whatever the filter
 says, a projection renders the workspaces holding one of its shown sessions whatever the filter says, `tree` mode with the filter OFF renders the whole tree regardless of membership, and only `tree`
-mode with the filter ON narrows visibility to the members), and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
+mode with the filter ON narrows visibility to the members), and `collapsed` (this workspace's saved fold, which a workspace opened to reveal a session keeps — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
 when expanded, so an all-expanded tree carries no `collapsed` keys), `tint`/`tintOn` (the workspace row's own
 tint, the read side of `workspace tint`; both omitted when untinted), and `root` (`true` on the one node holding the
@@ -526,8 +526,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `collapsed` flag.
 - `workspace expand [--target] [--window W]` — expand ONE workspace's subtree (show its sessions);
   returns the workspace id. The inverse of `workspace collapse`, and the per-workspace counterpart of
-  `sidebar expand`. Idempotent. To TOGGLE a workspace, read its `collapsed` flag off `tree` first, then
-  call `expand` or `collapse`.
+  `sidebar expand`. Idempotent. To TOGGLE a workspace's saved fold, read its `collapsed` flag off `tree`
+  first, then call `expand` or `collapse`. A workspace opened to reveal a session
+  still reports its saved fold.
 
 ## session
 
@@ -737,8 +738,9 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   ended or the close was undone it errors `the close is no longer undoable`, and the sessions stay in Recent Closed
   for `recent open`. `--window` naming a server window runs it on that server. An app too old for it refuses with
   `the running app is too old for session undo`.
-- `session select [--no-reveal] [--target] [--window W]`. `--no-reveal` selects without opening the folded
-  workspace or parent that holds the session and without scrolling the sidebar (a hotkey to a companion kept
+- `session select [--no-reveal] [--target] [--window W]`. Selecting another session opens the folded workspace or
+  parent holding it, and that group folds again once it holds no selected session. `--no-reveal` selects without opening the folded
+  workspace or parent that holds the session and without scrolling to it (a hotkey to a companion kept
   folded away); it lasts until another selection, a plain `session select` of it included, or a change of its
   parent. An app predating it reveals as before.
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
@@ -2301,8 +2303,8 @@ window` when none is open. The GUI half (frontmost only) is View ▸ Expand Work
 "Expand Workspaces".
 
 `agtermctl sidebar collapse [--window W]` — collapse every workspace EXCEPT the current one (the same
-resolution as `--target active`), which stays expanded and is scrolled into view. Same `--window`
-selector and defaults as `expand`. Idempotent; a graceful no-op under the flat flagged list; a named-but-closed
+resolution as `--target active`), which keeps its saved fold and is shown expanded and scrolled into view
+when listed. Same `--window` selector and defaults as `expand`. Idempotent; a graceful no-op under the flat flagged list; a named-but-closed
 window errors, and `no open window` when none is open. The GUI half (frontmost only) is View ▸ Collapse
 Workspaces and the ⌃⇧P palette "Collapse Workspaces".
 

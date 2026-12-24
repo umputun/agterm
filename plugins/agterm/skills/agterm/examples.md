@@ -659,8 +659,8 @@ if [ "$was" = "true" ]; then agtermctl workspace filter on; fi
 ## Expand or collapse the sidebar tree
 
 Open every workspace at once, or collapse all but the current one (the same resolution as
-`--target active`, which stays expanded and scrolled into view) to cut clutter. Defaults to the frontmost window; pass
-`--window` to target any open window. A no-op under the flat flagged list. In either tree layout both
+`--target active`, which keeps its saved fold and is shown expanded and scrolled into view when listed) to cut clutter.
+Defaults to the frontmost window; pass `--window` to target any open window. A no-op under the flat flagged list. In either tree layout both
 apply to all workspaces, including those the view omits.
 
 ```bash
@@ -674,8 +674,9 @@ agtermctl sidebar collapse --window "$AGTERM_WINDOW_ID"  # collapse a specific w
 Collapse or expand ONE workspace by id (the per-workspace pair, unlike `sidebar expand`/`collapse` which
 act on all of them). Create a workspace already collapsed with `workspace new --collapsed`, then add
 sessions with `session new --no-select` so it never opens or steals the current selection — the example
-for staging a batch of sessions out of the way. Read the open/closed state back from the tree workspace
-node's `collapsed` flag (`true` when collapsed, omitted when expanded).
+for staging a batch of sessions out of the way. Read the saved fold back from the tree workspace
+node's `collapsed` flag (`true` when collapsed, omitted when expanded); a workspace opened to reveal a session
+still reports `true`.
 
 ```bash
 ws=$(agtermctl workspace new "batch" --collapsed --json | jq -r '.result.id')
@@ -685,7 +686,7 @@ done
 agtermctl workspace expand --target "$ws"    # open it when you want to see the staged sessions
 agtermctl workspace collapse --target "$ws"  # fold it away again
 
-# toggle: read the flag first, then flip
+# toggle the saved fold: read the flag first, then flip
 collapsed=$(agtermctl tree --json | jq -r --arg w "$ws" '.result.tree.workspaces[] | select(.id==$w) | .collapsed // false')
 [ "$collapsed" = true ] && agtermctl workspace expand --target "$ws" || agtermctl workspace collapse --target "$ws"
 ```

@@ -65,10 +65,11 @@ paths:
   is enabled.
 - A workspace-row click toggles expansion through the outline action, excluding the disclosure frame.
   Defer by `NSEvent.doubleClickInterval` and cancel on double-click so rename does not flicker through a
-  toggle. This click routing is keep-in-sync exempt. `GhosttyApp.workspaceRowClickExpands` (default on)
-  gates the whole-row target only; the disclosure triangle toggles natively and stays unconditional.
+  toggle. Clicks on several names within that interval are kept per workspace and applied together after the last one;
+  a rename, an icon click or "+" cancels only its own workspace's. This click routing is keep-in-sync exempt.
+  `GhosttyApp.workspaceRowClickExpands` (default on) gates the whole-row target only; the disclosure triangle toggles natively and stays unconditional.
   The deferred item re-reads that mirror when it fires, so turning the setting off inside the deferral
-  window cancels the pending toggle.
+  window cancels every pending toggle.
   The row icon acts like the triangle: a click toggles at once whatever the setting, and the second click of
   a double-click arrives only as `doubleAction`, which toggles back instead of renaming.
   Route the row-click toggle through `outline.animator()` so it animates
@@ -335,8 +336,9 @@ paths:
   leave the data source, so expand/collapse delegate callbacks and `expandAll` update the set and
   `rebuildAndReload` reapplies it after flagged-mode round trips, where the flat list drops every workspace
   node and the flagged tree drops the ones holding nothing flagged.
-- Expand Workspaces opens all. Collapse Workspaces closes all except the active workspace and scrolls it
-  visible. Collapse/Expand Workspace (singular, `toggle_workspace_collapse`) folds the active one alone,
+- Expand Workspaces opens all. Collapse Workspaces closes all except the current workspace, which it
+  shows open and scrolls visible when listed; that one keeps its saved fold, so it can still fold behind the selection.
+  Collapse/Expand Workspace (singular, `toggle_workspace_collapse`) folds the active one alone,
   which is the row those two never fold; it routes through `AppActions.setWorkspaceExpanded(_:expanded:in:)`,
   the same persist-then-notify path as `workspace.collapse`/`.expand`. Scope notifications by the target `AppStore` object so only that window's Coordinator acts.
   Both no-op under the flat flagged list. In either tree layout they apply to all workspaces, including
@@ -397,8 +399,8 @@ paths:
   (`AppActions.moveCompanions`: slots from `nestSlots` locally and on attached rows, while a server window sends the
   rows in reverse at one mapped index); a refused nest refuses the drop rather than reordering. No flagged drag changes a parent: the flagged tree keeps
   siblings, and the flat and plain lists reorder `flaggedOrder` (`moveFlagged`). Move Under is the reparenting path there.
-- `syncSelection` reveals on a change of the selected row's parent as well as of the selection
-  (`lastRevealedParent`), so a companion moved under a folded parent or into another workspace stays in view.
+- `syncSelection` reveals on a change of the selected row's parent or workspace as well as of the selection, so a
+  session moved into a folded group stays in view.
   A `reveals: false` open (`AppStore.suppressesReveal`) holds every reveal off until another selection or a parent
   change, a mode switch's included; an expand re-syncs only such a held selection, so its row gets its highlight.
 - Companion rows keep the `session-row` identifier with accessibility label `companion`; the value stays the name.
@@ -426,5 +428,12 @@ paths:
   reveal, and sole-focus force expansion in `suppressExpansionPersist`.
 - Force expansion only for a sole focused workspace. For a multi-workspace set, repeatedly expanding
   every member after tree changes would undo deliberate collapses and diverge from `tree` read-back.
-  Revealing a session may expand visually without changing disk state; launch still reveals the active
-  session, and its row may re-collapse next launch.
+- A reveal opens a saved-folded group without changing the saved fold, and the group is open only while it holds a
+  selected session: on each selection move `foldBackAfterMove` closes `AppStore.leftRevealedGroupIDs`
+  (`WorkspaceSidebar+Reveal.swift`). The multi-selection and, in the ordinary tree, a sole focused workspace count as
+  holding it, and a workspace a successful drop opened stays until the next move.
+  Within `NSEvent.doubleClickInterval` of a click on a session or workspace row, its "+" included, any move folds only after
+  that interval, and waits out a drag, a rename and a pending workspace-name click, since rows moving under the pointer
+  would take the second click. Until then Visible steps still enter the group, which is still shown.
+  Outside that interval a keyboard or control move folds at once when no drag, rename or workspace-name click is pending.
+  A name click applies what it asked for when it was made, saving it even when a selection move already opened the row.

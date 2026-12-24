@@ -322,7 +322,7 @@
               snoozed, the read side of <code class="nowrap">session snooze</code>),
               <code>parent</code> (a companion's parent session id, the read side of
               <code class="nowrap">session new --parent</code>; omitted for a top-level session),
-              <code>collapsed</code> (<code>true</code> only for a parent whose companions are folded, the read side of
+              <code>collapsed</code> (<code>true</code> only for a parent whose companions are saved folded, the read side of
               <code class="nowrap">session collapse</code>/<code class="nowrap">expand</code>; omitted otherwise),
               <code>content</code> (<code>&quot;page&quot;</code> for a page session, the read side of
               <code class="nowrap">session overlay open --companion</code> or <code>--page</code>; omitted for a
@@ -730,7 +730,7 @@
               <strong>Returns</strong> <code>result.id</code>.
             </p>
             <p class="note">
-              Read the open/closed state back via the workspace node's
+              Read the saved fold back via the workspace node's
               <code>collapsed</code> field (<code>true</code> when collapsed, omitted when expanded).
             </p>
           </div>
@@ -745,8 +745,9 @@
               <code>result.id</code>.
             </p>
             <p class="note">
-              To toggle a workspace, read its <code>collapsed</code> field off <code>tree</code> first, then call
-              <code>expand</code> or <code>collapse</code>.
+              To toggle a workspace's saved fold, read its <code>collapsed</code> field off <code>tree</code> first, then
+              call <code>expand</code> or <code>collapse</code>. A workspace opened to reveal a
+              session still reports its saved fold.
             </p>
           </div>
         </section>
@@ -1133,7 +1134,8 @@
               <code class="nowrap">workspace filter on</code>.
             </p>
             <p>
-              Selecting another session opens the folded workspace or parent holding it and scrolls to it. If you fold
+              Selecting another session opens the folded workspace or parent holding it and scrolls to it; the group folds
+              again once it holds no selected session. If you fold
               the active session away by hand, selecting it again leaves it folded.
               <code>--no-reveal</code> (wire <code>noReveal</code>) skips that for this selection, also after the sidebar
               is hidden and shown or changes mode, until another selection or a change of its parent. A plain
@@ -3590,7 +3592,8 @@
             <div class="sig">agtermctl sidebar collapse [--window W]</div>
             <div class="wire">sidebar.collapse</div>
             <p>
-              Collapse every workspace except the current one, which stays expanded and is scrolled into view. Same
+              Collapse every workspace except the current one, if any, which keeps its saved fold and is shown expanded and
+              scrolled into view when listed. Same
               <code>--window</code> selector and defaults as <code>expand</code>. Idempotent; a graceful no-op under the
               flat flagged list, and in either tree layout it applies to all workspaces, including those the view omits.
             </p>

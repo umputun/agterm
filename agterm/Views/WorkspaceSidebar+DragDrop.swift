@@ -2,9 +2,7 @@ import agtermCore
 import AppKit
 
 /// `WorkspaceSidebar.Coordinator` native drag-and-drop: the pasteboard writer, validate/accept, and the
-/// resolve helpers gluing AppKit's proposed drop to the host-free `SidebarDrop` index math. Split out of
-/// `WorkspaceSidebar.swift` for its size limit; `workspaceNode(forID:)` stays there (it reads the private
-/// `roots` cache) and the pasteboard type constants are file-level.
+/// resolve helpers gluing AppKit's proposed drop to the host-free `SidebarDrop` index math.
 extension WorkspaceSidebar.Coordinator {
     // MARK: - Drag and drop
 
@@ -519,9 +517,7 @@ extension WorkspaceSidebar.Coordinator {
         suppressExpansionPersist = false
     }
 
-    /// Drops the pending spring-load work item and the opened-row tracking WITHOUT collapsing, so a workspace
-    /// the drag spring-opened stays open on a successful drop: a `moveSessions` accept never changes the
-    /// selection, so `syncSelection`'s reveal can't re-expand it and collapsing would hide the moved row.
+    /// a successful drop keeps the workspace open because only the selected session gets a reveal
     private func clearSpringLoadedTracking() {
         pendingSpringLoadedExpansion?.workItem.cancel()
         pendingSpringLoadedExpansion = nil
