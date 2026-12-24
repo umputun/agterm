@@ -22,15 +22,16 @@ final class SidebarOutlineView: NSOutlineView {
     /// icon inset supplies the gap after it.
     private static let contentX: CGFloat = 14
 
-    /// reservesDisclosureColumn is false when no level-0 row draws a triangle: workspace chevrons hidden, or a
-    /// flat flagged list.
+    /// reservesDisclosureColumn is false with workspace chevrons hidden or in a flat flagged list. It stays true while
+    /// every workspace is empty, so a first session never shifts the rows.
     var reservesDisclosureColumn = true
 
     /// listsSessionsFlat is true for the flat and plain flagged lists.
     var listsSessionsFlat = false
 
     /// alignsTopLevelLeaves is true while either workspace glyph is hidden: a top-level leaf then lines its icon up
-    /// with the workspace row's first visible glyph, the chevron, the workspace icon or the name, on every version.
+    /// with the workspace row's first visible glyph, the chevron, the workspace icon or the name, on every version. With
+    /// chevrons on it keeps the chevron column even while every workspace is empty, so a first session never shifts it.
     var alignsTopLevelLeaves = false
 
     /// selectionMinX is where a row's selection pill starts. A flat list has no strip to leave room for, and a
@@ -65,9 +66,10 @@ final class SidebarOutlineView: NSOutlineView {
         return frame
     }
 
-    /// frameOfOutlineCell hides workspace triangles with an empty frame. `shouldShowOutlineCellForItem`
-    /// would hide them too, but AppKit then refuses to collapse the item.
+    /// frameOfOutlineCell hides workspace triangles with an empty frame: all of them without the strip, and an empty
+    /// workspace's always. `shouldShowOutlineCellForItem` would hide them too, but AppKit then refuses to collapse the item.
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
+        if row >= 0, let node = item(atRow: row) as? SidebarNode, node.kind == .workspace, node.children.isEmpty { return .zero }
         var frame = super.frameOfOutlineCell(atRow: row)
         guard !reservesDisclosureColumn, !frame.isEmpty, let target = contentMinX(atRow: row) else { return frame }
         guard level(forRow: row) + rootBlockShift(atRow: row) > 0 else { return .zero }
@@ -108,7 +110,7 @@ final class SidebarOutlineView: NSOutlineView {
         return triangle.isEmpty ? 0 : max(0, triangle.minX - SidebarCellView.iconInset)
     }
 
-    /// triangleAnchor is the first level-0 row that draws a triangle, found once per reload rather than per frame.
+    /// triangleAnchor is the first expandable level-0 row, an empty workspace included, found once per reload rather than per frame.
     private weak var triangleAnchor: SidebarNode?
 
     override func reloadData() {

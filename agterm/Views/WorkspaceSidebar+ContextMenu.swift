@@ -8,12 +8,13 @@ extension WorkspaceSidebar.Coordinator {
     // MARK: - Context menu
 
     /// handleSingleClick folds a workspace row: the icon at once, the rest of the row after the double-click
-    /// interval so a rename double-click never folds it. `action` never fires during a drag.
+    /// interval so a rename double-click never folds it. A workspace without rows ignores both: it has no triangle to
+    /// show the fold. `action` never fires during a drag.
     @objc func handleSingleClick(_ sender: NSOutlineView) {
         let row = sender.clickedRow
         guard row >= 0, let node = sender.item(atRow: row) as? SidebarNode else { return }
         foldBack.clickedAt = ProcessInfo.processInfo.systemUptime
-        guard node.kind == .workspace else { return }
+        guard node.kind == .workspace, !node.children.isEmpty else { return }
         if clickHitsWorkspaceIcon(sender, row: row) {
             cancelRequestedFold(of: node.id)
             toggleExpansion(of: node, in: sender)
@@ -46,7 +47,7 @@ extension WorkspaceSidebar.Coordinator {
             // the setting can be turned off while the click is pending.
             guard let outline = outlineView, GhosttyApp.shared.workspaceRowClickExpands else { return }
             for (id, expand) in folds {
-                if let node = nodeCache[id] { setExpansion(of: node, to: expand, in: outline) }
+                if let node = nodeCache[id], !node.children.isEmpty { setExpansion(of: node, to: expand, in: outline) }
             }
         }
         pendingRowToggle = toggle
@@ -68,7 +69,7 @@ extension WorkspaceSidebar.Coordinator {
         cancelRequestedFold(of: node.id)
         // the second click of an icon double-click arrives only here, so it toggles back as the triangle does.
         if node.kind == .workspace, clickHitsWorkspaceIcon(sender, row: row) {
-            toggleExpansion(of: node, in: sender)
+            if !node.children.isEmpty { toggleExpansion(of: node, in: sender) }
             return
         }
         renameController.beginEditing(node: node)

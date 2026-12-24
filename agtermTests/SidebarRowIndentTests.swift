@@ -70,6 +70,29 @@ final class SidebarRowIndentTests: XCTestCase {
                                  "triangles from earlier folds and reloads should be freed, not kept alive")
     }
 
+    func testAWorkspaceDrawsATriangleOnlyWhileItHoldsSessions() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let workspace = store.addWorkspace(name: "Slack TODO")
+        try buildSidebar()
+        XCTAssertEqual(try triangleCount(of: workspace.id), 0)
+        XCTAssertEqual(try triangleCount(of: XCTUnwrap(store.namedWorkspaces.first { !$0.sessions.isEmpty }).id), 1)
+        let emptyRowX = outline.frameOfCell(atColumn: 0, row: try row(of: workspace.id)).minX
+
+        let session = try XCTUnwrap(store.addSession(toWorkspace: workspace.id, cwd: "/tmp", select: false))
+        coordinator.reconcile()
+        XCTAssertEqual(try triangleCount(of: workspace.id), 1)
+        XCTAssertEqual(outline.frameOfCell(atColumn: 0, row: try row(of: workspace.id)).minX, emptyRowX)
+
+        store.closeSession(session.id)
+        coordinator.reconcile()
+        XCTAssertEqual(try triangleCount(of: workspace.id), 0)
+    }
+
+    private func triangleCount(of id: UUID) throws -> Int {
+        let rowView = try XCTUnwrap(outline.rowView(atRow: try row(of: id), makeIfNecessary: true))
+        return rowView.subviews.filter { $0.identifier == NSOutlineView.disclosureButtonIdentifier }.count
+    }
+
     private func assertOneWorkingTrianglePerExpandableRow(collectingInto seen: NSHashTable<NSView>) throws {
         outline.layoutSubtreeIfNeeded()
         for row in 0 ..< outline.numberOfRows {

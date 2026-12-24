@@ -65,12 +65,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         func clickName(of id: UUID) throws -> DispatchWorkItem {
             let clickedRow = try row(id)
             let rect = outline.rect(ofRow: clickedRow)
-            let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: .leftMouseUp, location: outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil), modifierFlags: [],
-                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
-            NSApp.postEvent(event, atStart: true)
-            XCTAssertNotNil(NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true))
-            outline.fakeClickedRow = clickedRow
+            try aimClick(at: NSPoint(x: rect.midX, y: rect.midY), row: clickedRow)
             coordinator.handleSingleClick(outline)
             return try XCTUnwrap(coordinator.pendingRowToggle)
         }
@@ -124,6 +119,33 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         both.perform()
         XCTAssertTrue(isSavedOpen(late.id))
         XCTAssertTrue(isSavedOpen(group.work.id))
+    }
+
+    func testClicksNeverFoldOrOpenAWorkspaceWithoutSessions() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        for expanded in [true, false] {
+            let empty = store.addWorkspace(name: "empty")
+            store.setWorkspaceExpanded(empty.id, expanded: expanded)
+            buildSidebar(for: store)
+            let row = try self.row(empty.id)
+            outline.layoutSubtreeIfNeeded()
+            let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCellView)
+            cell.layoutSubtreeIfNeeded()
+            let icon = try XCTUnwrap(cell.imageView)
+            let iconFrame = icon.convert(icon.bounds, to: outline)
+            let rect = outline.rect(ofRow: row)
+
+            try aimClick(at: NSPoint(x: rect.midX, y: rect.midY), row: row)
+            coordinator.handleSingleClick(outline)
+            XCTAssertNil(coordinator.pendingRowToggle)
+            try aimClick(at: NSPoint(x: iconFrame.midX, y: iconFrame.midY), row: row)
+            coordinator.handleSingleClick(outline)
+            XCTAssertEqual(store.workspaces.first { $0.id == empty.id }?.isExpanded, expanded)
+            coordinator.handleDoubleClick(outline)
+            XCTAssertEqual(store.workspaces.first { $0.id == empty.id }?.isExpanded, expanded)
+            XCTAssertFalse(coordinator.renameController.isRenameInFlight)
+            window.orderOut(nil)
+        }
     }
 
     func testFoldingAParentKeepsTheActiveCompanion() throws {
@@ -289,6 +311,18 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         return CompanionRows(store: store, work: work, parent: parent, first: first, second: second, after: after)
     }
 
+    /// aimClick makes a mouse-up the app's current event and hands its point to the outline: on CI's macOS 26 a posted
+    /// event came back from the queue 276 points off.
+    private func aimClick(at point: NSPoint, row: Int) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        NSApp.postEvent(event, atStart: true)
+        XCTAssertNotNil(NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true))
+        outline.fakeClickedRow = row
+        outline.fakeClickPoint = point
+    }
+
     private func node(_ id: UUID) throws -> SidebarNode {
         try XCTUnwrap(outline.item(atRow: try row(id)) as? SidebarNode)
     }
@@ -338,6 +372,11 @@ private struct CompanionRows {
 final class RecordingOutlineView: NSOutlineView {
     var fakeClickedRow: Int?
     override var clickedRow: Int { fakeClickedRow ?? super.clickedRow }
+    var fakeClickPoint: NSPoint?
+    override func convert(_ point: NSPoint, from view: NSView?) -> NSPoint {
+        if view == nil, let fakeClickPoint { return fakeClickPoint }
+        return super.convert(point, from: view)
+    }
     private(set) var dropItem: Any?
     private(set) var dropChildIndex = SidebarDrop.onItemIndex
 
