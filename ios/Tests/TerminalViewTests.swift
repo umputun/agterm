@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UIKit.UIGestureRecognizerSubclass
+import WebKit
 @testable import agterm
 
 @MainActor
@@ -168,6 +169,53 @@ struct TerminalViewTests {
         #expect(!waits(screen, UIScreenEdgePanGestureRecognizer()))
     }
 
+    // iOS's Back left off after a touch takes the swipe out of every screen of the app
+    @Test func aTouchHoldsBackOnlyWhileItCanGoBackInThePage() async throws {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+        let controller = UIViewController()
+        controller.view.addSubview(web)
+        let navigation = UINavigationController(rootViewController: controller)
+        var back = [try #require(navigation.interactivePopGestureRecognizer)]
+        if #available(iOS 26.0, *) { back.append(try #require(navigation.interactiveContentPopGestureRecognizer)) }
+        let swipe = PageSwipe { _, _ in }
+        swipe.web = web
+        swipe.attach(to: web)
+        let pan = try #require(web.gestureRecognizers?.first { $0.delegate === swipe })
+        let drag = FixedPan()
+        web.addGestureRecognizer(drag)
+        func takes(_ x: CGFloat) -> [Bool] {
+            _ = swipe.gestureRecognizer(pan, shouldReceive: FixedTouch(x: x))
+            let held = back.map { !$0.isEnabled }
+            let begins = [900.0, -900.0].map { speed in
+                drag.speed = CGPoint(x: speed, y: 0)
+                return swipe.gestureRecognizerShouldBegin(drag)
+            }
+            pan.reset()
+            #expect(back.map(\.isEnabled) == back.map { _ in true })
+            return held + begins
+        }
+        let free = back.map { _ in false }, held = back.map { _ in true }
+
+        #expect(takes(5) == free + [false, false])
+        swipe.switchPane = { _ in }
+        #expect(takes(200) == free + [false, true])
+        swipe.paneBefore = true
+        #expect(takes(5) == free + [false, true])
+        #expect(takes(200) == free + [true, true])
+
+        web.loadSimulatedRequest(URLRequest(url: try #require(URL(string: "http://localhost/"))),
+                                 responseHTML: "<script>onload = () => setTimeout(() => history.pushState(1, ''))</script>")
+        #expect(await eventually { web.backForwardList.backItem != nil })
+        #expect(takes(5) == held + [true, true])
+        #expect(takes(200) == free + [true, true])
+        swipe.paneBefore = false
+        #expect(takes(200) == held + [true, true])
+        swipe.switchPane = nil
+        #expect(takes(200) == held + [true, false])
+        swipe.web = nil
+        #expect(takes(200) == free + [false, false])
+    }
+
     // a glide that ran out short of half a row eased back against its own direction
     @Test(arguments: [(52.0, -16.0), (52.0, 16.0), (-300.0, 9.0), (2500.0, -0.5), (-2500.0, 0.0)])
     func aLandingGlideOnlyMovesAheadAndRestsOnAWholeRow(velocity: Double, carry: Double) throws {
@@ -199,4 +247,15 @@ private final class FixedPan: UIPanGestureRecognizer {
     override func translation(in view: UIView?) -> CGPoint { moved }
     override func velocity(in view: UIView?) -> CGPoint { speed }
     override func setTranslation(_ translation: CGPoint, in view: UIView?) { speed = .zero }
+}
+
+private final class FixedTouch: UITouch {
+    private let place: CGPoint
+
+    init(x: CGFloat) {
+        place = CGPoint(x: x, y: 200)
+        super.init()
+    }
+
+    override func location(in view: UIView?) -> CGPoint { place }
 }
