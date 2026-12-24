@@ -160,9 +160,9 @@ The file is a non-empty JSON array; each note has only these keys:
 | key | rule |
 |---|---|
 | `kind` | `question` (must be answered before the page submits, unless the user saved a file note), `remark` or `change` (an optional reply) |
-| `text` | non-blank; shown as plain text |
+| `text` | non-blank markdown; a line break stays one, raw HTML shows as text |
 | `lines` | required: `"N"` or `"N-M"` in the document, or `null` for the whole file |
-| `options` | questions only, non-empty: objects with `label` (non-blank, distinct), optional `description`, optional `recommended: true` on at most one, and optional `checked: true` (with `multi` only) to preselect it |
+| `options` | questions only, non-empty: objects with `label` (non-blank, distinct) and optional `description`, both inline markdown, optional `recommended: true` on at most one, and optional `checked: true` (with `multi` only) to preselect it |
 | `multi` | `true` or `false`, only with `options`: checkboxes instead of radio buttons |
 
 ```json
@@ -171,6 +171,13 @@ The file is a non-empty JSON array; each note has only these keys:
  {"kind": "remark", "lines": "40", "text": "not sure about the 5s timeout, picked it because the API p99 is 3s"},
  {"kind": "change", "lines": null, "text": "removed the eviction section, as asked"}]
 ```
+
+A link to or an image of a local png, jpg, gif or webp in a note or an option shows the picture below that
+paragraph, several in the order they are named. The path is absolute or relative to the document, in `<...>` when
+it has spaces. The page file carries the picture, so name only files the user may see on any device that shows
+the session. A picture link inside a code example is embedded too. Text to be read literally, such as a diff line or a
+glob, goes in backticks or a fence. A remote picture shows as a link, and a link to any other local file shows its
+path, since the page cannot open it. `--fit` does not count a picture's height, so leave it out for a card with one.
 
 A bad file exits 1 before anything opens; an error in one note names its id (`A3: ...`). Notes are numbered
 A1, A2, ... in array order. Each shows as a card under the first block its lines touch, or at the top with its

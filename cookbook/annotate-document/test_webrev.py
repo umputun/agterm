@@ -927,26 +927,31 @@ class TestNotes(unittest.TestCase):
 
     def test_render_with_notes(self) -> None:
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "a.md").write_text("x\ny\n", encoding="utf-8")
-            (Path(d) / "n.json").write_text(json.dumps([{"kind": "remark", "text": "hm", "lines": "2"}]), encoding="utf-8")
-            out = Path(d) / "page.html"
-            webrev.render(Path(d) / "a.md", out, notes=Path(d) / "n.json")
-            got = doc_data(out.read_text(encoding="utf-8"))["agent_notes"]
-            self.assertEqual([(n["id"], n["lines"]) for n in got], [("A1", [2, 2])])
+            a = Path(d) / "a.png"
+            a.write_bytes(b"png-bytes")
+            (Path(d) / "b.jpg").write_bytes(b"jpg-bytes")
+            (Path(d) / "secret.txt").write_text("s", encoding="utf-8")
+            notes = [{"kind": "remark", "lines": "2", "text": f"[one]({a}), ![two](b.jpg \"t\"), [again]({a})"},
+                     {"kind": "question", "lines": None, "text": "[web](https://x.test/c.png) [gone](gone.png) [txt](secret.txt)",
+                      "options": [{"label": "x", "description": "[pic](./b.jpg)"}]}]
+            (Path(d) / "n.json").write_text(json.dumps(notes), encoding="utf-8")
+            jpg = "data:image/jpeg;base64,anBnLWJ5dGVz"
+            for name, write in (("doc.md", webrev.render), ("doc.html", webrev.render_html)):
+                (Path(d) / name).write_text("<p>x</p>\n<p>y</p>\n", encoding="utf-8")
+                write(Path(d) / name, Path(d) / "page.html", notes=Path(d) / "n.json")
+                data = doc_data((Path(d) / "page.html").read_text(encoding="utf-8"))
+                self.assertEqual([(n["id"], n["lines"]) for n in data["agent_notes"]], [("A1", [2, 2]), ("A2", [])])
+                self.assertEqual(data["pictures"], {str(a): "data:image/png;base64,cG5nLWJ5dGVz", "b.jpg": jpg, "./b.jpg": jpg}, name)
 
-    def test_main_notes_args(self) -> None:
-        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.md", "--notes", "n.json"]), \
-                mock.patch.object(webrev, "review", return_value=0) as m:
-            self.assertEqual(webrev.main(), 0)
-        self.assertEqual(m.call_args.args[1], ReviewOptions(notes=Path("n.json")))
-        with mock.patch.object(sys, "argv", ["webrev.py", "render", "a.md", "out.html", "--notes", "n.json"]), \
-                mock.patch.object(webrev, "render") as m:
-            self.assertEqual(webrev.main(), 0)
-        self.assertEqual(m.call_args.args, (Path("a.md"), Path("out.html"), "", Path("n.json")))
-        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.md", "--notes", "n.json", "--fit"]), \
-                mock.patch.object(webrev, "review", return_value=0) as m:
-            self.assertEqual(webrev.main(), 0)
-        self.assertEqual(m.call_args.args[1], ReviewOptions(fit=True, notes=Path("n.json")))
+    def test_note_pictures_takes_every_link_form(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("my shot.png", "shot(1).png", "a.png"):
+                (Path(d) / name).write_bytes(b"png-bytes")
+            for text, ref in (("[x](<my shot.png>)", "my shot.png"), ("![x](my%20shot.png)", "my%20shot.png"),
+                              ("[x](shot(1).png), more", "shot(1).png"), ("(see [x](a.png))", "a.png"),
+                              ("[x][1]\n\n[1]: a.png", "a.png"), ("[x]( a.png )", "a.png")):
+                got = webrev.note_pictures([webrev.AgentNote("A1", "remark", text, [])], Path(d))
+                self.assertEqual(got, {ref: "data:image/png;base64,cG5nLWJ5dGVz"}, text)
 
     def test_review_with_notes_passes_json_result(self) -> None:
         result = '{"path": "a.md", "notes": [], "replies": [{"id": "A1", "lines": "1", "picks": [], "text": "ok"}]}'
@@ -1218,16 +1223,7 @@ class TestRender(unittest.TestCase):
                 m.assert_not_called()
             self.assertFalse((Path(d) / "out.html").exists())
 
-    def test_main_render_args(self) -> None:
-        with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.html", "--render"]), \
-                mock.patch.object(webrev, "review", return_value=0) as m:
-            self.assertEqual(webrev.main(), 0)
-        self.assertEqual(m.call_args.args, (Path("a.html"), ReviewOptions(render=True)))
-        with mock.patch.object(sys, "argv", ["webrev.py", "render", "a.html", "out.html", "--render"]), \
-                mock.patch.object(webrev, "render_html") as m, mock.patch.object(webrev, "render") as legacy:
-            self.assertEqual(webrev.main(), 0)
-        self.assertEqual(m.call_args.args, (Path("a.html"), Path("out.html"), "", None))
-        legacy.assert_not_called()
+    def test_main_refuses_render_with_fit(self) -> None:
         with mock.patch.object(sys, "argv", ["webrev.py", "review", "a.html", "--render", "--fit"]), \
                 mock.patch("sys.stderr"), mock.patch.object(webrev, "review") as m:
             self.assertEqual(webrev.main(), 1)

@@ -30,6 +30,7 @@ html, body { overflow: hidden; }
   --rule: color-mix(in srgb, var(--fg) 13%, transparent); --hairline: var(--rule);
   --surface: color-mix(in srgb, var(--fg) 5%, var(--page)); --hover: color-mix(in srgb, var(--fg) 4%, transparent);
   --current: color-mix(in srgb, var(--accent) 10%, transparent); --code: color-mix(in srgb, #e07a6e 75%, var(--fg));
+  --tint: color-mix(in srgb, var(--fg) 4%, transparent);
 }
 /* contrast-color picks black on this accent, so Save takes a shade where white has the higher contrast */
 :root:not([data-style="terminal"]) :is(#float.light, #float.dark) button.primary { --accent: #2d68bc; }
@@ -65,6 +66,10 @@ html, body { overflow: hidden; }
    until it is raised by a click, focus or jump; a box with an open editor stays whole, so raising it moves no control */
 #slots .slot:not(.front):not(:has(.editor)) :is(.agent-note, .note) { padding-top: 2px; padding-bottom: 2px; }
 #slots .slot:not(.front):not(:has(.editor)) :is(.an-text, .text) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#slots .slot:not(.front):not(:has(.editor)) .an-text * { display: inline; margin: 0; padding: 0; white-space: nowrap; }
+/* the click that opens a box must not follow a link in it */
+#slots .slot:not(.front):not(:has(.editor)) .an-text a { pointer-events: none; }
+#slots .slot:not(.front):not(:has(.editor)) .an-text :is(img, br) { display: none; }
 #slots .slot:not(.front):not(:has(.editor)) .agent-note :is(.an-at, .an-opts, .an-reply) { display: none; }
 </style>
 </head>
@@ -96,6 +101,7 @@ html, body { overflow: hidden; }
   </div>
 </div>
 <script type="application/json" id="doc-data">__WEBREV_DATA__</script>
+<script>/*__WEBREV_MARKDOWN_IT__*/</script>
 <script>
 (() => {
 /*__WEBREV_SHARED__*/
@@ -636,7 +642,7 @@ html, body { overflow: hidden; }
   // scrollHeight excludes the textarea borders
   const fitArea = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
   const NOTE_PLACEHOLDER = 'note for this element';
-  const relayout = () => {};
+  const relayout = () => schedule();
   const lift = (ed, el) => {
     lifted = {ed, end: floatEl.clientHeight - 8 - dom.getBoundingClientRect(el).top};
     place();
@@ -741,7 +747,7 @@ html, body { overflow: hidden; }
   const raiseAt = (ev) => raise(ev.target.closest && ev.target.closest('#float .slot'));
   // the click that opens a collapsed box only opens it, the card's own click would start a reply; a box whose
   // collapsed form hides nothing opens with no visible change, so its click goes through
-  const hides = (s) => !!s.querySelector('.agent-note :is(.an-at, .an-opts, .an-reply)')
+  const hides = (s) => !!s.querySelector('.agent-note :is(.an-at, .an-opts, .an-reply), .an-text :is(a, img, br, li, pre, tr), .an-text > * + *')
     || Array.from(s.querySelectorAll(':is(.an-text, .text)')).some((t) => t.scrollWidth > t.clientWidth);
   let opening = false;
   floatEl.addEventListener('pointerdown', (ev) => {
