@@ -2344,8 +2344,11 @@ as the `workspace` of `session.move`, `session.companion.promote` and `msg.send`
 `workspace.*` command needs a `window`; `session.go` and `workspace.go` are always refused.
 A command for a window that names none acts on the panel's own. To name another, `window.*` takes it as the target and the rest
 (`sidebar.panel.*`, `sidebar.width`, `workspace.new`, `session.new`) as `window`; in the wrong field, or blank, it is refused.
-Creating or attaching a session needs no workspace: `session.new` and `zmx.attach` use the window's current one unless a workspace or a
-neighbor places it, and accept `active`. `session.remote.new` always lands in the current one: its `workspace` is on the other host.
+`sidebar`, `sidebar.mode`, `window.go`, `window.remote.dismiss` and `window.remote.reconnect` with no window act on the frontmost one, and
+`sidebar` takes none.
+Creating or attaching a session needs no workspace, and `active` is accepted: `session.new` uses the window's current one unless a workspace
+or a neighbor places it, `zmx.attach` unless a workspace does or its parent is shown in exactly one place there. `session.remote.new` always
+lands in the current one: its `workspace` is on the other host.
 Where macOS lacks the WebKit switch that keeps the panel from taking focus, open and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
 powers at every launch, so point it only at files you trust.
 

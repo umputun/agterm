@@ -112,7 +112,6 @@ struct HtmlBridgeTests {
                #"{"cmd":"workspace.flag","target":"root"}"#, #"{"cmd":"session.move","target":"9C41","args":{"workspace":"active"}}"#,
                #"{"cmd":"session.companion.promote","target":"9C41","args":{"workspace":"active"}}"#,
                #"{"cmd":"msg.send","args":{"body":"x","all":true,"workspace":"active"}}"#,
-               #"{"cmd":"msg.send","args":{"body":"x","all":true,"workspace":"root","window":" "}}"#,
                #"{"cmd":"msg.send","target":"9C41","args":{"body":"x","all":true,"workspace":"root"}}"#] {
             guard case .failure(.unnamedWorkspace) = phone(json) else { Issue.record("must be refused: \(json)"); continue }
         }
@@ -140,9 +139,20 @@ struct HtmlBridgeTests {
         }
         for json in [#"{"cmd":"window.delete","args":{"window":"W2"}}"#, #"{"cmd":"window.close","args":{"targets":["W2"]}}"#,
                      #"{"cmd":"sidebar.panel.close","target":"W2"}"#, #"{"cmd":"sidebar.panel.reload","args":{"window":" "}}"#,
-                     #"{"cmd":"session.new","target":"W2"}"#, #"{"cmd":"recent.open","target":"9C41","args":{"window":""}}"#] {
+                     #"{"cmd":"session.new","target":"W2"}"#, #"{"cmd":"recent.open","target":"9C41","args":{"window":""}}"#,
+                     #"{"cmd":"window.close","target":" "}"#, #"{"cmd":"window.remote.dismiss","args":{"window":"W2"}}"#,
+                     #"{"cmd":"window.remote.reconnect","target":""}"#, #"{"cmd":"tree","target":"W2"}"#,
+                     #"{"cmd":"sidebar.mode","target":"W2","args":{"mode":"flagged"}}"#, #"{"cmd":"sidebar","args":{"mode":"hide","window":"W2"}}"#,
+                     #"{"cmd":"recent.clear","args":{"window":" "}}"#, #"{"cmd":"pick.open","args":{"window":""}}"#,
+                     #"{"cmd":"pick.open","args":{"targets":["W2"]}}"#, #"{"cmd":"ask.open","args":{"style":"gui","targets":["W2"]}}"#] {
             guard case .failure(.unnamedWindow) = build(json, true) else { Issue.record("must be refused: \(json)"); continue }
             #expect(throws: Never.self) { try build(json, false).get() }
+        }
+        for json in [#"{"cmd":"window.remote.dismiss"}"#, #"{"cmd":"window.remote.reconnect","target":"W2"}"#, #"{"cmd":"recent.clear"}"#,
+                     #"{"cmd":"sidebar"}"#, #"{"cmd":"sidebar.mode","args":{"mode":"tree"}}"#, #"{"cmd":"sidebar.mode","args":{"window":"W2"}}"#,
+                     #"{"cmd":"pick.open","target":"9C41"}"#, #"{"cmd":"ask.open","args":{"style":"gui","window":"W2"}}"#,
+                     #"{"cmd":"pick.result","target":"9C41"}"#, #"{"cmd":"window.select","target":"active"}"#] {
+            #expect(throws: Never.self) { try build(json, true).get() }
         }
         #expect(try build(#"{"cmd":"window.delete"}"#, true).get().target == "W1")
         #expect(try build(#"{"cmd":"window.delete","target":"W2"}"#, true).get().target == "W2")

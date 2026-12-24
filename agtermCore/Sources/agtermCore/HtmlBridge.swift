@@ -65,7 +65,7 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
     static let unnamedSurface = HtmlBridgeError(
         message: "On the phone, a panel's surface command must name a surface by its id from tree: the active one on the Mac is not shown here")
     static let unnamedWindow = HtmlBridgeError(
-        message: "On the phone, a panel's window.* command takes its window as the target and any other command as window: the frontmost one on the Mac is not shown here")
+        message: "On the phone, a panel's command must name a window where it reads one, window.* as the target and most others as window: the frontmost one on the Mac is not shown here")
     static let relativeStep = HtmlBridgeError(
         message: "On the phone, a panel cannot step to another session or workspace: the current one on the Mac is not shown here")
     /// phoneMessages are the refusals only a phone's panel gets, which the phone matches to show the reason over the page.
@@ -100,8 +100,8 @@ public enum HtmlBridge {
                                                        .windowMinimize]
     // these take their window only as `args.window` and ignore a target
     private static let windowScoped: Set<Command> = [.sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse,
-                                                     .sidebarPanelExpand, .sidebarExpand, .sidebarCollapse, .sidebarWidth,
-                                                     .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew]
+                                                     .sidebarPanelExpand, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
+                                                     .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
     private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
                                                    .recentList, .recentClear, .updateCheck]
@@ -172,14 +172,19 @@ public enum HtmlBridge {
         return takesSurface ? .unnamedSurface : .unnamedSession
     }
 
-    /// misplacesWindow is whether `request` carries an address that keeps it from the panel's own window while the
-    /// command finds no window in the field it reads, and so takes the frontmost one.
+    /// misplacesWindow is whether `request` carries an address but no window in the field its command reads, so the
+    /// command would take the frontmost one; an unaddressed request keeps its default.
     private static func misplacesWindow(_ request: ControlRequest) -> Bool {
-        if windowTargeted.contains(request.cmd) { return request.target == nil && addressed(request) }
-        guard request.args?.window?.trimmedOrNil == nil else { return false }
-        if windowScoped.contains(request.cmd) { return addressed(request) }
-        // these get the panel's window when they carry none, so only a blank one misses it
-        return (placedLocally.contains(request.cmd) || clearsFlags(request)) && request.args?.window != nil
+        guard addressed(request) else { return false }
+        // it reads no window at all
+        if request.cmd == .sidebar { return true }
+        if windowTargeted.contains(request.cmd) || [.windowRemoteDismiss, .windowRemoteReconnect].contains(request.cmd) {
+            return request.target?.trimmedOrNil == nil
+        }
+        if let window = request.args?.window { return window.trimmedOrNil == nil }
+        // without a session these open over a window
+        let opensOverWindow = request.target == nil && (request.cmd == .pickOpen || (request.cmd == .askOpen && request.args?.style == "gui"))
+        return windowScoped.contains(request.cmd) || opensOverWindow
     }
 
     // `root` with no window is the frontmost window's
