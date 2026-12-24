@@ -208,9 +208,7 @@ public func namedKey(forKeyEquivalent character: String) -> String? {
     }
 }
 
-/// Whether a chord is owned by the app's always-on `NSEvent` monitors (NOT a menu key-equivalent), so a
-/// keybind starting with it would dead-race the monitor and must be rejected. MIRRORS the monitors' real
-/// predicates, not a fixed list:
+/// Reserved shortcuts run before the keymap, so a binding containing one would be unreachable:
 /// - the Ctrl-Tab session switcher (`SessionSwitcher`) consumes Tab whenever Control is held, with ANY other modifiers;
 /// - the Ctrl-1/2 pane shortcuts (`PaneShortcuts`) consume 1/2 only when Control is the SOLE modifier.
 /// Used by the built-in `map` check and the custom-command cross-section validation, so neither can rebind one.
