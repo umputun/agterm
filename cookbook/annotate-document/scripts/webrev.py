@@ -22,6 +22,7 @@ detached process waits and queues a message for the thread.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import fcntl
 import html
@@ -43,6 +44,7 @@ from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import unquote
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 MARKDOWN_IT = ASSETS / "markdown-it-14.1.0.min.js"
@@ -63,6 +65,10 @@ LOSSY_REMOVAL = ("removing a tag that would load past the preview's CSP would dr
                  "review it without --render")
 CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
             'img-src data:; font-src data:">')
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+# where a markdown link or its [id]: definition points, in <> or with one level of parentheses
+LINK_REF = re.compile(r"(?:\]\(|^ {0,3}\[[^\]\n]+\]:)\s*(?:<([^<>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))", re.MULTILINE)
+MD_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 STYLES = ("", "terminal")
 NOTE_KINDS = ("question", "remark", "change")
 NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
@@ -121,6 +127,7 @@ class PageData:
     title: str = ""
     style: str = ""
     agent_notes: list[AgentNote] = field(default_factory=list)
+    pictures: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -143,6 +150,7 @@ class RenderPageData:
     title: str = ""
     style: str = ""
     agent_notes: list[AgentNote] = field(default_factory=list)
+    pictures: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -585,13 +593,28 @@ def load_notes(path: Path, source: str) -> list[AgentNote]:
         raise ValueError(f"notes {path}: {e}") from e
 
 
+def picture_data(ref: str, base: Path) -> str | None:
+    path = base / ref
+    mime = IMAGE_TYPES.get(path.suffix.lower())
+    if ":" in ref or not mime or not path.is_file():
+        return None
+    return f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode()}"
+
+
+def note_pictures(notes: list[AgentNote], base: Path) -> dict[str, str]:
+    texts = [t for n in notes for t in (n.text, *(s for o in n.options for s in (o["label"], o["description"])))]
+    refs = dict.fromkeys(MD_ESCAPE.sub(r"\1", m[1] or m[2]) for t in texts for m in LINK_REF.finditer(t))
+    # the page looks up the undecoded path even when the file lookup needs the decoded one
+    return {ref: link for ref in refs if (link := picture_data(ref, base) or picture_data(unquote(ref), base))}
+
+
 def render(file: Path, out: Path, title: str = "", notes: Path | None = None) -> None:
     """Write the review page for file to out."""
     source = file.read_text(encoding="utf-8")
     agent_notes = load_notes(notes, source) if notes else []
     kind = doc_kind(file)
     data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_state() / "settings.json"), title, page_style(),
-                    agent_notes)
+                    agent_notes, note_pictures(agent_notes, file.parent))
     out.write_text(build_page(data), encoding="utf-8")
 
 
@@ -604,7 +627,7 @@ def render_html(file: Path, out: Path, title: str = "", notes: Path | None = Non
     nonce = uuid.uuid4().hex
     stamped, anchors = HtmlAnchors(source, nonce).stamp()
     data = RenderPageData(display_path(file), stamped, anchors, nonce, sidebar_shift(agterm_state() / "settings.json"), title,
-                          page_style(), agent_notes)
+                          page_style(), agent_notes, note_pictures(agent_notes, file.parent))
     out.write_text(fill_template(RENDER_TEMPLATE, title or file.name, data.style, data), encoding="utf-8")
 
 
