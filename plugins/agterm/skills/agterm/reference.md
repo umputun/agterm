@@ -2517,8 +2517,8 @@ compare the two lists: find the action's `chord`, then look for that chord in `m
 item carries it.
 
 Two built-ins are legitimately absent from `menu`, both delivered by a key monitor rather than a menu
-item: `undo_close` (⌘Z by default), so native text undo keeps working in the rename, palette and Settings
-fields, and `toggle_fullscreen` (⌃⌘F by default), because agterm ships no full screen menu item — macOS
+item: `undo_close` (⌘Z by default), so native undo keeps working in the rename, palette and Settings
+fields and in a focused page, and `toggle_fullscreen` (⌃⌘F by default), because agterm ships no full screen menu item — macOS
 adds its own, carrying `fn+f`. Their missing menu entries are expected and not a fault. So is an
 `alternates` entry: only an action's `chord` can reach the menu bar. `reload_page` (⌘R) is under `menu`
 only while a page is in front and no palette is open.
@@ -2604,7 +2604,8 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 (`map ctrl+a>s toggle_split`) leaves the action with NO menu shortcut — its shipped default is gone, not
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
-the action on the shortcut it shipped with.
+the action on the shortcut it shipped with. Every single-chord alternative of `undo_close` goes to a focused
+page instead of reopening the session; a leader sequence still fires there.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;
 base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`,

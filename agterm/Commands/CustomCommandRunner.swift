@@ -207,7 +207,8 @@ final class CustomCommandRunner {
 
     /// Feed one key event to the matcher; returns whether it was consumed (so the caller drops it). Esc while
     /// armed resets, `.fired` runs a command, `.firedBuiltin` runs a built-in action, `.armed` arms the leader
-    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed.
+    /// timer, and `toggle_fullscreen`'s chord toggles full screen when nothing else claims it — all consumed,
+    /// except a single-chord `undo_close`, which a focused page keeps.
     /// While a terminal has focus, the runner also handles navigation and font steps directly.
     /// Other unmatched chords pass through to the menu or responder.
     ///

@@ -1309,6 +1309,7 @@ open *.md  glow-page.sh &quot;$AGT_PATH&quot;</code></pre>
 <li>For a built-in, the first single chord becomes the menu shortcut. Every other alternative must start with a modifier or a function key.</li>
 <li>A typo in one alternative rejects the whole line. An alternative that breaks a rule or is already taken is dropped alone, and the others keep working.</li>
 <li>A line that ends up binding nothing leaves the action with its default shortcut.</li>
+<li><code>undo_close</code> leaves its single chords to a focused page, so the page's own undo keeps working. A leader sequence still reopens the session there.</li>
 </ul>
 <p><strong>Leader sequences.</strong> <code>ctrl+a&gt;g</code> means ⌃A, then G. A built-in bound only to a sequence, like <code>map ctrl+a&gt;s toggle_split</code>, has no menu shortcut at all: its default ⌘D is released and free for another action.</p>
 <p>A sequence fires once. Add <code>--repeat</code> after the chord, on either verb, to keep the prefix live until half a second after you release the key, like tmux's <code>bind -r</code>:</p>
