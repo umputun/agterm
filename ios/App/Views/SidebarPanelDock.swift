@@ -61,6 +61,8 @@ struct SidebarPanelDock: View {
         if let reason = page?.refusal {
             Label(reason, systemImage: "exclamationmark.triangle")
                 .font(.footnote)
+                // a panel shorter than the text would cut it
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.regularMaterial)

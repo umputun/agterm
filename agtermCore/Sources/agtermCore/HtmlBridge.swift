@@ -62,10 +62,15 @@ public struct HtmlBridgeError: Error, Equatable, Sendable {
         message: "On the phone, a panel's command must name a workspace by its id: the current one on the Mac is not shown here")
     static let unnamedClosed = HtmlBridgeError(
         message: "On the phone, a panel must name what to reopen by its Recent Closed id: the last one closed on the Mac is not shown here")
+    static let unnamedSurface = HtmlBridgeError(
+        message: "On the phone, a panel's surface command must name a surface by its id from tree: the active one on the Mac is not shown here")
+    static let unnamedWindow = HtmlBridgeError(
+        message: "On the phone, a panel's command must name a window where it reads one, window.* as the target and most others as window: the frontmost one on the Mac is not shown here")
     static let relativeStep = HtmlBridgeError(
         message: "On the phone, a panel cannot step to another session or workspace: the current one on the Mac is not shown here")
     /// phoneMessages are the refusals only a phone's panel gets, which the phone matches to show the reason over the page.
-    public static let phoneMessages = Set([unnamedSession, unnamedWorkspace, unnamedClosed, relativeStep].map(\.message))
+    public static let phoneMessages = Set([unnamedSession, unnamedSurface, unnamedWorkspace, unnamedWindow, unnamedClosed,
+                                                 relativeStep].map(\.message))
 }
 
 /// HtmlBridge turns a page's message into the socket's request, so a page speaks the wire protocol and nothing
@@ -93,6 +98,10 @@ public enum HtmlBridge {
     private static let windowTargeted: Set<Command> = [.windowClose, .windowSelect, .windowRename, .windowDelete,
                                                        .windowResize, .windowMove, .windowZoom, .windowFullscreen,
                                                        .windowMinimize]
+    // these take their window only as `args.window`
+    private static let windowScoped: Set<Command> = [.sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse,
+                                                     .sidebarPanelExpand, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
+                                                     .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
     private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,
                                                    .recentList, .recentClear, .updateCheck]
@@ -140,6 +149,7 @@ public enum HtmlBridge {
     /// phoneRefusal is why `request` would act on what is current on the Mac, which the phone does not show; nil when it
     /// names everything it acts on.
     private static func phoneRefusal(_ request: ControlRequest) -> HtmlBridgeError? {
+        if misplacesWindow(request) { return .unnamedWindow }
         switch request.cmd {
         // both ignore any target
         case .sessionGo, .workspaceGo: return .relativeStep
@@ -148,13 +158,33 @@ public enum HtmlBridge {
         case .sessionMove, .sessionCompanionPromote:
             if let workspace = request.args?.workspace, !isNamed(workspace) { return .unnamedWorkspace }
         case .msgSend:
-            if let workspace = request.args?.workspace, !namesWorkspace(workspace, window: request.args?.window) { return .unnamedWorkspace }
+            // one with no address goes to the panel's own window, so `root` is that window's
+            if let workspace = request.args?.workspace,
+               !(addressed(request) ? namesWorkspace(workspace, window: request.args?.window) : isNamed(workspace)) { return .unnamedWorkspace }
         default:
             if request.cmd.rawValue.hasPrefix("workspace.") {
                 return request.target.map { namesWorkspace($0, window: request.args?.window) } == true ? nil : .unnamedWorkspace
             }
         }
-        return namesSessions(request) ? nil : .unnamedSession
+        if namesSessions(request) { return nil }
+        // a cursor read by pane id takes a session
+        let takesSurface = request.cmd == .surfaceZoom || (request.cmd == .surfaceCursor && (request.args?.paneID ?? "").isEmpty)
+        return takesSurface ? .unnamedSurface : .unnamedSession
+    }
+
+    /// misplacesWindow is whether `request` carries an address but no window in the field its command reads, so the
+    /// command would take the frontmost one; an unaddressed request keeps its default.
+    private static func misplacesWindow(_ request: ControlRequest) -> Bool {
+        guard addressed(request) else { return false }
+        // they read no window at all
+        if [.sidebar, .windowGo].contains(request.cmd) { return true }
+        if windowTargeted.contains(request.cmd) || [.windowRemoteDismiss, .windowRemoteReconnect].contains(request.cmd) {
+            return request.target?.trimmedOrNil == nil
+        }
+        if let window = request.args?.window { return window.trimmedOrNil == nil }
+        // without a session these open over a window
+        let opensOverWindow = request.target == nil && (request.cmd == .pickOpen || (request.cmd == .askOpen && request.args?.style == "gui"))
+        return windowScoped.contains(request.cmd) || opensOverWindow
     }
 
     // `root` with no window is the frontmost window's

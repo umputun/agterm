@@ -96,20 +96,23 @@ struct HtmlBridgeTests {
         for json in [#"{"cmd":"session.close"}"#, #"{"cmd":"session.close","args":{"window":"W1"}}"#,
                      #"{"cmd":"session.close","target":"active"}"#, #"{"cmd":"session.close","args":{"targets":["9C41","active"]}}"#,
                      #"{"cmd":"session.type","args":{"text":"x","targets":["9C41"]}}"#,
-                     #"{"cmd":"session.overlay.close","args":{"window":"W1"}}"#, #"{"cmd":"surface.zoom"}"#,
-                     #"{"cmd":"surface.zoom","target":""}"#, #"{"cmd":"surface.cursor","target":" "}"#,
+                     #"{"cmd":"session.overlay.close","args":{"window":"W1"}}"#, #"{"cmd":"surface.cursor","args":{"paneID":"left"}}"#,
                      #"{"cmd":"session.close","args":{"targets":["9C41",""]}}"#,
                      #"{"cmd":"pick.open","target":"active"}"#, #"{"cmd":"session.new","args":{"after":"active"}}"#,
                      #"{"cmd":"msg.send","args":{"body":"x","recipients":["active:left"]}}"#,
                      #"{"cmd":"session.companion.move","target":"9C41","args":{"parent":"active"}}"#] {
             guard case .failure(.unnamedSession) = phone(json) else { Issue.record("must be refused: \(json)"); continue }
         }
+        for json in [#"{"cmd":"surface.zoom"}"#, #"{"cmd":"surface.zoom","target":""}"#, #"{"cmd":"surface.cursor","target":" "}"#] {
+            guard case .failure(.unnamedSurface) = phone(json) else { Issue.record("must be refused: \(json)"); continue }
+        }
         for json in ["delete", "detach", "rename", "move", "tint", "flag", "focus", "collapse", "expand", "select"].map({ #"{"cmd":"workspace.\#($0)"}"# })
             + [#"{"cmd":"workspace.delete","args":{"window":"W1"}}"#, #"{"cmd":"workspace.delete","args":{"targets":["9C41"]}}"#,
                #"{"cmd":"workspace.delete","target":" "}"#, #"{"cmd":"workspace.delete","target":"active","args":{"window":"W1"}}"#,
                #"{"cmd":"workspace.flag","target":"root"}"#, #"{"cmd":"session.move","target":"9C41","args":{"workspace":"active"}}"#,
                #"{"cmd":"session.companion.promote","target":"9C41","args":{"workspace":"active"}}"#,
-               #"{"cmd":"msg.send","args":{"body":"x","all":true,"workspace":"active"}}"#] {
+               #"{"cmd":"msg.send","args":{"body":"x","all":true,"workspace":"active"}}"#,
+               #"{"cmd":"msg.send","target":"9C41","args":{"body":"x","all":true,"workspace":"root"}}"#] {
             guard case .failure(.unnamedWorkspace) = phone(json) else { Issue.record("must be refused: \(json)"); continue }
         }
         for json in [#"{"cmd":"session.go","target":"9C41","args":{"to":"next"}}"#, #"{"cmd":"workspace.go","target":"9C41","args":{"to":"next"}}"#] {
@@ -126,6 +129,36 @@ struct HtmlBridgeTests {
                      #"{"cmd":"session.move","target":"9C41","args":{"workspace":"root"}}"#] {
             #expect(throws: Never.self) { try phone(json).get() }
         }
+        #expect(try phone(#"{"cmd":"msg.send","args":{"body":"x","all":true,"workspace":"root"}}"#).get().args?.window == "W1")
+    }
+
+    // window.delete with its window in `args.window` deleted the frontmost window instead
+    @Test func aPanelOnThePhoneNeverReachesTheFrontmostWindowThroughAMisplacedAddress() throws {
+        let build = { (json: String, phone: Bool) in
+            HtmlBridge.request(from: Data(json.utf8), panel: HtmlBridgePanel(window: "W1", session: nil, showsSelection: !phone))
+        }
+        for json in [#"{"cmd":"window.delete","args":{"window":"W2"}}"#, #"{"cmd":"window.close","args":{"targets":["W2"]}}"#,
+                     #"{"cmd":"sidebar.panel.close","target":"W2"}"#, #"{"cmd":"sidebar.panel.reload","args":{"window":" "}}"#,
+                     #"{"cmd":"session.new","target":"W2"}"#, #"{"cmd":"recent.open","target":"9C41","args":{"window":""}}"#,
+                     #"{"cmd":"window.close","target":" "}"#, #"{"cmd":"window.remote.dismiss","args":{"window":"W2"}}"#,
+                     #"{"cmd":"window.remote.reconnect","target":""}"#, #"{"cmd":"tree","target":"W2"}"#,
+                     #"{"cmd":"window.go","target":"W2","args":{"to":"next"}}"#,
+                     #"{"cmd":"sidebar.mode","target":"W2","args":{"mode":"flagged"}}"#, #"{"cmd":"sidebar","args":{"mode":"hide","window":"W2"}}"#,
+                     #"{"cmd":"recent.clear","args":{"window":" "}}"#, #"{"cmd":"pick.open","args":{"window":""}}"#,
+                     #"{"cmd":"pick.open","args":{"targets":["W2"]}}"#, #"{"cmd":"ask.open","args":{"style":"gui","targets":["W2"]}}"#] {
+            guard case .failure(.unnamedWindow) = build(json, true) else { Issue.record("must be refused: \(json)"); continue }
+            #expect(throws: Never.self) { try build(json, false).get() }
+        }
+        for json in [#"{"cmd":"window.remote.dismiss"}"#, #"{"cmd":"window.remote.reconnect","target":"W2"}"#, #"{"cmd":"recent.clear"}"#,
+                     #"{"cmd":"sidebar"}"#, #"{"cmd":"window.go","args":{"to":"next"}}"#, #"{"cmd":"sidebar.mode","args":{"mode":"tree"}}"#, #"{"cmd":"sidebar.mode","args":{"window":"W2"}}"#,
+                     #"{"cmd":"pick.open","target":"9C41"}"#, #"{"cmd":"ask.open","args":{"style":"gui","window":"W2"}}"#,
+                     #"{"cmd":"pick.result","target":"9C41"}"#, #"{"cmd":"window.select","target":"active"}"#] {
+            #expect(throws: Never.self) { try build(json, true).get() }
+        }
+        #expect(try build(#"{"cmd":"window.delete"}"#, true).get().target == "W1")
+        #expect(try build(#"{"cmd":"window.delete","target":"W2"}"#, true).get().target == "W2")
+        #expect(try build(#"{"cmd":"sidebar.panel.close"}"#, true).get().args?.window == "W1")
+        #expect(try build(#"{"cmd":"sidebar.panel.close","args":{"window":"W2"}}"#, true).get().args?.window == "W2")
     }
 
     @Test func aPanelPagesOwnCloseAndReloadActOnThePanelAndItsOtherOverlayCommandsAreRefused() throws {

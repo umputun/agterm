@@ -1346,7 +1346,7 @@ error keeps those names for compatibility.
   `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
   result or rejects with the error. What the page leaves out comes from where it sits NOW. A request with no
   target, targets or window gets defaults: a session command (every `session.*` name except `new`,
-  `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
+  `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run`, `overlay.page.serve` and `overlay.result` with a `page`, plus `notify`,
   `font.*`, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
   `session.overlay.*` command other than `open`, `result`, `copy` and `text` without `--pane` also gets the
   page's pane when the page sits on one;
@@ -2341,8 +2341,14 @@ the panel does. A command from the phone must name what it acts on by id: a sess
 command its surface id from `tree`, a `workspace.*` command (bar `new` and `filter`) its workspace, `recent.open` its entry. With no id, only a window, or
 `active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`. `active` is refused
 as the `workspace` of `session.move`, `session.companion.promote` and `msg.send` too; `root` as the target of a
-`workspace.*` command or the `workspace` of `msg.send` needs a `window`; `session.go` and `workspace.go` are always refused.
-A command that creates or attaches a session and names no workspace still lands in the window's current one.
+`workspace.*` command needs a `window`; `session.go` and `workspace.go` are always refused.
+A command for a window that names none acts on the panel's own. To name another, `window.*` takes it as the target and the rest
+(`sidebar.panel.*`, `sidebar.width`, `workspace.new`, `session.new`) as `window`; in the wrong field, or blank, it is refused.
+`sidebar`, `sidebar.mode`, `window.go`, `window.remote.dismiss` and `window.remote.reconnect` with no window act on the frontmost one;
+`sidebar` and `window.go` take no window at all.
+Creating or attaching a session needs no workspace, and `active` is accepted: `session.new` uses the window's current one unless a workspace
+or a neighbor places it, `zmx.attach` unless a workspace does or its parent is shown in exactly one place there. `session.remote.new` always
+lands in the current one: its `workspace` is on the other host.
 Where macOS lacks the WebKit switch that keeps the panel from taking focus, open and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
 powers at every launch, so point it only at files you trust.
 
