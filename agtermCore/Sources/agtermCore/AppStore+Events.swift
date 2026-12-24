@@ -39,7 +39,8 @@ extension AppStore {
     /// connection's state, which the app cannot observe under the hold prompt.
     private func emitRemoteVisibility(_ kind: ControlEventKind, session: Session, workspace: UUID) {
         guard let host = session.remoteHost else { return }
-        onRemoteRowVisibility?(session, kind == .remoteOpened)
+        // a closing row's stream stopped earlier, in `releaseLeavingSession`
+        if kind == .remoteOpened { onRemoteRowVisibility?(session, true) }
         emitControlEvent(kind, workspace: workspace, session: session.id,
                          payload: ControlEventPayload(name: session.displayName, host: host,
                                                       remoteSessionID: session.remoteSessionID))

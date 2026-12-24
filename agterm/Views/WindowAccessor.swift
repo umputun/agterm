@@ -203,6 +203,7 @@ struct WindowAccessor: NSViewRepresentable {
                         store.save()
                     }
                     for session in store.workspaces.flatMap(\.sessions) {
+                        store.stopRemoteStream(of: session)
                         session.surface?.teardown()
                         session.splitSurface?.teardown()
                         session.teardownOverlaySlot()

@@ -72,6 +72,29 @@ final class WindowAccessorTests: XCTestCase {
         XCTAssertFalse(WindowRegistry.shared.isRegistered(windowID))
     }
 
+    // regression: the window's teardown closed the page over a stream still up, which ended it on its origin too
+    func testClosingAWindowStopsAnAttachedRowsStreamBeforeItsPageCloses() throws {
+        let store = try XCTUnwrap(library.activeStore)
+        let workspace = try XCTUnwrap(store.currentWorkspaceID)
+        let session = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: NSHomeDirectory(), remoteHost: "buildbox"))
+        store.bindRemote(RemoteBinding(remoteSessionID: "s1",
+                                       daemonsByLocalPane: [session.paneIdentity: ZmxSupport.daemonName(for: UUID())],
+                                       presentationVersion: 1), forSession: session.id)
+        let page = PresentationPage(page: UUID().uuidString, token: "tok", source: .file(path: "/docs/index.html", grantRoot: nil),
+                                    identity: "index.html", chromeless: false, javascript: false, navigation: false, browse: false,
+                                    persistent: false, backgroundColor: nil, pane: nil, sizePercent: nil, follow: false)
+        XCTAssertNil(store.presentReplicaPage(page, forSession: session.id))
+        window.contentView = WindowAccessor.TitleProbeView(windowID: try XCTUnwrap(library.activeWindowID), library: library, store: store)
+        drain()
+        var pageAtStop: [Bool] = []
+        store.onRemoteRowVisibility = { row, shown in if !shown { pageAtStop.append(row.htmlOverlay != nil) } }
+
+        window.close()
+
+        XCTAssertEqual(pageAtStop.first, true)
+        XCTAssertNil(session.htmlOverlay)
+    }
+
     func testAQuitDrainsRetiredSurfacesWhenItsLastWindowCloses() throws {
         let (pending, _) = try closeWindowHoldingALiveSurface(terminating: true)
 

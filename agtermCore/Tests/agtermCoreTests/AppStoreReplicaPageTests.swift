@@ -73,4 +73,26 @@ struct AppStoreReplicaPageTests {
 
         #expect(seen == [[local, Self.origin]])
     }
+
+    enum RowClose: CaseIterable { case hard, undoable, workspace, undoableWorkspace }
+
+    // regression: the page's close reached the origin over a stream still up, which ended the page there too
+    @Test(arguments: RowClose.allCases)
+    func aLeavingRowStopsItsStreamBeforeItsPageCloses(_ close: RowClose) throws {
+        let (store, session) = try attached()
+        #expect(store.presentReplicaPage(page(), forSession: session.id) == nil)
+        let workspace = try #require(store.workspace(forSession: session.id)?.id)
+        var pageAtStop: [Bool] = []
+        store.onRemoteRowVisibility = { row, shown in if !shown { pageAtStop.append(row.htmlOverlay != nil) } }
+
+        switch close {
+        case .hard: store.closeSession(session.id)
+        case .undoable: store.softCloseSession(session.id)
+        case .workspace: store.removeWorkspace(workspace)
+        case .undoableWorkspace: store.softRemoveWorkspace(workspace)
+        }
+
+        #expect(pageAtStop == [true])
+        #expect(session.htmlOverlay == nil)
+    }
 }

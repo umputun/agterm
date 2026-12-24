@@ -842,6 +842,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>The tree tells you where the next one goes: <code>remote</code> on the other Mac's pane reads <code>true</code> when it opens on an attached Mac, and <code>presenters.viewers</code> counts the attached rows showing the session (<code>viewed by</code> in <code>agtermctl tree</code>).</li>
 <li>The answer or exit status still reaches the program over there. A handed-over overlay's program runs once, on the other Mac, inside an ssh terminal this Mac opens for it.</li>
 <li>When this Mac goes away, a question or page it showed moves to the attached Mac that would take a new one, or back to the other Mac when none can; a page's result stays open while it moves. A dialog the other Mac cannot show then ends cancelled with <code>presentation-lost</code>, and a page with no free place there ends dismissed. A page whose connection drops after it loaded is shown once more.</li>
+<li>Closing the attached session or its window here moves its page the same way. Closing the page itself ends it on both Macs.</li>
 <li>If this Mac refuses a question, it goes back to the other Mac. An overlay this Mac cannot show fails rather than opening over there. Closing such an overlay from a script asks it to end, and its result says how it did.</li>
 <li>A status sound follows the same rule, for the pane that set the status: it plays on the attached Mac it goes to, with that Mac's own blocked sound.</li>
 </ul>

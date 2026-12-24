@@ -131,8 +131,8 @@ extension ControlServer {
         return nil
     }
 
-    /// replicaPageReleased tells the origin a page shown here left its slot, whatever closed it, and stops its
-    /// channel. Runs once per page, from the model's release signal.
+    /// replicaPageReleased stops the channel of a page that left its slot here, and tells the origin while the
+    /// row's stream is up. Runs once per page, from the model's release signal.
     func replicaPageReleased(_ local: UUID) {
         guard let record = replicaPages.removeValue(forKey: local) else { return }
         record.forward?.stop()
