@@ -99,6 +99,22 @@ struct AppStoreNavigationTests {
         #expect(store.selectedSessionID == rows[3].id)
     }
 
+    @Test func remoteUndoInAnotherWorkspacePreservesTheFocusedWorkspaceFold() async throws {
+        let (store, _, rows) = try projectedStore()
+        let work = try #require(store.workspace(forSession: rows[0].id))
+        store.selectSession(rows[0].id)
+        try #require(store.softCloseSession(rows[3].id))
+        store.setFocusedWorkspace(work.id)
+        store.setWorkspaceExpanded(work.id, expanded: false)
+
+        let restored = await store.preservingSelection { store.undoPendingClose(wakes: false) }
+        try #require(restored)
+        #expect(store.soleFocusedWorkspaceID == work.id)
+        #expect(store.isCurrentWorkspaceCollapsed)
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[0].id)
+    }
+
     @Test func aProjectionScopesNavigationToItsMembersInTreeOrderIgnoringFocus() throws {
         let (store, _, rows) = try projectedStore()
         store.setFocusedWorkspace(store.workspace(forSession: rows[3].id)!.id)
