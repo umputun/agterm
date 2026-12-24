@@ -5,42 +5,39 @@ struct SidebarExpansion {
     var workspaces = Set<UUID>()
     var parents = Set<UUID>()
     var needsUpdate = true
-    var lastFocus: UUID?
 }
 
 extension AppStore {
-    /// Reconcile lazily so bulk tree edits pay for one pass, even with no sidebar mounted.
-    private func updateExpansion(rebuilding: Bool = false) {
-        let focus = showsOrdinaryTree ? soleFocusedWorkspaceID : nil
-        if expansion.needsUpdate {
-            expansion.needsUpdate = false
-            let named = namedWorkspaces
-            expansion.workspaces.formIntersection(named.map(\.id))
-            expansion.workspaces.formUnion(named.filter(\.isExpanded).map(\.id))
-            let sessions = workspaces.flatMap(\.sessions)
-            expansion.parents.formIntersection(sessions.map(\.id))
-            expansion.parents.formUnion(sessions.filter(\.isExpanded).map(\.id))
-        }
-        // Zoom on entering single-workspace focus and on outline rebuilds. A manual fold
-        // between rebuilds must survive a menu query or a navigation step.
-        if rebuilding || focus != expansion.lastFocus {
-            expansion.lastFocus = focus
-            if let focus { expansion.workspaces.insert(focus) }
-        }
+    /// Reconcile tree membership once after a batch of edits. Reading the sets never triggers a reveal.
+    private func reconcileExpansion() {
+        guard expansion.needsUpdate else { return }
+        expansion.needsUpdate = false
+        let named = namedWorkspaces
+        expansion.workspaces.formIntersection(named.map(\.id))
+        expansion.workspaces.formUnion(named.filter(\.isExpanded).map(\.id))
+        let sessions = workspaces.flatMap(\.sessions)
+        expansion.parents.formIntersection(sessions.map(\.id))
+        expansion.parents.formUnion(sessions.filter(\.isExpanded).map(\.id))
+    }
+
+    /// Zoom when entering single-workspace focus or rebuilding the outline. A later fold wins.
+    func expandSoleFocusedWorkspace() {
+        guard showsOrdinaryTree, let id = soleFocusedWorkspaceID else { return }
+        expansion.workspaces.insert(id)
     }
 
     public func workspaceIDsForSidebarRebuild() -> Set<UUID> {
-        updateExpansion(rebuilding: true)
-        return expansion.workspaces
+        expandSoleFocusedWorkspace()
+        return sidebarExpandedWorkspaceIDs
     }
 
     public var sidebarExpandedWorkspaceIDs: Set<UUID> {
-        updateExpansion()
+        reconcileExpansion()
         return expansion.workspaces
     }
 
     public var sidebarExpandedParentIDs: Set<UUID> {
-        updateExpansion()
+        reconcileExpansion()
         return expansion.parents
     }
 
@@ -74,7 +71,7 @@ extension AppStore {
     /// Flat and plain Flagged have no folds. The flagged tree groups by workspace only.
     func foldedSessionIDs() -> Set<UUID> {
         guard rendersWorkspaceRows(flaggedLayout: flaggedLayout) else { return [] }
-        updateExpansion()
+        reconcileExpansion()
         var folded = Set<UUID>()
         for workspace in workspaces {
             if !workspace.isRoot && !expansion.workspaces.contains(workspace.id) {

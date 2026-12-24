@@ -275,6 +275,7 @@ extension AppStore {
     /// can find a session once it is gone, and an undo must bring back neither a reservation nor a replica
     /// whose held exit went unseen, so each ends now.
     func releaseLeavingSession(_ session: Session) {
+        expansion.parents.remove(session.id)
         session.cancelPendingAsk()
         phonePush?.forget(session.id)
         SessionPickBook.shared.sessionEnded(session.id)

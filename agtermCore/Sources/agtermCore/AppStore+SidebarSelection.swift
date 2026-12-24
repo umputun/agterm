@@ -58,8 +58,10 @@ extension AppStore {
         let live = Set(workspaces.flatMap(\.sessions).map(\.id))
         let liveWorkspaces = Set(workspaces.map(\.id))
         sidebarSelectionRaw = sidebar.filter(live.contains)
+        let previousFocus = soleFocusedWorkspaceID
         focusedWorkspaceIDs = focused.union(focusedWorkspaceIDs.subtracting([revealed].compactMap { $0 })).intersection(liveWorkspaces)
         focusEnabled = enabled && !focusedWorkspaceIDs.isEmpty
+        if previousFocus != soleFocusedWorkspaceID { expandSoleFocusedWorkspace() }
         freshWorkspaceID = fresh.flatMap { liveWorkspaces.contains($0) ? $0 : nil }
         sessionRecency = RecencyStack(limit: recency.limit, items: recency.items.filter(live.contains))
         return result

@@ -62,6 +62,43 @@ struct AppStoreNavigationTests {
         #expect(store.selectedSessionID == rows[3].id)
     }
 
+    @Test(arguments: [false, true])
+    func checkingTheWorkspaceMenuDoesNotChangeFocusSteps(readMenu: Bool) throws {
+        let (store, _, rows) = try projectedStore()
+        let work = try #require(store.workspace(forSession: rows[0].id))
+        store.setSidebarVisible(false)
+        store.selectSession(rows[0].id)
+        store.setFocusedWorkspace(work.id)
+        if readMenu { _ = store.isCurrentWorkspaceCollapsed }
+        store.setWorkspaceExpanded(work.id, expanded: false)
+        #expect(store.isCurrentWorkspaceCollapsed)
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[0].id)
+
+        store.setWorkspaceExpanded(work.id, expanded: false)
+        store.clearFocus()
+        if readMenu { _ = store.isCurrentWorkspaceCollapsed }
+        store.setFocusedWorkspace(work.id)
+        #expect(!store.isCurrentWorkspaceCollapsed)
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[1].id)
+    }
+
+    @Test(arguments: [false, true])
+    func checkingTheWorkspaceMenuDoesNotChangeFoldsAfterUndo(readMenu: Bool) throws {
+        let (store, _, rows) = try projectedStore()
+        let work = try #require(store.workspace(forSession: rows[0].id))
+        store.setSidebarVisible(false)
+        store.setWorkspaceExpanded(work.id, expanded: false)
+        store.setWorkspaceExpanded(work.id, expanded: true, persist: false)
+        store.selectSession(rows[3].id)
+        #expect(store.softRemoveWorkspace(work.id))
+        if readMenu { _ = store.isCurrentWorkspaceCollapsed }
+        #expect(store.undoPendingClose())
+        store.navigateSession(.nextVisible)
+        #expect(store.selectedSessionID == rows[3].id)
+    }
+
     @Test func aProjectionScopesNavigationToItsMembersInTreeOrderIgnoringFocus() throws {
         let (store, _, rows) = try projectedStore()
         store.setFocusedWorkspace(store.workspace(forSession: rows[3].id)!.id)

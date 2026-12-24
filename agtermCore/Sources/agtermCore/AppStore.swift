@@ -853,6 +853,7 @@ public final class AppStore {
         let leavesProjection = activeProjection != nil
         sidebarMode = mode
         activeProjection = nil
+        expandSoleFocusedWorkspace()
         pruneSidebarSelection()
         reselectIfSelectionHidden()
         save()
