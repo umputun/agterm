@@ -752,7 +752,7 @@ shorter rows and a smaller indent; app-wide, no `--window`, echoes the result; r
 `sidebar workspace-weight <light|regular|medium|semibold|bold>` (font weight of workspace names, `medium` by default,
 `regular` like session names; app-wide, echoes the result; read back from `sidebarWorkspaceWeight`) ·
 `sidebar expand [--window W]` (expand every workspace) ·
-`sidebar collapse [--window W]` (collapse all workspaces except the active one, which stays expanded) ·
+`sidebar collapse [--window W]` (collapse all workspaces except the current one, shown open when listed, with its saved fold kept) ·
 `sidebar width <points> [--window W]` (move the divider, clamped to 160...560pt; prints the stored width
 and reads back from the tree's top-level `sidebarWidth`) ·
 `sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]` (a page of your own

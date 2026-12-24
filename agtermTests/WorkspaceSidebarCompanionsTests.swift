@@ -53,7 +53,6 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         store.setWorkspaceExpanded(late.id, expanded: false)
         store.selectSession(group.after.id)
         buildSidebar(for: store)
-        coordinator.foldBack.mouseButtonsDown = { false }
         coordinator.syncSelection()
         let work = try node(group.work.id)
         func click(_ id: UUID) throws {
@@ -82,6 +81,13 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         outline.expandItem(try node(late.id))
         coordinator.suppressExpansionPersist = false
         try XCTUnwrap(coordinator.foldBack.pending).perform()
+        XCTAssertTrue(outline.isItemExpanded(work))
+        coordinator.foldBack.clickedAt = -.infinity
+        coordinator.foldBack.mouseButtonsDown = { true }
+        try XCTUnwrap(coordinator.foldBack.pending).perform()
+        XCTAssertTrue(outline.isItemExpanded(work))
+        coordinator.foldBack.mouseButtonsDown = { false }
+        try XCTUnwrap(coordinator.foldBack.pending).perform()
         XCTAssertFalse(outline.isItemExpanded(work))
         XCTAssertTrue(outline.isItemExpanded(try node(late.id)))
 
@@ -90,6 +96,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertFalse(outline.isItemExpanded(try node(late.id)))
         try click(clicked.id)
         let close = try clickName(of: group.work.id)
+        coordinator.foldBack.clickedAt = -.infinity
         try XCTUnwrap(coordinator.foldBack.pending).perform()
         XCTAssertTrue(outline.isItemExpanded(work))
         close.perform()
@@ -97,6 +104,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         XCTAssertFalse(isSavedOpen(group.work.id))
 
         let open = try clickName(of: group.work.id)
+        coordinator.foldBack.clickedAt = -.infinity
         store.selectSession(group.after.id)
         coordinator.syncSelection()
         open.perform()
@@ -106,6 +114,16 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         coordinator.collapseOthers()
         XCTAssertTrue(outline.isItemExpanded(work))
         XCTAssertFalse(isSavedOpen(group.work.id))
+
+        coordinator.foldBack.clickedAt = -.infinity
+        store.selectSession(clicked.id)
+        coordinator.syncSelection()
+        _ = try clickName(of: late.id)
+        let both = try clickName(of: group.work.id)
+        coordinator.foldBack.clickedAt = -.infinity
+        both.perform()
+        XCTAssertTrue(isSavedOpen(late.id))
+        XCTAssertTrue(isSavedOpen(group.work.id))
     }
 
     func testFoldingAParentKeepsTheActiveCompanion() throws {
@@ -283,6 +301,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
     private func buildSidebar(for store: AppStore) {
         outline = RecordingOutlineView()
         coordinator = WorkspaceSidebar.Coordinator(store: store, actions: actions)
+        coordinator.foldBack.mouseButtonsDown = { false }
         outline.dataSource = coordinator
         outline.delegate = coordinator
         outline.headerView = nil

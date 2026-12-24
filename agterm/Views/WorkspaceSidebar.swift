@@ -177,9 +177,11 @@ struct WorkspaceSidebar: NSViewRepresentable {
         /// the visual `expandedWorkspaceIDs` but SKIP the persist write-back, so a view-only reveal never
         /// burns a persisted collapse. `expandAll`/`collapseOthers` set it too and persist once at the end.
         var suppressExpansionPersist = false
-        /// Scheduled single-click workspace toggle, deferred by the double-click interval so a rename
-        /// double-click can cancel it — else its first click flips the workspace open on the way into edit.
+        /// pendingRowToggle applies `requestedFolds` after the double-click interval, so a rename double-click can
+        /// cancel its own workspace's fold.
         var pendingRowToggle: DispatchWorkItem?
+        /// requestedFolds holds what each workspace-name click asked for: true opens.
+        var requestedFolds: [UUID: Bool] = [:]
         /// Scheduled spring-loaded workspace expand while a drag hovers over a collapsed workspace row.
         /// View-only like the selection reveal: opens the target for this drag without persisting expansion.
         var pendingSpringLoadedExpansion: (workspaceID: UUID, workItem: DispatchWorkItem)?
@@ -876,7 +878,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             // a genuine user row click (the applyingSelection guard skips programmatic sync, so auto-follow's
             // own jump never reaches here) counts as activity, buying the full idle grace before it pulls back.
             store.noteUserActivity()
-            foldBack.selectionCameFromClick = true
+            foldBack.clickedAt = ProcessInfo.processInfo.systemUptime
             let indicator = store.openSession(activeID, sidebarSelection: selectedIDs)
             // land on the selected session's blocked pane when it carries a pane-tagged block (else a
             // no-op), async so it runs after the selection + the sidebar's focus-restore settle.

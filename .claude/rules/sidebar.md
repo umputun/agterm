@@ -65,10 +65,11 @@ paths:
   is enabled.
 - A workspace-row click toggles expansion through the outline action, excluding the disclosure frame.
   Defer by `NSEvent.doubleClickInterval` and cancel on double-click so rename does not flicker through a
-  toggle. This click routing is keep-in-sync exempt. `GhosttyApp.workspaceRowClickExpands` (default on)
-  gates the whole-row target only; the disclosure triangle toggles natively and stays unconditional.
+  toggle. Clicks on several names within that interval are kept per workspace and applied together after the last one;
+  a rename, an icon click or "+" cancels only its own workspace's. This click routing is keep-in-sync exempt.
+  `GhosttyApp.workspaceRowClickExpands` (default on) gates the whole-row target only; the disclosure triangle toggles natively and stays unconditional.
   The deferred item re-reads that mirror when it fires, so turning the setting off inside the deferral
-  window cancels the pending toggle.
+  window cancels every pending toggle.
   The row icon acts like the triangle: a click toggles at once whatever the setting, and the second click of
   a double-click arrives only as `doubleAction`, which toggles back instead of renaming.
   Route the row-click toggle through `outline.animator()` so it animates
@@ -431,6 +432,8 @@ paths:
   selected session: on each selection move `foldBackAfterMove` closes `AppStore.leftRevealedGroupIDs`
   (`WorkspaceSidebar+Reveal.swift`). The multi-selection and, in the ordinary tree, a sole focused workspace count as
   holding it, and a workspace a successful drop opened stays until the next move.
-  A keyboard or control move folds at once. A click folds after `NSEvent.doubleClickInterval`, and waits out a drag, a
-  rename and a pending workspace-name click, since rows moving under the pointer would take the second click.
+  Within `NSEvent.doubleClickInterval` of a click on a session or workspace row, its "+" included, any move folds only after
+  that interval, and waits out a drag, a rename and a pending workspace-name click, since rows moving under the pointer
+  would take the second click. Until then Visible steps still enter the group, which is still shown.
+  Outside that interval a keyboard or control move folds at once when no drag, rename or workspace-name click is pending.
   A name click applies what it asked for when it was made, saving it even when a selection move already opened the row.

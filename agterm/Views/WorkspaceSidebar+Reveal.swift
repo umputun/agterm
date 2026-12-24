@@ -5,7 +5,10 @@ extension WorkspaceSidebar.Coordinator {
     struct FoldBackState {
         /// held is the selected sessions and their groups at the last check, so only a move folds.
         var held: Set<UUID>?
-        var selectionCameFromClick = false
+        /// clickedAt is the uptime of the last click on a session or workspace row, its "+" included.
+        var clickedAt = -TimeInterval.infinity
+        /// clickWait is how long a second click can still follow the last one.
+        var clickWait: TimeInterval { max(0, clickedAt + NSEvent.doubleClickInterval - ProcessInfo.processInfo.systemUptime) }
         var pending: DispatchWorkItem?
         /// mouseButtonsDown is system-wide; replaceable because a real click elsewhere answers it too.
         var mouseButtonsDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
@@ -23,11 +26,8 @@ extension WorkspaceSidebar.Coordinator {
         return []
     }
 
-    /// foldBackAfterMove closes the revealed groups the selection left. After a click it waits out the double-click
-    /// interval, or the second click would land on a row that moved under the pointer.
+    /// foldBackAfterMove closes the revealed groups the selection left, once rows may move under the pointer.
     func foldBackAfterMove(landing: SidebarNode?) {
-        let clicked = foldBack.selectionCameFromClick
-        foldBack.selectionCameFromClick = false
         let held = store.selectedGroupIDs.union(store.sidebarSelectionIDs).union([store.selectedSessionID].compactMap { $0 })
         guard held != foldBack.held else { return }
         foldBack.held = held
@@ -35,23 +35,30 @@ extension WorkspaceSidebar.Coordinator {
         foldBack.pending = nil
         let left = store.leftRevealedGroupIDs
         guard !left.isEmpty else { return }
-        if clicked { scheduleClose(of: left) } else { close(left, landing: landing) }
+        if closeHold > 0 { scheduleClose(of: left) } else { close(left, landing: landing) }
     }
+
+    /// rowsHold is how long rows must stay put: a second click can still follow, a drag may be under way, or a rename
+    /// is open. Zero once they may move.
+    var rowsHold: TimeInterval {
+        if foldBack.clickWait > 0 { return foldBack.clickWait }
+        return foldBack.mouseButtonsDown() || renameController.isRenameInFlight ? NSEvent.doubleClickInterval : 0
+    }
+
+    /// closeHold lets a pending name click go first: it may fold or keep one of the groups.
+    private var closeHold: TimeInterval { pendingRowToggle == nil ? rowsHold : NSEvent.doubleClickInterval }
 
     private func scheduleClose(of groups: Set<UUID>) {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             foldBack.pending = nil
-            // a drag, an open rename and a workspace click waiting out its own double-click need rows to stay put
-            guard !foldBack.mouseButtonsDown(), !renameController.isRenameInFlight, pendingRowToggle == nil else {
-                return scheduleClose(of: groups)
-            }
+            guard closeHold == 0 else { return scheduleClose(of: groups) }
             applyingSelection = true
             defer { applyingSelection = false }
             close(groups.intersection(store.leftRevealedGroupIDs), landing: store.selectedSessionID.flatMap { nodeCache[$0] })
         }
         foldBack.pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + closeHold, execute: work)
     }
 
     /// close folds `groups` without saving, scrolling so `landing` keeps its place on screen where the list has room.
@@ -62,11 +69,13 @@ extension WorkspaceSidebar.Coordinator {
             return row >= 0 ? outline.rect(ofRow: row).minY - clip.bounds.minY : nil
         }
         let before = offset()
+        // a rebuild's own suppressed expansion can run this through `syncSelection`
+        let suppressed = suppressExpansionPersist
         suppressExpansionPersist = true
         for id in groups {
             if let node = nodeCache[id], outline.isItemExpanded(node) { outline.collapseItem(node) }
         }
-        suppressExpansionPersist = false
+        suppressExpansionPersist = suppressed
         // a flagged layout may not render the group, so no callback removed it
         expandedParentIDs.subtract(groups)
         expandedWorkspaceIDs.subtract(groups)
