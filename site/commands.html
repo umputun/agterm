@@ -1197,13 +1197,14 @@
             <div class="wire">session.go</div>
             <p>
               Move the selection relative to the current one — there is no
-              <code>--target</code>. It operates over the visible, filtered set: the flagged sessions in flagged mode,
-              the marked workspaces' sessions while the focus filter is applied, else all. <code>next</code>/<code
+              <code>--target</code>. It operates over the visible, filtered set: the shown projection's sessions, else the
+              flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied, or
+              all. Sessions hidden by a snooze are left out of every set. <code>next</code>/<code
                 >prev</code
               >
               wrap at the ends. <code>next-visible</code> and <code>prev-visible</code> also wrap but skip sessions in collapsed
               workspaces and companions under folded parents. With the sidebar visible,
-              steps follow the rows open on screen. The <code>collapsed</code> field in <code>tree</code> reports the saved
+              steps follow the groups open on screen. The <code>collapsed</code> field in <code>tree</code> reports the saved
               fold, so a step can enter a workspace marked <code>collapsed</code>. With the sidebar hidden, steps use saved
               folds but count the only focused workspace as open in the ordinary tree.
               In Flagged, only the tree layout has workspace folds and companions never nest.

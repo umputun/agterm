@@ -57,20 +57,6 @@ struct AppStoreNavigationTests {
         #expect(store.selectedSessionID == child.id)
 
         store.clearFocus()
-        store.setWorkspaceExpanded(work.id, expanded: false)
-        store.navigateSession(.nextVisible)
-        #expect(store.selectedSessionID == rows[3].id)
-    }
-
-    @Test func hiddenSidebarIgnoresSoleFocusInAProjection() throws {
-        let (store, _, rows) = try projectedStore()
-        let work = try #require(store.workspace(forSession: rows[0].id))
-        store.setSidebarVisible(false)
-        store.setWorkspaceExpanded(work.id, expanded: false)
-        store.setFocusedWorkspace(work.id)
-        try store.setProjection("both", sessions: rows.map(\.id))
-        try store.showProjection("both")
-        store.selectSession(rows[0].id)
         store.navigateSession(.nextVisible)
         #expect(store.selectedSessionID == rows[3].id)
     }

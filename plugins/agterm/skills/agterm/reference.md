@@ -746,10 +746,11 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   directory in Finder. Errors when that directory no longer exists.
 - `session go --to next|prev|next-visible|prev-visible|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
-  flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
-  else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
+  shown projection's sessions, else the flagged sessions in flagged mode, the marked workspaces' sessions while the
+  focus filter is applied, or all sessions (leaving the projection or flagged mode, or suspending the filter, restores
+  the full set). Sessions hidden by a snooze are left out of every set. next/prev wrap around at the ends (last→first,
   first→last). next-visible/prev-visible also wrap but skip sessions in collapsed workspaces and companions under folded
-  parents. With the sidebar visible, steps follow the rows open on screen. The `collapsed` field in `tree` reports
+  parents. With the sidebar visible, steps follow the groups open on screen. The `collapsed` field in `tree` reports
   the saved fold, so a step can enter a workspace marked `collapsed`. With the sidebar hidden, steps use saved folds
   but count the only focused workspace as open in the ordinary tree.
   In Flagged, only the tree layout has workspace folds and companions never nest. first/last jump to the ends of the filtered set.

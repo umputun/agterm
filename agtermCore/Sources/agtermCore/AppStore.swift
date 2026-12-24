@@ -879,6 +879,8 @@ public final class AppStore {
 
     @ObservationIgnored private var sidebarExpandedParentIDs = Set<UUID>()
 
+    /// Records every parent the outline shows open, reveals included. A host that shows a sidebar must call this and
+    /// `noteSidebarExpansion`, or visible steps skip every companion.
     public func noteSidebarParentExpansion(_ ids: Set<UUID>) {
         sidebarExpandedParentIDs = ids
     }
