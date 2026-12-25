@@ -677,15 +677,11 @@ struct agtermApp: App {
 
     @MainActor
     static func splitPromoted(_ session: Session, in store: AppStore, library: WindowLibrary) {
-        // makeSplitSurface omits onFontSizeChange, but a promoted survivor is the sole pane and must persist its own
-        // cmd +/-. a split promoted with no surface gets a primary view from the factory, which wires its own
-        let id = session.id
-        (session.surface as? GhosttySurfaceView)?.onFontSizeChange = { store.setFontSize(id, $0) }
         // for a dashboard holding this session by `<id>:right`. synchronous, so it lands before the reconcile
         // onChange prunes the cell, which cannot tell a promotion from the split's own end
         library.windowID(for: store)
             .flatMap { DashboardControllerRegistry.shared.controller(for: $0) }?
-            .promoteSplitMember(session: id)
+            .promoteSplitMember(session: session.id)
     }
 
     /// This launch's replay policy, latched before the deck mounted: the rerun master switch, the user's
