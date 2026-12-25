@@ -334,8 +334,8 @@ public struct PreparedRemoteOperation: Equatable, Sendable {
     let panes: [UUID]?
     /// scratch is the session's scratch identity, or `none`, when the operation replaces it.
     let scratch: String?
-    /// selection is the window's selected row when the operation was asked for.
-    let selection: UUID?
+    /// choice is the window's selected row, target and filter when the operation was asked for.
+    let choice: WorkspaceChoice?
     /// attachesPane is the operation's own, false for a restart of a pane this window does not lay out, which no
     /// terminal would attach to release.
     let attachesPane: Bool
@@ -481,7 +481,7 @@ public final class RemoteCatalogActions {
             attaches = OverlayPane(rawValue: pane.rawValue).map { row?.rendersPane($0) == true } ?? false
         }
         return .ready(PreparedRemoteOperation(operation: operation, sent: CatalogPosition(epoch: catalog.epoch, rev: catalog.rev),
-                                              panes: panes, scratch: scratch, selection: mirror.selectedSessionID,
+                                              panes: panes, scratch: scratch, choice: mirror.workspaceChoice,
                                               attachesPane: attaches))
     }
 
@@ -525,10 +525,11 @@ public final class RemoteCatalogActions {
             settle(opID, reply.result?.receipt)
             if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit) }
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
-                mirror.selectWhenShown(id, from: prepared.selection, recordsHistory: recordsHistory)
+                mirror.selectWhenShown(id, from: prepared.choice?.selection, recordsHistory: recordsHistory)
             }
-            if case .newWorkspace(_, true, _, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
-                mirror.collapseWhenShown(id)
+            if case .newWorkspace(_, let collapsed, _, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
+                if collapsed { mirror.collapseWhenShown(id) } else if let asked = prepared.choice { mirror.adoptWhenShown(id, since: asked) }
+                await untilShown(workspace: id)
             }
             if reply.ok, reply.result?.undoable == true, let undoID = reply.result?.undoID {
                 noteUndo(undoID, rows: reply.result?.closed?.compactMap(UUID.init(uuidString:)) ?? [])
@@ -539,6 +540,17 @@ public final class RemoteCatalogActions {
             return ControlResponse(ok: false, error: "\(host) did not answer \(operation.label); its outcome is unknown until \(host) can be asked")
         }
     }
+
+    /// untilShown holds a create's answer until the window shows the workspace, so the next command can name it or land
+    /// in it. The reply can come before the catalog change; a late one is answered as created without it.
+    private func untilShown(workspace id: UUID) async {
+        let deadline = ContinuousClock.now + Self.showLimit
+        while !mirror.shows(workspace: id), !stopped, mirror.state == .connected, !Task.isCancelled, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private static let showLimit: Duration = .seconds(5)
 
     /// takeUndo removes and answers the newest undo id whose grace can still be running on the server.
     public func takeUndo() -> String? {

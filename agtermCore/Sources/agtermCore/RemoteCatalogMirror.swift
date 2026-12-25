@@ -89,6 +89,7 @@ public final class RemoteCatalogMirror {
     private var pendingSelection: (id: UUID, from: UUID?, recordsHistory: Bool)?
     private var populated = false
     private var pendingCollapse: Set<UUID> = []
+    private var pendingWorkspace: (id: UUID, asked: WorkspaceChoice)?
     private var windowViewApplied = false
     /// openClaim is set for a window the user just opened: the rows of its first snapshot take the lead.
     private var openClaim: Bool
@@ -142,8 +143,8 @@ public final class RemoteCatalogMirror {
         return nil
     }
 
-    /// selectedSessionID is the window's selection, the baseline a created row is selected against.
-    var selectedSessionID: UUID? { store?.selectedSessionID }
+    /// workspaceChoice is the window's selection and target, the baseline a created row or workspace is judged against.
+    var workspaceChoice: WorkspaceChoice? { store?.workspaceChoice }
 
     /// ownsFlags is whether the server keeps flag and tint. One predating them sends no workspace tint, and its
     /// window keeps both on this Mac; a server always keeps a workspace, so its catalog tells which.
@@ -181,6 +182,22 @@ public final class RemoteCatalogMirror {
             return
         }
         effects?.catalogWorkspaceCollapsed(id)
+    }
+
+    /// adoptWhenShown makes workspace `id`, created for this window, its current one, now or once the catalog brings it.
+    func adoptWhenShown(_ id: UUID, since asked: WorkspaceChoice) {
+        pendingWorkspace = (id, asked)
+        guard shows(workspace: id) else { return }
+        adoptPendingWorkspace()
+        effects?.catalogViewStateChanged()
+    }
+
+    func shows(workspace id: UUID) -> Bool { store?.workspaces.contains { $0.id == id } == true }
+
+    private func adoptPendingWorkspace() {
+        guard let pending = pendingWorkspace, shows(workspace: pending.id) else { return }
+        pendingWorkspace = nil
+        store?.adoptCreatedWorkspace(pending.id, since: pending.asked)
     }
 
     /// selectWhenShown selects row `id` once the catalog brings it, unless the selection has moved from `baseline`,
@@ -379,7 +396,7 @@ public final class RemoteCatalogMirror {
         collapsed.formUnion(pendingCollapse)
         pendingCollapse.subtract(shown.map(\.id))
         let flaggedOrder = store.flaggedOrder
-        let filtering = store.focusEnabled
+        let filtering = store.focusEnabled, marked = store.focusedWorkspaceIDs
         store.prepareCatalogWorkspaces(shown, collapsed: collapsed) { removed in
             effects.catalogRowRemoved(removed)
         }
@@ -390,7 +407,7 @@ public final class RemoteCatalogMirror {
         }
         defer {
             store.finishCatalogWorkspaces(shown)
-            if store.focusEnabled != filtering { effects.catalogViewStateChanged() }
+            if store.focusEnabled != filtering || store.focusedWorkspaceIDs != marked { effects.catalogViewStateChanged() }
         }
         let context = CatalogRowContext(host: host, protocolVersion: catalog.versions.protocolVersion, effects: effects,
                                         headless: !originIsMac)
@@ -426,6 +443,7 @@ public final class RemoteCatalogMirror {
             if store.selectedSessionID == pending.from { store.followSession(pending.id, recordsHistory: pending.recordsHistory) }
         }
         selectRow(keepingNil: keepingNil)
+        adoptPendingWorkspace()
         populated = populated || store.workspaces.contains { !$0.sessions.isEmpty }
         // a pane the catalog dropped gives its channel back; the attaches above leased the ones it lists
         let sessions = shown.flatMap(\.sessions)

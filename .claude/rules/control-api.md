@@ -3054,6 +3054,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   standalone `RemoteSession.forwardCommand` runs it too, or its forward outlives the link with the page's port dead.
   Structural actions go to the server through `RemoteCatalogActions` and are disabled while disconnected,
   never queued; `RemoteWindowViewState` keeps what this Mac detached and its kept views.
+- `workspace.new` sent by a remote window holds the host's reply until the window shows the workspace, 5 s at most, so
+  the next command can name it; without `--collapsed` it then becomes current and joins an enabled filter (`adoptWhenShown`), as locally.
+  A selection, target or filter change made meanwhile wins. Past the 5 s it answers ok all the same, since an error
+  would make a script create a second one, and until the window catches up `active` is still the previous workspace.
 - A catalog session's `name` is its resolved label and `customName` its manual name, `""` when it has none.
   A remote window's terminal row takes `customName` as its own, so an unnamed row follows its terminal title as a
   local one does (#991); a page row takes `name`. An omitted `customName` marks an older server, whose `name` is

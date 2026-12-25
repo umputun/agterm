@@ -362,6 +362,7 @@ final class CommandJourneyTests {
         _ = try await run("workspace", "flag", "off", "--target", work)
         _ = try await run("workspace", "tint", "#00ff00", "--target", work)
         let later = try #require(try await run("workspace", "new", "later").id)
+        #expect(mac.currentWorkspaceID?.uuidString == later)
         _ = try await run("workspace", "rename", "sooner", "--target", later)
         _ = try await run("workspace", "move", "--to", "up", "--target", later)
         _ = try await run("session", "move", later, "--target", first)
