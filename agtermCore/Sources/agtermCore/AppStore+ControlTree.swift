@@ -167,7 +167,9 @@ extension AppStore {
                            canGoBack: headless ? nil : canNavigateHistory(.back),
                            canGoForward: headless ? nil : canNavigateHistory(.forward),
                            sidebarPanel: sidebarPanelNode(), snoozeWakeMode: snoozeWakeDefault.rawValue,
-                           activeProjection: activeProjection, projections: projectionNodes())
+                           activeProjection: activeProjection, projections: projectionNodes(),
+                           // not `sidebarSelectionIDs`, which is empty after New Session until a row is selected
+                           sidebarSelection: headless ? nil : sidebarSelectionTargets(forContextSession: nil).map(\.uuidString))
     }
 
     private func projectionNodes() -> [ControlSidebarProjectionNode]? {

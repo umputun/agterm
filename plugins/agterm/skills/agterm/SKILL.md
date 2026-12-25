@@ -133,7 +133,8 @@ the read side of `browser links`), `sidebarFlaggedLayout` (`flat`, `plain` or `t
 the read side of `sidebar flagged-layout`), `sidebarDensity` (`default` or `compact`, app-wide — the read side of
 `sidebar density`), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold`, app-wide — the
 read side of `sidebar workspace-weight`), `flaggedOrder` (the window's flagged session ids in the flat list's
-saved order — the read side of `session flag move`, omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in
+saved order — the read side of `session flag move`, omitted when nothing is flagged), `sidebarSelection` (the ids of the sessions selected in the
+sidebar, in row order; the active one alone unless the user selected several), `sidebarWidth` (the sidebar divider position in
 points — the read side of `sidebar width`, on `tree` only), `sidebarPanel` (the window's sidebar panel, omitted
 with none), `workspaceFilter`, `quickVisible` (whether the
 quick terminal is shown — the read side of the write-only `quick` command; app-level, so every window
