@@ -2,7 +2,8 @@ import Foundation
 import Observation
 
 /// RemoteSessionPlacement is where `RemoteOperation.moveSession` puts a session: another workspace, beside an
-/// anchor session, or one step within its own workspace (`up`, `down`, `top`, `bottom`).
+/// anchor session, or one step within its own workspace (`up`, `down`, `top`, `bottom`). A new workspace takes only
+/// `after` and `before`, naming a workspace.
 public enum RemoteSessionPlacement: Equatable, Sendable {
     case workspace(UUID)
     case after(UUID)
@@ -126,8 +127,8 @@ public enum RemoteOperation: Equatable, Sendable {
     case setTint(UUID, ControlTintUpdate)
     case setWorkspaceFlag(UUID, on: Bool)
     case setWorkspaceTint(UUID, ControlTintUpdate)
-    /// newWorkspace starts collapsed on this Mac when `collapsed` is set; folds are each Mac's own.
-    case newWorkspace(name: String?, collapsed: Bool = false, tint: SidebarTint? = nil)
+    /// newWorkspace starts collapsed on this Mac when `collapsed` is set; folds are each Mac's own. A nil placement appends.
+    case newWorkspace(name: String?, collapsed: Bool = false, tint: SidebarTint? = nil, placement: RemoteSessionPlacement? = nil)
     case renameWorkspace(UUID, name: String)
     case deleteWorkspace(UUID)
     case moveWorkspace(UUID, to: String)
@@ -270,7 +271,8 @@ public enum RemoteOperation: Equatable, Sendable {
         case .setTint(let id, let update): ["session", "tint"] + update.words + ["--target", id.uuidString]
         case .setWorkspaceFlag(let id, let on): ["workspace", "flag", on ? "on" : "off", "--target", id.uuidString]
         case .setWorkspaceTint(let id, let update): ["workspace", "tint"] + update.words + ["--target", id.uuidString]
-        case .newWorkspace(_, let collapsed, let tint): ["workspace", "new"] + (collapsed ? ["--collapsed"] : []) + (tint?.creationWords ?? [])
+        case .newWorkspace(_, let collapsed, let tint, let placement):
+            ["workspace", "new"] + (collapsed ? ["--collapsed"] : []) + (placement?.words ?? []) + (tint?.creationWords ?? [])
         case .renameWorkspace(let id, _): ["workspace", "rename", "--target", id.uuidString]
         case .deleteWorkspace(let id): ["workspace", "delete", "--target", id.uuidString]
         case .moveWorkspace(let id, let step): ["workspace", "move", "--target", id.uuidString, "--to", step]
@@ -290,7 +292,7 @@ public enum RemoteOperation: Equatable, Sendable {
     var operands: [String] {
         switch self {
         case .renameSession(_, let name), .renameWorkspace(_, let name): [name]
-        case .newWorkspace(let name, _, _): name.map { [$0] } ?? []
+        case .newWorkspace(let name, _, _, _): name.map { [$0] } ?? []
         case .moveSession(_, .workspace(let workspace)), .moveSessions(_, .workspace(let workspace)),
              .promoteCompanion(_, .workspace(let workspace)): [workspace.uuidString]
         case .reopenRecent(let id?): [id]
@@ -525,7 +527,7 @@ public final class RemoteCatalogActions {
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.selectWhenShown(id, from: prepared.selection, recordsHistory: recordsHistory)
             }
-            if case .newWorkspace(_, true, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
+            if case .newWorkspace(_, true, _, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.collapseWhenShown(id)
             }
             if reply.ok, reply.result?.undoable == true, let undoID = reply.result?.undoID {
@@ -695,6 +697,7 @@ public final class RemoteCatalogActions {
     // an older running server can silently ignore --accept-files, so only a CLI refusal settles that case
     private static func tooOld(_ outcome: Outcome, for operation: RemoteOperation) -> String? {
         if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
+        if case .refusedArguments = outcome, case .newWorkspace(_, _, _, _?) = operation { return "workspace new --after or --before" }
         if case .refusedArguments = outcome, case .newPage(_, let companion, let page) = operation {
             if page.options.acceptFiles { return "--accept-files" }
             if case .markdown = page.source { return companion ? "--markdown with --companion" : "--markdown with --page" }

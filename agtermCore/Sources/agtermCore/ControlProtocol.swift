@@ -370,8 +370,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// `session.search` (`next`|`prev`|`close`), and `session.overlay.navigate` (`back`|`forward`|`browser`|`finder`).
     public var to: String?
     /// Anchor session (id / unique prefix / `active`) to place a session right AFTER, for the placement form
-    /// of `session.new`/`session.move`. The anchor carries its own workspace (resolved across the whole
-    /// store), so it names the destination — mutually exclusive with `to`, `before`, and the workspace param.
+    /// of `session.new`/`session.move`; for `workspace.new` the anchor is a workspace. A session anchor carries
+    /// its own workspace (resolved across the whole store), so it names the destination — mutually exclusive
+    /// with `to`, `before`, and the workspace param.
     public var after: String?
     /// Anchor session to place a session right BEFORE, the mirror of `after` (mutually exclusive with it).
     public var before: String?

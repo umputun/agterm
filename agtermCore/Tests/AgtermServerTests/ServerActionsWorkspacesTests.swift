@@ -22,6 +22,7 @@ struct ServerActionsWorkspacesTests {
         for target in try rootTargets() {
             #expect(harness.actions.renameWorkspace(target, window: nil, name: "x") == refusal, "\(target)")
             #expect(harness.actions.deleteWorkspace(target, window: nil) == refusal, "\(target)")
+            #expect(harness.actions.createWorkspace(ControlWorkspaceCreateOptions(name: "x", after: target)) == refusal, "\(target)")
             #expect(harness.actions.moveWorkspace(target, window: nil, direction: .top) == refusal, "\(target)")
             #expect(harness.actions.setWorkspaceTint(target, window: nil, update: .set(.red, parts: nil)) == refusal, "\(target)")
         }

@@ -435,14 +435,18 @@ of the sidebar. `root` names it wherever a workspace is expected: `session new -
 `active` resolves to it when it is the current container (Addressing above). The commands that act on one named
 workspace (rename, delete, select, move, collapse, expand, tint and detach) refuse it, by `root`, id, prefix or `active`, with `top-level sessions are not a workspace`.
 
-- `workspace new [name] [--collapsed] [--tint COLOR [--tint-on PARTS]] [--window W]` — create a workspace; returns its id. Name defaults
+- `workspace new [name] [--collapsed] [--after WID | --before WID] [--tint COLOR [--tint-on PARTS]] [--window W]` — create a workspace; returns its id. Name defaults
   to an auto-generated one. `--collapsed` creates it CLOSED in the sidebar tree so a script can build a
   workspace and fill it with `session new --no-select` without it ever opening (a fresh workspace is
   expanded by default), and for the same reason a `--collapsed` create is kept OUT of the workspace focus
   set — it never widens a marked working set. A PLAIN `workspace new` while the filter is applied JOINS
   the marked set instead, so a foreground create is visible rather than hidden behind the filter (the
   same auto-reveal the GUI's New Workspace button has). Read the state back from the tree workspace
-  node's `collapsed` flag, and the membership from its `focused` flag. `--tint`/`--tint-on` create it with a
+  node's `collapsed` flag, and the membership from its `focused` flag. `--after WID`/`--before WID` place it
+  right after or before an anchor workspace (id, prefix or `active`) of the window it is created in, so pass
+  `--window` when the anchor is in another one; without either it goes last. `root` is refused as an anchor.
+  An app or server still running a version without these flags ignores them and appends, so read the position back
+  from the order of the tree's workspaces. `--tint`/`--tint-on` create it with a
   row tint, as `workspace tint` sets one; `--tint-on` without `--tint` is refused, and an invalid value
   creates nothing.
 - `workspace rename <name> [--target] [--window W]`.

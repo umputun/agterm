@@ -1800,6 +1800,7 @@ agtermctl session close --target 9f3c --undoable      # with ⌘W&#39;s undo tim
 <pre class="bash"><code>agtermctl workspace go --to next          # select the next workspace&#39;s first session
 agtermctl workspace move --to top
 agtermctl workspace new work --collapsed  # created closed; fill it with session new --no-select
+agtermctl workspace new work --after active  # right after the current workspace (--before to precede)
 agtermctl workspace collapse --target 9f3c   # workspace expand reopens it</code></pre>
 <p><strong>Focus a set of workspaces</strong></p>
 <pre class="bash"><code>agtermctl workspace focus on              # mark this one alone and filter to it (on | off | toggle | add)
