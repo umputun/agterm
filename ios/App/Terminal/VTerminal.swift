@@ -173,6 +173,13 @@ final class VTerminal {
         return (bar.offset > 0, bar.offset + bar.len < bar.total)
     }
 
+    /// totalRows counts the screen and its history.
+    var totalRows: Int {
+        var bar = GhosttyTerminalScrollbar()
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+        return Int(bar.total)
+    }
+
     func scrollToBottom() {
         var behavior = GhosttyTerminalScrollViewport()
         behavior.tag = GHOSTTY_SCROLL_VIEWPORT_BOTTOM
