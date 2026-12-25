@@ -111,6 +111,8 @@ struct SessionsView: View {
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityIdentifier("sessions-working")
+            } else if loadingList {
+                ProgressView("Loading sessions…")
             }
         }
     }
@@ -338,6 +340,9 @@ struct SessionsView: View {
             }
         }
         .listSectionSpacing(.compact)
+        // a list with no rows draws a white background instead of the grouped one
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: .systemGroupedBackground))
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         // after layout, since the page it loads changes the view; a list that left first cancels it
         .task(id: shownTab(in: panelTabs)?.window) {
@@ -450,6 +455,13 @@ struct SessionsView: View {
         return link.failure == nil
     }
 
+    /// loadingList is a list with nothing to show yet: no catalog, or an only one still loading.
+    private var loadingList: Bool {
+        guard loading, sessions.availability == .waiting || sessions.availability == .serving else { return false }
+        let catalogs = sessions.catalogs
+        return catalogs.count < 2 && catalogs.allSatisfy { $0.snapshot == nil && $0.refusal == nil }
+    }
+
     /// content is every catalog's tree; `snoozed` says the Snoozed section below has rows, so the list is not empty.
     @ViewBuilder private func content(narrowing: SessionList.Narrowing?, now: Date, snoozed: Bool) -> some View {
         switch sessions.availability {
@@ -462,9 +474,6 @@ struct SessionsView: View {
                                    description: Text("Open a window on \(host.name) to see its sessions here."))
         case .waiting, .serving:
             let catalogs = sessions.catalogs
-            if catalogs.isEmpty, loading {
-                Section { ProgressView("Loading sessions…") }
-            }
             let shown = narrowing.map { narrowing in catalogs.filter { shows($0, narrowing, now: now) } } ?? catalogs
             if let narrowing, shown.isEmpty, !snoozed, !catalogs.isEmpty {
                 if narrowing.query.isEmpty {
@@ -515,8 +524,8 @@ struct SessionsView: View {
             SessionTree(list: narrowing.map { built.narrowed(by: $0) } ?? built, window: catalog.window, narrowing: narrowing,
                         heading: heading, live: catalog.fresh && link.state == .connected,
                         sessions: sessions, actions: rowActions, open: open, ask: askWaking)
-        } else if catalog.refusal == nil, loading {
-            Section { ProgressView("Loading \(catalog.name ?? "sessions")…") }
+        } else if catalog.refusal == nil, loading, !loadingList {
+            Section { ProgressView("Loading \(catalog.name ?? "sessions")…").frame(maxWidth: .infinity) }
         }
     }
 }
