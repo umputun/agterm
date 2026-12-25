@@ -91,14 +91,16 @@ final class RemoteLayoutCloseTests: XCTestCase {
     }
 
     // a retry that attached at once could still create the daemon its origin was starting
-    func testAReattachWaitsOnlyForAPaneItsOriginStillLists() throws {
+    func testAReattachWaitsOnlyForAPaneItsOriginCanStillStart() throws {
         let (session, view) = try replica(withPaneToken: true, reachable: true)
         func waits() throws -> Bool {
             let launch = try XCTUnwrap(PaneReattach.launch(replacing: view, session: session, identity: session.paneIdentity,
                                                            lead: ZmxLeadAttachment(claim: false)))
             return launch.command.contains("until [ -e")
         }
-        XCTAssertFalse(try waits())
+        XCTAssertTrue(try waits(), "a drop before the first layout can still beat the daemon")
+        store.setRemoteConnection(.connected, forSession: session.id)
+        XCTAssertFalse(try waits(), "an origin that sends no layout says nothing about the pane")
         _ = store.applyRemoteLayout(PresentationLayout(panes: [origin], primary: origin, shown: false),
                                     forSession: session.id, attach: lines)
         XCTAssertTrue(try waits())

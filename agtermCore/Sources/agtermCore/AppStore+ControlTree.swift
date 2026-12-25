@@ -53,13 +53,14 @@ extension AppStore {
                     let pane = session.paneIdentity(for: surface)
                     let token = surface.surface(in: session)?.paneToken
                         ?? pane.flatMap { session.daemonBackedPanes.contains($0) || mailPanes.contains($0) ? $0.uuidString : nil }
+                    let reconnect = RemoteReconnectBook.shared.readback(pane: pane)
                     return ControlSurfaceNode(id: id, kind: surface.rawValue, active: surface.isActive(in: session),
                                               visible: surface.isVisible(in: session),
                                               backedByZmx: session.zmxBacking(for: surface),
                                               lead: ZmxLeadBook.shared.role(pane: pane),
                                               device: session.leadDevice(ofPane: pane)?.rawValue,
-                                              reconnect: RemoteReconnectBook.shared.readback(pane: pane), attachEnded: attachEnded(pane),
-                                              attachWaiting: ZmxLeadBook.shared.awaitsDaemon(pane: pane) ? true : nil,
+                                              reconnect: reconnect, attachEnded: attachEnded(pane),
+                                              attachWaiting: reconnect == nil && ZmxLeadBook.shared.awaitsDaemon(pane: pane) ? true : nil,
                                               paneID: token?.isEmpty == false ? token : nil,
                                               pendingMessages: pendingMessages(session, pane: pane, token: token),
                                               remote: remotelyPresented(session, pane: pane),

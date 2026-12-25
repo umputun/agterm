@@ -110,6 +110,13 @@ struct AppStoreRemoteLayoutTests {
         #expect(session.splitFocused)
     }
 
+    @Test(arguments: [false, true]) func onlyAMacOriginStartsAListedPaneAgain(headless: Bool) throws {
+        let (store, session) = try attachedAlone(headless: headless)
+        store.applyRemoteLayout(PresentationLayout(panes: [originA], primary: originA, shown: false), forSession: session.id, attach: lines)
+
+        #expect(session.remotePresentation?.originMayStart(local: session.paneIdentity) == !headless)
+    }
+
     @Test func aClosedReplicaIsNeverRecreated() throws {
         let (store, session) = try attached()
         store.closeSplit(session.id)

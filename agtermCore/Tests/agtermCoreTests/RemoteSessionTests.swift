@@ -47,7 +47,7 @@ struct RemoteSessionTests {
         defer { fake.cleanUp() }
         let zmx = try fake.installZmx()
         let socket = fake.root.appendingPathComponent(daemon)
-        try fake.installSleep(creating: socket, onCall: 25)
+        try fake.installSleep(creating: socket, onCall: 22)
 
         let run = try fake.runRemote(RemoteSession.attachCommand(
             host: "buildbox", endpoint: ControlZmxEndpoint(executable: zmx, socketDirectory: fake.root.path),
@@ -221,8 +221,9 @@ private struct FakeRemote {
     func installSleep(creating file: URL, onCall count: Int) throws {
         let ticks = root.appendingPathComponent("ticks").path
         try write(name: "sleep", script: """
-        echo >> '\(ticks)'
-        [ $(wc -l < '\(ticks)') -lt \(count) ] || : > '\(file.path)'
+        n=0; [ ! -e '\(ticks)' ] || read -r n < '\(ticks)'
+        n=$((n + 1)); echo $n > '\(ticks)'
+        [ $n -lt \(count) ] || : > '\(file.path)'
         """)
     }
 

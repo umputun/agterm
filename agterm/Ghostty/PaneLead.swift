@@ -132,7 +132,7 @@ struct PaneReattach {
               let command = try? RemoteSession.attachPaneCommand(
                   host: origin.host, endpoint: origin.endpoint, daemon: daemon, session: origin.sessionName,
                   pane: old.isSplitPane ? .right : .left, lead: lead,
-                  awaitsDaemon: session.remotePresentation?.originLists(local: identity) == true,
+                  awaitsDaemon: session.remotePresentation?.originMayStart(local: identity) == true,
                   controlPath: PaneLead.catalogChannel?(session.id, "pane:\(identity)"))
         else { return nil }
         return PaneReattach(command: command, wait: true, environment: old.env, workingDirectory: old.workingDirectory)

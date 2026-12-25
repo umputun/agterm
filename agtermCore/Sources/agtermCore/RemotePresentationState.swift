@@ -167,13 +167,16 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// Typing in a pane here must not clear a status that pane does not stand for.
     public var allowsKeystrokeStatusClear: Bool { !statusOwnerUnknown }
 
-    /// originLists is whether the origin's last layout still has the pane `local` attaches, started there or not.
-    public func originLists(local: UUID) -> Bool {
-        guard !originEnded, let layout, let remote = binding.remotePane(forLocal: local) else { return false }
-        return layout.panes.contains(remote)
+    /// originMayStart is whether the pane `local` attaches can still come up on its origin, so an attach waits for it:
+    /// the last layout lists it, or none has arrived on this stream yet. A headless origin keeps a lost pane in its
+    /// layout and never starts it again by itself.
+    public func originMayStart(local: UUID) -> Bool {
+        guard !originEnded, !binding.originHeadless, !binding.catalogOwned, binding.presentationVersion != nil,
+              let remote = binding.remotePane(forLocal: local) else { return false }
+        return layout.map { $0.panes.contains(remote) } ?? (connection != .connected)
     }
 
-    /// originLists is the same for the origin's scratch.
+    /// originLists is whether the origin's last layout still has that scratch.
     public func originLists(scratch: UUID) -> Bool { !originEnded && layout?.scratch == scratch }
 
     init(binding: RemoteBinding) {

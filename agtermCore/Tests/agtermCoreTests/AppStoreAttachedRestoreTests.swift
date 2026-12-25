@@ -32,7 +32,9 @@ struct AppStoreAttachedRestoreTests {
         #expect(back.initialCommand != RemoteSession.endedCommand(host: "box"))
         #expect(back.hasSplit)
         #expect(back.splitPaneIdentity == row.splitPaneIdentity)
-        #expect(back.splitInitialCommand != nil)
+        for line in [back.initialCommand, back.splitInitialCommand] {
+            #expect(line?.contains("until [ -e") == true, "it would create a daemon its origin has not started")
+        }
         #expect(ZmxLeadBook.shared.states[back.paneIdentity]?.attachment.claim == false)
         #expect(ZmxLeadBook.shared.states[try #require(back.splitPaneIdentity)]?.attachment.claim == false)
     }
