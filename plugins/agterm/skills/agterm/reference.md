@@ -387,7 +387,7 @@ too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the 
 app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold` — the font weight of workspace
 names, the read side of `sidebar workspace-weight`; app-wide), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarSelection` (the ids of the sessions selected in the window's
-sidebar, in row order: the active session alone, or every session of a multi-selection; a selected session in a folded
+sidebar, in sidebar order: the active session alone, or every session of a multi-selection; a selected session in a folded
 workspace is listed too, one the current view filters out is not; empty when nothing is selected, omitted by an
 agterm-server host. A script acting on several checks the length first, since one session is normally listed), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `sidebarPanel` (the window's sidebar panel: `id`, `file`, `cwd`,
