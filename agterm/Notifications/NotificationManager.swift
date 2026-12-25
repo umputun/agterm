@@ -290,7 +290,9 @@ final class NotificationManager: NSObject, @preconcurrency UNUserNotificationCen
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         defer { completionHandler() }
         NSApp.activate(ignoringOtherApps: true)
-        guard let target = TerminalNotification.parseIdentity(response.notification.request.identifier) else { return }
-        actions?.reveal(windowID: target.windowID, sessionID: target.sessionID, pane: target.pane)
+        let identity = response.notification.request.identifier
+        guard let target = TerminalNotification.parseIdentity(identity) else { return }
+        actions?.reveal(windowID: target.windowID, sessionID: target.sessionID, pane: target.pane,
+                        isControl: TerminalNotification.isControl(identity))
     }
 }

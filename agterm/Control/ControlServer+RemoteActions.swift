@@ -102,7 +102,9 @@ extension ControlServer {
         case .operation(let operation, let select):
             switch actions.prepare(operation) {
             case .refused(let response): return .refused(response)
-            case .ready(let prepared): return .send(actions, prepared, select: select)
+            case .ready(var prepared):
+                prepared.choosesPane = request.args?.attachPending != true
+                return .send(actions, prepared, select: select)
             }
         }
     }

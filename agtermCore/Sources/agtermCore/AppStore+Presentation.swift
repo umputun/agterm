@@ -132,7 +132,8 @@ extension AppStore {
                                   autoReset: indicator.autoReset ? true : nil,
                                   activePanes: StatusPane.allCases.filter { session.paneActivity[$0] != nil }
                                       .map { session.presentationPane(ofStatus: $0) },
-                                  restored: session.statusRestored ? true : nil)
+                                  restored: session.statusRestored ? true : nil,
+                                  attentionSince: indicator.status.needsAttention ? session.attentionSince?.timeIntervalSince1970 : nil)
     }
 
     /// presentStatusSoundRemotely hands a status sound to the viewer leading the status pane when that pane follows

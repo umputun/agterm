@@ -110,7 +110,7 @@ extension AppActions {
     /// selection — auto-follow, attention nav (⌃⌥↑/↓), session nav (⌥⌘↑/↓/first/last), the ⌃P/attention
     /// palettes, a sidebar row click, a title-bar bell popover row, a Dock-menu session row — and a no-op
     /// (plain `focusActiveSession`) for an idle or active session, so ordinary selections and a working agent's
-    /// informational pane tag never move the pane selection. `.right` with a split goes through `setSplitFocus`, a FIXED
+    /// informational pane tag never move the pane selection. `.right` with a split goes through `focusSplitPane`, a FIXED
     /// target, NOT the `splitFocused`-following `focusActiveSession`: a SHOWN split's deck re-render churns first
     /// responder onto the main pane, whose `onFocusChange` writes `splitFocused = false`, so a follow-the-flag
     /// target chases the wrong pane while re-asserting the split surface wins the race (its `onFocusChange`
@@ -122,8 +122,10 @@ extension AppActions {
     /// both focus paths resolve to it as `topmostSurface` and nav never reaches the blocked pane; only the
     /// scratch cover is dismissed — closing a running overlay would kill its program. Callers pass the
     /// indicator from `AppStore.selectSession`/`navigateSession`, captured before either clears an `autoReset`
-    /// status, so pane routing is identical across every entry point.
-    func revealActiveBlockedPane(captured indicator: AgentIndicator?) {
+    /// status.
+    /// A plain visit passes `keepingChosenPane`, so a status the user already hid behind the other pane does not
+    /// swap a hidden split back on every return; attention nav, attention lists and auto-follow always reveal.
+    func revealActiveBlockedPane(captured indicator: AgentIndicator?, keepingChosenPane: Bool = false) {
         guard let indicator else { focusActiveSession(); return }
         guard let store, let session = store.activeSession else { focusActiveSession(); return }
         // a no-op unless the status needs attention: the scratch-hide / split-focus side effects must never
@@ -132,11 +134,17 @@ extension AppActions {
         // a mirrored status for a pane with no counterpart here names no pane to reveal
         guard session.remotePresentation?.statusOwnerUnknown != true else { focusActiveSession(); return }
         let pane = indicator.statusPane
+        // ahead of the scratch: with nothing to reveal, whatever covers the chosen pane stays
+        if keepingChosenPane, pane != .scratch, session.keepsChosenPane, (pane == .right) != session.splitFocused {
+            focusActiveSession()
+            return
+        }
         // a shown scratch masks a non-scratch block; overlays are deliberately left alone.
         if pane != .scratch, session.scratchActive { setScratchShown(false, of: session, in: store) }
         switch pane {
         case .right where session.hasSplit:
-            setSplitFocus(true, of: session)
+            session.splitFocused = true
+            focusSplitPane(session, wantSplit: true)
         case .scratch:
             if !session.scratchActive { setScratchShown(true, of: session, in: store) }
             focusActiveSession()
@@ -155,8 +163,10 @@ extension AppActions {
     /// Select a row of the cross-window attention list and reveal its pane, raising its window first when it
     /// is not the active one so `store` resolves there. A raise that fails (the window still attaching)
     /// drops the pick as a window step does.
-    func selectAttention(windowID: WindowInfo.ID, sessionID: UUID) {
-        raiseAndSelect(windowID: windowID, sessionID: sessionID) { revealActiveBlockedPane(captured: $0) }
+    func selectAttention(windowID: WindowInfo.ID, sessionID: UUID, keepingChosenPane: Bool = false) {
+        raiseAndSelect(windowID: windowID, sessionID: sessionID) {
+            revealActiveBlockedPane(captured: $0, keepingChosenPane: keepingChosenPane)
+        }
     }
 
     /// followSessionLink selects in the clicked pane's namespace and focuses without revealing a pane.
@@ -310,33 +320,33 @@ extension AppActions {
     /// a closed one), select the session (clearing its unseen badge and deriving its workspace), and focus
     /// the firing pane. Stale-safe: a session in an open window resolves directly, an unknown window/session
     /// leaves the app active (the caller has activated it), and a `.split` pane that is no longer split falls
-    /// back to the primary.
-    func reveal(windowID: UUID, sessionID: UUID, pane: PaneRole) {
+    /// back to the primary. `isControl` marks a control `notify`, which names no pane.
+    func reveal(windowID: UUID, sessionID: UUID, pane: PaneRole, isControl: Bool = false) {
         if let store = library.store(forSession: sessionID) {
-            revealSession(sessionID, pane: pane, in: store)
+            revealSession(sessionID, pane: pane, isControl: isControl, in: store)
             return
         }
         // window closed: reopen it, then select once its store has loaded (the surface materializes a beat
         // after the window appears, so retry like `focusSplitPane` does).
         guard library.windows.contains(where: { $0.id == windowID }) else { return }
         openWindow?(windowID)
-        revealAfterOpen(windowID: windowID, sessionID: sessionID, pane: pane)
+        revealAfterOpen(windowID: windowID, sessionID: sessionID, pane: pane, isControl: isControl)
     }
 
     /// Polls for a reopened window's store to load, then reveals the session. Bounded, so a stale id (the
     /// window never materializes) gives up instead of looping forever.
-    private func revealAfterOpen(windowID: UUID, sessionID: UUID, pane: PaneRole, attempt: Int = 0) {
+    private func revealAfterOpen(windowID: UUID, sessionID: UUID, pane: PaneRole, isControl: Bool, attempt: Int = 0) {
         if let store = library.store(for: windowID), store.session(withID: sessionID) != nil {
-            revealSession(sessionID, pane: pane, in: store)
+            revealSession(sessionID, pane: pane, isControl: isControl, in: store)
             return
         }
         guard attempt < 30 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            self?.revealAfterOpen(windowID: windowID, sessionID: sessionID, pane: pane, attempt: attempt + 1)
+            self?.revealAfterOpen(windowID: windowID, sessionID: sessionID, pane: pane, isControl: isControl, attempt: attempt + 1)
         }
     }
 
-    private func revealSession(_ sessionID: UUID, pane: PaneRole, in store: AppStore) {
+    private func revealSession(_ sessionID: UUID, pane: PaneRole, isControl: Bool, in store: AppStore) {
         guard let session = store.session(withID: sessionID) else { return }
         let windowID = library.windowID(forSession: session.id)
         // a banner click is an explicit "take me there", so exit a zoomed owning window first, or the
@@ -354,7 +364,13 @@ extension AppActions {
         store.noteUserActivity()
         store.openSession(session.id)
         let wantSplit = pane == .split && session.hasSplit
-        session.splitFocused = wantSplit
+        if !isControl, pane != .overlay {
+            session.choosePane(split: wantSplit)
+        } else if session.splitFocused {
+            // a banner naming no pane moves to the primary, which ends a pick of the split but is none itself
+            session.splitFocused = false
+            session.dropPaneChoice()
+        }
         focusSplitPane(session, wantSplit: wantSplit)
     }
 }

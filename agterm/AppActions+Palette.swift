@@ -308,7 +308,7 @@ extension AppActions {
             let indicator = store.openSession(id)
             // reveal the picked session's blocked pane (no-op without a pane-tagged block), async so it runs
             // AFTER the palette closes and its focus-restore, winning the focus race.
-            DispatchQueue.main.async { self?.revealActiveBlockedPane(captured: indicator) }
+            DispatchQueue.main.async { self?.revealActiveBlockedPane(captured: indicator, keepingChosenPane: true) }
         })
     }
 

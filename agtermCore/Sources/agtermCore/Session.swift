@@ -65,6 +65,50 @@ public final class Session: Identifiable {
     /// transition, not `statusChangedAt`, so a hook re-asserting `blocked` over `blocked` stays muted.
     @ObservationIgnored public var autoFollowConsumed = false
 
+    /// PaneChoice is whether the user picked the focused pane, by hiding the split or moving focus, since a status last
+    /// asked for a pane; `drops` counts what ended a pick, so a hide confirmed after one is not taken for a newer pick.
+    struct PaneChoice {
+        var made = false
+        var drops = 0
+        /// hide is a hide another host has not answered yet, alive while its request is.
+        weak var hide: PaneHide?
+    }
+
+    final class PaneHide {}
+
+    @ObservationIgnored var paneChoice = PaneChoice()
+    /// When the shown blocked or completed status began asking for its pane; a repeated block keeps it.
+    @ObservationIgnored var attentionSince: Date?
+    /// The origin's stamp of the last blocked or completed status mirrored here; a redelivery carries the same one.
+    @ObservationIgnored var mirroredAttentionStamp: Double?
+
+    /// choosePane focuses a pane the user picked, as opposed to one a status reveal focused.
+    public func choosePane(split: Bool) {
+        splitFocused = split
+        paneChoice.made = hasSplit
+    }
+
+    public func dropPaneChoice() {
+        paneChoice = PaneChoice(drops: paneChoice.drops + 1)
+    }
+
+    /// choiceByHiding is what a hide sent to another host runs once that host confirms it: it records the pane focused
+    /// now, unless focus moved or the pick ended meanwhile. The host's layout can hide the split here first, so the
+    /// pane is kept from the call on, for as long as the result is held. Nil while the split is not shown.
+    public func choiceByHiding() -> (@MainActor () -> Void)? {
+        guard isSplit else { return nil }
+        let hide = PaneHide()
+        paneChoice.hide = hide
+        return { [weak self, split = splitFocused, drops = paneChoice.drops] in
+            guard let self, splitFocused == split, paneChoice.drops == drops else { return }
+            if paneChoice.hide === hide { paneChoice.hide = nil }
+            choosePane(split: split)
+        }
+    }
+
+    /// Whether a plain visit leaves the maximized pane of a hidden split alone instead of revealing the status pane.
+    public var keepsChosenPane: Bool { hasSplit && !isSplit && (paneChoice.made || paneChoice.hide != nil) }
+
     /// followedCompanions are the origin companions this attached row handled, so none attaches again by itself; companionsBaselined says it took its first list.
     @ObservationIgnored public internal(set) var followedCompanions: Set<String> = []
     @ObservationIgnored public internal(set) var companionsBaselined = false

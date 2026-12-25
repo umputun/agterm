@@ -371,6 +371,7 @@ extension ControlServer: ControlActions {
                 return ControlResponse(ok: false, error: "invalid split mode: \(mode ?? "toggle")")
             }
             let holder = focus ? nil : actions.keyboardHolder(of: session)
+            let wasShown = session.isSplit
             switch parsedMode {
             case .on:
                 store.setSplitVisibility(id, shown: true, axis: axis, focusesNewSplit: focus)
@@ -379,7 +380,10 @@ extension ControlServer: ControlActions {
             case .toggle:
                 store.toggleSplit(id, axis: axis, focusesNewSplit: focus)
             }
-            if focus { actions.focusSplitPane(session, wantSplit: session.splitFocused) }
+            if focus {
+                if wasShown, !session.isSplit { session.choosePane(split: session.splitFocused) }
+                actions.focusSplitPane(session, wantSplit: session.splitFocused)
+            }
             if let holder { actions.keepKeyboard(on: holder, of: session) }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

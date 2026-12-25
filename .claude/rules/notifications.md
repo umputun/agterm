@@ -198,7 +198,8 @@ paths:
 - `AgentIndicator.statusPane` also directs GUI selections needing attention. Attention and ordinary
   navigation, palettes, sidebar and Dock rows, and idle auto-follow use
   `revealActiveBlockedPane` to select split, reveal scratch, or target primary. Idle and active preserve
-  current pane choice. Control `session.go next-attention|prev-attention` changes only selection; pane
+  current pane choice, and a plain visit keeps the one chosen in a hidden split (see [[menu-actions]]).
+  Control `session.go next-attention|prev-attention` changes only selection; pane
   reveal remains a GUI/auto-follow concern.
 
 ## Titlebar attention

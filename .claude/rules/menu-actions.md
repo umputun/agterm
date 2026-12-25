@@ -314,6 +314,15 @@ paths:
 - `revealActiveBlockedPane` focuses right only while the split exists, realized or not,
   explicitly chooses primary for left/nil, and shows/focuses scratch. Promotion retags right to left.
   Idle/active never change pane or dismiss scratch.
+  Plain visits (session/workspace navigation, session palette, sidebar, Dock recents, Snoozed) pass `keepingChosenPane`:
+  a hidden split keeps the pane chosen since the status asked for one (`Session.keepsChosenPane`),
+  and a scratch over it while the status is on the other pane.
+  A new completion or block ends the choice; a repeated block of the same pane does not.
+  Viewers tell the two apart by the origin's `PresentationStatus.attentionSince`, across a reconnect or a swap too.
+  An explicit pane pick goes through `Session.choosePane`; a reveal writes `splitFocused` alone.
+  A hide counts only for whoever asked for it: a layout from another Mac and a split relayed with
+  `--attach-pending` record none, and a hide sent to another host counts once that host confirms it;
+  until the answer the pane is only held (`Session.choiceByHiding`).
   Navigation, palettes, sidebar, Dock menu, titlebar attention, and auto-follow share it.
 - Sidebar selection expansion/scroll makes the target visible. Spatial navigation is distinct from MRU
   Ctrl-Tab and fuzzy Ctrl-P.

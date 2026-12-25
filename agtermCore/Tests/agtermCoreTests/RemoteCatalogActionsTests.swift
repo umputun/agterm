@@ -202,6 +202,38 @@ final class RemoteCatalogActionsTests {
         #expect(actions.marks.isEmpty)
     }
 
+    @Test func aHideChoosesThePaneOnlyOnceTheServerAppliedItAndNoNewStatusCame() async throws {
+        install(snapshot())
+        let row = try #require(store.session(withID: sessionID))
+        func hide(_ answer: @escaping (String) -> String, before: (() -> Void)? = nil) async -> Bool {
+            row.isSplit = true
+            row.dropPaneChoice()
+            queue(answer, before: before)
+            _ = await send(.setSplit(sessionID, shown: false, axis: nil))
+            await settleLookups()
+            row.isSplit = false
+            return row.keepsChosenPane
+        }
+
+        var keptWhilePending = false
+        let applied = await hide(reply(.applied, rev: 0)) {
+            row.isSplit = false
+            keptWhilePending = row.keepsChosenPane
+        }
+        let refused = await hide(reply(.refused))
+        let blockedMeanwhile = await hide(reply(.applied, rev: 0)) {
+            self.store.setAgentIndicator(AgentIndicator(status: .blocked), forSession: self.sessionID)
+        }
+        queueLookup(reply(.applied, rev: 0))
+        let lookedUp = await hide { _ in "" }
+
+        #expect(keptWhilePending)
+        #expect(applied)
+        #expect(!refused)
+        #expect(!blockedMeanwhile)
+        #expect(lookedUp)
+    }
+
     @Test func aCreateThatCommittedAndLostItsReplyIsAppliedByALookupAfterARestart() async {
         install(snapshot())
         queue({ _ in "" })

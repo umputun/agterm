@@ -82,7 +82,8 @@ paths:
   other expand/collapse site stays unanimated: bulk or programmatic. Control expansion instead persists through
   `AppActions.setWorkspaceExpanded`, then posts `.agtermSetWorkspaceExpanded` to synchronize a live outline.
 - A session-row click selects, then asynchronously calls `revealActiveBlockedPane` with the captured
-  pre-reset indicator. Blocked/completed pane tags reveal split, scratch, or primary; idle and active use
+  pre-reset indicator. Blocked/completed pane tags reveal split, scratch, or primary, unless a hidden split
+  keeps the pane the user chose (see [[menu-actions]]); idle and active use
   ordinary focus and never dismiss a merely shown scratch.
 - Accessibility IDs are `session-row`, `workspace-row`, `edit-field`, and `add-session`. Rename appears
   as `TextField` for sessions but `StaticText` for workspaces, so tests match the identifier across types.

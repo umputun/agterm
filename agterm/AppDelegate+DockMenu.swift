@@ -154,7 +154,7 @@ extension AppDelegate {
                 let title = workspaceName.flatMap { $0.isEmpty ? nil : "\(label) — \($0)" } ?? label
                 addDockMenuItem(title, enabled: enabled, to: submenu) { [weak self, weak store] in
                     guard let store else { return }
-                    self?.activate(sessionID, in: store)
+                    self?.activate(sessionID, in: store, keepingChosenPane: group != .attention)
                 }
             }
         }
@@ -204,8 +204,9 @@ extension AppDelegate {
 
     /// Selects a session captured when the Dock menu was built. Its store is captured too, keeping the
     /// action window-scoped; synchronously marking that window frontmost lets the shared action hub focus
-    /// the selected session and reveal the pane that raised its status, when present.
-    private func activate(_ sessionID: UUID, in store: AppStore) {
+    /// the selected session and reveal the pane that raised its status, when present; a recents
+    /// pick keeps the pane chosen in a hidden split.
+    private func activate(_ sessionID: UUID, in store: AppStore, keepingChosenPane: Bool) {
         guard store.session(withID: sessionID) != nil,
               let library,
               let windowID = library.windowID(for: store),
@@ -215,6 +216,6 @@ extension AppDelegate {
 
         store.noteUserActivity()
         let indicator = store.openSession(sessionID)
-        actions?.revealActiveBlockedPane(captured: indicator)
+        actions?.revealActiveBlockedPane(captured: indicator, keepingChosenPane: keepingChosenPane)
     }
 }
