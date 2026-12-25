@@ -106,7 +106,9 @@ final class KeyboardMonitor {
         guard let window, Self.acceptsBindings(in: window) else {
             resetSequence()
             if switcher.isActive { switcher.cancel() }
-            return event.type == .keyDown && presses.held[code] != nil
+            guard event.type == .keyDown else { return false }
+            if window == nil && undoCloseWithoutKeyWindow(event) { return true }
+            return presses.held[code] != nil && !repeatsMenuStep(event)
         }
         if event.type == .flagsChanged {
             if switcher.isActive && !event.modifierFlags.contains(.control) { switcher.commit() }
@@ -135,9 +137,7 @@ final class KeyboardMonitor {
         let focus = Self.focus(of: window.firstResponder)
         if focus == .textEditor { resetSequence() }
         // Yield matching menu repeats without giving up ownership of the release.
-        if focus != .terminal, case .step(_, let chord) = presses.held[code], event.menuChord == chord {
-            return false
-        }
+        if focus != .terminal && repeatsMenuStep(event) { return false }
         if focus == .textEditor { return presses.held[code] != nil }
         if event.isARepeat {
             guard let press = presses.held[code] else {
@@ -157,6 +157,19 @@ final class KeyboardMonitor {
         }
         guard let chord = event.menuChord else { return false }
         return dispatch(chord, event: event, in: window, focus: focus)
+    }
+
+    private func repeatsMenuStep(_ event: NSEvent) -> Bool {
+        guard case .step(_, let chord) = presses.held[event.keyCode] else { return false }
+        return event.menuChord == chord
+    }
+
+    // with every window minimized, no menu shortcut handles Undo Close
+    private func undoCloseWithoutKeyWindow(_ event: NSEvent) -> Bool {
+        guard !event.isARepeat, let chord = event.menuChord, settings.keymap.equivalent(for: .undoClose) == chord,
+              runner.run(.undoClose, in: nil) == .executed else { return false }
+        presses.held[event.keyCode] = .swallow
+        return true
     }
 
     // Keep pane focus on the same physical keys even when the number row types symbols.

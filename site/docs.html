@@ -1297,7 +1297,7 @@ The keymap editor.
           <section id="keymap">
 <h2>Custom commands &amp; keys</h2>
 <p><code>~/.config/agterm/keymap.conf</code> rebinds built-in shortcuts and defines your own shell commands, bound to keys and listed in the custom-commands palette (⌃⇧O). The file is optional: a commented starter is written on first launch, and <strong>Settings ▸ Key Mapping</strong> can point to another folder. It uses kitty-style syntax with four verbs; blank lines and <code>#</code> comments are ignored.</p>
-<p>Use <code>keymap.conf</code> to change shortcuts in the terminal. macOS App Shortcuts can change the key shown in a menu while the original agterm binding still works in the terminal.</p>
+<p>Use <code>keymap.conf</code> to change shortcuts in the terminal. When a terminal has focus, an enabled agterm binding takes priority, even if macOS App Shortcuts gives its action another key or gives the same key to another menu item.</p>
 <pre><code># rebind a built-in to a chord (modifiers joined by +)
 map cmd+shift+l   toggle_split
 map ctrl+shift+k  command_palette

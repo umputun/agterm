@@ -119,6 +119,7 @@ final class ActionRunnerTests: XCTestCase {
         window.contentView = editor
         XCTAssertTrue(window.makeFirstResponder(editor))
         let held = keyDown("]", keyCode: 30, mods: .command, repeating: true)
+        try XCTSkipUnless(held.menuChord?.key == "]", "key 30 is not ] on this keyboard layout")
         XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: .command), in: window))
         XCTAssertFalse(fix.monitor.handle(held, in: window))
         XCTAssertTrue(window.makeFirstResponder(nil))
@@ -327,10 +328,11 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.selectedSessionID, second.id)
         XCTAssertNotNil(fix.store.pendingCloseSession(withID: first.id))
         XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: nil))
-        XCTAssertTrue(monitor.handle(f5(), in: window))
+        XCTAssertTrue(monitor.handle(f5(), in: nil))
         XCTAssertEqual(fix.store.selectedSessionID, first.id)
-        XCTAssertTrue(monitor.handle(f5(repeating: true), in: window))
-        XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: window))
+        XCTAssertTrue(monitor.handle(f5(repeating: true), in: nil))
+        XCTAssertTrue(monitor.handle(f5(type: .keyUp), in: nil))
+        XCTAssertFalse(monitor.handle(f5(), in: nil))
     }
 
     func testFocusedPageKeepsUndoAlternativeButAllowsExplicitLeader() throws {
@@ -480,12 +482,12 @@ final class ActionRunnerTests: XCTestCase {
     }
 
     func testFocusedPageKeepsDisabledOverridesOutOfTheResponderChain() throws {
-        let fix = try fixture(keymap: "map ctrl+k toggle_overlay\nmap f5 reload_page")
+        let fix = try fixture(keymap: "map f6 toggle_overlay\nmap f5 reload_page")
         let page = HtmlOverlayWebView(frame: .zero, configuration: WKWebViewConfiguration())
         window.contentView = page
         XCTAssertTrue(window.makeFirstResponder(page))
         XCTAssertFalse(Action.toggleOverlay.isEnabled(in: fix.actions.actionContext))
-        XCTAssertTrue(fix.monitor.handle(keyDown("k", keyCode: 40, mods: .control), in: window))
+        XCTAssertTrue(fix.monitor.handle(keyDown("\u{f709}", keyCode: 97, mods: []), in: window))
         XCTAssertTrue(fix.monitor.handle(f5(), in: window))
         XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: window))
     }
@@ -503,11 +505,16 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertTrue(fix.monitor.handle(f5(repeating: true), in: other))
         XCTAssertTrue(fix.monitor.handle(f5(type: .keyUp), in: other))
         XCTAssertFalse(fix.monitor.handle(f5(type: .keyUp), in: other))
+
+        XCTAssertFalse(fix.monitor.handle(nextSession(), in: other))
+        fix.monitor.recordMenuAction(.nextSession, event: nextSession())
+        XCTAssertFalse(fix.monitor.handle(nextSession(repeating: true), in: other))
+        XCTAssertTrue(fix.monitor.handle(keyDown("\u{f701}", keyCode: 125, mods: [], repeating: true), in: other))
+        XCTAssertTrue(fix.monitor.handle(keyDown("", keyCode: 125, mods: [], type: .keyUp), in: other))
     }
 
     @MainActor
     private final class MenuTarget: NSObject {
-        var currentEvent: NSEvent?
         let context: MenuContext
         let action: Action
         var pasteCount = 0
@@ -517,8 +524,14 @@ final class ActionRunnerTests: XCTestCase {
             self.action = action
         }
 
-        @objc func performAction(_ sender: Any?) { context.dispatch(action, event: currentEvent) }
+        @objc func performAction(_ sender: Any?) { context.dispatch(action) }
         @objc func paste(_ sender: Any?) { pasteCount += 1 }
+    }
+
+    private func current(_ event: NSEvent) throws -> NSEvent {
+        NSApp.postEvent(event, atStart: true)
+        return try XCTUnwrap(NSApp.nextEvent(matching: [.keyDown, .keyUp], until: Date(timeIntervalSinceNow: 0.2),
+                                             inMode: .default, dequeue: true))
     }
 
     func testMenuFunctionKeyRunsOnceButNativePasteRepeats() throws {
@@ -531,14 +544,12 @@ final class ActionRunnerTests: XCTestCase {
         menu.addItem(withTitle: "New Session", action: #selector(MenuTarget.performAction(_:)), keyEquivalent: "\u{f708}").target = target
         menu.addItem(withTitle: "Paste", action: #selector(MenuTarget.paste(_:)), keyEquivalent: "v").target = target
         let monitor = fix.monitor
-        let press = f5()
-        target.currentEvent = press
+        let press = try current(f5())
         let count = fix.store.navigableSessions.count
         XCTAssertFalse(monitor.handle(press, in: window))
         menu.performActionForItem(at: 0)
         window.makeFirstResponder(nil)
         let held = f5(repeating: true)
-        target.currentEvent = held
         for _ in 0..<3 where !monitor.handle(held, in: window) {
             menu.performActionForItem(at: 0)
         }
@@ -547,12 +558,11 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(monitor.handle(f5(type: .keyUp), in: window))
 
         for repeating in [false, true] {
-            let current = keyDown("v", keyCode: 9, mods: .command, repeating: repeating)
-            target.currentEvent = current
-            if !monitor.handle(current, in: window) { menu.performActionForItem(at: 1) }
+            let paste = try current(keyDown("v", keyCode: 9, mods: .command, repeating: repeating))
+            if !monitor.handle(paste, in: window) { menu.performActionForItem(at: 1) }
         }
         XCTAssertEqual(target.pasteCount, 2)
-        XCTAssertFalse(monitor.handle(keyDown("v", keyCode: 9, mods: [], type: .keyUp), in: window))
+        XCTAssertFalse(monitor.handle(try current(keyDown("v", keyCode: 9, mods: [], type: .keyUp)), in: window))
     }
 
     func testMenuForwardOwnsRepeatsAndReleaseAfterHistoryRunsOut() throws {
@@ -570,8 +580,7 @@ final class ActionRunnerTests: XCTestCase {
         let target = MenuTarget(fix, action: .sessionForward)
         let menu = NSMenu()
         menu.addItem(withTitle: "Forward", action: #selector(MenuTarget.performAction(_:)), keyEquivalent: "]").target = target
-        let press = keyDown("]", keyCode: 30, mods: .command)
-        target.currentEvent = press
+        let press = try current(keyDown("]", keyCode: 30, mods: .command))
         XCTAssertFalse(fix.monitor.handle(press, in: window))
         menu.performActionForItem(at: 0)
         XCTAssertEqual(store.selectedSessionID, second.id)
@@ -579,7 +588,7 @@ final class ActionRunnerTests: XCTestCase {
         window.makeFirstResponder(nil)
         XCTAssertTrue(fix.monitor.handle(keyDown("]", keyCode: 30, mods: .command, repeating: true), in: window))
         XCTAssertEqual(store.selectedSessionID, second.id)
-        XCTAssertTrue(fix.monitor.handle(keyDown("]", keyCode: 30, mods: [], type: .keyUp), in: window))
+        XCTAssertTrue(fix.monitor.handle(try current(keyDown("]", keyCode: 30, mods: [], type: .keyUp)), in: window))
         XCTAssertFalse(fix.monitor.handle(keyDown("]", keyCode: 30, mods: [], type: .keyUp), in: window))
     }
 
