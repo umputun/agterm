@@ -148,9 +148,18 @@ final class ControlServerSessionActionsTests: XCTestCase {
         return (store, try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory())))
     }
 
-    func testASplitAnotherMacAttachesLeavesTheFocusedPaneAlone() async throws {
+    func testASplitAnotherMacAttachesLeavesTheFocusedPaneAndTheKeyboardAlone() async throws {
         let (store, session) = try addSession()
         store.selectSession(session.id)
+        let id = try XCTUnwrap(library.activeWindowID)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        WindowRegistry.shared.register(id, window: window)
+        defer { WindowRegistry.shared.unregister(id) }
+        let (pane, other) = (FocusableView(), FocusableView())
+        window.contentView?.addSubview(pane)
+        window.contentView?.addSubview(other)
+        XCTAssertTrue(window.makeFirstResponder(pane))
         var args = ControlArgs(mode: "on")
         args.attachPending = true
 
@@ -159,6 +168,16 @@ final class ControlServerSessionActionsTests: XCTestCase {
         XCTAssertTrue(response.ok, response.error ?? "")
         XCTAssertTrue(session.isSplit)
         XCTAssertFalse(session.splitFocused)
+
+        pane.removeFromSuperview()
+        XCTAssertTrue(window.firstResponder === window)
+        window.contentView?.addSubview(pane)
+        for _ in 0..<30 where window.firstResponder !== pane { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(window.firstResponder === pane)
+
+        XCTAssertTrue(window.makeFirstResponder(other))
+        actions.keepKeyboard(on: pane, of: session)
+        XCTAssertTrue(window.firstResponder === other)
     }
 
     func testSwapImmediatelyAfterSplitOnWaitsForBothSlots() async throws {
@@ -583,6 +602,11 @@ final class ControlServerSessionActionsTests: XCTestCase {
         XCTAssertEqual(toMain.result?.pane, "left")
         XCTAssertEqual(session.restoreCommand, "echo main")
     }
+}
+
+@MainActor
+private final class FocusableView: NSView {
+    override var acceptsFirstResponder: Bool { true }
 }
 
 @MainActor

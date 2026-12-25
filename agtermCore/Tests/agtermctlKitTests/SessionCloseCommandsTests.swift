@@ -73,9 +73,14 @@ struct SessionCloseCommandsTests {
 
         #expect(parsed == expected)
         #expect(parsed.cmd == forward.command)
-        if forward.attachesPane {
-            #expect(try request(forward.originArgv + ["--attach-pending"]).args?.attachPending == true)
-        }
+    }
+
+    @Test(arguments: ["on", "off", "toggle"])
+    func anAttachedSplitAsksItsOriginToKeepTheFocus(mode: String) throws {
+        let forward = AttachedForward.split(session: "s", mode: mode, axis: nil)
+
+        #expect(forward.attachesPane)
+        #expect(try request(forward.originArgv + ["--attach-pending"]).args?.attachPending == true)
     }
 }
 

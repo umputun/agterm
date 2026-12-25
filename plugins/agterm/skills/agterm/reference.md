@@ -887,8 +887,8 @@ error keeps those names for compatibility.
   axis and keeps the legacy left/right default for a new split. `off` hides but keeps the shell alive;
   tearing it down takes `session split close` or the shell's own exit. Unknown modes and axes error.
   On a session attached from another host, `split` and `split close` run on that host, and a split it opens
-  attaches here. On a Mac there, showing the split leaves its focused pane and keyboard as they are, which is
-  what `--attach-pending` asks for.
+  attaches here. On a Mac there, showing or hiding the split leaves the focused pane as it was, which is what
+  `--attach-pending` asks for.
 - `session split close [--target] [--window W]` — tear the split pane down: the surface dies, whatever it
   runs dies with it, and `hasSplit`/`splitRatio`/`splitFocused` drop out of `tree`. Reaches a HIDDEN pane
   too, which is what `session type --pane right $'exit\n'` cannot do once the pane is past a prompt
