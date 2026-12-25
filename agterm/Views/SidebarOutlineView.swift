@@ -119,6 +119,15 @@ final class SidebarOutlineView: NSOutlineView {
             .compactMap { self.item(atRow: $0) as? SidebarNode }.first { self.isExpandable($0) }
     }
 
+    /// layout sets each row's hover "+" from the pointer: moving or reloading a cell under a still pointer can miss
+    /// its mouseEntered or mouseExited.
+    override func layout() {
+        super.layout()
+        enumerateAvailableRowViews { rowView, _ in
+            (rowView.view(atColumn: 0) as? SidebarCellView)?.updateAddButton()
+        }
+    }
+
     /// overhangsLeadingEdge is true for a top-level session while either workspace glyph is hidden, and for a
     /// companion parent without the strip, whose triangle then hangs at the outline's edge.
     private func overhangsLeadingEdge(_ row: Int) -> Bool {

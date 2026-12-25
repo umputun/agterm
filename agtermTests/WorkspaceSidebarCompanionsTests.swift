@@ -311,8 +311,7 @@ final class WorkspaceSidebarCompanionsTests: XCTestCase {
         return CompanionRows(store: store, work: work, parent: parent, first: first, second: second, after: after)
     }
 
-    /// aimClick makes a mouse-up the app's current event and hands its point to the outline: on CI's macOS 26 a posted
-    /// event came back from the queue 276 points off.
+    /// a posted event can come back with other coordinates on macOS 26, so the outline gets the point directly
     private func aimClick(at point: NSPoint, row: Int) throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: .leftMouseUp, location: .zero, modifierFlags: [],

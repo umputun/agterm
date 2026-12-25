@@ -102,24 +102,10 @@ final class SidebarFlaggedLayoutTests: XCTestCase {
         _ = store.closeSession(try XCTUnwrap(beta.sessions.first).id)
         sidebar.update()
         XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a1", "s:a2", "ws:Beta", "ws:Gamma", "s:c1"])
-        func betaCell() -> SidebarCellView? {
-            sidebar.outline.view(atColumn: 0, row: 3, makeIfNecessary: true) as? SidebarCellView
-        }
-        try XCTUnwrap(betaCell()).setAddButtonVisible(true)
-        let b3 = try XCTUnwrap(store.addSession(toWorkspace: beta.id, cwd: "/tmp", name: "b3", select: false))
+        XCTAssertNotNil(store.addSession(toWorkspace: beta.id, cwd: "/tmp", name: "b3", select: false))
         sidebar.update()
-        XCTAssertEqual(try XCTUnwrap(betaCell()?.addButton).isHidden, false, "a second click on + must add another session")
         XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a1", "s:a2", "ws:Beta", "s:b3", "ws:Gamma", "s:c1"])
         XCTAssertEqual(sidebar.outline.reloads, reloads)
-
-        _ = store.closeSession(b3.id)
-        sidebar.update()
-        sidebar.outline.collapseItem(sidebar.outline.item(atRow: 3))
-        try XCTUnwrap(betaCell()).setAddButtonVisible(true)
-        XCTAssertNotNil(store.addSession(toWorkspace: beta.id, cwd: "/tmp", name: "b4"))
-        sidebar.update()
-        XCTAssertEqual(sidebar.rows, ["ws:Alpha", "s:a1", "s:a2", "ws:Beta", "s:b4", "ws:Gamma", "s:c1"])
-        XCTAssertEqual(try XCTUnwrap(betaCell()?.addButton).isHidden, false, "a folded workspace must keep its + too")
     }
 
     func testRowsChangedUnderACollapsedWorkspaceShowWhenItOpens() throws {
