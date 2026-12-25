@@ -5,6 +5,7 @@ import VisionKit
 /// AddHostView pairs a host from one scan of the code the host shows, or that code pasted.
 struct AddHostView: View {
     let model: HostsModel
+    let rename: (Host, String) -> Void
     let done: () -> Void
     @State private var pairing: Pairing?
     @State private var problem: String?
@@ -16,7 +17,7 @@ struct AddHostView: View {
         NavigationStack {
             Group {
                 if let pairing {
-                    PairingProgressView(pairing: pairing, done: done) { self.pairing = nil }
+                    PairingProgressView(pairing: pairing, rename: rename) { self.pairing = nil }
                 } else {
                     scanList
                 }
@@ -130,8 +131,10 @@ struct AddHostView: View {
 /// PairingProgressView follows a pairing from the scan to the first connection with this iPhone's own key.
 struct PairingProgressView: View {
     let pairing: Pairing
-    let done: () -> Void
+    let rename: (Host, String) -> Void
     let back: () -> Void
+    /// hostName is the name typed for the host just paired, nil while untouched.
+    @State private var hostName: String?
 
     var body: some View {
         List {
@@ -146,6 +149,14 @@ struct PairingProgressView: View {
                     .padding(.vertical, 12)
                 }
                 Section {
+                    LabeledContent("Name") {
+                        TextField(Host.name(at: host.address), text: Binding(get: { hostName ?? host.name }, set: { hostName = $0 }))
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .accessibilityIdentifier("pairing-host-name")
+                    }
                     LabeledContent("Host", value: host.address)
                     LabeledContent("Account", value: host.user)
                 }
@@ -157,11 +168,15 @@ struct PairingProgressView: View {
                 .accessibilityIdentifier("pairing-state")
             }
         }
+        // a swipe down closes the sheet without Done
+        .onDisappear {
+            if case .paired(let host) = pairing.state, let hostName { rename(host, hostName) }
+        }
     }
 
     @Environment(\.openURL) private var openURL
 
-    private var name: String { Host.name(for: pairing.code) }
+    private var name: String { Host.name(at: pairing.code.host) }
 
     static func message(_ failure: DialFailure, host: String, port: Int) -> String {
         switch failure {
@@ -214,9 +229,14 @@ struct PairingProgressView: View {
             Text("Face ID, Touch ID or the passcode is needed to use this iPhone's key.")
             retry
         case .hostKeyNotInCode(let presented):
-            Text("The host presented a key its pairing code does not list (\(presented)). "
-                 + "The connection is refused; scan the code again from the host itself.")
-                .foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Another ssh server may have answered").font(.headline).foregroundStyle(.red)
+                Text("The server at \(pairing.code.host), port \(String(pairing.code.port)), has a key this code does not list, "
+                     + "so the connection is refused.")
+                Text("Check the address and port on the host, and the network or VPN this iPhone uses now. "
+                     + "Then show a new code on the host using an address this iPhone can reach, and scan it.")
+                Text("Key presented: \(presented)").font(.footnote).foregroundStyle(.secondary)
+            }
             Button("Scan Again", action: back).accessibilityIdentifier("pairing-back")
         case .hostKeyChanged(let presented):
             Text("The host's identity changed during pairing: it now presents another key (\(presented)). "

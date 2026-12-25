@@ -237,7 +237,7 @@ final class Pairing {
     }
 
     private func pin(_ parent: SSHParent, _ current: Int) async throws {
-        var host = Host(name: Host.name(for: code), address: code.host, port: code.port, user: code.user,
+        var host = Host(name: Host.name(at: code.host), address: code.host, port: code.port, user: code.user,
                         hostKey: String(openSSHPublicKey: parent.hostKey), lastSeen: Date())
         try store.add(host)
         pinned = host

@@ -99,10 +99,10 @@ struct SessionsView: View {
         } message: { _ in
             Text("An empty name restores the automatic one.")
         }
-        .alert(host.name, isPresented: Binding(get: { outcome != nil }, set: { if !$0 { outcome = nil } })) {
+        .alert(host.name, isPresented: Binding(get: { failure != nil }, set: { if !$0 { (outcome, sessions.notice) = (nil, nil) } })) {
             Button("OK") {}
         } message: {
-            Text(outcome ?? "")
+            Text(failure ?? "")
         }
         .overlay {
             if let working = working ?? (sessions.waking ? "Unsnoozing…" : nil) {
@@ -113,6 +113,8 @@ struct SessionsView: View {
             }
         }
     }
+
+    private var failure: String? { outcome ?? sessions.notice }
 
     /// acting is whether the list can ask its host for a change: connected, serving and not already waiting on one.
     private var acting: Bool { link.state == .connected && sessions.availability == .serving && working == nil }
@@ -273,10 +275,6 @@ struct SessionsView: View {
         let waiting = sessions.waiting
         let needsYou = shown == .flagged && flaggedNeedsYou ? waiting.filter { $0.flagged == true } : waiting
         return List {
-            if let notice = sessions.notice {
-                Section { Text(notice).foregroundStyle(.secondary) }
-                    .accessibilityIdentifier("sessions-notice")
-            }
             if let banner {
                 Section {
                     Label(banner, systemImage: "arrow.triangle.2.circlepath")

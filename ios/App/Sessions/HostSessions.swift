@@ -46,7 +46,7 @@ final class HostSessions {
     /// pane is the session shown on the phone, one at a time: a connection has one attach and one presentation slot.
     private(set) var pane: PaneSession?
     private(set) var page: PageSession?
-    /// notice says why the last session opened from the list did not open.
+    /// notice says why the last session opened from the list did not open, until the list has shown it.
     var notice: String?
     /// foldedWindows are the collapsed window blocks of a Mac with more than one window.
     private(set) var foldedWindows: Set<UUID> = []
@@ -216,7 +216,11 @@ final class HostSessions {
     private func openPage(_ session: CatalogSession, window: UUID?) -> PageSession? {
         notice = nil
         if let page, page.sessionID == session.id, page.phase != .closed, page.phase != .gone { return page }
-        guard let host = store.hosts.first(where: { $0.id == hostID }), session.fields.lifecycle == .live else { return nil }
+        guard let host = store.hosts.first(where: { $0.id == hostID }) else { return nil }
+        guard session.fields.lifecycle == .live else {
+            notice = "\(session.fields.name) ended on \(host.name)."
+            return nil
+        }
         page?.close()
         let next = PageSession(session: session, window: window, host: .init(name: host.name, address: host.address),
                                environment: .init(run: { [link] in await link.run($0) }, pageHost: pageHost, sleep: sleep))
@@ -245,10 +249,20 @@ final class HostSessions {
     func openPane(_ id: UUID, window: UUID?, pane showing: UUID? = nil, keeping: Bool? = nil) -> PaneSession? {
         notice = nil
         if let pane, pane.sessionID == id, pane.phase != .closed, !pane.isLeaving { return pane }
-        guard let host = store.hosts.first(where: { $0.id == hostID }), kind != nil,
-              let snapshot = catalogs.first(where: { $0.window == window })?.snapshot,
-              let session = Self.session(id, in: snapshot), session.fields.lifecycle == .live, !session.panes.isEmpty,
-              session.panes.contains(where: { $0.held != true }) else { return nil }
+        guard let host = store.hosts.first(where: { $0.id == hostID }) else { return nil }
+        guard kind != nil, let snapshot = catalogs.first(where: { $0.window == window })?.snapshot,
+              let session = Self.session(id, in: snapshot) else {
+            notice = "This session is no longer listed here. Pull to refresh."
+            return nil
+        }
+        guard session.fields.lifecycle == .live else {
+            notice = "\(session.fields.name) ended on \(host.name)."
+            return nil
+        }
+        guard session.panes.contains(where: { $0.held != true }) else {
+            notice = "\(session.fields.name) has no terminal pane to open. Pull to refresh."
+            return nil
+        }
         let presence = QuestionPresence(host: host.address, run: { [link] argv, deadline in await link.run(argv, deadline: deadline) },
                                         sleep: sleep)
         var environment = PaneEnvironment(
@@ -664,7 +678,7 @@ final class HostSessions {
                 try? store.update(hostID) { $0.kind = probed }
             }
         case .cannotServe:
-            blocked = .cannotServe("\(host.name) cannot serve its sessions; update agterm there or run agterm-server")
+            blocked = .cannotServe("This host cannot serve its sessions; update agterm there or run agterm-server")
             return
         case .noAnswer(let why):
             // a host that served on an earlier connection keeps its stream, whose feed reports what fails now
@@ -682,7 +696,7 @@ final class HostSessions {
             return
         }
         guard everyWindow else {
-            blocked = .cannotServe("Update agterm on \(host.name) to see its sessions here")
+            blocked = .cannotServe("Update agterm on this host to see its sessions here")
             mac?.close()
             return
         }

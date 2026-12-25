@@ -7,6 +7,8 @@ struct HostsView: View {
     @State private var settings = false
     @State private var path: [Route]
     @State private var failure: String?
+    @State private var renaming: Host?
+    @State private var newName = ""
     @AppStorage(PhoneLook.key) private var look = PhoneLook.system
 
     /// Route is a screen pushed over the host list.
@@ -34,6 +36,13 @@ struct HostsView: View {
                                 .swipeActions {
                                     Button("Remove", role: .destructive) { remove(host) }
                                 }
+                                .contextMenu {
+                                    Button("Rename…", systemImage: "pencil") {
+                                        newName = host.name
+                                        renaming = host
+                                    }
+                                    Button("Remove", systemImage: "trash", role: .destructive) { remove(host) }
+                                }
                         }
                     }
                     Button("Add a host", systemImage: "plus") { adding = true }
@@ -55,7 +64,17 @@ struct HostsView: View {
                 }
             }
             .sheet(isPresented: $adding) {
-                AddHostView(model: model) { adding = false }
+                AddHostView(model: model, rename: rename) { adding = false }
+            }
+            .alert("Rename \(renaming?.name ?? "")", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+                   presenting: renaming) { host in
+                TextField("Name", text: $newName)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Rename") { rename(host, to: newName) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("An empty name restores the automatic one.")
             }
             .sheet(isPresented: $settings) {
                 SettingsView { settings = false }
@@ -74,6 +93,7 @@ struct HostsView: View {
                 guard model.store.hosts.contains(where: { $0.id == id }) else { return }
                 adding = false
                 settings = false
+                if case .host(let shown)? = path.first, shown != id { model.sessions[shown]?.notice = nil }
                 // the alert's pane follows within a moment, and a host push still animating then takes it back when it ends
                 var instant = Transaction()
                 instant.disablesAnimations = true
@@ -132,6 +152,15 @@ struct HostsView: View {
             link.retry()
         case .idle, .connecting, .connected, .reconnecting:
             path.append(.host(host.id))
+        }
+    }
+
+    private func rename(_ host: Host, to name: String) {
+        do {
+            try model.store.rename(host.id, to: name)
+            failure = nil
+        } catch {
+            failure = "Could not rename \(host.name): \(error.localizedDescription)"
         }
     }
 
