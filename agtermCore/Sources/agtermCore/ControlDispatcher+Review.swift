@@ -1,0 +1,72 @@
+import Foundation
+
+extension ControlDispatcher {
+    func dispatchReviewCommand(_ request: ControlRequest) async -> ControlResponse {
+        let args = request.args?.review
+        if request.cmd == .reviewOpen { return await dispatchReviewOpen(request) }
+        guard let named = args?.id, let id = ReviewRegistry.shared.resolve(named) else {
+            return ControlResponse(ok: false, error: "\(request.cmd.rawValue): no such review: \(args?.id ?? "")")
+        }
+        switch request.cmd {
+        case .reviewShow, .reviewResult:
+            return Self.reviewReply(id)
+        case .reviewNote:
+            guard let anchor = args?.anchor, let text = args?.text else {
+                return ControlResponse(ok: false, error: "review.note requires a place and a text")
+            }
+            return edit(.note(anchor, text), of: id)
+        case .reviewAnswer:
+            guard let card = args?.card, let reply = args?.reply else {
+                return ControlResponse(ok: false, error: "review.answer requires a card and an answer")
+            }
+            return edit(.reply(card: card, reply), of: id)
+        case .reviewSubmit, .reviewCancel:
+            if let failure = await actions.endReview(id, outcome: request.cmd == .reviewSubmit ? .submitted : .cancelled) {
+                return ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(failure.message)")
+            }
+            return Self.reviewReply(id)
+        default:
+            preconditionFailure("unexpected review command: \(request.cmd.rawValue)")
+        }
+    }
+
+    private func dispatchReviewOpen(_ request: ControlRequest) async -> ControlResponse {
+        guard let open = request.args?.review?.open else { return ControlResponse(ok: false, error: "review.open requires a file") }
+        let pane: OverlayPane?
+        switch parseOverlayPane(request.args?.pane) {
+        case .rejected(let response): return response
+        case .pane(let parsed): pane = parsed
+        }
+        let percent = request.args?.sizePercent
+        if let percent, !(1...100).contains(percent) {
+            return ControlResponse(ok: false, error: "review.open: --size-percent must be 1...100")
+        }
+        if pane != nil, percent != nil || open.fit == true { return ControlResponse(ok: false, error: PaneOverlayError.sizePercentConflict) }
+        if percent != nil, open.fit == true { return ControlResponse(ok: false, error: "review.open: --fit and --size-percent exclude each other") }
+        return await actions.openReview(request.target, window: request.args?.window,
+                                        options: ControlReviewOpenOptions(request: open, pane: pane, sizePercent: percent))
+    }
+
+    // a command names no revision: it applies to the draft as it is now
+    private func edit(_ edit: ReviewEdit, of id: UUID) -> ControlResponse {
+        switch ReviewRegistry.shared.apply(edit, to: id) {
+        case .success: return Self.reviewReply(id)
+        case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
+        }
+    }
+
+    private static func reviewReply(_ id: UUID) -> ControlResponse {
+        let registry = ReviewRegistry.shared
+        guard let review = registry.entry(id).map(ControlReview.init) ?? registry.answer(id).map(ControlReview.init) else {
+            return ControlResponse(ok: false, error: ReviewFailure.unknown.message)
+        }
+        return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, review: review))
+    }
+}
+
+/// ControlReviewOpenOptions is a checked `review.open`.
+public struct ControlReviewOpenOptions: Equatable, Sendable {
+    public let request: ReviewOpenRequest
+    public let pane: OverlayPane?
+    public let sizePercent: Int?
+}

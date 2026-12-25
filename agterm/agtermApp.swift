@@ -115,10 +115,13 @@ struct agtermApp: App {
         // the pacer exists before the library so the model can discard the key of a pane it removes before
         // that pane's window ever mounts; the registry that routes grants comes after
         let pacer = SpawnPacer()
+        // the library puts open reviews back on the sessions it loads
+        ReviewRegistry.shared.load(from: stateDirectory.appendingPathComponent("reviews", isDirectory: true))
         let restored = agtermApp.restoredRuntime(stateDirectory: stateDirectory, pacer: pacer,
                                                  flaggedLayout: launchSettings.effectiveFlaggedViewLayout)
         spawnRegistry = SpawnRegistry(pacer: pacer)
         let library = restored.library
+        library.adoptReviews()
         zmxForegroundResolver = restored.foregroundResolver
         launchContext = restored.spawnContext
         _library = State(initialValue: library)

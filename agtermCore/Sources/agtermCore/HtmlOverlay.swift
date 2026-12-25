@@ -30,6 +30,14 @@ public enum HtmlSource: Equatable, Sendable {
     /// unreadable is a saved page row whose descriptor this build cannot use: it loads nothing and shows `reason`
     /// as its failed state, so the row stays a page instead of restoring as a terminal.
     case unreadable(reason: String)
+    /// review is an open review in `ReviewRegistry`, which alone holds its text: no file grant or bridge.
+    case review(UUID, title: String)
+
+    /// reviewID is the review a `.review` page shows, nil for every other source.
+    public var reviewID: UUID? {
+        if case .review(let id, _) = self { return id }
+        return nil
+    }
 
     /// kind is what the page shows, a replica counted as the kind its origin opened.
     public var kind: HtmlPageKind {
@@ -42,6 +50,7 @@ public enum HtmlSource: Equatable, Sendable {
         case .document: return .document
         case .pdf: return .pdf
         case .unreadable: return .unreadable
+        case .review: return .review
         case .replica(_, let content):
             switch content {
             case .html: return .file
@@ -131,7 +140,7 @@ public enum ReplicaContent: Equatable, Sendable {
 
 /// HtmlPageKind is what a page shows, independent of which Mac read its file.
 public enum HtmlPageKind: Equatable, Sendable {
-    case file, url, image, markdown, text, document, pdf, unreadable
+    case file, url, image, markdown, text, document, pdf, unreadable, review
 
     /// isViewer says whether the page is a file agterm draws itself.
     public var isViewer: Bool { [.text, .markdown, .image, .pdf].contains(self) }
@@ -462,6 +471,7 @@ extension HtmlOverlay {
         case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
         case .unreadable: return "unreadable page"
+        case .review(_, let title): return title
         case .url(let url):
             let shown = browse ? current.map { URL(string: $0.page).flatMap(HtmlOrigin.init)?.display ?? $0.page } : nil
             return shown ?? HtmlOrigin(url)?.display ?? url.absoluteString
@@ -609,7 +619,7 @@ public enum HtmlNavigationPolicy {
             let own = action.url.host?.lowercased() == overlay.id.uuidString.lowercased()
             let load = scheme == HtmlSource.replicaScheme && own && action.url.path.hasPrefix("/pdf/")
             return load && action.target == .mainFrame && !action.userActivated ? .allow : .cancel
-        case .replica(_, .text), .text, .unreadable:
+        case .replica(_, .text), .text, .unreadable, .review:
             return .cancel
         case .url(let original):
             guard web else { return .cancel }
@@ -645,6 +655,7 @@ public final class HtmlOverlayReleases {
 
     func release(_ overlay: HtmlOverlay?) {
         guard let overlay else { return }
+        if let review = overlay.source.reviewID { ReviewRegistry.shared.end(review, .cancelled, by: .control) }
         HtmlPageOutcomes.shared.dismiss(overlay.id)
         moved(overlay)
     }

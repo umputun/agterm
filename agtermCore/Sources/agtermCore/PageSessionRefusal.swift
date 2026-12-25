@@ -6,7 +6,7 @@ public enum PageSessionRefusal {
         .sessionType, .sessionText, .sessionCopy, .sessionPaste, .sessionPasteText, .sessionSelectAll, .sessionSearch, .sessionBackground,
         .sessionLead, .sessionSwap, .sessionFocus, .sessionResize, .sessionSplit, .sessionSplitClose, .sessionSplitClosePane,
         .sessionScratch,
-        .sessionRestart, .sessionRestore, .sessionOverlayOpen, .sessionHudOpen,
+        .sessionRestart, .sessionRestore, .sessionOverlayOpen, .sessionHudOpen, .reviewOpen,
     ]
 
     /// refusal answers `request` when it addresses a page session, nil otherwise. `isPageSession` resolves a session

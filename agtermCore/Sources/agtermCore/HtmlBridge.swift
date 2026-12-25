@@ -80,7 +80,8 @@ public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
     // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor
     private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
-                                                .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit]
+                                                .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit,
+                                                .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult]
     // commands that cannot default to the page's session
     private static let notSessionTargeted: Set<Command> = [.sessionNew, .sessionRemoteNew, .sessionGo, .sessionUndo, .sessionCloseChecked, .sessionOverlayJobRun,
                                                                   .sessionOverlayPageServe]
@@ -133,6 +134,15 @@ public enum HtmlBridge {
             default: return .failure(.noOverlaySlot)
             }
         }
+    }
+
+    /// reviewRefusal answers a page's request that would close a review, nil for any other. `holdsReview` resolves the
+    /// slot as the command would.
+    public static func reviewRefusal(_ request: ControlRequest,
+                                     holdsReview: (_ target: String?, _ window: String?, _ pane: OverlayPane?) -> Bool) -> ControlResponse? {
+        guard [.sessionOverlayClose, .sessionOverlaySubmit].contains(request.cmd),
+              holdsReview(request.target, request.args?.window, request.args?.pane.flatMap(OverlayPane.init(controlName:))) else { return nil }
+        return ControlResponse(ok: false, error: "\(request.cmd.rawValue): a page cannot end a review")
     }
 
     private static func decode(_ data: Data) -> Result<ControlRequest, HtmlBridgeError> {

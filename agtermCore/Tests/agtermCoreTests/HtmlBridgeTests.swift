@@ -39,6 +39,11 @@ struct HtmlBridgeTests {
         #expect(try request(#"{"cmd":"\#(cmd)","target":"W2"}"#).target == "W2")
     }
 
+    @Test(arguments: Command.allCases.map(\.rawValue).filter { $0.hasPrefix("review.") })
+    func aPageRunsNoReviewCommand(_ cmd: String) {
+        #expect(throws: HtmlBridgeError.self) { try build(#"{"cmd":"\#(cmd)"}"#).get() }
+    }
+
     // a name-only keymap.run from a background page ran against the window's selected session
     @Test func anUntargetedKeymapRunActsOnThePagesSession() throws {
         let built = try request(#"{"cmd":"keymap.run","args":{"name":"Deploy"}}"#)

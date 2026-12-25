@@ -158,6 +158,7 @@ extension AppStore {
         applyCatalogScratch(session, fields.scratch, context: context)
         applyCatalogPanes(session, entry: entry)
         applyCatalogMarks(session, fields)
+        restoreReviews(of: session)
         return session
     }
 

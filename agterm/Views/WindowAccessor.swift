@@ -202,6 +202,7 @@ struct WindowAccessor: NSViewRepresentable {
                         }
                         store.save()
                     }
+                    store.keepReviews()
                     for session in store.workspaces.flatMap(\.sessions) {
                         store.stopRemoteStream(of: session)
                         session.surface?.teardown()

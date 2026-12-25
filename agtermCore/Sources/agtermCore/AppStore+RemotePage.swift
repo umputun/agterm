@@ -355,7 +355,7 @@ extension AppStore {
         case .text(let path, let line): return .text(path: path, line: line)
         case .document(let path): return .document(path: path)
         case .pdf(let path): return .pdf(path: path)
-        case .replica, .unreadable: return nil
+        case .replica, .unreadable, .review: return nil
         }
     }
 

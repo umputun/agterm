@@ -56,13 +56,23 @@ public final class ServerActions: ControlActions {
         self.panes = panes
         streams = ServerStreams(store: store, catalogID: catalog.id, overlayJobs: overlayJobs)
         streams.dispatch = { [weak self] request in
-            await self?.serve(request) ?? ControlResponse(ok: false, error: "agterm-server is stopping")
+            await self?.servePage(request) ?? ControlResponse(ok: false, error: "agterm-server is stopping")
         }
         wireAskOwners()
         wireHeldQuestions(phonePush)
         streams.catalogVersions = catalogVersions
         streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
+    }
+
+    /// servePage serves a request a page sent through its bridge, which may not close a review.
+    private func servePage(_ request: ControlRequest) async -> ControlResponse {
+        let refusal = HtmlBridge.reviewRefusal(request) { target, _, pane in
+            guard case .success(let session) = resolveSession(target) else { return false }
+            return session.holdsReview(pane)
+        }
+        if let refusal { return refusal }
+        return await serve(request)
     }
 
     /// serve refuses a command the server does not serve, then dispatches the rest: the socket's requests and a

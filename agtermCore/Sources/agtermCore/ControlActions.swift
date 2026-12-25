@@ -235,6 +235,10 @@ public protocol ControlActions {
     /// goSessionOverlayFiles moves the diff page in the addressed slot to a file, or a markdown page to a heading, named
     /// by its number from 1 or its path or text as the page shows it, and answers `N of M: path`.
     func goSessionOverlayFiles(_ target: String?, window: String?, pane: OverlayPane?, to: String) async -> ControlResponse
+    /// openReview reads the files `options` names and shows them as a review over the session or one pane.
+    func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse
+    /// endReview ends review `id` for a command, after the screen showing it handed over what it still holds.
+    func endReview(_ id: UUID, outcome: ReviewOutcome) async -> ReviewFailure?
     func openSessionOverlay(_ target: String?, window: String?,
                             options: ControlSessionOverlayOpenOptions) -> ControlResponse
     func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) -> ControlResponse

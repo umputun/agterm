@@ -289,7 +289,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .file: return true
         case .replica(_, .html): return linked
         case .replica: return false
-        case .url, .image, .markdown, .text, .document, .pdf, .unreadable: return false
+        case .url, .image, .markdown, .text, .document, .pdf, .unreadable, .review: return false
         }
     }
 
@@ -450,6 +450,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
                 }.value
             }
         case .unreadable(let reason): fail(reason)
+        case .review: break
         }
     }
 
@@ -532,7 +533,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     // policy keeps to HTTP(S); an unreadable page has neither
     private var browserURL: URL? {
         switch overlay.source {
-        case .unreadable: return nil
+        case .unreadable, .review: return nil
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let original):
@@ -600,7 +601,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let url): return url
-        case .unreadable: return nil
+        case .unreadable, .review: return nil
         }
     }
 

@@ -50,7 +50,7 @@ public enum RemotePageResources {
             let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path
             return MarkdownPage.localPath(requested, folder: folder)
                 .map { ContentResource(path: $0, maxBytes: MarkdownPage.maxImageBytes, check: .picture) }
-        case .file, .url, .replica, .unreadable:
+        case .file, .url, .replica, .unreadable, .review:
             return nil
         }
     }

@@ -17,6 +17,9 @@ public enum ControlEventKind: String, Codable, CaseIterable, Sendable, Equatable
     case message
     case openerRun = "opener.run"
     case progress
+    case reviewOpened = "review.opened"
+    case reviewChanged = "review.changed"
+    case reviewEnded = "review.ended"
 }
 
 /// Kind-specific event data. Optional fields keep the encoded payload compact while preserving one
@@ -62,6 +65,11 @@ public struct ControlEventPayload: Codable, Sendable, Equatable {
     public var percent: Int?
     /// Why a `progress` report was cleared.
     public var reason: String?
+    /// The `review.*` review's id and draft revision, and on `review.ended` how it ended and by which route.
+    public var review: String?
+    public var revision: Int?
+    public var outcome: String?
+    public var by: String?
 
     public init(name: String? = nil, status: String? = nil, pane: String? = nil,
                 blink: Bool? = nil, color: String? = nil, shape: String? = nil,

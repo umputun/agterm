@@ -13,6 +13,14 @@ public extension ControlActions {
         .failure(.unsupported)
     }
 
+    func openReview(_: String?, window _: String?, options _: ControlReviewOpenOptions) async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("review.open"))
+    }
+
+    func endReview(_: UUID, outcome _: ReviewOutcome) async -> ReviewFailure? {
+        .refused(ControlActionsUnsupported.message("review"))
+    }
+
     func messageQueued(_: UUID, from _: String?, to _: [MessageRecipient]) {}
 
     func pasteSessionText(_: String?, window _: String?, pane _: StatusPane?, paneID _: String?,

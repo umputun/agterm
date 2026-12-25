@@ -228,13 +228,13 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
   `PageSessionRefusal.swift`, `agterm/AppDelegate.swift`, `agterm/Views/WindowAccessor.swift`, `Commands.swift`, `EventCommands.swift`, `agterm/AppActions.swift`, `agterm/agtermApp.swift`,
   `agterm/Control/{ControlServer,ControlServer+SessionActions}.swift`
 
-- [ ] model, cards parser with webrev's rules (unanswered, "none of these", cleared defaults, questions deferred by a file note), and both answer formats
-- [ ] registry with revision check, atomic saves, reload at launch, and removal: an ended review keeps its answer, not its source, and the newest 32 answers stay
-- [ ] every command, the CLI with git, `--wait` across a restart, tree read-back and events; the choice check shared with `Ask`; `ControlActions` defaults that refuse, so agterm-linux still builds
-- [ ] every way out of a slot follows the table above, undo and quit included; restore after a restart as described
-- [ ] reported and effective status kept apart, with one transition at open and end
-- [ ] `ControlServer.swift` and `ControlProtocol.swift` get room by moving one existing group of members each into an extension file; review code in `AppActions.swift`, `agtermApp.swift` and `ControlServer+SessionActions.swift` is a one-line call into the new files
-- [ ] tests: a draft survives a reload of the registry; a stale edit is refused and changes nothing; a patch line maps to its path, side and line with several hunks and a removed line; a page's bridge cannot run `review.*` or submit or close a review's slot; a hook's idle on the review's pane, work in the other pane, and a pane swap leave the session blocked, and only the hook's status shows after the review; an undone session close and a window closed and opened again bring the review back; a revision starting with `-` never reaches git
+- [x] model, cards parser with webrev's rules (unanswered, "none of these", cleared defaults, questions deferred by a file note), and both answer formats
+- [x] registry with revision check, atomic saves, reload at launch, and removal: an ended review keeps its answer, not its source, and the newest 32 answers stay
+- [x] every command, the CLI with git, `--wait` across a restart, tree read-back and events; the choice check kept apart from `Ask`'s, which works on option ids, needs exactly one radio pick and refuses control characters; `ControlActions` defaults that refuse, so agterm-linux still builds
+- [x] every way out of a slot follows the table above, undo and quit included; restore after a restart as described
+- [x] reported and effective status kept apart, with one transition at open and end
+- [x] `ControlServer.swift` and `ControlProtocol.swift` get room by moving one existing group of members each into an extension file; review code in `AppActions.swift`, `agtermApp.swift` and `ControlServer+SessionActions.swift` is a one-line call into the new files
+- [x] tests: a draft survives a reload of the registry; a stale edit is refused and changes nothing; a patch line maps to its path, side and line with several hunks and a removed line; a page's bridge cannot run `review.*` or submit or close a review's slot; a hook's idle on the review's pane, work in the other pane, and a pane swap leave the session blocked, and only the hook's status shows after the review; an undone session close and a window closed and opened again bring the review back; a revision starting with `-` never reaches git
 
 ### Task 2: Cards and notes in the Mac viewers
 
@@ -293,6 +293,8 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
   `plugins/agterm/skills/agterm/{SKILL.md,reference.md}`
 - Create: screenshots for `site/docs.html`
 
+- [ ] before Eugene is asked to test: every automatic check runs, committed tests or not. A script drives each command, card type, answer format and refusal against an isolated Debug copy and compares the answers with webrev's for the same cards; restart, window close, undo, pane swap and full disk are each played through; screenshots of all three formats, dark and light, are looked at
+- [ ] a manual test list for Eugene, in the order he would try things, naming what each step should show and what was already checked automatically
 - [ ] acceptance on real screens: review started on the Mac, two cards answered on the iPhone, pane taken back, both answers in the draft; the same with a second Mac and with a Linux host as the origin; in each case an agent's review moves to the screen in use by itself, as webrev's page does today, and an ordinary HTML overlay still does too
 - [ ] a review open during an agterm restart comes back with its notes, and the waiting `review open` still gets its answer
 - [ ] guide and command reference, with pictures; the bundled skill's description names reviews, so agents find them unprompted

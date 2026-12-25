@@ -57,6 +57,8 @@ extension Session {
     /// no surface, so tearing down `overlaySurface` alone would leave it running.
     public func teardownOverlaySlot() {
         forgetSessionCoverHolds()
+        for review in openReviews { ReviewRegistry.shared.end(review.id, .cancelled, by: .control) }
+        openReviews = []
         overlaySurface?.teardown()
         HtmlOverlayReleases.shared.release(htmlOverlay)
         htmlOverlay = nil

@@ -74,7 +74,7 @@ public final class WindowLibrary {
     @ObservationIgnored let directory: URL
     @ObservationIgnored let recentClosedStore: RecentClosedStore
     /// One bounded run-identified ring shared by every window store for this library/app lifetime.
-    @ObservationIgnored private let controlEventRing: ControlEventRing
+    @ObservationIgnored let controlEventRing: ControlEventRing
     /// Every event after the ring sequences it, debounced `tree.changed` included: what `events.read` will show.
     @ObservationIgnored public var onControlEvent: ((ControlEvent) -> Void)?
     /// onRemoteStoreOpened and onRemoteStoreClosed bracket a remote window's loaded store, so the app can run
@@ -449,6 +449,7 @@ public final class WindowLibrary {
         let minted = store.ensureRoot()
         stores[id] = store
         openSetVersion += 1
+        store.workspaces.flatMap(\.sessions).forEach(store.restoreReviews)
         let carriedCaptures = snapshot.workspaces.contains { workspace in
             workspace.sessions.contains { $0.foregroundCommand != nil || $0.splitForegroundCommand != nil }
         }
@@ -585,6 +586,7 @@ public final class WindowLibrary {
         for sessionID in sessionIDsToSweep {
             WatermarkStorage.removeAllRenderedText(sessionID: sessionID, stateDir: directory)
         }
+        cancelReviews { sessionIDsToSweep.contains($0.session) }
         stores[id] = nil
         openSetVersion += 1
         windows.remove(at: index)

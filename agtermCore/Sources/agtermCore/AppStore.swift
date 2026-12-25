@@ -546,7 +546,7 @@ public final class AppStore {
 
     /// Reset a session's indicator to idle when marked `autoReset`; no-op for nil, unknown, or non-autoReset.
     private func clearAutoResetIndicator(_ id: UUID?) {
-        guard let id, let session = session(withID: id), session.agentIndicator.autoReset else { return }
+        guard let id, let session = session(withID: id), session.reportedIndicator.autoReset else { return }
         clearStatus(id, reason: .select)
     }
 
