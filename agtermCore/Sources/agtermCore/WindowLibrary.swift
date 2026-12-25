@@ -775,6 +775,7 @@ public final class WindowLibrary {
         )
         store.flaggedLayout = flaggedLayout
         store.recentClosedWindow = windowID
+        store.onSplitPromoted = { DashboardControllerRegistry.shared.controller(for: windowID)?.promoteSplitMember(session: $0) }
         // a remote window's panes are daemons on its server, never killed here
         if !remote { store.heldElsewhere = { [weak self] in self?.held(outside: windowID) ?? AppStore.HeldElsewhere() } }
         return store

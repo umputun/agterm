@@ -427,6 +427,7 @@ extension AppStore {
             }
         }
         if wasShown { emitPaneVisibility(.paneSplit, session: session, shown: false) }
+        onSplitPromoted?(session.id)
     }
 
     /// hasLiveSplit is whether a split pane is still running to take the primary slot: its surface on the Mac, or with

@@ -411,11 +411,9 @@ extension ControlServer: ControlActions {
             guard let session = store.session(withID: id) else {
                 return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
             }
-            let promotes = UUID(uuidString: paneID) == session.paneIdentity
             guard let identity = UUID(uuidString: paneID), store.closePane(id, identity: identity) else {
                 return ControlResponse(ok: false, error: AppStore.closePaneRefusal(paneID))
             }
-            if promotes { agtermApp.splitPromoted(session, in: store, library: library) }
             actions.focusSplitPane(session, wantSplit: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }

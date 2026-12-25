@@ -192,7 +192,7 @@ extension ControlServer {
             sound: { [weak self] sound in self?.playRemoteSound(sound, forSession: id) },
             layout: { [weak self] layout in
                 guard let self, let store = library.store(forSession: id) else { return }
-                agtermApp.applyRemoteLayout(layout, store: store, sessionID: id, library: library, attach: self)
+                agtermApp.applyRemoteLayout(layout, store: store, sessionID: id, attach: self)
             },
             pageRequest: { [weak self] page in
                 guard let self else { return "no such session" }
@@ -227,7 +227,7 @@ extension ControlServer {
                 stopRemotePresentation(id)
                 RemoteEndBook.shared.clear(session: id)
                 guard let store = library.store(forSession: id) else { return }
-                agtermApp.closeEndedRemoteRow(store: store, sessionID: id, library: library)
+                agtermApp.closeEndedRemoteRow(store: store, sessionID: id)
             },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
             renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },

@@ -332,7 +332,7 @@ struct agtermApp: App {
                         }
                         PaneLead.waitToReconnect = { [weak server = controlServer, library] view, cover, reclaim in
                             guard let session = view.session, let store = library.store(holdingSession: session.id) else { return }
-                            Self.remotePaneStopped(view, store: store, sessionID: session.id, library: library, attach: server)
+                            Self.remotePaneStopped(view, store: store, sessionID: session.id, attach: server)
                             server?.waitToReconnect(view, cover: cover, reclaim: reclaim)
                         }
                         // drive the Dock badge (via UNUserNotifications) from the app-wide unseen total — the
@@ -552,7 +552,7 @@ struct agtermApp: App {
         let sessionID = session.id
         view.onExit = { [weak view] in
             guard let view else { return }
-            Self.handlePaneExit(view, store: store, sessionID: sessionID, library: services.library)
+            Self.handlePaneExit(view, store: store, sessionID: sessionID)
         }
         view.onFocusChange = { [weak view] focused in
             guard let splitFocused = Self.focusedSplitState(focused, surface: view) else { return }
@@ -596,7 +596,7 @@ struct agtermApp: App {
                 RemoteReconnectBook.shared.cancel(pane: pane)
                 store.clearProgress(token: view.paneToken, reason: .exited)
             }
-            Self.remotePaneStopped(view, store: store, sessionID: sessionID, library: services.library,
+            Self.remotePaneStopped(view, store: store, sessionID: sessionID,
                                    attach: services.actions.remoteAttacher as? RemoteAttachLines)
             PaneLead.heldExit?(view)
         }
@@ -651,7 +651,7 @@ struct agtermApp: App {
     /// passes with both slots live — tearing down the fresh right pane, stranding the session on the dead left.
     @MainActor
     static func handlePaneExit(_ view: GhosttySurfaceView, store: AppStore, sessionID: UUID,
-                               library: WindowLibrary, alreadyFinalized: UUID? = nil) {
+                               alreadyFinalized: UUID? = nil) {
         guard let session = store.session(withID: sessionID), session.surface === view || session.splitSurface === view else { return }
         let selectedBefore = store.selectedSessionID
         // the catalog owns a remote window's panes: an exit here attaches again, or keeps an ended row's screen
@@ -665,23 +665,12 @@ struct agtermApp: App {
         } else {
             // the daemon's leader is read before the respawn replaces it, so its successor can be told apart
             let publishRespawn = view.backedByZmx ? view.zmxSessionName.flatMap { PaneLead.ownerRespawn?(sessionID, $0) } : nil
-            let outcome = store.closePrimaryPane(sessionID, alreadyFinalized: alreadyFinalized)
-            if outcome == .respawned { publishRespawn?() }
-            if outcome == .promoted { splitPromoted(session, in: store, library: library) }
+            if store.closePrimaryPane(sessionID, alreadyFinalized: alreadyFinalized) == .respawned { publishRespawn?() }
         }
         // refocus the selected session's survivor, or the session reselected to: a background session's exit
         // leaves the keys where they are. The collapse/switch re-hosts the target, hence `refocus`'s retry.
         guard selectedBefore == sessionID || store.selectedSessionID != selectedBefore, let active = store.activeSession else { return }
         HtmlOverlayRegistry.shared.refocus(active)
-    }
-
-    @MainActor
-    static func splitPromoted(_ session: Session, in store: AppStore, library: WindowLibrary) {
-        // for a dashboard holding this session by `<id>:right`. synchronous, so it lands before the reconcile
-        // onChange prunes the cell, which cannot tell a promotion from the split's own end
-        library.windowID(for: store)
-            .flatMap { DashboardControllerRegistry.shared.controller(for: $0) }?
-            .promoteSplitMember(session: session.id)
     }
 
     /// This launch's replay policy, latched before the deck mounted: the rerun master switch, the user's

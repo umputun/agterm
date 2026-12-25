@@ -129,16 +129,8 @@ public final class DashboardController {
         focusRevision &+= 1
     }
 
-    /// promoteSplitMember follows a promoted split survivor: `AppStore.closePrimaryPane` moves the split's
-    /// shell into the primary slot, so a `.split` cell for that session now points at a pane that no longer
-    /// exists even though its shell is alive. Rewriting it to `.primary` keeps a grid built from
-    /// `<id>:right` watching the same shell; without this, reconcile prunes the cell and the watched
-    /// program silently leaves the dashboard.
-    ///
-    /// Must run BEFORE reconcile: `closeSplit` (the split's own shell exiting) and `closePrimaryPane` both
-    /// end with `hasSplit == false`, so the valid-member set looks identical and only the caller knows a
-    /// promotion happened. Collapses into an existing `.primary` cell rather than duplicating it — a bare
-    /// id contributes both — and carries the highlight across. No-op without a `.split` member.
+    /// promoteSplitMember moves a session's `.split` cell to `.primary` with its shell, or drops it when that cell is
+    /// already a member. It must run before `reconcile`, which cannot tell a promotion from the split closing.
     public func promoteSplitMember(session: UUID) {
         let promoted = DashboardMember(session: session, surface: .split)
         let destination = DashboardMember(session: session, surface: .primary)

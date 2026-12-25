@@ -305,7 +305,7 @@ final class GhosttySurfaceViewInputTests: XCTestCase {
         let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 200, height: 24))
         fixture.window.contentView?.addSubview(field)
         fixture.window.makeFirstResponder(field)
-        agtermApp.handlePaneExit(split, store: fixture.store, sessionID: fixture.session.id, library: fixture.library)
+        agtermApp.handlePaneExit(split, store: fixture.store, sessionID: fixture.session.id)
         XCTAssertNil(fixture.session.splitSurface)
         XCTAssertTrue(fixture.window.firstResponder is NSText)
         primary.focusAfterReparent()

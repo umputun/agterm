@@ -65,7 +65,7 @@ final class RemoteLayoutCloseTests: XCTestCase {
     private func removeOriginPane(from session: Session) {
         let replacement = UUID()
         agtermApp.applyRemoteLayout(PresentationLayout(panes: [replacement], primary: replacement, shown: false),
-                                   store: store, sessionID: session.id, library: library, attach: lines)
+                                   store: store, sessionID: session.id, attach: lines)
     }
 
     func testOrdinaryDisconnectAndPresentationLossKeepTheReplica() throws {
