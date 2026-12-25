@@ -105,6 +105,21 @@ struct AppStoreTreeProjectionTests {
         ])
     }
 
+    // a new session becomes active without updating the stored selection
+    @Test func sidebarSelectionKeepsRowOrderAndFollowsANewSession() throws {
+        let store = makeStore()
+        #expect(store.controlTree().sidebarSelection == [])
+        let work = store.addWorkspace(name: "work")
+        let a = try #require(store.addSession(toWorkspace: work.id, cwd: "/a"))
+        let b = try #require(store.addSession(toWorkspace: work.id, cwd: "/b"))
+        store.selectSession(b.id, sidebarSelection: [b.id, a.id])
+        #expect(store.controlTree().sidebarSelection == [a.id.uuidString, b.id.uuidString])
+
+        let c = try #require(store.addSession(toWorkspace: work.id, cwd: "/c"))
+
+        #expect(store.controlTree().sidebarSelection == [c.id.uuidString])
+    }
+
     @Test func aPageNodeFromAnOlderServerDecodesAsNotBrowsing() throws {
         let node = try JSONDecoder().decode(ControlHtmlOverlayNode.self, from: Data(
             #"{"url":"http://localhost:5173/","state":"loaded","javascript":false}"#.utf8))
