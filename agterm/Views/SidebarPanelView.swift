@@ -36,7 +36,7 @@ struct SidebarPanelView: View {
                 .allowsHitTesting(!panel.collapsed)
         }
         .onChange(of: panel.collapsed) { handleRemoved() }
-        .onChange(of: panel.overlay.id) { endDrag(save: false) }
+        .onChange(of: panel.overlay.id) { handleRemoved() }
     }
 
     // the line and its grab strip are a row of their own, above the header, so a click on the header still folds
@@ -76,11 +76,12 @@ struct SidebarPanelView: View {
                     }
                     .onEnded { _ in endDrag(save: true) }
             )
+            .id(panel.overlay.id)
     }
 
     private func endDrag(save: Bool) {
-        guard dragStart != nil else { return }
-        if save, let dragHeight { store.setSidebarPanelHeight(Int(dragHeight)) }
+        guard let start = dragStart else { return }
+        if save, let dragHeight, Int(dragHeight) != Int(start) { store.setSidebarPanelHeight(Int(dragHeight)) }
         dragStart = nil
         dragHeight = nil
         if !handleHovered { NSCursor.arrow.set() }

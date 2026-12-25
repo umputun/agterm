@@ -29,7 +29,7 @@ public struct SidebarPanel: Equatable, Sendable {
     /// minListHeight is what the session list keeps of the sidebar however tall the panel asks to be.
     public static let minListHeight = 160.0
     /// minDragHeight is where a drag stops shrinking the panel; folding hides the page.
-    public static let minDragHeight = 40.0
+    private static let minDragHeight = 40.0
 
     public internal(set) var overlay: HtmlOverlay
     public internal(set) var height: Int
@@ -53,7 +53,7 @@ extension SidebarPanel {
     /// `room` is under `minDragHeight`, where a drag changes nothing.
     public static func draggedHeight(from shown: Double, rise: Double, room: Double) -> Int? {
         guard room >= minDragHeight else { return nil }
-        return Int(min(max(minDragHeight, shown + rise), room))
+        return Int(min(max(min(shown, minDragHeight), shown + rise), room))
     }
 
     /// title is the panel header's text on the Mac, and on the phone until its own page has loaded: the page's title, or

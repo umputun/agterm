@@ -10,7 +10,7 @@ struct SidebarPanelDock: View {
         let panel: CatalogPanel
     }
 
-    /// maxShare caps the page at the share of the screen the Mac allows of its sidebar column.
+    /// maxShare caps the page at a share of the screen.
     static let maxShare = SidebarPanel.maxShare
 
     let tabs: [Tab]
