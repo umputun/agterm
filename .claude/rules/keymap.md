@@ -160,7 +160,9 @@ paths:
 - Dispatch configured shortcuts in registered agterm windows and the quick terminal.
   `KeyboardMonitor.editsText` identifies native field editors. Cancel sequences there and let AppKit
   handle fresh keys and primary navigation and font repeats. A held leader tail stays consumed through
-  release. Auxiliary windows and sheets keep native handling.
+  release. Auxiliary windows and sheets keep native handling: a fresh key never reaches the window behind
+  through the monitor, Undo Close and Ctrl-1/2 included, by decision, and a step the menu started keeps repeating there.
+  With no key window (every window minimized) the monitor still runs a primary Undo Close, which has no menu equivalent.
   `KeyboardMonitor.focus(of:)` checks the first responder on every press and repeat. Focused web and
   read-only native pages get first chance at primary menu shortcuts and matching step repeats.
   The monitor keeps the release of a step it started. It always claims `close_session`, `toggle_overlay`,
@@ -217,12 +219,14 @@ paths:
   re-derivation to reclaim it. Only the offender a diagnostic quotes
   follows file order, where a bind conflicts with several.
   `isReservedMonitorChord` covers control+tab with any extra modifiers and control+1/2 with Control alone,
-  anywhere in a leader, and also rejects built-in maps. This keeps menu and monitor registrations
-  disjoint without relying on dispatch order. Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's
-  responsibility.
+  anywhere in a leader, and also rejects built-in maps.
+  Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's responsibility.
 - `Action.defaultChord` supplies the primary default. Physical Ctrl-1/2 (key codes 18/19)
   resolve directly to pane actions in `KeyboardMonitor`, independently of the configured shortcuts.
   Undo Close and Toggle Full Screen have no menu equivalent.
+  The monitor and the menu both hold every other primary, and the monitor runs it first, when enabled, while a terminal has focus.
+  Its chords come from `keymap.conf` only: a macOS App Shortcuts override is ignored there by decision,
+  also when it gives the chord to another agterm item.
 - `Action.isRepeatable` identifies navigation and font actions that may repeat on a primary shortcut.
   Direct F-keys and secondary shortcuts fire once per press. Repeats recheck the chord, window and action availability.
   The terminal can receive the primary Reload Page shortcut when it is unavailable. The monitor
@@ -261,10 +265,8 @@ paths:
   `characters(byApplyingModifiers:)` re-translates synthesized runner events through the live layout, and
   U.S.'s Command table equals its plain one, so no hosted test can observe the Command-table branch either.
   Host-free tests take `layoutIsASCIICapable`.
-- Do not switch the runner to `charactersIgnoringModifiers`: it breaks shifted-symbol normalization and
-  still cannot test the non-Latin branch. The accessor means `undo_close` cannot match shifted
-  punctuation/digits on ASCII layouts (`shift+/` parses `/`, but runtime reports `?`); shifted letters
-  work, and non-ASCII physical lookup works.
+- Do not switch the monitor to `charactersIgnoringModifiers`: it breaks shifted-symbol normalization and
+  still cannot test the non-Latin branch.
   After monitor changes, manually verify a letter, `cmd+r>t`, `ctrl+a>d`, and ⌘Z on isolated
   Russian-Phonetic and U.S. instances, plus `cmd+d` and `cmd+1` on Dvorak - QWERTY ⌘ and Lithuanian.
   Russian-Phonetic does not cover Greek/Hebrew punctuation, which host-free measured-data tests cover.

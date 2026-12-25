@@ -260,7 +260,7 @@ extension agtermApp {
                     .disabled(!actions.canRevealActiveSessionInFinder)
                 Text("Close Session")
                     .menuButton(.closeSession, in: menu)
-                Button("Reopen Closed Item") { actions.undoClose() }
+                Button("Reopen Closed Item") { menu.dispatch(.undoClose) }
                     .disabled(!Action.undoClose.isEnabled(in: context))
                 Text("Clear Status")
                     .menuButton(.clearStatus, in: menu)
