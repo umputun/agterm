@@ -90,6 +90,21 @@ final class RemoteLayoutCloseTests: XCTestCase {
         XCTAssertTrue(view.isDestroyed)
     }
 
+    func testAWaitReportedWhileTheRowWasClosedForUndoStillLetsARemovalCloseIt() throws {
+        let (session, view) = try replica(withPaneToken: true, reachable: true)
+        let pane = session.paneIdentity
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n1", claim: false), pane: pane)
+        defer { ZmxLeadBook.shared.forget(pane: pane) }
+        XCTAssertTrue(store.softCloseSession(session.id))
+        XCTAssertTrue(ZmxLeadBook.shared.setAwaitsDaemon(true, nonce: "n1", pane: pane))
+        agtermApp.remotePaneAwaitsDaemon(view, waits: true, library: library, attach: lines)
+        XCTAssertTrue(store.undoPendingClose())
+
+        removeOriginPane(from: session)
+
+        XCTAssertTrue(view.isDestroyed)
+    }
+
     // a retry that attached at once could still create the daemon its origin was starting
     func testAReattachWaitsOnlyForAPaneItsOriginCanStillStart() throws {
         let (session, view) = try replica(withPaneToken: true, reachable: true)

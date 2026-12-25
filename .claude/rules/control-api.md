@@ -2463,7 +2463,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   and every reattach or relaunch of a pane its Mac origin can still start (`RemotePresentationState.originMayStart`) or of
   a scratch the last layout lists, wait on the origin for the daemon's socket (`attachCommand(awaitsDaemon:)`), with no limit. After 2 s the wait reports
   `RemoteLinkNotice` `:waiting`, then `:started`: `RemotePaneNotice` shows it, the surface node reads `attachWaiting`,
-  and the pane counts as held, so a removal closes it. The guard stays for a daemon gone after the check. An attached row's scratch is its origin's
+  and the pane counts as held, so a removal closes it. A relaunched origin refuses the stream of a session it lost
+  without `ended`, so a pane that starts to wait with no stream up, and each stream failure while it waits, asks the
+  host for the session (`ControlServer.settleWaitingPanes`) and ends the row on the answer `checkRestoredOrigin` closes
+  one on. An origin that agreed no `layout` kind gets a waiting pane attached again without the wait.
+  The guard stays for a daemon gone after the check. An attached row's scratch is its origin's
   (`Session.scratchFollowsOrigin`): `session.scratch` is refused while the row has no layout (`not connected`) or
   its origin predates `scratchShown` (`too old`). A stopped origin scratch parks and attaches again through the
   reconnect tick (`AppStore.originScratchStopped`), and its lead follows Pane lead below.

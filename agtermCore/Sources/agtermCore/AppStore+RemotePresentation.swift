@@ -133,6 +133,11 @@ extension AppStore {
         snoozeEpisodeKept = false
     }
 
+    /// setOriginSendsLayouts records whether `id`'s origin agreed to send layouts on the stream that just connected.
+    public func setOriginSendsLayouts(_ sends: Bool, forSession id: UUID) {
+        session(withID: id)?.remotePresentation?.originSendsLayouts = sends
+    }
+
     /// setRemoteStreamPaused records whether `id`'s stream waits for an explicit retry.
     public func setRemoteStreamPaused(_ paused: Bool, forSession id: UUID) {
         guard let session = session(withID: id), let state = session.remotePresentation, state.streamPaused != paused else { return }

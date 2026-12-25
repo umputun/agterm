@@ -224,6 +224,7 @@ private struct FakeRemote {
         n=0; [ ! -e '\(ticks)' ] || read -r n < '\(ticks)'
         n=$((n + 1)); echo $n > '\(ticks)'
         [ $n -lt \(count) ] || : > '\(file.path)'
+        [ $n -lt 200 ] || kill $PPID
         """)
     }
 

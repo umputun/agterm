@@ -129,6 +129,63 @@ final class ControlServerAttachedRestoreTests: XCTestCase {
         library.store(for: window)?.closeSession(shown.id)
     }
 
+    // the relaunched origin refuses the stream and never says the session ended
+    func testAPaneWaitingForASessionItsOriginLostClosesTheRow() async throws {
+        for (claimant, closes) in [(originSession.lowercased(), false), ("another", true)] {
+            let runner = ScriptedRunner([tree(sessions: ""), inventory(complete: true, claimedBy: claimant)])
+            let (server, store, row) = try makeServer(runner)
+            row.awaitsOriginCheck = false
+            server.startRemotePresentation(for: row)
+            try startWaiting(row, in: store)
+            XCTAssertEqual(server.waitingOriginChecks, [])
+            transport.closes.last?("no such session")
+            XCTAssertEqual(server.waitingOriginChecks, [row.id])
+
+            for _ in 0..<1000 where !server.waitingOriginChecks.isEmpty { await Task.yield() }
+
+            XCTAssertEqual(server.waitingOriginChecks, [])
+            XCTAssertEqual(store.session(withID: row.id) == nil, closes)
+        }
+    }
+
+    func testAnOriginThatSendsNoLayoutsGetsAWaitingPaneAttachedWithoutTheWait() throws {
+        for waitsFirst in [true, false] {
+            let (server, store, row) = try makeServer(ScriptedRunner([]))
+            let view = waitsFirst ? try startWaiting(row, in: store) : nil
+            var attached: [GhosttySurfaceView] = []
+            PaneLead.reconnect = { old, _, _ in
+                attached.append(old)
+                return true
+            }
+            addTeardownBlock { @MainActor in PaneLead.reconnect = nil }
+            server.startRemotePresentation(for: row)
+            for (rev, body) in [PresentationFrame.Body.hello(PresentationHello(version: 1, kinds: ["status"], mode: .mirror)),
+                                .snapshot(PresentationSnapshot(status: nil, hud: nil))].enumerated() {
+                transport.lines.last?(Data(try PresentationCodec.encode(PresentationFrame(gen: 1, rev: rev, body: body)).dropLast()))
+            }
+            let late = waitsFirst ? nil : try startWaiting(row, in: store)
+            if !waitsFirst { server.settleWaitingPanes(of: row.id) }
+
+            XCTAssertEqual(attached, [try XCTUnwrap(view ?? late)])
+            XCTAssertFalse(row.remotePresentation?.originMayStart(local: row.paneIdentity) == true)
+        }
+    }
+
+    @discardableResult
+    private func startWaiting(_ row: Session, in store: AppStore) throws -> GhosttySurfaceView {
+        let pane = row.paneIdentity
+        let services = agtermApp.SurfaceServices(library: library, actions: AppActions(library: library),
+                                                 zmxForegroundResolver: nil, spawnRegistry: nil,
+                                                 launchContext: agtermApp.LaunchSpawnContext())
+        let view = agtermApp.makeSurface(for: row, store: store, env: ["AGTERM_PANE_ID": pane.uuidString], services: services)
+        row.surface = view
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n1", claim: false), pane: pane)
+        XCTAssertTrue(ZmxLeadBook.shared.setAwaitsDaemon(true, nonce: "n1", pane: pane))
+        store.remotePaneHeld(pane, forSession: row.id)
+        addTeardownBlock { @MainActor in ZmxLeadBook.shared.forget(pane: pane) }
+        return view
+    }
+
     private func makeServer(_ runner: ScriptedRunner, page: Bool = false) throws -> (ControlServer, AppStore, Session) {
         let server = ControlServer(library: library, actions: AppActions(library: library), settingsModel: settings,
                                    identity: AppIdentity(version: "9.9.9", commit: "testsha"), remoteRunner: runner,

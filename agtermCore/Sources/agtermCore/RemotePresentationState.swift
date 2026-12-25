@@ -128,6 +128,8 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// apart from `connection`, which a page row's page channel also writes.
     public internal(set) var streamPaused = false
     public internal(set) var layout: PresentationLayout?
+    /// originSendsLayouts is what the last connected origin agreed; it counts only while connected.
+    var originSendsLayouts = true
     /// originEnded is set once the origin said it removed the session for good. Unlike `Session.ended`, which a
     /// catalog or headless row keeps, the row itself is on its way out.
     public internal(set) var originEnded = false
@@ -171,13 +173,15 @@ public struct RemotePresentationState: Equatable, Sendable {
     /// the last layout lists it, or none has arrived on this stream yet. A headless origin keeps a lost pane in its
     /// layout and never starts it again by itself.
     public func originMayStart(local: UUID) -> Bool {
-        guard !originEnded, !binding.originHeadless, !binding.catalogOwned, binding.presentationVersion != nil,
+        guard !originEnded, !connectedWithoutLayouts, !binding.originHeadless, !binding.catalogOwned, binding.presentationVersion != nil,
               let remote = binding.remotePane(forLocal: local) else { return false }
         return layout.map { $0.panes.contains(remote) } ?? (connection != .connected)
     }
 
     /// originLists is whether the origin's last layout still has that scratch.
-    public func originLists(scratch: UUID) -> Bool { !originEnded && layout?.scratch == scratch }
+    public func originLists(scratch: UUID) -> Bool { !originEnded && !connectedWithoutLayouts && layout?.scratch == scratch }
+
+    private var connectedWithoutLayouts: Bool { connection == .connected && !originSendsLayouts }
 
     init(binding: RemoteBinding) {
         self.binding = binding
