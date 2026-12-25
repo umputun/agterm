@@ -212,9 +212,8 @@
             <code>workspace select</code>, until the selection changes, <code>workspace select</code> names a workspace
             that has sessions, that workspace is deleted, or the workspace filter hides it; otherwise the selected
             session's workspace, otherwise the last one. A background create (<code>workspace new --collapsed</code>,
-            <code>session new --create-workspace --no-select</code>) never takes it, and the tree's workspace
-            <code>active</code> flag reads the selected session's workspace only, so right after a foreground create the
-            two can name different workspaces.
+            <code>session new --create-workspace --no-select</code>) never takes it. The tree's workspace
+            <code>active</code> flag follows the same rule.
           </p>
           <p>
             <code class="nowrap">--window &lt;id|prefix|active&gt;</code>
