@@ -8,7 +8,7 @@ final class KeyboardMonitor {
     private let panes: PaneShortcuts
     private let undoClose: UndoCloseShortcut
     private var monitor: Any?
-    private var resignKeyObserver: NSObjectProtocol?
+    private var focusLossObservers: [NSObjectProtocol] = []
 
     init(actions: AppActions, runner: CustomCommandRunner) {
         switcher = SessionSwitcher(actions: actions)
@@ -20,11 +20,12 @@ final class KeyboardMonitor {
     func start() {
         guard monitor == nil else { return }
         runner.start()
-        // a Control release elsewhere never gets here, and the candidates belong to the window just left
-        resignKeyObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResignKeyNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.switcher.cancel() }
+        // a Control release elsewhere never gets here, and the candidates belong to the window just left.
+        // deactivation counts too: a window can keep reporting key after agterm deactivates.
+        focusLossObservers = [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.switcher.cancel() }
+            }
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             self?.handle(event, in: NSApp.keyWindow) == true ? nil : event
@@ -34,8 +35,8 @@ final class KeyboardMonitor {
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        if let resignKeyObserver { NotificationCenter.default.removeObserver(resignKeyObserver) }
-        resignKeyObserver = nil
+        focusLossObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        focusLossObservers = []
         runner.stop()
     }
 

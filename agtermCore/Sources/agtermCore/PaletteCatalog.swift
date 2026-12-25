@@ -56,8 +56,8 @@ public struct ActionContext: Sendable, Equatable {
     public let hasDashboardContent: Bool
     /// pickerActive covers either a control picker or an ask dialog in the window.
     public let pickerActive: Bool
-    /// quickTerminalHoldsKey is keyboard ownership, not visibility: a pinned quick terminal stays shown without it.
-    public let quickTerminalHoldsKey: Bool
+    /// otherWindowHasKey says a window that is not a terminal window has the keyboard, such as Settings.
+    public let otherWindowHasKey: Bool
     /// activeSessionHasOverlay says the active session holds a program or page that can be hidden or shown.
     public let activeSessionHasOverlay: Bool
     /// activeSessionShowsPage says the active session shows a page that takes the reload chord (`Session.reloadablePage`).
@@ -119,7 +119,7 @@ public struct ActionContext: Sendable, Equatable {
                 dashboardOpen: Bool = false,
                 hasDashboardContent: Bool = true,
                 pickerActive: Bool = false,
-                quickTerminalHoldsKey: Bool = false,
+                otherWindowHasKey: Bool = false,
                 activeSessionHasOverlay: Bool = false,
                 activeSessionShowsPage: Bool = false,
                 activeSessionIsPage: Bool = false,
@@ -173,7 +173,7 @@ public struct ActionContext: Sendable, Equatable {
         self.dashboardOpen = dashboardOpen
         self.hasDashboardContent = hasDashboardContent
         self.pickerActive = pickerActive
-        self.quickTerminalHoldsKey = quickTerminalHoldsKey
+        self.otherWindowHasKey = otherWindowHasKey
         self.activeSessionHasOverlay = activeSessionHasOverlay
         self.activeSessionShowsPage = activeSessionShowsPage
     }
@@ -197,7 +197,7 @@ extension Action {
         if context.activeSessionIsPage, Self.terminalOnly.contains(self) { return false }
         if context.remoteWindow, Self.localOnly.contains(self) { return false }
         if context.remoteWindow, !context.remoteConnected, Self.sentToServer.contains(self) { return false }
-        if context.quickTerminalHoldsKey, Self.awaitsTyping.contains(self) { return false }
+        if context.otherWindowHasKey, Self.awaitsTyping.contains(self) { return false }
         if context.marksBlocked, self == .toggleFlag || self == .clearFlagged { return false }
         switch self {
         case .renameSession, .duplicateSession, .clearStatus, .toggleFlag, .toggleSplit,
@@ -275,7 +275,7 @@ extension Action {
         .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes,
     ]
 
-    /// awaitsTyping lists the actions whose palette or name field needs the keyboard the quick terminal holds.
+    /// awaitsTyping lists the actions whose palette or name field in the terminal window needs the keyboard.
     private static let awaitsTyping: Set<Action> = [
         .sessionPalette, .commandPalette, .customCommandPalette, .showAttention, .goToSnoozed, .selectTheme,
         .editFlaggedSessions, .editFocusedWorkspaces, .renameSession, .renameWorkspace,

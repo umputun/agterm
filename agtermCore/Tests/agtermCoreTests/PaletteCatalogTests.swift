@@ -2,14 +2,14 @@ import Testing
 @testable import agtermCore
 
 struct PaletteCatalogTests {
-    @Test func quickTerminalTurnsOffWhatWouldWaitForTypingBehindIt() {
-        func context(quick: Bool) -> ActionContext {
+    @Test func anotherWindowWithTheKeyboardTurnsOffWhatWouldWaitForTypingBehindIt() {
+        func context(otherWindow: Bool) -> ActionContext {
             ActionContext(hasActiveSession: true, hasSessions: true, hasCurrentWorkspace: true,
-                          quickTerminalHoldsKey: quick, hasSnoozed: true)
+                          otherWindowHasKey: otherWindow, hasSnoozed: true)
         }
         let waiting: Set<Action> = [.sessionPalette, .commandPalette, .customCommandPalette, .showAttention, .goToSnoozed,
                                     .selectTheme, .editFlaggedSessions, .editFocusedWorkspaces, .renameSession, .renameWorkspace]
-        let turnedOff = Action.allCases.filter { $0.isEnabled(in: context(quick: false)) && !$0.isEnabled(in: context(quick: true)) }
+        let turnedOff = Action.allCases.filter { $0.isEnabled(in: context(otherWindow: false)) && !$0.isEnabled(in: context(otherWindow: true)) }
         #expect(Set(turnedOff) == waiting)
     }
 

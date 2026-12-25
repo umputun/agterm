@@ -51,7 +51,7 @@ extension AppActions {
             dashboardOpen: frontmostDashboard?.isOpen == true,
             hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
-            quickTerminalHoldsKey: quickTerminal.holdsKey,
+            otherWindowHasKey: WindowRegistry.shared.otherWindowHasKey,
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
             activeSessionShowsPage: !quickTerminal.holdsKey && activeStore?.activeSession?.reloadablePage != nil,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,

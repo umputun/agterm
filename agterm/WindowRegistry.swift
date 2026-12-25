@@ -4,19 +4,44 @@ import AppKit
 /// App-side bridge mapping a `WindowInfo.ID` to its live `NSWindow` — `WindowLibrary` is host-free (no
 /// AppKit), so the NSWindow handles live here. `TitleProbeView` registers/unregisters on window attach/close;
 /// `raise(_:)` brings an already-open window forward (the dedup-by-id raise path), `close(_:)` tears it down.
-@MainActor
+@MainActor @Observable
 final class WindowRegistry {
     static let shared = WindowRegistry()
-    private var windows: [WindowInfo.ID: NSWindow] = [:]
-    private var presented: Set<WindowInfo.ID> = []
+    @ObservationIgnored private var windows: [WindowInfo.ID: NSWindow] = [:]
+    @ObservationIgnored private var presented: Set<WindowInfo.ID> = []
+    @ObservationIgnored private weak var keyWindow: NSWindow?
     private let retired = NSHashTable<NSWindow>.weakObjects()
 
-    private init() {}
+    /// otherWindowHasKey says an agterm window that is not a terminal window has the keyboard: Settings, the quick
+    /// terminal, a dialog. False while no window has it.
+    private(set) var otherWindowHasKey = false
+
+    private init() {
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let window = note.object as? NSWindow
+                let hasKey = note.name == NSWindow.didBecomeKeyNotification
+                MainActor.assumeIsolated { self?.keyWindowChanged(window, hasKey: hasKey) }
+            }
+        }
+    }
+
+    private func keyWindowChanged(_ window: NSWindow?, hasKey: Bool) {
+        if hasKey { keyWindow = window } else if keyWindow === window { keyWindow = nil }
+        updateOtherWindowHasKey()
+    }
+
+    private func updateOtherWindowHasKey() {
+        let other = keyWindow.map { !contains($0) } ?? false
+        if other != otherWindowHasKey { otherWindowHasKey = other }
+    }
 
     var registeredCount: Int { windows.count }
 
     func register(_ id: WindowInfo.ID, window: NSWindow) {
         windows[id] = window
+        // a window can take the keyboard before it registers
+        updateOtherWindowHasKey()
         NotificationCenter.default.post(name: .agtermWindowAttachmentChanged, object: nil)
     }
 
@@ -38,7 +63,7 @@ final class WindowRegistry {
     }
 
     /// The id of the last window `retire` handed off: the launch window a cold open launched the app with.
-    private(set) var launchHandoffID: WindowInfo.ID?
+    @ObservationIgnored private(set) var launchHandoffID: WindowInfo.ID?
 
     func isRetired(_ window: NSWindow) -> Bool { retired.contains(window) }
 

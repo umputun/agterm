@@ -165,6 +165,29 @@ final class CustomCommandRunnerTests: XCTestCase {
         XCTAssertEqual(fix.store.selectedSessionID, selected)
     }
 
+    // regression: with Settings in front, Ctrl-Tab and the palettes acted in the terminal window behind it.
+    func testAnotherWindowWithTheKeyboardTurnsOffTheSwitcherAndPalettes() throws {
+        let fix = try fixture()
+        let workspace = try XCTUnwrap(fix.store.currentWorkspaceID)
+        for _ in 0..<2 { _ = fix.store.addSession(toWorkspace: workspace, cwd: "/tmp") }
+        let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
+        let settings = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        settings.isReleasedWhenClosed = false
+        let controlTab = keyDown("\t", keyCode: 48, mods: .control)
+        defer { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: settings) }
+
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: settings)
+        _ = monitor.handle(controlTab, in: settings)
+        XCTAssertFalse(monitor.switcher.isActive)
+        XCTAssertFalse(Action.sessionPalette.isEnabled(in: fix.actions.actionContext))
+
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        _ = monitor.handle(controlTab, in: window)
+        XCTAssertTrue(monitor.switcher.isActive)
+        XCTAssertTrue(Action.sessionPalette.isEnabled(in: fix.actions.actionContext))
+        monitor.switcher.cancel()
+    }
+
     func testReservedShortcutsCancelPendingAndRepeatingLeaders() throws {
         let fix = try fixture(keymap: "map ctrl+a>s --repeat toggle_sidebar")
         let monitor = KeyboardMonitor(actions: fix.actions, runner: fix.runner)
