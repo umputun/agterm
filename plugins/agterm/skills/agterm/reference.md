@@ -2344,9 +2344,9 @@ context menu has Reload and Close. The panel is saved with its window, folded st
 a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
 
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
-the windows viewing its sessions. The iPhone app pins the panels under its session list, a tab per window, folded
-until opened there; a page loads, and a `--js` one runs its scripts, on the phone only while unfolded, and reloads when
-the panel does. A command from the phone must name what it acts on by id: a session command its session, a `surface.*`
+the windows viewing its sessions. With **Sidebar panels** on in the iPhone app's Settings (off by default), the app
+pins the panels under its session list, a tab per window, folded until opened there; a page loads, and a `--js` one
+runs its scripts, on the phone only while unfolded, and reloads when the panel does. A command from the phone must name what it acts on by id: a session command its session, a `surface.*`
 command its surface id from `tree`, a `workspace.*` command (bar `new` and `filter`) its workspace, `recent.open` its entry. With no id, only a window, or
 `active` it is refused and the phone shows why, so give panel buttons an explicit `data-agterm-target`. `active` is refused
 as the `workspace` of `session.move`, `session.companion.promote` and `msg.send` too; `root` as the target of a

@@ -12,6 +12,7 @@ struct SessionsView: View {
     @AppStorage("sessionsShown") private var shown = Shown.all
     @AppStorage(KeepHostSize.key) private var keepHostSize = false
     @AppStorage(FlaggedNeedsYou.key) private var flaggedNeedsYou = false
+    @AppStorage(ShowSidebarPanels.key) private var sidebarPanels = false
     @State private var query = ""
     @State private var creating = false
     /// reasked is a close the host refused because the group changed, asked again from the list: the row that asked
@@ -345,9 +346,10 @@ struct SessionsView: View {
         }
     }
 
-    /// panelTabs are the Mac windows' sidebar panels, in the Mac's window order, while the Mac serves the list;
-    /// a window whose catalog it refuses has none, since no panel of it would load.
+    /// panelTabs are the Mac windows' sidebar panels, in the Mac's window order, while the setting is on and the Mac
+    /// serves the list; a window whose catalog it refuses has none, since no panel of it would load.
     private var panelTabs: [SidebarPanelDock.Tab] {
+        guard sidebarPanels else { return [] }
         guard sessions.availability == .waiting || sessions.availability == .serving else { return [] }
         return sessions.catalogs.compactMap { catalog in
             guard catalog.refusal == nil, let window = catalog.window, let panel = catalog.snapshot?.panel else { return nil }
