@@ -9,6 +9,8 @@ struct NewSessionSheet: View {
     @State private var window: UUID?
 
     private var shown: [HostSessions.Catalog] { catalogs.filter { $0.fresh && $0.snapshot != nil } }
+    /// refused is the Mac serving none of the windows it lists.
+    private var refused: Bool { !catalogs.isEmpty && catalogs.allSatisfy { $0.refusal != nil } }
     /// gone is a picked window the Mac closed since; the user picks again rather than the session going elsewhere.
     private var gone: Bool { window != nil && !catalogs.contains { $0.window == window } }
     private var picked: UUID? { gone ? nil : window ?? shown.first?.window }
@@ -20,7 +22,17 @@ struct NewSessionSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if shown.isEmpty { ProgressView("Loading workspaces…") }
+                if refused {
+                    ForEach(catalogs, id: \.window) { catalog in
+                        Section {
+                            Text(catalog.refusal ?? "").foregroundStyle(.secondary)
+                        } header: {
+                            if catalogs.count > 1 { Text(catalog.name ?? "") }
+                        }
+                    }
+                } else if shown.isEmpty {
+                    ProgressView("Loading workspaces…").frame(maxWidth: .infinity)
+                }
                 ForEach(shown, id: \.window) { catalog in
                     Section {
                         ForEach(workspaces(catalog)) { workspace in
@@ -105,7 +117,7 @@ private struct CustomCommandsSheet: View {
                         .accessibilityIdentifier("custom-command-\(name)")
                     }
                 } else {
-                    ProgressView("Loading…")
+                    ProgressView("Loading…").frame(maxWidth: .infinity)
                 }
             }
             .navigationTitle("Custom Commands")
