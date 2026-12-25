@@ -390,7 +390,7 @@ final class TerminalCanvas: UIView {
 
     func select(_ range: TerminalSelection?) {
         let frame = terminal?.frame()
-        selection = frame.flatMap { range.map(clipped)?.widened(in: $0) }
+        selection = frame.flatMap { range.flatMap(clipped)?.widened(in: $0) }
         selectedText = frame.flatMap { selection?.text(in: $0) } ?? ""
         terminal?.selection = selection
         setNeedsDisplay()
@@ -405,19 +405,20 @@ final class TerminalCanvas: UIView {
     private func track(_ frame: VTFrame, in terminal: VTerminal) {
         guard selection != nil else { return }
         // the terminal keeps the range on its cells, but a program can print other text into those
-        selection = terminal.selection.flatMap { $0.text(in: frame) == selectedText && clipped($0).widened(in: frame) == $0 ? $0 : nil }
+        selection = terminal.selection.flatMap { $0.text(in: frame) == selectedText && clipped($0)?.widened(in: frame) == $0 ? $0 : nil }
         if selection == nil { terminal.selection = nil }
     }
 
-    /// clipped is the part of a range in view: the keyboard, a zoom or a pan hides cells where no handle can be reached.
-    func clipped(_ range: TerminalSelection) -> TerminalSelection {
+    /// clipped ends a range at its first and last cells in view, nil when it has none: the keyboard, a zoom or a pan hides
+    /// cells where no handle can be reached.
+    func clipped(_ range: TerminalSelection) -> TerminalSelection? {
         let top = point(at: CGPoint(x: 0, y: cell.height)), bottom = point(at: CGPoint(x: bounds.width, y: cell.height + shownHeight))
-        func clip(_ point: TerminalSelection.Point) -> TerminalSelection.Point {
-            if point.y < top.y { return top }
-            if point.y > bottom.y { return bottom }
-            return .init(x: min(max(point.x, top.x), bottom.x), y: point.y)
-        }
-        return TerminalSelection(anchor: clip(range.anchor), end: clip(range.end))
+        var first = max(range.first, top), last = min(range.last, bottom)
+        // a row whose part of the range is all to one side of the view has no cell to end on
+        first = first.x > bottom.x ? .init(x: top.x, y: first.y + 1) : .init(x: max(first.x, top.x), y: first.y)
+        last = last.x < top.x ? .init(x: bottom.x, y: last.y - 1) : .init(x: min(last.x, bottom.x), y: last.y)
+        guard first <= last else { return nil }
+        return range.end < range.anchor ? TerminalSelection(anchor: last, end: first) : TerminalSelection(anchor: first, end: last)
     }
 
     private var shownHeight: CGFloat { visibleHeight ?? bounds.height - 2 * cell.height }

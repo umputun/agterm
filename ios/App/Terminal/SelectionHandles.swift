@@ -39,8 +39,7 @@ final class SelectionHandles: NSObject, UIGestureRecognizerDelegate {
                 handle.isHidden = true
                 continue
             }
-            let cell = place(of: point)
-            handle.place(at: handle === start ? cell.minX : cell.maxX, beside: cell)
+            handle.place(at: caret(beside: point, leading: handle === start))
             handle.isHidden = false
             area = area.union(handle.frame)
         }
@@ -73,9 +72,7 @@ final class SelectionHandles: NSObject, UIGestureRecognizerDelegate {
             selection.end = canvas.point(at: host.convert(target, to: canvas))
             if selection != canvas.selection { canvas.select(selection) }
             guard let held = canvas.selection else { return }
-            let cell = place(of: held.end)
-            let caret = CGRect(x: held.end < held.anchor ? cell.minX : cell.maxX, y: cell.minY, width: Handle.bar, height: cell.height)
-            loupe?.move(to: finger, withCaretRect: caret, trackingCaret: true)
+            loupe?.move(to: finger, withCaretRect: caret(beside: held.end, leading: held.end < held.anchor), trackingCaret: true)
         default:
             letGo()
             released()
@@ -84,6 +81,13 @@ final class SelectionHandles: NSObject, UIGestureRecognizerDelegate {
 
     private func place(of point: TerminalSelection.Point) -> CGRect {
         canvas.convert(canvas.place(of: point), to: host)
+    }
+
+    // kept in view where the edge cuts the wide character an end sits on
+    private func caret(beside point: TerminalSelection.Point, leading: Bool) -> CGRect {
+        let cell = place(of: point), shown = canvas.convert(canvas.bounds, to: host)
+        let x = min(max(leading ? cell.minX : cell.maxX, shown.minX), shown.maxX)
+        return CGRect(x: x, y: cell.minY, width: Handle.bar, height: cell.height)
     }
 
     private func letGo() {
@@ -110,8 +114,8 @@ private final class Handle: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func place(at x: CGFloat, beside cell: CGRect) {
-        frame = CGRect(x: x - Self.dot / 2, y: cell.minY - (dotOnTop ? Self.dot : 0), width: Self.dot, height: cell.height + Self.dot)
+    func place(at caret: CGRect) {
+        frame = CGRect(x: caret.minX - Self.dot / 2, y: caret.minY - (dotOnTop ? Self.dot : 0), width: Self.dot, height: caret.height + Self.dot)
     }
 
     func distance(to point: CGPoint) -> CGFloat {

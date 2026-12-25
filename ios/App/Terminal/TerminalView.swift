@@ -6,7 +6,7 @@ import UIKit
 struct TerminalView: View {
     let screen: TerminalScreen
     let keyboard: Bool
-    /// covered is whether a card, page, sheet or compose is over the terminal, which allows no scroll glide and no keys.
+    /// covered is whether a card, page, sheet or compose is over the terminal, which allows no scroll glide, no selection and no keys.
     var covered = false
     var hidesCursor = false
     /// bottomCover is how far up from its bottom an editor over the terminal hides it; the cursor row stays above it.
@@ -283,7 +283,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     @objc private func moved(_ pan: UIPanGestureRecognizer) {
-        guard canvas.pans, !covered, canvas.selection == nil else { return }
+        if pan.state == .began { held = canvas.selection != nil }
+        guard canvas.pans, !covered, !held else { return }
         let step = pan.translation(in: self)
         pan.setTranslation(.zero, in: self)
         move(by: step)
@@ -500,9 +501,9 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     private func zoomView(_ pinch: UIPinchGestureRecognizer) {
         switch pinch.state {
         case .began:
-            pinchStart = canvas.size
+            pinchStart = canvas.selection == nil ? canvas.size : nil
         case .changed:
-            guard let start = pinchStart, !covered, canvas.selection == nil else { return }
+            guard let start = pinchStart, !covered else { return }
             let size = (min(max(start * pinch.scale, leastZoom), TerminalFontSize.range.upperBound) * 4).rounded() / 4
             guard size != canvas.size else { return }
             let focus = pinch.location(in: viewport)
@@ -552,8 +553,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     private func word(at location: CGPoint, in terminal: VTerminal) -> TerminalSelection {
         let point = canvas.point(at: location)
-        let whole = TerminalLink.selection(at: point, of: terminal) ?? terminal.word(at: point) ?? TerminalSelection(anchor: point, end: point)
-        return canvas.clipped(whole)
+        let whole = TerminalLink.selection(at: point, of: terminal) ?? terminal.word(at: point)
+        return whole.flatMap(canvas.clipped) ?? TerminalSelection(anchor: point, end: point)
     }
 
     private func showMenu() {
@@ -581,7 +582,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
-        guard let selection = canvas.selection, let terminal = canvas.terminal else { return nil }
+        guard let selection = canvas.current(), let terminal = canvas.terminal else { return nil }
         let copy = UIAction(title: "Copy") { [weak self] _ in self?.copySelection() }
         guard let link = TerminalLink.url(in: selection, of: terminal) else { return UIMenu(children: [copy]) }
         return UIMenu(children: [

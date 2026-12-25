@@ -42,17 +42,22 @@ struct TerminalCanvasTests {
         #expect(canvas.current() == nil)
     }
 
-    @Test func aLinkThatStartsOnAHiddenRowKeepsItsVisiblePart() throws {
+    @Test(arguments: [
+        (String(repeating: "1", count: 15) + " https://a.io/x next", CGPoint(x: 0, y: 1), (1, 1), (0, 1), (9, 1)),
+        (String(repeating: " ", count: 8) + "https://a.io/x next", CGPoint(x: 5.5, y: 0), (9, 0), (8, 0), (19, 0))])
+    func aLinkPartlyOutOfViewKeepsItsVisiblePart(text: String, origin: CGPoint, at cell: (Int, Int),
+                                                 from: (Int, Int), to: (Int, Int)) throws {
         let terminal = VTerminal(cols: 20, rows: 4)
-        terminal.feed(Data("123456789012345 https://a.io/x next".utf8))
+        terminal.feed(Data(text.utf8))
         let canvas = TerminalCanvas()
         canvas.terminal = terminal
         canvas.pans = true
-        canvas.origin.y = canvas.cell.height
-        canvas.place(in: CGSize(width: canvas.cell.width * 20, height: canvas.cell.height * 3))
+        canvas.origin = CGPoint(x: origin.x * canvas.cell.width, y: origin.y * canvas.cell.height)
+        canvas.place(in: CGSize(width: canvas.cell.width * (20 - origin.x), height: canvas.cell.height * 3))
 
-        let shown = canvas.clipped(try #require(TerminalLink.selection(at: .init(x: 1, y: 1), of: terminal)))
-        #expect(shown == TerminalSelection(anchor: .init(x: 0, y: 1), end: .init(x: 9, y: 1)))
+        let link = try #require(TerminalLink.selection(at: .init(x: cell.0, y: cell.1), of: terminal))
+        let shown = try #require(canvas.clipped(link))
+        #expect(shown == TerminalSelection(anchor: .init(x: from.0, y: from.1), end: .init(x: to.0, y: to.1)))
         #expect(TerminalLink.url(in: shown, of: terminal)?.absoluteString == "https://a.io/x")
     }
 
