@@ -1121,7 +1121,7 @@ agtermctl session overlay reload --target "$AGTERM_SESSION_ID"   # after rewriti
 - Without `--cwd` the page has NO file access, so keep it self-contained: inline CSS, inline SVG, data
   URIs. `--cwd DIR` grants read access to an asset directory that must contain FILE; relative URLs
   still resolve beside FILE. `/` and the home directory are refused as grants.
-- The panel shows a strip naming the file or origin, then the page title dimmed, with a close button.
+- The panel shows a strip with the page title, then the file or origin dimmed, and a close button.
   `--navigation` adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link
   for a URL; use it when the page links to other pages.
   `session overlay navigate finder` reveals the current file; scripts read a URL from `tree`'s `htmlOverlays[].page`.

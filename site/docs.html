@@ -569,7 +569,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 </ul>
 <p><strong>Pages.</strong> With <code>--html</code> the overlay shows a local HTML page, such as a report or chart an agent just made; with <code>--url</code>, a web page such as a running dev server.</p>
 <ul>
-<li>A strip above the page names the file or site, then the page's title dimmed, with a close button, and a hide button while the title-bar hide-overlays button is enabled. ⌘W closes it like any overlay.</li>
+<li>A strip above the page shows the page's title, then its file or site dimmed, or only the file or site when the page has no title, with a close button, and a hide button while the title-bar hide-overlays button is enabled. ⌘W closes it like any overlay.</li>
 <li><code>--navigation</code> adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL.</li>
 <li>⌘R reloads the page in front of you, with or without <code>--navigation</code>, as View ▸ Reload Page does; <code>reload_page</code> rebinds it. With no page in front, ⌘R keeps its usual behavior. An open palette blocks page reload by shortcut.</li>
 <li><code>--chromeless</code> drops the strip from a file page, so a dashboard fills its session or pane like a native view. A web page may drop it too when served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>, and then loads frames from its own site only.</li>
@@ -602,7 +602,7 @@ Two Claude Code sessions, codex and a build in one grid. The amber chip is codex
 <ul>
 <li>A cell is one pane: a session without a split is one cell, a split session two. The grid holds at most nine.</li>
 <li>Each cell's name chip shows the session's agent status, filled with the status color and pulsing while it blinks. With macOS Reduce Motion on, the color and text stay and the pulse stops.</li>
-<li>A pane covered by an overlay shows a label instead of the terminal: the page's file or origin with its title, or the program's command when known.</li>
+<li>A pane covered by an overlay shows a label instead of the terminal: the page's title with its file or origin under it, or the program's command when known.</li>
 <li>No cell takes input. Arrow keys move a highlight; Enter or a click jumps into that session and focuses that exact pane; Esc closes.</li>
 <li><strong>⌘⇧G</strong>, <strong>Navigate ▸ Dashboard</strong>, the command palette's Dashboard or the title-bar grid button opens it with the window's most recently used sessions, the cell font scaled to the grid. While the flagged view or the workspace filter is on, only the sessions it shows qualify, as with Ctrl-Tab. While the dashboard is closed and no recent terminal session is in scope, the button and the menu item are disabled.</li>
 <li>It cannot be open together with terminal zoom.</li>
@@ -1120,7 +1120,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>When the connection drops, the phone keeps the last screen, pauses input and reconnects. Nothing typed while it was away is sent later.</li>
 </ul>
 <h3 id="phone-pages">Pages on the phone</h3>
-<p>While the phone leads a pane, a page opened for that pane shows on the phone instead of the Mac: an HTML file, a web page, markdown, an image, a text or log page, a document or a PDF. So does a page for the whole session while the phone leads the session's main pane. A page already open when the phone takes the pane moves to the phone, and moves back when the phone lets the pane go; each move reloads it. The page fills the screen under the pane's bar, which names it by its file or site with the page's own title under it. The bar stays for a page opened with <code>--chromeless</code>.</p>
+<p>While the phone leads a pane, a page opened for that pane shows on the phone instead of the Mac: an HTML file, a web page, markdown, an image, a text or log page, a document or a PDF. So does a page for the whole session while the phone leads the session's main pane. A page already open when the phone takes the pane moves to the phone, and moves back when the phone lets the pane go; each move reloads it. The page fills the screen under the pane's bar, which shows the page's own title with its file or site in small text under it, or only the file or site when the page has no title. The bar stays for a page opened with <code>--chromeless</code>.</p>
 <ul>
 <li><strong>✕</strong> closes the page, as closing it on the Mac does: a caller waiting with <code>--block</code> finishes.</li>
 <li>The terminal button hides every page and shows the pane; the pages stay loaded. While the pane shows, a hidden page has a button in the bar, a globe for a web page and a page icon for any other, or a menu naming each when several are hidden. Tap it to show the page again.</li>

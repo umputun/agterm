@@ -1303,7 +1303,7 @@ error keeps those names for compatibility.
   instead of running a program. Same placement, sizing, `--follow`, ⌘W and `session overlay close` as a
   program overlay; a page stays up until it is closed. `--companion` opens the page as a companion session
   instead of in the overlay slot; see the entry after `--url`. The panel carries a strip
-  naming the file shown or the page's origin, then the page title dimmed, with a close button; `--navigation` adds
+  with the page title, then the file shown or the page's origin dimmed, and a close button; `--navigation` adds
   back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL, worth it
   when the page links to others. `--chromeless` drops the strip so the page fills its panel (the session or
   pane without `--size-percent`; the sidebar and title bar stay); it closes with ⌘W (`close_session`,
