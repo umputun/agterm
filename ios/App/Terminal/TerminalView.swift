@@ -76,6 +76,8 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     static let margin: CGFloat = 8
     let canvas: TerminalCanvas
     let keys = KeyInputView()
+    // the words dictation or composing may still change, over the last rows, since a program can hide its cursor
+    private let waiting = UILabel()
     // clips the moving drawing at the last row, so the slack the grid leaves below it never shows a row it cannot select
     private let viewport = UIView()
     private var bottom = CGFloat.infinity
@@ -157,6 +159,10 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         viewport.addSubview(canvas)
         addSubview(viewport)
         addSubview(keys)
+        waiting.lineBreakMode = .byTruncatingHead
+        addSubview(waiting)
+        keys.waiting = { [weak self] in self?.showWaiting($0) }
+        keys.cellWidth = { [canvas] in canvas.cell.width }
         canvas.framed = { [weak self] background, bottom in
             self?.layer.backgroundColor = background
             self?.bottom = bottom
@@ -266,9 +272,26 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         return bounds.intersection(convert(keyboardFrame, from: screen.coordinateSpace)).height
     }
 
+    private func showWaiting(_ words: String) {
+        waiting.isHidden = words.isEmpty
+        guard !words.isEmpty, let colors = canvas.terminal?.defaultColors() else { return }
+        waiting.backgroundColor = UIColor(cgColor: TerminalCanvas.color(colors.background))
+        waiting.attributedText = NSAttributedString(string: words, attributes: [
+            .font: UIFont.monospacedSystemFont(ofSize: canvas.size, weight: .regular), .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .foregroundColor: UIColor(cgColor: TerminalCanvas.color(colors.foreground))
+        ])
+        placeWaiting()
+    }
+
+    private func placeWaiting() {
+        let height = canvas.cell.height + 8
+        waiting.frame = CGRect(x: area.minX, y: bounds.height - max(keyboardCover, bottomCover) - height, width: area.width, height: height)
+    }
+
     private func uncover() {
         let hidden = max(keyboardCover, bottomCover)
         canvas.visibleHeight = hidden > 0 ? bounds.height - hidden : nil
+        placeWaiting()
     }
 
     private func fixedChanged() {
@@ -689,165 +712,6 @@ struct ScrollMomentum {
         carry -= CGFloat(rows) * rowHeight
         return rows
     }
-}
-
-/// KeyInputView takes the keyboard and hands every key to the input as its own write.
-@MainActor
-final class KeyInputView: UIView, UITextInput {
-    var input: TerminalInput? {
-        didSet {
-            oldValue?.latchChanged = {}
-            input?.latchChanged = { [weak self] in
-                self?.offerLetters()
-                self?.latchChanged()
-            }
-            offerLetters()
-        }
-    }
-    var latchChanged: () -> Void = {}
-    var hasText: Bool { true }
-    override var canBecomeFirstResponder: Bool { true }
-
-    var autocorrectionType: UITextAutocorrectionType = .no
-    var autocapitalizationType: UITextAutocapitalizationType = .none
-    var spellCheckingType: UITextSpellCheckingType = .no
-    var smartQuotesType: UITextSmartQuotesType = .no
-    var smartDashesType: UITextSmartDashesType = .no
-    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
-    var keyboardType: UIKeyboardType = .default
-    weak var inputDelegate: UITextInputDelegate?
-    lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
-
-    // a hardware Escape never arrives as a press while a text input is first responder
-    override var keyCommands: [UIKeyCommand]? {
-        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escaped))
-        escape.wantsPriorityOverSystemBehavior = true
-        return [escape]
-    }
-
-    @objc private func escaped() { input?.key(.escape) }
-
-    // ctrl reaches only ASCII keys, so a latched ctrl swaps in a Latin layout for its one key
-    private func offerLetters() {
-        let type: UIKeyboardType = input?.ctrlLatched == true ? .asciiCapable : .default
-        guard keyboardType != type else { return }
-        keyboardType = type
-        if isFirstResponder { reloadInputViews() }
-    }
-
-    func insertText(_ text: String) { input?.insert(text) }
-
-    func deleteBackward() { input?.key(.backspace) }
-
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        var rest = presses
-        for press in presses {
-            guard let pressed = press.key, let key = Self.key(pressed) else { continue }
-            rest.remove(press)
-            input?.key(key)
-        }
-        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
-    }
-
-    private static func key(_ key: UIKey) -> PaneKey? {
-        switch key.keyCode {
-        case .keyboardUpArrow: return .up
-        case .keyboardDownArrow: return .down
-        case .keyboardRightArrow: return .right
-        case .keyboardLeftArrow: return .left
-        case .keyboardTab: return key.modifierFlags.contains(.shift) ? .shiftTab : .tab
-        default: break
-        }
-        guard key.modifierFlags.contains(.control), let letter = key.charactersIgnoringModifiers.lowercased().first,
-              letter >= "a", letter <= "z" else { return nil }
-        return .ctrl(letter)
-    }
-}
-
-// the keyboard repeats a held Backspace only for a text input, so the view poses as one holding a single placeholder
-// character, caret after it; nothing is composed or selected there
-extension KeyInputView {
-    var selectedTextRange: UITextRange? {
-        get { PlaceholderRange(1, 1) }
-        set {} // swiftlint:disable:this unused_setter_value
-    }
-    var markedTextRange: UITextRange? { nil }
-    var markedTextStyle: [NSAttributedString.Key: Any]? {
-        get { nil }
-        set {} // swiftlint:disable:this unused_setter_value
-    }
-    var beginningOfDocument: UITextPosition { PlaceholderPosition(0) }
-    var endOfDocument: UITextPosition { PlaceholderPosition(1) }
-
-    func setMarkedText(_ markedText: String?, selectedRange: NSRange) {}
-    func unmarkText() {}
-    // the placeholder stands for nothing in the pane, so a replaced range deletes nothing there
-    func replace(_ range: UITextRange, withText text: String) {
-        guard !text.isEmpty else { return }
-        insertText(text)
-    }
-    func text(in range: UITextRange) -> String? { range.isEmpty ? "" : " " }
-
-    func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
-        guard let from = fromPosition as? PlaceholderPosition, let to = toPosition as? PlaceholderPosition else { return nil }
-        return PlaceholderRange(min(from.offset, to.offset), max(from.offset, to.offset))
-    }
-
-    func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
-        guard let position = position as? PlaceholderPosition, (0...1).contains(position.offset + offset) else { return nil }
-        return PlaceholderPosition(position.offset + offset)
-    }
-
-    func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
-        self.position(from: position, offset: direction == .left || direction == .up ? -offset : offset)
-    }
-
-    func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
-        let lhs = (position as? PlaceholderPosition)?.offset ?? 0, rhs = (other as? PlaceholderPosition)?.offset ?? 0
-        if lhs == rhs { return .orderedSame }
-        return lhs < rhs ? .orderedAscending : .orderedDescending
-    }
-
-    func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int {
-        ((toPosition as? PlaceholderPosition)?.offset ?? 0) - ((from as? PlaceholderPosition)?.offset ?? 0)
-    }
-
-    func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
-        direction == .left || direction == .up ? range.start : range.end
-    }
-
-    func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
-        PlaceholderRange(0, 1)
-    }
-
-    func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection {
-        .leftToRight
-    }
-
-    func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
-    func firstRect(for range: UITextRange) -> CGRect { .zero }
-    func caretRect(for position: UITextPosition) -> CGRect { .zero }
-    func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
-    func closestPosition(to point: CGPoint) -> UITextPosition? { endOfDocument }
-    func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? { range.end }
-    func characterRange(at point: CGPoint) -> UITextRange? { nil }
-}
-
-private final class PlaceholderPosition: UITextPosition {
-    let offset: Int
-    init(_ offset: Int) { self.offset = offset }
-}
-
-private final class PlaceholderRange: UITextRange {
-    private let lo: PlaceholderPosition
-    private let hi: PlaceholderPosition
-    init(_ lo: Int, _ hi: Int) {
-        self.lo = PlaceholderPosition(lo)
-        self.hi = PlaceholderPosition(hi)
-    }
-    override var start: UITextPosition { lo }
-    override var end: UITextPosition { hi }
-    override var isEmpty: Bool { lo.offset == hi.offset }
 }
 
 /// KeyRow is two rows of the keys the software keyboard lacks, every key one tap: esc, tab, ^C, ctrl, shift-tab, paste
