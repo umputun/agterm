@@ -96,4 +96,28 @@ final class RemoteLayoutCloseTests: XCTestCase {
         XCTAssertEqual(survivor.teardownCount, 0)
         XCTAssertNotNil(store.session(withID: session.id))
     }
+
+    func testAHideThatBeatTheNewPaneAppliesOnceItRuns() async throws {
+        let (session, _) = try replica(reachable: true, realized: true)
+        let added = UUID()
+        for shown in [true, false] {
+            _ = store.applyRemoteLayout(PresentationLayout(panes: [origin, added], primary: origin, axis: "vertical", shown: shown),
+                                        forSession: session.id, attach: lines)
+        }
+        XCTAssertTrue(session.isSplit)
+        let services = agtermApp.SurfaceServices(library: library, actions: AppActions(library: library),
+                                                 zmxForegroundResolver: nil, spawnRegistry: nil,
+                                                 launchContext: agtermApp.LaunchSpawnContext())
+        let view = agtermApp.makeSplitSurface(for: session, store: store, env: [:], services: services)
+        session.splitSurface = view
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 320), styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        addTeardownBlock { window.orderOut(nil) }
+        XCTAssertTrue(view.isRealized)
+
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+
+        XCTAssertFalse(session.isSplit)
+    }
 }

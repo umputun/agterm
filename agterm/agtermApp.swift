@@ -588,6 +588,9 @@ struct agtermApp: App {
         if session.remoteHost != nil, let pane = view.isSplitPane ? session.splitPaneIdentity : session.paneIdentity {
             RemoteEndBook.shared.clear(pane: pane)
         }
+        if session.remoteHost != nil {
+            view.onRealized = { DispatchQueue.main.async { store.applyMissedHide(forSession: sessionID) } }
+        }
         view.onExitHeld = { [weak view] in
             guard let view else { return }
             // the wrapper is gone, so no key can end a wait; a replaced surface's late exit is not this pane's

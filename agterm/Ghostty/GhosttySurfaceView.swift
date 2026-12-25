@@ -84,6 +84,8 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
 
     /// Called on the main actor when the shell process exits, so the app can close the owning session.
     var onExit: (() -> Void)?
+    /// Called inside `createSurface` once the surface exists, so a handler that changes the layout defers it.
+    var onRealized: (() -> Void)?
     /// Called on the main actor when the command exits and `waitAfterCommand` holds the surface open.
     var onExitHeld: (() -> Void)?
     /// Called on the main actor with each OSC 9;4 progress report the program sends.
@@ -690,6 +692,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         }
         // A HUD opened before this pane was realized used a fallback font.
         session?.onHudGeometryChange?()
+        onRealized?()
         // record the same scheme on the surface itself, so a later `update_config` re-resolves its side.
         ghostty_surface_set_color_scheme(surface, isDark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
 
@@ -889,6 +892,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         // silently drop. a detached or retired surface's reports are dropped by the callbacks.
         onExit = nil
         onExitHeld = nil
+        onRealized = nil
         onProgress = nil
         onExitCodeCaptured = nil
         onFocusChange = nil
