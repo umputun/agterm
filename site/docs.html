@@ -299,12 +299,14 @@ A session's right-click context menu.
 </figcaption>
 </figure>
 <p><strong>Several rows at once.</strong> Shift-click and ⌘-click select several sessions. Right-clicking inside the selection keeps it, so <strong>Flag</strong>, <strong>Tint</strong>, <strong>Close</strong> and <strong>Move to</strong> act on all of them; right-clicking a row outside it narrows the menu to that row. Dragging moves the selection, and dragged sessions keep running.</p>
-<p>A script reads the selected sessions as <code>sidebarSelection</code> in <code>agtermctl tree --json</code>: their ids in sidebar order, or the active session alone when only one is selected. This one closes the selection, bound to a key with a <a href="#keymap-commands">custom command</a>:</p>
+<p>A script reads the selected sessions as <code>sidebarSelection</code> in <code>agtermctl tree --json</code>: their ids in sidebar order, or the active session alone when only one is selected. This one closes the selection:</p>
 <pre><code>#!/bin/sh
 targets=$(agtermctl tree --json --window &quot;$AGT_WINDOW_ID&quot; --socket &quot;$AGT_SOCKET&quot; |
   jq -r &#39;.result.tree.sidebarSelection | select(length &gt; 1) | map(&quot;--target &quot; + .) | join(&quot; &quot;)&#39;)
 [ -n &quot;$targets&quot; ] || { echo &quot;select at least two sessions&quot; &gt;&amp;2; exit 1; }
 agtermctl session close --undoable $targets --window &quot;$AGT_WINDOW_ID&quot; --socket &quot;$AGT_SOCKET&quot;</code></pre>
+<p>Bind it to a key in <code>keymap.conf</code>. <code>--error-hud</code> shows the script's message when it refuses:</p>
+<pre><code>command &quot;Close selected&quot; ctrl+a&gt;x --error-hud ~/.config/agterm/scripts/close-selected.sh</code></pre>
 <p>It stops unless at least two sessions are selected, since otherwise it would close the session you are in. <code>--undoable</code> gives the close the same undo as ⌘W, when undo is on in Settings. Closing a session closes its companions too, selected or not.</p>
 <h3 id="workspaces-top-level">Top-Level Sessions</h3>
 <p>The top-level sessions are the sessions outside any workspace, for a shell that belongs to no project. Menus name the group <strong>Top-Level Sessions</strong>.</p>
