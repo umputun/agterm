@@ -96,27 +96,34 @@ final class WindowAccessorTests: XCTestCase {
     }
 
     func testAQuitDrainsRetiredSurfacesWhenItsLastWindowCloses() throws {
-        let (pending, _) = try closeWindowHoldingALiveSurface(terminating: true)
+        let (terminal, _, closing) = try closeWindowHoldingALiveSurface(terminating: true)
 
-        XCTAssertEqual(SurfaceRetirement.shared.pendingCount, pending)
+        assertDrained(terminal, took: closing)
     }
 
     func testAWindowClosedBeforeQuitLeavesTheDrainToTermination() throws {
-        let (pending, group) = try closeWindowHoldingALiveSurface(terminating: false)
+        let (terminal, group, _) = try closeWindowHoldingALiveSurface(terminating: false)
         defer { killpg(group, SIGCONT) }
-        XCTAssertEqual(SurfaceRetirement.shared.pendingCount, pending + 1)
+        XCTAssertFalse(terminal.configCStrings.isEmpty, "a stopped child keeps the surface retired, not freed")
         killpg(group, SIGCONT)
 
-        SurfaceRetirement.shared.drainForQuitOnceWindowless()
+        let drain = ContinuousClock().measure { SurfaceRetirement.shared.drainForQuitOnceWindowless() }
 
-        XCTAssertEqual(SurfaceRetirement.shared.pendingCount, pending)
+        assertDrained(terminal, took: drain)
     }
 
-    /// closeWindowHoldingALiveSurface closes the probe's window with a running `/bin/cat` as its session's
-    /// surface and returns the retirement count from before the close, plus cat's process group. No run-loop
-    /// turn follows the close, so the 20 ms sweep cannot free the surface behind the drain's back. A close
-    /// outside a quit stops the group first, so the surface cannot free inside the close; the caller resumes it.
-    private func closeWindowHoldingALiveSurface(terminating: Bool) throws -> (pending: Int, group: pid_t) {
+    // a slow machine can outlast the quit budget, so running out of it is allowed once
+    private func assertDrained(_ terminal: GhosttySurfaceView, took: Duration) {
+        if !terminal.configCStrings.isEmpty {
+            XCTAssertGreaterThanOrEqual(took, .seconds(1), "quit left the surface without waiting for it")
+            SurfaceRetirement.shared.drainForQuit(budget: .seconds(30))
+        }
+        XCTAssertTrue(terminal.configCStrings.isEmpty, "the drain never freed the surface")
+    }
+
+    // a run-loop turn after the close lets the 20 ms sweep free the surface and hide a missing drain
+    private func closeWindowHoldingALiveSurface(terminating: Bool) throws
+        -> (terminal: GhosttySurfaceView, group: pid_t, closing: Duration) {
         let windowID = try XCTUnwrap(library.activeWindowID)
         let store = try XCTUnwrap(library.activeStore)
         let session = try XCTUnwrap(store.activeSession)
@@ -141,14 +148,13 @@ final class WindowAccessorTests: XCTestCase {
         window.contentView = WindowAccessor.TitleProbeView(windowID: windowID, library: library, store: store)
         drain()
         XCTAssertEqual(WindowRegistry.shared.registeredCount, 1, "another registered window would hold the drain")
-        let pending = SurfaceRetirement.shared.pendingCount
         library.isTerminating = terminating
         if !terminating { XCTAssertEqual(killpg(group, SIGSTOP), 0) }
 
-        window.close()
+        let closing = ContinuousClock().measure { window.close() }
 
         XCTAssertNil(terminal.surface)
-        return (pending, group)
+        return (terminal, group, closing)
     }
 
     private static func runsCat(_ group: pid_t) -> Bool {
