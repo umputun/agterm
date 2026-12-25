@@ -882,12 +882,13 @@ error keeps those names for compatibility.
   matches) and `result.text` (the counter string: "N of M", "M matches", or "no matches"); the count
   settles asynchronously, so the command waits briefly for it. Without `--json` it prints `result.text`
   (or `ok` on close / an empty bar).
-- `session split [on|off|toggle] [--axis vertical|horizontal] [--target] [--window W]` - second shell.
+- `session split [on|off|toggle] [--axis vertical|horizontal] [--target] [--window W] [--attach-pending]` - second shell.
   `vertical` means left/right and `horizontal` means top/bottom. Omitting `--axis` preserves the current
   axis and keeps the legacy left/right default for a new split. `off` hides but keeps the shell alive;
   tearing it down takes `session split close` or the shell's own exit. Unknown modes and axes error.
   On a session attached from another host, `split` and `split close` run on that host, and a split it opens
-  attaches here.
+  attaches here. On a Mac there, showing the split leaves its focused pane and keyboard as they are, which is
+  what `--attach-pending` asks for.
 - `session split close [--target] [--window W]` — tear the split pane down: the surface dies, whatever it
   runs dies with it, and `hasSplit`/`splitRatio`/`splitFocused` drop out of `tree`. Reaches a HIDDEN pane
   too, which is what `session type --pane right $'exit\n'` cannot do once the pane is past a prompt
@@ -1924,8 +1925,8 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
 - `--attach-pending` on `session new`, `duplicate`, `scratch` and `restart`: agterm-server holds the program a new
   terminal pane starts (not a
   plain shell) until a terminal attaches, at most 30 s, so its startup terminal queries can get answers. A Mac ignores it, except
-  on `recent open`, where it starts hidden splits. agterm sends it when it
-  creates, restarts or reopens a pane it will attach; a command created on the server without it starts at once (user guide,
+  on `recent open`, where it starts hidden splits, and on `session split`, where it leaves the focus alone. agterm sends it when it
+  creates, restarts, reopens or splits a pane it will attach; a command created on the server without it starts at once (user guide,
   Open a remote window).
 - On agterm-server: one window (the catalog, `--window` takes its id or `active`); `NAME is not available on
   agterm-server` for every command it does not serve (window mutations, sidebar, font, theme, keymap, quick,

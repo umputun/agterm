@@ -1390,7 +1390,7 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl session split [on|off|toggle] [--axis vertical|horizontal] [--target T] [--window W]
+              agtermctl session split [on|off|toggle] [--axis vertical|horizontal] [--target T] [--window W] [--attach-pending]
             </div>
             <div class="wire">session.split</div>
             <p>
@@ -1401,7 +1401,9 @@
               back via the session node's <code>split</code> (shown) and <code>hasSplit</code> (exists at all); a hidden
               split reads <code>split: false</code> with the pane still alive, and <code>agtermctl tree</code> tags it
               <code>(split hidden)</code>. On a session attached from another host, <code>split</code> and
-              <code>split close</code> run on that host, and a split it opens attaches here.
+              <code>split close</code> run on that host, and a split it opens attaches here. On a Mac there,
+              showing the split leaves its focused pane and keyboard as they are, which is what
+              <code>--attach-pending</code> asks for.
             </p>
           </div>
 
@@ -4750,7 +4752,7 @@
             <code>duplicate</code>, <code>scratch</code> and <code>restart</code> makes agterm-server hold the program a
             new terminal pane starts, not a plain shell, until a terminal attaches, at most 30 seconds, so a program's
             startup terminal queries can get answers. A Mac accepts it and ignores it there; on <code>recent open</code>
-            it starts hidden splits. agterm sends it when it creates, restarts or reopens a pane it will attach; see <a href="/docs#remote-window">Open a remote window</a> for a
+            it starts hidden splits, and on <code>session split</code> it leaves the focus alone. agterm sends it when it creates, restarts, reopens or splits a pane it will attach; see <a href="/docs#remote-window">Open a remote window</a> for a
             command created on the server without it.
           </p>
           <p class="note">

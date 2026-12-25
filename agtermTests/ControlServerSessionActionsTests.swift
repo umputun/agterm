@@ -148,6 +148,19 @@ final class ControlServerSessionActionsTests: XCTestCase {
         return (store, try XCTUnwrap(store.addSession(toWorkspace: owner, cwd: NSHomeDirectory())))
     }
 
+    func testASplitAnotherMacAttachesLeavesTheFocusedPaneAlone() async throws {
+        let (store, session) = try addSession()
+        store.selectSession(session.id)
+        var args = ControlArgs(mode: "on")
+        args.attachPending = true
+
+        let response = await server.dispatch(ControlRequest(cmd: .sessionSplit, target: session.id.uuidString, args: args))
+
+        XCTAssertTrue(response.ok, response.error ?? "")
+        XCTAssertTrue(session.isSplit)
+        XCTAssertFalse(session.splitFocused)
+    }
+
     func testSwapImmediatelyAfterSplitOnWaitsForBothSlots() async throws {
         let (_, session) = try addSession()
         XCTAssertTrue(server.splitSession(session.id.uuidString, window: nil, mode: "on").ok)

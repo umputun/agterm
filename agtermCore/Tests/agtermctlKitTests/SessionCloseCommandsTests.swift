@@ -73,6 +73,9 @@ struct SessionCloseCommandsTests {
 
         #expect(parsed == expected)
         #expect(parsed.cmd == forward.command)
+        if forward.attachesPane {
+            #expect(try request(forward.originArgv + ["--attach-pending"]).args?.attachPending == true)
+        }
     }
 }
 
