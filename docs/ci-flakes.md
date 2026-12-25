@@ -551,6 +551,20 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   and the test fails with 103 against 106. With the fix it passes in the same state.
 - **Fix.** The test calls `settle(40)` before reading the row, as the app does.
 
+### `WindowAccessorTests`: the two quit drain tests fail together
+
+- **Symptom.** `XCTAssertEqual failed: ("1") is not equal to ("0")` in
+  `testAQuitDrainsRetiredSurfacesWhenItsLastWindowCloses`, then `("0") is not equal to ("1")` in
+  `testAWindowClosedBeforeQuitLeavesTheDrainToTermination`, after `quit left 1 retired surfaces whose threads had
+  not exited`.
+- **Runs.** 51211159998, attempt 1 (2026-12-23, PR #1327, issue #1344), the only one in 46 hosted runs checked.
+- **Cause, demonstrated in part.** One surface outlived the 1 s quit drain, and the second test counted it in its
+  baseline. Holding the first test's child stopped for 1.5 s reproduces both failures. Why the surface was late is
+  not known: the run's log archive shows its `login` gone 1 s before the drain gave up, so a slow child is ruled
+  out. The renderer waiting for a frame the runner's virtual GPU had not finished is an inference.
+- **Fix.** Each test checks its own surface instead of the shared count. One still retired after the drain must
+  have used the whole budget, and a second drain bounded at 30 s has to free it.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
