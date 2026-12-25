@@ -2446,7 +2446,8 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `PresentationHub.restartRespawnKind`, and its receipt names this Mac's pane.
 - The viewer attaches what its origin adds after the attach (`applyRemoteLayout`, `RemoteAttachLines`): a pane in
   the layout with no mapping, into an empty split slot, including one a removal frees later
-  (`attachOriginAdditions`), and the scratch the layout names while `scratchShown` says so. A mapping is never
+  (`attachOriginAdditions`, which then orders the pair as the saved layout does), and the scratch the layout names
+  while `scratchShown` says so. A mapping is never
   removed, so a replica closed here is never attached again. An attached row's scratch is its origin's
   (`Session.scratchFollowsOrigin`): `session.scratch` is refused while the row has no layout (`not connected`) or
   its origin predates `scratchShown` (`too old`). A stopped origin scratch parks and attaches again through the
