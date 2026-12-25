@@ -93,7 +93,9 @@ extension RemoteOperation {
             if let axis = args.axis, SplitAxis(rawValue: axis) == nil { return refuse("invalid split axis: \(axis) (vertical|horizontal)") }
             guard let mode = ControlToggleMode.parse(args.mode) else { return refuse("session.split mode must be on, off or toggle") }
             return session(request.target, in: store) { id in
-                let shown = mode == .on || (mode == .toggle && store.session(withID: id)?.isSplit != true)
+                let row = store.session(withID: id)
+                let hides = row?.isSplit == true && (args.axis == nil || args.axis == row?.splitAxis.rawValue)
+                let shown = mode == .on || (mode == .toggle && !hides)
                 return .operation(.setSplit(id, shown: shown, axis: args.axis), select: false)
             }
         case .sessionScratch:
