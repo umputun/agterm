@@ -67,7 +67,6 @@ struct AppStoreRemoteLayoutTests {
         func layout(shown: Bool) -> PresentationLayout {
             PresentationLayout(panes: [originA, originB], primary: originA, axis: "vertical", shown: shown)
         }
-        // a focused right pane stays mounted while the split is hidden
         session.splitFocused = false
         _ = store.applyRemoteLayout(layout(shown: false), forSession: session.id, attach: lines)
         #expect(!session.isSplit)
@@ -78,7 +77,6 @@ struct AppStoreRemoteLayoutTests {
         _ = store.applyRemoteLayout(layout(shown: true), forSession: session.id, attach: lines)
         #expect(session.isSplit)
 
-        // still unrealized: its first attach holds a lead claim that only a mounted pane can settle
         _ = store.applyRemoteLayout(layout(shown: false), forSession: session.id, attach: lines)
         #expect(session.isSplit)
     }
