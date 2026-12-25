@@ -69,6 +69,9 @@ struct RemoteOperationRequestTests {
             == ["session", "new", "--workspace-name=-ops", "--create-workspace", "--tint=#ff8800", "--tint-on=icon,name"])
         #expect(RemoteOperation.newWorkspace(name: "x", collapsed: true, tint: SidebarTint(color: .red)).words
             == ["workspace", "new", "--collapsed", "--tint=red", "--tint-on=icon"])
+        #expect(parse(.workspaceNew) { $0.name = "x"; $0.before = workspace.id.uuidString }
+            == .operation(.newWorkspace(name: "x", placement: .before(workspace.id)), select: false))
+        #expect(RemoteOperation.newWorkspace(name: "x", placement: .before(id)).words == ["workspace", "new", "--before", id.uuidString])
         #expect(RemoteOperation.closeSessions([id, other]).words == ["session", "close", "--target", id.uuidString, "--target", other.uuidString])
         #expect(RemoteOperation.moveSessions([id, other], to: .after(other)).words
             == ["session", "move", "--target", id.uuidString, "--target", other.uuidString, "--after", other.uuidString])

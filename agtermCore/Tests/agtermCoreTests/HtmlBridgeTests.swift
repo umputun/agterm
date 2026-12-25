@@ -111,6 +111,7 @@ struct HtmlBridgeTests {
                #"{"cmd":"workspace.delete","target":" "}"#, #"{"cmd":"workspace.delete","target":"active","args":{"window":"W1"}}"#,
                #"{"cmd":"workspace.flag","target":"root"}"#, #"{"cmd":"session.move","target":"9C41","args":{"workspace":"active"}}"#,
                #"{"cmd":"session.companion.promote","target":"9C41","args":{"workspace":"active"}}"#,
+               #"{"cmd":"workspace.new","args":{"after":"active"}}"#,
                #"{"cmd":"msg.send","args":{"body":"x","all":true,"workspace":"active"}}"#,
                #"{"cmd":"msg.send","target":"9C41","args":{"body":"x","all":true,"workspace":"root"}}"#] {
             guard case .failure(.unnamedWorkspace) = phone(json) else { Issue.record("must be refused: \(json)"); continue }

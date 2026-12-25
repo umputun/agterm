@@ -1709,6 +1709,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <li><code>--target</code> defaults to <code>active</code>, so the current session rarely needs naming.</li>
 <li>For a session, <code>active</code> is the selected one. For a workspace, it is the one a new session lands in: a workspace you just created in the foreground, else the one the focus filter shows alone in the sidebar tree when it hides the selected session or nothing is selected, else the selected session's (the top-level sessions for one of them), else the last named workspace, else the top-level sessions. <code>root</code> names the top-level sessions; see <a href="/commands#workspace">the workspace commands</a> for which take it.</li>
 <li>A new workspace stays the target until the selection changes (to another session or to none), or until you delete it or hide it with the workspace filter. <code>workspace select</code> moves the target to the one you name, an empty one included. So <code>session new</code> right after <code>workspace new</code> lands in the new workspace.</li>
+<li>On an agterm-server host <code>workspace new</code> does not guarantee that the new workspace becomes <code>active</code>, so pass the id it prints: <code>session new --workspace "$ws"</code>.</li>
 <li><code>--window</code> addresses another window's tree; see <a href="#agtermctl-windows">Windows</a>.</li>
 </ul>
 <h3 id="agtermctl-output">Output and exit codes</h3>
@@ -1800,6 +1801,7 @@ agtermctl session close --target 9f3c --undoable      # with ⌘W&#39;s undo tim
 <pre class="bash"><code>agtermctl workspace go --to next          # select the next workspace&#39;s first session
 agtermctl workspace move --to top
 agtermctl workspace new work --collapsed  # created closed; fill it with session new --no-select
+agtermctl workspace new work --after active  # right after the current workspace (--before to precede)
 agtermctl workspace collapse --target 9f3c   # workspace expand reopens it</code></pre>
 <p><strong>Focus a set of workspaces</strong></p>
 <pre class="bash"><code>agtermctl workspace focus on              # mark this one alone and filter to it (on | off | toggle | add)

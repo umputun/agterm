@@ -2080,7 +2080,9 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - `workspace.collapse`/`.expand` persist model first, then post view-sync notification so hidden sidebar
   state is not lost. Coordinator updates tracked expansion under suppression. Read omitted/true `collapsed`.
 - `workspace.new --collapsed` starts collapsed and does not reveal into focus membership. Plain create
-  remains visible. Workspace adapters stay in `ControlServer+WorkspaceCommands.swift`.
+  remains visible. On agterm-server no create sets the target: no ordinary command there would clear it again.
+  `--after`/`--before` resolve only inside the placement window, as `session.new`'s do.
+  Workspace adapters stay in `ControlServer+WorkspaceCommands.swift`.
 
 ## Tree and window read-back
 
@@ -3080,7 +3082,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `HtmlBridge.phoneRefusal` refuses a request that would act on it:
   - a session or `surface.*` command with no target, a window alone or `targets` it ignores, and `active` or a blank in any session address;
   - a `workspace.*` command, bar `new` and `filter`, without a named target, and `active` or a blank as the `workspace` of
-    `session.move`, `session.companion.promote` and `msg.send`; `root` needs a named window where it would be the frontmost one's;
+    `session.move`, `session.companion.promote` and `msg.send` or the anchor of `workspace.new`; `root` needs a named window where it would be the frontmost one's;
   - a window in a field the command does not read, or a blank one, which would reach the frontmost window (`misplacesWindow`):
     `window.*` reads only the target, `HtmlBridge.windowScoped` only `args.window`, `sidebar` and `window.go` neither; unaddressed, `sidebar`,
     `sidebar.mode`, `window.go` and `window.remote.dismiss|reconnect` still act on the frontmost window;

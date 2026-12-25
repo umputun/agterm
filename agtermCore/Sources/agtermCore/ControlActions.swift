@@ -56,6 +56,8 @@ public protocol ControlActions {
     func createWorkspace(window: String?, name: String?, collapsed: Bool) -> ControlResponse
     /// createWorkspace with a creation tint; the default keeps tintless hosts working and refuses a tint.
     func createWorkspace(window: String?, name: String?, collapsed: Bool, tint: SidebarTint?) -> ControlResponse
+    /// createWorkspace beside an anchor workspace; the default keeps hosts without placement working and refuses an anchor.
+    func createWorkspace(_ options: ControlWorkspaceCreateOptions) -> ControlResponse
     func selectWorkspace(_ target: String?, window: String?) -> ControlResponse
     /// Step the placement store's CURRENT workspace one place through the sidebar's visible order, selecting
     /// the destination's first session when it has one — an EMPTY destination becomes current with the

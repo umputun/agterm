@@ -4,14 +4,11 @@ import agtermCore
 /// The workspace commands agterm-server serves.
 extension ServerActions {
     public func createWorkspace(window: String?, name: String?, collapsed: Bool) -> ControlResponse {
-        createWorkspace(window: window, name: name, collapsed: collapsed, tint: nil)
+        createWorkspace(ControlWorkspaceCreateOptions(window: window, name: name, collapsed: collapsed))
     }
 
-    public func createWorkspace(window: String?, name: String?, collapsed: Bool, tint: SidebarTint?) -> ControlResponse {
-        if let refusal = windowRefusal(window) { return refusal }
-        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? store.defaultWorkspaceName
-        let workspace = store.addWorkspace(name: name, collapsed: collapsed, revealNewWorkspace: false, tint: tint)
-        return ControlResponse(ok: true, result: ControlResult(id: workspace.id.uuidString))
+    public func createWorkspace(_ options: ControlWorkspaceCreateOptions) -> ControlResponse {
+        windowRefusal(options.window) ?? store.createWorkspace(options, revealNewWorkspace: false)
     }
 
     public func renameWorkspace(_ target: String?, window: String?, name: String) -> ControlResponse {
@@ -57,8 +54,4 @@ extension ServerActions {
         }
         return .success(id)
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

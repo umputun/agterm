@@ -39,6 +39,7 @@ struct OriginCatalogScopeTests {
         #expect(refusal(.sessionMove, target: row.id.uuidString, args: after) == "no session \(elsewhere.id.uuidString) in this window")
         #expect(refusal(.sessionNew, args: before)
             == "session \(attached.id.uuidString) is attached from box and is not part of this window's catalog")
+        #expect(refusal(.workspaceNew, args: after) == "no workspace \(elsewhere.id.uuidString) in this window")
     }
 
     @Test func deletingAWorkspaceHoldingAttachedRowsIsRefusedWithTheCount() throws {

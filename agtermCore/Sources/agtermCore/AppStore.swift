@@ -423,7 +423,8 @@ public final class AppStore {
         "workspace \(namedWorkspaces.count + 1)"
     }
 
-    /// Creates a workspace and appends it. With `revealNewWorkspace` (the default) and the filter ON, the new
+    /// Creates a workspace, last unless `index` places it among the named ones.
+    /// With `revealNewWorkspace` (the default) and the filter ON, the new
     /// workspace JOINS the marked set so it is immediately visible — the auto-reveal contract, like
     /// `addSession`; widening rather than clearing keeps the rest filtered. `false` leaves the filter
     /// untouched: a background `session.new --no-select` create must not widen the view. `collapsed: true`
@@ -433,10 +434,10 @@ public final class AppStore {
     /// false leaves the target where it is. `ensureWorkspace(named:revealNewWorkspace:)` forwards both.
     @discardableResult
     public func addWorkspace(name: String, collapsed: Bool = false, revealNewWorkspace: Bool = true,
-                             tint: SidebarTint? = nil) -> Workspace {
+                             tint: SidebarTint? = nil, at index: Int? = nil) -> Workspace {
         // the name feeds {AGT_WORKSPACE_NAME}; see TerminalText.
         let workspace = Workspace(name: TerminalText.sanitized(name), isExpanded: !collapsed, tint: tint)
-        workspaces.insert(workspace, at: namedEndIndex)
+        workspaces.insert(workspace, at: max(0, min(index ?? namedEndIndex, namedEndIndex)))
         if revealNewWorkspace {
             revealNewFocusMember(workspace.id)
             freshWorkspaceID = workspace.id

@@ -93,7 +93,3 @@ the remote owner work above are still this item's.
 requester's launcher but named a general overlay after the mechanism it reused and could not drive
 agterm itself. Today's workaround for a launcher is a sessionless keymap chord plus `agtermctl pick`
 (window-scoped, works with zero sessions) and `session new`.
-
-**Related, separate change:** `workspace new` has no `--after`/`--before` placement (`AppStore.addWorkspace`
-appends; `workspace move` steps only up/down/top/bottom), which the launcher case also needs. Small
-locally; a remote window forwards `workspace.new` to agterm-server, whose catalog needs the same insert.

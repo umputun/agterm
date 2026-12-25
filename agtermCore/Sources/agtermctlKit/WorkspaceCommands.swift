@@ -14,14 +14,20 @@ struct Workspace: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Create a workspace.")
         @Argument(help: "Workspace name (defaults to the auto-generated name).") var name: String?
         @Flag(name: .long, help: "Create the workspace collapsed in the sidebar.") var collapsed = false
+        @Option(name: .long, help: "Place the new workspace right AFTER this anchor workspace (id/prefix/active).") var after: String?
+        @Option(name: .long, help: "Place the new workspace right BEFORE this anchor workspace (id/prefix/active); mirror of --after.") var before: String?
         @OptionGroup var tint: TintCreateOptions
         @OptionGroup var options: ClientOptions
         @OptionGroup var operation: OperationOptions
         var echoesResultID: Bool { true }
 
+        func validate() throws {
+            if after != nil, before != nil { throw ValidationError("use either --after or --before, not both") }
+        }
+
         func makeRequest() throws -> ControlRequest {
             operation.stamp(ControlRequest(cmd: .workspaceNew, args: options.withWindow(tint.apply(to:
-                ControlArgs(name: name, collapsed: collapsed ? true : nil)))))
+                ControlArgs(name: name, collapsed: collapsed ? true : nil, after: after, before: before)))))
         }
     }
 

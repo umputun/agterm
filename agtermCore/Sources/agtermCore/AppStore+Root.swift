@@ -53,6 +53,22 @@ extension AppStore {
         return rootWorkspace.map { .resolved($0.id) } ?? .notFound
     }
 
+    /// createWorkspace answers `workspace.new` for every host.
+    public func createWorkspace(_ options: ControlWorkspaceCreateOptions, revealNewWorkspace: Bool) -> ControlResponse {
+        var index: Int?
+        if let anchor = options.after ?? options.before {
+            let resolution = resolveWorkspaceTarget(anchor)
+            guard case .resolved(let id) = resolution else {
+                return ControlResponse(ok: false, error: ControlResolve.errorMessage(noun: "workspace", target: anchor, resolution: resolution))
+            }
+            if let refusal = rootRefusal(id) { return refusal }
+            index = namedWorkspaceIndex(of: id).map { options.after != nil ? $0 + 1 : $0 }
+        }
+        let workspace = addWorkspace(name: options.name?.trimmedOrNil ?? defaultWorkspaceName, collapsed: options.collapsed,
+                                     revealNewWorkspace: revealNewWorkspace, tint: options.tint, at: index)
+        return ControlResponse(ok: true, result: ControlResult(id: workspace.id.uuidString))
+    }
+
     /// Mints an empty root when there is none and stores it last. Returns whether the tree changed, so the load
     /// boundary knows to persist a minted id. A second root in a snapshot is folded by `restore(from:)`.
     @discardableResult

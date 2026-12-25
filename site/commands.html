@@ -213,7 +213,9 @@
             that has sessions, that workspace is deleted, or the workspace filter hides it; otherwise the selected
             session's workspace, otherwise the last one. A background create (<code>workspace new --collapsed</code>,
             <code>session new --create-workspace --no-select</code>) never takes it. The tree's workspace
-            <code>active</code> flag follows the same rule.
+            <code>active</code> flag follows the same rule. On an agterm-server host
+            <code>workspace new</code> does not guarantee that the new workspace becomes <code>active</code>, so pass the
+            id it prints.
           </p>
           <p>
             <code class="nowrap">--window &lt;id|prefix|active&gt;</code>
@@ -565,7 +567,8 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl workspace new [name] [--collapsed] [--tint COLOR [--tint-on PARTS]] [--window W]
+              agtermctl workspace new [name] [--collapsed] [--after WID | --before WID] [--tint COLOR [--tint-on PARTS]]
+              [--window W]
             </div>
             <div class="wire">workspace.new</div>
             <p>
@@ -573,7 +576,12 @@
               <code>--collapsed</code> creates it closed in the sidebar tree, so a script can fill it with
               <code class="nowrap">session new --no-select</code> without it opening — and for the same reason a
               collapsed create stays OUT of the workspace focus set. A plain create instead joins the marked set while
-              the filter is applied, so a foreground workspace is never hidden behind it. <code>--tint</code> creates it
+              the filter is applied, so a foreground workspace is never hidden behind it.
+              <code class="nowrap">--after WID</code> / <code class="nowrap">--before WID</code> place it right after or
+              before an anchor workspace (id, unique prefix, or <code>active</code>) of the window it is created in;
+              without either it goes last. The top-level sessions are refused as an anchor. An agterm or agterm-server
+              still running a version without these flags ignores them and puts the workspace last.
+              <code>--tint</code> creates it
               with a row tint, placed by <code>--tint-on</code> as in <code class="nowrap">workspace tint --on</code>;
               an invalid value creates nothing. <strong>Returns</strong> <code>result.id</code>.
             </p>

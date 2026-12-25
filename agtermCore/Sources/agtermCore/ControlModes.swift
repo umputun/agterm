@@ -192,6 +192,27 @@ public struct ControlSessionCreateOptions: Equatable, Sendable {
     }
 }
 
+/// ControlWorkspaceCreateOptions are what `workspace.new` creates with.
+public struct ControlWorkspaceCreateOptions: Equatable, Sendable {
+    public let window: String?
+    public let name: String?
+    public let collapsed: Bool
+    /// after and `before` name an anchor workspace (id / prefix / `active`); at most one is set.
+    public let after: String?
+    public let before: String?
+    public let tint: SidebarTint?
+
+    public init(window: String? = nil, name: String? = nil, collapsed: Bool = false, after: String? = nil,
+                before: String? = nil, tint: SidebarTint? = nil) {
+        self.window = window
+        self.name = name
+        self.collapsed = collapsed
+        self.after = after
+        self.before = before
+        self.tint = tint
+    }
+}
+
 /// ControlAttachWorkspace is the workspace a `zmx.attach` row goes into instead of the window's current one:
 /// `id` takes an id, unique prefix or `active`; `name` an exact sidebar name, created when `create` is set.
 public enum ControlAttachWorkspace: Equatable, Sendable {

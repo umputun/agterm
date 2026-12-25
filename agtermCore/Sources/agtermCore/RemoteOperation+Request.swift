@@ -154,7 +154,12 @@ extension RemoteOperation {
                 .operation(.setWorkspaceFlag(id, on: mode.desiredValue(current: store.workspaceAllFlagged(id))), select: false)
             }
         case .workspaceNew:
-            return .operation(.newWorkspace(name: args.name, collapsed: args.collapsed == true, tint: shell.tint), select: false)
+            if args.after != nil, args.before != nil { return refuse("use either --after or --before, not both") }
+            let create = { (placement: RemoteSessionPlacement?) -> RemoteOperationParse in
+                .operation(.newWorkspace(name: args.name, collapsed: args.collapsed == true, tint: shell.tint, placement: placement), select: false)
+            }
+            guard let anchor = args.after ?? args.before else { return create(nil) }
+            return namedWorkspace(anchor, in: store) { create(args.after != nil ? .after($0) : .before($0)) }
         case .workspaceRename:
             guard let name = args.name?.trimmedOrNil else { return refuse("workspace.rename requires a name") }
             return namedWorkspace(request.target, in: store) { .operation(.renameWorkspace($0, name: name), select: false) }

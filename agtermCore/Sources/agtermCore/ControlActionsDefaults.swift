@@ -505,6 +505,13 @@ public extension ControlActions {
         return createWorkspace(window: window, name: name, collapsed: collapsed)
     }
 
+    func createWorkspace(_ options: ControlWorkspaceCreateOptions) -> ControlResponse {
+        guard options.after == nil, options.before == nil else {
+            return ControlResponse(ok: false, error: ControlActionsUnsupported.message("workspace.new --after/--before"))
+        }
+        return createWorkspace(window: options.window, name: options.name, collapsed: options.collapsed, tint: options.tint)
+    }
+
     func windowGo(direction _: WorkspaceNavigation) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.go"))
     }

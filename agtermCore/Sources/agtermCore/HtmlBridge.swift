@@ -154,7 +154,8 @@ public enum HtmlBridge {
         // both ignore any target
         case .sessionGo, .workspaceGo: return .relativeStep
         case .recentOpen: return request.target.map(isNamed) == true ? nil : .unnamedClosed
-        case .workspaceNew, .workspaceFilter: return nil
+        case .workspaceFilter: return nil
+        case .workspaceNew: return [request.args?.after, request.args?.before].allSatisfy { $0.map(isNamed) != false } ? nil : .unnamedWorkspace
         case .sessionMove, .sessionCompanionPromote:
             if let workspace = request.args?.workspace, !isNamed(workspace) { return .unnamedWorkspace }
         case .msgSend:
