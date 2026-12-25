@@ -412,6 +412,18 @@ struct AppStorePaneTests {
         #expect(!session.keepsChosenPane)
     }
 
+    // regression: the visit clears an auto-reset status, and its unknown pane was then revealed as the left one
+    @Test func aVisitRevealsNoPaneForAStatusOfAPaneUnknownHere() throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id, split: true)
+        store.selectSession(nil)
+        store.applyRemoteStatus(PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: .identity(UUID()),
+                                                   changedAt: 1, autoReset: true), forSession: row.id)
+
+        #expect(store.selectSession(row.id) == nil)
+        #expect(row.agentIndicator.status == .idle)
+    }
+
     @Test func aRedeliveredOriginStatusKeepsTheChosenPaneAndANewOneDoesNot() throws {
         let store = makeStore()
         let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)

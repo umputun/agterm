@@ -43,7 +43,7 @@ public enum WorkspaceNavigation: Sendable { case next, previous }
 
 /// What one workspace step landed on. The indicator is the selected session's, captured BEFORE an
 /// `autoReset` status cleared, which is what lets the GUI route pane reveal exactly as session nav does
-/// (`AppActions.revealActiveBlockedPane`); nil for an empty workspace.
+/// (`AppActions.revealActiveBlockedPane`); nil for an empty workspace or when `selectSession` returns none.
 public struct WorkspaceStep: Sendable {
     public let workspaceID: UUID
     public let indicator: AgentIndicator?
@@ -516,12 +516,15 @@ public final class AppStore {
     /// (debounced) rather than waiting for the next structural mutation, and clears the visited session's
     /// unseen badge. An `autoReset` indicator (the one-time `completed` flash) must not persist once you leave
     /// it, so it resets to idle on the session moved to here, and `selectedSessionID`'s observer resets the one
-    /// moved from; a non-`autoReset` one (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane.
+    /// moved from; a non-`autoReset` one (active/blocked) is untouched. Returns the destination's pre-reset indicator to reveal its tagged pane,
+    /// nil when that pane is another host's with no counterpart here.
     @discardableResult
     public func selectSession(_ sessionID: UUID?, sidebarSelection selectionIDs: [UUID]? = nil,
                               recordsHistory: Bool = true) -> AgentIndicator? {
         if let sessionID, session(withID: sessionID) == nil { return nil }
-        let destinationIndicator = sessionID.flatMap { session(withID: $0)?.agentIndicator }
+        // read before the reset below, which forgets that the pane is unknown
+        let destination = sessionID.flatMap { session(withID: $0) }
+        let destinationIndicator = destination?.remotePresentation?.statusOwnerUnknown == true ? nil : destination?.agentIndicator
         let previous = selectedSessionID
         if recordsHistory, let sessionID { navigationHistory.record(to: sessionID, from: previous) }
         selectedSessionID = sessionID
