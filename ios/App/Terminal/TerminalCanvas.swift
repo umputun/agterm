@@ -9,14 +9,15 @@ final class TerminalCanvas: UIView {
         didSet {
             guard terminal !== oldValue else { return }
             drawn = [:]
-            selection = nil
-            setNeedsDisplay()
+            oldValue?.selection = nil
+            select(nil)
         }
     }
     var held: () -> VTFrame? = { nil }
-    var selection: TerminalSelection? {
-        didSet { setNeedsDisplay() }
-    }
+    /// selection is as of the last draw or `current()`. It follows its text as rows move, and ends once any of that text
+    /// has changed or an end is no longer visible.
+    private(set) var selection: TerminalSelection?
+    private(set) var selectedText = ""
     /// visibleHeight is how much of the canvas the keyboard or an editor over its bottom leaves; the drawing moves up so the cursor row shows in it.
     var visibleHeight: CGFloat? {
         didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
@@ -130,7 +131,7 @@ final class TerminalCanvas: UIView {
         let frame = held() ?? terminal.frame()
         context.setFillColor(Self.color(frame.background))
         context.fill(bounds)
-        let visible = visibleHeight ?? bounds.height - 2 * cell.height
+        let visible = shownHeight
         if pans {
             shift = 0
             let content = CGSize(width: CGFloat(frame.cols) * cell.width, height: CGFloat(frame.cells.count) * cell.height)
@@ -140,6 +141,7 @@ final class TerminalCanvas: UIView {
             shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visible)
             origin = .zero
         }
+        track(frame, in: terminal)
         context.translateBy(x: -origin.x, y: cell.height - shift - origin.y)
         context.textMatrix = .identity
         let rows = prepare(frame)
@@ -386,6 +388,41 @@ final class TerminalCanvas: UIView {
         }
     }
 
+    func select(_ range: TerminalSelection?) {
+        let frame = terminal?.frame()
+        selection = frame.flatMap { range.flatMap(clipped)?.widened(in: $0) }
+        selectedText = frame.flatMap { selection?.text(in: $0) } ?? ""
+        terminal?.selection = selection
+        setNeedsDisplay()
+    }
+
+    /// current brings the selection up to output that no draw has shown yet; a drag extends this one.
+    func current() -> TerminalSelection? {
+        if let terminal { track(terminal.frame(), in: terminal) }
+        return selection
+    }
+
+    private func track(_ frame: VTFrame, in terminal: VTerminal) {
+        guard selection != nil else { return }
+        // the terminal keeps the range on its cells, but a program can print other text into those
+        selection = terminal.selection.flatMap { $0.text(in: frame) == selectedText && clipped($0)?.widened(in: frame) == $0 ? $0 : nil }
+        if selection == nil { terminal.selection = nil }
+    }
+
+    /// clipped ends a range at its first and last cells in view, nil when it has none: the keyboard, a zoom or a pan hides
+    /// cells where no handle can be reached.
+    func clipped(_ range: TerminalSelection) -> TerminalSelection? {
+        let top = point(at: CGPoint(x: 0, y: cell.height)), bottom = point(at: CGPoint(x: bounds.width, y: cell.height + shownHeight))
+        var first = max(range.first, top), last = min(range.last, bottom)
+        // a row whose part of the range is all to one side of the view has no cell to end on
+        first = first.x > bottom.x ? .init(x: top.x, y: first.y + 1) : .init(x: max(first.x, top.x), y: first.y)
+        last = last.x < top.x ? .init(x: bottom.x, y: last.y - 1) : .init(x: min(last.x, bottom.x), y: last.y)
+        guard first <= last else { return nil }
+        return range.end < range.anchor ? TerminalSelection(anchor: last, end: first) : TerminalSelection(anchor: first, end: last)
+    }
+
+    private var shownHeight: CGFloat { visibleHeight ?? bounds.height - 2 * cell.height }
+
     private func drawSelection(_ frame: VTFrame, in context: CGContext) {
         guard let selection else { return }
         context.setFillColor(UIColor.systemBlue.withAlphaComponent(0.35).cgColor)
@@ -395,13 +432,20 @@ final class TerminalCanvas: UIView {
         }
     }
 
-    /// point is the viewport cell under a location in the view, or the nearest one shown for a location beside it.
+    /// point is the viewport cell under a location in the view, the nearest visible one for a location outside.
     func point(at location: CGPoint) -> TerminalSelection.Point {
         let cols = terminal?.cols ?? 1
         let rows = terminal?.rows ?? 1
         let x = min(max(0, location.x) + origin.x, (origin.x + bounds.width).nextDown)
+        let top = shift + origin.y
+        let y = min(max(0, location.y - cell.height) + top, (top + shownHeight).nextDown)
         return TerminalSelection.Point(x: min(cols - 1, max(0, Int(x / cell.width))),
-                                       y: min(rows - 1, max(0, Int((location.y - cell.height + shift + origin.y) / cell.height))))
+                                       y: min(rows - 1, max(0, Int(y / cell.height))))
+    }
+
+    /// place is where a viewport cell shows in the view.
+    func place(of point: TerminalSelection.Point) -> CGRect {
+        cellRect(x: point.x, y: point.y).offsetBy(dx: -origin.x, dy: cell.height - shift - origin.y)
     }
 
     private func cellRect(x: Int, y: Int) -> CGRect {

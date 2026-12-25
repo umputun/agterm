@@ -10,13 +10,55 @@ struct TerminalCanvasTests {
         let terminal = VTerminal(cols: 10, rows: 20)
         let canvas = TerminalCanvas()
         canvas.terminal = terminal
-        canvas.selection = TerminalSelection(anchor: .init(x: 1, y: 18), end: .init(x: 5, y: 19))
+        canvas.place(in: CGSize(width: canvas.cell.width * 10, height: canvas.cell.height * 20))
+        canvas.select(TerminalSelection(anchor: .init(x: 1, y: 18), end: .init(x: 5, y: 19)))
         terminal.resize(cols: 10, rows: 4)
         canvas.place(in: CGSize(width: 100, height: 60))
 
         _ = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in canvas.draw(canvas.bounds) }
 
-        #expect(canvas.selection?.spans(cols: 10, rows: 4).isEmpty == true)
+        #expect(canvas.selection == nil)
+    }
+
+    @Test func whatIsHighlightedIsWhatCopyTakesWhileOutputMovesOrReplacesIt() {
+        let screen = TerminalScreen(cols: 10, rows: 4)
+        screen.feed(Data("one\r\ntwo\r\nsix\r\nend".utf8))
+        let canvas = TerminalCanvas()
+        canvas.terminal = screen.terminal
+        canvas.place(in: CGSize(width: canvas.cell.width * 10, height: canvas.cell.height * 4))
+        canvas.select(screen.terminal.word(at: .init(x: 1, y: 2)))
+
+        screen.feed(Data("\r\nnew".utf8))
+        #expect(canvas.current() == TerminalSelection(anchor: .init(x: 0, y: 1), end: .init(x: 2, y: 1)))
+        #expect(canvas.selectedText == "six")
+
+        screen.feed(Data("\u{1b}[2;1Hten".utf8))
+        #expect(canvas.current() == nil)
+
+        canvas.select(screen.terminal.word(at: .init(x: 1, y: 0)))
+        screen.feed(Data("\u{1b}[4;1H\r\n".utf8))
+        #expect(canvas.current() == nil)
+        screen.terminal.scroll(-1)
+        #expect(canvas.current() == nil)
+    }
+
+    @Test(arguments: [
+        (String(repeating: "1", count: 15) + " https://a.io/x next", CGPoint(x: 0, y: 1), (1, 1), (0, 1), (9, 1)),
+        (String(repeating: " ", count: 8) + "https://a.io/x next", CGPoint(x: 5.5, y: 0), (9, 0), (8, 0), (19, 0))])
+    func aLinkPartlyOutOfViewKeepsItsVisiblePart(text: String, origin: CGPoint, at cell: (Int, Int),
+                                                 from: (Int, Int), to: (Int, Int)) throws {
+        let terminal = VTerminal(cols: 20, rows: 4)
+        terminal.feed(Data(text.utf8))
+        let canvas = TerminalCanvas()
+        canvas.terminal = terminal
+        canvas.pans = true
+        canvas.origin = CGPoint(x: origin.x * canvas.cell.width, y: origin.y * canvas.cell.height)
+        canvas.place(in: CGSize(width: canvas.cell.width * (20 - origin.x), height: canvas.cell.height * 3))
+
+        let link = try #require(TerminalLink.selection(at: .init(x: cell.0, y: cell.1), of: terminal))
+        let shown = try #require(canvas.clipped(link))
+        #expect(shown == TerminalSelection(anchor: .init(x: from.0, y: from.1), end: .init(x: to.0, y: to.1)))
+        #expect(TerminalLink.url(in: shown, of: terminal)?.absoluteString == "https://a.io/x")
     }
 
     // text a program colored for a light terminal was drawn black on the phone's black

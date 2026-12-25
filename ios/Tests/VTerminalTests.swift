@@ -65,6 +65,13 @@ struct VTerminalTests {
         #expect(link((x, y), in: terminal(text)) == address)
     }
 
+    @Test(arguments: [("go https://a.io/x.", (6, 0), (3, 0), (16, 0)), ("(https://a.io/long/path) end", (2, 1), (1, 0), (2, 1)),
+                      ("\u{1b}]8;;https://b.io\u{1b}\\pull 12\u{1b}]8;;\u{1b}\\ open", (1, 0), (0, 0), (6, 0))])
+    func aLinkIsSelectedWholeWithoutTheSentenceAroundIt(text: String, at cell: (Int, Int), from: (Int, Int), to: (Int, Int)) {
+        let found = TerminalLink.selection(at: .init(x: cell.0, y: cell.1), of: terminal(text))
+        #expect(found == TerminalSelection(anchor: .init(x: from.0, y: from.1), end: .init(x: to.0, y: to.1)))
+    }
+
     @Test func aSelectionIsOfferedALinkOnlyWhileAllOfItIsInOne() {
         let shown = terminal("https://a.io https://b.io/long")
 
