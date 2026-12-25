@@ -100,7 +100,7 @@ public enum HtmlBridge {
                                                        .windowMinimize]
     // these take their window only as `args.window`
     private static let windowScoped: Set<Command> = [.sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse,
-                                                     .sidebarPanelExpand, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
+                                                     .sidebarPanelExpand, .sidebarPanelHeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .sidebarMode,
                                                      .workspaceNew, .workspaceFilter, .sessionNew, .sessionRemoteNew, .tree]
     // app-global commands that refuse any window
     private static let windowless: Set<Command> = [.hooksReload, .hooksList, .remoteList, .browserClear, .browserLinks,

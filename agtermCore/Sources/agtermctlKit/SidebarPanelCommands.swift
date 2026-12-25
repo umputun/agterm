@@ -6,7 +6,7 @@ extension Sidebar {
     struct Panel: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "An HTML page docked at the bottom of a window's sidebar.",
-            subcommands: [Open.self, Close.self, Reload.self, Collapse.self, Expand.self, Attach.self]
+            subcommands: [Open.self, Close.self, Reload.self, Collapse.self, Expand.self, Height.self, Attach.self]
         )
 
         struct Open: RequestCommand {
@@ -16,7 +16,7 @@ extension Sidebar {
             @Option(name: .long, help: "A folder containing the file that the page may read from; without it the page reads no files.")
             var cwd: String?
             @Flag(name: .customLong("js"), help: "Let the page run its own scripts.") var javascript = false
-            @Option(name: .long, help: "The panel height in points (default 180), shown at most 40% of the sidebar.") var height: Int?
+            @Option(name: .long, help: "The panel height in points (default 180), cut where the session list would get under 160.") var height: Int?
             @Flag(name: .long, help: "Open the page in every window open now, each with its own copy.") var allWindows = false
             @OptionGroup var options: ClientOptions
 
@@ -65,6 +65,21 @@ extension Sidebar {
             @OptionGroup var options: ClientOptions
 
             func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .sidebarPanelExpand, args: options.withWindow()) }
+        }
+
+        struct Height: RequestCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "Set the height of the window's sidebar panel without reloading it; a folded panel stays folded.")
+            @Argument(help: "The panel height in points, cut where the session list would get under 160.") var points: Int
+            @OptionGroup var options: ClientOptions
+
+            func validate() throws {
+                if points <= 0 { throw ValidationError("height must be a positive number of points") }
+            }
+
+            func makeRequest() throws -> ControlRequest {
+                ControlRequest(cmd: .sidebarPanelHeight, args: options.withWindow(ControlArgs(height: points)))
+            }
         }
 
         struct Attach: RequestCommand {

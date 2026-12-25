@@ -3629,7 +3629,8 @@
               the window had. <code>--js</code>, <code>--cwd</code> and the page's bridge work as for
               <code class="nowrap">session overlay open --html</code>, and the same grant checks apply; for the bridge's
               targeting, see <a href="/docs#sidebar-panel">Sidebar panel</a>. <code>--height</code> is the panel's height in points, a
-              positive whole number (default 180), shown at most 40% of the sidebar.
+              positive whole number (default 180); the panel shows less of it where the session list would get under
+              160 points.
               <code>--all-windows</code> opens an independent copy in every window open now and prints how many; it
               cannot be combined with <code>--window</code>. A single open prints <code>ok</code> and returns the page id as
               <code>pageID</code> in <code>--json</code>. The panel never takes keyboard focus, is saved with its window,
@@ -3658,6 +3659,17 @@
               Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
               Idempotent. Answers <code>no sidebar panel</code> when the window has none. Read back from
               <code>sidebarPanel.collapsed</code>.
+            </p>
+          </div>
+
+          <div class="cmd">
+            <div class="sig">agtermctl sidebar panel height N [--window W]</div>
+            <div class="wire">sidebar.panel.height</div>
+            <p>
+              Set the panel's height in points, a positive whole number, without reloading the page; a folded panel
+              stays folded. Dragging the line above the panel's header does the same. The panel shows less of it where
+              the session list would get under 160 points. Answers <code>no sidebar panel</code> when the window has
+              none. Read back from <code>sidebarPanel.height</code>, which reports the height asked for.
             </p>
           </div>
 

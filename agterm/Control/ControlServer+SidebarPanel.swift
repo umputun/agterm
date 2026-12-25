@@ -52,4 +52,10 @@ extension ControlServer {
             store.setSidebarPanelCollapsed(collapsed) ? ControlResponse(ok: true) : ControlResponse(ok: false, error: AppStore.noSidebarPanel)
         }
     }
+
+    func setSidebarPanelHeight(_ height: Int, window: String?) -> ControlResponse {
+        resolver.resolveOpenPlacementStore(window) { store in
+            store.setSidebarPanelHeight(height) ? ControlResponse(ok: true) : ControlResponse(ok: false, error: AppStore.noSidebarPanel)
+        }
+    }
 }

@@ -41,6 +41,11 @@ extension ControlDispatcher {
             return actions.reloadSidebarPanel(window: window, page: request.args?.page)
         case .sidebarPanelCollapse, .sidebarPanelExpand:
             return actions.setSidebarPanelCollapsed(request.cmd == .sidebarPanelCollapse, window: window)
+        case .sidebarPanelHeight:
+            guard let height = request.args?.height, height > 0 else {
+                return ControlResponse(ok: false, error: "height must be a positive number of points")
+            }
+            return actions.setSidebarPanelHeight(height, window: window)
         case .sidebarPanelAttach:
             return actions.attachSidebarPanel(window: window)
         default:

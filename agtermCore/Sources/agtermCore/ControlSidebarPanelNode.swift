@@ -8,7 +8,7 @@ public struct ControlSidebarPanelNode: Codable, Sendable, Equatable {
     public let file: String?
     public let cwd: String?
     public let javascript: Bool?
-    /// height is the requested height in points; the panel shows at most `SidebarPanel.maxShare` of the sidebar.
+    /// height is the requested height in points; the panel shows `SidebarPanel.shownHeight` of it.
     public let height: Int
     public let collapsed: Bool?
     /// title is the page's own title, untrusted like any page title.

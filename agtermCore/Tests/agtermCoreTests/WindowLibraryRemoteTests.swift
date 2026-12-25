@@ -234,9 +234,13 @@ final class WindowLibraryRemoteTests {
         let offline = try #require(library.loadStore(for: remote.id))
         offline.openSidebarPanel(panel("/p/one.html"))
         offline.openSidebarPanel(panel("/p/two.html"))
+        let page = offline.sidebarPanel?.overlay.id
+        #expect(offline.setSidebarPanelHeight(420))
+        #expect(offline.sidebarPanel?.overlay.id == page)
         let saved = library.remoteViewState(for: remote.id)
         #expect(saved.selectedSessionID == row)
         #expect(saved.sidebarPanel?.page.source == .file(path: "/p/two.html", grantRoot: nil))
+        #expect(saved.sidebarPanel?.height == 420)
         library.closeWindow(remote.id)
 
         let reopened = try #require(library.loadStore(for: remote.id))

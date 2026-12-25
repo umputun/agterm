@@ -79,6 +79,7 @@ struct WindowContentView: View {
     /// bar) so non-terminal text tracks the theme.
     @State var chromeText: Color = WindowContentView.resolvedChromeText()
     @State private var sidebarColumnHeight: CGFloat = 0
+    @State private var sidebarFooterHeight: CGFloat = 0
     @State var splitDividerColor: NSColor = GhosttyApp.shared.splitDividerColor
     /// When true the title bar shows the attention bell.
     @State var attentionButtonEnabled: Bool = WindowContentView.resolvedAttentionButtonEnabled()
@@ -351,10 +352,11 @@ struct WindowContentView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
                 if let panel = store.sidebarPanel, !store.sidebarPanelReleased {
-                    SidebarPanelView(store: store, panel: panel, maxHeight: sidebarColumnHeight * SidebarPanel.maxShare,
-                                     tint: chromeText)
+                    SidebarPanelView(store: store, panel: panel,
+                                     room: sidebarColumnHeight - sidebarFooterHeight - SidebarPanel.minListHeight, tint: chromeText)
                 }
                 bottomBar
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarFooterHeight = $0 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarColumnHeight = $0 }

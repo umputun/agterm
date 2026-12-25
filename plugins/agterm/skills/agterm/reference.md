@@ -2329,8 +2329,8 @@ expect points to convert to columns without one.
 HTML file in a panel docked at the bottom of a window's sidebar, above its footer. One panel per window; an open on
 a window that has one replaces it. `--all-windows` opens an independent copy in every window open now (windows
 opened later are not affected) and is refused beside `--window`; it prints `opened in N window(s)`. A single open returns
-the page id as `pageID`. `--height` is a positive whole number of points (default 180), shown at most 40% of the sidebar; the page scrolls
-inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
+the page id as `pageID`. `--height` is a positive whole number of points (default 180); the panel shows less of it where the
+session list would get under 160 points, and the page scrolls inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
 
 The panel takes clicks (buttons, tabs, `data-agterm`) and never the keyboard: typing stays with whatever had it, and a
 text field in the page takes no typing, paste or drop, so a panel page uses buttons for input. A command that
@@ -2339,8 +2339,9 @@ takes a session and names none acts on the window's selected session and is refu
 apply), and its other own-overlay commands are refused.
 
 `sidebar panel reload|close|collapse|expand [--window W]` reload the file, close the panel, fold it to its header
-(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one. The header's
-context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
+(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one.
+`sidebar panel height N [--window W]` sets the height without reloading the page or unfolding it, as dragging the line
+above the header does, and answers the same without a panel. The header's context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
 a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
 
 A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
