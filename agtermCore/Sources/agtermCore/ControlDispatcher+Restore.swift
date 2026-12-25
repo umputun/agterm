@@ -52,6 +52,8 @@ extension ControlDispatcher {
         switch request.cmd {
         case .zmxKill, .zmxKillPane:
             if case .failure = killArguments(request) { return true }
+        case .sessionSplitClosePane:
+            return request.args?.paneID?.trimmedOrNil == nil
         case .sessionRestart:
             if case .failure = restartOptions(request.args) { return true }
         case .sessionRestore:

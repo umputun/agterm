@@ -236,11 +236,24 @@ struct Session: ParsableCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Close the split pane (destroys it, killing whatever it runs); ok when there is none.")
             @OptionGroup var target: TargetOptions
+            @Option(name: .customLong("pane-id"), help: """
+                Close the pane with this id (its AGTERM_PANE_ID) instead, left or right; the other pane stays. Refused unless it is one of two.
+                """) var paneID: String?
             @OptionGroup var options: ClientOptions
             @OptionGroup var operation: OperationOptions
 
             func makeRequest() throws -> ControlRequest {
-                operation.stamp(ControlRequest(cmd: .sessionSplitClose, target: target.target, args: options.withWindow()))
+                guard let paneID else {
+                    return operation.stamp(ControlRequest(cmd: .sessionSplitClose, target: target.target, args: options.withWindow()))
+                }
+                return operation.stamp(ControlRequest(cmd: .sessionSplitClosePane, target: target.target,
+                                                      args: options.withWindow(ControlArgs(paneID: paneID))))
+            }
+
+            func run() throws {
+                guard paneID != nil else { return try defaultRun() }
+                try runCompanionRequest(try makeRequest(), options: options, echoID: false,
+                                        tooOld: "the running app is too old for closing a pane by its id")
             }
         }
     }

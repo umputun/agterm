@@ -36,7 +36,7 @@ public struct ControlDispatcher {
             return actions.unsnoozeSession(request.target, window: request.args?.window)
         case .sessionRestart:
             return await dispatchSessionRestart(request)
-        case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionScratch, .sessionFocus,
+        case .sessionSplit, .sessionSplitClose, .sessionSplitClosePane, .sessionSwap, .sessionLead, .sessionScratch, .sessionFocus,
                 .sessionResize, .surfaceZoom, .surfaceCursor, .sessionType,
                 .sessionCopy, .sessionPaste, .sessionPasteText, .sessionSelectAll, .sessionSearch, .sessionOverlayOpen,
                 .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayReload, .sessionOverlayNavigate,
@@ -466,6 +466,11 @@ public struct ControlDispatcher {
                                         mode: request.args?.mode, axis: axis, focus: request.args?.attachPending != true)
         case .sessionSplitClose:
             return actions.closeSessionSplit(request.target, window: request.args?.window)
+        case .sessionSplitClosePane:
+            guard let paneID = request.args?.paneID?.trimmedOrNil else {
+                return ControlResponse(ok: false, error: "session.split.close.pane requires --pane-id")
+            }
+            return actions.closeSessionPane(request.target, window: request.args?.window, paneID: paneID)
         case .sessionSwap:
             return await actions.swapSessionPanes(request.target, window: request.args?.window)
         case .sessionLead:

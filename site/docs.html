@@ -837,7 +837,8 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <h3 id="remote-sessions-origin">What runs on the other Mac</h3>
 <p>Commands that change the session run on the Mac it came from, and the result attaches here:</p>
 <ul>
-<li>Duplicate Session, a new split and Close Split, Convert to Companion, moving a companion under another session;</li>
+<li>Duplicate Session, a new split, Convert to Companion, moving a companion under another session;</li>
+<li>Close Split ends the pane this Mac shows on the right (or at the bottom), also after a Swap Panes here, which the other Mac does not follow. It is refused when that pane is already gone or is the last one there, or when the other Mac's agterm is too old to be told which pane to close;</li>
 <li>the scratch terminal, refused while the row is not connected or when the other Mac's agterm is too old to show its scratch;</li>
 <li><code>agtermctl session restart</code>, <code>zmx kill</code> and <code>session restore</code>; a session from agterm-server refuses <code>session restore</code>, since the server keeps every pane running.</li>
 </ul>
@@ -1823,6 +1824,7 @@ agtermctl session select-all --target 9f3c           # like ⌘A; session copy t
 <h3 id="agtermctl-panes">Splits, scratch, quick terminal and search</h3>
 <pre class="bash"><code>agtermctl session split toggle --axis horizontal   # vertical = left/right, horizontal = top/bottom
 agtermctl session split close
+agtermctl session split close --pane-id &quot;$pane&quot;   # that pane, left or right; the other one stays
 agtermctl session resize --split-ratio 0.7         # the primary pane&#39;s share
 agtermctl session resize --grow-left 0.05          # or --grow-right|top|bottom|primary|split
 agtermctl session scratch toggle                   # on | off | toggle

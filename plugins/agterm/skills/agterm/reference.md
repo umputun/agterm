@@ -894,10 +894,14 @@ error keeps those names for compatibility.
   On a session attached from another host, `split` and `split close` run on that host, and a split it opens
   attaches here. On a Mac there, showing or hiding the split leaves the focused pane as it was, which is what
   `--attach-pending` asks for.
-- `session split close [--target] [--window W]` — tear the split pane down: the surface dies, whatever it
+- `session split close [--pane-id ID] [--target] [--window W]` — tear the split pane down: the surface dies, whatever it
   runs dies with it, and `hasSplit`/`splitRatio`/`splitFocused` drop out of `tree`. Reaches a HIDDEN pane
   too, which is what `session type --pane right $'exit\n'` cannot do once the pane is past a prompt
-  (nested shell, ssh, an agent). Answers ok on a session with no split.
+  (nested shell, ssh, an agent). Answers ok on a session with no split. `--pane-id` closes the pane with that
+  stable id (`$AGTERM_PANE_ID`) instead, left or right, and the other pane becomes the only one; it is refused,
+  with nothing closed, unless the pane is one of two. On a session attached from another host both forms end the
+  pane there, the plain one the pane shown on the right here; `--pane-id` then takes this Mac's id, `paneID` in
+  `tree`'s `surfaces`, since `$AGTERM_PANE_ID` in that pane is the other host's.
 - `session restart [--command LINE] (--pane-id ID | --pane left|right) [--target] [--window W]`: replace one
   pane's shell. Ends the shell and its foreground program, then starts a new login shell in the same pane
   that runs LINE using that login shell's syntax (zsh or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
@@ -1585,7 +1589,7 @@ error keeps those names for compatibility.
   and the strip has no hide button. Terminal commands and anything that would cover, float or replace the
   page are refused with `<cmd>: not available on a page session`: `session.type`, `.text`, `.copy`,
   `.paste`, `.selectall`, `.search`, `.background`, `.lead`, `.swap`, `.focus`, `.resize`, `.split`,
-  `.split.close`, `.scratch`, `.restart`, `.restore`, `session.overlay.open`, `session.hud.open`, a floating
+  `.split.close`, `.split.close.pane`, `.scratch`, `.restart`, `.restore`, `session.overlay.open`, `session.hud.open`, a floating
   `session.overlay.resize`, a terminal-style `ask.open` (the default), and `surface.zoom`/`surface.cursor` aimed at
   the page explicitly. Close, rename, flag, tint, status, notify, and the page's own reload, navigate,
   result and submit keep working. The dashboard leaves page sessions out. Read back from the tree node's

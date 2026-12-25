@@ -107,6 +107,21 @@ final class ControlServerAttachedForwardTests: XCTestCase {
             "--pane right --pane-id \(originRight.uuidString.lowercased())"), line(runner, 0))
     }
 
+    func testCloseSplitAfterASwapHereNamesThePaneShownOnTheRight() async throws {
+        let runner = ScriptedRunner([ok()])
+        let (server, store) = try makeServer(runner)
+        let row = try attachedRow(in: store, split: true)
+        store.applyRemoteLayout(PresentationLayout(panes: [originLeft, originRight], primary: originLeft, axis: "vertical", shown: true),
+                                forSession: row.id, attach: server)
+        XCTAssertNil(store.swapPanes(row.id, allowingUnrealized: true))
+
+        let reply = try await run(server, ControlRequest(cmd: .sessionSplitClose, target: row.id.uuidString))
+
+        XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertTrue(line(runner, 0).lowercased().contains("split close --target origin-1 --pane-id \(originLeft.uuidString.lowercased())"),
+                      line(runner, 0))
+    }
+
     func testACompanionTheOriginDidNotEndOutlivesItsTerminatedParentHere() async throws {
         let runner = ScriptedRunner([ok(ControlResult(closed: ["origin-1"]))])
         let (server, store) = try makeServer(runner)

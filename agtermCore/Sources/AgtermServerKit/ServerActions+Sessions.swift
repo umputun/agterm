@@ -126,6 +126,15 @@ extension ServerActions {
         }
     }
 
+    public func closeSessionPane(_ target: String?, window: String?, paneID: String) -> ControlResponse {
+        withSession(target, window: window) { session in
+            guard let identity = UUID(uuidString: paneID), store.closePane(session.id, identity: identity) else {
+                return ControlResponse(ok: false, error: AppStore.closePaneRefusal(paneID))
+            }
+            return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
+        }
+    }
+
     public func swapSessionPanes(_ target: String?, window: String?) async -> ControlResponse {
         withSession(target, window: window) { session in
             switch store.swapPanes(session.id) {

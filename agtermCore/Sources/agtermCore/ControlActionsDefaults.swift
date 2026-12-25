@@ -223,6 +223,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("zmx.screen"))
     }
 
+    func closeSessionPane(_ target: String?, window: String?, paneID _: String) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.split.close.pane"))
+    }
+
     func killZmxPane(target _: String, window _: String?, pane _: ZmxPaneRole, paneID _: String) -> ControlResponse {
         ControlResponse(ok: false, error: "zmx.kill.pane is not supported by this control host")
     }

@@ -121,6 +121,8 @@ public protocol ControlActions {
     /// Tear the split pane down rather than hide it, the write side `splitSession`'s `on|off|toggle` cannot
     /// express: the surface dies and `hasSplit`/`splitRatio`/`splitFocused` go nil in `tree`.
     func closeSessionSplit(_ target: String?, window: String?) -> ControlResponse
+    /// closeSessionPane closes the pane `paneID` names while the session has two, the other one staying as its only pane.
+    func closeSessionPane(_ target: String?, window: String?, paneID: String) -> ControlResponse
     /// Exchange the two live pane roles. The default below keeps existing hosts source-compatible and
     /// reports that the optional operation is unsupported.
     func swapSessionPanes(_ target: String?, window: String?) async -> ControlResponse

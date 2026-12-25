@@ -10,7 +10,8 @@ public enum RemoteOperationParse: Equatable, Sendable {
 extension RemoteOperation {
     /// structuralCommands are the commands a remote window sends to its server instead of running on this Mac.
     public static let structuralCommands: Set<Command> = [
-        .sessionNew, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionRename, .sessionClose, .sessionTerminate,
+        .sessionNew, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionSplit, .sessionSplitClose, .sessionSplitClosePane,
+        .sessionSwap, .sessionRename, .sessionClose, .sessionTerminate,
         .sessionMove, .sessionScratch, .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceMove,
         .sessionFlag, .sessionTint, .workspaceFlag, .workspaceTint,
         .sessionRestart, .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .zmxKill, .zmxKillPane,
@@ -104,6 +105,9 @@ extension RemoteOperation {
             }
         case .sessionSplitClose:
             return session(request.target, in: store) { .operation(.closeSplit($0), select: false) }
+        case .sessionSplitClosePane:
+            guard let paneID = args.paneID?.trimmedOrNil else { return refuse("session.split.close.pane requires --pane-id") }
+            return session(request.target, in: store) { .operation(.closeSplit($0, paneID: paneID), select: false) }
         case .sessionSwap:
             return session(request.target, in: store) { .operation(.swap($0), select: false) }
         case .sessionRename:

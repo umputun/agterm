@@ -473,7 +473,7 @@ omitted when expanded; a workspace opened to reveal a session still reports its 
   `unknown pane id: <id>`; `--json` reports the pane read as `result.pane`; `--all` adds available scrollback (alternate-screen buffers
   have none); `--lines N` keeps the last N lines.
 - `session search [needle] [--next|--prev|--close]` — search the terminal scrollback; prints the "N of M" counter.
-- `session split [on|off|toggle] [--axis vertical|horizontal]` · `session split close` - second shell, left/right by
+- `session split [on|off|toggle] [--axis vertical|horizontal]` · `session split close [--pane-id ID]` - second shell, left/right by
   default or top/bottom with `--axis horizontal`. Omitting `--axis` preserves the current axis and the
   legacy left/right behavior. The GUI actions are ⌘D for vertical and ⌘⇧D for horizontal; either
   transposes a shown split of the other orientation. Hide keeps it alive; `close` destroys the pane and

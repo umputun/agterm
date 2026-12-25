@@ -1416,14 +1416,22 @@
           </div>
 
           <div class="cmd">
-            <div class="sig">agtermctl session split close [--target T] [--window W]</div>
-            <div class="wire">session.split.close</div>
+            <div class="sig">agtermctl session split close [--pane-id ID] [--target T] [--window W]</div>
+            <div class="wire">session.split.close · session.split.close.pane</div>
             <p>
               Tears the split pane down: the surface dies, whatever it runs dies with it, and
               <code>hasSplit</code>, <code>splitRatio</code> and <code>splitFocused</code> drop out of the tree. Reaches
               a <em>hidden</em> pane too, which <code>session type --pane right</code> cannot once the pane is past a
               prompt — a nested shell, ssh, an agent. Idempotent: a session with no split answers ok. The command
               palette's <strong>Close Split</strong> is the same action.
+            </p>
+            <p>
+              <code>--pane-id</code> closes the pane with that id (<code>$AGTERM_PANE_ID</code>) instead, whichever side
+              it is on; when it is the primary, the other pane takes its place. It is refused, with nothing closed,
+              unless that pane is one of the session's two. On a session attached from another host, both forms end the
+              pane on that host: the plain one the pane shown on the right here, which <code>session swap</code> can make
+              the left one there. <code>--pane-id</code> there takes this Mac's id, the <code>paneID</code> of a
+              <code>tree</code> surface, since <code>$AGTERM_PANE_ID</code> in the pane is the other host's.
             </p>
           </div>
 
@@ -2438,7 +2446,7 @@
               <code class="nowrap">&lt;cmd&gt;: not available on a page session</code>: <code>session.type</code>,
               <code>text</code>, <code>copy</code>, <code>paste</code>, <code>selectall</code>, <code>search</code>,
               <code>background</code>, <code>lead</code>, <code>swap</code>, <code>focus</code>, <code>resize</code>,
-              <code>split</code>, <code>split.close</code>, <code>scratch</code>, <code>restart</code>,
+              <code>split</code>, <code>split.close</code>, <code>split.close.pane</code>, <code>scratch</code>, <code>restart</code>,
               <code>restore</code>, <code>session.overlay.open</code>, <code>session.hud.open</code>, a floating
               <code>session.overlay.resize</code>, a terminal-style <code>ask.open</code> (the default), and
               <code>surface.zoom</code>/<code>surface.cursor</code> aimed at the page explicitly. Close, rename, flag,
