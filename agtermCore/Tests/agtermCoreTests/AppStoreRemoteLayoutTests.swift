@@ -141,6 +141,34 @@ struct AppStoreRemoteLayoutTests {
         #expect(session.paneRole(forIdentity: session.paneIdentity) != nil)
     }
 
+    @Test func onlyASplitAskedForHereTakesTheLeadAndTheFocus() throws {
+        let alone = PresentationLayout(panes: [originA], primary: originA, shown: false)
+        let split = PresentationLayout(panes: [originA, originB], primary: originA, axis: "vertical", shown: true)
+        let requests: [(led: Bool, make: (AppStore, UUID) -> Void)] = [
+            (true, { $0.expectSplit(forSession: $1) }),
+            (true, { $0.expectSplit(forSession: $1); $0.expectSplit(forSession: $1); $0.dropExpectedSplit(forSession: $1) }),
+            (false, { _, _ in }),
+            (false, { $0.expectSplit(forSession: $1); $0.dropExpectedSplit(forSession: $1) }),
+            (false, {
+                $0.expectSplit(forSession: $1)
+                $0.setRemoteConnection(.failed("gone"), forSession: $1)
+                $0.setRemoteConnection(.connected, forSession: $1)
+            }),
+        ]
+        for request in requests {
+            let (store, session) = try attachedAlone()
+            store.setRemoteConnection(.connected, forSession: session.id)
+            store.applyRemoteLayout(alone, forSession: session.id, attach: lines)
+            request.make(store, session.id)
+
+            store.applyRemoteLayout(split, forSession: session.id, attach: lines)
+
+            #expect(lines.paneClaims.last == request.led)
+            #expect(session.splitFocused == request.led)
+            #expect(session.remotePresentation?.splitRequested == false)
+        }
+    }
+
     @Test func aClosedReplicaIsNeverRecreated() throws {
         let (store, session) = try attached()
         store.closeSplit(session.id)

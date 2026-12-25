@@ -5,6 +5,8 @@ import Foundation
 @MainActor
 public protocol RemoteAttachLines: AnyObject {
     func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String
+    /// paneAttach(_:daemon:local:claim:) takes the pane's lead when `claim` is set, for a split this Mac asked for.
+    func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, claim: Bool) -> String
     func scratchAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String
     /// scratchAttach(_:daemon:local:reclaim:) attaches a scratch again after its link dropped, taking back the lead the
     /// attach whose nonce is `reclaim` held then if nobody used it since.
@@ -12,6 +14,10 @@ public protocol RemoteAttachLines: AnyObject {
 }
 
 extension RemoteAttachLines {
+    public func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, claim _: Bool) -> String {
+        paneAttach(origin, daemon: daemon, local: local)
+    }
+
     public func scratchAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID, reclaim _: String?) -> String {
         scratchAttach(origin, daemon: daemon, local: local)
     }
@@ -49,6 +55,22 @@ extension AppStore {
         return [session.splitPaneIdentity, session.paneIdentity].compactMap { $0 }.filter {
             canCloseRemovedRemotePane($0, forSession: id)
         }
+    }
+
+    /// expectSplit notes that this Mac is asking row `id`'s origin for its first split, so the pane arrives led and
+    /// focused here. Called before the request is sent: the layout can beat the reply. False when there is nothing to note.
+    @discardableResult
+    public func expectSplit(forSession id: UUID) -> Bool {
+        guard let session = session(withID: id), !session.hasSplit, let state = session.remotePresentation,
+              state.connection == .connected, state.layout?.panes.count == 1 else { return false }
+        session.remotePresentation?.splitRequests += 1
+        return true
+    }
+
+    /// dropExpectedSplit forgets one noted expectSplit(forSession:) whose request was refused or has no known outcome.
+    public func dropExpectedSplit(forSession id: UUID) {
+        guard let state = session(withID: id)?.remotePresentation, state.splitRequested else { return }
+        session(withID: id)?.remotePresentation?.splitRequests -= 1
     }
 
     /// attachOriginAdditions attaches a pane the saved layout lists once a removal here freed the split slot for it.
@@ -97,11 +119,14 @@ extension AppStore {
         guard !session.hasSplit, let added = layout.panes.first(where: { binding.localPane(forRemote: $0) == nil }) else { return }
         let local = UUID()
         let daemon = ZmxSupport.daemonName(for: added)
+        let requested = layout.shown && session.remotePresentation?.splitRequested == true
         session.remotePresentation?.binding = binding.adding(local: local, daemon: daemon)
+        session.remotePresentation?.splitRequests = 0
         session.hasSplit = true
+        session.splitFocused = requested
         session.splitPaneIdentity = local
         session.splitAxis = layout.axis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight
-        session.splitInitialCommand = attach.paneAttach(origin, daemon: daemon, local: local)
+        session.splitInitialCommand = attach.paneAttach(origin, daemon: daemon, local: local, claim: requested)
         session.splitCommandWait = true
         session.isSplit = layout.shown
         if layout.shown { emitPaneVisibility(.paneSplit, session: session, shown: true) }

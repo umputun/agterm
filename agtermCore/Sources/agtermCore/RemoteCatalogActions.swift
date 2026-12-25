@@ -533,7 +533,7 @@ public final class RemoteCatalogActions {
             return ControlResponse(ok: false, error: "no connection to \(host)")
         case .reply(let reply) where reply.result?.receipt?.opID == opID:
             settle(opID, reply.result?.receipt)
-            if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit) }
+            if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit, rev: reply.result?.receipt?.rev) }
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.selectWhenShown(id, from: prepared.choice?.selection, recordsHistory: recordsHistory)
             }
@@ -579,9 +579,9 @@ public final class RemoteCatalogActions {
 
     /// claimLead takes the lead of what an operation this Mac sent brought into the window: rows it created, reopened
     /// or undid, and a split that did not exist when it was sent.
-    private func claimLead(_ rows: [UUID], newSplit: UUID?) {
+    private func claimLead(_ rows: [UUID], newSplit: UUID?, rev: Int?) {
         rows.forEach(mirror.claimLeadWhenShown)
-        if let newSplit { mirror.claimSplitWhenShown(newSplit) }
+        if let newSplit { mirror.claimSplitWhenShown(newSplit, rev: rev) }
     }
 
     /// listRecent answers the window's Recent Closed. A Mac window's comes from its catalog, which lists only that

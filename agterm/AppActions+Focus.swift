@@ -236,6 +236,13 @@ extension AppActions {
         }
     }
 
+    /// focusRequestedSplit focuses a split asked for from another Mac. It arrives a round trip after the request, so a
+    /// text field opened since, such as Find, keeps the keyboard.
+    func focusRequestedSplit(_ session: Session) {
+        guard !KeyboardMonitor.editsText(window(of: session)?.firstResponder) else { return }
+        focusSplitPane(session, wantSplit: session.splitFocused)
+    }
+
     /// Move first responder to the split (right) pane on open, or the primary on close, re-asserting over a
     /// short window because the split surface materializes a beat after the toggle and the HSplitView
     /// collapse churns the primary view. `Session.focusTarget(wantSplit:)` owns the cover routing: a

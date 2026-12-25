@@ -2459,7 +2459,10 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   the layout with no mapping, into an empty split slot, including one a removal frees later
   (`attachOriginAdditions`, which then orders the pair as the saved layout does), and the scratch the layout names
   while `scratchShown` says so. A mapping is never
-  removed, so a replica closed here is never attached again. The origin publishes a pane before starting it, and an
+  removed, so a replica closed here is never attached again. The first split to arrive after a user of this Mac asked
+  for one (`AppStore.expectSplit`, set before the forward since the layout can beat the reply) claims the lead and goes
+  through `focusSplitPane`; a refusal, an unknown outcome or a dropped stream clears the request. The origin publishes
+  a pane before starting it, and an
   attach that came first would create its daemon with the guard, ending the origin's own client too. So these attaches,
   and every reattach or relaunch of a pane its Mac origin can still start (`RemotePresentationState.originMayStart`) or of
   a scratch that origin's last layout lists, wait on the origin for the daemon's socket (`attachCommand(awaitsDaemon:)`), with no limit. After 2 s the wait reports
@@ -3158,7 +3161,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
     agterm-server refuses `windows`; receipts stay on the window-scoped `catalog.op`.
   - Lead (`site/docs.html#remote-sessions-lead`): claimed on a user's open (`WindowLibrary.takeOpenClaim`), for rows
     the viewer creates, reopens or undoes (`RemoteOperation.claimedRows`) and for the new pane of a split it adds
-    (`claimSplitWhenShown`) and for a pane it restarts (`leadRestartedPane`), never on reconnect or relaunch; a pane reported before its claim is reattached with it
+    (`claimSplitWhenShown`, which focuses it too, on a server window as well) and for a pane it restarts (`leadRestartedPane`), never on reconnect or relaunch; a pane reported before its claim is reattached with it
     (`ZmxLeadBook.claimOnReport`).
 - Under musl every `ServerProcess` spawn re-execs the server as `CleanExec`, which closes inherited
   descriptors in the single-threaded child: musl has no closefrom file action, and Foundation opens files

@@ -46,6 +46,7 @@ final class RemoteCatalogMirrorTests {
         var onViewSave: (() -> Void)?
 
         var claimed: [UUID] = []
+        var focused: [UUID] = []
         var reclaims: [UUID: String] = [:]
         func catalogViewStateChanged() {
             viewSaves += 1
@@ -56,6 +57,7 @@ final class RemoteCatalogMirrorTests {
             return "attach \(host) \(pane.daemon)\(claim ? " claim" : "")"
         }
         func catalogClaimLead(_ identity: UUID, session _: UUID) { claimed.append(identity) }
+        func catalogFocusSplit(_ session: Session) { focused.append(session.id) }
         func catalogRowAdded(_ session: Session) { added.append(session.id) }
         func catalogRowRemoved(_ sessionID: UUID) { removed.append(sessionID) }
         func catalogRowEnded(_ sessionID: UUID) { ended.append(sessionID) }
@@ -360,6 +362,37 @@ final class RemoteCatalogMirrorTests {
         #expect(ZmxLeadBook.shared.pendingReclaim(pane: left.identity) == nil)
         #expect(ZmxLeadBook.shared.pendingReclaim(pane: hiddenPane.identity) == nil)
         #expect(ZmxLeadBook.shared.pendingReclaim(pane: laterPane.identity) == nil)
+    }
+
+    @Test func aSplitAddedFromHereTakesTheKeyboardAndOneAddedThereDoesNot() throws {
+        for requested in [true, false] {
+            let only = pane()
+            let entry = session(panes: [only])
+            _ = open([entry])
+            let row = try #require(store.session(withID: entry.fields.id))
+            if requested { mirror.claimSplitWhenShown(row.id) }
+
+            let panes = [only, pane()]
+            _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: panes, shown: false)], rev: 1)))
+            _ = mirror.receive(.snapshot(snapshot([session(row.id, panes: panes)], rev: 2)))
+
+            #expect(row.isSplit)
+            #expect(row.splitFocused == requested)
+            #expect(effects.focused.contains(row.id) == requested)
+        }
+    }
+
+    @Test func aSplitClosedBeforeItsReplyLeavesNothingForTheNextOne() throws {
+        let only = pane()
+        let entry = session(panes: [only])
+        _ = open([entry])
+        _ = mirror.receive(.snapshot(snapshot([entry], rev: 2)))
+        mirror.claimSplitWhenShown(entry.fields.id, rev: 1)
+
+        _ = mirror.receive(.snapshot(snapshot([session(entry.fields.id, panes: [only, pane()])], rev: 3)))
+
+        #expect(store.session(withID: entry.fields.id)?.isSplit == true)
+        #expect(effects.focused.isEmpty)
     }
 
     @Test func aReconnectSnapshotClaimsNothing() {

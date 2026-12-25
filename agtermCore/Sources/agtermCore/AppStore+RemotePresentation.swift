@@ -127,6 +127,7 @@ extension AppStore {
         if state.connection != connection { session.remoteConnectionRevision += 1 }
         if connection == .connected { armRemoteSeen(forSession: id) }
         guard state.connection == .connected, connection != .connected else { return }
+        session.remotePresentation?.splitRequests = 0
         // the glyph goes with the stream, but the wait it showed goes on; the reconnect snapshot decides
         snoozeEpisodeKept = true
         withdrawRemoteReplicas(of: session)
