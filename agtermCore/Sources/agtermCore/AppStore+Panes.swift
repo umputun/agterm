@@ -239,7 +239,7 @@ extension AppStore {
         let slot: OverlayPane = pane == .left ? .left : .right
         if session.paneOverlay(slot)?.html?.source.reviewID == nil { closePaneOverlay(sessionID, pane: slot) }
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job
-        closeRemoteOverlay(sessionID, pane: slot)
+        if !session.holdsReview(slot) { closeRemoteOverlay(sessionID, pane: slot) }
         clearPaneStatus(pane, of: session)
         if let token = session.progressToken(of: pane == .left ? .primary : .split) {
             clearProgress(token: token, reason: .replaced)

@@ -257,19 +257,20 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
 ### Task 3: Reviews on another Mac and from a Linux host
 
 **Files:**
-- Create: `agtermCore/Sources/agtermCore/ReviewChannel.swift`, `agtermCore/Sources/AgtermServerKit/ServerActions+Review.swift`
+- Create: `agtermCore/Sources/agtermCore/{ReviewChannel,ReviewScreens,PageServeStream+Review,AppStore+RemoteReview}.swift`,
+  `agtermCore/Sources/AgtermServerKit/ServerActions+Review.swift`, `agterm/ReviewClosing.swift`
 - Modify: `PresentationPageFrames.swift`, `PresentationHub.swift`, `ZmxLead.swift`, `AppStore+RemotePage.swift`, `AppStore+PageMove.swift`,
   `AppStore+ReplicaPage.swift`, `AppStore+RemoteTextPage.swift`, `PageServeStream.swift`, `PageServeClient.swift`,
   `AppStore+OpenWork.swift`, `AppStore+RemoteOverlay.swift`, `PageServeFrames.swift`, `RemotePageResources.swift`,
   `agterm/Control/{ControlServer,ControlServer+RemotePage,ControlServer+RemoteActions,ControlServer+PageServe}.swift`, `ServerCommandPolicy.swift`, `ServerActions.swift`, `ServerActions+Effects.swift`,
   `ServerStreams.swift`, `AgtermServer.swift`
 
-- [ ] `page.review` in the Mac's hello and a review page source without a bridge sent only to a viewer that lists it, on open, pending and move
-- [ ] the review and its current draft read in chunks after the viewer owns the page; edits, submit and cancel sent back over the same channel and checked against the page and its owner
-- [ ] submit, moves, take-backs and the closes named above flush first; a command that waits for a flush waits off the control socket's accept thread, as `session.paste` does; a session closed here withdraws the review from its viewer without ending it; an edit made through the CLI refreshes the viewer
-- [ ] an unclaimed or rejected offer and a broken channel return the review to waiting; `review.*` on a viewing Mac reaches the host that holds it
-- [ ] agterm-server runs every review command and keeps drafts in its state folder; `review open --wait` with nobody connected waits and shows on the first capable viewer
-- [ ] tests: a screen that no longer owns the page cannot change the draft; a viewer without `page.review`, an unclaimed offer and a channel lost twice all leave the review open; an edit in progress at take-back, and one a script's edit made stale, are both in the draft; a command's submit during the last half second of typing includes it; a flush that cannot be saved keeps the text and the review; text typed just before a viewing Mac's window closes is there when it opens again; an undone session close brings back a review a viewer showed
+- [x] `page.review` in the Mac's hello and a review page source without a bridge sent only to a viewer that lists it, on open, pending and move
+- [x] the review and its current draft read in chunks after the viewer owns the page; edits, submit and cancel sent back over the same channel and checked against the page and its owner
+- [x] submit, moves, take-backs and the closes named above flush first; a command that waits for a flush waits off the control socket's accept thread, as `session.paste` does; a session closed here withdraws the review from its viewer without ending it; an edit made through the CLI refreshes the viewer
+- [x] an unclaimed or rejected offer and a broken channel return the review to waiting; `review.*` on a viewing Mac reaches the host that holds it
+- [x] agterm-server runs every review command and keeps drafts in its state folder; `review open --wait` with nobody connected waits and shows on the first capable viewer
+- [x] tests: a screen that no longer owns the page cannot change the draft; a viewer without `page.review`, an unclaimed offer and a channel lost twice all leave the review open; an edit in progress at take-back, and one a script's edit made stale, are both in the draft; a command's submit during the last half second of typing includes it; a flush that cannot be saved keeps the text and the review; text typed just before a viewing Mac's window closes is there when it opens again; an undone session close brings back a review a viewer showed
 
 ### Task 4: The bundled page: iPhone and rendered HTML
 

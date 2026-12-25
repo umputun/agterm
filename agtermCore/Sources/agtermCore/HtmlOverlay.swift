@@ -679,7 +679,8 @@ public final class HtmlOverlayReleases {
 
     func release(_ overlay: HtmlOverlay?) {
         guard let overlay else { return }
-        if let review = overlay.source.reviewID { ReviewRegistry.shared.end(review, .cancelled, by: .control) }
+        // a replica's review lives on, and ends, on the machine that holds it
+        if overlay.replicaOf == nil, let review = overlay.source.reviewID { ReviewRegistry.shared.end(review, .cancelled, by: .control) }
         HtmlPageOutcomes.shared.dismiss(overlay.id)
         moved(overlay)
     }

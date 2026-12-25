@@ -4,9 +4,11 @@ extension ControlDispatcher {
     func dispatchReviewCommand(_ request: ControlRequest) async -> ControlResponse {
         let args = request.args?.review
         if request.cmd == .reviewOpen { return await dispatchReviewOpen(request) }
-        guard let named = args?.id, let id = ReviewRegistry.shared.resolve(named) else {
+        let registry = ReviewRegistry.shared, elsewhere = actions.remoteReviews
+        guard let named = args?.id, let id = registry.resolve(named, among: elsewhere) else {
             return ControlResponse(ok: false, error: "\(request.cmd.rawValue): no such review: \(args?.id ?? "")")
         }
+        if elsewhere.contains(id), registry.entry(id) == nil, registry.answer(id) == nil { return await actions.runRemoteReview(request, id: id) }
         switch request.cmd {
         case .reviewShow, .reviewResult:
             return Self.reviewReply(id)
@@ -55,7 +57,8 @@ extension ControlDispatcher {
         }
     }
 
-    private static func reviewReply(_ id: UUID) -> ControlResponse {
+    /// reviewReply describes review `id`, open or ended.
+    public static func reviewReply(_ id: UUID) -> ControlResponse {
         let registry = ReviewRegistry.shared
         guard let review = registry.entry(id).map(ControlReview.init) ?? registry.answer(id).map(ControlReview.init) else {
             return ControlResponse(ok: false, error: ReviewFailure.unknown.message)

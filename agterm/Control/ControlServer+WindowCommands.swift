@@ -92,6 +92,11 @@ extension ControlServer {
         switch resolver.resolveWindowID(target) {
         case .failure(let response): return response
         case .success(let id):
+            let reviews = ReviewClosing([library.store(for: id)].compactMap(\.self))
+            if reviews.isNeeded, let problem = await reviews.save() {
+                reviews.keepOpen()
+                return ControlResponse(ok: false, error: "window.close: \(problem)")
+            }
             // close the registered window (driving willClose teardown), then a fallback for one not yet
             // registered (window.close racing window.new) or an unflipped flag: drop the store to mark it closed.
             let hadWindow = WindowRegistry.shared.close(id)

@@ -90,3 +90,32 @@ extension AppStore {
         return nodes.isEmpty ? nil : nodes
     }
 }
+
+extension ControlRequest {
+    /// remoteReview is the `agtermctl` command that does this `review.*` request about review `id` on another host, with
+    /// the operands the user wrote apart from the options.
+    public func remoteReview(_ id: UUID) -> (arguments: [String], operands: [String])? {
+        let id = id.uuidString
+        let review = args?.review
+        switch cmd {
+        // `review result` prints the answer alone, and this reply is the whole review
+        case .reviewShow, .reviewResult: return (["review", "show"], [id])
+        case .reviewSubmit: return (["review", "submit"], [id])
+        case .reviewCancel: return (["review", "cancel"], [id])
+        case .reviewNote:
+            guard let anchor = review?.anchor, let text = review?.text else { return nil }
+            var words = ["review", "note"]
+            if let path = anchor.path { words.append("--path=\(path)") }
+            guard let lines = anchor.lines else { return (words + ["--file"], [id, text]) }
+            if let side = anchor.side { words.append("--side=\(side.rawValue)") }
+            return (words + ["--lines=\(lines.first)-\(lines.last)"], [id, text])
+        case .reviewAnswer:
+            guard let card = review?.card, let reply = review?.reply else { return nil }
+            var words = ["review", "answer"] + reply.picks.map { "--pick=\($0)" }
+            if reply.none { words.append("--none") }
+            if !reply.text.isEmpty { words.append("--text=\(reply.text)") }
+            return (words.count == 2 ? words + ["--clear"] : words, [id, card])
+        default: return nil
+        }
+    }
+}

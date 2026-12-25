@@ -32,7 +32,7 @@ public struct ReviewOpenError: Error, Equatable, Sendable {
 
 /// ReviewPictures are the pictures a review shows, copied when it opened, by the reference that names each: the reviewed
 /// markdown's own, and its cards'.
-public struct ReviewPictures: Equatable, Sendable {
+public struct ReviewPictures: Codable, Equatable, Sendable {
     public var document: [String: Data] = [:]
     public var cards: [String: Data] = [:]
 
@@ -59,6 +59,12 @@ public struct ReviewSource: Sendable {
         self.content = content
         self.pictures = pictures
         self.fit = fit
+    }
+
+    /// wholeFits says whether a patch with its cards is small enough to show with whole files.
+    public var wholeFits: Bool {
+        guard case .patch = content else { return false }
+        return text.utf8.count + review.cards.reduce(0) { $0 + $1.text.utf8.count } <= TextPage.maxBytes
     }
 
     /// isMarkdown says whether a review of `path` shows rendered markdown.

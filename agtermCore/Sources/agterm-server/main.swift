@@ -109,6 +109,7 @@ do {
     FileHandle.standardError.write(Data("agterm-server: \(error)\n".utf8))
     exit(1)
 }
+server.adoptReviews()
 FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
 
 var stopSources: [DispatchSourceSignal] = []

@@ -35,20 +35,37 @@ extension NativeTextPage {
     }
 
     // a review that cannot be read still opens, without its text, so the notes on it can be sent or thrown away
-    private func loadReview() -> Bool {
-        guard let id = overlay.source.reviewID, let entry = ReviewRegistry.shared.entry(id) else { return false }
-        if let review, review.readable { return true }
-        let source = ReviewRegistry.shared.source(id)
-        let review = NativeReview(source ?? ReviewSource(review: entry.review, text: "", content: .document("", blocks: false)), page: self)
+    private func loadReview() async -> Bool {
+        guard let id = overlay.source.reviewID else { return false }
+        if review?.readable == true { return true }
+        let holder: any ReviewHolder, record: Review, source: ReviewSource?, wholeFits: Bool
+        if let replica = replica?.review {
+            try? await replica.load()
+            if review?.readable == true { return true }
+            guard !closed, let state = replica.state else { return false }
+            (holder, record, source, wholeFits) = (replica, state.review, replica.source, state.wholeFits)
+        } else {
+            guard let entry = ReviewRegistry.shared.entry(id) else { return false }
+            source = ReviewRegistry.shared.source(id)
+            (holder, record, wholeFits) = (LocalReview(id), entry.review, source?.wholeFits == true)
+        }
+        review?.close()
+        let review = NativeReview(source ?? ReviewSource(review: record, text: "", content: .document("", blocks: false)), in: holder, page: self)
         review.readable = source != nil
+        review.holdsWhole = replica?.review == nil
         self.review = review
+        if let replica = replica?.review {
+            replica.saveScreen = { [weak review] in review?.handOver() }
+        } else {
+            ReviewRegistry.shared.setScreen(review, of: id)
+        }
         textView.cards?.close()
         textView.cards = NativeReviewLayout(view: textView, review: review)
         textView.body.onLine = { [weak review] in review?.clicked($0) }
         textView.body.onSubmit = { [weak review] in review?.submitKey($0) ?? false }
-        if entry.review.kind == .diff {
+        if record.kind == .diff {
             bar.whole = false
-            bar.wholeFits = review.source.text.utf8.count + entry.review.cards.reduce(0) { $0 + $1.text.utf8.count } <= TextPage.maxBytes
+            bar.wholeFits = wholeFits
         }
         return source != nil
     }
@@ -65,7 +82,9 @@ extension NativeTextPage {
             sink?.setHtmlPage(id, HtmlPageInfo(page: path, title: nil, canGoBack: false, canGoForward: false))
             sink?.setTextChangesReport(id, changes: nil)
             sink?.setTextFilesReport(id, files: nil)
-            guard loadReview(), let review else {
+            let found = await loadReview()
+            guard load == self.load, !closed else { return }
+            guard found, let review else {
                 sink?.setHtmlLoadState(id, state: .failed, error: Self.unreadable)
                 return
             }
@@ -76,7 +95,7 @@ extension NativeTextPage {
 
     /// reviewMarkdown lays the reviewed markdown out with the pictures copied when the review opened.
     func reviewMarkdown() async -> Result<NativeTextDocument, MarkdownDocumentRead.Failure> {
-        guard loadReview(), let source = review?.source, case .document(let lines, _) = source.content else { return .failure(.init(description: Self.unreadable)) }
+        guard await loadReview(), let source = review?.source, case .document(let lines, _) = source.content else { return .failure(.init(description: Self.unreadable)) }
         let text = source.text, pictures = source.pictures.document
         return .success(await Task.detached(priority: .userInitiated) {
             var document = NativeTextDocument(markdown: NativeMarkdown.parse(text, positions: true),
@@ -91,23 +110,38 @@ extension NativeTextPage {
         guard let review, bar.wholeFits, bar.whole != nil, !busy else { return }
         review.whole.toggle()
         bar.whole = review.whole
-        rebuildReview()
+        rebuildReview(reading: review.whole && !review.holdsWhole ? true : nil)
     }
 
     /// widenDiff lays a diff out again when one of `notes` is about lines it leaves out.
     func widenDiff(to notes: [ReviewAnchor]) {
         guard let review, bar.whole == false, !busy, shown != nil,
               notes.contains(where: { !review.around.contains($0) && review.places.lines(of: $0) == nil }) else { return }
-        rebuildReview()
+        rebuildReview(reading: review.holdsWhole ? nil : false)
     }
 
-    private func rebuildReview() {
+    // `whole` is what to read again first of a review kept on another machine, nil when all that is needed is here
+    private func rebuildReview(reading whole: Bool?) {
         guard let review, shown != nil else { return }
         let top = textView.topLine, bottom = textView.bottomLine, before = review.places, count = textView.lines.lineCount
         load += 1
         busy = true
-        let load = load, layOut = review.layOut(expand: false)
+        // counted as laid out already, so a failed read is not tried again by every redraw
+        review.around = review.anchors
+        let load = load, replica = replica?.review
         Task { [weak self] in
+            if let whole, let replica {
+                let read = (try? await replica.loadText(whole: whole)) != nil
+                guard let self, load == self.load, !closed else { return }
+                guard read, let source = replica.source else {
+                    busy = false
+                    if whole { (review.whole, bar.whole) = (false, false) }
+                    return review.report("The diff could not be read again")
+                }
+                review.source = source
+                review.holdsWhole = whole
+            }
+            let layOut = review.layOut(expand: false)
             let document = await Task.detached(priority: .userInitiated, operation: layOut).value
             guard let self, load == self.load, !closed else { return }
             func kept(_ line: Int) -> Int? { before.anchor(at: line).flatMap { document.places?.lines(of: $0)?.lowerBound } }
@@ -127,7 +161,7 @@ extension NativeTextPage {
 
     /// fitReviewPanel sizes the panel to `text` and its cards, 60 to 100 columns wide by the longest line.
     func fitReviewPanel(_ text: NSAttributedString) {
-        guard let review, ReviewRegistry.shared.entry(review.review.id)?.place.fit == true, text.length > 0 else { return }
+        guard let review, review.source.fit, text.length > 0 else { return }
         let font = markdown ? NSFont.systemFont(ofSize: 15 * theme.scale) : theme.font
         let column = ("0" as NSString).size(withAttributes: [.font: font]).width
         // more than a screen of text fills the panel whatever comes after it
@@ -150,6 +184,13 @@ extension NativeTextPage {
 }
 
 extension NativeReview {
+    /// anchors are the places a diff shows the lines of, besides its changes.
+    var anchors: Set<ReviewAnchor> {
+        var found = Set(review.cards.map(\.anchor) + draft.notes.map(\.anchor))
+        if case .note(let anchor) = editing { found.insert(anchor) }
+        return found
+    }
+
     /// layOut is the work of laying the reviewed text or patch out, for a task off the main actor.
     func layOut(expand: Bool) -> @Sendable () -> NativeTextDocument {
         let text = source.text, path = review.path
@@ -160,8 +201,7 @@ extension NativeReview {
                 return document
             }
         }
-        around = Set(review.cards.map(\.anchor) + draft.notes.map(\.anchor))
-        if case .note(let anchor) = editing { around.insert(anchor) }
+        around = anchors
         let around = around, whole = whole
         return {
             let shown = whole ? patch.text : patch.view(around: Array(around))

@@ -6,6 +6,7 @@ extension WindowLibrary {
     /// one whose rows come from another host, may still hold it, so nothing is cancelled then.
     public func adoptReviews() {
         ReviewRegistry.shared.onEvent = { [weak self] in self?.emitReview($0) }
+        ReviewRegistry.shared.onReady = { [weak self] in self?.store(forSession: $0)?.reviewReady(inSession: $0) }
         guard !windows.contains(where: \.isRemote) else { return }
         var sessions: Set<UUID> = []
         for window in windows {

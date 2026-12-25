@@ -458,12 +458,23 @@ private final class WindowCloseDelegateProxy: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated {
                 self.sheetOpen = false
                 guard response == .alertFirstButtonReturn else { return }
-                // close() doesn't re-enter windowShouldClose (no re-prompt) but still runs the willClose
-                // teardown + library mark-closed.
-                sender.close()
+                self.close(sender)
             }
         }
         return false
+    }
+
+    // close() doesn't re-enter windowShouldClose (no re-prompt) but still runs the willClose teardown + library
+    // mark-closed
+    private func close(_ window: NSWindow) {
+        let reviews = ReviewClosing([store])
+        guard reviews.isNeeded else { return window.close() }
+        sheetOpen = true
+        Task {
+            let closes = await reviews.save(orAsk: "Close Anyway", in: window)
+            sheetOpen = false
+            if closes { window.close() }
+        }
     }
 
     private func forwardedShouldClose(_ sender: NSWindow) -> Bool {

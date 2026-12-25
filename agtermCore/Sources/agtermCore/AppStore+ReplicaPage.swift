@@ -59,6 +59,7 @@ extension AppStore {
         case .text(let path, let line): return .replica(path: path, content: .text(line: line))
         case .document(let path): return .replica(path: path, content: .document)
         case .pdf(let path): return .replica(path: path, content: .pdf)
+        case .review(let id, let title, let format): return .review(id, title: title, format: format)
         // the presenter's own forward decides the URL, so a forwarded source is rewritten before it gets here
         case .forwarded: return nil
         }
@@ -243,6 +244,9 @@ extension AppStore {
 }
 
 extension Session {
+    /// shownReplicas are the reviews in this session's slots that another machine keeps.
+    public var shownReplicas: [HtmlOverlay] { replicaPages.map(\.page).filter { $0.source.reviewID != nil } }
+
     /// replicaPages are the pages in this session's slots shown for its origin, session-wide first.
     var replicaPages: [(pane: OverlayPane?, page: HtmlOverlay)] {
         let local: OverlayPane? = nil

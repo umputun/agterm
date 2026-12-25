@@ -239,9 +239,13 @@ public protocol ControlActions {
     func openReview(_ target: String?, window: String?, options: ControlReviewOpenOptions) async -> ControlResponse
     /// endReview ends review `id` for a command, after the screen showing it handed over what it still holds.
     func endReview(_ id: UUID, outcome: ReviewOutcome) async -> ReviewFailure?
+    /// remoteReviews are the reviews shown here that another host keeps.
+    var remoteReviews: Set<UUID> { get }
+    /// runRemoteReview runs `request` about review `id` on the host that keeps it.
+    func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse
     func openSessionOverlay(_ target: String?, window: String?,
                             options: ControlSessionOverlayOpenOptions) -> ControlResponse
-    func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) -> ControlResponse
+    func closeSessionOverlay(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse
     func resizeSessionOverlay(_ target: String?, window: String?, sizePercent: Int?) -> ControlResponse
     /// resizeSessionOverlay with `points` re-sizes from `sizePercent` with exactly those axes, or alone changes only them.
     func resizeSessionOverlay(_ target: String?, window: String?, sizePercent: Int?,

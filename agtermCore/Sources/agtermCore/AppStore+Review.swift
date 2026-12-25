@@ -33,9 +33,18 @@ extension Session {
         return (local ?? remoteOverlays.slot(pane)?.page?.overlay)?.source.reviewID != nil
     }
 
-    /// showsReview says whether a slot here holds review `id`, hidden or not.
+    /// showsReview says whether a slot holds review `id` here or on another screen, hidden or not.
     public func showsReview(_ id: UUID) -> Bool {
+        holdsReviewHere(id) || remoteOverlays.slots.contains { $0.owner != nil && $0.page?.overlay.source.reviewID == id }
+    }
+
+    private func holdsReviewHere(_ id: UUID) -> Bool {
         htmlOverlay?.source.reviewID == id || OverlayPane.allCases.contains { paneOverlay($0)?.html?.source.reviewID == id }
+    }
+
+    /// placesReview says whether review `id` has a slot, one waiting for a viewer included.
+    func placesReview(_ id: UUID) -> Bool {
+        holdsReviewHere(id) || remoteOverlays.slots.contains { $0.page?.overlay.source.reviewID == id }
     }
 }
 
@@ -45,14 +54,15 @@ extension AppStore {
         guard let session = session(withID: sessionID) else { return .failure(ReviewOpenError(message: "no such session")) }
         let id = source.review.id
         let identity = pane.flatMap { $0 == .right ? session.splitPaneIdentity : session.paneIdentity }
+        guard pane == nil || identity != nil else { return .failure(ReviewOpenError(message: PaneOverlayError.paneNotVisible)) }
         let place = ReviewPlace(session: sessionID, pane: identity, sizePercent: sizePercent, fit: source.fit)
         do {
             try ReviewRegistry.shared.create(source, place: place)
         } catch {
             return .failure(ReviewOpenError(message: (error as? ReviewFailure)?.message ?? error.localizedDescription))
         }
-        let page = HtmlOverlay(source: source.review.page)
-        if let failure = openHtmlOverlay(sessionID, pane: pane, overlay: page, sizePercent: sizePercent) {
+        guard let entry = ReviewRegistry.shared.entry(id) else { return .failure(ReviewOpenError(message: "the review ended")) }
+        if let failure = placeReview(entry, in: session, pane: pane) {
             ReviewRegistry.shared.discard(id)
             return .failure(ReviewOpenError(message: failure.message(pane: pane)))
         }
@@ -72,6 +82,7 @@ extension AppStore {
             if let slot = htmlOverlaySlot(reviewing: id, in: session) {
                 if let pane = slot { releasePaneOverlay(pane, of: session) } else { releaseOverlay(of: session) }
             }
+            releaseRemoteReview(id, in: session)
             forgetReview(id, in: session)
         }
         return nil
@@ -89,8 +100,8 @@ extension AppStore {
 
     /// fitReview sizes the panel of review `id`, opened to fit its content, until the user gives it a size.
     public func fitReview(_ id: UUID, points: OverlayPointSize) {
-        guard ReviewRegistry.shared.entry(id)?.place.fit == true,
-              let session = workspaces.lazy.flatMap(\.sessions).first(where: { $0.htmlOverlay?.source.reviewID == id }) else { return }
+        guard let session = workspaces.lazy.flatMap(\.sessions).first(where: { $0.htmlOverlay?.source.reviewID == id }),
+              session.htmlOverlay?.replicaOf != nil || ReviewRegistry.shared.entry(id)?.place.fit == true else { return }
         session.overlaySizePercent = HudLayout.maxSizePercent
         session.overlayPoints = points
     }
@@ -118,17 +129,29 @@ extension AppStore {
     public func keepReviews() {
         for session in workspaces.flatMap(\.sessions) {
             session.openReviews = []
-            if let page = session.htmlOverlay, page.source.reviewID != nil {
+            takeBackReviews(of: session)
+            if let page = session.htmlOverlay, page.source.reviewID != nil, page.replicaOf == nil {
                 session.htmlOverlay = nil
                 HtmlOverlayReleases.shared.moved(page)
             }
             for pane in OverlayPane.allCases {
-                guard var slot = session.paneOverlay(pane), let page = slot.html, page.source.reviewID != nil else { continue }
+                guard var slot = session.paneOverlay(pane), let page = slot.html, page.source.reviewID != nil, page.replicaOf == nil else { continue }
                 slot.html = nil
                 session.setPaneOverlay(slot, pane: pane)
                 HtmlOverlayReleases.shared.moved(page)
             }
         }
+    }
+
+    /// adoptReviews takes over the reviews an earlier run left open, for a store that holds every session there is: their
+    /// events go to this store, and one whose session is gone is cancelled.
+    public func adoptReviews() {
+        let registry = ReviewRegistry.shared, sessions = workspaces.flatMap(\.sessions)
+        registry.onEvent = { [weak self] in self?.emitReview($0) }
+        registry.onReady = { [weak self] in self?.reviewReady(inSession: $0) }
+        let known = Set(sessions.map(\.id))
+        for entry in registry.reviews(where: { !known.contains($0.session) }) { registry.end(entry.review.id, .cancelled, by: .control) }
+        sessions.forEach(restoreReviews)
     }
 
     /// restoreReviews puts the open reviews of a loaded session back on it, blocked since they opened and with no alert.
@@ -152,12 +175,9 @@ extension AppStore {
 
     /// showWaitingReviews places each open review that no slot shows yet, once its pane is shown and its slot is free.
     func showWaitingReviews(of session: Session) {
-        for review in session.openReviews where !session.showsReview(review.id) {
+        for review in session.openReviews where !session.placesReview(review.id) && !ReviewRegistry.shared.isDraining(review.id) {
             guard let entry = ReviewRegistry.shared.entry(review.id), let slot = session.reviewSlot(review.pane) else { continue }
-            let page = HtmlOverlay(source: entry.review.page)
-            guard openHtmlOverlay(session.id, pane: slot, overlay: page, sizePercent: entry.place.sizePercent,
-                                  points: entry.place.points) == nil else { continue }
-            if entry.place.hidden { session.setOverlayHidden(true, slot: slot) }
+            _ = placeReview(entry, in: session, pane: slot)
         }
     }
 

@@ -2,7 +2,7 @@ import Foundation
 
 extension ControlDispatcher {
     /// Validates the overlay commands before the host resolves the session or touches its slots.
-    func dispatchSessionOverlayCommand(_ request: ControlRequest) -> ControlResponse {
+    func dispatchSessionOverlayCommand(_ request: ControlRequest) async -> ControlResponse {
         switch request.cmd {
         case .sessionOverlayOpen:
             let command = request.args?.command ?? ""
@@ -82,7 +82,7 @@ extension ControlDispatcher {
             switch parseOverlayPane(request.args?.pane) {
             case .rejected(let response): return response
             case .pane(let pane):
-                return actions.closeSessionOverlay(request.target, window: request.args?.window, pane: pane)
+                return await actions.closeSessionOverlay(request.target, window: request.args?.window, pane: pane)
             }
         case .sessionOverlayResize:
             // pane overlays are always full, so ANY `--pane` is refused here, valid spelling or not.

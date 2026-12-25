@@ -157,6 +157,8 @@ final class ControlServer {
     var remoteCatalogs: [UUID: RemoteCatalogLink] = [:]
     /// replicaPages are the pages this Mac shows for origins, by local page id; `ControlServer+RemotePage` owns them.
     var replicaPages: [UUID: ReplicaPageRecord] = [:]
+    /// reviewHosts are the hosts that keep the reviews shown here since launch, for `review.*` about one, its answer included.
+    var reviewHosts: [UUID: String] = [:]
     /// remoteLinkRefusalHuds are the slot generations of the refusal panels a forwarded click opened, which a mirrored
     /// HUD may replace; `ControlServer+RemoteLinkClick` owns them.
     var remoteLinkRefusalHuds: [UUID: Int] = [:]
@@ -707,10 +709,12 @@ final class ControlServer {
     nonisolated private static func waitsOnNetwork(_ cmd: Command) -> Bool {
         // companion creation may ssh to a remote parent's origin, which can be this Mac's own socket;
         // update.check waits on the feed, session.paste may copy files to an origin, session.rename may wait on
-        // an origin's answer, remote.list on a self check that runs ssh -G, and a review's open on slow storage
+        // an origin's answer, remote.list on a self check that runs ssh -G, a review's open on slow storage, its other
+        // commands on the host that keeps it, and closing a window or an overlay on a review saved there
         [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionRename, .sessionCompanionNew, .sessionCompanionDuplicate,
          .sessionCompanionPage, .sessionRemoteNew, .windowRemoteOpen, .updateCheck, .sessionPaste, .remoteList,
-         .reviewOpen, .reviewSubmit, .reviewCancel].contains(cmd)
+         .reviewOpen, .reviewShow, .reviewNote, .reviewAnswer, .reviewSubmit, .reviewCancel, .reviewResult,
+         .windowClose, .sessionOverlayClose].contains(cmd)
     }
 
     // these polling reads cannot change window nodes; skip the AppKit rebuild

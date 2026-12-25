@@ -35,6 +35,8 @@ public final class RemotePageEnds {
     public var onEnd: ((UUID) -> Void)?
     /// onWithdrawn retires the channel of a page a headless origin took back for the next presenter.
     public var onWithdrawn: ((UUID) -> Void)?
+    /// onDrain takes the channel of a withdrawn review off its page, to deliver what its viewer has not sent yet.
+    public var onDrain: ((UUID) -> Void)?
 }
 
 /// RemotePageClaim is a page channel the claim admitted: the session and slot the page sits in, and the page.
@@ -151,7 +153,8 @@ extension AppStore {
     func offerPendingPage(_ slot: RemoteOverlaySlot, in session: Session, now: Date) -> Bool {
         guard slot.owner == nil, var request = slot.page?.request,
               let owner = pendingRecipient(session, paneIdentity: request.pane?.identity, for: .page(request.needs)),
-              mayHandOver(slot.job, to: owner)
+              mayHandOver(slot.job, to: owner),
+              slot.page?.overlay.source.reviewID.map({ mayOffer($0, job: slot.job, to: owner, in: session) }) ?? true
         else { return false }
         let merged = reoffer(&request, from: slot, token: UUID().uuidString, owner: owner)
         let hidden = slot.page?.effectiveHidden == true
@@ -206,8 +209,9 @@ extension AppStore {
         case .pageRejected(let change), .pageClosed(let change):
             guard let slot = session.remoteOverlays.slot(job: change.page), let held = slot.page else { return }
             let lost = change.reason == PresentationPageChange.channelLost
-            // a close of the withdrawn copy that its channel's end overtook still dismisses the page offered since
-            if case .pageClosed = body, !lost, let owner = slot.owner, held.withdrawnFrom == sender, held.withdrawnOffer == change.offer,
+            // a close of the withdrawn copy that its channel's end overtook still dismisses the page offered since, but no
+            // viewer's close ends a review
+            if case .pageClosed = body, !lost, held.overlay.source.reviewID == nil, let owner = slot.owner, held.withdrawnFrom == sender, held.withdrawnOffer == change.offer,
                held.offer != change.offer || owner != sender {
                 presentationHub?.send(.pageClose(PresentationPageChange(page: slot.job)), toOwner: owner)
                 endRemotePage(change.page, in: session)
@@ -220,6 +224,8 @@ extension AppStore {
             if lost, let page = UUID(uuidString: change.page), remotePageLost(page) { return }
             if headless, lost, let page = UUID(uuidString: change.page) {
                 withdrawRemotePage(page)
+            } else if parkReview(change.page, in: session) {
+                return
             } else if case .pageRejected = body, !headless, held.recovered, let page = UUID(uuidString: change.page),
                       mountRemotePageHere(page, forSession: sessionID) {
                 if let hub = presentationHub {
@@ -256,7 +262,7 @@ extension AppStore {
             for slot in session.remoteOverlays.slots {
                 guard slot.owner != nil, let page = slot.page, !page.claimed, now > page.claimDeadline,
                       page.overlay.source.kind != .url else { continue }
-                closeRemoteOverlay(session.id, pane: slot.pane)
+                _ = closeLostPage(page.overlay.id)
             }
         }
     }
@@ -327,9 +333,10 @@ extension AppStore {
         return page.overlay.clicked && page.effectiveHidden
     }
 
-    /// endRemotePage drops the page's reservation and records it dismissed unless it was already answered.
+    /// endRemotePage drops the page's reservation and records it dismissed unless it was already answered. An open review
+    /// keeps its slot and waits for another screen.
     func endRemotePage(_ job: String, in session: Session) {
-        guard let slot = session.remoteOverlays.slot(job: job), let page = slot.page else { return }
+        guard !parkReview(job, in: session), let slot = session.remoteOverlays.slot(job: job), let page = slot.page else { return }
         dropPageCandidate(job, in: session)
         session.remoteOverlays.remove(job: job)
         OfferlessHolders.shared.forget(job)
@@ -355,7 +362,8 @@ extension AppStore {
         case .text(let path, let line): return .text(path: path, line: line)
         case .document(let path): return .document(path: path)
         case .pdf(let path): return .pdf(path: path)
-        case .replica, .unreadable, .review: return nil
+        case .review(let id, let title, let format): return .review(id: id, title: title, format: format)
+        case .replica, .unreadable: return nil
         }
     }
 
@@ -380,6 +388,7 @@ extension AppStore {
             page.withdrawnOffer = page.offer
         }
         settleRemoteTextWaits(job: slot.job)
+        if slot.page?.overlay.source.reviewID != nil { RemotePageEnds.shared.onDrain?(page) }
         RemotePageEnds.shared.onWithdrawn?(page)
         scheduleTreeChanged()
     }

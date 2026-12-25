@@ -131,7 +131,12 @@ extension AppStore {
     @discardableResult
     public func closeRemoteOverlay(_ sessionID: UUID, pane: OverlayPane?) -> Bool {
         guard let session = session(withID: sessionID), let slot = session.remoteOverlays.slot(pane) else { return false }
-        if slot.page != nil {
+        if let page = slot.page {
+            // ending the review calls this again to empty the slot
+            if let review = page.overlay.source.reviewID, ReviewRegistry.shared.entry(review) != nil {
+                _ = endReview(review, .cancelled, by: .control)
+                return true
+            }
             if let owner = slot.owner { presentationHub?.send(.pageClose(PresentationPageChange(page: slot.job)), toOwner: owner) }
             endRemotePage(slot.job, in: session)
             return true
@@ -238,6 +243,7 @@ extension AppStore {
                 session.remoteOverlays.update(job: slot.job) { $0.owner = nil }
                 session.remoteOverlays.updatePage(slot.job) { $0.claimed = false }
                 settleRemoteTextWaits(job: slot.job)
+                if page.overlay.source.reviewID != nil { RemotePageEnds.shared.onDrain?(page.overlay.id) }
                 RemotePageEnds.shared.onWithdrawn?(page.overlay.id)
                 continue
             }
@@ -281,6 +287,7 @@ extension AppStore {
         disposeMailboxes(of: session)
         clearProgress(of: session, reason: .closed)
         for job in session.remoteOverlays.candidates.keys { dropPageCandidate(job, in: session) }
+        takeBackReviews(of: session)
         for slot in session.remoteOverlays.slots { closeRemoteOverlay(session.id, pane: slot.pane) }
         session.remoteOverlays = RemoteOverlays()
         for slot in session.overlayReplicas { closeReplicaOverlay(slot.replica.job, forSession: session.id) }

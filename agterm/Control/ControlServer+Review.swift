@@ -24,13 +24,35 @@ extension ControlServer {
         case .failure(let error): return ControlResponse(ok: false, error: "review.open: \(error.message)")
         case .success(let review):
             if !wasBlocked { soundBlocked(session, in: store) }
-            guard let entry = ReviewRegistry.shared.entry(review) else { return ControlResponse(ok: false, error: ReviewFailure.unknown.message) }
-            return ControlResponse(ok: true, result: ControlResult(id: review.uuidString, review: ControlReview(entry)))
+            return ControlDispatcher.reviewReply(review)
         }
     }
 
     func endReview(_ id: UUID, outcome: ReviewOutcome) async -> ReviewFailure? {
-        library.endReview(id, outcome, by: .control)
+        guard outcome == .submitted else { return library.endReview(id, outcome, by: .control) }
+        return await ReviewRegistry.shared.submit(id) { library.endReview(id, outcome, by: .control) }
+    }
+
+    var remoteReviews: Set<UUID> { Set(reviewHosts.keys) }
+
+    func runRemoteReview(_ request: ControlRequest, id: UUID) async -> ControlResponse {
+        guard let host = reviewHosts[id], let command = request.remoteReview(id),
+              let argv = try? RemoteSession.controlCommand(host: host, arguments: command.arguments, operands: command.operands) else {
+            return ControlResponse(ok: false, error: "\(request.cmd.rawValue): the host that keeps the review cannot be addressed")
+        }
+        let result = await remoteRunner.run(argv, deadline: Self.remoteTreeDeadline)
+        return (try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)))
+            ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue): \(host) did not answer")
+    }
+
+    /// cancelReviewKeptElsewhere ends the review a session here shows for another host, where closing its page here would
+    /// leave it open there. nil when the slot holds none.
+    func cancelReviewKeptElsewhere(_ target: String?, window: String?, pane: OverlayPane?) async -> ControlResponse? {
+        guard case .success(let (store, id)) = resolver.resolveSessionTarget(target, window: window), let session = store.session(withID: id),
+              let page = pane.map({ session.paneOverlay($0)?.html }) ?? session.htmlOverlay, page.replicaOf != nil,
+              let review = page.source.reviewID else { return nil }
+        let ended = await runRemoteReview(ControlRequest(cmd: .reviewCancel), id: review)
+        return ended.ok ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)) : ended
     }
 
     /// soundBlocked plays the default blocked sound where the user looks at `session`, as a hook's block does.

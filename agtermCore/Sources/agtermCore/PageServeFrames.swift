@@ -26,6 +26,11 @@ public enum PageServeFrame: Equatable, Sendable {
     case logHead(id: Int, stamp: BoundedFile.FileStamp, offset: Int)
     /// logUnchanged ends a log tail request whose file still has the stamp it named.
     case logUnchanged(id: Int)
+    /// review carries a `ReviewRequest`, answered by a `reply` with its `ReviewReceipt`. This and `reviewPush` are sent only on
+    /// the channel of a review page, which an older app never gets.
+    case review(id: Int, data: Data)
+    /// reviewPush carries a `ReviewPush` and answers no request.
+    case reviewPush(data: Data)
 
     /// busy is the failure a request gets when the origin already runs as many of its kind as it takes.
     public static let busy = "too many requests in flight"
@@ -36,8 +41,9 @@ public enum PageServeFrame: Equatable, Sendable {
         switch self {
         case .resource(let id, _), .head(let id, _), .chunk(let id, _), .end(let id), .failure(let id, _),
              .cancel(let id), .bridge(let id, _), .reply(let id, _), .logTail(let id, _), .logHead(let id, _, _),
-             .logUnchanged(let id):
+             .logUnchanged(let id), .review(let id, _):
             return id
+        case .reviewPush: return 0
         }
     }
 }
@@ -66,6 +72,8 @@ extension PageServeFrame: Codable {
             self = .logHead(id: id, stamp: try container.decode(BoundedFile.FileStamp.self, forKey: .stamp),
                             offset: try container.decode(Int.self, forKey: .offset))
         case "log.unchanged": self = .logUnchanged(id: id)
+        case "review": self = .review(id: id, data: try container.decode(Data.self, forKey: .data))
+        case "review.push": self = .reviewPush(data: try container.decode(Data.self, forKey: .data))
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown kind \(kind)")
         }
@@ -106,6 +114,12 @@ extension PageServeFrame: Codable {
             try container.encode(offset, forKey: .offset)
         case .logUnchanged:
             try container.encode("log.unchanged", forKey: .kind)
+        case .review(_, let data):
+            try container.encode("review", forKey: .kind)
+            try container.encode(data, forKey: .data)
+        case .reviewPush(let data):
+            try container.encode("review.push", forKey: .kind)
+            try container.encode(data, forKey: .data)
         }
     }
 }

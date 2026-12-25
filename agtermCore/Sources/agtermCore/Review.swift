@@ -7,7 +7,7 @@ public enum ReviewKind: String, Codable, Sendable {
 
 /// ReviewFormat is how a review is drawn: a text file, whose path gives its language and layout, rendered markdown, a
 /// patch or a rendered HTML page.
-public enum ReviewFormat: Equatable, Sendable {
+public enum ReviewFormat: Codable, Equatable, Sendable {
     case text(path: String), markdown, diff, html
 }
 

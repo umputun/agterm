@@ -13,7 +13,7 @@ final class NativeTextPage: OverlayPage {
     private(set) var overlay: HtmlOverlay
     private(set) weak var sink: (any HtmlPageSink)?
     let reads: TextPageReads?
-    private let replica: HtmlReplicaLink?
+    let replica: HtmlReplicaLink?
     private let prompt: BrowserPrompt
     private var onScreen = true
     private var history = MarkdownHistory()
@@ -80,8 +80,8 @@ final class NativeTextPage: OverlayPage {
 
     /// review is the review the page shows, nil on any other page and until its first read.
     var review: NativeReview?
-    /// endReview ends the review and closes its page.
-    var endReview: ((ReviewOutcome) -> ReviewFailure?)?
+    /// endReview ends the review and closes its page, or says why it did not.
+    var endReview: ((ReviewOutcome, @escaping @MainActor (ReviewFailure?) -> Void) -> Void)?
     /// closePage takes the page off its session.
     var closePage: (() -> Void)?
     /// fitPanel sizes the page's panel to its content.
@@ -156,7 +156,7 @@ final class NativeTextPage: OverlayPage {
         }
     }
 
-    var path: String { Self.path(of: overlay.source) }
+    var path: String { review?.review.path ?? Self.path(of: overlay.source) }
     /// markdown is a markdown page, which always wraps.
     var markdown: Bool { overlay.source.viewer == .markdown }
 
@@ -203,7 +203,11 @@ final class NativeTextPage: OverlayPage {
             if !stepBack() { store?.escapeHtmlOverlay(id) }
         }
         if let review = overlay.source.reviewID {
-            endReview = { [weak store] in store?.endReview(review, $0, by: .user) }
+            let held = replica?.review
+            endReview = { [weak store] outcome, done in
+                guard let held else { return done(store?.endReview(review, outcome, by: .user)) }
+                Task { done(outcome == .submitted ? await held.submit() : await held.cancel()) }
+            }
             closePage = { [weak store] in store?.closeHtmlOverlay(id) }
             fitPanel = { [weak store] in store?.fitReview(review, points: $0) }
         }

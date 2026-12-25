@@ -97,7 +97,7 @@ extension AppStore {
             let stamp = status?.attentionSince ?? status?.changedAt
             if stamp != nil, stamp == session.mirroredAttentionStamp {
                 session.paneChoice = choice
-            } else if status?.attentionSince != nil {
+            } else if status?.attentionSince != nil, session.openReviews.isEmpty {
                 // the write above reads a block from a pane unknown here as the left one's
                 session.dropPaneChoice()
             }

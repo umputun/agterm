@@ -3,7 +3,8 @@ import SwiftUI
 import agtermCore
 
 /// NativeReview is a review on a native text page: its cards, notes and the one open editor. The draft itself lives in
-/// `ReviewRegistry`; this sends it each change and draws whatever it holds, a change by a command included.
+/// its `ReviewHolder`, here or on another machine; this sends it each change and draws whatever it holds, a change by a
+/// command included.
 @MainActor
 final class NativeReview {
     /// Stop is what the keys act on: a line of the text, a card with the choice in it, or a note.
@@ -29,7 +30,8 @@ final class NativeReview {
         let confirms: Bool
     }
 
-    let source: ReviewSource
+    var source: ReviewSource
+    private let holder: any ReviewHolder
     weak var page: NativeTextPage?
     private(set) var draft: ReviewDraft
     private(set) var editor: Editor?
@@ -43,10 +45,14 @@ final class NativeReview {
     private var unsaved = false
     private var problem: String?
     private var closed = false
+    /// ending is true while the machine that keeps the review has not answered a submit or a cancel.
+    private var ending = false
     private(set) var places = ReviewPlaces(count: 0)
     private var lines = TextLineIndex("")
     /// whole shows a diff's whole files.
     var whole = false
+    /// holdsWhole is whether `source` has the whole files of a diff.
+    var holdsWhole = true
     /// around is the places whose lines the diff on the page was built to hold.
     var around: Set<ReviewAnchor> = []
     /// readable is false when the reviewed text is gone from the disk.
@@ -58,17 +64,21 @@ final class NativeReview {
     private var texts: [String: (theme: NativeTextTheme, prose: Bool, text: NSAttributedString)] = [:]
     private var parsed: [String: NativeMarkdown] = [:]
 
+    /// pause is why the review takes no input now, nil while it does.
+    private var pause: String? { holder.pause ?? (ending ? "Ending the review" : nil) }
     var review: Review { source.review }
     var view: NativeTextView? { page?.textView }
     var editorBox: AskEditorBox? { editor?.box }
     /// editing is the item with the open editor.
     var editing: NativeReviewItem.Key? { editor?.target }
 
-    init(_ source: ReviewSource, page: NativeTextPage) {
+    init(_ source: ReviewSource, in holder: any ReviewHolder, page: NativeTextPage) {
         self.source = source
+        self.holder = holder
         self.page = page
-        draft = ReviewRegistry.shared.entry(source.review.id)?.draft ?? ReviewDraft(for: source.review)
-        unsaved = ReviewRegistry.shared.entry(source.review.id)?.unsaved ?? false
+        let current = holder.current
+        draft = current?.draft ?? ReviewDraft(for: source.review)
+        unsaved = current?.unsaved ?? false
         watch()
     }
 
@@ -76,6 +86,7 @@ final class NativeReview {
         guard !closed else { return }
         store()
         closed = true
+        ReviewRegistry.shared.removeScreen(self, of: review.id)
         alertTask?.cancel()
         editor = nil
     }
@@ -84,7 +95,7 @@ final class NativeReview {
 
     private func watch() {
         guard !closed else { return }
-        withObservationTracking { _ = ReviewRegistry.shared.entry(review.id) } onChange: { [weak self] in
+        withObservationTracking { _ = (holder.current, holder.problem, holder.pause) } onChange: { [weak self] in
             Task { @MainActor in
                 self?.watch()
                 self?.readDraft()
@@ -96,9 +107,8 @@ final class NativeReview {
 
     private func readDraft() {
         // an ended review's page is on its way out and keeps what it shows
-        guard let entry = ReviewRegistry.shared.entry(review.id) else { return }
-        draft = entry.draft
-        unsaved = entry.unsaved
+        guard let current = holder.current else { return }
+        (draft, unsaved) = current
         missing = draft.blocking(in: review).isEmpty ? [] : missing.intersection(draft.unanswered(in: review).map(\.id))
     }
 
@@ -106,11 +116,25 @@ final class NativeReview {
     @discardableResult
     private func send(_ edit: ReviewEdit) -> Bool {
         problem = nil
-        if case .failure(let failure) = ReviewRegistry.shared.apply(edit, to: review.id) {
+        // the strip says so for as long as it lasts
+        guard pause == nil else { return false }
+        if let failure = holder.apply(edit) {
             if case .notSaved = failure {} else { problem = failure.message }
         }
         readDraft()
         return problem == nil
+    }
+
+    /// report shows `problem` in the strip until the next change.
+    func report(_ problem: String) {
+        self.problem = problem
+        fill()
+    }
+
+    /// handOver saves and closes the open editor before the review goes to another screen, and says why it could not.
+    func handOver() -> String? {
+        guard !closed else { return nil }
+        return save() ? nil : problem ?? "the open editor could not be saved"
     }
 
     /// saveAgain retries what the disk refused; the draft keeps it, so any edit writes it all.
@@ -140,6 +164,7 @@ final class NativeReview {
     /// write opens an item's text for editing. A card's opens in place of any other editor, whose text is saved; a note
     /// waits for the open one, which takes the keyboard back.
     func write(_ target: NativeReviewItem.Key) {
+        guard pause == nil else { return }
         if let editor {
             if editor.target == target { return focusEditor() }
             if case .note = target { return focusEditor() }
@@ -262,7 +287,7 @@ final class NativeReview {
 
     /// choose is a click or Space on choice `index` of `card`.
     func choose(_ index: Int, of card: ReviewCard) {
-        guard index < Self.choiceCount(card) else { return }
+        guard index < Self.choiceCount(card), pause == nil else { return }
         disarm()
         let target = NativeReviewItem.Key.card(card.id)
         let replaces = editing == target && !card.multi
@@ -340,6 +365,8 @@ final class NativeReview {
 
     /// cancel ends the review with no answer, asked for twice once there is anything to lose.
     func cancel() {
+        // the machine that keeps it does not answer, so a second press closes the page here and leaves the review open there
+        if ending { return page?.closePage?() ?? () }
         let typing = editor.map { !$0.text.allSatisfy(\.isWhitespace) && saved($0.target).text.isEmpty } ?? false
         let notes = draft.notes.count + (typing ? 1 : 0)
         let answers = draft.replies.values.count { !$0.seeded }
@@ -352,11 +379,13 @@ final class NativeReview {
     }
 
     private func end(_ outcome: ReviewOutcome) {
+        guard !ending, let endReview = page?.endReview else { return }
         disarm()
-        // the page closes with the review, and what an open editor holds must not be saved into it
-        if let failure = page?.endReview?(outcome) {
-            problem = failure.message
-            fill()
+        ending = true
+        endReview(outcome) { [weak self] failure in
+            guard let failure else { return }
+            self?.ending = false
+            self?.report(failure.message)
         }
     }
 
@@ -467,7 +496,7 @@ final class NativeReview {
         page?.bar.review = NativeReviewStatus(ready: true, notes: draft.notes.count, cards: review.cards.count,
                                               open: draft.blocking(in: review).count,
                                               notesHidden: notesHidden, alert: alert,
-                                              problem: problem, unsaved: unsaved)
+                                              problem: pause ?? problem ?? holder.problem, unsaved: unsaved)
     }
 
     // MARK: Lines
@@ -604,4 +633,18 @@ private extension NativeReviewLayout.Spot {
         case .hidden: .max
         }
     }
+}
+
+extension NativeReview: ReviewScreen {
+    var name: String { "this Mac" }
+
+    func flush(_ done: @escaping @MainActor (ReviewFlush) -> Void) {
+        guard store() else {
+            fill()
+            return done(.refused(problem ?? "the review took no change"))
+        }
+        done(ReviewRegistry.shared.saveAgain(review.id) ? .saved : .unsaved)
+    }
+
+    func resume() {}
 }

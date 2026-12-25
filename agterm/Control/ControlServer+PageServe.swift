@@ -35,14 +35,10 @@ extension ControlServer: PageServeHost {
 
     /// endRemotePage ends page `page` wherever its reservation sits, which also tells the presenter.
     func endRemotePage(_ page: UUID) {
-        for store in openStores {
-            for session in store.workspaces.flatMap(\.sessions) {
-                guard let slot = session.remoteOverlays.slot(job: page.uuidString) else { continue }
-                store.closeRemoteOverlay(session.id, pane: slot.pane)
-                return
-            }
-        }
+        for store in openStores where store.closeLostPage(page) { return }
     }
+
+    func endReview(_ id: UUID, _ outcome: ReviewOutcome) -> ReviewFailure? { library.endReview(id, outcome, by: .user) }
 
     func reofferLostPage(_ page: UUID) -> Bool { openStores.contains { $0.remotePageLost(page) } }
 

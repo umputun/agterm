@@ -19,12 +19,14 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     /// forwarded is a URL on a headless origin's own loopback, which the presenter reaches through an ssh forward
     /// it opens; only a presenter listing `page.forward` is sent one.
     case forwarded(String)
+    /// review goes only to a presenter listing `PresentationHub.pageReviewKind`; its channel carries the review itself.
+    case review(id: UUID, title: String, format: ReviewFormat)
 
     /// usesChannel says the viewer fetches this page over a page channel, which a single-use claim opens.
     public var usesChannel: Bool {
         switch self {
         case .url, .forwarded: return false
-        case .file, .image, .markdown, .text, .document, .pdf: return true
+        case .file, .image, .markdown, .text, .document, .pdf, .review: return true
         }
     }
 
@@ -32,7 +34,7 @@ public enum PresentationPageSource: Codable, Equatable, Sendable {
     public var isContent: Bool {
         switch self {
         case .file, .url, .forwarded: return false
-        case .image, .markdown, .text, .document, .pdf: return true
+        case .image, .markdown, .text, .document, .pdf, .review: return true
         }
     }
 }

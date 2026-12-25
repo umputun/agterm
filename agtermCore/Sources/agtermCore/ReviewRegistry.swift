@@ -21,7 +21,7 @@ public struct ReviewPlace: Codable, Equatable, Sendable {
 }
 
 /// ReviewFailure is why a review command or edit was refused.
-public enum ReviewFailure: Error, Equatable, Sendable {
+public enum ReviewFailure: Error, Codable, Equatable, Sendable {
     case unknown
     case ended(ReviewOutcome)
     /// stale is an edit made against an older draft; it carries the current revision.
@@ -85,12 +85,17 @@ public final class ReviewRegistry {
     @ObservationIgnored public private(set) var directory: URL?
     /// onEvent is told every open, change and end.
     @ObservationIgnored public var onEvent: ((ReviewEvent) -> Void)?
+    /// onReady is told a session whose review can go to another screen now, or back into its slot.
+    @ObservationIgnored public var onReady: ((UUID) -> Void)?
+    @ObservationIgnored let screens = ReviewScreens()
 
     public init(directory: URL? = nil) { self.directory = directory }
 
     // MARK: Reading
 
     public func entry(_ id: UUID) -> Entry? { open[id] }
+
+    func version(_ id: UUID) -> ReviewVersion? { open[id].map { ReviewVersion(revision: $0.draft.revision, unsaved: $0.unsaved) } }
 
     public func answer(_ id: UUID) -> ReviewAnswer? { answers.last { $0.id == id } }
 
@@ -99,9 +104,9 @@ public final class ReviewRegistry {
         open.values.filter { matching($0.place) }.sorted { ($0.openedAt, $0.review.id.uuidString) < ($1.openedAt, $1.review.id.uuidString) }
     }
 
-    /// resolve finds the review `text` names, by id or by a prefix only one review has.
-    public func resolve(_ text: String) -> UUID? {
-        let ids = Set(open.keys).union(answers.map(\.id))
+    /// resolve finds the review `text` names, here or among `others`, by id or by a prefix only one review has.
+    public func resolve(_ text: String, among others: Set<UUID> = []) -> UUID? {
+        let ids = Set(open.keys).union(answers.map(\.id)).union(others)
         if let id = UUID(uuidString: text) { return ids.contains(id) ? id : nil }
         guard !text.isEmpty else { return nil }
         let matches = ids.filter { $0.uuidString.hasPrefix(text.uppercased()) }
@@ -152,6 +157,7 @@ public final class ReviewRegistry {
     func discard(_ id: UUID) {
         open[id] = nil
         loaded[id] = nil
+        forgetScreens(of: id)
         if let folder = folder(id) { try? FileManager.default.removeItem(at: folder) }
     }
 
@@ -170,17 +176,30 @@ public final class ReviewRegistry {
         }
         let changed = entry.draft.apply(checked)
         guard changed || entry.unsaved else { return .success(entry.draft.revision) }
-        var failure: ReviewFailure?
-        do {
-            try saveEntry(entry)
-            entry.unsaved = false
-        } catch {
-            entry.unsaved = true
-            failure = .notSaved(error.localizedDescription)
-        }
         open[id] = entry
+        let failure = saveDraft(id)
         if changed { onEvent?(event(.changed, entry)) }
         return failure.map(Result.failure) ?? .success(entry.draft.revision)
+    }
+
+    /// saveAgain tries a draft the disk refused once more, and says whether the draft is on the disk now.
+    @discardableResult
+    public func saveAgain(_ id: UUID) -> Bool {
+        guard let entry = open[id] else { return false }
+        return !entry.unsaved || saveDraft(id) == nil
+    }
+
+    private func saveDraft(_ id: UUID) -> ReviewFailure? {
+        guard let entry = open[id] else { return missing(id) }
+        do {
+            try saveEntry(entry)
+        } catch {
+            open[id]?.unsaved = true
+            return .notSaved(error.localizedDescription)
+        }
+        open[id]?.unsaved = false
+        if entry.unsaved { onReady?(entry.place.session) }
+        return nil
     }
 
     /// end closes review `id` with `outcome`. A submit is refused while a question blocks it or its answer cannot be
@@ -207,6 +226,7 @@ public final class ReviewRegistry {
         }
         open[id] = nil
         loaded[id] = nil
+        forgetScreens(of: id)
         answers.append(answer)
         dropOldAnswers()
         onEvent?(event(.ended(outcome, route), entry))

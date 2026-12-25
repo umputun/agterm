@@ -21,6 +21,12 @@ public extension ControlActions {
         .refused(ControlActionsUnsupported.message("review"))
     }
 
+    var remoteReviews: Set<UUID> { [] }
+
+    func runRemoteReview(_ request: ControlRequest, id _: UUID) async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue))
+    }
+
     func messageQueued(_: UUID, from _: String?, to _: [MessageRecipient]) {}
 
     func pasteSessionText(_: String?, window _: String?, pane _: StatusPane?, paneID _: String?,
