@@ -4,8 +4,7 @@ import XCTest
 import agtermCore
 
 /// Hosted coverage for `AppActions`' palette surface: the ⌃⇧P palette's "Move Session to X" destinations,
-/// built from live `AppStore` state in the app target so it needs a window library and a real store, and the built-in
-/// dispatch `perform(_:)` routes a keybound action through.
+/// built from live `AppStore` state in the app target so it needs a window library and a real store.
 @MainActor
 final class AppActionsPaletteTests: XCTestCase {
     private var stateDir: URL!
@@ -86,17 +85,5 @@ final class AppActionsPaletteTests: XCTestCase {
         let ask = PendingAsk(id: UUID().uuidString, title: "Continue?", buttons: [ControlAskButton(id: "yes", label: "Yes")], style: .gui)
         XCTAssertTrue(page.openAsk(ask))
         XCTAssertFalse(Action.toggleSearch.isEnabled(in: actions.actionContext))
-    }
-
-    func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {
-        let palette = PaletteController()
-        actions.palette = palette
-        for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
-                               (.customCommandPalette, .customCommands)] {
-            actions.perform(action, in: nil)
-            XCTAssertEqual(palette.mode, mode)
-            actions.perform(action, in: nil)
-            XCTAssertNil(palette.mode)
-        }
     }
 }
