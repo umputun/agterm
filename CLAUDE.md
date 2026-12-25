@@ -154,6 +154,9 @@ C-boundary concurrency before changing the bridge.
   - `make prep|build|run|release|deploy|test|test-app|test-ios|lint|clean`; `make dist VERSION=x.y.z [PUBLISH=1]`.
 - Text written into the phone's compose editor through accessibility in Device Hub does not reach its SwiftUI binding
   until a real keystroke arrives; one arrow key after the write synced it.
+- iPhone dictation is tested on a real phone, since the simulator has no speech model: a UI test taps the keyboard's
+  microphone while the Mac says the words with `say`.
+  The phone stays unlocked beside the Mac.
 - A simulator build made with `CODE_SIGNING_ALLOWED=NO` has no keychain access, so pairing fails with `KeychainError`
   error 1. Build it without that flag; `ios/project.yml` signs simulator builds ad hoc.
 - An iPhone build made for an iOS 26 simulator aborts at launch on an iOS 17 one with
