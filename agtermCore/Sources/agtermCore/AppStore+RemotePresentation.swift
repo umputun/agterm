@@ -82,7 +82,12 @@ extension AppStore {
         if indicator.status.needsAttention {
             // an origin too old for `attentionSince` restamps `changedAt` on every repeat
             let stamp = status?.attentionSince ?? status?.changedAt
-            if stamp != nil, stamp == session.mirroredAttentionStamp { session.paneChoice = choice }
+            if stamp != nil, stamp == session.mirroredAttentionStamp {
+                session.paneChoice = choice
+            } else if status?.attentionSince != nil {
+                // the write above reads a block from a pane unknown here as the left one's
+                session.dropPaneChoice()
+            }
             session.mirroredAttentionStamp = stamp
         }
         // set after the write, which already published, so `presentationStatus` stamps `restored` on later snapshots

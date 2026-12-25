@@ -442,5 +442,16 @@ struct AppStorePaneTests {
         store.setAgentIndicator(AgentIndicator(status: .blocked), forSession: origin.id)
         store.applyRemoteStatus(store.presentationStatus(of: origin), forSession: row.id)
         #expect(row.keepsChosenPane)
+
+        var unmatched = try #require(store.presentationStatus(of: origin))
+        unmatched.pane = .identity(UUID())
+        unmatched.attentionSince = 1
+        store.applyRemoteStatus(unmatched, forSession: row.id)
+        row.choosePane(split: true)
+        var matched = unmatched
+        matched.pane = .identity(try #require(row.remotePresentation?.binding.remotePane(forLocal: row.paneIdentity)))
+        matched.attentionSince = 2
+        store.applyRemoteStatus(matched, forSession: row.id)
+        #expect(!row.keepsChosenPane)
     }
 }

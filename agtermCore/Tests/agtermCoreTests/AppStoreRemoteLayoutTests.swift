@@ -47,9 +47,12 @@ struct AppStoreRemoteLayoutTests {
         session.splitFocused = false
         session.splitRatio = 0.35
         let layout = PresentationLayout(panes: [originB, originA], primary: originB, axis: "horizontal", shown: false)
+        let hideConfirmed = try #require(session.choiceByHiding())
 
         #expect(store.applyRemoteLayout(layout, forSession: session.id, attach: lines).isEmpty)
+        hideConfirmed()
 
+        #expect(session.paneChoice.made)
         #expect(session.paneIdentity == split)
         #expect(session.splitPaneIdentity == primary)
         #expect(session.splitFocused)
@@ -79,6 +82,10 @@ struct AppStoreRemoteLayoutTests {
 
         _ = store.applyRemoteLayout(layout(shown: false), forSession: session.id, attach: lines)
         #expect(session.isSplit)
+
+        reattached.isRealized = true
+        store.applyMissedHide(forSession: session.id)
+        #expect(!session.isSplit)
     }
 
     // close split goes to the origin by role, so panes in the wrong order here end the wrong program there
