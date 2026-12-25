@@ -1303,7 +1303,8 @@ error keeps those names for compatibility.
   instead of running a program. Same placement, sizing, `--follow`, ⌘W and `session overlay close` as a
   program overlay; a page stays up until it is closed. `--companion` opens the page as a companion session
   instead of in the overlay slot; see the entry after `--url`. The panel carries a strip
-  naming the file shown or the page's origin, then the page title dimmed, with a close button; `--navigation` adds
+  with the page title, then the file shown or the page's origin dimmed (left out for a titled page on localhost or
+  the local network), and a close button; `--navigation` adds
   back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL, worth it
   when the page links to others. `--chromeless` drops the strip so the page fills its panel (the session or
   pane without `--size-percent`; the sidebar and title bar stay); it closes with ⌘W (`close_session`,
@@ -1411,7 +1412,8 @@ error keeps those names for compatibility.
   to outlive the app. Reload loads the URL again; read back `url` and `persistent` in `htmlOverlays`.
   With `--browse` the page may leave the site it opened: links, redirects, forms and scripts can take its
   main frame to any `http` or `https` address, so a redirect login works, and the strip names the site of
-  the document shown, `about:blank` for a blank one, and the source site until the first document loads. A link that asks for a new window still asks the user
+  the document shown, `about:blank` for a blank one, and the source site until the first document loads; a titled
+  page on localhost or the local network shows only its title. A link that asks for a new window still asks the user
   and opens in the browser. `--html` and a program refuse the flag (`--browse requires --url`). It changes
   navigation only: add `--js`, `--navigation` and `--persistent` for the page a clicked link opens (see
   `browser links`). Read back `browse` in `htmlOverlays`.

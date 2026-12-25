@@ -43,12 +43,16 @@ struct PageBar {
 
     @ViewBuilder var title: some View {
         if let page = covering {
+            // a narrow bar shows a secure address as Safari does, by its host; plain http keeps its scheme as the warning
+            let source = Text(page.overlay.identity.replacing(/^https:\/\//, with: "")).lineLimit(1).truncationMode(.middle)
+                .accessibilityIdentifier("page-identity")
             VStack(spacing: 0) {
-                // a narrow title shows a secure address as Safari does, by its host; plain http keeps its scheme as the warning
-                Text(page.overlay.identity.replacing(/^https:\/\//, with: "")).font(.headline).lineLimit(1).truncationMode(.middle)
-                    .accessibilityIdentifier("page-identity")
+                // the page writes its own title, so a source outside the local network stays under it to say whose page it is
                 if let title = page.overlay.current?.title, !title.isEmpty {
-                    Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(title).font(.headline).lineLimit(1)
+                    if !page.overlay.isLocalSite { source.font(.caption2).foregroundStyle(.secondary) }
+                } else {
+                    source.font(.headline)
                 }
             }
         }

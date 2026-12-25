@@ -296,8 +296,8 @@ private struct DashboardCaptionPill: View {
 }
 
 /// Stands in for a member pane the session shows under a page or program: the cell hosts the pane's own
-/// terminal, which that overlay hides everywhere else. The source line is app-derived and the page's own
-/// title stays a separate dimmed line, the split `HtmlOverlayView` keeps, so a title cannot pass for it.
+/// terminal, which that overlay hides everywhere else. The page writes its own title, so the app-derived
+/// source keeps a line of its own under it, as in `HtmlOverlayView`'s strip.
 private struct DashboardOverlayCover: View {
     let cover: DashboardCover
     let background: Color
@@ -312,24 +312,29 @@ private struct DashboardOverlayCover: View {
                 Text(kind)
                     .font(.system(size: 13, weight: .medium))
                     .accessibilityIdentifier("dashboard-overlay-cover")
-                if let source {
-                    Text(source)
-                        .font(.system(size: 12))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .accessibilityIdentifier("dashboard-overlay-cover-source")
-                }
-                if case .page(_, let title?) = cover {
+                if case .page(_, let title?) = cover, !title.isEmpty {
                     Text(title)
                         .font(.system(size: 12))
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .foregroundStyle(foreground.opacity(0.55))
                         .accessibilityIdentifier("dashboard-overlay-cover-title")
+                    sourceLine.foregroundStyle(foreground.opacity(0.55))
+                } else {
+                    sourceLine
                 }
             }
             .foregroundStyle(foreground)
             .padding()
+        }
+    }
+
+    @ViewBuilder private var sourceLine: some View {
+        if let source {
+            Text(source)
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityIdentifier("dashboard-overlay-cover-source")
         }
     }
 

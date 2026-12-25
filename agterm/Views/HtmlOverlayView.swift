@@ -153,27 +153,34 @@ struct HtmlOverlayView: View {
         fitControls()
     }
 
-    // the title is the page's own text, so it stays a separate dimmed view that gives up width before the
-    // source does and cannot pass for part of the app-drawn identity
+    // the page writes its own title, so a source outside the local network always shows beside it, and a long title
+    // gives up width first
     private var label: some View {
         HStack(spacing: 6) {
-            Text(overlay.identity)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
-                .toolTip(overlay.current?.page ?? sourceText, isShown: toolTipsShown)
-                .accessibilityIdentifier("htmlOverlay.identity")
-            if let title = overlay.current?.title {
-                Text("·")
-                    .foregroundStyle(foreground.opacity(0.4))
+            if let title = overlay.current?.title, !title.isEmpty {
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .foregroundStyle(foreground.opacity(0.55))
                     .toolTip(title, isShown: toolTipsShown)
                     .accessibilityIdentifier("htmlOverlay.title")
+                if !overlay.isLocalSite {
+                    Text("·")
+                        .foregroundStyle(foreground.opacity(0.4))
+                    source.foregroundStyle(foreground.opacity(0.55))
+                }
+            } else {
+                source
             }
         }
+    }
+
+    private var source: some View {
+        Text(overlay.identity)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .layoutPriority(1)
+            .toolTip(overlay.current?.page ?? sourceText, isShown: toolTipsShown)
+            .accessibilityIdentifier("htmlOverlay.identity")
     }
 
     // over the page so a failed load never reads as a blank one; its reload is the only retry a page without

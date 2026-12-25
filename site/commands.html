@@ -2067,8 +2067,8 @@
               <code>--page</code> open the page as a session row of its own instead, described after the URL form. A
               page stays until it is closed; one opened with <code>--js</code> can close its own overlay with
               <code>window.close()</code> when the web view accepts the call; it may refuse, for example after
-              <code>history.pushState</code>. The panel carries a strip naming the file or origin, followed by the page
-              title dimmed, a hide button while the title-bar hide-overlays button is enabled (Settings ▸ Interface),
+              <code>history.pushState</code>. The panel carries a strip with the page title, followed by the file or
+              origin dimmed (left out for a titled page on localhost or the local network), a hide button while the title-bar hide-overlays button is enabled (Settings ▸ Interface),
               and a close button; <code>--navigation</code> adds back, forward, reload, open in browser, and Show in
               Finder for a file or Copy Link for a URL. <code>--chromeless</code> drops the strip so the page fills its
               panel, the session or pane when <code>--size-percent</code> is omitted, without hiding the sidebar or
@@ -2141,7 +2141,7 @@
               <code>--cwd</code> and <code>--block</code> are refused, and the page gets no bridge to agterm. With
               <code>--browse</code> the page may leave the site it opened: links, redirects, forms and scripts can take
               it to any http or https address, so a redirect login works, and the strip names the site of the document
-              shown. Read it back as <code>browse</code>. <code>--chromeless</code> is accepted only when the host is
+              shown, except for a titled page on localhost or the local network. Read it back as <code>browse</code>. <code>--chromeless</code> is accepted only when the host is
               exactly 127.0.0.1, ::1 or localhost, so a dashboard served on this Mac can drop the strip; it is refused
               for any other host and with <code>--browse</code>, and such a page loads frames from its own origin only.
               With no bridge it closes with ⌘W, <code>session overlay close</code>, or, with <code>--js</code>, its own

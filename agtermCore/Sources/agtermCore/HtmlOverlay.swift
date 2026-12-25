@@ -108,6 +108,14 @@ public enum HtmlSource: Equatable, Sendable {
     /// namesLoopback says whether `text` names the loopback of the host it is opened on. `isLoopback` stays narrower
     /// for `--chromeless`.
     public static func namesLoopback(_ text: String) -> Bool { isLoopback(text) || isLocalhostName(text) }
+
+    /// isLocalNetwork says whether `text` is a web URL on this machine or its local network. WebKit reads a dotless
+    /// number, hex or a leading zero as another address (`010.0.0.1` is 8.0.0.1), so no such host is taken as local.
+    static func isLocalNetwork(_ text: String) -> Bool {
+        guard let url = webURL(text), let host = HtmlOrigin(url)?.host, !host.allSatisfy(\.isNumber),
+              !host.split(separator: ".").contains(where: { $0.count > 1 && $0.hasPrefix("0") }) else { return false }
+        return LinkPolicy.loadsPlainHTTP(host: host, localhostNames: true)
+    }
 }
 
 /// ReplicaContent is the kind of page a replica's origin opened: an HTML file it loads as is, or a picture,
@@ -459,6 +467,10 @@ extension HtmlOverlay {
             return shown ?? HtmlOrigin(url)?.display ?? url.absoluteString
         }
     }
+
+    /// isLocalSite is whether the site shown is on this machine or its local network, where a header with the page's
+    /// title leaves `identity` out.
+    public var isLocalSite: Bool { HtmlSource.isLocalNetwork(identity) }
 }
 
 /// HtmlPageInfo is the page the web view shows and where its history can go; `page` differs from the

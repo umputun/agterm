@@ -569,7 +569,7 @@ A usage page in the sidebar panel; its header folds the panel, and the Refresh b
 </ul>
 <p><strong>Pages.</strong> With <code>--html</code> the overlay shows a local HTML page, such as a report or chart an agent just made; with <code>--url</code>, a web page such as a running dev server.</p>
 <ul>
-<li>A strip above the page names the file or site, then the page's title dimmed, with a close button, and a hide button while the title-bar hide-overlays button is enabled. ⌘W closes it like any overlay.</li>
+<li>A strip above the page shows the page's title, then its file or site dimmed, with a close button, and a hide button while the title-bar hide-overlays button is enabled. ⌘W closes it like any overlay. A site on <code>localhost</code> or your local network shows its title alone, and a page with no title shows only its file or site.</li>
 <li><code>--navigation</code> adds back, forward, reload, open in browser, and Show in Finder for a file or Copy Link for a URL.</li>
 <li>⌘R reloads the page in front of you, with or without <code>--navigation</code>, as View ▸ Reload Page does; <code>reload_page</code> rebinds it. With no page in front, ⌘R keeps its usual behavior. An open palette blocks page reload by shortcut.</li>
 <li><code>--chromeless</code> drops the strip from a file page, so a dashboard fills its session or pane like a native view. A web page may drop it too when served from <code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>, and then loads frames from its own site only.</li>
@@ -602,7 +602,7 @@ Two Claude Code sessions, codex and a build in one grid. The amber chip is codex
 <ul>
 <li>A cell is one pane: a session without a split is one cell, a split session two. The grid holds at most nine.</li>
 <li>Each cell's name chip shows the session's agent status, filled with the status color and pulsing while it blinks. With macOS Reduce Motion on, the color and text stay and the pulse stops.</li>
-<li>A pane covered by an overlay shows a label instead of the terminal: the page's file or origin with its title, or the program's command when known.</li>
+<li>A pane covered by an overlay shows a label instead of the terminal: the page's title with its file or origin under it, or the program's command when known.</li>
 <li>No cell takes input. Arrow keys move a highlight; Enter or a click jumps into that session and focuses that exact pane; Esc closes.</li>
 <li><strong>⌘⇧G</strong>, <strong>Navigate ▸ Dashboard</strong>, the command palette's Dashboard or the title-bar grid button opens it with the window's most recently used sessions, the cell font scaled to the grid. While the flagged view or the workspace filter is on, only the sessions it shows qualify, as with Ctrl-Tab. While the dashboard is closed and no recent terminal session is in scope, the button and the menu item are disabled.</li>
 <li>It cannot be open together with terminal zoom.</li>
@@ -1120,13 +1120,13 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>When the connection drops, the phone keeps the last screen, pauses input and reconnects. Nothing typed while it was away is sent later.</li>
 </ul>
 <h3 id="phone-pages">Pages on the phone</h3>
-<p>While the phone leads a pane, a page opened for that pane shows on the phone instead of the Mac: an HTML file, a web page, markdown, an image, a text or log page, a document or a PDF. So does a page for the whole session while the phone leads the session's main pane. A page already open when the phone takes the pane moves to the phone, and moves back when the phone lets the pane go; each move reloads it. The page fills the screen under the pane's bar, which names it by its file or site with the page's own title under it. The bar stays for a page opened with <code>--chromeless</code>.</p>
+<p>While the phone leads a pane, a page opened for that pane shows on the phone instead of the Mac: an HTML file, a web page, markdown, an image, a text or log page, a document or a PDF. So does a page for the whole session while the phone leads the session's main pane. A page already open when the phone takes the pane moves to the phone, and moves back when the phone lets the pane go; each move reloads it. The page fills the screen under the pane's bar, which shows the page's own title with its file or site in small text under it. A site on <code>localhost</code> or your local network shows its title alone, and a page with no title shows only its file or site. The bar stays for a page opened with <code>--chromeless</code>.</p>
 <ul>
 <li><strong>✕</strong> closes the page, as closing it on the Mac does: a caller waiting with <code>--block</code> finishes.</li>
 <li>The terminal button hides every page and shows the pane; the pages stay loaded. While the pane shows, a hidden page has a button in the bar, a globe for a web page and a page icon for any other, or a menu naming each when several are hidden. Tap it to show the page again.</li>
 <li>A swipe right goes back in the page's own history, as in Safari, and once there is none left returns to the session list. This works from the left edge or the middle of the page; before iOS 26 only the edge returns to the list. In a split's right or bottom pane a swipe from the middle switches panes instead. The Back button at the top always returns to the list at once.</li>
 <li>A page opened with <code>--navigation</code> has Back, Forward and Reload in a bar at the bottom.</li>
-<li>A web page on the host's <code>localhost</code>, or a link to one opened from the terminal, loads through the phone's ssh connection on a local port of the phone, so the bar names that port. A link's page comes back after a reconnect until you close it. A phone paired with an older agterm has a key that forwards nothing: on the first such page it updates its key line on the host and reconnects.</li>
+<li>A web page on the host's <code>localhost</code>, or a link to one opened from the terminal, loads through the phone's ssh connection on a local port of the phone, so for a page with no title the bar names that port. A link's page comes back after a reconnect until you close it. A phone paired with an older agterm has a key that forwards nothing: on the first such page it updates its key line on the host and reconnects.</li>
 <li>A page opened with <code>--accept-files</code> or <code>--file-drops</code> takes no files on the phone: drops, pasted files and the file picker are refused. Before iOS 18.4, a page that opens the picker itself with <code>showPicker()</code>, or through a file input in a closed shadow root, can still show it.</li>
 <li>With <code>--persistent</code>, a web page keeps cookies and logins in a store on the phone. <code>agtermctl browser clear</code> on a Mac empties only that Mac's store.</li>
 <li><code>agtermctl session overlay page</code> on the host refuses a page shown on the phone.</li>
@@ -1137,7 +1137,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <ul>
 <li>The Back button at the top returns to the list and leaves the session open on the host. While the phone is connected, a swipe right first <a href="#phone-pages">goes back in the page</a>.</li>
 <li>The page follows the phone's light or dark look, the iPhone's setting or the <a href="#phone-settings">Appearance</a> choice, also in the <code>--agterm-*</code> colors. On a web page the <code>--agterm-*</code> colors change at its next load. A page opened with <code>--background-color</code> keeps that background and takes the look that reads on it.</li>
-<li>The bar names the session for a file and the current site for a web page.</li>
+<li>The bar names the session for a file. For a web page it shows the title and site as any <a href="#phone-pages">page on the phone</a> does.</li>
 <li>The page stays on screen while the phone reconnects, so switching to another app and back keeps your place in it.</li>
 <li>When the session closes on the host, the phone says it ended. A page button that sends <a href="#page-bridge"><code>session.overlay.close</code></a> closes the session on the host; a page's own <code>window.close()</code> only returns the phone to the list.</li>
 <li>A page session on the host's <code>localhost</code> opens only on the host.</li>
@@ -2213,7 +2213,7 @@ Claude Code (left) asks codex (right) to check its reading; the reply arrives in
 <ul>
 <li>full size or at 95%, 75% or 50% (<code>overlay</code>, <code>overlay95</code>, <code>overlay75</code>, <code>overlay50</code>; <code>browser</code> is the default);</li>
 <li>JavaScript on, navigation buttons, and agterm's saved browser store, so a login made there lasts. Nothing is taken from your browser;</li>
-<li>the page may go on to other sites, and its strip always names the site shown.</li>
+<li>the page may go on to other sites, and its strip names the site shown, except for a titled page on <code>localhost</code> or your local network.</li>
 </ul>
 <p>With a Session overlay choice selected, outside a program that captures the mouse, ⌘⇧-click sends that one link to the browser; use Shift-click to extend a selection. In a program that captures the mouse, ⌘⇧-click is the ordinary link click and follows the setting.</p>
 <p>The link still opens in the browser when it sits in a HUD, when a HUD is up on the session, when the terminal is zoomed, when the session already has an overlay, or in the quick terminal. So does a plain http link to anything but a local address (localhost, a <code>*.localhost</code> name on macOS 26 and later, a <code>.local</code> name, a loopback, private or link-local IP address), which the overlay could not load. One exception: a page an earlier click opened and you then hid with ⇧⌘J is replaced by the new link and shown.</p>
