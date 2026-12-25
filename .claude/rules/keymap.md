@@ -100,7 +100,7 @@ paths:
   Run at launch, `.agtermKeymapChanged`, asynchronously after `didBecomeActive`, and during menu tracking,
   because every rebuild can reapply the collision. No shipped default sits on a stock chord except ⌘W.
 - Diagnose live shortcut state with `agtermctl keymap list`, whose `actions` and `menu` expose parsed and
-  dispatched chords through host-free `namedKey(forKeyEquivalent:)`; the actions column's contract is owned
+  menu chords through host-free `namedKey(forKeyEquivalent:)`; the actions column's contract is owned
   by [[control-api]], and only its first field can appear under `menu`. `overridden` compares the resolved
   menu chord against the shipped default, so an action left with alternatives only reports `overridden` with
   no `chord` when it ships a default, and stays unmarked when it is keyless. Test the reload path, not
@@ -111,8 +111,8 @@ paths:
   `KeybindEngine` matches all other bindings, including menu shortcuts, through one `KeybindMatcher`.
   Leaders expire after 1.5 seconds. Terminal takeover and question handback claim presses through
   the same `KeyboardMonitor.Presses` instance after AppKit tries native equivalents.
-  `NSMenu.willSendActionNotification` records fresh key presses handled by AppKit so repeats
-  and releases stay consumed when a menu action moves focus into a terminal.
+  Menu actions handled by AppKit do not claim a press in the monitor. AppKit continues to
+  receive their repeats and releases, including after a focus change.
   `--repeat` (`Keymap.builtinRepeating`, `CustomCommand.repeats`) is tmux `bind -r`: a fired repeatable
   leader sequence leaves its prefix live for the last chord of any repeatable bind under it, until 0.5 seconds
   after the fired tail's keyUp: the first autorepeat arrives only after "Delay until repeat" (0.5 s or more),
@@ -153,9 +153,10 @@ paths:
 - The monitor swallows disabled primary Command shortcuts through release, except Undo Close.
   Disabled primary Control and Option chords remain terminal input. Explicit alternatives and
   leader tails are consumed even when disabled so they cannot type a stray character.
-- Dispatch configured shortcuts throughout registered agterm windows and the quick terminal, including
-  fields and pages. Only standalone Undo Close checks the responder. Auxiliary windows and sheets
-  keep native keyboard handling. Previously claimed keys stay consumed through release.
+- Dispatch configured shortcuts in registered agterm windows and the quick terminal.
+  `KeyboardMonitor.editsText` identifies native field editors. Cancel sequences there and let AppKit
+  handle fresh keys and primary navigation and font repeats. A held leader tail stays consumed through
+  release. Read-only native pages follow page rules. Auxiliary windows and sheets keep native handling.
 - Palette `run(_:)` no-ops without an active session. A no-surface chord uses the active session when
   available; otherwise `spawnSessionless` supplies empty session fields plus frontmost window/socket so
   launchers still work. If `referencesSessionScopedContext` finds any session/workspace/selection token
@@ -207,15 +208,15 @@ paths:
   dropped still dies. That is the price of determinism — never add a recovery pass, a fixpoint or a
   re-derivation to reclaim it. Only the offender a diagnostic quotes
   follows file order, where a bind conflicts with several.
-  `isReservedMonitorChord` covers control+tab with any extra modifiers,
+  `isReservedMonitorChord` covers control+tab with any extra modifiers and control+1/2 with Control alone,
   anywhere in a leader, and also rejects built-in maps. This keeps menu and monitor registrations
   disjoint without relying on dispatch order. Standard menu items such as ⌘Q/⌘C/⌘, remain AppKit's
   responsibility.
-- `Action.defaultChord` supplies the primary default. `Keymap` adds Ctrl-1/2 as secondary pane
-  defaults unless the action is mapped or an explicit binding starts with that chord.
+- `Action.defaultChord` supplies the primary default. Physical Ctrl-1/2 (key codes 18/19)
+  resolve directly to pane actions in `KeyboardMonitor`, independently of the configured shortcuts.
   Undo Close and Toggle Full Screen have no menu equivalent.
 - `KeyboardMonitor.steps` identifies navigation and font actions that may repeat while held.
-  Function keys fire once. Repeats recheck the chord, window and action availability.
+  Function keys claimed by the monitor fire once. Repeats recheck the chord, window and action availability.
   The terminal can receive the primary Reload Page shortcut when it is unavailable. The monitor
   consumes explicit alternatives and leader tails through release.
 - Write shifted symbols as `shift+<base>`: `shift+/` for `?`, `shift+=` for `+`, `shift+5` for `%`, and
@@ -238,7 +239,7 @@ paths:
   `latinKey(forKeyCode:)` position for non-ASCII layouts. Do not use a per-key ASCII fallback: Greek Q
   emits `;`, Hebrew Q emits `/`, and Hebrew can collapse two physical positions to `,`, causing false
   firing plus consumed input.
-  The runner translates with Command applied when it is held (`modifierFlags.intersection(.command)`),
+  The monitor translates with Command applied when it is held (`modifierFlags.intersection(.command)`),
   because the menu matches through the layout's Command table: Dvorak - QWERTY ⌘ switches to QWERTY there
   and Lithuanian's number row types digits (discussion 795). Shift, Option and Control stay out: Shift breaks
   `shift+<base>`, Option types `∂` for D, Control types control characters.
@@ -266,7 +267,7 @@ paths:
 - A built-in reaches a leader only as an alternative, never as its menu equivalent: an `NSMenuItem` holds
   exactly one key-equivalent character. Literal `+`/`>` are separators and not
   bare tokens, but bind as `shift+=`/`shift+.`. `increase_font_size`'s stored `Chord(key:"+")` cannot
-  round-trip and prints `(not expressible)` in the starter file. Ctrl-Tab is reserved for the switcher. Palette custom hints use raw kitty syntax, not macOS glyphs.
+  round-trip and prints `(not expressible)` in the starter file. Ctrl-Tab and Ctrl-1/2 are reserved. Palette custom hints use raw kitty syntax, not macOS glyphs.
 - `shortcutGlyph(for:)` over `glyphHint(for:)` is the single resolver behind built-in palette hints and
   the toolbar/sidebar tooltips. It space-joins the menu chord's glyphs and each alternative's, a sequence's
   own chords joined by `>` so a run cannot read as one chord (`⌘T ⌃␣>S`),

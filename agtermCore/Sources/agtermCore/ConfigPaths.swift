@@ -104,8 +104,7 @@ public enum ConfigPaths {
         let actionLines = Action.bindable.map { action -> String in
             // a default whose key can't round-trip through the keymap grammar (increase_font_size's `+`
             // clashes with the `+` separator) documents as not-expressible, not an unparseable `cmd++`.
-            let defaults = [action.defaultChord, Action.defaultAlternatives[action]].compactMap { $0 }
-            let chord = defaults.isEmpty ? "(no default)" : defaults.map(starterChordSyntax).joined(separator: "|")
+            let chord = action.defaultChord.map(starterChordSyntax) ?? "(no default)"
             return "#   \(action.rawValue.padding(toLength: nameColumnWidth, withPad: " ", startingAt: 0))\(chord)"
         }.joined(separator: "\n")
         let tokenLines = CommandContext.tokenNames.map { "#   {\($0)}" }.joined(separator: "\n")

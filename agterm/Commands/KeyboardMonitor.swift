@@ -42,7 +42,6 @@ final class KeyboardMonitor {
         guard monitor == nil else { return }
         rebuild()
         observe(.agtermKeymapChanged) { $0.rebuild() }
-        observe(NSMenu.willSendActionNotification) { $0.recordMenuPress(NSApp.currentEvent) }
         // Menu tracking or losing activation can steal the release of a held tail.
         observe(NSMenu.didBeginTrackingNotification) { $0.endRepeat() }
         // Control may be released elsewhere, leaving the previous window's switcher open.
@@ -84,13 +83,6 @@ final class KeyboardMonitor {
         engine = KeybindEngine(keymap: settings.keymap)
     }
 
-    // AppKit can claim a shortcut we passed through, then move focus to a terminal.
-    func recordMenuPress(_ event: NSEvent?) {
-        guard let event, event.type == .keyDown, !event.isARepeat,
-              presses.held[event.keyCode] == nil else { return }
-        presses.held[event.keyCode] = .swallow
-    }
-
     func handle(_ event: NSEvent, in window: NSWindow?) -> Bool {
         let code = event.keyCode
         switch event.type {
@@ -112,10 +104,8 @@ final class KeyboardMonitor {
             if code == activeTail { resetSequence() }
         }
 
-        // Bindings belong to the window, including its editors and embedded pages.
         // Auxiliary windows keep native input, except for already claimed presses.
-        guard let window, window.attachedSheet == nil,
-              window is QuickTerminalPanel || WindowRegistry.shared.contains(window) else {
+        guard let window, Self.acceptsBindings(in: window) else {
             resetSequence()
             if switcher.isActive { switcher.cancel() }
             return event.type == .keyDown && presses.held[code] != nil
@@ -138,12 +128,25 @@ final class KeyboardMonitor {
             }
             return true
         }
+        if Self.editsText(window.firstResponder) {
+            resetSequence()
+            // Give the editor first chance at menu steps, even midway through a hold.
+            if case .step(let action, let chord) = presses.held[code],
+               event.menuChord == chord, primaryStep(for: chord, event: event) == action { return false }
+            return presses.held[code] != nil
+        }
         if event.isARepeat {
             guard let press = presses.held[code] else { return false }
             repeatPress(press, event: event, in: window)
             return true
         }
 
+        if let action = Self.reservedAction(event) {
+            resetSequence()
+            presses.held[code] = .swallow
+            runner.run(action, in: window)
+            return true
+        }
         if code == Self.escapeKey {
             let armed = engine.isArmed
             resetSequence()
@@ -152,6 +155,16 @@ final class KeyboardMonitor {
         }
         guard let chord = event.menuChord else { return false }
         return dispatch(chord, event: event, in: window)
+    }
+
+    // Keep pane focus on the same physical keys even when the number row types symbols.
+    private static func reservedAction(_ event: NSEvent) -> Action? {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control else { return nil }
+        switch event.keyCode {
+        case 18: return .focusLeftPane
+        case 19: return .focusRightPane
+        default: return nil
+        }
     }
 
     private func repeatPress(_ press: HeldKey, event: NSEvent, in window: NSWindow) {
@@ -166,6 +179,21 @@ final class KeyboardMonitor {
         }
     }
 
+    private func primaryStep(for chord: Chord, event: NSEvent) -> Action? {
+        let keymap = settings.keymap
+        if let action = keymap.builtinOverrides.first(where: { $0.value == chord })?.key {
+            return Self.steps.contains(action) ? action : nil
+        }
+        if isShiftedPlus(chord, event: event) { return .increaseFontSize }
+        return Self.steps.first { keymap.equivalent(for: $0) == chord }
+    }
+
+    private func isShiftedPlus(_ chord: Chord, event: NSEvent) -> Bool {
+        chord == Chord(mods: [.command, .shift], key: "=")
+            && [event.characters, event.charactersIgnoringModifiers].contains("+")
+            && settings.keymap.equivalent(for: .increaseFontSize) == Chord(mods: .command, key: "+")
+    }
+
     private func dispatch(_ chord: Chord, event: NSEvent, in window: NSWindow) -> Bool {
         let code = event.keyCode
         timer?.invalidate()
@@ -175,9 +203,7 @@ final class KeyboardMonitor {
         var matchedChord = chord
         // AppKit accepts shifted plus as well as keypad plus. An explicit
         // shifted binding or a leader ending in that chord takes precedence.
-        if result == .unmatched, chord == Chord(mods: [.command, .shift], key: "="),
-           [event.characters, event.charactersIgnoringModifiers].contains("+"),
-           settings.keymap.equivalent(for: .increaseFontSize) == Chord(mods: .command, key: "+") {
+        if result == .unmatched, isShiftedPlus(chord, event: event) {
             matchedChord = Chord(mods: .command, key: "+")
             result = engine.advance(matchedChord)
         }
@@ -225,6 +251,15 @@ final class KeyboardMonitor {
         } else {
             presses.held[code] = .swallow
         }
+    }
+
+    private static func acceptsBindings(in window: NSWindow) -> Bool {
+        window.attachedSheet == nil && (window is QuickTerminalPanel || WindowRegistry.shared.contains(window))
+    }
+
+    /// Native text pages use a read-only NSText and follow page shortcut rules.
+    static func editsText(_ responder: NSResponder?) -> Bool {
+        responder is NSText && !(responder is NativeTextBody)
     }
 
     static func yieldsUndo(to responder: NSResponder?) -> Bool {

@@ -409,8 +409,7 @@ final class AppActions {
         store.clearStatus(id)
     }
 
-    /// Re-read `keymap.conf`, re-rendering the menu shortcuts and rebuilding the custom-command runner +
-    /// palette items. Shared by the View menu, the palette and `keymap.reload`; no-op before the model wires.
+    /// Reload the menu shortcuts, KeyboardMonitor bindings and palette items.
     func reloadKeymap() { settingsModel?.reloadKeymap() }
 
     /// The session whose open overlay is the keymap editor, so its close reloads the keymap. Nil when none.

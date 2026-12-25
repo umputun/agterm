@@ -288,7 +288,7 @@ extension agtermApp {
                 // editor exits. keyless, like Reload Keymap.
                 Label("Edit Keymap…", systemImage: "pencil")
                     .menuButton(.editKeymap, in: menu)
-                // re-read keymap.conf and apply — menu shortcuts, runner and palette rebuild. keyless.
+                // Reload keymap.conf for the menus, KeyboardMonitor and palette.
                 Label("Reload Keymap", systemImage: "keyboard")
                     .menuButton(.reloadKeymap, in: menu)
                 Label("Edit Hooks…", systemImage: "pencil.and.list.clipboard")

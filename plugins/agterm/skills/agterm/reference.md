@@ -2527,16 +2527,13 @@ accepts the file: a chord the menu bar does not carry still shows only in `keyma
 - `menu[]` — the key equivalents the menu bar carries: `chord`, the owning `menu`, the item `title`, its
   `selector`, and `enabled: false` when the item is disabled. agterm's own items report `menuAction:`;
   anything else is an AppKit-supplied item. Nested submenus are included, attributed to their top-level
-  menu. A disabled item's chord is INERT — AppKit consumes the key and fires nothing, including a
-  same-chord sibling — so an entry marked `enabled: false` explains a dead binding by itself.
+  menu. A disabled menu item cannot execute its action through AppKit.
 
-**`actions` and `menu` can disagree, and that is what this command is for.** SwiftUI rebuilds the menu
-lazily, on activation or key dispatch, so right after `keymap reload` a chord can be correct in `actions`
-and stale in `menu`. It also resolves a chord collision with a stock macOS item (Close All, Minimize, Hide,
-Quit, the Edit commands) by unbinding agterm's own item; agterm takes such a chord back from the stock
-item, so that mismatch is transient too. If a keybinding "does not work" while `actions` looks right,
-compare the two lists: find the action's `chord`, then look for that chord in `menu` and check which
-item carries it.
+**Diagnosing a shortcut.** Check `diagnostics` and look up the binding in `actions` or `commands`.
+With a terminal pane focused, the keyboard monitor checks the loaded keymap and live action
+availability directly. For example, a pane focus action requires a split. A missing or stale menu
+shortcut alone cannot explain a failure there. Use `menu` to inspect the shortcuts AppKit handles,
+including in native text fields. After a reload, SwiftUI can refresh the menu later than the keymap.
 
 Two built-ins are legitimately absent from `menu`, both delivered by a key monitor rather than a menu
 item: `undo_close` (⌘Z by default), so native undo keeps working in the rename, palette and Settings
@@ -2626,9 +2623,9 @@ fires the panel and the menu binding never sees it. A `map` line with no single-
 (`map ctrl+a>s toggle_split`) leaves the action with NO menu shortcut — its shipped default is gone, not
 kept. A malformed alternative rejects the whole line; one that merely breaks a rule or collides with
 another binding drops by itself and its siblings keep working. A line left binding nothing at all leaves
-the action on the shortcut it shipped with. Bindings take priority in terminal windows, even in
-text fields and pages. Single-chord `undo_close` bindings yield to editors and pages for native undo.
-An explicit leader sequence still fires there.
+the action on the shortcut it shipped with. Native text fields use AppKit's normal menu and editing
+shortcuts. Custom commands, leaders and secondary bindings pause there. Focused pages keep native undo
+for single-chord `undo_close` bindings. An explicit leader sequence still fires on a page.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`;
 base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`,
@@ -2637,9 +2634,9 @@ or `f1` through `f20`. A key typed with Shift is written `shift+<base>`
 not the shifted glyph. `+`/`>` can't be a bare key token (they are the separators), though those keys are
 bindable via `shift+=`/`shift+.`. A `map` line may not bind a bare, modifier-less arrow (`map left …`) —
 a built-in rides an always-on menu key-equivalent, so a bare arrow would swallow the key everywhere;
-any modifier makes it bindable. The switcher reserves Tab with Control held. Ctrl-1 and Ctrl-2 are
-default alternatives for `focus_left_pane` and `focus_right_pane`. Mapping either action replaces all
-its defaults. An explicit binding starting with Ctrl-1 or Ctrl-2 takes precedence over that default. On Apple keyboards, hold Fn/Globe or enable standard function keys in
+any modifier makes it bindable. The switcher reserves Tab with Control held. Ctrl+1 and Ctrl+2
+always use the physical number-row keys for pane focus, even if you remap the pane actions.
+On Apple keyboards, hold Fn/Globe or enable standard function keys in
 System Settings to send F1-F12 instead of media keys.
 Chords are spelled in Latin. A layout that cannot type ASCII (Russian, Greek) matches every chord by
 physical key position; any other layout matches the character it types, and a chord holding `cmd` the

@@ -15,13 +15,11 @@ You are inside agterm (`AGTERM_ENABLED=1`). Use:
 - **Keymap problems** — `agtermctl keymap reload` prints the parse-diagnostic count (`0` = clean). A
   non-zero count means `keymap.conf` has problems; `agtermctl keymap list` prints each one with its line
   and message, and the user also sees the list in Settings ▸ Key Mapping.
-- **A keybinding does not fire** — `agtermctl keymap list` shows the chord each action resolved to AND the
-  key equivalents the menu bar is actually dispatching. If the action's `chord` looks right but no `menu`
-  entry carries it (or a different item does), the keymap is fine and the menu is the problem: SwiftUI
-  rebuilds the menu lazily (on activation or a key press), so switch to another app and back, then relaunch if it
-  persists. Exceptions: `undo_close` (⌘Z) and `toggle_fullscreen` (⌃⌘F) are delivered by a key monitor
-  rather than a menu item, so they never appear under `menu` and their absence there means nothing, and
-  `reload_page` (⌘R) appears there only while a page is in front.
+- **A keybinding does not fire** — run `agtermctl keymap list`. Check diagnostics and the binding in
+  `actions` or `commands`. Focus a terminal pane and check that the action is available. The monitor
+  runs enabled actions from the loaded keymap even if the menu shows a different chord. Check `menu`
+  for shortcuts AppKit handles. Alternatives, custom commands, `undo_close` and `toggle_fullscreen`
+  have no agterm menu shortcut. The menu carries `reload_page` only with a reloadable page and no open palette.
 - **Ghostty settings** - `agtermctl config reload` re-reads the ghostty config and prints the diagnostic
   count (`0` = clean). The count covers every config source, not just `ghostty.conf` (libghostty does not
   record which file a diagnostic came from), so check the Console log for the offending line. `ghostty.conf`
@@ -63,9 +61,9 @@ also no-ops with no session selected or an overlay already open.
 
 Causes, in order: a parse error (see the diagnostics); the chord conflicts with a built-in or another
 custom command and was dropped to palette-only (it still runs from `⌃⇧P`, tagged `custom`); a reserved
-chord (Tab with Control held); a first chord without a modifier or function key
-(`f1` through `f20`); Settings or another auxiliary window has focus. A custom shortcut
-works throughout the terminal window, including text fields, palettes and pages. The command runs in a non-interactive
+chord (Tab with Control held, Ctrl+1 or Ctrl+2); a first chord without a modifier or function key
+(`f1` through `f20`); a native text field, Settings, another auxiliary window or a sheet has focus.
+Try the shortcut in a terminal pane. The command runs in a non-interactive
 `/bin/sh -c` (no aliases/functions, a smaller `PATH` — use absolute paths or `$SHELL -lc '…'`); a
 non-zero exit posts a failure banner (meaning it DID fire and failed). Reload after edits:
 `agtermctl keymap reload`.

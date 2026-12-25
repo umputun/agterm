@@ -715,7 +715,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
             ])
         }
 
-        // the keymap path, so enablement is asked at the click rather than cached on the link.
+        // The palette command checks enablement at click time.
         @objc func addFlaggedSessionsClicked(_ sender: NSButton) {
             actions.runPaletteCommand(.editFlaggedSessions)
         }
@@ -900,7 +900,7 @@ struct WorkspaceSidebar: NSViewRepresentable {
         func focusActiveTerminal(attempt: Int = 0) {
             if renameController.isRenameInFlight { return }
             let window = outlineView?.window
-            if GhosttySurfaceView.editsText(window?.firstResponder) || GhosttySurfaceView.paletteOwnsFocus(in: window) { return }
+            if KeyboardMonitor.editsText(window?.firstResponder) || GhosttySurfaceView.paletteOwnsFocus(in: window) { return }
             if let session = store.activeSession, HtmlOverlayRegistry.shared.focusCover(of: session) { return }
             if let window, let surface = store.activeSession?.topmostSurface as? GhosttySurfaceView, surface.window === window {
                 guard !surface.deferFocusToAsk() else { return }

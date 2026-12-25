@@ -312,8 +312,8 @@ extension AppActions {
         })
     }
 
-    /// Toggle the `.attention` palette for Navigate ▸ Go to Attention… and its key equivalent. The action palette's
-    /// row and keymap.conf alternatives use `openAttentionPalette()`, which waits for a closing palette.
+    /// The menu and all keyboard bindings toggle immediately. The palette row uses
+    /// `openAttentionPalette()` to wait for the current palette to close.
     func toggleAttentionPalette() {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         palette?.toggle(.attention)

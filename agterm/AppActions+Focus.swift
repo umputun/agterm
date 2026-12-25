@@ -31,7 +31,7 @@ extension AppActions {
         guard let windowID, library.activeWindowID == windowID, !renamePending, palette?.mode == nil,
               PickRegistry.shared.controller(for: windowID)?.modalPending != true,
               let window = NSApp.windows.first(where: { WindowRegistry.shared.windowID(for: $0) == windowID }),
-              GhosttySurfaceView.editsText(window.firstResponder) else { return }
+              KeyboardMonitor.editsText(window.firstResponder) else { return }
         if let editor = window.firstResponder as? NSTextView, let field = editor.delegate as? NSTextField,
            (field.delegate as? SidebarRenameController)?.isEditing == true { return }
         let catchers = AskKeyCatcher.KeyCatcherView.sessionCatchers.objectEnumerator()?.allObjects as? [AskKeyCatcher.KeyCatcherView]

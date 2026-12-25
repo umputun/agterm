@@ -31,20 +31,7 @@ public struct Keymap: Equatable, Sendable {
                 openers: [FileOpener] = []) {
         self.builtinOverrides = builtinOverrides
         self.commands = commands
-        // An explicit map replaces all defaults for its action. Also let any explicit
-        // binding (including a leader) take over a secondary default's first chord.
-        var occupied = Set(builtinOverrides.values)
-        occupied.formUnion(builtinSequences.values.joined().compactMap(\.first))
-        for command in commands where !command.shortcut.isEmpty {
-            occupied.formUnion((parseKeybinds(command.shortcut) ?? []).compactMap(\.first))
-        }
-        var sequences = builtinSequences
-        for (action, chord) in Action.defaultAlternatives {
-            guard builtinOverrides[action] == nil, !builtinUnbound.contains(action),
-                  sequences[action] == nil, !occupied.contains(chord) else { continue }
-            sequences[action] = [[chord]]
-        }
-        self.builtinSequences = sequences
+        self.builtinSequences = builtinSequences
         self.builtinUnbound = builtinUnbound
         self.builtinRepeating = builtinRepeating
         self.globalHotkey = globalHotkey
@@ -512,13 +499,10 @@ private func validateBindings(_ alternatives: [MonitorAlternative], menuOwners: 
     return dropConflictingAlternatives(unshadowed, diagnostics: &diagnostics)
 }
 
-/// Drop every alternative the app would never let the monitor see: one whose FIRST chord is an active built-in
-/// menu chord, or that holds a reserved monitor chord at ANY position — the monitor consumes its chord wherever
-/// it lands in a leader, so `ctrl+a>ctrl+tab` is just as dead as a leading one.
-///
-/// Built-in menu chords are single, so any bind STARTING with one, single or leader, is shadowed by the menu.
-/// Built-in alternatives face the same two tests as custom ones: `map cmd+t|cmd+t>s toggle_split` would
-/// otherwise arm the monitor on the very chord that line puts on the menu. `menuOwners` already has every
+/// Reject alternatives starting with a built-in primary chord. The matcher cannot both fire a
+/// single-chord action and wait for a longer binding such as `cmd+t>s` on the same prefix.
+/// Reserved shortcuts preempt the matcher at any position, including the tail of `ctrl+a>ctrl+1`.
+/// These checks apply to both commands and built-in alternatives. `menuOwners` already has every
 /// override applied, so a bind may freely reuse a default chord the user moved a built-in off of. A rejected
 /// override's revived default names its owner in the diagnostic because the conflict was not visible as written.
 private func dropShadowedAlternatives(_ alternatives: [MonitorAlternative],

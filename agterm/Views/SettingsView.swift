@@ -742,7 +742,7 @@ private struct AgentStatusSettingsView: View {
 
 /// Key Mapping tab: the config directory holding `keymap.conf` (picker + "Use Default"), a read-only
 /// parse-diagnostics list, and Reload. Both route through `SettingsModel`, which re-reads and re-parses the
-/// keymap and posts the change, updating the menu shortcuts, custom-command runner and action palette.
+/// keymap and posts the change to update menu shortcuts, KeyboardMonitor bindings and palette items.
 private struct KeyMappingSettingsView: View {
     let model: SettingsModel
     @State private var enabledInputSources = TerminalInputSource.enabledSources()

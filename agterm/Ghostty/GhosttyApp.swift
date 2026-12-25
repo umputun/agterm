@@ -924,9 +924,8 @@ extension Notification.Name {
     /// notification reflects.
     static let agtermWindowCatalogChanged = Notification.Name("agterm.windowCatalogChanged")
 
-    /// Posted after `keymap.conf` is (re)loaded and reparsed, so the custom-command runner rebuilds its matcher
-    /// and the action palette re-reads the custom commands. The data-driven menu shortcuts re-render on their
-    /// own from the `@Observable` keymap.
+    /// KeyboardMonitor rebuilds its matcher and the palette refreshes its commands after a keymap reload.
+    /// Menu shortcuts observe the keymap directly.
     static let agtermKeymapChanged = Notification.Name("agterm.keymapChanged")
     /// Posted after `hooks.conf` is (re)loaded and reparsed, so the hook scheduler applies the new definitions.
     static let agtermHooksChanged = Notification.Name("agterm.hooksChanged")
