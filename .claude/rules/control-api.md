@@ -2080,7 +2080,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - `workspace.collapse`/`.expand` persist model first, then post view-sync notification so hidden sidebar
   state is not lost. Coordinator updates tracked expansion under suppression. Read omitted/true `collapsed`.
 - `workspace.new --collapsed` starts collapsed and does not reveal into focus membership. Plain create
-  remains visible. On agterm-server no create moves the target: nothing selects there, so it would never clear.
+  remains visible. On agterm-server no create sets the target: no ordinary command there would clear it again.
   `--after`/`--before` resolve only inside the placement window, as `session.new`'s do.
   Workspace adapters stay in `ControlServer+WorkspaceCommands.swift`.
 

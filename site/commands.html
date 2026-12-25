@@ -213,8 +213,9 @@
             that has sessions, that workspace is deleted, or the workspace filter hides it; otherwise the selected
             session's workspace, otherwise the last one. A background create (<code>workspace new --collapsed</code>,
             <code>session new --create-workspace --no-select</code>) never takes it. The tree's workspace
-            <code>active</code> flag follows the same rule. On an agterm-server host creating a
-            workspace does not make it the target, so pass the id <code>workspace new</code> prints.
+            <code>active</code> flag follows the same rule. On an agterm-server host
+            <code>workspace new</code> does not guarantee that the new workspace becomes <code>active</code>, so pass the
+            id it prints.
           </p>
           <p>
             <code class="nowrap">--window &lt;id|prefix|active&gt;</code>

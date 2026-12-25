@@ -1709,7 +1709,7 @@ addEventListener(&#39;agterm:files&#39;, (e) =&gt; {
 <li><code>--target</code> defaults to <code>active</code>, so the current session rarely needs naming.</li>
 <li>For a session, <code>active</code> is the selected one. For a workspace, it is the one a new session lands in: a workspace you just created in the foreground, else the one the focus filter shows alone in the sidebar tree when it hides the selected session or nothing is selected, else the selected session's (the top-level sessions for one of them), else the last named workspace, else the top-level sessions. <code>root</code> names the top-level sessions; see <a href="/commands#workspace">the workspace commands</a> for which take it.</li>
 <li>A new workspace stays the target until the selection changes (to another session or to none), or until you delete it or hide it with the workspace filter. <code>workspace select</code> moves the target to the one you name, an empty one included. So <code>session new</code> right after <code>workspace new</code> lands in the new workspace.</li>
-<li>On an agterm-server host creating a workspace does not make it the target, so pass the id <code>workspace new</code> prints: <code>session new --workspace "$ws"</code>. There <code>active</code> is the last named workspace or, after <code>recent open</code>, the reopened session's.</li>
+<li>On an agterm-server host <code>workspace new</code> does not guarantee that the new workspace becomes <code>active</code>, so pass the id it prints: <code>session new --workspace "$ws"</code>.</li>
 <li><code>--window</code> addresses another window's tree; see <a href="#agtermctl-windows">Windows</a>.</li>
 </ul>
 <h3 id="agtermctl-output">Output and exit codes</h3>

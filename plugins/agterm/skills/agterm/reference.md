@@ -145,9 +145,8 @@ waits forever on an absent app. SIGINT and SIGTERM use normal process behavior.
   session is outside it or nothing is selected, that one; else the selected session's workspace (the top-level sessions when the selected session is one of
   them), else the last named workspace, else the top-level sessions. A background create (`workspace new --collapsed`,
   `session new --create-workspace --no-select`) never takes it. The tree workspace node's `active` flag
-  reads this same resolution, so it names what `--target active` resolves to. On an agterm-server host creating
-  a workspace does not make it the target: pass the id `workspace new` prints, or `active` is the last named workspace (after
-  `recent open`, the reopened session's).
+  reads this same resolution, so it names what `--target active` resolves to. On an agterm-server host
+  `workspace new` does not guarantee that the new workspace becomes `active`: pass the id it prints.
 - **For an agent, `active` is the USER's GUI-selected session, not yours.** Your shell is
   `$AGTERM_SESSION_ID`; the user is usually on a different session while you work. Pass
   `--target "$AGTERM_SESSION_ID"` on any session-scoped command (`session overlay open`, `session scratch`,
