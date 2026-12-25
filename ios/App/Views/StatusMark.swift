@@ -40,6 +40,10 @@ enum CatalogColor {
         }
     }
 
+    private static let pink = Color(uiColor: UIColor { traits in
+        UIColor(agtermHex: traits.userInterfaceStyle == .dark ? TintColor.pinkHex.dark : TintColor.pinkHex.light) ?? .systemPink
+    })
+
     private static func named(_ name: TintColor) -> Color {
         switch name {
         case .red: .red
@@ -50,7 +54,7 @@ enum CatalogColor {
         case .purple: .purple
         case .gray: .gray
         case .teal: .teal
-        case .pink: .pink
+        case .pink: pink
         case .brown: .brown
         case .indigo: .indigo
         case .mint: .mint
