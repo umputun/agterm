@@ -40,12 +40,28 @@ struct TerminalViewTests {
         host.attach(screen)
 
         host.covered = true
-        host.keys.insertText("x")
+        let backspace = { host.keys.textView(host.keys, shouldChangeTextIn: NSRange(location: 0, length: 1), replacementText: "") }
+        _ = backspace()
         #expect(typed.isEmpty)
 
         host.covered = false
-        host.keys.insertText("y")
-        #expect(typed == [Data("y".utf8)])
+        _ = backspace()
+        #expect(typed == [Data([0x7f])])
+    }
+
+    @Test func dictationReachesThePaneOnceAndNeverAsAReturn() {
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        var typed: [Data] = []
+        screen.openInput(typed: { typed.append($0) }, gesture: { _ in })
+        let host = TerminalHost()
+        host.attach(screen)
+
+        host.keys.insertText("rm")
+        #expect(typed.isEmpty)
+
+        host.keys.insertDictationResult([Phrase("rm it\n"), Phrase("now\n")])
+        host.keys.insertDictationResult([Phrase("\n")])
+        #expect(typed == [Data("rm it now".utf8)])
     }
 
     @Test func aWholeRowGlideAtTheEndOfHistoryLeavesTheNextTapToTheTerminal() throws {
@@ -271,4 +287,10 @@ private final class FixedTouch: UITouch {
     }
 
     override func location(in view: UIView?) -> CGPoint { place }
+}
+
+private final class Phrase: UIDictationPhrase {
+    private let said: String
+    init(_ said: String) { self.said = said }
+    override var text: String { said }
 }
