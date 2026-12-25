@@ -268,6 +268,8 @@ final class NativeTextPageTests: HtmlPageTestCase {
         let filter = try XCTUnwrap(window.firstResponder as? NSTextView)
         let reply = ControlServer.insert("b.", into: filter, of: page)
         XCTAssertTrue(reply.ok, reply.error ?? "")
+        XCTAssertTrue(ControlServer.pressReturn(in: window).ok)
+        XCTAssertEqual(current?.textFiles?.current, 2, "Return in the filter goes to the file it left")
         XCTAssertEqual(current?.textSearch?.query, "let")
 
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))

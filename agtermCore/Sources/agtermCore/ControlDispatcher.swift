@@ -116,7 +116,7 @@ public struct ControlDispatcher {
             return dispatchAskCommand(request)
         case .questionAnswer, .questionPresence:
             return dispatchQuestionCommand(request)
-        case .insert:
+        case .insert, .insertSubmit:
             return await dispatchInsert(request)
         case .msgSend, .msgRead, .msgAck:
             return dispatchMessageCommand(request)

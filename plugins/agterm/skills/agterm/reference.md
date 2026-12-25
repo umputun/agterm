@@ -1369,7 +1369,7 @@ error keeps those names for compatibility.
   window; `sidebar.projection.*` act on the page's window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, `sidebar.panel.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
-  page shown on another Mac), `insert` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
+  page shown on another Mac), `insert` and `insert.submit` (a page must not type into another field), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless [--file-drops]] [--js] [--persistent] [--browse] [--esc close|hide] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
@@ -2450,7 +2450,7 @@ a server pane cannot message each other yet: a Mac send to a server row is rejec
 
 ## insert
 
-`agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)` (`insert`, args `window`, `page` or `ask`,
+`agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)` (`insert`, `insert.submit` with `--submit`, args `window`, `page` or `ask`,
 `text`) types text into the focused text field of an HTML page or a question dialog through the native typing path:
 it replaces the selection and the page gets `beforeinput` and `input`, so a page that keeps a draft keeps it.
 
@@ -2469,6 +2469,11 @@ it replaces the selection and the page gets `beforeinput` and `input`, so a page
   was lost after the request went out; the field may hold the whole text, so check before retrying. Never fall back
   to `session type` or `session paste` on 1 or 2: the target may be stale. Exit 64: usage. Each refusal names its
   check; the texts are in the [command reference](https://agterm.com/commands#insert).
+- `--submit` (pages only, refused with `--ask`) presses Return in the field once it holds the text, after the window, page
+  and focus checks pass again: a chat box sends, a form submits, a plain textarea gets a line break. Exit 0 then also means Return was
+  pressed, not what the page did with it. Exit 3: the field holds the text but Return was not pressed, `ok: false` with
+  `result.insert = "unsubmitted"`; never send the text again. Exit 2 after a lost reply can include the Return. An app
+  too old for it refuses and types nothing.
 - No tree field: the reply is the read-back. It never reaches a pty and nothing falls back to `session type`. It runs
   on the Mac that draws the page or question, an attached session's included; agterm-server and page bridges refuse it.
 

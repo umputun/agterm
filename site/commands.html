@@ -3777,8 +3777,8 @@
           <h2>insert</h2>
 
           <div class="cmd">
-            <div class="sig">agtermctl insert --window W (--page ID | --ask ID) (TEXT | --stdin)</div>
-            <div class="wire">insert</div>
+            <div class="sig">agtermctl insert --window W (--page ID [--submit] | --ask ID) (TEXT | --stdin)</div>
+            <div class="wire">insert, insert.submit</div>
             <p>
               Type TEXT, or the text read from stdin, into the focused text field of an HTML page or a question dialog,
               the way typing does: it replaces the selection and fires the page's <code>beforeinput</code> and
@@ -3800,15 +3800,28 @@
               the keyboard, within the field's own limits.
             </p>
             <p>
+              <code>--submit</code> presses Return in the page's field once it holds the text, as the Return key does: a
+              chat box sends, a form submits, and a plain multi-line field gets a line break. The window, page and focus
+              checks run again right before the key. It is refused with <code>--ask</code>. It is sent as <code>insert.submit</code>, so an
+              agterm without it refuses the command and types nothing.
+            </p>
+            <p>
               Exits 0 when the field holds the text; 1 when refused with nothing typed (a failed check, a stale id, or a
               socket failure before the request was sent); 2 when delivery could not be confirmed: focus moved, the
               check after typing failed, or the reply was lost after the request went out. The field may hold the
               whole text, so check it before retrying. Never send the text to a terminal instead, on 1 or 2: the target
               may be stale. 64 on a usage error.
             </p>
+            <p>
+              With <code>--submit</code>, 0 also means Return was pressed; what the page did with it is not reported. 3
+              means the field holds the text but Return was not pressed, because the window, the page or the focus
+              changed after typing: do not send the text again. On 2 after a lost reply, Return may have been pressed too.
+            </p>
             <p class="note">
               An unconfirmed reply is <code>ok: false</code> with <code>result.insert</code> set to
-              <code>unconfirmed</code> and the error <code>insertion unconfirmed: the field may have changed</code>.
+              <code>unconfirmed</code> and the error <code>insertion unconfirmed: the field may have changed</code>. A
+              reply for exit 3 is <code>ok: false</code> with <code>result.insert</code> set to <code>unsubmitted</code>
+              and the error <code>text inserted, Return not pressed:</code> followed by the check that failed.
               Refusals name the check: <code>window is not the key window</code>, <code>session switcher is open</code>,
               <code>command palette is open</code>,
               <code>page is not on top</code>, <code>ask is not on top</code>, <code>ask is not pending in this

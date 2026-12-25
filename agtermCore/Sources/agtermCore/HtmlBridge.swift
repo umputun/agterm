@@ -80,7 +80,7 @@ public enum HtmlBridge {
     // streams and post-reply work need more than one request and reply; the page read would let a file page shown
     // on another Mac read a page rendered here with this Mac's logins; insert would let a page type into another editor
     private static let refused: Set<Command> = [.zmxPresent, .catalogSubscribe, .sessionOverlayJobRun, .sessionOverlayPageServe, .zmxReset,
-                                                .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert]
+                                                .sessionCompanionPageAttach, .sidebarPanelAttach, .sessionOverlayPage, .insert, .insertSubmit]
     // commands that cannot default to the page's session
     private static let notSessionTargeted: Set<Command> = [.sessionNew, .sessionRemoteNew, .sessionGo, .sessionUndo, .sessionCloseChecked, .sessionOverlayJobRun,
                                                                   .sessionOverlayPageServe]

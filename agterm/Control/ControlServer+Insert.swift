@@ -15,7 +15,8 @@ extension ControlServer {
             case .failure(let refusal): return Self.refused(refusal.message)
             case .success(let key): return Self.insertIntoAsk(id, store: store, window: key, windowID: windowID, text: text)
             }
-        case .page(let id): return await insertIntoPage(id, store: store, windowID: windowID, text: text)
+        case .page(let id, let submit):
+            return await insertIntoPage(id, store: store, windowID: windowID, text: text, submit: submit)
         }
     }
 
@@ -32,7 +33,6 @@ extension ControlServer {
         case native(NativeTextPage, NSTextView)
     }
 
-    // checked again after the preflight, which gives the user time to switch away
     private func insertablePage(_ id: UUID, store: AppStore, windowID: UUID) -> Result<InsertablePage, InsertRefused> {
         let key: NSWindow
         switch keyWindow(windowID) {
@@ -65,12 +65,15 @@ extension ControlServer {
         return .success(.web(page))
     }
 
-    private func insertIntoPage(_ id: UUID, store: AppStore, windowID: UUID, text: String) async -> ControlResponse {
+    private func insertIntoPage(_ id: UUID, store: AppStore, windowID: UUID, text: String,
+                                submit: Bool) async -> ControlResponse {
         guard !AskInputForm.hasForbiddenControls(text, mode: .multiline) else { return Self.refused(InsertRefusal.controlCharacters) }
         let page: HtmlOverlayPage
         switch insertablePage(id, store: store, windowID: windowID) {
         case .failure(let refusal): return Self.refused(refusal.message)
-        case .success(.native(let native, let editor)): return Self.insert(text, into: editor, of: native)
+        case .success(.native(let native, let editor)):
+            let inserted = Self.insert(text, into: editor, of: native)
+            return submit && inserted.ok ? Self.pressReturn(in: editor.window) : inserted
         case .success(.web(let found)): page = found
         }
         let token = UUID().uuidString
@@ -84,13 +87,35 @@ extension ControlServer {
         case .oneLine: return Self.refused(InsertRefusal.oneLine)
         case .tooLong: return Self.refused(InsertRefusal.tooLong)
         }
-        switch insertablePage(id, store: store, windowID: windowID) {
-        case .failure(let refusal): return Self.refused(refusal.message)
-        case .success(.web(let current)) where current === page: break
-        case .success: return Self.refused(InsertRefusal.noFocus)
-        }
+        if let refusal = refusal(for: page, id, store: store, windowID: windowID) { return Self.refused(refusal) }
         page.webView.insertText(text)
-        return await page.verifyInsert(token: token) ? ControlResponse(ok: true) : InsertOutcome.unconfirmedResponse
+        guard await page.verifyInsert(token: token) else { return InsertOutcome.unconfirmedResponse }
+        guard submit else { return ControlResponse(ok: true) }
+        if let refusal = refusal(for: page, id, store: store, windowID: windowID) { return InsertOutcome.unsubmittedResponse(refusal) }
+        return Self.pressReturn(in: page.webView.window)
+    }
+
+    // checked again after every wait on the page, which gives the user time to switch away
+    private func refusal(for page: HtmlOverlayPage, _ id: UUID, store: AppStore, windowID: UUID) -> String? {
+        switch insertablePage(id, store: store, windowID: windowID) {
+        case .failure(let refusal): return refusal.message
+        case .success(.web(let current)) where current === page: return nil
+        case .success: return InsertRefusal.noFocus
+        }
+    }
+
+    /// pressReturn presses Return in the field holding `window`'s keys. Nothing is read back: the page may close or
+    /// navigate on it.
+    static func pressReturn(in window: NSWindow?) -> ControlResponse {
+        let events = [NSEvent.EventType.keyDown, .keyUp].compactMap {
+            NSEvent.keyEvent(with: $0, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                             windowNumber: window?.windowNumber ?? 0, context: nil, characters: "\r",
+                             charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
+        }
+        guard let window, events.count == 2 else { return InsertOutcome.unsubmittedResponse("no key event") }
+        // through the window, since the file filter's `onKeyPress` never sees a key handed to its editor
+        events.forEach(window.sendEvent)
+        return ControlResponse(ok: true)
     }
 
     /// insertIntoAsk runs after the key-window check: `window` is the key window registered as `windowID`.

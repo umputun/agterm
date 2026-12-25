@@ -844,7 +844,7 @@ final class ControlServer {
                 .sessionDetach, .sessionReattach, .sessionReconnect, .workspaceDetach, .workspaceReattach,
                 .restoreClear, .restoreCapture, .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree,
                 .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
-                .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence, .insert:
+                .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence, .insert, .insertSubmit:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
             return debugAppearance()

@@ -814,14 +814,8 @@ final class HtmlOverlayRegistryTests: HtmlPageTestCase {
 
     private func pressReturn(in id: String, view: WKWebView, window: NSWindow) async throws {
         try await click(id, in: view, window: window)
-        let responder = try XCTUnwrap(window.firstResponder)
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = try XCTUnwrap(NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
-                isARepeat: false, keyCode: 36))
-            if type == .keyDown { responder.keyDown(with: event) } else { responder.keyUp(with: event) }
-        }
+        XCTAssertTrue(window.firstResponder === view)
+        XCTAssertTrue(ControlServer.pressReturn(in: window).ok)
     }
 
     private func waitForTitle(_ title: String, in view: WKWebView) async throws {
