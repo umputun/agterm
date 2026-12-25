@@ -283,6 +283,29 @@ extension AppActions {
         }
     }
 
+    /// keyboardHolder is the view `session`'s window sends keys to, nil for a text field or none.
+    func keyboardHolder(of session: Session) -> NSView? {
+        guard let holder = window(of: session)?.firstResponder as? NSView, !KeyboardMonitor.editsText(holder) else { return nil }
+        return holder
+    }
+
+    /// keepKeyboard returns the keyboard to `holder` after a split change re-hosts its pane, which leaves the window
+    /// itself first responder a beat later. Any other view that takes the keyboard meanwhile keeps it.
+    func keepKeyboard(on holder: NSView, of session: Session, attempt: Int = 0) {
+        guard let window = window(of: session), sessionIsSelected(session),
+              window.firstResponder === holder || window.firstResponder === window else { return }
+        if window.firstResponder === window, holder.window === window { window.makeFirstResponder(holder) }
+        guard attempt < 12 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            self?.keepKeyboard(on: holder, of: session, attempt: attempt + 1)
+        }
+    }
+
+    private func window(of session: Session) -> NSWindow? {
+        guard let id = library.windowID(forSession: session.id) else { return nil }
+        return NSApp.windows.first { WindowRegistry.shared.windowID(for: $0) == id }
+    }
+
     /// Bring a session/pane to the foreground from a notification click: surface the owning window (reopening
     /// a closed one), select the session (clearing its unseen badge and deriving its workspace), and focus
     /// the firing pane. Stale-safe: a session in an open window resolves directly, an unknown window/session

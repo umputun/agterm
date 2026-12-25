@@ -360,8 +360,8 @@ extension ControlServer: ControlActions {
         splitSession(target, window: window, mode: mode, axis: axis, focus: true)
     }
 
-    /// splitSession with `focus` false leaves first responder and a new split's pane focus alone, for a split
-    /// another Mac asked for.
+    /// splitSession with `focus` false leaves the focused pane alone and gives the view that had the keyboard it back,
+    /// for a split another Mac asked for.
     func splitSession(_ target: String?, window: String?, mode: String?, axis: SplitAxis?, focus: Bool) -> ControlResponse {
         return resolver.resolveSession(target, window: window) { store, id in
             guard let session = store.session(withID: id) else {
@@ -370,6 +370,7 @@ extension ControlServer: ControlActions {
             guard let parsedMode = ControlToggleMode.parse(mode) else {
                 return ControlResponse(ok: false, error: "invalid split mode: \(mode ?? "toggle")")
             }
+            let holder = focus ? nil : actions.keyboardHolder(of: session)
             switch parsedMode {
             case .on:
                 store.setSplitVisibility(id, shown: true, axis: axis, focusesNewSplit: focus)
@@ -379,6 +380,7 @@ extension ControlServer: ControlActions {
                 store.toggleSplit(id, axis: axis, focusesNewSplit: focus)
             }
             if focus { actions.focusSplitPane(session, wantSplit: session.splitFocused) }
+            if let holder { actions.keepKeyboard(on: holder, of: session) }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }

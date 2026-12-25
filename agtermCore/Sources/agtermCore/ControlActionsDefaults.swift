@@ -336,6 +336,10 @@ public extension ControlActions {
         splitSession(target, window: window, mode: mode)
     }
 
+    func splitSession(_ target: String?, window: String?, mode: String?, axis: SplitAxis?, focus _: Bool) -> ControlResponse {
+        splitSession(target, window: window, mode: mode, axis: axis)
+    }
+
     func scratchSession(_ target: String?, window: String?, mode: String?, command: String?,
                         follow _: Bool) -> ControlResponse {
         scratchSession(target, window: window, mode: mode, command: command)

@@ -83,10 +83,11 @@ public enum AttachedForward: Equatable, Sendable {
     }
 
     /// attachesPane is whether the forward can start a program in an origin pane this Mac attaches, so the origin holds
-    /// it; a forward that starts only a plain shell needs no hold.
+    /// it; a forward that starts only a plain shell needs no hold. A split says so too, which keeps the origin's
+    /// focus where it is.
     public var attachesPane: Bool {
         switch self {
-        case .restart: true
+        case .restart, .split: true
         case .scratch(_, let mode, let command): mode != "off" && command != nil
         default: false
         }

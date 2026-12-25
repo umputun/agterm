@@ -2398,10 +2398,11 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   refuses it by approved exception: a server has no `remotes.conf`.
 - Every Mac path that can start a program in an origin pane it then attaches sends `ControlArgs.attachPending`
   (CLI `--attach-pending`): a remote session or terminal companion create with a command, Duplicate as Companion,
-  and `RemoteOperation.attachesPane` and `AttachedForward.attachesPane` (restart, a scratch with a command); paths
-  that start only a plain shell send none. A restart of a pane the window's deck does not lay out sends none
-  either (`Session.rendersPane`); zoom and the Dashboard are not counted. agterm-server binds it per request
-  (`AttachIntent`) and starts a pane running a program, never a plain login shell, with `ZMX_HOLD_UNTIL_ATTACH`
+  and `RemoteOperation.attachesPane` and `AttachedForward.attachesPane` (restart, a scratch with a command); other
+  paths that start only a plain shell send none. An attached row's `session.split` sends it in every mode for its focus
+  effect: a Mac origin then leaves its focused pane alone, as it does for a remote window's split.
+  A restart of a pane the window's deck does not lay out sends none either (`Session.rendersPane`); zoom and the
+  Dashboard are not counted. agterm-server binds it per request (`AttachIntent`) and starts a pane running a program, never a plain login shell, with `ZMX_HOLD_UNTIL_ATTACH`
   (`ServerPanes.attachHoldSeconds`, 30 s); a Mac origin holds nothing, since its panes attach locally. A create
   without it starts at once.
 - Reopening an attached row's session or an entry of a remote window sends it too: a Live-mode Mac then sets
@@ -2412,7 +2413,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   An attached page companion's reopen also covers its already open parent, since `RemoteTree` lists a page only
   with its parent; a terminal companion attaches alone and leaves the parent as it is.
   A plain `recent.open` leaves the split's shell, and the command it replays, until the split is shown.
-  It is a timing request with no state, so it has no read-back. An older server drops the field and starts
+  It is a timing request with no state, so it has no read-back; on `session.split` its effect reads as `splitFocused`. An older server drops the field and starts
   its program at once, an older Mac leaves a reopened hidden split unstarted, so an attached row's reopen times out;
   a stale far `agtermctl` refuses the flag before sending, and only that `refusedArguments` reply is rerun
   once without it (`ControlServer.runRemoteControl`; `RemoteCatalogActions.send` keeps its operation id).
