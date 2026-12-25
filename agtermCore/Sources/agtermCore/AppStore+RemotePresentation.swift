@@ -71,6 +71,19 @@ extension AppStore {
     /// Applies the origin's status, nil for idle. Bypasses `applyControlStatus`: that rule arbitrates
     /// between panes writing locally, and would refuse a clear the origin already accepted.
     public func applyRemoteStatus(_ status: PresentationStatus?, forSession id: UUID) {
+        applyRemoteStatus(status, forSession: id, announce: status?.restored != true)
+    }
+
+    /// returnRemoteStatus ties the origin's status to its pane `local`, which came back here, without a new status event.
+    func returnRemoteStatus(to local: UUID, of session: Session) {
+        guard let state = session.remotePresentation, let status = state.status, case .identity(let owner) = status.pane,
+              state.binding.localPane(forRemote: owner) == local,
+              state.statusBridged || session.agentIndicator.status == .idle else { return }
+        applyRemoteStatus(status, forSession: session.id, announce: false)
+        applyRemoteStatusSince(state.statusSince, forSession: session.id)
+    }
+
+    private func applyRemoteStatus(_ status: PresentationStatus?, forSession id: UUID, announce: Bool) {
         guard let session = session(withID: id), session.remotePresentation != nil else { return }
         let owner = status.map { localStatusPane($0.pane, in: session) }
         let indicator = status.map {
@@ -78,7 +91,7 @@ extension AppStore {
                            shape: $0.shape, statusPane: owner?.pane)
         } ?? AgentIndicator()
         let choice = session.paneChoice
-        writeAgentIndicator(indicator, forSession: id, announce: status?.restored != true)
+        writeAgentIndicator(indicator, forSession: id, announce: announce)
         if indicator.status.needsAttention {
             // an origin too old for `attentionSince` restamps `changedAt` on every repeat
             let stamp = status?.attentionSince ?? status?.changedAt
@@ -95,6 +108,7 @@ extension AppStore {
         // the origin's word replaces any local pane activity, which a later local clear would otherwise bring back
         session.paneActivity.removeAll()
         session.remotePresentation?.activePanes = status.map(\.activePanes) ?? []
+        session.remotePresentation?.status = status
         // the setter stamps this Mac's clock; the origin's is what orders rows after a reconnect
         if let stamp = status?.changedAt { session.statusChangedAt = Date(timeIntervalSince1970: stamp) }
         session.remotePresentation?.statusBridged = indicator.status != .idle
@@ -114,7 +128,9 @@ extension AppStore {
     /// applyRemoteStatusSince takes the origin's status stamp after its status was applied. A status this Mac set and a
     /// snapshot left in place keeps its own stamp, and an origin that sends none leaves the local history.
     public func applyRemoteStatusSince(_ stamp: Double?, forSession id: UUID) {
-        guard let stamp, let session = session(withID: id), let state = session.remotePresentation else { return }
+        guard let session = session(withID: id), let state = session.remotePresentation else { return }
+        session.remotePresentation?.statusSince = stamp
+        guard let stamp else { return }
         if !state.statusBridged, session.agentIndicator.status != .idle { return }
         session.statusSince = Date(timeIntervalSince1970: stamp)
     }
@@ -127,7 +143,9 @@ extension AppStore {
         if state.connection != connection { session.remoteConnectionRevision += 1 }
         if connection == .connected { armRemoteSeen(forSession: id) }
         guard state.connection == .connected, connection != .connected else { return }
-        session.remotePresentation?.splitRequests = []
+        session.remotePresentation?.splitRequests = [:]
+        session.remotePresentation?.splitGrant = nil
+        session.remotePresentation?.status = nil
         // the glyph goes with the stream, but the wait it showed goes on; the reconnect snapshot decides
         snoozeEpisodeKept = true
         withdrawRemoteReplicas(of: session)

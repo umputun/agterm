@@ -2458,11 +2458,13 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
 - The viewer attaches what its origin adds after the attach (`applyRemoteLayout`, `RemoteAttachLines`): a pane in
   the layout with no mapping, into an empty split slot, including one a removal frees later
   (`attachOriginAdditions`, which then orders the pair as the saved layout does), and the scratch the layout names
-  while `scratchShown` says so. A mapping is never
-  removed, so a replica closed here is never attached again. The first split to arrive after a user of this Mac asked
-  for one (`AppStore.expectSplit`, set before the forward since the layout can beat the reply) claims the lead and goes
-  through `focusSplitPane`; a refusal, an unknown outcome or a dropped stream clears the request. The origin publishes
-  a pane before starting it, and an
+  while `scratchShown` says so. A replica closed here keeps its mapping, so no layout or reconnect attaches it again.
+  Only a split request from here that the origin carried out does (`AppStore.grantExpectedSplit`): it applies the saved
+  layout again, since an origin already showing the split publishes nothing, and the new mapping replaces the old.
+  A bare toggle goes out as `on` while the row misses a pane (`missesOriginPane`). The first split to arrive after a
+  user of this Mac asked for one (`AppStore.expectSplit`, set before the forward since the layout can beat the reply)
+  claims the lead and goes through `focusSplitPane`; a relayed request claims neither, and a refusal, an unknown outcome
+  or a dropped stream clears the request. The origin publishes a pane before starting it, and an
   attach that came first would create its daemon with the guard, ending the origin's own client too. So these attaches,
   and every reattach or relaunch of a pane its Mac origin can still start (`RemotePresentationState.originMayStart`) or of
   a scratch that origin's last layout lists, wait on the origin for the daemon's socket (`attachCommand(awaitsDaemon:)`), with no limit. After 2 s the wait reports
@@ -2782,7 +2784,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   since a hidden, unfocused split replica can need the show to mount after a restart or reconnect. A swap also moves a
   pair whose replica has no surface yet, as a slot (`swapPanes(allowingUnrealized:)`), so a pane the origin
   added as its primary takes the primary slot in the same frame. Panes the origin adds attach as the bullet on
-  origin additions says. A locally closed replica stays closed, and local panes keep their layout. Ratio and
+  origin additions says. A locally closed replica stays closed until asked for here, and local panes keep their layout. Ratio and
   keyboard focus stay local; hiding the split maximizes this Mac's focused pane.
   A visible change re-hosts the panes and leaves the window itself first responder, so a layout and a remote
   window's catalog apply theirs through `movingRemotePanes`: `AppActions.remotePanesMoved` keeps the keyboard on its

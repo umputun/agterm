@@ -118,6 +118,17 @@ extension ControlServer {
         return layout.scratchShown == nil ? "the agterm on \(origin.host) is too old to show its scratch here" : nil
     }
 
+    /// missingPaneRefusal is why a pane closed here cannot come back: without a layout from the origin, it would answer
+    /// and nothing would show.
+    private func missingPaneRefusal(_ row: Session, origin: AttachedOrigin) -> String? {
+        let state = row.remotePresentation
+        switch state?.connection {
+        case .connected where state?.layout != nil: return nil
+        case .connected, .unsupported: return "the agterm on \(origin.host) is too old to bring its split back here"
+        default: return "the session on \(origin.host) is not connected; its split did not come back"
+        }
+    }
+
     /// AttachedRefusal is why a request on an attached row is refused before anything is sent.
     struct AttachedRefusal: Error {
         let message: String
@@ -149,7 +160,13 @@ extension ControlServer {
         case .sessionSplit:
             // a toggle that hides the split shown here goes as `off`: one the origin already hid would show it instead
             let mode = hidesSplit(args, row: row) ? ControlToggleMode.off.rawValue : args?.mode ?? "toggle"
-            return .success((.split(session: session, mode: mode, axis: args?.axis), .none))
+            guard let asked = ControlToggleMode.parse(mode), asked != .off,
+                  library.store(forSession: row.id)?.missesOriginPane(forSession: row.id) == true else {
+                return .success((.split(session: session, mode: mode, axis: args?.axis), .none))
+            }
+            if let refusal = missingPaneRefusal(row, origin: origin) { return .failure(AttachedRefusal(message: refusal)) }
+            // the origin would toggle its own split, hiding the one that is only missing here
+            return .success((.split(session: session, mode: ControlToggleMode.on.rawValue, axis: args?.axis), .none))
         case .sessionSplitClose:
             return originPane(ControlArgs(pane: "right"), of: row, origin: origin, token: .strict).map {
                 (.closeSplit(session: session, paneID: $0.token), .none)
@@ -273,7 +290,7 @@ extension ControlServer {
             return await runTerminate(terminate)
         case .forward(let forward, let origin, let row, let then, let attaches, let relayed):
             let choosesPane = relayed ? nil : choiceByHiding(forward, row: row)
-            let expected = relayed ? nil : expectSplit(forward, row: row)
+            let expected = expectSplit(forward, row: row, leads: !relayed)
             let outcome = await runOnOrigin(forward, origin: origin, attaches: attaches)
             guard case .done(let reply) = outcome else {
                 if let expected { library.store(forSession: row)?.dropExpectedSplit(expected, forSession: row) }
@@ -283,12 +300,28 @@ extension ControlServer {
                 choosesPane?()
                 if case .split(_, ControlToggleMode.off.rawValue, _) = forward { library.store(forSession: row)?.applyMissedHide(forSession: row) }
             }
+            if let expected, let store = library.store(forSession: row), let layout = store.grantExpectedSplit(expected, forSession: row) {
+                applyOriginLayout(layout, to: row, in: store)
+            }
+            if expected != nil, let store = library.store(forSession: row), store.missesOriginPane(forSession: row),
+               store.session(withID: row)?.remotePresentation?.connection != .connected {
+                return ControlResponse(ok: false, error: "the connection to \(origin.host) dropped; its split did not come back here")
+            }
             let response = await follow(then, reply: reply, origin: origin, row: row, recordsHistory: recordsHistory)
             if reply.ok, let pane = response.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) {
                 leadRestartedPane(pane, session: row)
             }
             return response
         }
+    }
+
+    /// applyOriginLayout applies `layout` to `row` and focuses the split it brought, if this Mac asked for it.
+    func applyOriginLayout(_ layout: PresentationLayout, to row: UUID, in store: AppStore) {
+        let requested = store.session(withID: row)?.remotePresentation?.splitRequested == true
+        agtermApp.applyRemoteLayout(layout, store: store, sessionID: row, attach: self)
+        guard requested, let session = store.session(withID: row), session.isSplit,
+              session.remotePresentation?.splitRequested == false else { return }
+        actions.focusRequestedSplit(session)
     }
 
     private func runOnOrigin(_ forward: AttachedForward, origin: AttachedOrigin, attaches: Bool) async -> AttachedOutcome {
@@ -313,10 +346,10 @@ extension ControlServer {
         return library.store(forSession: row)?.session(withID: row)?.choiceByHiding()
     }
 
-    /// expectSplit notes a `forward` that asks for the row's first split, nil for any other.
-    private func expectSplit(_ forward: AttachedForward, row: UUID) -> UUID? {
+    /// expectSplit notes a `forward` that asks for a split the row does not show, nil for any other.
+    private func expectSplit(_ forward: AttachedForward, row: UUID, leads: Bool) -> UUID? {
         guard case .split(_, let mode, _) = forward, let mode = ControlToggleMode.parse(mode), mode != .off else { return nil }
-        return library.store(forSession: row)?.expectSplit(forSession: row)
+        return library.store(forSession: row)?.expectSplit(forSession: row, leads: leads)
     }
 
     private static func failure(_ outcome: AttachedOutcome) -> ControlResponse {

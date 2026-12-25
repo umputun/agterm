@@ -11,8 +11,8 @@ struct AppStoreRemoteLayoutTests {
     let origin = RemoteBinding.Origin(host: "origin", endpoint: ControlZmxEndpoint(executable: "/a/zmx", socketDirectory: "/tmp/z"),
                                       sessionName: "work")
 
-    private func attached() throws -> (AppStore, Session) {
-        let store = makeStore()
+    private func attached(events: ((ControlEventDraft) -> Void)? = nil) throws -> (AppStore, Session) {
+        let store = makeStore(events: events)
         let workspace = store.addWorkspace(name: "work")
         let session = try #require(store.addSession(toWorkspace: workspace.id, cwd: "/tmp", remoteHost: "origin"))
         store.toggleSplit(session.id)
@@ -178,6 +178,55 @@ struct AppStoreRemoteLayoutTests {
             #expect(session.splitFocused == request.led)
             #expect(session.remotePresentation?.splitRequested == false)
         }
+    }
+
+    @Test(arguments: [(false, true), (true, true), (false, false)])
+    func aPaneClosedHereComesBackOnlyForARequestTheOriginCarriedOut(primary: Bool, leads: Bool) throws {
+        var events: [ControlEventKind] = []
+        let (store, session) = try attached { events.append($0.kind) }
+        store.setRemoteConnection(.connected, forSession: session.id)
+        let layout = PresentationLayout(panes: [originA, originB], primary: originA, axis: "vertical", shown: true)
+        store.applyRemoteLayout(layout, forSession: session.id, attach: lines)
+        let closed = primary ? originA : originB
+        if primary { _ = store.closePrimaryPane(session.id) } else { store.closeSplit(session.id) }
+        let kept = session.paneIdentity
+
+        let refused = try #require(store.expectSplit(forSession: session.id))
+        store.applyRemoteLayout(layout, forSession: session.id, attach: lines)
+        store.dropExpectedSplit(refused, forSession: session.id)
+        store.applyRemoteLayout(layout, forSession: session.id, attach: lines)
+        #expect(!session.hasSplit, "a refused request brought it back")
+
+        var hidden = layout
+        hidden.shown = false
+        let old = try #require(store.expectSplit(forSession: session.id))
+        store.applyRemoteLayout(hidden, forSession: session.id, attach: lines)
+        #expect(store.grantExpectedSplit(old, forSession: session.id) == nil)
+        store.applyRemoteLayout(layout, forSession: session.id, attach: lines, now: Date().addingTimeInterval(60))
+        #expect(!session.hasSplit, "an old request brought it back")
+        store.applyRemoteStatus(PresentationStatus(status: .blocked, blink: false, color: nil, shape: nil, pane: .identity(closed), changedAt: nil),
+                                forSession: session.id)
+        store.applyRemoteStatusSince(1000, forSession: session.id)
+        #expect(session.remotePresentation?.statusOwnerUnknown == true)
+
+        let request = try #require(store.expectSplit(forSession: session.id, leads: leads))
+        let again = try #require(store.grantExpectedSplit(request, forSession: session.id))
+        events = []
+        store.applyRemoteLayout(again, forSession: session.id, attach: lines)
+
+        let returned = try #require(primary ? session.paneIdentity : session.splitPaneIdentity)
+        #expect(session.isSplit)
+        #expect((primary ? session.splitPaneIdentity : session.paneIdentity) == kept)
+        #expect(session.splitFocused == (leads && !primary))
+        #expect(lines.panes.map(\.daemon) == [ZmxSupport.daemonName(for: closed)])
+        #expect(lines.paneClaims == [leads])
+        let binding = try #require(session.remotePresentation?.binding)
+        #expect(binding.localPane(forRemote: closed) == returned)
+        #expect(binding.daemonsByPane.count == 2)
+        #expect(session.remotePresentation?.statusOwnerUnknown == false)
+        #expect(session.agentIndicator.statusPane == (primary ? .left : .right))
+        #expect(session.statusSince == Date(timeIntervalSince1970: 1000))
+        #expect(!events.contains(.status))
     }
 
     @Test func aClosedReplicaIsNeverRecreated() throws {
