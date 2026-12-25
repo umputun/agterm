@@ -73,6 +73,7 @@ private struct TerminalHostView: UIViewRepresentable {
 /// changes the font size by pinch, and tracks the keyboard so the canvas knows how much of it stays visible.
 @MainActor
 final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
+    static let margin: CGFloat = 8
     let canvas: TerminalCanvas
     let keys = KeyInputView()
     // clips the moving drawing at the last row, so the slack the grid leaves below it never shows a row it cannot select
@@ -211,7 +212,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     override func layoutSubviews() {
         super.layoutSubviews()
         if let fixed, bounds.width > 0, bounds.height > 0 {
-            leastZoom = TerminalGrid.fitSize(cols: fixed.grid.cols, rows: fixed.grid.rows, in: bounds.size,
+            leastZoom = TerminalGrid.fitSize(cols: fixed.grid.cols, rows: fixed.grid.rows, in: area.size,
                                              range: 2...TerminalFontSize.range.upperBound, cell: TerminalCanvas.cell(size:))
             let size = needsFit ? leastZoom : min(max(canvas.size, leastZoom), TerminalFontSize.range.upperBound)
             // a glide measured its stop in rows of the old size
@@ -219,18 +220,24 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             canvas.size = size
             needsFit = false
         }
-        canvas.place(in: bounds.size)
+        canvas.place(in: area.size)
         uncover()
         clip()
         // the phone-size fallback is the stored text size's fit, never the view's zoom
-        let fit = TerminalGrid.fit(bounds.size, cell: fixed == nil ? canvas.cell : TerminalCanvas.cell(size: TerminalFontSize.stored(in: defaults)))
+        let fit = TerminalGrid.fit(area.size, cell: fixed == nil ? canvas.cell : TerminalCanvas.cell(size: TerminalFontSize.stored(in: defaults)))
         guard bounds.width > 0, bounds.height > 0, fitted.map({ $0 != fit }) ?? true else { return }
         fitted = fit
         grid(fit.cols, fit.rows)
     }
 
+    /// area is where the rows go: the view less what the window's safe area does not already leave of the side margins.
+    private var area: CGRect {
+        let safe = window?.safeAreaInsets ?? .zero
+        return bounds.inset(by: UIEdgeInsets(top: 0, left: max(0, Self.margin - safe.left), bottom: 0, right: max(0, Self.margin - safe.right)))
+    }
+
     private func clip() {
-        let frame = CGRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, bottom))
+        let frame = CGRect(x: area.minX, y: 0, width: area.width, height: min(bounds.height, bottom))
         if viewport.frame != frame { viewport.frame = frame }
     }
 
@@ -290,7 +297,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
         if pan.state == .began {
             // a pan begins with zero translation, so only its velocity shows which way it set off
             let start = pan.velocity(in: self)
-            let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > bounds.width
+            let wide = CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width > area.width
             let free = canvas.selection == nil && !covered
             turns = free && switchPane != nil && PaneSwipe.starts(start)
             sideways = turns || free && canvas.pans && wide && abs(start.x) > abs(start.y)
@@ -339,7 +346,7 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
     }
 
     private func sidestep(_ dx: CGFloat) {
-        let edge = canvas.pans ? max(0, CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width - bounds.width) : 0
+        let edge = canvas.pans ? max(0, CGFloat(canvas.terminal?.cols ?? 0) * canvas.cell.width - area.width) : 0
         let proposed = canvas.origin.x - pull - dx
         let x = min(max(proposed, 0), edge)
         // a drag held at the edge still stops the view following the cursor away from under the finger
@@ -486,14 +493,14 @@ final class TerminalHost: UIView, @preconcurrency UIEditMenuInteractionDelegate,
             guard let start = pinchStart, !covered, canvas.selection == nil else { return }
             let size = (min(max(start * pinch.scale, leastZoom), TerminalFontSize.range.upperBound) * 4).rounded() / 4
             guard size != canvas.size else { return }
-            let focus = pinch.location(in: self)
+            let focus = pinch.location(in: viewport)
             let before = canvas.cell
             let cells = CGPoint(x: (focus.x + canvas.origin.x) / before.width, y: (focus.y + canvas.origin.y) / before.height)
             canvas.size = size
             canvas.origin = CGPoint(x: cells.x * canvas.cell.width - focus.x, y: cells.y * canvas.cell.height - focus.y)
             canvas.follows = false
             // the canvas's margins are a row of the new size
-            canvas.place(in: bounds.size)
+            canvas.place(in: area.size)
         default:
             pinchStart = nil
         }

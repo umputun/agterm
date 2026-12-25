@@ -394,11 +394,12 @@ final class TerminalCanvas: UIView {
         }
     }
 
-    /// point is the viewport cell under a location in the view.
+    /// point is the viewport cell under a location in the view, or the nearest one shown for a location beside it.
     func point(at location: CGPoint) -> TerminalSelection.Point {
         let cols = terminal?.cols ?? 1
         let rows = terminal?.rows ?? 1
-        return TerminalSelection.Point(x: min(cols - 1, max(0, Int((location.x + origin.x) / cell.width))),
+        let x = min(max(0, location.x) + origin.x, (origin.x + bounds.width).nextDown)
+        return TerminalSelection.Point(x: min(cols - 1, max(0, Int(x / cell.width))),
                                        y: min(rows - 1, max(0, Int((location.y - cell.height + shift + origin.y) / cell.height))))
     }
 

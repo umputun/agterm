@@ -118,7 +118,7 @@ struct TerminalViewTests {
         if setup.hasSuffix("split") { host.switchPane = { turned.append($0) } }
         let pan = FixedPan()
         host.addGestureRecognizer(pan)
-        let edge = kept ? 200 * host.canvas.cell.width - 320 : 0
+        let edge = kept ? 200 * host.canvas.cell.width - (320 - 2 * TerminalHost.margin) : 0
         let travel = CGFloat(past) - (past < 0 ? edge : 0)
 
         let steps: [(UIGestureRecognizer.State, CGPoint, CGPoint)] = [(.began, .zero, CGPoint(x: past < 0 ? -900 : 900, y: rise)),
