@@ -89,6 +89,16 @@ final class AppActionsPaletteTests: XCTestCase {
     }
 
     func testKeyboardPaletteLaunchersOpenAndCloseTheRequestedPalette() {
+        // the launchers are off while a window outside the registry has the keyboard, as the host's own can on CI
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let windowID = UUID()
+        WindowRegistry.shared.register(windowID, window: window)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        defer {
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+            WindowRegistry.shared.unregister(windowID)
+        }
         let palette = PaletteController()
         actions.palette = palette
         for (action, mode) in [(Action.commandPalette, PaletteMode.actions), (.sessionPalette, .sessions),
