@@ -217,6 +217,34 @@ final class RemoteCatalogActionsTests {
         #expect(actions.marks.isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func aNewWorkspaceIsCurrentUnlessTheUserMovedOnBeforeItArrived(movedOn: Bool) async {
+        let created = UUID(), other = UUID()
+        install(snapshot(sessions: [session(sessionID, panes: panes), session(other, panes: [UUID()])]))
+        store.selectSession(sessionID)
+        store.setFocusedWorkspace(workspaceID)
+        queue(reply(.applied, rev: 1, id: created.uuidString))
+        var changes = 0
+        actions.onChange = { [weak self] in
+            changes += 1
+            let replied = changes == 2
+            guard replied else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                if movedOn { self.store.selectSession(other) }
+                let added = CatalogWorkspace(id: created, name: "dev", sessions: [])
+                _ = self.mirror.receive(.delta(epoch: "e1", rev: 1, change: .workspaceAdded(added, index: 1)))
+            }
+        }
+
+        let response = await send(.newWorkspace(name: "dev"))
+
+        #expect(response.result?.id == created.uuidString)
+        #expect(store.currentWorkspaceID == (movedOn ? workspaceID : created))
+        #expect(store.visibleWorkspaces.map(\.id) == [workspaceID, created])
+        #expect(store.focusEnabled)
+    }
+
     @Test func aPaneActionKeepsThePanesSeenWhenItWasDecided() async throws {
         install(snapshot())
         queue(reply(.refused))
