@@ -64,6 +64,24 @@ struct TerminalViewTests {
         #expect(typed == [Data("rm it now".utf8)])
     }
 
+    @Test func aKeyRowKeyFollowsTheComposedWord() {
+        let screen = TerminalScreen(cols: 20, rows: 5)
+        var typed: [Data] = []
+        screen.openInput(typed: { typed.append($0) }, gesture: { _ in })
+        let host = TerminalHost()
+        host.attach(screen)
+
+        host.keys.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
+        #expect(typed.isEmpty)
+
+        screen.input.key(.enter)
+        #expect(typed == [Data("ni".utf8), Data("\r".utf8)])
+
+        host.keys.setMarkedText("hao", selectedRange: NSRange(location: 3, length: 0))
+        screen.input.key(.escape)
+        #expect(typed.count == 2)
+    }
+
     @Test func aWholeRowGlideAtTheEndOfHistoryLeavesTheNextTapToTheTerminal() throws {
         let defaults = try #require(UserDefaults(suiteName: "smooth-\(UUID().uuidString)"))
         defaults.set(false, forKey: SmoothScroll.key)

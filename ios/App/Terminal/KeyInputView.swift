@@ -9,10 +9,12 @@ final class KeyInputView: UITextView, UITextViewDelegate {
     var input: TerminalInput? {
         didSet {
             oldValue?.latchChanged = {}
+            oldValue?.settle = { _ in false }
             input?.latchChanged = { [weak self] in
                 self?.offerLetters()
                 self?.latchChanged()
             }
+            input?.settle = { [weak self] in self?.settle($0) ?? false }
             offerLetters()
         }
     }
@@ -89,6 +91,17 @@ final class KeyInputView: UITextView, UITextViewDelegate {
         let said = Self.oneLine(dictationResult.map(\.text).joined())
         reset()
         if !said.isEmpty { input?.insert(said) }
+    }
+
+    override func dictationRecognitionFailed() { reset() }
+
+    private func settle(_ key: PaneKey?) -> Bool {
+        guard markedTextRange != nil else { return false }
+        let letters = words
+        reset()
+        if key == .escape { return true }
+        input?.insert(letters)
+        return false
     }
 
     override func resignFirstResponder() -> Bool {
