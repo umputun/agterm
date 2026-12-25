@@ -39,7 +39,8 @@ extension AppStore {
             if layout.primary == splitOrigin {
                 guard swapPanes(id, allowingUnrealized: !realized) == nil else { return [] }
             }
-            if realized {
+            // only a shown pane mounts and realizes, while hiding an unrealized one would strand its pending lead claim
+            if realized || layout.shown {
                 if let axis = layout.axis.flatMap(SplitAxis.init(rawValue:)) {
                     session.splitAxis = axis
                 }
