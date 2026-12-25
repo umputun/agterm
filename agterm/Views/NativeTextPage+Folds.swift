@@ -19,6 +19,7 @@ extension NativeTextPage {
         let text = NativeMarkdown.shown(rendered, folds: folds)
         let lines = folds.hidden.isEmpty ? document.lines : TextLineIndex(text.string as NSString)
         folding = true
+        review?.take(document)
         textView.show(.init(text: text, lines: lines, records: document.records, bands: document.bands(theme),
                             target: target(in: document), isTable: document.isTable), place: place)
         folding = false

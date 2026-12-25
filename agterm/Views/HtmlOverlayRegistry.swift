@@ -165,6 +165,11 @@ final class HtmlOverlayRegistry {
         return true
     }
 
+    /// coverHoldsFocus says whether the page covering `session` has the keyboard.
+    func coverHoldsFocus(of session: Session) -> Bool {
+        session.topmostHtmlOverlay.flatMap { pages[$0.id] }?.holdsFocus == true
+    }
+
     /// refocus returns the keyboard to whatever covers `session` after a cover closed or changed.
     func refocus(_ session: Session) {
         if focusCover(of: session) { return }

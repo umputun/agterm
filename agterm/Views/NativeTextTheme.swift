@@ -73,6 +73,7 @@ struct NativeTextTheme: Sendable, Equatable {
     var addedBand: NSColor { slot(2).nsColor(alpha: 0.16) }
     var removedBand: NSColor { slot(1).nsColor(alpha: 0.16) }
     var changeBand: NSColor { slot(12).nsColor(alpha: 0.04) }
+    var cursorBand: NSColor { slot(4).nsColor(alpha: 0.16) }
     var changeRule: NSColor { slot(12).nsColor() }
     // a markdown page's colors, as page.css takes them
     var tintColor: NSColor { foreground.nsColor(alpha: 0.05) }

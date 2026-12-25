@@ -51,7 +51,7 @@ extension AppStore {
         } catch {
             return .failure(ReviewOpenError(message: (error as? ReviewFailure)?.message ?? error.localizedDescription))
         }
-        let page = HtmlOverlay(source: .review(id, title: source.review.title))
+        let page = HtmlOverlay(source: source.review.page)
         if let failure = openHtmlOverlay(sessionID, pane: pane, overlay: page, sizePercent: sizePercent) {
             ReviewRegistry.shared.discard(id)
             return .failure(ReviewOpenError(message: failure.message(pane: pane)))
@@ -85,6 +85,14 @@ extension AppStore {
             place.points = session.overlayPoints
             place.fit = false
         }
+    }
+
+    /// fitReview sizes the panel of review `id`, opened to fit its content, until the user gives it a size.
+    public func fitReview(_ id: UUID, points: OverlayPointSize) {
+        guard ReviewRegistry.shared.entry(id)?.place.fit == true,
+              let session = workspaces.lazy.flatMap(\.sessions).first(where: { $0.htmlOverlay?.source.reviewID == id }) else { return }
+        session.overlaySizePercent = HudLayout.maxSizePercent
+        session.overlayPoints = points
     }
 
     private func htmlOverlaySlot(reviewing id: UUID, in session: Session) -> OverlayPane?? {
@@ -146,7 +154,7 @@ extension AppStore {
     func showWaitingReviews(of session: Session) {
         for review in session.openReviews where !session.showsReview(review.id) {
             guard let entry = ReviewRegistry.shared.entry(review.id), let slot = session.reviewSlot(review.pane) else { continue }
-            let page = HtmlOverlay(source: .review(review.id, title: entry.review.title))
+            let page = HtmlOverlay(source: entry.review.page)
             guard openHtmlOverlay(session.id, pane: slot, overlay: page, sizePercent: entry.place.sizePercent,
                                   points: entry.place.points) == nil else { continue }
             if entry.place.hidden { session.setOverlayHidden(true, slot: slot) }

@@ -454,9 +454,7 @@ struct AskChoiceList: View {
     @ViewBuilder
     private func marker(checked: Bool, current: Bool) -> some View {
         if style == .gui {
-            Image(systemName: form.multiple ? (checked ? "checkmark.square.fill" : "square")
-                                            : (checked ? "largecircle.fill.circle" : "circle"))
-                .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+            AskChoiceMarker(multiple: form.multiple, checked: checked, checkedColor: .accentColor, color: .secondary)
                 .frame(width: markerWidth)
         } else {
             Text(verbatim: form.multiple ? (checked ? "[x]" : "[ ]") : (checked ? "(•)" : "( )"))
@@ -464,5 +462,18 @@ struct AskChoiceList: View {
                 .fixedSize()
                 .frame(width: markerWidth, alignment: .leading)
         }
+    }
+}
+
+/// AskChoiceMarker is the checkbox or radio button before a choice.
+struct AskChoiceMarker: View {
+    let multiple: Bool
+    let checked: Bool
+    let checkedColor: Color
+    let color: Color
+
+    var body: some View {
+        Image(systemName: multiple ? (checked ? "checkmark.square.fill" : "square") : (checked ? "largecircle.fill.circle" : "circle"))
+            .foregroundStyle(checked ? checkedColor : color)
     }
 }

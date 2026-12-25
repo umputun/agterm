@@ -40,6 +40,9 @@ final class NativeTextView: NSView, OverlayPageView {
     /// records are a laid-out JSON Lines, CSV or TSV page's first shown line of each source line, then the shown line count, so
     /// the gutter numbers source lines; nil on any other page.
     private(set) var records: [Int]?
+    /// numbers is a review's file line of each shown line and the largest, for a gutter of a diff that leaves lines out;
+    /// nil numbers the lines as shown.
+    var numbers: (of: (Int) -> Int?, largest: Int)?
     /// isTable keeps the first row in view, as a CSV or TSV page's column names.
     private var isTable = false
     private(set) var theme: NativeTextTheme
@@ -56,6 +59,10 @@ final class NativeTextView: NSView, OverlayPageView {
     private(set) var matches: [NSRange] = []
     private(set) var current: Int?
     private var dropsEnabled = true
+    /// cards keeps a review's cards and notes in the text, nil on any other page.
+    var cards: NativeReviewLayout?
+    /// cursor is the shown lines the review's keys act on, shaded.
+    var cursor: ClosedRange<Int>? { didSet { if cursor != oldValue { body.needsDisplay = true; fitEdges() } } }
 
     // the terminal's own drag types: a page on screen claims every drop the terminal beneath would take
     private static let dropTypes: [NSPasteboard.PasteboardType] = [.fileURL, .string, .URL, .png, .tiff]
@@ -109,7 +116,7 @@ final class NativeTextView: NSView, OverlayPageView {
         }
         scrollView.contentView.postsBoundsChangedNotifications = true
         body.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(fitEdges), name: NSView.frameDidChangeNotification, object: body)
+        NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: body)
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
                                                object: scrollView.contentView)
         // posted for the wheel, the trackpad and the scroll bar; a scroll by key or by a drag selection posts none
@@ -150,6 +157,7 @@ final class NativeTextView: NSView, OverlayPageView {
             }
         }
         if wrapped { fitWidth() }
+        cards?.fit()
         fitHeader()
         fitEdges()
         if sticksToEnd { showEnd(x: visibleArea.minX) } else if atTop, scrollView.contentView.bounds.minY > 0 { scrollToTop() }
@@ -196,6 +204,7 @@ final class NativeTextView: NSView, OverlayPageView {
         let top = scrollView.contentView.bounds.minY
         moved = top != lastTop && !placing
         lastTop = top
+        cards?.place()
         fitEdges()
         onScroll?()
         if body.dragging { userScrolled() }
@@ -242,8 +251,14 @@ final class NativeTextView: NSView, OverlayPageView {
         if sticksToEnd { scrollToEnd(x: x) }
     }
 
+    // laying out more of a long text corrects its height and moves the rows below
+    @objc private func resized() {
+        cards?.place()
+        fitEdges()
+    }
+
     // an edge comes in as the text's own margin on that side scrolls out, so the text never touches the border
-    @objc private func fitEdges() {
+    private func fitEdges() {
         let clip = scrollView.contentView.frame, shown = scrollView.contentView.bounds, margin = body.textContainerInset.width
         guard margin > 0 else { return }
         let width = edgeWidth
@@ -283,7 +298,7 @@ final class NativeTextView: NSView, OverlayPageView {
     private func fitGutter() {
         guard let gutter else { return }
         let thickness = gutter.thickness
-        gutter.fit(lineCount: records.map { $0.count - 1 } ?? lines.lineCount, theme: theme)
+        gutter.fit(lineCount: numbers?.largest ?? records.map { $0.count - 1 } ?? lines.lineCount, theme: theme)
         if gutter.thickness != thickness { needsLayout = true }
         gutter.needsDisplay = true
     }
@@ -317,9 +332,12 @@ final class NativeTextView: NSView, OverlayPageView {
         matches = []
         current = nil
         change = nil
+        cursor = nil
+        cards?.clear()
         body.textStorage?.setAttributedString(content.text)
         fitGutter()
         if wrapped { fitWidth() }
+        cards?.textChanged()
         body.needsDisplay = true
         fitHeader()
         fitEdges()
@@ -364,6 +382,7 @@ final class NativeTextView: NSView, OverlayPageView {
         }
         body.needsDisplay = true
         gutter?.needsDisplay = true
+        cards?.place()
         fitHeader()
         if sticksToEnd { scrollToEnd(x: top?.x ?? 0) } else if let top { restore(top) }
     }
@@ -414,7 +433,10 @@ final class NativeTextView: NSView, OverlayPageView {
     var firstUncovered: Int { header.isHidden ? topCharacter : character(at: headerBand - body.textContainerInset.height) }
 
     /// edgeLine is the line at the view's very edge, above the row `topLine` reads under the top inset and Find's room.
-    var edgeLine: Int { lines.line(at: character(at: -body.textContainerOrigin.y)) }
+    var edgeLine: Int { lines.line(at: character(at: -body.margin)) }
+
+    /// bottomLine is the line at the view's bottom edge.
+    var bottomLine: Int { lines.line(at: character(at: visibleArea.height - body.margin)) }
 
     /// firstIndex is the first of `count` ordered places whose top is below `y`, a position on line `near` at the view's
     /// top. Lines decide, and only a place on that line or next to it is measured: a position lays its row out, seconds
@@ -437,7 +459,7 @@ final class NativeTextView: NSView, OverlayPageView {
         guard let layout = body.layoutManager, let container = body.textContainer, body.string.utf16.count > 0 else { return 0 }
         // the first probe after a relayout lays out the text above, and AppKit scrolls to keep the shown text in place,
         // so the answer comes from a second probe
-        var point: NSPoint { NSPoint(x: 0, y: max(0, scrollView.documentVisibleRect.minY + offset)) }
+        var point: NSPoint { NSPoint(x: 0, y: max(0, scrollView.documentVisibleRect.minY + offset - body.topRoom)) }
         _ = layout.glyphIndex(for: point, in: container)
         let glyph = layout.glyphIndex(for: point, in: container)
         return layout.characterIndexForGlyph(at: glyph)
@@ -457,11 +479,13 @@ final class NativeTextView: NSView, OverlayPageView {
     }
 
     private var anchor: Anchor {
-        let top = firstUncovered, line = lines.line(at: top)
+        // TextKit names the second row for a point in the padding above a block's first one
+        let top = cards != nil && visibleArea.minY <= body.rowRect(at: 0).minY - body.margin ? 0 : firstUncovered, line = lines.line(at: top)
         let covered = header.isHidden ? 0 : headerBand - body.textContainerInset.height
         let row = body.rowRect(at: top)
-        let offset = visibleArea.minY + covered - (row.minY - body.textContainerOrigin.y)
-        return Anchor(line: line, column: top - lines.starts[line], offset: min(max(0, offset), row.height), x: visibleArea.minX,
+        // with cards the view can start above the row, in their room or in a block's padding, and below it in a gap
+        let offset = max(cards == nil ? 0 : -.infinity, visibleArea.minY + covered - (row.minY - body.margin))
+        return Anchor(line: line, column: top - lines.starts[line], offset: min(offset, row.height + gap(below: line)), x: visibleArea.minX,
                       underHeader: !header.isHidden)
     }
 
@@ -471,7 +495,26 @@ final class NativeTextView: NSView, OverlayPageView {
         let top = min(lines.starts[line] + anchor.column, max(lines.starts[line], lines.starts[line + 1] - 1))
         settle(NSRange(location: top, length: 0))
         let covered = anchor.underHeader ? headerHeight - body.textContainerInset.height : 0
-        scroll(toY: body.rowRect(at: top).minY - body.textContainerOrigin.y + anchor.offset - covered, x: anchor.x)
+        let row = body.rowRect(at: top)
+        let offset = min(anchor.offset, row.height + gap(below: line))
+        scroll(toY: row.minY - body.margin + offset - covered, x: anchor.x)
+    }
+
+    /// gap is the room kept for cards under shown line `line`.
+    func gap(below line: Int) -> CGFloat { cards?.gap(below: line) ?? 0 }
+
+    /// keepingPlace runs a change of the room for cards with the text at the top of the view staying where it is.
+    func keepingPlace(_ change: () -> Void) {
+        let top = lines.lineCount > 0 ? anchor : nil
+        change()
+        if let top { restore(top) }
+        redrawCards()
+    }
+
+    func redrawCards() {
+        body.needsDisplay = true
+        gutter?.needsDisplay = true
+        fitEdges()
     }
 
     /// scroll(toCharacter:) puts the row holding `character` at the top of the view, a position past the end at the end.
@@ -480,7 +523,7 @@ final class NativeTextView: NSView, OverlayPageView {
         let length = (body.string as NSString).length
         let at = NSRange(location: min(max(0, character), length), length: character < length ? 1 : 0)
         settle(at)
-        scroll(toY: rect(of: at).minY - body.textContainerOrigin.y)
+        scroll(toY: rect(of: at).minY - body.margin)
     }
 
     // rows taller than the view keep their first row in view
@@ -501,12 +544,24 @@ final class NativeTextView: NSView, OverlayPageView {
     /// rowBottom is the bottom of shown line `line`'s last row in the text view.
     func rowBottom(_ line: Int) -> CGFloat { body.lineRect(line, last: true).maxY }
 
+    /// pieces are the vertical stretches shown lines `rows` take, cut where cards sit between them.
+    func pieces(_ rows: ClosedRange<Int>) -> [ClosedRange<CGFloat>] {
+        var pieces: [ClosedRange<CGFloat>] = [], first = rows.lowerBound
+        for line in (cards?.lines ?? []) + [rows.upperBound] where line >= first && line <= rows.upperBound {
+            let top = rowTop(first)
+            pieces.append(top...max(top, rowBottom(line)))
+            first = line + 1
+            if first > rows.upperBound { break }
+        }
+        return pieces
+    }
+
     /// rect is the box around `range` in the text view, its first row's when it spans several.
     func rect(of range: NSRange) -> NSRect {
         guard let layout = body.layoutManager, let container = body.textContainer else { return .zero }
         let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
         let origin = body.textContainerOrigin
-        return layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: origin.x, dy: origin.y)
+        return body.trimmed(layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: origin.x, dy: origin.y), of: range)
     }
 
     /// scroll moves the view's top to `y`, kept inside the text, leaving x where it is unless `x` is given.
@@ -545,6 +600,19 @@ final class NativeTextView: NSView, OverlayPageView {
         let left = visibleArea.minX
         let x = box.minX < area.minX || box.maxX > area.maxX ? box.minX - area.width / 3 : left
         if y != area.minY || x != left { scroll(toY: y - (area.minY - visibleArea.minY), x: x) }
+    }
+
+    /// fits is true when the view can show all of `frame` at once.
+    func fits(_ frame: NSRect) -> Bool { frame.height + 2 * theme.lineHeight <= unhidden.height }
+
+    /// reveal scrolls just far enough to show `frame` of the text view, its top when it is taller than the view.
+    func reveal(_ frame: NSRect) {
+        let area = unhidden, room = theme.lineHeight
+        if frame.minY < area.minY || !fits(frame) {
+            scroll(toY: frame.minY - room - (area.minY - visibleArea.minY))
+        } else if frame.maxY > area.maxY {
+            scroll(toY: frame.maxY + room - visibleArea.height)
+        }
     }
 
     // the shown text minus the band Find covers and the sides that fade
@@ -612,8 +680,42 @@ final class NativeTextBody: NSTextView {
     /// pageHidden is true while the failure or the loading screen covers the page.
     var pageHidden: (() -> Bool)?
     private var droppedKeys = Set<UInt16>()
+    /// onLine hears a click on a line's text that selected nothing and followed nothing, with the shown line.
+    var onLine: ((Int) -> Void)?
+    /// onSubmit is ⌘↵; true when the page took it.
+    var onSubmit: ((NSEvent) -> Bool)?
+    /// topRoom is room above the first line and bottomRoom below the last, where spacing in the text itself cannot make it.
+    private(set) var topRoom: CGFloat = 0
+    private var bottomRoom: CGFloat = 0
     /// dragging is true while the text view tracks a press, whose selection can scroll the view.
     private(set) var dragging = false
+
+    /// margin is the page's own space above the text, `topRoom` left out.
+    var margin: CGFloat { textContainerOrigin.y - topRoom }
+
+    override var textContainerOrigin: NSPoint {
+        var origin = super.textContainerOrigin
+        origin.y += topRoom
+        return origin
+    }
+
+    override func setConstrainedFrameSize(_ size: NSSize) {
+        super.setConstrainedFrameSize(NSSize(width: size.width, height: size.height + topRoom + bottomRoom))
+    }
+
+    func setRoom(top: CGFloat, bottom: CGFloat) {
+        guard top != topRoom || bottom != bottomRoom else { return }
+        topRoom = top
+        bottomRoom = bottom
+        invalidateTextContainerOrigin()
+        sizeToFit()
+    }
+
+    // the text view would keep its text cursor over a card
+    override func mouseMoved(with event: NSEvent) {
+        guard page?.cards?.covers(convert(event.locationInWindow, from: nil)) != true else { return NSCursor.arrow.set() }
+        super.mouseMoved(with: event)
+    }
 
     // the page view claims drops for the whole page, gutter and margins included
     override func updateDragTypeRegistration() {
@@ -643,6 +745,16 @@ final class NativeTextBody: NSTextView {
             return onSection?(section) ?? ()
         }
         if selectedRange().length > 0, GhosttyApp.shared.copiesSelection { copy(nil) }
+        if link == nil, event.clickCount == 1, selectedRange().length == 0, let line = line(at: event.locationInWindow) { onLine?(line) }
+    }
+
+    // nil beside every line, in the room for cards and below the text
+    private func line(at point: NSPoint) -> Int? {
+        guard let page, onLine != nil, let layout = layoutManager, let container = textContainer, page.lines.lineCount > 0 else { return nil }
+        let local = convert(point, from: nil)
+        let glyph = layout.glyphIndex(for: NSPoint(x: local.x - textContainerOrigin.x, y: local.y - textContainerOrigin.y), in: container)
+        let line = page.lines.line(at: layout.characterIndexForGlyph(at: glyph))
+        return page.rowTop(line) <= local.y && local.y < page.rowBottom(line) ? line : nil
     }
 
     // the glyph under the point, not the nearest one, so a click beside a line's end follows nothing
@@ -686,6 +798,7 @@ final class NativeTextBody: NSTextView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let hidden = pageHidden?() == true, focused = window?.firstResponder === self
+        if focused, !hidden, onSubmit?(event) == true { return true }
         if focused, HtmlOverlayWebView.drops(event, hidden: hidden, keys: &droppedKeys), !hidden { return true }
         guard HtmlOverlayWebView.cancels(event, hidden: hidden), focused else {
             return hidden ? false : super.performKeyEquivalent(with: event)
@@ -706,9 +819,10 @@ final class NativeTextBody: NSTextView {
         guard let page, let layout = layoutManager, let container = textContainer, !string.isEmpty else { return }
         paintBands(in: rect)
         if let change = page.change {
-            let top = lineRect(change.lowerBound, last: false).minY
             page.theme.changeRule.setFill()
-            NSRect(x: 0, y: top, width: 4 * page.theme.zoom, height: lineRect(change.upperBound, last: true).maxY - top).fill()
+            for piece in page.pieces(change) {
+                NSRect(x: 0, y: piece.lowerBound, width: 4 * page.theme.zoom, height: piece.upperBound - piece.lowerBound).fill()
+            }
         }
         let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)
         paintMatches(in: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), layout: layout, container: container)
@@ -723,11 +837,13 @@ final class NativeTextBody: NSTextView {
         var paints = page.bands
         if let target = page.target { paints.append((target, page.theme.targetBand)) }
         if let change = page.change { paints.append((change, page.theme.changeBand)) }
+        if let cursor = page.cursor { paints.append((cursor, page.theme.cursorBand)) }
         for (rows, color) in paints where rows.upperBound >= first && rows.lowerBound <= last {
-            let top = lineRect(rows.lowerBound, last: false).minY
-            let bottom = lineRect(rows.upperBound, last: true).maxY
             color.setFill()
-            NSRect(x: rect.minX, y: top, width: rect.width, height: bottom - top).fill()
+            // a translucent band filled in one go, so pieces that touch never overlap
+            for piece in page.pieces(rows) {
+                NSRect(x: rect.minX, y: piece.lowerBound, width: rect.width, height: piece.upperBound - piece.lowerBound).fill()
+            }
         }
     }
 
@@ -746,7 +862,9 @@ final class NativeTextBody: NSTextView {
             (index == page.current ? page.theme.currentMatch : page.theme.match).setFill()
             let glyphs = layout.glyphRange(forCharacterRange: matches[index], actualCharacterRange: nil)
             layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                                           in: container) { rect, _ in rect.offsetBy(dx: origin.x, dy: origin.y).fill() }
+                                           in: container) { [self] rect, _ in
+                trimmed(rect.offsetBy(dx: origin.x, dy: origin.y), of: matches[index]).fill()
+            }
             index += 1
         }
     }
@@ -775,154 +893,20 @@ final class NativeTextBody: NSTextView {
         let length = (string as NSString).length
         guard length > 0 else { return NSRect(x: 0, y: textContainerOrigin.y, width: 0, height: page.theme.lineHeight) }
         let glyph = layout.glyphIndexForCharacter(at: min(character, length - 1))
-        return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 0, dy: textContainerOrigin.y)
-    }
-}
-
-/// NativeTextEdge fades the text out at one side of the view while more of it lies past that side; the rows' own shading
-/// stays, painted again over the text.
-final class NativeTextEdge: NSView {
-    weak var page: NativeTextView?
-    private let fadesLeft: Bool
-
-    override var isFlipped: Bool { true }
-
-    init(fadesLeft: Bool) {
-        self.fadesLeft = fadesLeft
-        super.init(frame: .zero)
-        alphaValue = 0
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func hitTest(_: NSPoint) -> NSView? { nil }
-
-    override func draw(_: NSRect) {
-        guard let page, let context = NSGraphicsContext.current else { return }
-        let shown = convert(bounds, to: page.body)
-        context.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
-        page.theme.backgroundColor.setFill()
-        bounds.fill()
-        context.saveGraphicsState()
-        // a row's band hidden under a table's header stays hidden here too
-        NSRect(x: 0, y: page.headerBand, width: bounds.width, height: max(0, bounds.height - page.headerBand)).clip()
-        context.cgContext.translateBy(x: -shown.minX, y: -shown.minY)
-        page.body.paintBands(in: shown)
-        context.restoreGraphicsState()
-        context.compositingOperation = .destinationIn
-        NSGradient(colorsAndLocations: (.black, 0), (.black, 0.3), (.clear, 1))?.draw(in: bounds, angle: fadesLeft ? 0 : 180)
-        context.cgContext.endTransparencyLayer()
-    }
-}
-
-/// NativeTextHeader keeps a table's first row at the top of the view once it scrolls off, moving sideways with the text.
-final class NativeTextHeader: NSView {
-    weak var page: NativeTextView?
-
-    override var isFlipped: Bool { true }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        clipsToBounds = true
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    // a press takes the page's focus and never reaches the row hidden underneath
-    override func mouseDown(with _: NSEvent) {
-        guard let body = page?.body else { return }
-        body.onUserInput?()
-        window?.makeFirstResponder(body)
-        body.onClick?()
-    }
-
-    override func draw(_: NSRect) {
-        guard let page, let context = NSGraphicsContext.current else { return }
-        page.theme.backgroundColor.setFill()
-        bounds.fill()
-        context.saveGraphicsState()
-        context.cgContext.translateBy(x: -page.visibleArea.minX, y: page.headerInset - page.rowTop(0))
-        page.body.drawFirstLine()
-        context.restoreGraphicsState()
-        page.theme.ruleColor.setFill()
-        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
-    }
-}
-
-/// NativeTextGutter numbers the visible file lines at each line's first row, so a wrapped line's other rows stay blank.
-final class NativeTextGutter: NSView {
-    weak var page: NativeTextView?
-    private(set) var thickness: CGFloat = 0
-
-    override var isFlipped: Bool { true }
-
-    /// fit sizes the gutter to the widest line number, with text.css's 16 pt padding on each side.
-    func fit(lineCount: Int, theme: NativeTextTheme) {
-        let digits = String(max(lineCount, 1)).count
-        let width = ("8" as NSString).size(withAttributes: [.font: theme.gutterFont]).width
-        thickness = (CGFloat(digits) * width + 32 * theme.zoom).rounded(.up)
-    }
-
-    // a view no longer clips to its bounds, and the rect AppKit hands it can reach past them
-    override func draw(_ dirtyRect: NSRect) {
-        guard let page else { return }
-        let area = dirtyRect.intersection(bounds)
-        page.theme.backgroundColor.setFill()
-        area.fill()
-        page.theme.ruleColor.setFill()
-        NSRect(x: bounds.maxX - 1, y: area.minY, width: 1, height: area.height).fill()
-        drawLabels(page)
-        drawHeader(page)
-    }
-
-    private func drawHeader(_ page: NativeTextView) {
-        let band = page.headerBand
-        guard band > 0 else { return }
-        page.theme.backgroundColor.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width - 1, height: band).fill()
-        page.theme.ruleColor.setFill()
-        NSRect(x: 0, y: band - 1, width: bounds.width - 1, height: 1).fill()
-        draw(1, page, top: page.headerInset, height: page.theme.lineHeight)
-    }
-
-    private func draw(_ number: Int, _ page: NativeTextView, top: CGFloat, height: CGFloat) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: page.theme.gutterFont, .foregroundColor: page.theme.mutedColor]
-        let label = "\(number)" as NSString
-        let size = label.size(withAttributes: attributes)
-        label.draw(at: NSPoint(x: bounds.width - 16 * page.theme.zoom - size.width, y: top + (height - size.height) / 2),
-                   withAttributes: attributes)
-    }
-
-    private func drawLabels(_ page: NativeTextView) {
-        guard let scrollView = page.body.enclosingScrollView, let layout = page.body.layoutManager,
-              let container = page.body.textContainer else { return }
-        let length = (page.body.string as NSString).length
-        guard length > 0 else { return }
-        let visible = scrollView.documentVisibleRect
-        let origin = page.body.textContainerOrigin
-        let glyphs = layout.glyphRange(forBoundingRect: visible.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
-        let chars = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        let offset = origin.y - visible.minY
-        var line = page.lines.line(at: chars.location)
-        while line < page.lines.lineCount {
-            let start = page.lines.starts[line]
-            guard start <= NSMaxRange(chars) else { break }
-            defer { line += 1 }
-            guard let number = Self.label(of: line, records: page.records) else { continue }
-            let fragment = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: min(start, length - 1)),
-                                                   effectiveRange: nil)
-            draw(number, page, top: fragment.minY + offset, height: fragment.height)
+        var glyphs = NSRange()
+        var rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &glyphs).offsetBy(dx: 0, dy: textContainerOrigin.y)
+        if let cards = page.cards {
+            let line = page.lines.line(at: character), last = page.lines.starts[line + 1] - 1
+            if NSLocationInRange(layout.glyphIndexForCharacter(at: min(max(last, 0), length - 1)), glyphs) { rect.size.height -= cards.spacing(below: line) }
         }
+        return rect
     }
 
-    // a laid-out record is numbered on its first shown line only
-    private static func label(of line: Int, records: [Int]?) -> Int? {
-        guard let records else { return line + 1 }
-        var low = 0, high = records.count - 1
-        while low < high {
-            let mid = (low + high) / 2
-            if records[mid] < line { low = mid + 1 } else { high = mid }
-        }
-        return low < records.count - 1 && records[low] == line ? low + 1 : nil
+    /// trimmed is `rect`, drawn around text of `range`, without the room for cards that TextKit counts as part of the last row.
+    func trimmed(_ rect: NSRect, of range: NSRange) -> NSRect {
+        guard let page, let cards = page.cards else { return rect }
+        let line = page.lines.line(at: max(range.location, NSMaxRange(range) - 1))
+        guard cards.spacing(below: line) > 0 else { return rect }
+        return NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(0, min(rect.maxY, page.rowBottom(line)) - rect.minY))
     }
 }

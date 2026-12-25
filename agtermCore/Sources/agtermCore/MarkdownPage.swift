@@ -34,6 +34,11 @@ public enum MarkdownPage {
         /// since the two parsers encode a reference differently.
         public let reference: String
         public let path: String
+
+        public init(reference: String, path: String) {
+            self.reference = reference
+            self.path = path
+        }
     }
 
     /// Embedded is the pictures a page carries: each file's data URI once in `uris`, and every reference that

@@ -20,7 +20,9 @@ struct ReviewCommand: ParsableCommand {
                 --wait the command prints the id on stderr, waits, prints the answer, and exits 0 when submitted, 2 when \
                 cancelled, 1 on error.
                 """)
-        @Argument(help: "The document to review; with --diff, the revisions.") var arguments: [String] = []
+        // the parser takes no list of paths after a list of revisions, and git diff compares at most two
+        @Argument(help: "The document to review; with --diff, a revision or a range.") var file: String?
+        @Argument(help: "With --diff, the revision to compare the first one with.") var revision: String?
         @Argument(parsing: .postTerminator, help: "With --diff, the paths to review.") var paths: [String] = []
         @Flag(name: .long, help: "Review the changes git diff reports in the current directory.") var diff = false
         @Flag(name: .long, help: "With --diff, review the staged changes.") var staged = false
@@ -34,6 +36,8 @@ struct ReviewCommand: ParsableCommand {
         var target: String?
         @Flag(name: .long, help: "Wait for the user and print the answer.") var wait = false
         @OptionGroup var options: ClientOptions
+
+        var arguments: [String] { [file, revision].compactMap(\.self) }
 
         func validate() throws {
             try Session.Overlay.validatePane(pane)

@@ -244,15 +244,15 @@ origin alike: `reviews[]` says it is waiting for a viewer, and it shows once a c
   `HtmlOverlayView.swift`, `HtmlOverlayRegistry.swift`, `AskFormViews.swift`, `agtermCore/Sources/agtermCore/{TextPage,HtmlOverlay+Text}.swift`
 - Create: `agtermTests/NativeReviewTests.swift`
 
-- [ ] existing key handling moves from `NativeTextPage.swift` to `NativeTextPage+Keys.swift` for room
-- [ ] cards in the approved look: theme colors, the document's font and zoom, opaque background, pictures named in a card, several cards on one line, file cards on top
-- [ ] gaps that follow width, wrap, zoom, folding and theme, with the gutter, bands, Find, change steps and scroll position still right, and the last line covered
-- [ ] source lines for markdown blocks, frontmatter counted; a table row and a code line take a note
-- [ ] the note editor and choices built from the ask form's views; Notes and Questions lists from the viewer's file list; Cancel and Submit in the strip, Submit dimmed with a count of open questions
-- [ ] keys as listed above, tooltips naming them; opening an editor takes the keyboard, and closing it returns the keyboard to the page
-- [ ] `v` for whole files; the highlighting limit per file in a review; `--fit` measured from the laid-out text and cards
-- [ ] tests: text typed into an open note reaches the note and never the terminal behind the page; a card under a last line without a newline covers no text
-- [ ] by hand, in an isolated Debug copy brought to the front: click, type, save, resize, zoom and theme change in all three formats, dark and light
+- [x] existing key handling moves from `NativeTextPage.swift` to `NativeTextPage+Keys.swift` for room
+- [x] cards in the approved look: theme colors, the document's font and zoom, opaque background, pictures named in a card, several cards on one line, file cards on top
+- [x] gaps that follow width, wrap, zoom, folding and theme, with the gutter, bands, Find, change steps and scroll position still right, and the last line covered
+- [x] source lines for markdown blocks, frontmatter counted; a table row and a code line take a note
+- [x] the note editor and choices built from the ask form's views; Notes and Questions lists from the viewer's file list; Cancel and Submit in the strip, Submit dimmed with a count of open questions
+- [x] keys as listed above, tooltips naming them; opening an editor takes the keyboard, and closing it returns the keyboard to the page
+- [x] `v` for whole files; the highlighting limit per file in a review; `--fit` measured from the laid-out text and cards
+- [x] tests: text typed into an open note reaches the note and never the terminal behind the page; a card under a last line without a newline covers no text
+- [x] by hand, in an isolated Debug copy brought to the front: click, type, save, resize, zoom and theme change in all three formats, dark and light
 
 ### Task 3: Reviews on another Mac and from a Linux host
 

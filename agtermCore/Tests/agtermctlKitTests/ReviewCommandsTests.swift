@@ -11,6 +11,17 @@ struct ReviewCommandsTests {
         #expect(throws: Never.self) { _ = try GitDiff(revisions: ["HEAD~1"], paths: ["-odd"], staged: true).arguments() }
     }
 
+    // the parser refused the command's own argument lists, so no form of it ran
+    @Test func openSplitsRevisionsFromPaths() throws {
+        let diff = try #require(try Agtermctl.parseAsRoot(["review", "open", "--diff", "HEAD~2", "HEAD", "--fit", "--", "src", "-odd"]) as? ReviewCommand.Open)
+        #expect(diff.arguments == ["HEAD~2", "HEAD"])
+        #expect(diff.paths == ["src", "-odd"])
+        #expect(diff.fit)
+        let file = try #require(try Agtermctl.parseAsRoot(["review", "open", "plan.md", "--wait"]) as? ReviewCommand.Open)
+        #expect(file.arguments == ["plan.md"])
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["review", "open", "a.md", "b.md"]) }
+    }
+
     @Test func aWaitOutlastsARestartAndNeverOpensAgain() throws {
         var sent: [Command] = []
         var printed: [String] = []

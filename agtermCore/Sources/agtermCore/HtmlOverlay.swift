@@ -31,11 +31,11 @@ public enum HtmlSource: Equatable, Sendable {
     /// as its failed state, so the row stays a page instead of restoring as a terminal.
     case unreadable(reason: String)
     /// review is an open review in `ReviewRegistry`, which alone holds its text: no file grant or bridge.
-    case review(UUID, title: String)
+    case review(UUID, title: String, format: ReviewFormat)
 
     /// reviewID is the review a `.review` page shows, nil for every other source.
     public var reviewID: UUID? {
-        if case .review(let id, _) = self { return id }
+        if case .review(let id, _, _) = self { return id }
         return nil
     }
 
@@ -61,6 +61,30 @@ public enum HtmlSource: Equatable, Sendable {
             case .pdf: return .pdf
             }
         }
+    }
+
+    /// viewer is `kind`, with a review counted as the viewer that draws it.
+    public var viewer: HtmlPageKind {
+        guard case .review(_, _, let format) = self else { return kind }
+        switch format {
+        case .text, .diff: return .text
+        case .markdown: return .markdown
+        case .html: return .review
+        }
+    }
+
+    /// textFile is the path a text viewer takes its language and layout from, nil for any other page.
+    public var textFile: String? {
+        switch self {
+        case .text(let path, _), .replica(let path, .text), .review(_, _, .text(let path)): return path
+        default: return nil
+        }
+    }
+
+    /// isDiff says whether the page is a patch in the text viewer.
+    public var isDiff: Bool {
+        if case .review(_, _, .diff) = self { return true }
+        return textFile.map(TextPage.isDiff) ?? false
     }
 
     /// imagePath is the picture an `.image` page shows, nil for every other source.
@@ -388,7 +412,7 @@ public struct HtmlOverlay: Equatable, Sendable {
 
     /// escapeAction is what an unhandled Esc does to this page, nil for a page that keeps Esc to itself.
     public var escapeAction: PageEscape? {
-        if source.kind.isViewer { return .close }
+        if source.viewer.isViewer { return .close }
         return source.kind == .url ? esc : nil
     }
 
@@ -471,7 +495,7 @@ extension HtmlOverlay {
         case .image(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path).lastPathComponent
         case .unreadable: return "unreadable page"
-        case .review(_, let title): return title
+        case .review(_, let title, _): return title
         case .url(let url):
             let shown = browse ? current.map { URL(string: $0.page).flatMap(HtmlOrigin.init)?.display ?? $0.page } : nil
             return shown ?? HtmlOrigin(url)?.display ?? url.absoluteString

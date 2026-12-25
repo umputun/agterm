@@ -5,6 +5,12 @@ public enum ReviewKind: String, Codable, Sendable {
     case document, diff, html
 }
 
+/// ReviewFormat is how a review is drawn: a text file, whose path gives its language and layout, rendered markdown, a
+/// patch or a rendered HTML page.
+public enum ReviewFormat: Equatable, Sendable {
+    case text(path: String), markdown, diff, html
+}
+
 /// ReviewSide is the side of a patch a line number counts on.
 public enum ReviewSide: String, Codable, Sendable, CaseIterable {
     case old, new
@@ -64,6 +70,17 @@ public struct Review: Codable, Equatable, Sendable {
     }
 
     public func card(_ id: String) -> ReviewCard? { cards.first { $0.id == id } }
+
+    public var format: ReviewFormat {
+        switch kind {
+        case .document: return ReviewSource.isMarkdown(path) ? .markdown : .text(path: path)
+        case .diff: return .diff
+        case .html: return .html
+        }
+    }
+
+    /// page is the overlay source that shows this review.
+    var page: HtmlSource { .review(id, title: title, format: format) }
 }
 
 public struct ReviewNote: Codable, Equatable, Sendable {

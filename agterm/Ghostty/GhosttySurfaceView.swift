@@ -825,7 +825,9 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     }
 
     private func retryReparentFocus(attempt: Int, heldFor: Int) {
-        guard !isDestroyed, !hiddenInDeck, !Self.paletteOwnsFocus(in: window), !deferFocusToAsk() else {
+        // a page opened since the first attempt keeps the keyboard it took
+        guard !isDestroyed, !hiddenInDeck, !Self.paletteOwnsFocus(in: window), !deferFocusToAsk(),
+              attempt == 0 || (focusSession ?? session).map(HtmlOverlayRegistry.shared.coverHoldsFocus) != true else {
             reparentFocusInFlight = false
             return
         }

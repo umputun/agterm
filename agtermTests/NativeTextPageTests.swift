@@ -263,7 +263,7 @@ final class NativeTextPageTests: HtmlPageTestCase {
         XCTAssertTrue(ControlServer.insert("let", into: find, of: page).ok)
         XCTAssertEqual(current?.textSearch?.query, "let")
 
-        page.toggleFiles()
+        page.toggleList(.parts)
         try await waitFor("the filter takes the keys") { view.listHoldsFocus }
         let filter = try XCTUnwrap(window.firstResponder as? NSTextView)
         let reply = ControlServer.insert("b.", into: filter, of: page)

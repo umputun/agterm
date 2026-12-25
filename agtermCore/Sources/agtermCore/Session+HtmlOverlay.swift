@@ -50,7 +50,7 @@ extension Session {
 
     /// searchablePage is the page Find opens in: a text or markdown page no ask holds the keys over.
     public var searchablePage: HtmlOverlay? {
-        reloadablePage.flatMap { [.text, .markdown].contains($0.source.kind) ? $0 : nil }
+        reloadablePage.flatMap { [.text, .markdown].contains($0.source.viewer) ? $0 : nil }
     }
 
     /// teardownOverlaySlot discards the session-wide occupant where the whole session goes away; a page has

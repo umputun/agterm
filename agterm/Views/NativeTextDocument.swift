@@ -23,6 +23,9 @@ struct NativeTextDocument: Sendable {
     /// markdown is a markdown page's laid-out file, nil on any other page.
     let markdown: NativeMarkdown?
 
+    /// places maps a review's lines to places in its source, nil on any other page.
+    var places: ReviewPlaces?
+
     var plain: String { styled.plain }
 
     /// Rendered is attributed text built off the main actor and handed to the view, which copies it into its storage.
@@ -30,8 +33,9 @@ struct NativeTextDocument: Sendable {
         let text: NSAttributedString
     }
 
-    /// init reads `text` as the page shows it; `expand` lays its records out, as the bar's Expand does.
-    init(text: String, path: String, log: Bool, expand: Bool, from start: TextStyle = TextStyle()) {
+    /// init reads `text` as the page shows it; `expand` lays its records out, as the bar's Expand does. `languages` are a
+    /// patch's files to highlight by path, nil for all of them within the size limit of the whole patch.
+    init(text: String, path: String, log: Bool, expand: Bool, languages: [String: String]? = nil, from start: TextStyle = TextStyle()) {
         markdown = nil
         var raw = text
         if !log, expand, let formatted = TextPage.expanded(text, language: TextPage.language(forFile: path)) {
@@ -48,7 +52,7 @@ struct NativeTextDocument: Sendable {
         let highlight = raw.utf8.count <= TextPage.maxHighlightBytes
         // a unified patch shows its bands and per-file syntax whatever its escapes said, as the web page does
         if isDiff,
-           let layout = TextPage.diffLayout(styled.plain, languages: highlight ? TextPage.diffLanguages(in: styled.plain) : [:]) {
+           let layout = TextPage.diffLayout(styled.plain, languages: languages ?? (highlight ? TextPage.diffLanguages(in: styled.plain) : [:])) {
             language = nil
             diff = layout
             return

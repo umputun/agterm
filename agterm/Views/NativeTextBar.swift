@@ -14,6 +14,17 @@ final class NativeTextBarModel {
     var notes = ""
     /// wraps shows the Wrap toggle; a markdown page always wraps.
     var wraps = true
+    /// List is what the page's list holds: a patch's files or a markdown page's headings, or a review's notes or cards.
+    enum List { case parts, notes, questions }
+
+    /// Row is one line of the list, with its index in the whole list and, in a review's lists, the note or card it names.
+    struct Row: Equatable {
+        let index: Int
+        let label: String
+        let text: String
+        var item: NativeReviewItem.Key?
+    }
+
     /// parts names what the file button lists: a patch's files or a markdown page's headings.
     var parts = "Files"
     /// expanded is the Expand button's state, nil on a page that cannot lay records out.
@@ -32,15 +43,21 @@ final class NativeTextBarModel {
     var foreground = Color.primary
     var background = Color.clear
     var rule = Color.gray
-    /// fileButtonX is the file button's left edge across the panel, where the list opens.
-    var fileButtonX: CGFloat = 0
+    /// review is a review's own state, nil on any other page.
+    var review: NativeReviewStatus?
+    /// whole says whether a diff review shows whole files, nil on any other page; wholeFits is false for a change too large to.
+    var whole: Bool?
+    var wholeFits = true
+    /// listX is each list button's left edge across the panel, where its list opens.
+    var listX: [List: CGFloat] = [:]
+    var list = List.parts
     /// ready is false while the page has nothing to act on: waiting for its content, or failed.
     var ready = true
     var listOpen = false
     var listRequest = 0
     var filter = ""
-    /// rows are the files the filter keeps, each with its number from 1.
-    var rows: [(number: Int, path: String)] = []
+    /// rows are the ones the filter keeps.
+    var rows: [Row] = []
     var selected = 0
     /// listNote stands in for the rows while there are none to show.
     var listNote: String?
@@ -78,7 +95,7 @@ struct NativeTextControls: View {
 
     /// shown is whether the page has any control to show.
     static func shown(_ model: NativeTextBarModel) -> Bool {
-        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil
+        model.wraps || model.expanded != nil || model.changes != nil || model.file != nil || model.whole != nil
     }
 
     var body: some View {
@@ -97,9 +114,15 @@ struct NativeTextControls: View {
                     model.page?.toggleExpand()
                 }
             }
+            if let whole = model.whole {
+                toggle("Whole files", symbol: "doc.text", isOn: whole,
+                       help: !model.wholeFits ? "The change is too large to show whole files"
+                           : whole ? "Show only the changed parts (v)" : "Show whole files (v)") { model.page?.toggleWhole() }
+                    .disabled(!model.wholeFits)
+            }
             if let changes = model.changes { stepper(changes) }
             if let file = model.file {
-                if model.wraps || model.expanded != nil || model.changes != nil { separator }
+                if model.wraps || model.expanded != nil || model.changes != nil || model.whole != nil { separator }
                 fileButton(file)
                 separator
             }
@@ -147,7 +170,7 @@ struct NativeTextControls: View {
     }
 
     private func fileButton(_ file: (path: String, place: String)) -> some View {
-        Button { model.page?.toggleFiles() } label: {
+        Button { model.page?.toggleList(.parts) } label: {
             HStack(spacing: 6) {
                 CappedTextLayout {
                     Text(file.path).lineLimit(1).truncationMode(model.parts == "Headings" ? .tail : .head)
@@ -160,19 +183,27 @@ struct NativeTextControls: View {
         .focusable(false)
         .toolTip("\(model.parts) (f)", isShown: toolTipsShown)
         .layoutPriority(-1)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.fileButtonX = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minX } action: { model.listX[.parts] = $0 }
     }
 }
 
-/// NativeTextFileList is a diff page's file menu: a filter field over the numbered files it keeps.
+/// NativeTextFileList is a page's list: a filter field over the rows it keeps.
 struct NativeTextFileList: View {
     let model: NativeTextBarModel
     @FocusState private var focused: Bool
     @State private var hovered: Int?
 
+    private var kind: String {
+        switch model.list {
+        case .parts: model.parts.lowercased()
+        case .notes: "notes"
+        case .questions: "questions"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Filter \(model.parts.lowercased())", text: Binding(get: { model.filter }, set: { model.page?.filterFiles($0) }))
+            TextField("Filter \(kind)", text: Binding(get: { model.filter }, set: { model.page?.filterFiles($0) }))
                 .textFieldStyle(.plain)
                 .foregroundStyle(model.foreground)
                 .padding(.horizontal, 8)
@@ -182,7 +213,7 @@ struct NativeTextFileList: View {
                 .focused($focused)
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     if press.key == .return, press.phase == .down {
-                        if model.rows.indices.contains(model.selected) { model.page?.pickFile(index: model.rows[model.selected].number - 1) }
+                        if model.rows.indices.contains(model.selected) { model.page?.pick(model.rows[model.selected]) }
                         return .handled
                     }
                     guard let step = Self.step(press) else { return .ignored }
@@ -228,10 +259,10 @@ struct NativeTextFileList: View {
     private func line(_ row: Int) -> some View {
         let picked = row == model.selected
         return HStack(spacing: 8) {
-            Text("\(model.rows[row].number)")
-                .frame(width: 34, alignment: .trailing)
+            Text(model.rows[row].label).lineLimit(1)
+                .frame(width: model.list == .parts ? 34 : 70, alignment: .trailing)
                 .foregroundStyle(picked ? Color.white.opacity(0.85) : model.foreground.opacity(0.55))
-            Text(model.rows[row].path).lineLimit(1).truncationMode(.head)
+            Text(model.rows[row].text).lineLimit(1).truncationMode(model.list == .parts ? .head : .tail)
                 .foregroundStyle(picked ? Color.white : model.foreground)
         }
         .padding(.horizontal, 8)
@@ -247,8 +278,8 @@ struct NativeTextFileList: View {
             .onChanged { _ in model.selected = row }
             .onEnded { press in
                 guard abs(press.translation.height) < 11, model.rows.indices.contains(row) else { return }
-                let index = model.rows[row].number - 1
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { model.page?.pickFile(index: index) }
+                let picked = model.rows[row]
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { model.page?.pick(picked) }
             })
     }
 }

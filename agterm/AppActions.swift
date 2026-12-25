@@ -264,6 +264,10 @@ final class AppActions {
         if terminalZoomActive { frontmostTerminalZoom?.clear(); return true }
         if let dashboard = frontmostDashboard, dashboard.isOpen { dashboard.close(); focusActiveSession(); return true }
         guard let store, let session = store.activeSession else { return false }
+        // closing a review throws its notes away, so ⌘W steps back in it as Esc does
+        if let page = session.topmostHtmlOverlay.flatMap({ HtmlOverlayRegistry.shared.existing($0.id) as? NativeTextPage }), page.isReview {
+            return page.stepBack()
+        }
         // a page companion's page is the row, so Cmd-W takes the session close with its confirmation and undo
         if session.hudActive || (session.coverOverlayVisible && session.content == .terminal) {
             store.closeOverlay(session.id)

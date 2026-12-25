@@ -220,6 +220,12 @@ public struct ReviewPatch: Sendable {
 
     public func file(_ path: String) -> File? { indexes[path].map { files[$0] } }
 
+    func header(of file: File) -> String { String(decoding: bytes[file.header], as: UTF8.self) }
+
+    func size(ofFileAt index: Int) -> Int {
+        (index + 1 < files.count ? files[index + 1].header.lowerBound : bytes.count) - files[index].header.lowerBound
+    }
+
     /// anchor is the place a note on patch row `row` is about: a removed line on the old side, any other line on the
     /// new one. nil for a row that is no line of a file.
     public func anchor(atRow row: Int) -> ReviewAnchor? {

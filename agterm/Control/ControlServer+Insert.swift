@@ -51,7 +51,7 @@ extension ControlServer {
         case .loading: return .failure(InsertRefused(OverlayHtmlError.pageNotLoaded))
         case .failed: return .failure(InsertRefused(OverlayHtmlError.pageFailed(overlay.loadError)))
         }
-        // a native page takes text only in its own Find or file filter, never in the read-only text
+        // a native page takes text only in its own Find or file filter, or a review's note, never in the read-only text
         if let page = HtmlOverlayRegistry.shared.existing(id) as? NativeTextPage {
             guard page.view.window === key, page.holdsFocus else { return .failure(InsertRefused(InsertRefusal.noFocus)) }
             guard let editor = key.firstResponder as? NSTextView, page.holdsField(editor) else {
@@ -147,15 +147,18 @@ extension ControlServer {
         return ControlResponse(ok: true)
     }
 
-    // the page's fields take one line within `TextSearch.maxQuery` UTF-16 units, as the web page's Find does
+    // the page's fields take one line within `TextSearch.maxQuery` UTF-16 units, as the web page's Find does; a review's
+    // note takes what its editor does
     static func insert(_ text: String, into editor: NSTextView, of page: NativeTextPage) -> ControlResponse {
-        if AskInputForm.hasForbiddenControls(text, mode: .line) {
+        let isNote = page.isNoteEditor(editor)
+        if !isNote, AskInputForm.hasForbiddenControls(text, mode: .line) {
             return refused(text.contains(where: \.isNewline) ? InsertRefusal.oneLine : InsertRefusal.controlCharacters)
         }
         guard !editor.hasMarkedText() else { return refused(InsertRefusal.composing) }
         let range = editor.selectedRange()
         let expected = (editor.string as NSString).replacingCharacters(in: range, with: text)
-        guard (expected as NSString).length <= TextSearch.maxQuery else { return refused(InsertRefusal.tooLong) }
+        guard isNote ? askEditAllowed(editor, range: range, replacement: text, mode: .multiline)
+            : (expected as NSString).length <= TextSearch.maxQuery else { return refused(InsertRefusal.tooLong) }
         editor.insertText(text, replacementRange: range)
         guard editor.string == expected, page.fieldShows(expected, in: editor) else { return InsertOutcome.unconfirmedResponse }
         return ControlResponse(ok: true)

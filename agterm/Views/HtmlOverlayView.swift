@@ -115,8 +115,12 @@ struct HtmlOverlayView: View {
                         store.hideHtmlOverlay(overlay.id)
                     }
                 }
-                button("xmark", "Close", "htmlOverlay.close", enabled: true) {
-                    if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
+                if let native, native.isReview {
+                    NativeReviewActions(page: native, toolTipsShown: toolTipsShown)
+                } else {
+                    button("xmark", "Close", "htmlOverlay.close", enabled: true) {
+                        if let onClose { onClose() } else { store.closeHtmlOverlay(overlay.id) }
+                    }
                 }
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { rightWidth = $0; fitControls() }
@@ -241,7 +245,7 @@ struct HtmlOverlayView: View {
         case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path): path
         case .url(let url): url.absoluteString
         case .unreadable(let reason): reason
-        case .review(_, let title): title
+        case .review(_, let title, _): title
         }
     }
 
@@ -288,7 +292,7 @@ private struct HtmlToolbarButton: View {
         configuration.label
             .foregroundStyle(tint.opacity(isEnabled ? (configuration.isPressed ? 0.55 : 1) : 0.3))
             .padding(.horizontal, width == nil ? 6 : 0)
-            .frame(width: width, height: 20)
+            .frame(width: width).frame(minHeight: 20)
             .background(RoundedRectangle(cornerRadius: 5)
                 .fill(tint.opacity(configuration.isPressed ? 0.22 : hovered && isEnabled ? 0.1 : 0)))
             .contentShape(Rectangle())
