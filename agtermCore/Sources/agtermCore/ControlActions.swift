@@ -212,7 +212,7 @@ public protocol ControlActions {
     func pasteSessionText(_ target: String?, window: String?, pane: StatusPane?, paneID: String?,
                           text: String) async -> ControlResponse
     /// insertText types `text` into the focused field of the page or ask `target` names in `window`, only while
-    /// the user is looking at it.
+    /// the user is looking at it, and presses Return there once a page's text is confirmed when `target` says so.
     func insertText(window: String, target: InsertTarget, text: String) async -> ControlResponse
     func selectAllSession(_ target: String?, window: String?) -> ControlResponse
     func searchSession(_ target: String?, window: String?,

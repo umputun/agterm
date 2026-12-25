@@ -1,20 +1,29 @@
 import Foundation
 
 /// InsertTarget is the field owner an `insert` names: a page by its `htmlOverlays[].id`, or an ask by its id.
+/// Only a page takes `submit`: Return could answer an ask with its highlighted button.
 public enum InsertTarget: Equatable, Sendable {
-    case page(UUID)
+    case page(UUID, submit: Bool)
     case ask(String)
 }
 
-/// InsertOutcome holds the `result.insert` value the host sends and the CLI reads.
+/// InsertOutcome holds the `result.insert` values the host sends and the CLI reads.
 public enum InsertOutcome {
     public static let unconfirmed = "unconfirmed"
+    public static let unsubmitted = "unsubmitted"
 
     /// unconfirmedResponse is the refusal carrying `result.insert`.
     public static var unconfirmedResponse: ControlResponse {
         var result = ControlResult()
         result.insert = unconfirmed
         return ControlResponse(ok: false, result: result, error: "insertion unconfirmed: the field may have changed")
+    }
+
+    /// unsubmittedResponse is the answer when the field holds the text and `reason` kept Return from being pressed.
+    public static func unsubmittedResponse(_ reason: String) -> ControlResponse {
+        var result = ControlResult()
+        result.insert = unsubmitted
+        return ControlResponse(ok: false, result: result, error: "text inserted, Return not pressed: \(reason)")
     }
 }
 
@@ -38,7 +47,7 @@ public enum InsertRefusal {
 
 extension ControlDispatcher {
     func dispatchInsert(_ request: ControlRequest) async -> ControlResponse {
-        let args = request.args
+        let args = request.args, submit = request.cmd == .insertSubmit
         guard let window = args?.window?.trimmedOrNil else {
             return ControlResponse(ok: false, error: "insert requires a window")
         }
@@ -51,7 +60,9 @@ extension ControlDispatcher {
             guard let id = UUID(uuidString: page.trimmingCharacters(in: .whitespaces)) else {
                 return ControlResponse(ok: false, error: "invalid page id: \(page)")
             }
-            target = .page(id)
+            target = .page(id, submit: submit)
+        case (nil, _?) where submit:
+            return ControlResponse(ok: false, error: "insert.submit takes a page, not an ask")
         case let (nil, ask?):
             guard let ask = ask.trimmedOrNil else { return ControlResponse(ok: false, error: "insert requires an ask id") }
             target = .ask(ask)

@@ -283,7 +283,7 @@ renumbering. Do not reintroduce a count anywhere.
   `ask.open`, `ask.agent`, `ask.result`, `ask.cancel`, `question.answer`, `question.presence`
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
-- `insert`
+- `insert`, `insert.submit`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.workspace-weight`, `sidebar.expand`,
   `sidebar.collapse`, `sidebar.width`, `sidebar.panel.open`, `.reload`, `.close`, `.collapse`, `.expand`,
   `sidebar.projection.set`, `.show`, `.delete`, `notify`
@@ -757,6 +757,18 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   local and agterm-server refuses it as a window command. A one-shot edit, so it adds no tree field and the reply is
   the read-back; what the field does with its value still reads back where it lands, as a text page's Find query
   does in `htmlOverlays[].text.search.query`.
+- `insert.submit` (CLI `insert --submit`) is `insert` into a page and then a Return key press in the same field.
+  It is a command of its own because an older app drops an unknown field and would type without submitting.
+  It takes a page only, never an ask: Return in a one-line ask answers it with its highlighted button.
+  The Return goes out only after the text is confirmed and the window, page and focus checks passed once more.
+  When those fail, the reply is `ok: false` with `result.insert = "unsubmitted"` and the CLI exits 3, so a caller never
+  sends the text again; an unconfirmed text stays `unconfirmed` and gets no Return.
+  The events go through the window, in the same turn as the focus check: a key handed to the editor itself skips
+  SwiftUI's `onKeyPress`, with which a native text page's file filter picks a file.
+  WebKit sends a key no element took back through `NSApp`, to the shortcut monitor and whatever has focus by then;
+  a Return in a focused page field never came back (macOS 27.3).
+  Ok means Return was pressed and says nothing of the page's reaction: the page may close or navigate on it, so a
+  read-back would report a submitted text as failed.
 - `session.type` ok means the keystrokes were queued to the pty, not that the shell read or ran them (#350).
   Nothing is lost in between: libghostty's write mailbox blocks instead of dropping, messages queued before
   the io thread starts are drained once the subprocess is up, and no code path flushes pending tty input.
@@ -1395,7 +1407,7 @@ It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skil
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach` and `sidebar.panel.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
   `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
-  `insert` is refused as well: a page must not type into another editor.
+  `insert` and `insert.submit` are refused as well: a page must not type into another editor.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;

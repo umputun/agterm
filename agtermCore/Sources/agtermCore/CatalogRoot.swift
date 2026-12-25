@@ -81,7 +81,7 @@ public enum HeadlessCommandPolicy {
         .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelAttach,
         .sidebarProjectionSet, .sidebarProjectionShow, .sidebarProjectionDelete, .fontInc, .fontDec, .fontReset, .quick, .quickType, .quickText, .dashboard,
         .surfaceZoom, .themeSet, .themeList, .keymapReload, .keymapList, .keymapRun, .keymapRunPane,
-        .configReload, .browserClear, .browserLinks, .insert,
+        .configReload, .browserClear, .browserLinks, .insert, .insertSubmit,
     ]
 
     /// physicalWindowRefusal is the error for a command that only a Mac window can carry out, nil for any other.
